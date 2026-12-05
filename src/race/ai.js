@@ -282,14 +282,9 @@ export class AIDriver {
     return want;
   }
 
-  /** Past the line: where across the road the cruise aims, given where it would like to be. Racing, the aim is
-      held inside the narrower half of the road, and a static obstacle is a sideways nudge; on the racing line that
-      is enough. But the cruise starts wherever the player crossed the line, and from the far side of a fork's
-      island (Silicon Valley's VC office) that aim pointed straight across the island's tip. So here the road is
-      its full width on each side, less every island post, cone, and crate (padded by the kart's size), and the
-      kart follows one free stretch of it from where it is now. Where the road splits, that is the side it is on or
-      heading for, unless the wanted line's side is as near; and the aim is set so the straight run to it stays
-      inside the stretch all the way. */
+  /** Choose a clear line through a split or past the finish. Take the full road width,
+      subtract static obstacles padded by the kart's size, and keep the aim in the
+      reachable lane the kart is already in or approaching. */
   _clearLat(want, look) {
     const k = this.kart, race = k.race, tr = race.track, L = tr.length, N = tr.N, pad = k.radius + 1.1, edge = 1.4, STEP = 2.5;
     const obs = this._clearObs || (this._clearObs = []);
@@ -386,7 +381,9 @@ export class AIDriver {
     // traffic and hazard avoidance
     const want = this._wantAvoid(sp) * (blind ? 0.5 : 1);
     this.avoid = lerp(this.avoid, clamp(want, -1, 1) * 3.4, 1 - Math.exp(-5 * dt));
-    lat = k.finished ? this._clearLat(lat + this.avoid, look) : clamp(lat + this.avoid, -hwA, hwA);
+    const cp = tr.cp[hit.i];
+    const keepLane = k.finished || tr.def.aiSplits?.some(({ from, to }) => cp < to && tr.cp[iAhead] >= from);
+    lat = keepLane ? this._clearLat(lat + this.avoid, look) : clamp(lat + this.avoid, -hwA, hwA);
 
     tr.pointAt(k.s + look, lat, P);
     let ang = wrapAngle(Math.atan2(P.x - k.x, P.z - k.z) - k.yaw); // + = target is to the left
@@ -404,7 +401,6 @@ export class AIDriver {
 
     // At some tight entries the inside line is already an apex. Hopping
     // further inward there carries the kart into the rail before it can unwind.
-    const cp = tr.cp[hit.i];
     const skipInsideDrift = tr.def.driftEntries?.some(entry =>
       cp >= entry.from && cp < entry.to && hit.lat * entry.side > entry.inside);
     if (k.drifting) {

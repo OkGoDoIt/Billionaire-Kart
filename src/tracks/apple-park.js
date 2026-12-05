@@ -449,6 +449,12 @@ export default {
     { at: 47.04, lat: -4.3, w: 5.8, len: 10, lift: 1.9, customMesh: true },
   ],
   laneSurfaces: [liquidGlassLane],
+  // Keep rival karts in a reachable lane as they approach a divider.
+  aiSplits: [
+    { from: CHECKOUT - 0.07, to: CHECKOUT + 0.06 },
+    { from: gardenMedian[0].at - 0.08, to: gardenMedian.at(-1).at + 0.08 },
+    { from: SPLIT_VIEW - 0.18, to: SPLIT_VIEW + 0.10 },
+  ],
   routeCues: [
     { pad: 13.17, sound: 'messageSent' },
     { at: 13.06, lateral: [2.2, 10.5], sound: 'messageFiltered' },

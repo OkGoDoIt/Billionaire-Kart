@@ -137,4 +137,28 @@ for (const [s, lat, surface] of [
   assert.equal(ground.surface, surface);
   near(ground.s, s, track.ds, 'the material boundary does not change progress');
 }
+// A dense field must choose a branch before the foldable's center divider.
+const pack = new Race({ track, cc: 150, seed: 1, countdown: 0, items: false, coins: false,
+  entries: RACERS.slice(0, 8).map(racer => ({ racer, player: -1, level: 'normal' })) });
+pack.step(dt);
+pack.time = 60;
+const entry = track.sAtCp(29.04), exit = track.sAtCp(30.4);
+for (const rival of pack.karts) {
+  const s = entry - Math.floor(rival.slot / 2) * 3, lat = rival.slot % 2 ? 2 : -2;
+  const point = track.pointAt(s, lat, position), yaw = track.yawAt(s);
+  rival.place(point.x, point.y, point.z, yaw, Math.round(s / track.ds));
+  rival.circuit = 0;
+  rival.lap = 2;
+  rival.cpNext = 2;
+  rival.lapStart = 50;
+  rival.speed = rival.fwd = 24;
+  rival.vx = Math.sin(yaw) * rival.speed;
+  rival.vz = Math.cos(yaw) * rival.speed;
+}
+for (let frame = 0; frame < 6 / dt && pack.karts.some(rival => rival.s < exit); frame++) {
+  pack.step(dt);
+}
+assert.ok(pack.karts.every(rival => rival.s >= exit), 'the entire field gets through the foldable');
+assert.ok(pack.karts.every(rival => !rival.events.some(e => e.type === 'rescue')), 'no rival needs a tow at the divider');
+
 console.log('section-laps-check: ok');

@@ -175,7 +175,9 @@ export class Kart {
       if (b.t > T) { this.boostT = b.t; this.boostKind = kind; if (next) { next.t += T - b.t; if (next.t <= 0) this.boostNext = null; } }
     } else if (b.t > T) this._queueBoost({ t: b.t - T, mul: b.mul, kind });
     this.stats.boosts++;
-    this.emit('boost', kind);
+    // A later physics step can clear lastBoostPad before the render drains this event.
+    if (kind === 'pad') this.events.push({ type: 'boost', data: kind, pad: this.lastBoostPad });
+    else this.emit('boost', kind);
   }
   /** One boost waiting under the current one: c.t is how long it runs once the current one ends. The stronger
       of two waiting boosts is kept, so the queue can drop a weak tail but never makes anything stronger or longer. */
@@ -505,8 +507,8 @@ export class Kart {
     if (!hit.boost || !controllable) this.lastBoostPad = null;
     else if (this.grounded && !this.finished && this.rescueT <= 0) {
       if (hit.boost !== this.lastBoostPad) {
-        this.boost('pad');
         this.lastBoostPad = hit.boost;
+        this.boost('pad');
       } else if (this.boostKind === 'pad') {
         this.boostT = Math.max(this.boostT, T.pad.t * (this.sp.boostDur || 1));
       } else if (this.boostT > 0) this._queueBoost({ t: T.pad.t * (this.sp.boostDur || 1), mul: T.pad.mul * (this.sp.boostMul || 1), kind: 'pad' });   // under a stronger boost, the strip waits its turn

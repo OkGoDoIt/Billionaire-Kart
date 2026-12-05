@@ -212,6 +212,8 @@ shortcuts: [
 
 Skins: `asphalt` (default, painted lines), `wood` (pier planks), `sand`, `dirt` (packed, tyre tracks), `metal` (riveted plates, hazard edges), `neon` (dark floor, glowing edge lines; pass `look.road.glow` for the colour), `glass` (rainbow road), `snow`, `ice`, `stone` (pale slabs), `cobble`, `carpet` (red, gold trim). `src/tracks/_lab.js` shows every one. Use at least two skins per track: a change of surface under the wheels is one of the cheapest ways to make a lap feel like a journey.
 
+`look.road.variants` can give a built-in skin a different palette under a new name. Apple Park supplies `terrazzo` colors for its visitor lobby, Caffè, and keynote stage. Use that variant name in `zones`, and optionally in `look.wallSkins` for a matching barrier and stripe. `laneSurfaces: [{ from, to, lat, w, surface }]` changes the grip just within a marked lane. The Liquid Glass lane uses `polished` grip and draws its own road markings.
+
 ## Solid scenery
 
 Pass `solid: <radius in metres>` to `sc.place` or `sc.instances` to make karts bounce off a prop (tree trunks, tents, pillars, statues). Use it for anything a kart can reach, especially along shortcuts, so the gap between two tents is a real gap.

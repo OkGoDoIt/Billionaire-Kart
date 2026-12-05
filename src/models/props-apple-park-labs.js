@@ -54,63 +54,6 @@ function display(group, heading, joke, [x, y, z], width, height, accent = '#76ef
   group.add(sign);
 }
 
-function vision() {
-  const b = new ModelBuilder();
-  block(b, 'edge', [12.4, 0.5, 4.5], [0, 0.25, 0], 0.24);
-  block(b, 'navy', [11.75, 0.14, 4.17], [0, 0.51, 0], 0.06);
-  for (const x of [-4.25, -1.55, 1.15, 3.85]) {
-    block(b, 'aluminum', [2.27, 0.045, 0.11], [x, 0.58, 1.48], 0.02);
-  }
-
-  // A showroom mannequin reaches into a virtual space and trails its very physical battery.
-  cable(b, 'navy', [[-1.54, 2.04, -0.06], [-1.78, 1.27, 0.18], [-2.22, 0.82, 0.85]], 0.24);
-  cable(b, 'navy', [[-1.22, 2.08, -0.21], [-0.81, 1.22, -0.42], [-0.47, 0.82, -0.85]], 0.24);
-  block(b, 'porcelain', [0.57, 0.34, 1.02], [-2.18, 0.74, 0.98], 0.13, [0, -0.39, 0]);
-  block(b, 'porcelain', [0.57, 0.34, 1.02], [-0.52, 0.74, -0.72], 0.13, [0, 0.23, 0]);
-  round(b, 'navy', [-1.42, 2.57, -0.12], [0.82, 1.04, 0.48]);
-  round(b, 'porcelain', [-1.47, 3.77, -0.08], [0.95, 1.02, 0.73]);
-  cable(b, 'navy', [[-2.08, 2.89, 0], [-2.72, 2.69, 0.74], [-3.08, 3.12, 1.18]], 0.22);
-  cable(b, 'navy', [[-0.75, 2.93, -0.12], [-0.22, 2.43, 0.09], [0.31, 2.48, 0.73]], 0.22);
-  round(b, 'porcelain', [-3.11, 3.17, 1.21], [0.23, 0.22, 0.18]);
-  round(b, 'porcelain', [0.37, 2.49, 0.77], [0.21, 0.20, 0.22]);
-  cable(b, 'porcelain', [[-3.15, 3.23, 1.25], [-3.28, 3.48, 1.26], [-3.37, 3.54, 1.26]], 0.06);
-
-  b.add('black', torus(1.04, 0.12, 7, 24), {
-    p: [-1.48, 4.07, -0.13], r: [Math.PI / 2, 0, 0], s: [1.13, 0.75, 1.39],
-  });
-  round(b, 'aluminum', [-1.49, 4.07, 0.46], [1.52, 0.59, 0.49]);
-  round(b, 'glass', [-1.49, 4.05, 0.73], [1.41, 0.51, 0.38]);
-  for (const dx of [-0.94, -0.57, 0.57, 0.94]) {
-    round(b, 'sky', [-1.49 + dx, 3.92, 0.73 + 0.37 * Math.sqrt(1 - (dx / 1.38) ** 2)], [0.058, 0.045, 0.035]);
-  }
-  b.add('aluminum', cyl(0.14, 0.14, 0.15, 12), { p: [-0.45, 4.44, 0.57] });
-
-  // The separate battery gets moving-cart wheels and a carry handle the size of the mannequin's feet.
-  block(b, 'aluminum', [3.06, 2.75, 1.14], [3.34, 1.99, 0.40], 0.24, [0, -0.13, -0.09]);
-  block(b, 'black', [2.40, 1.51, 0.10], [3.36, 2.18, 1.02], 0.12, [0, -0.13, -0.09]);
-  for (let index = 0; index < 4; index++) block(b, 'aqua', [0.36, 0.79, 0.12], [2.56 + index * 0.49, 2.16 - index * 0.043, 1.15]);
-  cable(b, 'black', [[2.82, 3.31, 0.38], [2.73, 3.68, 0.38], [3.77, 3.72, 0.38], [3.95, 3.30, 0.41]], 0.095);
-  for (const x of [2.29, 4.36]) {
-    b.add('black', cyl(0.31, 0.31, 0.18, 14), { p: [x, 0.67, 0.25], r: [Math.PI / 2, 0, 0] });
-  }
-  cable(b, 'black', [[-0.02, 4.02, 0.18], [0.74, 3.47, 0.89], [0.68, 2.15, 1.31],
-    [1.68, 1.02, 1.61], [2.34, 1.20, 1.41], [2.07, 2.11, 0.81]], 0.14);
-
-  const panes = new ModelBuilder();
-  for (const [x, y, w, h] of [[-4.47, 3.67, 1.54, 1.62], [-5.24, 3.32, 0.94, 1.08]]) {
-    block(panes, 'navy', [w, h, 0.11], [x, y, 0.46], 0.13, [0, 0.33, -0.05]);
-    block(panes, 'cyan', [w * 0.61, 0.075, 0.12], [x, y + h * 0.28, 0.53]);
-    block(panes, 'aqua', [w * 0.46, 0.075, 0.12], [x, y + h * 0.13, 0.53]);
-    round(panes, 'violet', [x - 0.13, y - h * 0.17, 0.55], [w * 0.21, h * 0.16, 0.05]);
-  }
-  const hud = solid(panes);
-  const group = solid(b);
-  group.add(hud);
-  display(group, 'VISION-ISH PRO', '$3,499 · POCKET REQUIRED', [0.45, 1.4, 2.32], 9.3, 1.35);
-  group.userData.animate = time => { hud.position.y = Math.sin(time * 2) * 0.12; };
-  return group;
-}
-
 export function siriPatrol() {
   const car = new ModelBuilder();
   block(car, 'rose', [1.75, 0.53, 2.8], [0, 0.63, 0], 0.22);
@@ -335,7 +278,7 @@ function cube() {
   return group;
 }
 
-const labs = { vision, siri, titan, talent, lawsuit, cube };
+const labs = { siri, titan, talent, lawsuit, cube };
 
 export function appleParkLab(id) {
   return labs[id]();

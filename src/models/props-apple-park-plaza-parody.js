@@ -152,6 +152,7 @@ function u2() {
   group.add(
     sign('FREE U2', '', { w: 11.32, h: 1.63, y: 4.86, z: -1.52, bg: '#341450' }),
     sign('DELETE ONE. GET TWO.', '', { w: 7.92, h: 0.83, x: -0.61, y: 1.12, z: 2.83, bg: '#18162f' }),
+    sign('PING BACKSTAGE', '0 FRIENDS ONLINE', { w: 2.64, h: 0.64, x: -5.22, y: 0.86, z: 2.81, bg: '#372541', accent: '#bda1f2' }),
     button,
   );
   const copies = [record(), record()];

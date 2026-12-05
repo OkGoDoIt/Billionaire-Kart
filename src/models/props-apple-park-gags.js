@@ -108,6 +108,14 @@ function jobs() {
       block(b, 'casing', [size, size, size], [side * x, 1.31 + size / 2, z], 0.08);
       block(b, 'gold', [size * 0.23, size * 1.02, size * 1.02], [side * x, 1.31 + size / 2, z], 0.03);
     }
+    // Pilgrims in matching turtlenecks raise their old phones for the encore.
+    for (const [x, z, height] of [[3.99, 4.05, 1.52], [4.55, 3.49, 1.73], [5.33, 2.48, 1.66]]) {
+      block(b, 'ink', [0.55, 0.85, 0.36], [side * x, 1.42 + height * 0.42, z], 0.13);
+      spherePart(b, 'peach', 0.25, [side * x, 1.4 + height * 0.88, z], [0.94, 1.09, 1]);
+      line(b, 'dark', [[side * x, 1.78, z + 0.2], [side * (x - 0.47), 2.28, z + 0.16], [side * (x - 0.66), 2.8, z + 0.14]], 0.11);
+      block(b, 'metal', [0.25, 0.45, 0.12], [side * (x - 0.66), 2.89, z + 0.2], 0.045);
+      block(b, 'cyan', [0.17, 0.30, 0.05], [side * (x - 0.66), 2.9, z + 0.28], 0.022);
+    }
   }
   block(b, 'ink', [10.18, 1.22, 1.12], [0, 6.37, 4.73], 0.12);
   const group = model(b);
@@ -124,19 +132,24 @@ function jobs() {
   const lid = model(lidBuilder);
   lid.position.set(0, 3.14, -1.72);
   const relicBuilder = new ModelBuilder();
-  block(relicBuilder, 'dark', [2.85, 1.51, 0.68], [0, 0.76, 0], 0.32);
-  block(relicBuilder, 'dark', [0.85, 0.53, 0.65], [0, 1.71, 0], 0.21);
+  block(relicBuilder, 'dark', [3.15, 1.55, 0.76], [0, 0.76, 0], 0.32);
+  block(relicBuilder, 'dark', [0.98, 0.67, 0.71], [0, 1.68, 0], 0.21);
+  spherePart(relicBuilder, 'peach', 0.82, [0, 2.31, 0.10], [0.89, 1.09, 0.83]);
+  spherePart(relicBuilder, 'peach', 0.23, [0, 2.24, 0.71], [0.83, 1.08, 0.93]);
+  block(relicBuilder, 'metal', [0.65, 0.21, 0.14], [0, 1.97, 0.63], 0.07);
   for (const side of [-1, 1]) {
-    block(relicBuilder, 'dark', [0.67, 1.4, 0.62], [side * 1.39, 0.78, 0], 0.19, [0, 0, side * 0.43]);
-    relicBuilder.add('gold', torus(0.42, 0.072, 6, 18), { p: [side * 0.57, 2.13, 0.33] });
+    block(relicBuilder, 'dark', [0.61, 1.62, 0.62], [side * 1.43, 1.13, 0], 0.2, [0, 0, side * 0.55]);
+    spherePart(relicBuilder, 'peach', 0.29, [side * 1.82, 1.89, 0.07], [0.91, 1.32, 0.75]);
+    relicBuilder.add('metal', torus(0.24, 0.058, 7, 21), { p: [side * 0.32, 2.52, 0.73] });
+    spherePart(relicBuilder, 'ink', 0.067, [side * 0.28, 2.52, 0.745], [1, 1.2, 0.4]);
   }
-  block(relicBuilder, 'gold', [0.38, 0.067, 0.1], [0, 2.18, 0.33], 0.024);
+  block(relicBuilder, 'metal', [0.19, 0.058, 0.07], [0, 2.53, 0.77], 0.023);
   const relic = model(relicBuilder);
   group.add(lid, relic);
   group.userData.animate = time => {
     const open = Math.min(1, Math.max(0, 0.9 + 0.69 * Math.sin(time * 0.94)));
     lid.rotation.x = -0.10 - open * 0.47;
-    relic.position.set(0, 2.26 + open * 2.12, -0.54);
+    relic.position.set(0, 2.12 + open * 1.49, -0.54);
   };
   group.userData.foundationRadius = 6.48;
   group.userData.animate(0);
@@ -366,7 +379,7 @@ function ive() {
     return model(b);
   };
   const group = exhibit(b, 'DESIGN DIVORCE', 'HE GOT THE PORTS', {
-    w: 12.1, z: 2.41, y: 1.32, backing: 'casing', paper: '#f3dbe6', foreground: '#3e2251', accent: '#934066',
+    w: 12.6, h: 2.16, z: 2.41, y: 2.01, backing: 'casing', paper: '#f3dbe6', foreground: '#3e2251', accent: '#934066',
   });
   const studios = [room(-1), room(1)];
   group.add(...studios);
@@ -448,8 +461,8 @@ function ram() {
     for (let pin = 0; pin < 14; pin++) block(b, 'gold', [0.25, 0.33, 0.15], [x - 2.71 + pin * 0.415, y - 0.69, z + 0.19], 0.035);
   }
   for (const [x, h] of [[-3.77, 1.31], [0, 2], [4.6, 2.68]]) block(b, 'metal', [0.72, h, 0.85], [x, 0.82 + h / 2, -1.46], 0.14);
-  return exhibit(b, 'RAM RESERVE', 'UPGRADES NOW NEED A MORTGAGE', {
-    w: 12, z: 2.33, backing: 'gold', paper: '#20372e', foreground: '#ffe7a1', accent: '#b7ff9d',
+  return exhibit(b, 'RAM RESERVE', 'MORTGAGES AVAILABLE', {
+    w: 12.3, h: 2.23, z: 2.33, y: 1.74, backing: 'gold', paper: '#20372e', foreground: '#ffe7a1', accent: '#b7ff9d',
   });
 }
 
@@ -472,6 +485,46 @@ function accessories() {
   });
 }
 
+/** The café's patented vented box is the expensive part of the meal. */
+function pizza() {
+  const b = new ModelBuilder();
+  caseBase(b, 12.4, 4.6, 'gold');
+  block(b, 'metal', [11.55, 0.19, 3.86], [0, 1.08, 0.05], 0.11);
+  for (const x of [-4.45, -2.73]) {
+    for (let boxNumber = 0; boxNumber < 3; boxNumber++) {
+      b.add('casing', cyl(0.86, 0.92, 0.32, 24), { p: [x, 1.39 + boxNumber * 0.31, -0.54] });
+      b.add('metal', cyl(0.95, 0.95, 0.055, 24), { p: [x, 1.51 + boxNumber * 0.31, -0.54] });
+    }
+  }
+  const round = [Math.PI / 2, 0, 0];
+  b.add('metal', cyl(2.34, 2.36, 0.51, 48), { p: [2.48, 3.57, -0.72], r: round });
+  b.add('gold', cyl(2.16, 2.23, 0.34, 48), { p: [2.48, 3.57, -0.43], r: round });
+  b.add('peach', cyl(1.94, 1.94, 0.06, 48), { p: [2.48, 3.57, -0.21], r: round });
+  for (const [x, y, radius] of [[-0.97, 0.5, 0.29], [-0.55, -0.68, 0.33], [0.13, 1.03, 0.34], [0.62, 0.18, 0.3], [1.19, -0.72, 0.33], [0.24, -1.28, 0.31]]) {
+    b.add('pink', cyl(radius, radius, 0.052, 18), { p: [2.48 + x, 3.57 + y, -0.156], r: round });
+  }
+  const group = exhibit(b, 'PIZZA IP', 'BOX SOLD SEPARATELY', {
+    w: 10.65, h: 2.48, z: 2.31, y: 2.03, backing: 'metal', paper: '#4b2b28', foreground: '#fff0c7', accent: '#ffc683',
+  });
+  const lid = new ModelBuilder();
+  lid.add('casing', cyl(2.34, 2.32, 0.34, 48), { p: [0, 0, 0], r: round });
+  lid.add('metal', torus(2.17, 0.065, 8, 48), { p: [0, 0, 0.182] });
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    lid.add('ink', cyl(0.107, 0.107, 0.018, 12), { p: [1.3 * Math.sin(a), 1.3 * Math.cos(a), 0.178], r: round });
+  }
+  const top = model(lid);
+  top.add(surfaceLabel('D774900', '', { w: 2.7, h: 0.7, pos: [0, 0, 0.194], paper: '#e5e9df', foreground: '#353639' }));
+  group.add(top);
+  group.userData.animate = time => {
+    const opened = 0.46 + Math.sin(time * 1.17) * 0.43;
+    top.position.set(1.14 - 3.42 * opened, 3.54 + 0.12 * opened, 0.44 + opened * 0.46);
+    top.rotation.y = -opened * 0.39;
+  };
+  group.userData.animate(2.7);
+  return group;
+}
+
 function bubble(b, color, x, y, z, sign) {
   block(b, color, [2.4, 1.42, 0.42], [x, y, z], 0.21, [0, 0, 0.13 * sign]);
   block(b, color, [0.44, 0.68, 0.42], [x - sign * 0.83, y - 0.64, z], 0.16, [0, 0, -0.48 * sign]);
@@ -486,8 +539,8 @@ function bubbles() {
     block(b, material, [4.12, 0.24, 1.1], [side * 2.56, 4.84, -0.58], 0.10);
     block(b, 'metal', [0.38, 2.83, 0.52], [side * 0.4, 2.38, 0.4], 0.11);
   }
-  const group = exhibit(b, 'BUBBLE BORDER', 'GREEN BUBBLES THIS WAY', {
-    w: 11.3, z: 2.12, backing: 'metal', paper: '#1d344e', foreground: '#e6f6ff', accent: '#b6ff85',
+  const group = exhibit(b, 'GREEN ROOM', 'WAIT HERE FOREVER', {
+    w: 11.5, h: 2.12, z: 2.12, y: 1.69, backing: 'metal', paper: '#1d344e', foreground: '#e6f6ff', accent: '#b6ff85',
   });
   const blue = new ModelBuilder();
   bubble(blue, 'cyan', 0, 0, 0, 1);
@@ -531,7 +584,7 @@ function dongles() {
   });
 }
 
-const exhibits = { jobs, grip, gatekeeper, euro, air, ive, repair, ram, accessories, bubbles, dongles };
+const exhibits = { jobs, grip, gatekeeper, euro, air, ive, repair, ram, accessories, pizza, bubbles, dongles };
 
 export function appleParkExhibit(id) {
   const group = exhibits[id]();

@@ -15,6 +15,10 @@ import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, fa
 import { appleParkPlazaParody } from '../models/props-apple-park-plaza-parody.js';
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
+import { gardenMedian, messagingGarden } from '../models/props-apple-park-garden.js';
+import { liquidGlassDemo, liquidGlassLane } from '../models/props-apple-park-glass.js';
+import { decorateRoofHeadliners } from '../models/props-apple-park-roof-headliners.js';
+import { decorateVisionTheater } from '../models/props-apple-park-vision-theater.js';
 
 function orbit(degrees, radius, y, w = 18) {
   const angle = degrees * Math.PI / 180;
@@ -34,15 +38,15 @@ const PATH = [
   orbit(117, 174, 1.18),
   orbit(139, 190, 1.4),
   orbit(161, 185, 1.48),
-  orbit(180, 170, 1.06),
-  orbit(203, 163, 1.14),
-  orbit(217, 195, 1.4),                           // 14 antitrust switchback
+  orbit(180, 170, 1.06, 22),
+  orbit(203, 163, 1.14, 24),
+  orbit(217, 195, 1.4, 20),                       // 14 antitrust switchback
   orbit(228, 195, 1.38),
   orbit(245, 167, 1.55),
-  orbit(265, 175, 1.65),
-  orbit(286, 196, 1.8),
-  orbit(307, 183, 1.48),
-  orbit(326, 168, 1.67, 18),
+  orbit(265, 187, 1.65, 19),                       // 17 Caffè entrance sweeper
+  orbit(286, 173, 1.8, 21),
+  orbit(307, 191, 1.48, 19),                       // 19 garden-side drift
+  orbit(326, 161, 1.67, 18),
   orbit(347, 169, 2.1, 19),                       // 21 start of the stairwell
   orbit(366, 180, 3.5, 20),                       // 22 lap 2 line
   orbit(381, 185, 8.7, 20),
@@ -56,29 +60,29 @@ const PATH = [
   orbit(530, 164, 11.17),
   orbit(550, 173, 11.45),
   orbit(570, 198, 11.75),
-  orbit(585, 194, 11.6),
-  orbit(604, 160, 11.12),
-  orbit(628, 168, 11.05),
-  orbit(646, 191, 11.4),
-  orbit(665, 194, 11.55),
+  orbit(585, 185, 11.6, 19),
+  orbit(604, 174, 11.12, 21),
+  orbit(628, 194, 11.05, 20),                      // 36 Design Gallery left-right-left
+  orbit(646, 164, 11.4, 19),
+  orbit(665, 190, 11.55, 18),
   orbit(683, 179, 12.2, 19),                      // 39 lap 3 line, roof access
   orbit(699, 166, 16.2, 19),
   orbit(718, 164, 22.0, 20),                      // 41 emergency exit into daylight
   orbit(738, 175, 26, 20),
-  orbit(757, 194, 26.6, 19),
-  orbit(776, 194, 25.9),
-  orbit(794, 172, 25.45),
+  { ...orbit(752, 178, 26.6, 21), bank: 2 },          // 43 set up wide before the solar-bank apex
+  { ...orbit(772, 198, 25.9, 22), bank: 2.8 },
+  { ...orbit(793, 170, 25.45, 20), bank: 0.8 },       // 45 unwind before the exposed edge and watch rings
   orbit(814, 164, 25.5),                          // 46 inner solar rim
   orbit(834, 180, 26.8),
   orbit(848, 200, 26.6),
   orbit(863, 196, 25.65),
   orbit(878, 163, 25.25, 18),                     // 50 rooftop trick line
   orbit(897, 158, 25.8, 18),
-  orbit(930, 183, 26.4),
-  orbit(949, 198, 26.0),
-  orbit(967, 188, 25.65),
-  orbit(984, 166, 25.5, 17),
-  orbit(1002, 167, 25.9, 18),                     // 56 rooftop finish
+  { ...orbit(925, 189, 26.4, 21), bank: 3.5 },        // 52 brake into the left turn before the fabric tunnel
+  { ...orbit(941, 172, 26.0, 20), bank: 0.6 },
+  { ...orbit(959, 174, 25.65, 20), bank: 0.65 },      // 54 straighten through the pocket
+  { ...orbit(980, 193.5, 25.5, 22), bank: 3.6 },      // 55 choose a late apex to square up the finish boost
+  { ...orbit(1003, 175.5, 25.9, 19), bank: 0.6 },     // 56 rooftop finish
   orbit(1020, 182, 25.5, 19),
   orbit(1035, 208, 23.5, 17),
   orbit(1035.5, 255, 17.0, 17),                   // service descent, after the finish
@@ -94,8 +98,9 @@ const EXHIBITS = [
   { gag: 'jobs', at: 3.02, side: -1, offset: 19.7, look: 56, scale: 1.35, floor: 0.1 },
   { gag: 'grip', at: 7.33, side: -1, offset: 6.2, look: 36, floor: 0.35 },
   { gag: 'gatekeeper', at: 9.73, side: -1, offset: 6.5, look: 32, floor: 0.35 },
-  { gag: 'bubbles', at: 13.29, side: 1, offset: 5.4, look: 30, floor: 0.35 },
+  { gag: 'bubbles', at: 13.55, side: 1, offset: 6.75, look: 34, floor: 0.35 },
   { gag: 'euro', at: 16.1, side: -1, offset: 6.6, look: 34, floor: 0.35 },
+  { gag: 'pizza', at: 18.73, side: -1, offset: 8.2, look: 32, floor: 0.35 },
   { gag: 'accessories', at: 19.31, side: 1, offset: 6.6, look: 34, floor: 0.35 },
   { gag: 'ive', at: 24.78, side: -1, offset: 6.3, look: 35, scale: 1.08, floor: 11.65 },
   { gag: 'air', at: 27.42, side: -1, offset: 6.9, look: 34, floor: 11.65 },
@@ -104,12 +109,11 @@ const EXHIBITS = [
   { gag: 'dongles', at: 51.1, side: -1, offset: 6.0, look: 35, scale: 1.13, floor: 23.15 },
 ];
 const LABS = [
-  { gag: 'vision', at: 11.31, side: -1, offset: 6.65, look: 34, floor: 0.35 },
   { gag: 'siri', at: 17.62, side: -1, offset: 6.0, look: 31, floor: 0.35 },
   { gag: 'talent', at: 26.12, side: -1, offset: 6.3, look: 30, floor: 11.65 },
   { gag: 'lawsuit', at: 38.05, side: 1, offset: 6.5, look: 34, floor: 11.65 },
   { gag: 'titan', at: 43.88, side: 1, offset: 8.2, look: 37, scale: 1.22, floor: 23.15 },
-  { gag: 'cube', at: 53.95, side: -1, offset: 7.7, look: 39, scale: 1.12, floor: 23.15 },
+  { gag: 'cube', at: 52.9, side: -1, offset: 7.7, look: 39, scale: 1.12, floor: 23.15 },
 ];
 const DETAILS = [
   { gag: 'cloth', at: 5.58, side: 1, offset: 4.55, look: 17, floor: 0.36 },
@@ -127,10 +131,12 @@ const PLAZA_PARODY = [
   { gag: 'snowLeopard', at: 20.12, side: -1, offset: 8.9, look: 35, scale: 1.05, floor: 0.36 },
 ];
 const GALLERY_PARODY = [
+  { gag: 'pippin', at: 6.76, side: -1, offset: 7.8, look: 29, floor: 0.36 },
   { gag: 'butterfly', at: 27.9, side: 1, offset: 6.5, look: 27, floor: 11.15 },
   { gag: 'bend', at: 30.5, side: 1, offset: 6.2, look: 27, floor: 11.15 },
   { gag: 'beachball', at: 32.95, side: 1, offset: 6.7, look: 27, floor: 11.15 },
   { gag: 'thermal', at: 34.65, side: 1, offset: 6.7, look: 27, floor: 11.15 },
+  { gag: 'lisa', at: 36.45, side: -1, offset: 7.5, look: 33, floor: 11.15 },
   { gag: 'maps', at: 37.12, side: -1, offset: 6.6, look: 27, floor: 11.15 },
   { gag: 'escape', at: 38.55, side: 1, offset: 6.6, look: 27, floor: 11.15 },
 ];
@@ -324,26 +330,6 @@ function foldableGate(ctx, sc) {
   ctx.anim.push((dt, time) => phone.userData.animate(time));
 }
 
-function bubbleLanes({ THREE, track, group }) {
-  for (const [lat, color] of [[4.7, '#6bab52'], [-4.7, '#3298b8']]) {
-    const tex = canvasTex(192, 144, g => {
-      g.fillStyle = color;
-      g.beginPath(); g.roundRect(12, 8, 168, 111, 35); g.fill();
-      g.beginPath(); g.moveTo(48, 95); g.lineTo(39, 135); g.lineTo(82, 105); g.fill();
-      g.fillStyle = '#eef2e9';
-      for (const x of [62, 96, 130]) { g.beginPath(); g.arc(x, 63, 7, 0, Math.PI * 2); g.fill(); }
-    }, { repeat: false });
-    const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const tile = new THREE.PlaneGeometry(2.76, 2.07);
-    for (const at of [12.94, 13.09, 13.24, 13.39]) {
-      const s = track.sAtCp(at), mark = new THREE.Mesh(tile, material);
-      track.pointAt(s, lat, mark.position, 0.035);
-      mark.rotation.set(-Math.PI / 2, track.yawAt(s), 0, 'YXZ');
-      group.add(mark);
-    }
-  }
-}
-
 const invisibleObstacle = () => new Group();
 
 function checkout(ctx, sc) {
@@ -421,37 +407,58 @@ export default {
     { from: 49.9, to: 51.65, side: 'L', edge: 'void' },
   ],
   zones: [
-    { from: 4.25, to: 21.9, skin: 'terrazzo' },
+    { from: 3.12, to: 4.65, skin: 'stone' },
+    { from: 4.65, to: 7.27, skin: 'visitor-limestone' },
+    { from: 7.27, to: 16.62, skin: 'terrazzo' },
+    { from: 16.62, to: 20.91, skin: 'caffe-porcelain' },
+    { from: 20.91, to: 21.9, skin: 'visitor-limestone' },
     { from: 21.9, to: 24.25, skin: 'metal' },
-    { from: 24.25, to: 39.55, skin: 'terrazzo' },
+    { from: 24.25, to: 28.88, skin: 'prototype-concrete' },
+    { from: 28.88, to: 32.54, skin: 'keynote-graphite' },
+    { from: 32.54, to: 39.55, skin: 'prototype-concrete' },
     { from: 39.55, to: 42.12, skin: 'metal' },
   ],
   ramps: [
     { at: 47.04, lat: -4.3, w: 5.8, len: 10, lift: 1.9, customMesh: true },
   ],
+  laneSurfaces: [liquidGlassLane],
+  routeCues: [
+    { pad: 13.17, sound: 'messageSent' },
+    { at: 13.06, lateral: [2.2, 10.5], sound: 'messageFiltered' },
+    { pad: MINI_POWER, sound: 'miniStartup' },
+    { pad: 33.24, sound: 'glassSlide' },
+    { coins: [45.22, 45.52], count: 3, sound: 'ringsClosed' },
+    { pad: 50.6, sound: 'thermalBurst' },
+    { obstacle: 'siriPatrol', sound: 'assistantError' },
+    { obstacle: 'freeAlbumCart', sound: 'albumPlayback' },
+  ],
   boosts: [
     { at: UNBOXING, lat: 4.2, w: 5.6, len: 8 },
     { at: 10.06, lat: -4.3, w: 5.1, len: 10 },
+    { at: 13.17, lat: -6.46, w: 5.3, len: 9 },
     { at: 16.53, lat: -4.6, w: 4.8, len: 10 },
     { at: 23.25, lat: 0, w: 7.5, len: 9 },
     { at: 28.15, lat: -4.8, w: 4.7, len: 9 },
     { at: 29.84, lat: -5.5, w: 7, len: 13 },
     { at: MINI_POWER, lat: 2.7, w: 5.65, len: 9 },
+    { at: 33.24, lat: 4.45, w: 6.8, len: 8 },
     { at: 35.35, lat: 3.9, w: 4.5, len: 9 },
     { at: 41.75, lat: 0.0, w: 7, len: 11 },
     { at: 47.69, lat: -4.3, w: 5.4, len: 11 },
+    { at: 50.6, lat: -4, w: 4.5, len: 8 },
     { at: 52.64, lat: 4.0, w: 4.6, len: 9 },
     { at: 55.45, lat: 0, w: 5.8, len: 10 },
   ],
   itemRows: [
-    { at: 2.52, n: 5 }, { at: 7.7 }, { at: 12.7 }, { at: 18.23, n: 5 },
-    { at: 25.2 }, { at: 29.85, lats: [4.6, 7.55] }, { at: 32.85 }, { at: 37.3 },
+    { at: 2.52, n: 5 }, { at: 7.7 }, { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] },
+    { at: 25.2 }, { at: 29.85, lats: [4.6, 7.55] }, { at: 32.85, lats: [-7.5, -4.5, -1.5] }, { at: 37.3 },
     { at: 43.05 }, { at: 46.7 }, { at: 50.3 }, { at: 54.25 },
   ],
   coins: [
     { from: 1.03, to: 1.65, n: 6, lat: [3.6, -2.5] },
     { from: 6.65, to: 7.19, n: 5, lat: [-3, -4.6] },
-    { from: 10.64, to: 11.34, n: 6, lat: [4, -2.8] },
+    { from: 10.64, to: 10.95, n: 4, lat: [4, 1.5] },
+    { from: 11.33, to: 11.69, n: 4, lat: [-4, 1] },
     { from: 15.52, to: 16.3, n: 6, lat: [-2.5, -4.6] },
     { from: 19.75, to: 20.5, n: 5, lat: [0, 3] },
     { from: 24.6, to: 25.1, n: 5, lat: [-3.7, 3.2] },
@@ -462,6 +469,7 @@ export default {
     { from: 34.56, to: 35.18, n: 6, lat: [0, 3.9] },
     { from: 37.65, to: 38.08, n: 5, lat: [-4, 1.9] },
     { from: 42.37, to: 42.93, n: 6, lat: [0, 4.2] },
+    { from: 43.76, to: 44.18, n: 4, lat: [3.5, 4.7] },
     { from: 45.22, to: 45.52, n: 3, lat: 0 },
     { from: 45.62, to: 46.16, n: 6, lat: -4.7 },
     { from: 47.26, to: 47.58, n: 4, lat: -4.3, air: 1.95 },
@@ -474,6 +482,7 @@ export default {
     { kind: 'static', model: 'caster', at: 8.82, lat: 5.6, radius: 1.08, effect: 'bump' },
     { kind: 'timed', model: 'checkout', at: CHECKOUT, lat: -4.9, radius: 2.95, effect: 'bump', period: 3.6, duty: 0.43, phase: 1.7 },
     { kind: 'static', model: 'divider', at: CHECKOUT - 0.014, lat: 0, radius: 0.58, effect: 'bump' },
+    ...gardenMedian.map(point => ({ ...point, kind: 'static', model: 'divider', effect: 'bump' })),
     { kind: 'patrol', model: 'siriPatrol', at: 17.58, to: 17.69, lats: [-5.35, 1.75], speed: 4.3, radius: 1.3, effect: 'bump' },
     { kind: 'patrol', model: 'galleryCrumb', at: 27.9, lats: [-3.5, 2.7], speed: 3.65, radius: 1.05, effect: 'bump' },
     ...[-0.060, -0.039, -0.018, 0.003, 0.024, 0.045].map(offset => ({
@@ -491,10 +500,21 @@ export default {
   },
   terrain: { fn: terraceGround, margin: 138, cell: 4, blend: 18 },
   look: {
-    road: { base: 0x677a83, line: 0xf1f9f7, center: false },
+    road: { base: 0x677a83, line: 0xf1f9f7, center: false, variants: {
+      'visitor-limestone': { skin: 'terrazzo', terrazzo: { base: '#c8b49a', light: '#e5d5b9', dark: '#b29d83', seam: '#b5a189', edge: '#fff3dd' } },
+      'caffe-porcelain': { skin: 'terrazzo', terrazzo: { base: '#c6a67f', light: '#dbc39d', dark: '#a98e6b', seam: '#a98b6d', edge: '#fff1cc' } },
+      'prototype-concrete': { skin: 'terrazzo', terrazzo: { base: '#a8abae', light: '#c5c7bd', dark: '#858f99', seam: '#939799', edge: '#f6f0df' } },
+      'keynote-graphite': { skin: 'terrazzo', terrazzo: { base: '#53515c', light: '#736a81', dark: '#42424d', seam: '#6a6373', edge: '#e8b6fc' } },
+    } },
     kerb: [0x01575b, 0xeaf9eb], shoulder: 0xbdd4a1,
     terrain: { low: 0x82ad50, high: 0x3e753a, dry: 0xb6ab66, rock: 0x90916f, dirt: 0xbab176 },
     wall: 0xdbe7e4, wallStripe: 0x1b8283, rail: 0x8ff2cb, deck: 0xbdd2d4,
+    wallSkins: {
+      'visitor-limestone': { wall: 0xf0dfc8, stripe: 0x9e6947 },
+      'caffe-porcelain': { wall: 0xf7e0b1, stripe: 0x9b6435 },
+      'prototype-concrete': { wall: 0xe7e2d6, stripe: 0x5e7684 },
+      'keynote-graphite': { wall: 0x665b71, stripe: 0x9f65c7 },
+    },
     ads: ['EACH LAP SOLD SEPARATELY', 'GRASS MAX', 'RACE THINKING'],
   },
   introOnly: true,
@@ -506,6 +526,7 @@ export default {
   decorate(ctx) {
     const sc = new Scenery(ctx);
     decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...CLEAR_FURNITURE]);
+    decorateVisionTheater(ctx);
     plazaGallery(ctx, sc);
     solarCableCrossing(ctx, sc);
     checkout(ctx, sc);
@@ -515,7 +536,9 @@ export default {
     faceScannerGate(ctx, FACE_SCANNER);
     appleParkBarrierNotes(ctx);
     appleParkMapsRoad(ctx);
-    bubbleLanes(ctx);
+    messagingGarden(ctx);
+    liquidGlassDemo(ctx);
+    decorateRoofHeadliners(ctx);
     gate(ctx, 0, 'CUPERTINO CIRCUIT', 0x5ff0b5, { lights: true });
     gate(ctx, STAIR_LINE, '2   DESIGN GALLERY', 0x57e9c4);
     gate(ctx, ROOF_LINE, '3   ROOF ACCESS', 0xffc152);

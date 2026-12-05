@@ -181,7 +181,7 @@ export class Race {
           if (vn < 0) {
             k.vx = (k.vx - nx * vn * 1.6) * 0.7;
             k.vz = (k.vz - nz * vn * 1.6) * 0.7;
-            if (vn < -BUMP_FEEDBACK_SPEED) k.emit('bump', { v: -vn, other: null });
+            if (vn < -BUMP_FEEDBACK_SPEED) k.emit('bump', { v: -vn, other: null, obstacle: o });
           }
         } else if (k.hurt(o.effect)) this.emit('obstacleHit', { kart: k, obstacle: o });
       }

@@ -21,6 +21,7 @@ export const SURFACES = {
   ice:      { id: 'ice',      speed: 1.0,  grip: 0.42, dust: 0xd8f0ff,  rumble: 0 },
   metal:    { id: 'metal',    speed: 1.0,  grip: 1.0,  dust: null,      rumble: 0.1 },
   glass:    { id: 'glass',    speed: 1.0,  grip: 1.0,  dust: null,      rumble: 0 },
+  polished: { id: 'polished', speed: 1.0,  grip: 0.72, dust: null,      rumble: 0 },
   water:    { id: 'water',    speed: 0.7,  grip: 0.85, dust: 0xbfe8ff,  rumble: 0.2, offroad: true, splash: true },
   void:     { id: 'void',     speed: 1.0,  grip: 1.0,  dust: null,      rumble: 0 },
 };
@@ -191,6 +192,13 @@ export class Track {
     if (def.decks?.length) { this.deckK = new Uint8Array(N); def.decks.forEach((d, k) => { for (const i of this._range(d.from, d.to)) { this.deckK[i] = k + 1; this.bridge[i] = 1; } }); }
     this.skin = new Array(N).fill(def.look?.road?.skin || 'asphalt');
     for (const r of def.zones || []) for (const i of this._range(r.from, r.to)) { if (r.surface) this.surf[i] = SURFACES[r.surface]; if (r.skin) this.skin[i] = r.skin; }
+    if (def.laneSurfaces?.length) {
+      this.laneSurfaces = new Array(N);
+      for (const lane of def.laneSurfaces) {
+        const section = { min: lane.lat - lane.w / 2, max: lane.lat + lane.w / 2, surface: SURFACES[lane.surface] };
+        for (const i of this._range(lane.from, lane.to)) (this.laneSurfaces[i] ||= []).push(section);
+      }
+    }
     // walls and void edges have no shoulder; inner-corner shoulders are limited by the corner radius
     for (let i = 0; i < N; i++) {
       if (this.edgeL[i] !== EDGE.OPEN) this.shL[i] = 0;
@@ -354,7 +362,7 @@ export class Track {
     if (lat <= hwL && lat >= -hwR) {
       hit.onRoad = true;
       if (this.gap[i]) { hit.surface = SURFACES.void; hit.y = this._below(x, z); return hit; }
-      hit.surface = this.surf[i];
+      hit.surface = this.laneSurfaces?.[i]?.find(lane => lat >= lane.min && lat <= lane.max)?.surface ?? this.surf[i];
       hit.y = planeY + (this.ramps.length ? this._rampHeight(s, lat, hit) : 0);
       if (this.boosts.length) hit.boost = this._boostAt(s, lat);
       return hit;

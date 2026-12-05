@@ -13,6 +13,50 @@ const SAMPLE_TRIM = {
   crowd: .56, burnout: .63, lap: .66, finish: .66, finish_good: .72, ui_move: .65,
 };
 const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+// Short original device sounds. The boost cues have their own propulsion tail.
+const ROUTE_CUE_SOUNDS = {
+  messageSent: [
+    { noise: true, f: 630, f1: 3200, dur: .24, vol: .17 },
+    { f: 696, f1: 1160, dur: .10, vol: .16 },
+    { f: 1390, dur: .12, vol: .10, delay: .065 },
+  ],
+  messageFiltered: [
+    { type: 'triangle', f: 612, f1: 404, dur: .11, vol: .13 },
+    { type: 'triangle', f: 382, f1: 292, dur: .12, vol: .08, delay: .072 },
+  ],
+  miniStartup: [
+    { noise: true, f: 370, f1: 2200, dur: .31, vol: .18, q: .85 },
+    { type: 'triangle', f: NOTE(59), dur: .17, vol: .14 },
+    { f: NOTE(64), dur: .19, vol: .14, delay: .045 },
+    { f: NOTE(71), dur: .24, vol: .14, delay: .095 },
+  ],
+  glassSlide: [
+    { noise: true, f: 720, f1: 3900, dur: .28, vol: .19, q: 1.7 },
+    { f: 1080, f1: 1760, dur: .13, vol: .12, attack: .018 },
+    { f: 1760, f1: 1460, dur: .18, vol: .10, delay: .096 },
+  ],
+  ringsClosed: [
+    { type: 'triangle', f: NOTE(72), dur: .13, vol: .13 },
+    { type: 'triangle', f: NOTE(77), dur: .13, vol: .13, delay: .057 },
+    { f: NOTE(81), dur: .23, vol: .16, delay: .114 },
+  ],
+  assistantError: [
+    { type: 'triangle', f: 860, f1: 1160, dur: .095, vol: .15 },
+    { type: 'triangle', f: 507, f1: 264, dur: .15, vol: .17, delay: .092 },
+    { noise: true, f: 1500, f1: 740, dur: .085, vol: .08, delay: .13 },
+  ],
+  albumPlayback: [
+    { type: 'triangle', f: NOTE(55), dur: .16, vol: .19 },
+    { type: 'triangle', f: NOTE(65), dur: .14, vol: .14, delay: .05 },
+    { type: 'triangle', f: NOTE(68), dur: .085, vol: .13, delay: .116 },
+    { noise: true, f: 2400, f1: 260, dur: .12, vol: .22, q: 2.1, delay: .17 },
+  ],
+  thermalBurst: [
+    { noise: true, f: 370, f1: 980, dur: .35, vol: .25, q: .6 },
+    { type: 'triangle', f: 93, f1: 266, dur: .29, vol: .19, attack: .035 },
+    { type: 'triangle', f: 143, f1: 77, dur: .18, vol: .12, delay: .12 },
+  ],
+};
 /* A tenth of a second of silence as a WAV file, for the iPhone playback-category workaround. */
 const SILENT_WAV = (() => {
   const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
@@ -90,10 +134,11 @@ export class AudioEngine {
   /** Coming back to the tab: pick the sound back up if the browser lets us without a new gesture. */
   resumeIfAllowed() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {}); this.silent?.play?.().catch(() => {}); }
   /** The tab went to the background: stop making sound until it is back. */
-  suspend() { if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
+  suspend() { this.stopRouteCues(); if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
   get t() { return this.ctx.currentTime; }
   setVolumes(music, sfx, immediate = false) {
     this.vol.music = music; this.vol.sfx = sfx;
+    if (this.muted || !sfx) this.stopRouteCues();
     if (!this.ctx) return;
     const t = this.t;
     const musicGain = this.muted ? 0 : music * (this.pausedLoops ? .32 : .92);
@@ -147,21 +192,21 @@ export class AudioEngine {
   }
 
   /* ---------- synthesis helpers ---------- */
-  tone({ type = 'sine', f = 440, f1 = null, dur = 0.15, vol = 0.2, attack = 0.005, delay = 0, pan = 0, curve = 'exp' }) {
+  tone({ type = 'sine', f = 440, f1 = null, dur = 0.15, vol = 0.2, attack = 0.005, delay = 0, pan = 0, curve = 'exp', bus = this.sfx }) {
     const c = this.ctx, t0 = this.t + delay, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t0);
     if (f1 != null) { if (curve === 'exp') o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur); else o.frequency.linearRampToValueAtTime(f1, t0 + dur); }
     g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     let node = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); node = p; }
-    o.connect(g); node.connect(this.sfx); o.start(t0); o.stop(t0 + dur + 0.02);
+    o.connect(g); node.connect(bus); o.start(t0); o.stop(t0 + dur + 0.02);
   }
-  noise({ dur = 0.2, vol = 0.2, type = 'bandpass', f = 1000, f1 = null, q = 1, attack = 0.004, delay = 0, pan = 0 }) {
+  noise({ dur = 0.2, vol = 0.2, type = 'bandpass', f = 1000, f1 = null, q = 1, attack = 0.004, delay = 0, pan = 0, bus = this.sfx }) {
     const c = this.ctx, t0 = this.t + delay, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noiseBuf; s.loop = true; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t0);
     if (f1 != null) fl.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
     g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     let node = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); node = p; }
-    s.connect(fl); fl.connect(g); node.connect(this.sfx); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.03);
+    s.connect(fl); fl.connect(g); node.connect(bus); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.03);
   }
   arp(notes, { type = 'triangle', step = 0.07, dur = 0.14, vol = 0.16, delay = 0, pan = 0 } = {}) { notes.forEach((n, i) => this.tone({ type, f: NOTE(n), dur, vol, delay: delay + i * step, pan })); }
 
@@ -386,6 +431,29 @@ export class AudioEngine {
   }
 
   /* ---------- events from the game ---------- */
+  routeCue(name, [x, , width], players) {
+    const parts = ROUTE_CUE_SOUNDS[name];
+    if (!parts || this.ctx?.state !== 'running' || this.muted || !this.vol.sfx || this.pausedLoops) return false;
+    if (!this.routeBus) {
+      this.routeBus = this.ctx.createGain(); this.routeBus.connect(this.sfx);
+    }
+    const pan = (x * 2 + width - 1) * .7, scale = 1 / Math.sqrt(players);
+    for (const { noise, ...part } of parts) {
+      const options = { ...part, vol: part.vol * scale, pan, bus: this.routeBus };
+      if (noise) this.noise(options); else this.tone(options);
+    }
+    return true;
+  }
+
+  stopRouteCues() {
+    const bus = this.routeBus;
+    if (!bus) return;
+    this.routeBus = null;
+    // Fade this bus permanently so already-scheduled notes stay silent after resuming.
+    bus.gain.setTargetAtTime(0, this.t, .006);
+    setTimeout(() => bus.disconnect(), 50);
+  }
+
   kartEvent(e, kart, local) {
     if (!this.ctx) return;
     const v = local ? 1 : this._nearness(kart); if (v <= 0.02) return;
@@ -462,6 +530,7 @@ export class AudioEngine {
   }
   _pauseMix(paused) {
     this.pausedLoops = paused; this.crowdDuck = paused;
+    if (paused) this.stopRouteCues();
     if (paused && this.crowd?.gain) this.crowd.gain.gain.setTargetAtTime(0, this.t, .08);
     // Race.frame() stops entirely in the pause menu; fade all ongoing engines and tyres here.
     this.motors.gain.setTargetAtTime(paused ? 0 : .72, this.t, .035);

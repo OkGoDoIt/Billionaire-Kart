@@ -1,7 +1,7 @@
 /* Drive Apple's three physical laps through the same progress and finish paths used
    in play. Controlled positions let us hit each side of a stripe exactly. */
 import assert from 'node:assert/strict';
-import { Track, makeGroundHit } from '../src/track/track.js';
+import { SURFACES, Track, makeGroundHit } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
 import { RACERS } from '../src/content/racers.js';
 import applePark from '../src/tracks/apple-park.js';
@@ -121,5 +121,20 @@ for (const [a, b, end] of [[0, secondLap, finalLap], [secondLap, finalLap, finis
     near(ground.s, track.ds * i, track.ds * 1.01, 'ground query stays on the correct floor');
     near(ground.planeY, track.py[i], 0.5, 'ground height matches the correct floor');
   }
+}
+// A grip change applies within its painted lane while keeping both choices on the same timed route.
+const [polished] = applePark.laneSurfaces;
+const polishStart = track.sAtCp(polished.from), polishEnd = track.sAtCp(polished.to);
+const midLane = (polishStart + polishEnd) / 2;
+for (const [s, lat, surface] of [
+  [polishStart - 4, polished.lat, SURFACES.road],
+  [midLane, polished.lat, SURFACES.polished],
+  [midLane, -polished.lat, SURFACES.road],
+  [polishEnd + 4, polished.lat, SURFACES.road],
+]) {
+  const point = track.pointAt(s, lat, position), ground = track.ground(point.x, point.z, -1, hit, point.y);
+  assert.ok(ground.onRoad, 'both material choices remain on the timed route');
+  assert.equal(ground.surface, surface);
+  near(ground.s, s, track.ds, 'the material boundary does not change progress');
 }
 console.log('section-laps-check: ok');

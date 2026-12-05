@@ -318,7 +318,62 @@ function escape() {
   return group;
 }
 
-const exhibits = { butterfly, bend, beachball, thermal, maps, escape };
+function pippin() {
+  const b = new ModelBuilder();
+  island(b, 10.8, 5.1, { trim: 'denim', base: 'graphite' });
+  block(b, 'graphite', [8.94, 3.33, 2.34], [0, 2.47, -1.22], 0.31);
+  block(b, 'beige', [5.33, 1.05, 2.8], [0, 0.98, -0.69], 0.25);
+  block(b, 'black', [2.97, 0.18, 0.1], [0, 1.01, 0.73], 0.06);
+  block(b, 'green', [0.16, 0.1, 0.1], [1.88, 0.98, 0.74], 0.035);
+  for (const x of [-2.63, 2.63]) {
+    const color = x < 0 ? 'denim' : 'magenta';
+    block(b, color, [2.17, 0.48, 1.78], [x, 0.88, 1.23], 0.21);
+    block(b, color, [2.17, 1.29, 0.32], [x, 1.42, 2.03], 0.17, [0.15, 0, 0]);
+    block(b, 'black', [1.46, 0.34, 1.16], [x, 0.61, 1.3], 0.14);
+    line(b, 'graphite', [[x, 1.16, 1.19], [x * 0.83, 0.62, 0.76], [x * 0.47, 0.57, 0.02], [x * 0.34, 0.91, 0.85]], 0.055);
+    line(b, 'white', [[x - 0.58, 0.99, 0.82], [x - 0.32, 1.13, 1.28], [x + 0.37, 1.13, 1.28], [x + 0.58, 0.97, 0.82]], 0.19);
+  }
+  const group = build(b);
+  label(group, 'PIPPIN MATCHMAKING', 'PLAYER 2 LAST SEEN IN 1996', [0, 3.07, 0.014], 6.83, 1.79, { bg: '#19245c', accent: '#d1b5fc' });
+  const status = new ModelBuilder();
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI * 2 / 8;
+    round(status, i < 4 ? 'chill' : 'silver', [0.54 * Math.cos(angle), 0.54 * Math.sin(angle), 0], [0.09, 0.14, 0.08]);
+  }
+  const wheel = build(status);
+  wheel.position.set(3.83, 3.05, 0.012);
+  group.add(wheel);
+  group.userData.animate = time => { wheel.rotation.z = -time * 1.9; };
+  return group;
+}
+
+function lisa() {
+  const b = new ModelBuilder();
+  island(b, 10.2, 4.64, { trim: 'beige', base: 'brown' });
+  block(b, 'beige', [5.75, 3.57, 2.96], [-1.5, 2.46, -0.62], 0.44);
+  block(b, 'brown', [3.38, 2.32, 0.18], [-2.36, 2.75, 0.89], 0.29);
+  block(b, 'graphite', [2.97, 1.95, 0.18], [-2.36, 2.75, 1.011], 0.25);
+  for (const y of [2.27, 3.2]) {
+    block(b, 'black', [1.24, 0.1, 0.08], [0.6, y, 0.88], 0.04);
+    block(b, 'brown', [0.68, 0.32, 0.09], [0.83, y - 0.27, 0.88], 0.11);
+  }
+  block(b, 'beige', [4.51, 0.34, 1.45], [-1.73, 0.75, 1.36], 0.16, [-0.11, 0, 0]);
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 12; x++) block(b, 'white', [0.26, 0.08, 0.19], [-3.49 + x * 0.32, 0.97 + y * 0.03, 1.11 + y * 0.22], 0.021);
+  }
+  block(b, 'beige', [1.01, 0.44, 1.17], [2.37, 0.77, 1.43], 0.19);
+  block(b, 'white', [0.68, 0.12, 0.38], [2.37, 1.014, 1.64], 0.07);
+  block(b, 'beige', [2.92, 0.76, 2.86], [2.67, 1.07, -0.92], 0.2);
+  block(b, 'brown', [2.26, 0.12, 0.11], [2.65, 1.18, 0.57], 0.052);
+  block(b, 'brown', [3.77, 2.39, 0.2], [2.84, 2.69, 0.51], 0.11);
+  for (const x of [1.74, 3.88]) block(b, 'brown', [0.24, 0.48, 0.25], [x, 1.52, 0.51], 0.06);
+  const group = build(b);
+  label(group, 'LISA', 'ONE MEGABYTE', [-2.36, 2.75, 1.109], 2.73, 1.66, { bg: '#164950', accent: '#a9f0bc' });
+  label(group, '$9,995', 'MOUSE INCLUDED', [2.84, 2.69, 0.63], 3.6, 2.24, { bg: '#422c38', accent: '#ffe6a0' });
+  return group;
+}
+
+const exhibits = { butterfly, bend, beachball, thermal, maps, escape, pippin, lisa };
 
 export function appleParkGalleryParody(kind) {
   const group = exhibits[kind]();

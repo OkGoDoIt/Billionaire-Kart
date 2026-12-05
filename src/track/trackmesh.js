@@ -206,7 +206,10 @@ export function buildTrackMesh(track, look = {}) {
   {
     const gB = new Geo(), gW = new Geo(true);
     const hit = { y: 0 };
-    const cWall = rgb(L.wall), cStripe = rgb(L.wallStripe);
+    const defaultWall = { base: rgb(L.wall), stripe: rgb(L.wallStripe) };
+    const wallSkins = Object.fromEntries(Object.entries(L.wallSkins ?? {}).map(([skin, colors]) => [skin,
+      { base: rgb(colors.wall ?? L.wall), stripe: rgb(colors.stripe ?? L.wallStripe) },
+    ]));
     const bannerTex = bannerTexture(L.ads, 7, { set: track.def.id });   // the track's own boards where it has a set
     const BH = 1.4, adLen = BH * 2 * bannerTex.userData.boards; // 2:1 boards, side by side in one texture tile
     // a `sides` entry may set wallHeight to draw that stretch of wall lower (collision is unchanged)
@@ -234,7 +237,8 @@ export function buildTrackMesh(track, look = {}) {
           const ax = px[i] + lx[i] * a, ay = py[i] + ly[i] * a, az = pz[i] + lz[i] * a;
           const bx = px[i] + lx[i] * b, by = py[i] + ly[i] * b, bz = pz[i] + lz[i] * b;
           const stripe = Math.floor((r * ds) / 4) % 2 === 0;
-          const cc = stripe ? cStripe : cWall;
+          const colors = wallSkins[track.skin[i]] ?? defaultWall;
+          const cWall = colors.base, cc = stripe ? colors.stripe : cWall;
           const drop = track.bridge[i] ? (track.def.bridgeWallDrop ?? 2.5) : 2.5;
           const first = gW.count, inx = -lx[i] * side, inz = -lz[i] * side;
           gW.v(ax, ay - 0.3, az, inx, 0, inz, 0, 0, cWall[0], cWall[1], cWall[2]);

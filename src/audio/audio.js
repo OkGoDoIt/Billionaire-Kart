@@ -372,11 +372,12 @@ export class AudioEngine {
     if (this.crowdDuck) { B.gain.gain.setTargetAtTime(0, this.t, 0.12); return; }
     if ((this.crowdModeWanted || 'off') !== 'race') return;   // ambient and off levels are held by _crowdMode
     B.excite = Math.max(0, B.excite - dt * 0.3);
-    const L = race.track.length; let prox = 0, runIn = 0;
+    const L = race.track.length, lines = race.track.lapLines; let prox = 0, runIn = 0;
     for (const p of race.players) {
-      const d = Math.min(p.s, L - p.s);
+      const d = lines ? Math.min(Math.abs(p.raceDistance), Math.abs(race.distance - p.s)) : Math.min(p.s, L - p.s);
       prox = Math.max(prox, clamp(1 - d / 48, 0, 1));
-      if (!p.finished && race.laps > 1 && p.lap >= race.laps) runIn = Math.max(runIn, 0.1 + 0.2 * clamp(p.s / L, 0, 1));
+      const runInStart = lines?.at(-2) ?? 0, runInEnd = lines?.at(-1) ?? L;
+      if (!p.finished && race.laps > 1 && p.lap >= race.laps) runIn = Math.max(runIn, 0.1 + 0.2 * clamp((p.s - runInStart) / (runInEnd - runInStart), 0, 1));
     }
     const t = this.t, wander = 0.92 + 0.08 * Math.sin(t * 0.6) * Math.sin(t * 0.23 + 1.7);
     let target = clamp((0.36 * prox * prox + runIn + B.excite * 0.45) * wander, 0, 0.8);
@@ -648,6 +649,13 @@ const SYNTH = {
 /* The lightweight offline versions retain the four Offshore Cup hooks. These tracks'
    recorded arrangements have exact bar-length loops (tools/score-offshore.mjs). */
 const THEMES = {
+  'apple-park': {
+    bpm: 132, root: 50, prog: [0, 5, 3, 7], minor: false,
+    leadWave: 'triangle', leadCut: 4400, leadVol: 0.1, bassWave: 'square', bassCut: 650, padVol: 0.045,
+    kick: [0, 3, 4], snareVol: 0.16, hatOdd: 0.08,
+    lead: [14, null, 11, 7, null, 9, 11, null, 14, 18, null, 16, 14, null, 11, null, 14, null, 11, 7, null, 9, 11, 14, 21, null, 19, 16, 14, 11, 7, null],
+    bass: [0, null, 12, 7, 0, null, 7, 12],
+  },
   /* Davos: mock-heroic alpine fanfare — brass-ish saw lead, oom-pah bass. */
   'davos': {
     bpm: 118, root: 50, prog: [0, 7, 5, 4], minor: false,

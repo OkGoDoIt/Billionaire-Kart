@@ -58,7 +58,7 @@ function linePilot(k, line) {
     return f >= 0 ? f * (tr.hwL[i] - 1.5) : f * (tr.hwR[i] - 1.5);
   };
   return () => {
-    const toGo = k.race.laps * tr.length - k.raceDistance, look = 6 + k.speed * 0.4;
+    const toGo = k.race.distance - k.raceDistance, look = 6 + k.speed * 0.4;
     tr.pointAt(k.s + look, latAt(k.s + look, toGo - look), P);
     const ang = wrapAngle(Math.atan2(P.x - k.x, P.z - k.z) - k.yaw);
     inp.steer = clamp(-ang * 2.4, -1, 1);
@@ -75,7 +75,7 @@ function run(track, line) {
   const me = race.players[0], ai = new AIDriver(me, 'hard', makeRng(3)), held = line.f == null ? null : linePilot(me, line);
   let n = 0, best = -1, bestT = 0, pilot = 'ai';
   while (!me.finished && n < 60 * 60 * 8) {
-    const toGo = race.laps * track.length - me.raceDistance;
+    const toGo = race.distance - me.raceDistance;
     if (held && pilot === 'ai' && toGo < APPROACH) { pilot = 'held'; best = me.raceDistance; bestT = 0; }
     if (pilot === 'held') {   // a held line that cannot get to the line (a wall in the way) hands back to the AI
       if (me.raceDistance > best + 2) { best = me.raceDistance; bestT = 0; } else if ((bestT += DT) > 3) pilot = 'ai (held line blocked)';
@@ -97,7 +97,8 @@ function run(track, line) {
     for (const e of me.events) { if (e.type === 'rescue') rescues++; else if (e.type === 'wall') walls++; }
     me.events.length = 0;
   }
-  const laps = dist / track.length;
+  const lapLength = track.lapLines ? race.distance / race.laps : track.length;
+  const laps = dist / lapLength;
   // a cool-down lap at the finished kart's pace covers well over half a lap in 40 s on every track
   const ok = laps > 0.5 && slowRun < 4 && !rescues;
   return { ok, msg: `${line.name} (${arrive}): ${laps.toFixed(2)} laps in ${AFTER} s after the line, longest stop ${slowRun.toFixed(1)} s, ${walls} wall hits, ${rescues} rescues` };

@@ -47,6 +47,8 @@ export class Track {
     this.offroad = SURFACES[def.offroad || 'grass'];
     this.roadSurface = SURFACES[def.surface || 'road'];
     this._sample();
+    this.lapLines = def.lapLines?.map(cp => this.sAtCp(cp));
+    if (this.lapLines) this.laps = this.lapLines.length;
     this._applySides();
     this._features();
     this._terrain();
@@ -207,7 +209,7 @@ export class Track {
       const i0 = this.indexAtCp(r.at), s0 = i0 * this.ds, len = r.len ?? 7;
       const full = r.w == null;
       const half = full ? 1e3 : r.w / 2;
-      return { s0, s1: s0 + len, len, lift: r.lift ?? 1.5, lat: latOf(r), half, full, trick: r.trick !== false, i0, kick: r.kick ?? 0 };
+      return { s0, s1: s0 + len, len, lift: r.lift ?? 1.5, lat: latOf(r), half, full, trick: r.trick !== false, i0, kick: r.kick ?? 0, customMesh: r.customMesh === true };
     });
     this.boosts = (def.boosts || []).map(b => {
       const i0 = this.indexAtCp(b.at), s0 = i0 * this.ds, len = b.len ?? 8;

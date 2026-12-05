@@ -8,6 +8,7 @@ import { makeGroundHit } from '../track/track.js';
 
 export const GP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 const NO_INPUT = { steer: 0, throttle: 0, brake: 0, drift: false, item: false };
+const BUMP_FEEDBACK_SPEED = 2.5;
 /** Split screen (#357): once the first local player finishes, the others have this many seconds to follow before
     they are placed by running position with an estimated time, as rivals still out on the track are. Their own
     pane counts down the last CAP_COUNTDOWN of them. */
@@ -21,7 +22,7 @@ export class Race {
   constructor(opts) {
     this.track = opts.track;
     this.cls = CLASSES[opts.cc || 150];
-    this.laps = opts.laps ?? this.track.laps;
+    this.laps = this.track.lapLines?.length ?? opts.laps ?? this.track.laps;
     this.mode = opts.mode || 'race';           // race | timetrial
     this.rng = makeRng(opts.seed ?? 12345);
     this.time = 0; this.countdown = opts.countdown ?? 3.6; this.frozen = true; this.state = 'countdown';
@@ -65,6 +66,8 @@ export class Race {
   }
 
   emit(type, data) { this.events.push({ type, data }); }
+
+  get distance() { return this.track.lapLines?.at(-1) ?? this.laps * this.track.length; }
 
   /** inputs: array indexed by playerIndex. */
   step(dt, inputs = []) {
@@ -139,7 +142,7 @@ export class Race {
         const j = -(1 + 0.45) * vn / (1 / mA + 1 / mB);
         if (!A.puppet) { A.vx -= (j / mA) * nx; A.vz -= (j / mA) * nz; }
         if (!B.puppet) { B.vx += (j / mB) * nx; B.vz += (j / mB) * nz; }
-        if (vn < -2.5) { A.emit('bump', { v: -vn, other: B }); B.emit('bump', { v: -vn, other: A }); }
+        if (vn < -BUMP_FEEDBACK_SPEED) { A.emit('bump', { v: -vn, other: B }); B.emit('bump', { v: -vn, other: A }); }
       }
     }
   }
@@ -171,8 +174,16 @@ export class Race {
         const dx = k.x - o.x, dz = k.z - o.z, rr = o.radius + k.radius * 0.85;
         if (dx * dx + dz * dz > rr * rr || Math.abs(k.y - o.y) > 2.2) continue;
         if (k.invincible) { if (o.kind !== 'timed') { o.t += 0; } continue; }
-        if (o.effect === 'bump') { const d = Math.hypot(dx, dz) || 1; k.x = o.x + (dx / d) * rr; k.z = o.z + (dz / d) * rr; const vn = (k.vx * dx + k.vz * dz) / d; if (vn < 0) { k.vx -= (dx / d) * vn * 1.6; k.vz -= (dz / d) * vn * 1.6; k.vx *= 0.7; k.vz *= 0.7; k.emit('bump', { v: -vn, other: null }); } }
-        else if (k.hurt(o.effect)) this.emit('obstacleHit', { kart: k, obstacle: o });
+        if (o.effect === 'bump') {
+          const d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
+          k.x = o.x + nx * rr; k.z = o.z + nz * rr;
+          const vn = k.vx * nx + k.vz * nz;
+          if (vn < 0) {
+            k.vx = (k.vx - nx * vn * 1.6) * 0.7;
+            k.vz = (k.vz - nz * vn * 1.6) * 0.7;
+            if (vn < -BUMP_FEEDBACK_SPEED) k.emit('bump', { v: -vn, other: null });
+          }
+        } else if (k.hurt(o.effect)) this.emit('obstacleHit', { kart: k, obstacle: o });
       }
     }
   }
@@ -217,7 +228,7 @@ export class Race {
       if (this.endT <= 0 || this.karts.every(k => k.finished)) {
         // anyone still out there is classified in running order
         for (const k of this.order) if (!k.finished) {
-          const remaining = this.laps * this.track.length - k.raceDistance;
+          const remaining = this.distance - k.raceDistance;
           k.finished = true; k.finishRank = this.finishOrder.length + 1; k.rank = k.finishRank; k.dnfEstimate = true;
           k.finishTime = this.time + remaining / Math.max(12, k.top * 0.92);
           this.finishOrder.push(k);

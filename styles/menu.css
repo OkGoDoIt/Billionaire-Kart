@@ -96,6 +96,12 @@
 @media (orientation: landscape) {
   .cards.tracks.many { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+@media (orientation: landscape) and (min-width: 740px) {
+  .screen-tracks .cards.tracks.many:has(.track:nth-child(13)) {
+    --track-name: min(calc(var(--u) * 1.39), 1.22vw);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
 .cards.tracks.many .card.track {
   display: grid;
   grid-template-rows: minmax(var(--track-photo-min), 1fr) auto;

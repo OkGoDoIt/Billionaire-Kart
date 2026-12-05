@@ -349,12 +349,12 @@ export class RaceView {
    * Tracks use these to change over a race (a lake that drains, a sky that fills with smoke, a fire that spreads).
    */
   _show() {
-    const r = this.race, ks = r.players.length ? r.players : r.karts, len = r.track.length || 1;
+    const r = this.race, ks = r.players.length ? r.players : r.karts;
     let lap = 1, prog = 0;
     for (const k of ks) {
       const l = Math.min(Math.max(k.lap || 0, 0), r.laps + 1);
       lap = Math.max(lap, Math.min(Math.max(l, 1), r.laps));
-      prog = Math.max(prog, k.finished || l > r.laps ? 1 : l < 1 ? 0 : (l - 1 + Math.min(Math.max(k.s / len, 0), 1)) / r.laps);
+      prog = Math.max(prog, k.raceProgress);
     }
     this.showLap = lap; this.showProgress = Math.max(this.showProgress || 0, Math.min(1, prog)); this.finalLap = lap >= r.laps;
   }

@@ -249,10 +249,11 @@ export class AIDriver {
   /** Sideways push away from karts, obstacles, and dropped hazards ahead. + = go left. */
   _wantAvoid(sp) {
     const k = this.kart, race = k.race;
+    const otherFloor = o => race.track.lapLines && Math.abs(o.y - k.y) > 3;
     let want = 0;
     const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
     for (const o of race.karts) {
-      if (o === k || o.rescueT > 0) continue;
+      if (o === k || o.rescueT > 0 || otherFloor(o)) continue;
       const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy;
       if (f < 1 || f > 14 + sp * 0.3) continue;
       const l = dx * cy - dz * sy; if (Math.abs(l) > 2.6) continue;
@@ -261,7 +262,7 @@ export class AIDriver {
       want += (l >= 0 ? -1 : 1) * (1 - f / 30);
     }
     for (const o of race.obstacles || []) {
-      if (!o.active && !o.warn) continue;
+      if ((!o.active && !o.warn) || otherFloor(o)) continue;
       const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy;
       if (f < 0.5 || f > 14 + sp * 0.5) continue;
       const l = dx * cy - dz * sy; if (Math.abs(l) > o.radius + 1.6) continue;
@@ -269,7 +270,7 @@ export class AIDriver {
       want += (l >= 0 ? -1.5 : 1.5);
     }
     for (const h of race.hazards || []) {
-      if (h.owner === k && h.age < 1) continue;
+      if ((h.owner === k && h.age < 1) || otherFloor(h)) continue;
       const dx = h.x - k.x, dz = h.z - k.z, f = dx * sy + dz * cy;
       if (f < 0.5 || f > 12 + sp * 0.45) continue;
       const l = dx * cy - dz * sy; if (Math.abs(l) > (h.radius || 1.2) + 1.4) continue;

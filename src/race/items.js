@@ -238,11 +238,15 @@ export class ItemSystem {
       const d = Math.hypot(k.x - at.x, k.z - at.z);
       if (d < R * 0.85 && Math.abs(k.y - at.y) < 4 && k.hurt('spin', user)) race.emit('kartHit', { by: user, victim: k, with: 'pr' });
     }
-    this._clearAround(at.x, at.z, R, user);
+    this._clearAround(at, R, user);
   }
-  _clearAround(x, z, R, user) {
-    for (const s of this.shots) if (Math.hypot(s.x - x, s.z - z) < R + (s.type === 'antitrust' ? 6 : 0)) { s.dead = true; this.race.emit('shotBlocked', { shot: s, by: user }); }
-    for (const h of this.hazards) if (Math.hypot(h.x - x, h.z - z) < R) h.dead = true;
+  _clearAround(at, R, user) {
+    const close = (o, radius, y = o.y) => Math.hypot(o.x - at.x, o.z - at.z) < radius &&
+      (!this.race.track.lapLines || Math.abs(y - at.y) < 4);
+    for (const s of this.shots) if (close(s, R + (s.type === 'antitrust' ? 6 : 0), s.hoverTarget?.y ?? s.y)) {
+      s.dead = true; this.race.emit('shotBlocked', { shot: s, by: user });
+    }
+    for (const h of this.hazards) if (close(h, R)) h.dead = true;
   }
 
   _smear(user, rank = user.rank) {   // rank: online, the user's rank on its owner's device
@@ -284,7 +288,7 @@ export class ItemSystem {
     const race = this.race, list = this.hazards;
     for (const k of race.karts) {
       if (k._steal) { k._steal.t -= dt; if (k._steal.t <= 0) this._deliver(k); }
-      if (k.shockT > 0) { k.shockT -= dt; this._clearAround(k.x, k.z, 9.5, k); }
+      if (k.shockT > 0) { k.shockT -= dt; this._clearAround(k, 9.5, k); }
     }
     for (let i = list.length - 1; i >= 0; i--) {
       const h = list[i];
@@ -314,7 +318,7 @@ export class ItemSystem {
       const d = Math.hypot(k.x - x, k.z - z);
       if (d < R && Math.abs(k.y - y) < 5 && k.hurt(d < R * 0.6 ? 'tumble' : 'spin', owner)) race.emit('kartHit', { by: owner, victim: k, with: withItem });
     }
-    for (const h of this.hazards) if (Math.hypot(h.x - x, h.z - z) < R * 0.8) h.dead = true;
+    for (const h of this.hazards) if (Math.hypot(h.x - x, h.z - z) < R * 0.8 && (!race.track.lapLines || Math.abs(h.y - y) < 4)) h.dead = true;
   }
 
   /** True if the kart's held item can block a hit coming from (fx,fz). Consumes one use. */
@@ -505,7 +509,11 @@ export class ItemSystem {
     const straight = () => { for (let j = 0; j < 26; j += 3) if (Math.abs(tr.curv[mod(k.hit.i + j, tr.N)]) > 1 / 75) return false; return true; };
     const near = (ahead, maxD, maxL) => {
       const sy = Math.sin(k.yaw), cy = Math.cos(k.yaw);
-      for (const o of race.karts) { if (o === k || o.rescueT > 0) continue; const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy, l = dx * cy - dz * sy; if ((ahead ? f > 3 && f < maxD : f < -2 && f > -maxD) && Math.abs(l) < maxL) return o; }
+      for (const o of race.karts) {
+        if (o === k || o.rescueT > 0 || (tr.lapLines && Math.abs(o.y - k.y) > 3)) continue;
+        const dx = o.x - k.x, dz = o.z - k.z, f = dx * sy + dz * cy, l = dx * cy - dz * sy;
+        if ((ahead ? f > 3 && f < maxD : f < -2 && f > -maxD) && Math.abs(l) < maxL) return o;
+      }
       return null;
     };
     k._held = (k._held || 0) + 0.25;

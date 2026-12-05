@@ -38,16 +38,29 @@ function mapBase(tr, size, k = 1) {
   const b = tr.bounds, pad = size * 0.05, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const sc = (size - pad * 2) / span, ox = (size - (b.maxX - b.minX) * sc) / 2, oz = (size - (b.maxZ - b.minZ) * sc) / 2;
   const xy = (x, z) => [(x - b.minX) * sc + ox, (z - b.minZ) * sc + oz];
-  const bg = document.createElement('canvas'); bg.width = bg.height = size;
-  const g = bg.getContext('2d'), path = new Path2D();
-  for (let i = 0; i <= tr.N; i += 2) { const k = i % tr.N, [x, y] = xy(tr.px[k], tr.pz[k]); if (i) path.lineTo(x, y); else path.moveTo(x, y); }
-  path.closePath();
-  g.lineJoin = g.lineCap = 'round';
-  g.strokeStyle = 'rgba(10,12,30,0.75)'; g.lineWidth = 22 * k; g.stroke(path);
-  g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 12 * k; g.stroke(path);
-  // start line tick
-  const [sx, sy] = xy(tr.px[0], tr.pz[0]); g.fillStyle = '#12142b'; g.beginPath(); g.arc(sx, sy, 7 * k, 0, 7); g.fill(); g.fillStyle = '#ffd23c'; g.beginPath(); g.arc(sx, sy, 4 * k, 0, 7); g.fill();
-  return { bg, xy };
+  const lines = tr.lapLines?.map(s => Math.round(s / tr.ds)) ?? [];
+  const path = (start, end) => {
+    const p = new Path2D(); p.moveTo(...xy(tr.px[start], tr.pz[start]));
+    for (let i = start + 2; i < end; i += 2) p.lineTo(...xy(tr.px[i], tr.pz[i]));
+    p.lineTo(...xy(tr.px[end % tr.N], tr.pz[end % tr.N]));
+    if (end === tr.N) p.closePath();
+    return p;
+  };
+  const ranges = lines.length ? lines.map((end, i) => [lines[i - 1] ?? 0, end]) : [[0, tr.N]];
+  const paths = ranges.map(([start, end]) => path(start, end));
+  const draw = active => {
+    const bg = document.createElement('canvas'); bg.width = bg.height = size;
+    const g = bg.getContext('2d'); g.lineJoin = g.lineCap = 'round';
+    const route = active == null ? paths : [paths[active]];
+    for (const p of route) { g.strokeStyle = 'rgba(10,12,30,0.75)'; g.lineWidth = 22 * k; g.stroke(p); }
+    for (const p of route) { g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 12 * k; g.stroke(p); }
+    const mark = active == null ? 0 : ranges[active][1];
+    const [sx, sy] = xy(tr.px[mark], tr.pz[mark]);
+    g.fillStyle = '#12142b'; g.beginPath(); g.arc(sx, sy, 7 * k, 0, 7); g.fill();
+    g.fillStyle = '#ffd23c'; g.beginPath(); g.arc(sx, sy, 4 * k, 0, 7); g.fill();
+    return bg;
+  };
+  return { bg: draw(), xy, sectionMaps: lines.length ? paths.map((_, i) => draw(i)) : null };
 }
 /** Portraits for map markers, loaded once; a kart whose portrait has not arrived yet keeps its colored dot. */
 function loadFaces(karts) {
@@ -114,7 +127,7 @@ export class Hud {
     const c = this.map = el('canvas', 'hud-map'); this.root.appendChild(c);
     const S = this.mapSize = 220; c.width = c.height = S * 2; // 2x for sharpness
     const base = mapBase(this.race.track, S * 2);
-    this.mapXY = base.xy; this.mapBg = base.bg;
+    this.mapXY = base.xy; this.mapBg = base.bg; this.sectionMaps = base.sectionMaps;
     this.mapCtx = c.getContext('2d');
     this.mapFaces = loadFaces([...this.race.order, this.kart]);
   }
@@ -122,10 +135,12 @@ export class Hud {
   _drawMap() {
     const g = this.mapCtx; if (!g) return;
     g.clearRect(0, 0, this.map.width, this.map.height);
-    g.drawImage(this.mapBg, 0, 0);
+    const section = this.sectionMaps && clamp((this.mapWatch || this.kart).lap, 1, this.sectionMaps.length);
+    g.drawImage(section ? this.sectionMaps[section - 1] : this.mapBg, 0, 0);
     const order = this.race.order;
     for (let i = order.length - 1; i >= -1; i--) {
       const k = i < 0 ? this.mapWatch : order[i]; if (!k || k === this.kart || (i >= 0 && k === this.mapWatch)) continue;   // the watched kart is drawn last, on top
+      if (section && clamp(k.lap, 1, this.sectionMaps.length) !== section) continue;
       const [x, y] = this.mapXY(k.x, k.z);
       const face = this.mapFaces?.get(k.racer.portrait), hasFace = !!(face?.complete && face.naturalWidth);
       if (hasFace) this._mapFace(g, face, x, y, k === this.mapWatch ? 18 : 15, k === this.mapWatch ? '#ffd23c' : undefined);   // after the line: the one you are watching wears gold

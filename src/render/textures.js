@@ -317,7 +317,18 @@ export function roadSkin(name, style = {}) {
       for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,120,140' : '60,0,10'},0.12)`; g.fillRect(rng() * w, rng() * h, 2, 2); }
       g.fillStyle = '#f2c94c'; g.fillRect(w * 0.04, 0, w * 0.03, h); g.fillRect(w * 0.93, 0, w * 0.03, h);
     }, { aniso: 16 }) };
+    case 'terrazzo': return { tile: 12, roughness: 0.51, map: canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#b9c5c0'; g.fillRect(0, 0, w, h);
+      const rng = rngOf(59);
+      for (let i = 0; i < 3100; i++) {
+        g.fillStyle = rng() < 0.52 ? '#d8ddd3' : '#8eaaa6';
+        g.fillRect(rng() * w, rng() * h, 1 + rng() * 3, 1 + rng() * 2);
+      }
+      g.fillStyle = '#9eafae';
+      for (let i = 0; i < 4; i++) { g.fillRect(i * w / 4, 0, 2, h); g.fillRect(0, i * h / 4, w, 2); }
+      lines(g, w, h, '#f7fff9');
+    }, { aniso: 8 }) };
     default: return { tile: style.tile ?? 18, roughness: style.roughness ?? 0.82, map: roadTexture(style) };
   }
 }
-export const ROAD_SKINS = ['asphalt', 'wood', 'sand', 'dirt', 'metal', 'neon', 'glass', 'snow', 'ice', 'stone', 'cobble', 'carpet'];
+export const ROAD_SKINS = ['asphalt', 'wood', 'sand', 'dirt', 'metal', 'neon', 'glass', 'snow', 'ice', 'stone', 'cobble', 'carpet', 'terrazzo'];

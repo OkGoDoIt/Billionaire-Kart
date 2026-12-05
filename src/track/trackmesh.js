@@ -235,13 +235,14 @@ export function buildTrackMesh(track, look = {}) {
           const bx = px[i] + lx[i] * b, by = py[i] + ly[i] * b, bz = pz[i] + lz[i] * b;
           const stripe = Math.floor((r * ds) / 4) % 2 === 0;
           const cc = stripe ? cStripe : cWall;
+          const drop = track.bridge[i] ? (track.def.bridgeWallDrop ?? 2.5) : 2.5;
           const first = gW.count, inx = -lx[i] * side, inz = -lz[i] * side;
           gW.v(ax, ay - 0.3, az, inx, 0, inz, 0, 0, cWall[0], cWall[1], cWall[2]);
           gW.v(ax, ay + h * 0.55, az, inx, 0, inz, 0, 0.55, cWall[0], cWall[1], cWall[2]);
           gW.v(ax, ay + h * 0.55, az, inx, 0, inz, 0, 0.55, cc[0], cc[1], cc[2]);
           gW.v(ax, ay + h, az, inx, 0.3, inz, 0, 1, cc[0], cc[1], cc[2]);
           gW.v(bx, by + h, bz, -inx, 0.3, -inz, 1, 1, cc[0], cc[1], cc[2]);
-          gW.v(bx, by - 2.5, bz, -inx, 0, -inz, 1, 0, cWall[0] * 0.8, cWall[1] * 0.8, cWall[2] * 0.8);
+          gW.v(bx, by - drop, bz, -inx, 0, -inz, 1, 0, cWall[0] * 0.8, cWall[1] * 0.8, cWall[2] * 0.8);
           if (prevW >= 0) {
             for (const k of [0, 2, 3, 4]) { if (side > 0) gW.quad(first + k, prevW + k, first + k + 1, prevW + k + 1); else gW.quad(prevW + k, first + k, prevW + k + 1, first + k + 1); }
           }
@@ -358,7 +359,7 @@ export function buildTrackMesh(track, look = {}) {
     const g = new Geo();
     const P = new THREE.Vector3();
     for (const rmp of track.ramps) {
-      if (track.deckK?.[rmp.i0]) continue;
+      if (rmp.customMesh || track.deckK?.[rmp.i0]) continue;
       const steps = Math.max(4, Math.round(rmp.len / 1.2)), i0 = rmp.i0;
       const latA = rmp.full ? -track.hwR[i0] : rmp.lat - rmp.half, latB = rmp.full ? track.hwL[i0] : rmp.lat + rmp.half;
       let prev = -1;
@@ -386,8 +387,10 @@ export function buildTrackMesh(track, look = {}) {
         }
       }
     }
-    mats.ramp = makeChevronMaterial({ a: 0x1f6bff, b: 0x7fe0ff, speed: 1.6, glow: 0.35, side: THREE.DoubleSide });
-    add('ramps', g.build(true), mats.ramp, { cast: true });
+    if (g.count) {
+      mats.ramp = makeChevronMaterial({ a: 0x1f6bff, b: 0x7fe0ff, speed: 1.6, glow: 0.35, side: THREE.DoubleSide });
+      add('ramps', g.build(true), mats.ramp, { cast: true });
+    }
   }
 
   /* ----- boost pads ----- */
@@ -408,15 +411,19 @@ export function buildTrackMesh(track, look = {}) {
     add('boosts', g.build(), mats.boost, { order: 2 });
   }
 
-  /* ----- start line ----- */
+  /* ----- start and finish lines ----- */
   {
     const g = new Geo(); const P = new THREE.Vector3();
     // An asymmetric road can have a second legal lane beyond the narrower half.
-    for (const [s, v] of [[-1.6, 0], [1.6, 0.5]]) for (const lat of [-hwR[0], hwL[0]]) {
-      track.pointAt(s, lat, P, 0.03);
-      g.v(P.x, P.y, P.z, 0, 1, 0, (lat + hwR[0]) / 6.4, v);
+    const lines = track.lapLines ? [0, track.lapLines.at(-1)] : [0];
+    for (const line of lines) {
+      const i = Math.round(line / ds), first = g.count;
+      for (const [s, v] of [[-1.6, 0], [1.6, 0.5]]) for (const lat of [-hwR[i], hwL[i]]) {
+        track.pointAt(line + s, lat, P, 0.03);
+        g.v(P.x, P.y, P.z, 0, 1, 0, (lat + hwR[i]) / 6.4, v);
+      }
+      g.quad(first, first + 1, first + 2, first + 3);
     }
-    g.quad(0, 1, 2, 3);
     mats.checker = new THREE.MeshStandardMaterial({ map: checkerTexture(8), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     add('startline', g.build(), mats.checker, { order: 2 });
   }

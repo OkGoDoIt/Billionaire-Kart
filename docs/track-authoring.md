@@ -67,6 +67,7 @@ export default {
 - Per point: `w` (road width there), `wl`/`wr` (half-widths if asymmetric), `bank` (extra banking in degrees; the engine already banks corners automatically).
 - Height comes from the `y` values. Keep grades under about 10%. Crests that drop away quickly make karts catch air, which is good in moderation.
 - The track may cross over itself only with a bridge (mark the upper section in `bridges`) and at least 9 m of clearance.
+- For a continuous course with separate lap routes, `lapLines` lists the control-point timing lines in order after point 0. The last line is the finish. Leave enough road after it for the cooldown and for the path to close behind the starting grid. `apple-park.js` uses this for floor changes, with independent checkpoints for each lap and a minimap of the current section.
 
 ### Edges
 

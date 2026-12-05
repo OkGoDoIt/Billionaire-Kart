@@ -117,13 +117,13 @@ function jobs() {
       block(b, 'cyan', [0.17, 0.30, 0.05], [side * (x - 0.66), 2.9, z + 0.28], 0.022);
     }
   }
-  block(b, 'ink', [13.7, 1.72, 1.12], [0, 6.37, 4.73], 0.12);
+  block(b, 'ink', [13.6, 1.94, 1.12], [0, 6.37, 4.73], 0.12);
   const group = model(b);
-  group.add(surfaceLabel('FOUNDER’S MAUSOLEUM', '', {
-    w: 13.5, h: 1.55, pos: [0, 6.37, 5.31], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
+  group.add(surfaceLabel('JOBS MAUSOLEUM', '', {
+    w: 13.35, h: 1.77, pos: [0, 6.37, 5.31], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
   }));
   group.add(surfaceLabel('ONE MORE THING', '', {
-    w: 8.2, h: 1.25, pos: [0, 2.38, 1.006], paper: '#182031', foreground: '#ffdc8a',
+    w: 5.4, h: 0.92, pos: [0, 2.38, 1.006], paper: '#182031', foreground: '#ffdc8a',
   }));
   const lidBuilder = new ModelBuilder();
   block(lidBuilder, 'dark', [6.06, 0.31, 2.70], [0, 0.06, 1.35], 0.19);
@@ -355,8 +355,9 @@ function repair() {
   block(b, 'ink', [5.37, 0.23, 0.45], [-1.12, 4.49, 0.5], 0.09);
   block(b, 'gold', [5.22, 0.075, 0.12], [-1.12, 4.51, 0.78], 0.031);
   block(b, 'metal', [0.49, 1.38, 0.48], [-3.72, 3.85, 0.5], 0.15);
+  for (const x of [-4.8, 4.8]) block(b, 'casing', [0.35, 3.75, 0.47], [x, 2.59, 1.34], 0.08);
   const group = exhibit(b, 'CRACKGATE CARE', 'PLEASE FOLD RESPONSIBLY', {
-    w: 10.1, z: 2.07, y: 1.80, backing: 'casing', paper: '#ffedd8', foreground: '#4e1b3f', accent: '#a03169',
+    w: 13.1, z: 1.57, y: 5.10, h: 2.56, backing: 'casing', paper: '#ffedd8', foreground: '#4e1b3f', accent: '#a03169',
   });
   const strip = new THREE.Mesh(box(1, 0.49, 0.05, 0.019, 1), plastic(0xffdf78, 0.80));
   strip.position.set(-2.42, 3.32, 0.85);
@@ -422,9 +423,10 @@ function accessories() {
     spherePart(b, 'gold', 0.22, [x, 3.1, 0.77]);
   }
   line(b, 'pink', [[-3.9, 2.79, 0.77], [-2.3, 2.1, 1.46], [0, 1.98, 1.68], [2.3, 2.1, 1.46], [3.9, 2.79, 0.77]], 0.075);
+  for (const x of [-4.55, 4.55]) block(b, 'gold', [0.16, 4.7, 0.16], [x, 3.16, -0.54], 0.035);
   // The velvet rope protects a mount and empty air where the screen should be.
   return exhibit(b, 'THE $999 STAND', 'DISPLAY SOLD SEPARATELY', {
-    w: 10.95, z: 2.28, y: 1.66, backing: 'gold', paper: '#5c192c', foreground: '#fff4d6', accent: '#ffcb77',
+    w: 10.95, h: 2.18, z: -0.42, y: 5.6, backing: 'gold', paper: '#5c192c', foreground: '#fff4d6', accent: '#ffcb77',
   });
 }
 

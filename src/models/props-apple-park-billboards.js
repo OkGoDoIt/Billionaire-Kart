@@ -34,17 +34,20 @@ function billboard(title, caption, { w = 15, h = 3.2, y = 4.3, bg = '#182132', f
 
 /** The spaceship has landed. Please do not touch the spaceship. */
 function hoverRing() {
-  return billboard('THE SPACESHIP HAS LANDED', 'PLEASE DO NOT TOUCH THE SPACESHIP', {
-    bg: '#101d2b', fg: '#eaf6ff', accent: '#7ce7ff',
+  return billboard('SPACESHIP PARK', 'PLEASE DO NOT TAP THE GLASS', {
+    w: 15.5, bg: '#101d2b', fg: '#eaf6ff', accent: '#7ce7ff',
     extra(group) {
       const b = new ModelBuilder();
       // the ring itself, hovering a hand's width over its lawn, gear hidden by planters
-      b.add('paper', torus(3.4, 0.55, 10, 36), { p: [0, 1.15, 2.6], r: [Math.PI / 2, 0, 0] });
+      for (const [mat, y, radius] of [['paper', 1.85, 3.82], ['blue', 1.56, 3.66], ['paper', 1.27, 3.80],
+        ['blue', 0.98, 3.66], ['paper', 0.69, 3.78]]) {
+        b.add(mat, torus(radius, 0.20, 8, 42), { p: [0, y, 2.6], r: [Math.PI / 2, 0, 0] });
+      }
       for (const a of [0.4, 1.7, 2.9, 4.2, 5.4]) {
         const x = 3.4 * Math.sin(a), z = 2.6 + 3.4 * Math.cos(a);
         b.add('leaf', box(0.9, 0.7, 0.9, 0.12, 1), { p: [x, 0.35, z] });
       }
-      group.add(b.build({ paper, leaf: plastic(0x4d9e57, 0.8) }, { cast: false }));
+      group.add(b.build({ paper, leaf: plastic(0x4d9e57, 0.8), blue: plastic(0x4f9bb7, 0.33, 0.25) }, { cast: false }));
     },
   });
 }
@@ -78,35 +81,36 @@ function pawnGold() {
     w: 12.5, bg: '#33240a', fg: '#ffecad', accent: '#ebbe64',
     extra(group) {
       const b = new ModelBuilder();
-      b.add('gold', box(1.7, 2.3, 0.5, 0.14, 1), { p: [-2.2, 1.15, 2.4] });
-      b.add('ink', box(1.3, 1.5, 0.12, 0.05, 1), { p: [-2.2, 1.35, 2.68] });
-      b.add('gold', box(0.9, 0.5, 0.44, 0.1, 1), { p: [-2.2, 2.55, 2.4] });
-      // the scale it is being weighed on
-      b.add('metal', cyl(0.16, 0.2, 1.0, 10), { p: [1.8, 0.5, 2.4] });
-      b.add('metal', cyl(1.05, 1.05, 0.12, 20), { p: [1.8, 1.06, 2.4] });
-      b.add('gold', box(1.15, 0.3, 0.7, 0.08, 1), { p: [1.8, 1.3, 2.4], r: [0, 0, 0.06] });
-      group.add(b.build({ gold: plastic(0xd9a441, 0.3, 0.8), ink, metal }, { cast: false }));
+      b.add('metal', box(6.4, 0.20, 0.24, 0.07, 1), { p: [0, 0.78, 2.95], r: [0, 0, 0.07] });
+      b.add('metal', cyl(0.29, 0.48, 0.74, 12), { p: [0, 0.37, 2.95] });
+      for (const [x, y] of [[-2.67, 0.67], [2.67, 1.04]]) {
+        b.add('gold', cyl(1.42, 1.34, 0.14, 20), { p: [x, y, 2.95] });
+      }
+      b.add('strap', box(1.12, 0.75, 0.42, 0.11, 1), { p: [-2.67, 2.68, 2.86] });
+      b.add('gold', box(2.06, 1.82, 0.55, 0.23, 2), { p: [-2.67, 1.65, 2.96] });
+      b.add('ink', box(1.76, 1.51, 0.12, 0.16, 1), { p: [-2.67, 1.65, 3.21] });
+      b.add('gold', cyl(0.21, 0.21, 0.34, 12), { p: [-1.58, 1.78, 2.96], r: [0, 0, Math.PI / 2] });
+      for (const [x, y, z, turn] of [[2.36, 1.23, 2.72, 0.12], [2.92, 1.23, 3.13, -0.17], [2.60, 1.53, 2.97, 0.06]]) {
+        b.add('gold', box(1.21, 0.25, 0.57, 0.07, 1), { p: [x, y, z], r: [0, turn, 0] });
+      }
+      group.add(b.build({ gold: plastic(0xe5b554, 0.33, 0.7), strap: plastic(0x8f511e, 0.72), ink, metal }, { cast: false }));
     },
   });
 }
 
-/** The $999 stand arrives by armored truck. It is just a stand. */
+/** An armored truck delivers the accessory exhibit's stand. */
 function standTruck() {
-  return billboard('SPECIAL DELIVERY', 'IT’S JUST A STAND', {
-    y: 5.1, bg: '#12291f', fg: '#eafff2', accent: '#5ff0b5',
-    extra(group) {
-      const b = new ModelBuilder();
-      b.add('ink', box(4.9, 2.0, 2.0, 0.16, 1), { p: [0, 1.45, 2.6] });
-      b.add('ink', box(1.5, 1.3, 1.9, 0.14, 1), { p: [3.1, 1.1, 2.6] });
-      b.add('glass', box(0.9, 0.62, 1.7, 0.08, 1), { p: [3.35, 1.42, 2.6] });
-      for (const x of [-1.7, 1.7, 3.1]) for (const z of [1.85, 3.35]) b.add('tyre', cyl(0.52, 0.52, 0.34, 14), { p: [x, 0.52, z], r: [0, 0, Math.PI / 2] });
-      // one small velvet cushion on the tarmac, holding the entire delivery
-      b.add('velvet', box(1.3, 0.3, 1.3, 0.1, 1), { p: [-3.6, 0.15, 3.4] });
-      b.add('metal', box(0.24, 0.95, 0.24, 0.04, 1), { p: [-3.6, 0.78, 3.4] });
-      b.add('metal', box(1.05, 0.16, 0.7, 0.04, 1), { p: [-3.6, 1.32, 3.4] });
-      group.add(b.build({ ink, glass: plastic(0x1b2533, 0.15, 0.5), tyre: plastic(0x14161a, 0.9), velvet: plastic(0x7c1d3a, 0.85), metal }, { cast: false }));
-    },
-  });
+  const b = new ModelBuilder();
+  b.add('ink', box(4.9, 2.0, 2.0, 0.16, 1), { p: [0, 1.45, 2.6] });
+  b.add('ink', box(1.5, 1.3, 1.9, 0.14, 1), { p: [3.1, 1.1, 2.6] });
+  b.add('glass', box(0.9, 0.62, 1.7, 0.08, 1), { p: [3.35, 1.42, 2.6] });
+  for (const x of [-1.7, 1.7, 3.1]) {
+    for (const z of [1.6, 3.6]) b.add('tyre', cyl(0.52, 0.52, 0.34, 14), { p: [x, 0.52, z], r: [Math.PI / 2, 0, 0] });
+  }
+  b.add('velvet', box(1.3, 0.3, 1.3, 0.1, 1), { p: [-3.6, 0.15, 3.4] });
+  b.add('metal', box(0.24, 0.95, 0.24, 0.04, 1), { p: [-3.6, 0.78, 3.4] });
+  b.add('metal', box(1.05, 0.16, 0.7, 0.04, 1), { p: [-3.6, 1.32, 3.4] });
+  return b.build({ ink, glass: plastic(0x1b2533, 0.15, 0.5), tyre: plastic(0x14161a, 0.9), velvet: plastic(0x7c1d3a, 0.85), metal }, { cast: false });
 }
 
 /** Four Mac Pro wheels on velvet pillows. The kart they belong to is on blocks. */

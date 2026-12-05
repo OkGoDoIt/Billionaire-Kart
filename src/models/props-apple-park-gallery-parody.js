@@ -239,9 +239,10 @@ function maps() {
   mapPin.bezierCurveTo(-0.32, -1.02, -1.19, -0.42, -1.25, 0.38);
   mapPin.bezierCurveTo(-1.25, 2.0, 1.27, 2.0, 1.27, 0.38);
   mapPin.bezierCurveTo(1.19, -0.42, 0.32, -1.02, 0, -1.55);
-  b.add('red', new ExtrudeGeometry(mapPin, { depth: 0.37, bevelEnabled: true, bevelSize: 0.13, bevelThickness: 0.12, bevelSegments: 1, curveSegments: 8 }), { p: [-3.42, 3.43, -0.12] });
-  b.add('white', cyl(0.46, 0.46, 0.11, 22), { p: [-3.41, 3.94, 0.329], r: [Math.PI / 2, 0, 0] });
-  block(b, 'graphite', [9.9, 2.9, 0.46], [1.50, 3.51, -0.65], 0.19);
+  b.add('red', new ExtrudeGeometry(mapPin, { depth: 0.37, bevelEnabled: true, bevelSize: 0.13, bevelThickness: 0.12, bevelSegments: 1, curveSegments: 8 }), { p: [-3.74, 1.6, 1.38], s: 0.70 });
+  b.add('white', cyl(0.32, 0.32, 0.08, 22), { p: [-3.74, 1.96, 1.698], r: [Math.PI / 2, 0, 0] });
+  block(b, 'graphite', [11.16, 2.96, 0.46], [0, 3.64, 0.16], 0.19);
+  for (const x of [-4.45, 4.45]) block(b, 'graphite', [0.31, 2.1, 0.34], [x, 1.45, 0.15], 0.07);
   block(b, 'graphite', [5.13, 0.49, 1.18], [1.15, 0.725, 1.12], 0.14);
   // The route crosses a plane. A bright fuselage and wings make the wrong destination legible on approach.
   round(b, 'white', [1.54, 1.57, 0.96], [3.06, 0.40, 0.40]);
@@ -253,7 +254,7 @@ function maps() {
   for (let x = -0.49; x <= 3.1; x += 0.52) round(b, 'graphite', [x, 1.65, 1.35], [0.12, 0.074, 0.04]);
   for (const x of [-4.3, -2.9, -1.5, -0.10, 1.30, 2.70, 4.10]) block(b, 'chill', [0.15, 0.11, 0.15], [x, 0.62, 2.19], 0.033);
   const group = build(b);
-  label(group, 'YOU HAVE ARRIVED', 'SIR, THIS IS A TAXIWAY.', [1.50, 3.51, -0.409], 9.5, 2.6, { bg: '#123458', accent: '#9ee2f1' });
+  label(group, 'YOU HAVE ARRIVED', 'SIR, THIS IS A TAXIWAY.', [0, 3.64, 0.406], 10.85, 2.72, { bg: '#123458', accent: '#9ee2f1' });
   return group;
 }
 

@@ -15,6 +15,7 @@ import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, fa
 import { appleParkPlazaParody } from '../models/props-apple-park-plaza-parody.js';
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
+import { appleParkBillboard } from '../models/props-apple-park-billboards.js';
 
 function orbit(degrees, radius, y, w = 18) {
   const angle = degrees * Math.PI / 180;
@@ -143,6 +144,17 @@ const ROOF_PARODY = [
   { gag: 'ipodWeatherPole', at: 54.82, side: 1, offset: 7.25, look: 40, floor: 23.15 },
 ];
 const CLEAR_FURNITURE = [SPLIT_VIEW, MINI_POWER].flatMap(at => [-1, 1].map(side => ({ at, side })));
+/* Fleet humor pass (#408): roadside billboards in the stretches that had no
+   gag in frame — the start, the mid-ring, and the long roof run. Builders live
+   in props-apple-park-billboards.js; these entries only place them. */
+const BILLBOARDS = [
+  { gag: 'hoverRing', at: 1.6, side: 1, offset: 12, look: 40, floor: 0 },
+  { gag: 'chandelier', at: 5.9, side: -1, offset: 6.8, look: 36, floor: 0.36 },
+  { gag: 'pawnGold', at: 14.2, side: -1, offset: 9, look: 36, floor: 0.36 },
+  { gag: 'standTruck', at: 17.4, side: 1, offset: 9.5, look: 36, floor: 0.36 },
+  { gag: 'wheels', at: 48.6, side: 1, offset: 7.5, look: 38, floor: 23.15 },
+  { gag: 'pigCrew', at: 54.2, side: -1, offset: 7.5, look: 38, floor: 23.15 },
+];
 
 function gate(ctx, at, name, accent, { lights = false, doors = false } = {}) {
   const { track, view } = ctx;
@@ -529,6 +541,7 @@ export default {
     decorateGags(ctx, PLAZA_PARODY, appleParkPlazaParody);
     decorateGags(ctx, GALLERY_PARODY, appleParkGalleryParody);
     decorateGags(ctx, ROOF_PARODY, appleParkRoofParody);
+    decorateGags(ctx, BILLBOARDS, appleParkBillboard);
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });
   },

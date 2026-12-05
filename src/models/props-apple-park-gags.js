@@ -43,7 +43,7 @@ function caseBase(builder, w, d, trim = 'cyan') {
   block(builder, trim, [w * 0.92, 0.06, 0.07], [0, 0.47, d / 2 + 0.022], 0.02);
 }
 
-function exhibit(builder, title, caption, { w, z, y = 1.56, h = 1.94, backing = 'ink', paper = '#122038', foreground = '#ffffff', accent = '#71e7ff' }) {
+function exhibit(builder, title, caption, { w, z, y = 1.82, h = 2.35, backing = 'ink', paper = '#122038', foreground = '#ffffff', accent = '#71e7ff' }) {
   block(builder, backing, [w + 0.17, h + 0.12, 0.25], [0, y, z - 0.14], 0.1);
   const group = model(builder);
   group.add(surfaceLabel(title, caption, { w, h, pos: [0, y, z], paper, foreground, accent, stripe: true }));
@@ -112,10 +112,10 @@ function jobs() {
   block(b, 'ink', [10.18, 1.22, 1.12], [0, 6.37, 4.73], 0.12);
   const group = model(b);
   group.add(surfaceLabel('FOUNDER’S MAUSOLEUM', '', {
-    w: 10, h: 1.05, pos: [0, 6.37, 5.31], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
+    w: 13.5, h: 1.55, pos: [0, 6.37, 5.31], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
   }));
   group.add(surfaceLabel('ONE MORE THING', '', {
-    w: 5.40, h: 0.84, pos: [0, 2.38, 1.006], paper: '#182031', foreground: '#ffdc8a',
+    w: 8.2, h: 1.25, pos: [0, 2.38, 1.006], paper: '#182031', foreground: '#ffdc8a',
   }));
   const lidBuilder = new ModelBuilder();
   block(lidBuilder, 'dark', [6.06, 0.31, 2.70], [0, 0.06, 1.35], 0.19);
@@ -282,7 +282,7 @@ function euro() {
   }
   b.add('metal', cyl(1.19, 1.34, 0.21, 16), { p: [2.7, 1.86, 0.5] });
   const group = exhibit(b, 'STEERING PENALTY', '€500M FOR THE TURN SIGNAL', {
-    w: 10.2, z: 1.56, y: 1.24, backing: 'gold', paper: '#ffe9b4', foreground: '#33243d', accent: '#9b3042',
+    w: 10.2, z: 1.56, y: 1.5, backing: 'gold', paper: '#ffe9b4', foreground: '#33243d', accent: '#9b3042',
   });
   const hammer = new ModelBuilder();
   block(hammer, 'ink', [3.12, 0.3, 0.35], [-1.35, 0, 0], 0.12);
@@ -366,7 +366,7 @@ function ive() {
     return model(b);
   };
   const group = exhibit(b, 'DESIGN DIVORCE', 'HE GOT THE PORTS', {
-    w: 12.1, z: 2.41, y: 1.32, backing: 'casing', paper: '#f3dbe6', foreground: '#3e2251', accent: '#934066',
+    w: 12.1, z: 2.41, y: 1.45, h: 2.0, backing: 'casing', paper: '#f3dbe6', foreground: '#3e2251', accent: '#934066',
   });
   const studios = [room(-1), room(1)];
   group.add(...studios);
@@ -468,7 +468,7 @@ function accessories() {
   line(b, 'pink', [[-3.9, 2.79, 0.77], [-2.3, 2.1, 1.46], [0, 1.98, 1.68], [2.3, 2.1, 1.46], [3.9, 2.79, 0.77]], 0.075);
   // The velvet rope protects a mount and empty air where the screen should be.
   return exhibit(b, 'THE $999 STAND', 'DISPLAY SOLD SEPARATELY', {
-    w: 10.95, z: 2.28, y: 1.45, backing: 'gold', paper: '#5c192c', foreground: '#fff4d6', accent: '#ffcb77',
+    w: 10.95, z: 2.28, y: 1.66, backing: 'gold', paper: '#5c192c', foreground: '#fff4d6', accent: '#ffcb77',
   });
 }
 

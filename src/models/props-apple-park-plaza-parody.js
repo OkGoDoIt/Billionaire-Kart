@@ -259,8 +259,8 @@ function airpower() {
 function bigBrother() {
   const b = new ModelBuilder();
   platform(b, 'ink', 12.56, 5.94);
-  block(b, 'putty', [9.4, 4.62, 2.67], [0.63, 2.73, -0.61], undefined, 0.49);
-  block(b, 'navy', [7.94, 3.41, 0.42], [0.65, 2.86, 0.89], undefined, 0.37);
+  block(b, 'putty', [10.6, 7.6, 2.67], [0.63, 4.2, -0.61], undefined, 0.49);
+  block(b, 'navy', [9.9, 7.3, 0.42], [0.65, 4.35, 0.89], undefined, 0.37);
   block(b, 'cream', [8.87, 0.56, 0.31], [0.65, 0.93, 1.14], undefined, 0.16);
   for (const x of [-3.17, -2.84, -2.51, 3.86, 4.19, 4.52]) ball(b, 'ink', [x, 0.91, 1.33], [0.07, 0.07, 0.05]);
   for (const x of [-5.61, 5.63]) {
@@ -273,11 +273,13 @@ function bigBrother() {
     block(b, shade, [0.68, 0.60, 0.57], [x, 0.76, 2.0], undefined, 0.12);
     ball(b, shade, [x, 1.19, 2.02], [0.32, 0.34, 0.28]);
   }
-  backdrop(b, 'ink', 9.38, 0.73, 0.65, 5.4, 1.03);
+  backdrop(b, 'ink', 9.38, 0.73, 0.65, 8.35, 1.03);
   const group = bake(b);
-  group.add(sign('THINK DIFFERENT • TERMS APPLY', '', { w: 9.38, h: 0.73, x: 0.65, y: 5.4, z: 1.03, bg: '#311e39' }));
-  const screen = sign('BIG BROTHER+', 'RESUBSCRIBE TO REBEL', { w: 7.32, h: 2.88, x: 0.65, y: 2.85, z: 1.115, bg: '#372750', fg: '#fff2ed', accent: '#ffb8ce' });
-  const older = sign('BIG BROTHER', 'SMASH SCREEN TO CONTINUE', { w: 7.32, h: 2.88, x: 0.65, y: 2.85, z: 1.135, bg: '#263b49', fg: '#d6d9d4', accent: '#a5d5db' });
+  group.add(sign('THINK DIFFERENT • TERMS APPLY', '', { w: 9.38, h: 0.73, x: 0.65, y: 8.35, z: 1.03, bg: '#311e39' }));
+  // The sequel stands on the original's shoulders: two screens stacked, not
+  // co-planar, so each gets its own window from the road.
+  const screen = sign('BIG BROTHER+', 'RESUBSCRIBE TO REBEL', { w: 9.2, h: 3.4, x: 0.65, y: 6.15, z: 1.115, bg: '#372750', fg: '#fff2ed', accent: '#ffb8ce' });
+  const older = sign('BIG BROTHER', 'SMASH SCREEN TO CONTINUE', { w: 9.2, h: 3.4, x: 0.65, y: 2.55, z: 1.135, bg: '#263b49', fg: '#d6d9d4', accent: '#a5d5db' });
   const hammerBuilder = new ModelBuilder();
   block(hammerBuilder, 'orange', [0.37, 2.59, 0.34], [0, -0.78, 0], undefined, 0.12);
   block(hammerBuilder, 'steel', [2.32, 0.79, 0.76], [0, 0.55, 0], undefined, 0.17);

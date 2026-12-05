@@ -4,7 +4,7 @@
    with a small scene underneath for the second look on the next lap. */
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { canvasTex, fitText } from '../render/textures.js';
-import { ModelBuilder, box, cyl, plastic, torus } from './build.js';
+import { ModelBuilder, box, cone, cyl, plastic, sphere, torus } from './build.js';
 
 const font = 'Arial Black, Arial, sans-serif';
 const ink = plastic(0x182132, 0.47);
@@ -134,20 +134,62 @@ function wheels() {
 
 /** Newton's handwriting team regrets the error. The pigs are excellent. */
 function pigCrew() {
-  return billboard('PIT CREW', 'THE SCREEN SAYS PIG CREW. THE PIGS STAY.', {
-    w: 16, bg: '#2e1a10', fg: '#ffeedd', accent: '#ffb37c',
-    extra(group) {
-      const b = new ModelBuilder();
-      // three round crew members in overalls, waving the kart in
-      for (const x of [-2.6, 0, 2.6]) {
-        b.add('pink', cyl(0.62, 0.72, 1.05, 12), { p: [x, 0.55, 2.6] });
-        b.add('pink', cyl(0.42, 0.42, 0.5, 12), { p: [x, 1.32, 2.6] });
-        for (const s of [-1, 1]) b.add('pink', torus(0.16, 0.07, 6, 12), { p: [x + s * 0.42, 1.62, 2.6] });
-        b.add('denim', box(0.95, 0.5, 0.6, 0.08, 1), { p: [x, 0.42, 2.68] });
-      }
-      group.add(b.build({ pink: plastic(0xf2a7b8, 0.65), denim: plastic(0x33549e, 0.8) }, { cast: false }));
-    },
-  });
+  const w = 15, h = 4.2, y = 4.6;
+  const b = new ModelBuilder();
+  for (const x of [-w / 2 + 1.2, w / 2 - 1.2]) b.add('metal', box(0.42, y + h / 2, 0.42, 0.06, 1), { p: [x, (y + h / 2) / 2 - 0.4, -0.35] });
+  b.add('ink', box(w + 0.5, h + 0.5, 0.3, 0.08, 1), { p: [0, y, -0.22] });
+  const group = new Group();
+  group.add(b.build({ ink, metal }, { cast: false }));
+  // One oversized green handwriting board: the printed word, struck through
+  // in red, and the correction scrawled over it at a tilt, marker-yellow.
+  const tex = canvasTex(1024, Math.round(1024 * h / w), (g, cw, ch) => {
+    g.fillStyle = '#17563a'; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, cw, ch * 0.05); g.fillRect(0, ch * 0.95, cw, ch * 0.05);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(232,245,233,0.92)';
+    g.font = '900 84px "Arial Black", Arial, sans-serif';
+    g.fillText('PIT CREW', 56, ch * 0.26);
+    // the strike: two red marker strokes through the printed word
+    g.strokeStyle = '#ff5252'; g.lineCap = 'round';
+    g.lineWidth = 15; g.beginPath(); g.moveTo(44, ch * 0.27); g.lineTo(560, ch * 0.235); g.stroke();
+    g.lineWidth = 9; g.beginPath(); g.moveTo(48, ch * 0.225); g.lineTo(548, ch * 0.275); g.stroke();
+    // the correction, hastily tilted, in marker yellow
+    g.save();
+    g.translate(cw / 2, ch * 0.68); g.rotate(-0.035);
+    g.textAlign = 'center';
+    g.fillStyle = '#ffe14d';
+    g.font = '900 138px "Arial Black", Arial, sans-serif';
+    g.fillText('PIG CREW', 0, 0);
+    g.restore();
+    g.textAlign = 'right';
+    g.fillStyle = 'rgba(232,245,233,0.75)';
+    g.font = '700 34px Arial, sans-serif';
+    g.fillText('fixed it. — N.', cw - 36, ch * 0.93);
+  }, { repeat: false });
+  const sign = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, toneMapped: false }));
+  sign.name = 'PIG CREW';
+  sign.position.set(0, y, 0);
+  group.add(sign);
+  // the crew, with faces a driver can actually read: big round heads,
+  // snouts and eyes facing the road; the middle pig stands on the toolbox,
+  // marker still in hoof, looking pleased with the correction
+  const p = new ModelBuilder();
+  for (const [x, lift] of [[-2.7, 0], [0, 0.55], [2.7, 0]]) {
+    p.add('pink', cyl(0.62, 0.74, 1.05, 14), { p: [x, lift + 0.55, 2.6] });
+    p.add('denim', box(0.98, 0.52, 0.62, 0.08, 1), { p: [x, lift + 0.42, 2.66] });
+    p.add('pink', sphere(0.56), { p: [x, lift + 1.52, 2.6] });
+    for (const s of [-1, 1]) p.add('pink', cone(0.17, 0.3, 10), { p: [x + s * 0.4, lift + 1.98, 2.6], r: [0, 0, -s * 0.25] });
+    p.add('snout', cyl(0.21, 0.21, 0.12, 14), { p: [x, lift + 1.44, 3.14], r: [Math.PI / 2, 0, 0] });
+    for (const s of [-1, 1]) {
+      p.add('dark', sphere(0.045), { p: [x + s * 0.075, lift + 1.44, 3.21] });
+      p.add('dark', sphere(0.075), { p: [x + s * 0.21, lift + 1.68, 3.08] });
+    }
+  }
+  p.add('ink', box(1.3, 0.55, 0.7, 0.06, 1), { p: [0, 0.28, 2.6] }); // the toolbox step
+  p.add('pink', cyl(0.07, 0.07, 0.85, 8), { p: [0.62, 2.35, 2.75], r: [0.5, 0, -0.7] }); // raised arm
+  p.add('paper', box(0.1, 0.34, 0.1, 0.03, 1), { p: [0.86, 2.62, 2.95], r: [0.5, 0, -0.7] }); // the marker
+  group.add(p.build({ pink: plastic(0xf2a7b8, 0.65), snout: plastic(0xe88ca0, 0.6), dark: plastic(0x241a20, 0.5), denim: plastic(0x33549e, 0.8), ink, paper }, { cast: false }));
+  return group;
 }
 
 const billboards = { hoverRing, chandelier, pawnGold, standTruck, wheels, pigCrew };

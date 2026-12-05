@@ -32,6 +32,7 @@ const SHELL = [
   'src/models/kart-geo.js',
   'src/models/kart.js',
   'src/models/props-apple-park-antennagate.js',
+  'src/models/props-apple-park-billboards.js',
   'src/models/props-apple-park-details.js',
   'src/models/props-apple-park-gags.js',
   'src/models/props-apple-park-gallery-parody.js',

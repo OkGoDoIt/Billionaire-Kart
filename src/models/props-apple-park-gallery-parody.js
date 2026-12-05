@@ -142,7 +142,7 @@ function bend() {
   block(b, 'silver', [1.42, 0.28, 1.18], [-0.67, 2.49, 1.14], 0.12);
   block(b, 'graphite', [9.88, 1.33, 0.19], [0, 1.36, 2.19], 0.075);
   const group = build(b);
-  label(group, 'BENDGATE', 'YOU’RE SITTING ON IT WRONG.', [0, 1.36, 2.30], 9.7, 1.18, { bg: '#182e52', accent: '#ffcd84' });
+  label(group, 'BENDGATE', 'YOU’RE SITTING ON IT WRONG.', [0, 1.55, 2.30], 9.7, 1.7, { bg: '#182e52', accent: '#ffcd84' });
   return group;
 }
 
@@ -161,7 +161,7 @@ function beachball() {
   block(b, 'silver', [0.38, 1.35, 0.25], [-3.1, 4.07, -0.36], 0.065);
   b.add('graphite', cyl(1.15, 1.15, 0.25, 26), { p: [-3.1, 4.59, -0.02], r: [Math.PI / 2, 0, 0] });
   const group = build(b);
-  label(group, 'KART NOT RESPONDING', 'MACOS ESTIMATE: ONE LAP REMAINING', [1.04, 2.92, 0.213], 7.02, 1.09, { bg: '#eee9f4', fg: '#232037', accent: '#753369' });
+  label(group, 'KART NOT RESPONDING', 'MACOS ESTIMATE: ONE LAP REMAINING', [1.04, 2.92, 0.213], 8.4, 1.55, { bg: '#eee9f4', fg: '#232037', accent: '#753369' });
   label(group, 'FORCE QUIT RACE', '', [2.52, 1.74, 0.334], 3.29, 0.49, { bg: '#b32972', fg: '#fff4f3', accent: '#dd5489' });
   label(group, '99% SINCE TUESDAY', '', [-2.63, 2.08, 0.213], 3.52, 0.29, { bg: '#f4f1f6', fg: '#2d3b61', accent: '#b094bc' });
   const wheel = panel(group, 'Spinning wait cursor', [-3.10, 4.59, 0.12], 2.40, 2.40, (ctx, w, h) => {
@@ -241,7 +241,7 @@ function maps() {
   mapPin.bezierCurveTo(1.19, -0.42, 0.32, -1.02, 0, -1.55);
   b.add('red', new ExtrudeGeometry(mapPin, { depth: 0.37, bevelEnabled: true, bevelSize: 0.13, bevelThickness: 0.12, bevelSegments: 1, curveSegments: 8 }), { p: [-3.42, 3.43, -0.12] });
   b.add('white', cyl(0.46, 0.46, 0.11, 22), { p: [-3.41, 3.94, 0.329], r: [Math.PI / 2, 0, 0] });
-  block(b, 'graphite', [6.76, 2.22, 0.46], [1.50, 3.51, -0.65], 0.19);
+  block(b, 'graphite', [9.9, 2.9, 0.46], [1.50, 3.51, -0.65], 0.19);
   block(b, 'graphite', [5.13, 0.49, 1.18], [1.15, 0.725, 1.12], 0.14);
   // The route crosses a plane. A bright fuselage and wings make the wrong destination legible on approach.
   round(b, 'white', [1.54, 1.57, 0.96], [3.06, 0.40, 0.40]);
@@ -253,7 +253,7 @@ function maps() {
   for (let x = -0.49; x <= 3.1; x += 0.52) round(b, 'graphite', [x, 1.65, 1.35], [0.12, 0.074, 0.04]);
   for (const x of [-4.3, -2.9, -1.5, -0.10, 1.30, 2.70, 4.10]) block(b, 'chill', [0.15, 0.11, 0.15], [x, 0.62, 2.19], 0.033);
   const group = build(b);
-  label(group, 'YOU HAVE ARRIVED', 'SIR, THIS IS A TAXIWAY.', [1.50, 3.51, -0.409], 6.51, 1.94, { bg: '#123458', accent: '#9ee2f1' });
+  label(group, 'YOU HAVE ARRIVED', 'SIR, THIS IS A TAXIWAY.', [1.50, 3.51, -0.409], 9.5, 2.6, { bg: '#123458', accent: '#9ee2f1' });
   return group;
 }
 

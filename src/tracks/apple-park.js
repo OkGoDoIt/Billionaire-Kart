@@ -16,6 +16,7 @@ import { appleParkPlazaParody } from '../models/props-apple-park-plaza-parody.js
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
 import { antennaBoost, antennaObstacle, decorateAntennagate } from '../models/props-apple-park-antennagate.js';
+import { appleParkBillboard } from '../models/props-apple-park-billboards.js';
 import { gardenMedian, messagingGarden } from '../models/props-apple-park-garden.js';
 import { liquidGlassDemo, liquidGlassLane } from '../models/props-apple-park-glass.js';
 import { decorateRoofHeadliners } from '../models/props-apple-park-roof-headliners.js';
@@ -97,7 +98,7 @@ const PATH = [
 const STAIR_LINE = 22, ROOF_LINE = 39, FINISH_LINE = 56, CHECKOUT = 9.85, SPLIT_VIEW = 29.74;
 const UNBOXING = 2.31, MINI_POWER = 31.96, FACE_SCANNER = 48.96;
 const EXHIBITS = [
-  { gag: 'jobs', at: 3.02, side: -1, offset: 19.7, look: 56, scale: 1.35, floor: 0.1 },
+  { gag: 'jobs', at: 3.02, side: -1, offset: 17.5, look: 62, scale: 1.35, floor: 0.1 },
   { gag: 'gatekeeper', at: 9.73, side: -1, offset: 6.5, look: 32, floor: 0.35 },
   { gag: 'bubbles', at: 13.55, side: 1, offset: 6.75, look: 34, floor: 0.35 },
   { gag: 'euro', at: 16.1, side: -1, offset: 6.6, look: 34, floor: 0.35 },
@@ -105,7 +106,7 @@ const EXHIBITS = [
   { gag: 'accessories', at: 19.31, side: 1, offset: 6.6, look: 34, floor: 0.35 },
   { gag: 'ive', at: 24.78, side: -1, offset: 6.3, look: 35, scale: 1.08, floor: 11.65 },
   { gag: 'air', at: 27.42, side: -1, offset: 6.9, look: 34, floor: 11.65 },
-  { gag: 'repair', at: 33.4, side: -1, offset: 6.4, look: 33, floor: 11.65 },
+  { gag: 'repair', at: 33.32, side: -1, offset: 5.95, look: 41, floor: 11.65 },
   { gag: 'ram', at: 35.75, side: -1, offset: 5.9, look: 32, floor: 11.65 },
   { gag: 'dongles', at: 51.1, side: -1, offset: 6.0, look: 35, scale: 1.13, floor: 23.15 },
 ];
@@ -138,7 +139,7 @@ const GALLERY_PARODY = [
   { gag: 'beachball', at: 32.95, side: 1, offset: 6.7, look: 27, floor: 11.15 },
   { gag: 'thermal', at: 34.65, side: 1, offset: 6.7, look: 27, floor: 11.15 },
   { gag: 'lisa', at: 36.45, side: -1, offset: 7.5, look: 33, floor: 11.15 },
-  { gag: 'maps', at: 37.12, side: -1, offset: 6.6, look: 27, floor: 11.15 },
+  { gag: 'maps', at: 37.22, side: -1, offset: 6.6, look: 42, floor: 11.15 },
   { gag: 'escape', at: 38.55, side: 1, offset: 6.6, look: 27, floor: 11.15 },
 ];
 const ROOF_PARODY = [
@@ -150,6 +151,14 @@ const ROOF_PARODY = [
   { gag: 'ipodWeatherPole', at: 54.82, side: 1, offset: 7.25, look: 40, floor: 23.15 },
 ];
 const CLEAR_FURNITURE = [SPLIT_VIEW, MINI_POWER].flatMap(at => [-1, 1].map(side => ({ at, side })));
+const BILLBOARDS = [
+  { gag: 'hoverRing', at: 1.6, side: 1, offset: 12, look: 40, floor: 0 },
+  { gag: 'chandelier', at: 5.9, side: -1, offset: 8.3, look: 36, floor: 0.36 },
+  { gag: 'pawnGold', at: 14.2, side: -1, offset: 9, look: 36, floor: 0.36 },
+  { gag: 'standTruck', at: 17.4, side: 1, offset: 9.5, look: 36, floor: 0.36 },
+  { gag: 'wheels', at: 48.6, side: 1, offset: 9.2, look: 38, floor: 23.15 },
+  { gag: 'pigCrew', at: 46.7, side: 1, offset: 9, look: 38, floor: 23.15 },
+];
 
 function gate(ctx, at, name, accent, { lights = false, doors = false } = {}) {
   const { track, view } = ctx;
@@ -548,7 +557,7 @@ export default {
   ],
   decorate(ctx) {
     const sc = new Scenery(ctx);
-    decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...CLEAR_FURNITURE]);
+    decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...BILLBOARDS, ...CLEAR_FURNITURE]);
     decorateVisionTheater(ctx);
     decorateAntennagate(ctx);
     plazaGallery(ctx, sc);
@@ -578,6 +587,7 @@ export default {
     decorateGags(ctx, PLAZA_PARODY, appleParkPlazaParody);
     decorateGags(ctx, GALLERY_PARODY, appleParkGalleryParody);
     decorateGags(ctx, ROOF_PARODY, appleParkRoofParody);
+    decorateGags(ctx, BILLBOARDS, appleParkBillboard);
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });
   },

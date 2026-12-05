@@ -307,7 +307,7 @@ function installPocket(ctx) {
   group.add(seams.build({ cloth, binding: shellMaterials.binding }, { cast: false }));
 
   const entryIndex = track.indexAtCp(POCKET_ENTRY);
-  const address = place(ctx, new Group(), start - 3.8, -track.hwR[entryIndex] - 3.55, { lift: 4.19, look: 34 });
+  const address = place(ctx, new Group(), start - 2.5, -track.hwR[entryIndex] * 0.56, { lift: 7.40, look: 34 });
   const tag = new ModelBuilder();
   block(tag, 'peach', [6.66, 3.3, 0.37], [0, 0.01, 0], 0.24, [0, 0, -0.07]);
   tag.add('peach', torus(0.31, 0.09, 8, 20), { p: [-1.79, 1.79, 0.09] });
@@ -317,7 +317,7 @@ function installPocket(ctx) {
   label.rotation.z = -0.07;
   rig.add(label);
   address.add(rig);
-  const cordSource = clothPoint(0.87, 0);
+  const cordSource = clothPoint(0.72, 0);
   const cordEnd = address.position;
   const cordX = cordEnd.x - 1.79 * Math.cos(address.rotation.y);
   const cordZ = cordEnd.z + 1.79 * Math.sin(address.rotation.y);

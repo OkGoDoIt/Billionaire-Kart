@@ -32,6 +32,7 @@ const BOOST_PUNCH = { mushroom: 0.85, pad: 0.7, start: 0.9, trick: 0.5, draft: 0
 /** Seconds the screen takes to divide into panes after the flyover. */
 const SPLIT_IN = 0.7;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _e = new THREE.Euler();
+const _coinBounds = new THREE.Sphere();
 
 export class RaceView {
   constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null } = {}) {
@@ -58,15 +59,16 @@ export class RaceView {
       this.boxMesh.frustumCulled = false; this.boxMesh.castShadow = cube.castShadow;
       this.boxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.root.add(this.boxMesh);
-      this.boxFrustum = new THREE.Frustum();
       for (const { m } of this.boxes) m.removeFromParent();
     }
     const coins = race.items.coins;
     if (coins.length) {
       this.coinMesh = new THREE.InstancedMesh(coinGeometry(), coinMaterial(), coins.length);
+      this.coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.coinMesh.castShadow = true; this.coinMesh.frustumCulled = false; this.root.add(this.coinMesh);
       this.coinScale = new Float32Array(coins.length).fill(1);
     }
+    if (this.boxMesh || this.coinMesh) this.pickupFrustum = new THREE.Frustum();
     this.things = new Map();                 // hazards and shots -> meshes
     // scripted track obstacles (patrols, orbiters, timed jets)
     this.obstacles = race.obstacles.map(o => {
@@ -150,23 +152,27 @@ export class RaceView {
     if (this._layoutKey !== this.gfx.width + 'x' + this.gfx.height + (solo ? ' solo' : '')) this.layout();
   }
   _beforeView(v) {
+    const cam = v.camera;
     const h = this.gfx.renderer.domElement.height * (v.drawRect || v.rect)[3];
-    this.fx.setViewport(h, v.camera.fov);
+    this.fx.setViewport(h, cam.fov);
     // The light sees some casters behind the driver. Keep their geometry in this pane's batch.
-    const sun = this.gfx.sun, shadow = this.cull && sun.castShadow ? sun.shadow : null;
+    const sun = this.gfx.sun, shadow = (this.cull || this.coinMesh) && sun.castShadow ? sun.shadow : null;
     if (shadow) shadow.updateMatrices(sun);
-    this.cull?.before(v.camera, shadow?.camera);
-    if (this.coinMesh && this.views.length > 1) this._coins(v.camera.position);
+    this.cull?.before(cam, shadow?.camera);
+    const lightFrustum = shadow?.getFrustum();
+    if (this.pickupFrustum) {
+      if (!this.cull) cam.updateMatrixWorld();
+      this.pickupFrustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+    }
+    if (this.coinMesh) this._coins(cam.position, lightFrustum);
     // an item box close enough to fill the lens (the finish shot rides ahead of the kart, over the box rows) is left out of this view
-    const cp0 = v.camera.position;
+    const cp0 = cam.position;
     for (const o of this.boxes) if (o.b.active) o.m.visible = (o.m.position.x - cp0.x) ** 2 + (o.m.position.y - cp0.y) ** 2 + (o.m.position.z - cp0.z) ** 2 > 12;
     if (this.boxMesh) {
-      const cam = v.camera;
-      this.boxFrustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
       let n = 0;
       for (const { m } of this.boxes) if (m.visible) {
         m.updateMatrixWorld();
-        if (this.boxFrustum.intersectsObject(m.userData.cube) || shadow?.getFrustum().intersectsObject(m.userData.cube)) this.boxMesh.setMatrixAt(n++, m.matrix);
+        if (this.pickupFrustum.intersectsObject(m.userData.cube) || lightFrustum?.intersectsObject(m.userData.cube)) this.boxMesh.setMatrixAt(n++, m.matrix);
       }
       this.boxMesh.count = n; this.boxMesh.instanceMatrix.needsUpdate = true;
     }
@@ -177,16 +183,25 @@ export class RaceView {
       kv.prepareTag(v.camera);
     }
   }
-  /** Coin instances, leaving out any coin that would fill the lens at `lens` (the finish shot rides over the racing line, where the coins are). */
-  _coins(lens) {
-    const coins = this.race.items.coins;
+  /** Pack the coins used by this pane and its shadow pass. Close coins would fill the lens during the finish shot. */
+  _coins(lens, lightFrustum) {
+    const coins = this.race.items.coins, mesh = this.coinMesh, bounds = mesh.geometry.boundingSphere;
+    let n = 0;
     for (let i = 0; i < coins.length; i++) {
-      const c = coins[i], sc = (c.x - lens.x) ** 2 + (c.y - lens.y) ** 2 + (c.z - lens.z) ** 2 < 9 ? 0 : this.coinScale[i] * 0.95;
+      const c = coins[i], sc = this.coinScale[i] * 0.95;
+      if (sc === 0 || _p.set(c.x, c.y, c.z).distanceToSquared(lens) < 9) continue;
+      _p.y += Math.sin(this.time * 3 + i) * 0.08;
       _e.set(0, this.time * 3.2 + i * 0.6, 0); _q.setFromEuler(_e); _s.set(sc, sc, sc);
-      _m.compose(_p.set(c.x, c.y + Math.sin(this.time * 3 + i) * 0.08, c.z), _q, _s);
-      this.coinMesh.setMatrixAt(i, _m);
+      _m.compose(_p, _q, _s);
+      _coinBounds.copy(bounds).applyMatrix4(_m);
+      if (this.pickupFrustum.intersectsSphere(_coinBounds) || lightFrustum?.intersectsSphere(_coinBounds)) mesh.setMatrixAt(n++, _m);
     }
-    this.coinMesh.instanceMatrix.needsUpdate = true;
+    mesh.count = n;
+    if (n) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, n * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
   /** The five lights on the start gantry: red in step with the count, green on go. */
   _startLights(n) {
@@ -384,7 +399,6 @@ export class RaceView {
     if (this.coinMesh) {
       const coins = race.items.coins;
       for (let i = 0; i < coins.length; i++) this.coinScale[i] += ((coins[i].active ? 1 : 0) - this.coinScale[i]) * Math.min(1, dt * 12);
-      if (this.views.length === 1) this._coins(this.views[0].camera.position);   // split screens place them per view, in _beforeView
     }
     this._things(dt);
     this._ghost();

@@ -73,6 +73,7 @@ export class AudioEngine {
     this.loops = []; this.musicId = null; this.musicNode = null; this.musicRate = 1; this.seq = null; this.lastVoiceT = -Infinity; this.voiceRequest = 0; this.cool = new Map();
     this.playingId = null; this.musicGen = 0;
     this.baseMusicId = null; this.starOn = false;   // the track's own music, and whether the star theme has taken it over
+    this.scoreChapter = 0; this.parkedSequence = null;
   }
 
   /** Create or resume the context. Browsers only allow this after a user gesture, and iPhones only
@@ -273,8 +274,18 @@ export class AudioEngine {
 
   /** Per rendered frame during a race. */
   frame(dt, race, view) {
+    const players = race.players, chapters = THEMES[this.baseMusicId]?.chapters;
+    if (chapters && this.baseMusicId === race.track.id) {
+      // Split screen has one soundtrack. Follow the furthest local racer and never rewind it.
+      for (const k of players) {
+        const chapter = Math.min(chapters.length - 1, k.lap - 1);
+        this.scoreChapter = Math.max(this.scoreChapter, chapter);
+      }
+      const score = this.parkedSequence || this.seq;
+      if (score?.chapters) score.requestedChapter = this.scoreChapter;
+    }
     if (!this.ctx) return;
-    const players = race.players, quiet = race.state === 'done' || this.pausedLoops;
+    const quiet = race.state === 'done' || this.pausedLoops;
     while (this.loops.length < players.length) this.loops.push(this._makeLoop());
     if (this.loops.length > players.length) this._killLoops(players.length);
     const t = this.t, n = Math.max(1, players.length), k1 = 1 / Math.sqrt(n);
@@ -304,9 +315,11 @@ export class AudioEngine {
     // when it expires the track's own music comes back. Checked every frame, swapped only on the edge.
     const anyStar = race.state !== 'done' && players.some(k => k.starT > 0 && !k.finished);
     this.setStarTheme(anyStar);
-    // final-lap lift on the music (suspended while the star theme owns it; it lands when the star ends)
-    const want = race.laps > 1 && players.some(k => !k.finished && k.lap >= race.laps) ? 1.1 : 1;
+    // Chapter scores keep the final-lap lift after the leading local racer finishes.
+    const finalLap = chapters ? this.scoreChapter === chapters.length - 1 : race.laps > 1 && players.some(k => !k.finished && k.lap >= race.laps);
+    const want = finalLap ? 1.1 : 1;
     if (!anyStar && want !== this.musicRate) this.setMusicRate(want);
+    if (this.parkedSequence) this.parkedSequence.rate = want;
     this._updateRivals(dt, race, quiet);
     this._crowdTick(dt, race);
     void view;
@@ -548,24 +561,43 @@ export class AudioEngine {
     this.starOn = on;
     if (!this.ctx) return;
     const want = on ? 'star' : this.baseMusicId;
-    if (want && want !== this.musicId) this.music(want);
+    if (want && want !== this.musicId) this._requestMusic(want);
   }
   /** Ask for a theme (a track id, 'menu', 'results', or 'star' via setStarTheme).
       The request is remembered even before the audio context exists. */
   music(id) {
     if (id === 'menu') { if (this.ctx) this._pauseMix(false); this._crowdMode('off'); }   // back in the menus, the grandstand goes home (#163)
     if (id && id !== 'star') this.baseMusicId = id;   // the music the race/menu asked for; the star theme borrows the slot, it does not replace this (#134)
+    const restart = !!THEMES[id]?.chapters;
+    if (restart) this.scoreChapter = 0;
+    this._requestMusic(id, restart);
+  }
+  _requestMusic(id, restart = false) {
     this.musicId = id;
     if (!this.ctx) { this.pendingMusic = id; return; }
-    this._play(id);
+    this._play(id, restart);
   }
-  _play(id) {
-    if (id === this.playingId) return;
+  _play(id, restart = false) {
+    if (id === this.playingId && !restart) return;
     this.playingId = id; this.musicRate = 1;
     const gen = ++this.musicGen, t = this.t;
     if (this.ctx.state === 'suspended') this.ctx.resume?.().catch(() => {});
     clearTimeout(this.musicWatchdog);
-    this.seq?.stop(); this.seq = null;
+    if (id === 'star' && this.seq?.chapters) {
+      this.parkedSequence = this.seq;
+      this.seq.setParked(true);
+    } else this.seq?.stop();
+    this.seq = null;
+    if (this.parkedSequence && id !== 'star') {
+      const parked = this.parkedSequence;
+      this.parkedSequence = null;
+      if (id === parked.id && !restart) {
+        this.seq = parked; this.musicRate = parked.rate;
+        parked.setParked(false);
+        return;
+      }
+      parked.stop();
+    }
     if (this.musicNode) {
       const old = this.musicNode;
       old.g.gain.cancelScheduledValues(t); old.g.gain.setTargetAtTime(0, t, .065);
@@ -586,7 +618,7 @@ export class AudioEngine {
     const url = MUSIC[id];
     const startSeq = () => {
       if (this.seq || this.musicNode || gen !== this.musicGen) return;
-      this.seq = id === 'star' ? new StarSequencer(this) : new Sequencer(this, id);
+      this.seq = id === 'star' ? new StarSequencer(this) : new Sequencer(this, id, this.scoreChapter);
       this.seq.rate = this.musicRate; this.seq.start();
     };
     if (!url) { startSeq(); return; }
@@ -715,15 +747,37 @@ const SYNTH = {
   rank_down: a => a.tone({ type: 'triangle', f: 600, f1: 380, dur: 0.12, vol: 0.12 }),
 };
 
-/* The lightweight offline versions retain the four Offshore Cup hooks. These tracks'
-   recorded arrangements have exact bar-length loops (tools/score-offshore.mjs). */
+/* Apple Park's live score and the offline versions of the recorded Offshore Cup scores
+   (tools/score-offshore.mjs). */
 const THEMES = {
   'apple-park': {
-    bpm: 132, root: 50, prog: [0, 5, 3, 7], minor: false,
-    leadWave: 'triangle', leadCut: 4400, leadVol: 0.1, bassWave: 'square', bassCut: 650, padVol: 0.045,
-    kick: [0, 3, 4], snareVol: 0.16, hatOdd: 0.08,
-    lead: [14, null, 11, 7, null, 9, 11, null, 14, 18, null, 16, 14, null, 11, null, 14, null, 11, 7, null, 9, 11, 14, 21, null, 19, 16, 14, 11, 7, null],
-    bass: [0, null, 12, 7, 0, null, 7, 12],
+    bpm: 132, root: 50, prog: [0, 5, 7, 5], minor: false,
+    // Plaza and visitor center: a bright plucked hook and a round, bouncing bass.
+    leadWave: 'triangle', leadCut: 3100, leadVol: .12, leadLength: .92,
+    bassWave: 'triangle', bassVol: .23, bassCut: 850, padVol: .055,
+    kick: [0, 3, 4], kickVol: .38, snareVol: .12, hatOdd: .065,
+    lead: [7, null, 11, 9, null, 7, 4, null, 12, null, 9, 7, 5, null, 9, null,
+           7, null, 11, 9, null, 7, 2, 4, 12, 9, 5, null, 4, 5, 7, null],
+    bass: [0, null, 7, 12, 0, null, 7, null],
+    chapters: [null, {
+      // Office and keynote: clipped square lead, short chord stabs, and syncopated bass.
+      leadWave: 'square', leadCut: 1680, leadVol: .078, leadLength: .55,
+      bassWave: 'sawtooth', bassVol: .19, bassCut: 470,
+      padWave: 'square', padVol: .032, padCut: 1200, padLength: 2.2,
+      kick: [0, 2, 5, 6], kickVol: .43, snareVol: .15, hatEven: .032, hatOdd: .092,
+      lead: [7, null, 11, 9, null, 7, 4, 7, 12, null, 9, 7, 5, 7, 9, null,
+             7, null, 11, 9, null, 7, 2, 4, 12, 9, 5, null, 4, 5, 7, 9],
+      bass: [0, 12, null, 7, 0, 12, 7, null],
+    }, {
+      // Solar roof: the hook opens out into two registers over a full dance beat.
+      leadWave: 'sawtooth', leadCut: 2900, leadVol: .09, leadOctaveVol: .048,
+      bassWave: 'sawtooth', bassVol: .23, bassCut: 750,
+      padWave: 'sawtooth', padVol: .052, padCut: 1450,
+      kick: [0, 2, 4, 6], kickVol: .47, snareVol: .19, hatEven: .05, hatOdd: .11,
+      lead: [7, null, 11, 9, null, 7, 4, 7, 12, null, 9, 7, 5, 9, 12, null,
+             7, null, 11, 9, null, 7, 14, 16, 12, 9, 5, null, 16, 14, 12, 9],
+      bass: [0, 12, 0, 7, 0, 12, 7, 12],
+    }],
   },
   /* Davos: mock-heroic alpine fanfare — brass-ish saw lead, oom-pah bass. */
   'davos': {
@@ -764,8 +818,8 @@ const THEMES = {
 
 /** Tiny procedural band, used for any track or menu without generated music (and when offline). */
 class Sequencer {
-  constructor(audio, id) {
-    this.a = audio; this.rate = 1; this.step = 0; this.timer = null; this.next = 0;
+  constructor(audio, id, chapter = 0) {
+    this.a = audio; this.id = id; this.rate = 1; this.step = 0; this.timer = null; this.next = 0;
     const rng = makeRng(hashString(id || 'menu') + 3);
     this.bpm = id === 'menu' ? 112 : 126 + Math.floor(rng() * 5) * 6;
     this.root = 45 + Math.floor(rng() * 7);                                  // bass root (MIDI)
@@ -773,37 +827,63 @@ class Sequencer {
     this.prog = progs[Math.floor(rng() * progs.length)];
     this.minor = rng() < 0.4;
     const scale = this.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
-    this.lead = Array.from({ length: 32 }, (_, i) => (rng() < (i % 4 === 0 ? 0.9 : 0.5) ? scale[Math.floor(rng() * scale.length)] + (rng() < 0.3 ? 12 : 0) : null));
-    this.bassPat = Array.from({ length: 8 }, (_, i) => (i % 2 === 0 || rng() < 0.5 ? (rng() < 0.25 ? 12 : rng() < 0.2 ? 7 : 0) : null));
+    const lead = Array.from({ length: 32 }, (_, i) => (rng() < (i % 4 === 0 ? 0.9 : 0.5) ? scale[Math.floor(rng() * scale.length)] + (rng() < 0.3 ? 12 : 0) : null));
+    const bass = Array.from({ length: 8 }, (_, i) => (i % 2 === 0 || rng() < 0.5 ? (rng() < 0.25 ? 12 : rng() < 0.2 ? 7 : 0) : null));
     // an authored theme replaces the dice: its own hook, tempo, and band
     const theme = THEMES[id];
     if (theme) {
       this.bpm = theme.bpm; this.root = theme.root; this.prog = theme.prog; this.minor = !!theme.minor;
-      this.lead = theme.lead; this.bassPat = theme.bass;
     }
-    this.leadWave = theme?.leadWave || 'square'; this.leadVol = theme?.leadVol ?? 0.055; this.leadCut = theme?.leadCut ?? 2600;
-    this.bassWave = theme?.bassWave || 'sawtooth'; this.bassVol = theme?.bassVol ?? 0.2; this.bassCut = theme?.bassCut ?? 700;
-    this.padWave = theme?.padWave || 'triangle'; this.padVol = theme?.padVol ?? 0.05; this.padCut = theme?.padCut ?? 2400;
-    this.kickPat = theme?.kick || [0, 4]; this.kickVol = theme?.kickVol ?? 0.5;
-    this.snarePat = theme?.snare || [2, 6]; this.snareVol = theme?.snareVol ?? 0.22;
-    this.hatEven = theme?.hatEven ?? 0.04; this.hatOdd = theme?.hatOdd ?? 0.07;
+    const arrangement = {
+      lead, leadWave: 'square', leadVol: .055, leadCut: 2600, leadLength: .85,
+      bass, bassWave: 'sawtooth', bassVol: .2, bassCut: 700,
+      padWave: 'triangle', padVol: .05, padCut: 2400, padLength: 7,
+      kick: [0, 4], kickVol: .5, snare: [2, 6], snareVol: .22,
+      hatEven: .04, hatOdd: .07,
+      ...theme,
+    };
+    this.out = audio.mus;
+    if (theme?.chapters) {
+      this.chapters = theme.chapters.map(part => ({ ...arrangement, ...part }));
+      this.chapter = this.requestedChapter = chapter;
+      this.out = audio.ctx.createGain(); this.out.connect(audio.mus);
+    }
+    this.arrangement = this.chapters ? this.chapters[chapter] : arrangement;
   }
   start() { this.next = this.a.t + 0.1; this.tick(); }
-  stop() { clearTimeout(this.timer); this.stopped = true; }
+  stop() {
+    clearTimeout(this.timer); this.stopped = true;
+    if (this.chapters) this.setParked(true);
+  }
+  setParked(parked) {
+    this.parked = parked;
+    this.out.gain.cancelScheduledValues(this.a.t);
+    this.out.gain.setTargetAtTime(parked ? 0 : 1, this.a.t, .035);
+    if (!parked) { clearTimeout(this.timer); this.tick(); }
+  }
   tick() {
     if (this.stopped) return;
     const a = this.a, c = a.ctx, spb = 60 / (this.bpm * this.rate) / 2;   // eighth notes
     if (this.next < c.currentTime) { const missed = Math.ceil((c.currentTime - this.next) / spb); this.step += missed; this.next += missed * spb; }
-    while (this.next < c.currentTime + 0.25) {
+    while (!this.parked && this.next < c.currentTime + 0.25) {
       const s = this.step, bar = Math.floor(s / 8) % 4, beat = s % 8, t = this.next, root = this.root + this.prog[bar];
-      const voice = (type, f, dur, vol, cut) => { const o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(fl); fl.connect(g); g.connect(a.mus); o.start(t); o.stop(t + dur + 0.02); };
-      const nz = (dur, vol, type, f) => { const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = a.noiseBuf; fl.type = type; fl.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); src.connect(fl); fl.connect(g); g.connect(a.mus); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02); };
-      const b = this.bassPat[beat]; if (b != null) voice(this.bassWave, NOTE(root - 12 + b), spb * 0.9, this.bassVol, this.bassCut);
-      if (this.kickPat.includes(beat)) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(this.kickVol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(g); g.connect(a.mus); o.start(t); o.stop(t + 0.2); }
-      if (this.snarePat.includes(beat)) nz(0.12, this.snareVol, 'bandpass', 1900);
-      nz(0.03, beat % 2 ? this.hatOdd : this.hatEven, 'highpass', 7000);
-      if (beat === 0 && this.padVol > 0) for (const iv of this.minor ? [0, 3, 7] : [0, 4, 7]) voice(this.padWave, NOTE(root + 12 + iv), spb * 7, this.padVol, this.padCut);
-      const l = this.lead[s % 32]; if (l != null) voice(this.leadWave, NOTE(this.root + 24 + l), spb * 0.85, this.leadVol, this.leadCut);
+      if (beat === 0 && this.chapter !== this.requestedChapter) {
+        this.chapter = this.requestedChapter;
+        this.arrangement = this.chapters[this.chapter];
+      }
+      const p = this.arrangement;
+      const voice = (type, f, dur, vol, cut) => { const o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(fl); fl.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + 0.02); };
+      const nz = (dur, vol, type, f) => { const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = a.noiseBuf; fl.type = type; fl.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); src.connect(fl); fl.connect(g); g.connect(this.out); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02); };
+      const b = p.bass[beat]; if (b != null) voice(p.bassWave, NOTE(root - 12 + b), spb * 0.9, p.bassVol, p.bassCut);
+      if (p.kick.includes(beat)) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(p.kickVol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + 0.2); }
+      if (p.snare.includes(beat)) nz(0.12, p.snareVol, 'bandpass', 1900);
+      nz(0.03, beat % 2 ? p.hatOdd : p.hatEven, 'highpass', 7000);
+      if (beat === 0 && p.padVol > 0) for (const iv of this.minor ? [0, 3, 7] : [0, 4, 7]) voice(p.padWave, NOTE(root + 12 + iv), spb * p.padLength, p.padVol, p.padCut);
+      const l = p.lead[s % 32];
+      if (l != null) {
+        voice(p.leadWave, NOTE(this.root + 24 + l), spb * p.leadLength, p.leadVol, p.leadCut);
+        if (p.leadOctaveVol) voice('triangle', NOTE(this.root + 12 + l), spb * .85, p.leadOctaveVol, 2600);
+      }
       this.next += spb; this.step++;
     }
     this.timer = setTimeout(() => this.tick(), 60);

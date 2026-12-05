@@ -156,63 +156,6 @@ function jobs() {
   return group;
 }
 
-/** A squeeze rig shows the link between the antenna seam and the falling signal. */
-function grip() {
-  const b = new ModelBuilder();
-  block(b, 'ink', [12.25, 0.74, 5.6], [0, 0.37, 0], 0.24);
-  block(b, 'metal', [11.9, 0.18, 5.2], [0, 0.75, 0], 0.09);
-  block(b, 'metal', [4.45, 3.57, 1.38], [3.7, 2.56, -1.46], 0.31);
-  block(b, 'ink', [4.14, 2.54, 0.24], [3.7, 2.76, -0.67], 0.1);
-  // The phone on the test stand is modeled after a glass-and-metal slab with a home button.
-  block(b, 'metal', [4.52, 5.34, 0.73], [-0.55, 3.52, 0.2], 0.33);
-  block(b, 'dark', [4.26, 5.14, 0.15], [-0.55, 3.52, 0.64], 0.27);
-  block(b, 'ink', [3.96, 3.59, 0.13], [-0.55, 3.56, 0.728], 0.21);
-  block(b, 'metal', [1.01, 0.14, 0.14], [-0.55, 5.77, 0.73], 0.06);
-  b.add('metal', torus(0.32, 0.05, 8, 18), { p: [-0.55, 1.45, 0.74] });
-  block(b, 'pink', [0.61, 0.15, 0.79], [-2.67, 3.14, 0.21], 0.06);
-  // A yellow pressure cylinder and feed pipe sell the joke as a repeatable test.
-  block(b, 'gold', [2.44, 0.91, 0.92], [4.2, 3.92, -0.21], 0.25);
-  line(b, 'gold', [[4.62, 3.89, -0.23], [5.23, 3.89, -0.32], [5.41, 3.47, -0.4], [5.44, 1.61, -0.3]], 0.18);
-  block(b, 'metal', [11.65, 1.42, 0.47], [0, 1.84, 2.73], 0.15);
-  const group = model(b);
-  group.add(surfaceLabel('YOU’RE HOLDING IT WRONG', '0 BARS • WORKS AS DESIGNED', {
-    w: 11.36, h: 1.28, pos: [0, 1.84, 2.98], paper: '#231923', foreground: '#fff4ea', accent: '#ff7bbc', stripe: true,
-  }));
-  const handBuilder = new ModelBuilder();
-  const rubber = plastic(0xff8e51, 0.63);
-  block(handBuilder, 'casing', [1.72, 1.1, 1.35], [3.18, 3.61, -0.36], 0.29);
-  const palm = [1.73, 3.58, 0.17];
-  spherePart(handBuilder, 'skin', 1.31, palm, [1.21, 1.05, 0.72]);
-  // Four curled fingers wrap over the exposed seam, and a larger thumb lies diagonally on the glass.
-  for (let finger = 0; finger < 4; finger++) {
-    const y = 2.68 + finger * 0.51;
-    const reach = [0.38, 0.22, 0.07, 0.31][finger];
-    line(handBuilder, 'skin', [[1.22, y, -0.51], [-0.63, y + 0.08, -0.48], [-2.46, y + 0.08, -0.31], [-2.74, y - 0.09, 0.42], [-2.48 + reach, y, 0.95]], 0.28);
-  }
-  line(handBuilder, 'skin', [[2.23, 3.13, 0.22], [1.67, 3.38, 0.93], [0.91, 3.70, 1.06], [0.23, 3.92, 1.03]], 0.37);
-  const hand = handBuilder.build({ ...displayMaterials, skin: rubber }, { cast: false });
-  group.add(hand);
-  const bars = Array.from({ length: 4 }, (_, i) => {
-    const bar = new THREE.Mesh(box(0.45, 0.27 + i * 0.32, 0.13, 0.065, 1), new THREE.MeshBasicMaterial());
-    bar.position.set(-1.67 + 0.64 * i, 4.26 + i * 0.16, 0.82);
-    group.add(bar);
-    return bar;
-  });
-  const status = new THREE.Mesh(sphere(0.23, 10, 6), new THREE.MeshBasicMaterial());
-  status.position.set(3.16, 4.11, -0.50);
-  group.add(status);
-  group.userData.animate = time => {
-    const phase = time % 3.7;
-    const squeeze = Math.min(1, Math.max(0, (phase - 0.5) * 2.6), (3.7 - phase) * 3.2);
-    hand.position.set(0.85 * (1 - squeeze), 0, -0.40 * (1 - squeeze));
-    const count = Math.floor(4.01 * (1 - squeeze));
-    bars.forEach((bar, i) => bar.material.color.setHex(i < count ? 0xabff5c : 0x402444));
-    status.material.color.setHex(count ? 0xa7ff60 : 0xff3969);
-  };
-  group.userData.animate(0);
-  return group;
-}
-
 /** The outside checkout booth literally sorts your coins into a toll machine. */
 function gatekeeper() {
   const b = new ModelBuilder();
@@ -584,7 +527,7 @@ function dongles() {
   });
 }
 
-const exhibits = { jobs, grip, gatekeeper, euro, air, ive, repair, ram, accessories, pizza, bubbles, dongles };
+const exhibits = { jobs, gatekeeper, euro, air, ive, repair, ram, accessories, pizza, bubbles, dongles };
 
 export function appleParkExhibit(id) {
   const group = exhibits[id]();

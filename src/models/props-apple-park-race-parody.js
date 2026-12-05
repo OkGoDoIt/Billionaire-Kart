@@ -206,6 +206,7 @@ export function freeAlbumCart() {
 }
 
 export function keynoteFinish(ctx, cp) {
+  const receipts = [];
   place(ctx, cp, edge => {
     const b = new ModelBuilder(), side = edge + 2.15;
     for (const x of [-side, side]) {
@@ -215,6 +216,10 @@ export function keynoteFinish(ctx, cp) {
         b.add('cone', cyl(0.25, 0.25, 0.11, 18), { p: [x, y, -0.41], r: [Math.PI / 2, 0, 0] });
       }
       b.add('lead', tube([[x, 5, 1.79], [x, 2.53, 2.5], [x * 1.11, 0.58, 3.2], [x * 1.3, 0.12, 5.0]], 0.11, 11, 6));
+      const printer = x + Math.sign(x) * 1.48;
+      block(b, 'case', [2.65, 2.73, 2.17], [printer, 1.39, 2.10], 0.29);
+      block(b, 'cone', [2.44, 0.38, 2.14], [printer, 2.8, 2.10], 0.17);
+      block(b, 'case', [1.99, 0.12, 0.55], [printer, 3.02, 1.73], 0.05);
     }
     block(b, 'case', [side * 2 + 1.1, 4.8, 1.25], [0, 7.48, 0.35], 0.3);
     block(b, 'light', [side * 1.94, 0.17, 0.17], [0, 5.11, -0.3]);
@@ -222,7 +227,25 @@ export function keynoteFinish(ctx, cp) {
     panel(group, 'FINISH', 'ONE MORE THING … LAP 4 SOLD SEPARATELY', {
       size: [side * 2 - 0.14, 4.65], position: [0, 7.49, -0.29], color: '#e0baff', bg: '#261a36',
     });
+    for (const [sign, title, note] of [[-1, 'TOTAL DUE', 'THREE LAPS'], [1, 'REFUND STATUS', 'STILL PROCESSING']]) {
+      const x = sign * (side + 1.48);
+      const slip = panel(group, title, note, { size: [2.07, 2.85], position: [x, 3.7, 1.92], bg: '#665047', color: '#ffe6a4' });
+      slip.visible = false;
+      receipts.push({ slip, x });
+    }
     return group;
+  });
+  let revealedAt = null;
+  ctx.anim.push((dt, time) => {
+    if (revealedAt == null && ctx.view.race.karts.some(kart => kart.finished)) revealedAt = time;
+    if (revealedAt == null) return;
+    for (const [index, { slip, x }] of receipts.entries()) {
+      const height = Math.max(0, Math.min(1, (time - revealedAt - index * 0.21) / 0.96));
+      slip.visible = height > 0;
+      slip.scale.y = height;
+      slip.position.set(x, 3.08 + height * 1.38, 1.77 - height * 0.1);
+      slip.rotation.x = -0.21 * height;
+    }
   });
 }
 

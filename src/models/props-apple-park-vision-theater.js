@@ -200,12 +200,12 @@ function batteryFace() {
 
 function externalBattery(ctx, s, half) {
   const { track, group } = ctx;
-  const batteryS = s - 8.1;
+  const batteryS = s - 4.3;
   // The side stays clear between the two roadside exhibit pads and the track.
-  const batteryLat = -half - 3.15;
+  const batteryLat = -half - 2.4;
   const point = track.pointAt(batteryS, batteryLat, {});
   const p = [point.x, 0.2, point.z];
-  const yaw = track.yawAt(s - 11) - 0.15;
+  const yaw = track.yawAt(batteryS - 3) - 0.15;
   const build = new ModelBuilder();
   block(build, 'pocket', [4.65, 1.47, 3.24], [0, 0.88, 0], 0.27);
   block(build, 'silver', [4.11, 4.8, 2.77], [0, 3.36, 0.02], 0.58);

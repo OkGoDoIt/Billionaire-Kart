@@ -3,7 +3,7 @@
 import { Group } from 'three';
 import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
-import { cone3d, CROWD_TINTS, gantry, spectator } from '../models/props.js';
+import { chevronBoard, cone3d, CROWD_TINTS, gantry, spectator } from '../models/props.js';
 import { ModelBuilder, box, cyl, glow, loft, plastic, tube } from '../models/build.js';
 import { canvasTex, fitText } from '../render/textures.js';
 import { appleParkCable, decorateGags } from '../models/props-apple-park-gags.js';
@@ -15,9 +15,11 @@ import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, fa
 import { appleParkPlazaParody } from '../models/props-apple-park-plaza-parody.js';
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
+import { antennaBoost, antennaObstacle, decorateAntennagate } from '../models/props-apple-park-antennagate.js';
 import { gardenMedian, messagingGarden } from '../models/props-apple-park-garden.js';
 import { liquidGlassDemo, liquidGlassLane } from '../models/props-apple-park-glass.js';
 import { decorateRoofHeadliners } from '../models/props-apple-park-roof-headliners.js';
+import { decorateSideload, sideloadBoost, sideloadMedian } from '../models/props-apple-park-sideload.js';
 import { decorateVisionTheater } from '../models/props-apple-park-vision-theater.js';
 
 function orbit(degrees, radius, y, w = 18) {
@@ -29,7 +31,7 @@ const PATH = [
   { p: [-90, 0.36, 267], w: 21 },                   // 0  Visitor Plaza
   { p: [-23, 0.35, 267], w: 21 },
   { p: [49, 0.68, 256], w: 20 },
-  orbit(27, 238, 1.45, 20),
+  { ...orbit(27, 238, 1.45, 20), wl: 19 },          // 3 orchard service lane
   orbit(35, 203, 1.86, 20),
   orbit(51, 179, 1.65),                            // 5  curved glass lobby
   orbit(73, 181, 1.2),
@@ -96,7 +98,6 @@ const STAIR_LINE = 22, ROOF_LINE = 39, FINISH_LINE = 56, CHECKOUT = 9.85, SPLIT_
 const UNBOXING = 2.31, MINI_POWER = 31.96, FACE_SCANNER = 48.96;
 const EXHIBITS = [
   { gag: 'jobs', at: 3.02, side: -1, offset: 19.7, look: 56, scale: 1.35, floor: 0.1 },
-  { gag: 'grip', at: 7.33, side: -1, offset: 6.2, look: 36, floor: 0.35 },
   { gag: 'gatekeeper', at: 9.73, side: -1, offset: 6.5, look: 32, floor: 0.35 },
   { gag: 'bubbles', at: 13.55, side: 1, offset: 6.75, look: 34, floor: 0.35 },
   { gag: 'euro', at: 16.1, side: -1, offset: 6.6, look: 34, floor: 0.35 },
@@ -330,6 +331,23 @@ function foldableGate(ctx, sc) {
   ctx.anim.push((dt, time) => phone.userData.animate(time));
 }
 
+function chapterTurnBoards({ track }, sc) {
+  const warm = chevronBoard(0xa86e39), studio = chevronBoard(0x436781), solar = chevronBoard(0xc25637);
+  for (const [cp, turn, board] of [
+    [17.01, 1, warm], [18.96, 1, warm],
+    [36.05, 1, studio], [37.03, -1, studio], [37.99, 1, studio],
+    [43.96, 1, solar], [54.79, 1, solar],
+  ]) {
+    const s = track.sAtCp(cp), i = track.indexAtCp(cp), side = -turn;
+    const lateral = side * ((side > 0 ? track.hwL[i] : track.hwR[i]) + 1.25);
+    const p = track.pointAt(s, lateral, {}), approach = track.pointAt(s - 27, 0, {});
+    const sign = sc.place(board.clone(), p.x, p.z, {
+      y: p.y + 0.22, yaw: Math.atan2(approach.x - p.x, approach.z - p.z), scale: 1.17, cast: false,
+    });
+    if (turn > 0) sign.scale.x *= -1;
+  }
+}
+
 const invisibleObstacle = () => new Group();
 
 function checkout(ctx, sc) {
@@ -434,6 +452,8 @@ export default {
   ],
   boosts: [
     { at: UNBOXING, lat: 4.2, w: 5.6, len: 8 },
+    sideloadBoost,
+    antennaBoost,
     { at: 10.06, lat: -4.3, w: 5.1, len: 10 },
     { at: 13.17, lat: -6.46, w: 5.3, len: 9 },
     { at: 16.53, lat: -4.6, w: 4.8, len: 10 },
@@ -450,7 +470,8 @@ export default {
     { at: 55.45, lat: 0, w: 5.8, len: 10 },
   ],
   itemRows: [
-    { at: 2.52, n: 5 }, { at: 7.7 }, { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] },
+    { at: 2.61, lats: [-7.7, -4.4, -1.1, 2.2, 5.5] }, { at: 7.7 },
+    { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] },
     { at: 25.2 }, { at: 29.85, lats: [4.6, 7.55] }, { at: 32.85, lats: [-7.5, -4.5, -1.5] }, { at: 37.3 },
     { at: 43.05 }, { at: 46.7 }, { at: 50.3 }, { at: 54.25 },
   ],
@@ -477,6 +498,8 @@ export default {
     { from: 54.85, to: 55.22, n: 5, lat: [-4, -2.1] },
   ],
   obstacles: [
+    ...sideloadMedian.map(point => ({ ...point, kind: 'static', model: 'divider', effect: 'bump' })),
+    antennaObstacle,
     { kind: 'patrol', model: 'freeAlbumCart', at: 5.25, lats: [-5.15, 3.65], speed: 4.85, radius: 1.35, effect: 'bump' },
     { kind: 'static', model: 'caster', at: 8.46, lat: -5.7, radius: 1.08, effect: 'bump' },
     { kind: 'static', model: 'caster', at: 8.82, lat: 5.6, radius: 1.08, effect: 'bump' },
@@ -496,7 +519,7 @@ export default {
   // The checkout portal draws its moving arm and signal together in decorate.
   models: {
     cable: appleParkCable, floppyForklift, faceScannerCart, freeAlbumCart, galleryCrumb, siriPatrol,
-    caster: velvetCaster, checkout: invisibleObstacle, divider: invisibleObstacle,
+    caster: velvetCaster, antennaClamp: invisibleObstacle, checkout: invisibleObstacle, divider: invisibleObstacle,
   },
   terrain: { fn: terraceGround, margin: 138, cell: 4, blend: 18 },
   look: {
@@ -527,15 +550,18 @@ export default {
     const sc = new Scenery(ctx);
     decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...CLEAR_FURNITURE]);
     decorateVisionTheater(ctx);
+    decorateAntennagate(ctx);
     plazaGallery(ctx, sc);
     solarCableCrossing(ctx, sc);
     checkout(ctx, sc);
     foldableGate(ctx, sc);
     unboxingGate(ctx, UNBOXING);
+    decorateSideload(ctx);
     miniPowerGate(ctx, MINI_POWER);
     faceScannerGate(ctx, FACE_SCANNER);
     appleParkBarrierNotes(ctx);
     appleParkMapsRoad(ctx);
+    chapterTurnBoards(ctx, sc);
     messagingGarden(ctx);
     liquidGlassDemo(ctx);
     decorateRoofHeadliners(ctx);

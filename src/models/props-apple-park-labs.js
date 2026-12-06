@@ -15,6 +15,9 @@ const mats = {
   paper: plastic(0xf8f2d9, 0.85), folder: plastic(0xeec388, 0.74),
 };
 const font = '"Arial Black", "Fredoka", Arial, sans-serif';
+const TITAN_ROOF = 23.15;
+export const titanPassPad = { at: 44.34, lat: -4.4, w: 6.1, len: 8.5 };
+const MANUAL_AMBER = '#ffd369';
 
 function block(b, material, size, p, radius = 0.08, r) {
   b.add(material, box(...size, radius, 1), { p, r });
@@ -128,6 +131,160 @@ function siri() {
   return group;
 }
 
+/** Roadgoing prototype for the canceled demonstration. */
+function titanDemo() {
+  const b = new ModelBuilder();
+  block(b, 'black', [2.8, 0.39, 4.14], [0, 0.52, 0], 0.18);
+  block(b, 'porcelain', [2.86, 0.78, 4.2], [0, 0.88, 0], 0.32);
+  block(b, 'glass', [2.46, 1.02, 2.74], [0, 1.62, -0.01], 0.41);
+  block(b, 'porcelain', [2.09, 0.18, 2.52], [0, 2.11, -0.05], 0.09);
+  for (const x of [-1.34, 1.34]) for (const z of [-1.2, 1.2]) {
+    b.add('black', cyl(0.48, 0.48, 0.35, 14), { p: [x, 0.48, z], r: [0, 0, Math.PI / 2] });
+    b.add('aluminum', cyl(0.29, 0.29, 0.37, 12), { p: [x, 0.48, z], r: [0, 0, Math.PI / 2] });
+  }
+  for (const z of [-2.105, 2.105]) {
+    block(b, 'red', [2.16, 0.13, 0.10], [0, 1.01, z], 0.041);
+    for (const x of [-0.92, 0.92]) block(b, 'cyan', [0.31, 0.10, 0.06], [x, 0.72, z], 0.035);
+  }
+  b.add('black', cyl(0.60, 0.76, 0.28, 18), { p: [0, 2.23, 0] });
+  b.add('cyan', cyl(0.43, 0.51, 0.14, 15), { p: [0, 2.43, 0] });
+  const car = solid(b);
+  const reverse = glow(0xffd081, 0.35);
+  const signals = new ModelBuilder();
+  for (const x of [-0.86, 0.86]) {
+    block(signals, 'lamp', [0.38, 0.16, 0.08], [x, 0.78, -2.14], 0.04);
+  }
+  car.add(signals.build({ lamp: reverse }, { cast: false }));
+  car.userData.reverse = reverse;
+  for (const [rotation, z] of [[0, 1.40], [Math.PI, -1.40]]) {
+    const panel = new THREE.Group();
+    panel.position.set(0, 1.55, z);
+    panel.rotation.y = rotation;
+    display(panel, 'CANCELED', 'REVERSE ONLY', [0, 0, 0], 2.56, 0.82, '#ffb77b');
+    car.add(panel);
+  }
+  return car;
+}
+
+function manualChevron(g, x, y, width, height, turn = 0) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.beginPath();
+  g.moveTo(-width / 2, height / 2);
+  g.lineTo(0, -height / 2);
+  g.lineTo(width / 2, height / 2);
+  g.lineTo(0, height * 0.10);
+  g.closePath();
+  g.fill();
+  g.restore();
+}
+
+function titanPassSign({ track, group }) {
+  const at = 44.27, s = track.sAtCp(at), i = track.indexAtCp(at);
+  const p = track.pointAt(s, titanPassPad.lat, {});
+  const post = track.hwR[i] + 0.8 + titanPassPad.lat;
+  const foot = TITAN_ROOF - p.y, top = 7.36;
+  const b = new ModelBuilder();
+  block(b, 'aluminum', [0.72, top - foot, 0.84], [post, (top + foot) / 2, 0.30], 0.14);
+  block(b, 'edge', [1.48, 0.34, 1.56], [post, foot + 0.20, 0.30], 0.10);
+  const end = -5.65, armWidth = post - end;
+  block(b, 'aluminum', [armWidth, 0.22, 0.58], [end + armWidth / 2, top - 0.16, 0.30], 0.08);
+  block(b, 'edge', [11.58, 2.57, 0.29], [0, 5.94, 0.02], 0.13);
+  const board = solid(b);
+  board.name = 'Titan Manual Override wayfinding';
+  board.position.set(p.x, p.y, p.z);
+  board.rotation.y = track.yawAt(s) + Math.PI;
+  const map = canvasTex(1280, 240, (g, w, h) => {
+    g.fillStyle = '#162535'; g.fillRect(0, 0, w, h);
+    g.fillStyle = MANUAL_AMBER; g.fillRect(0, 0, w, 13);
+    manualChevron(g, 94, h * 0.53, 120, 132, Math.PI);
+    fitText(g, 'MANUAL OVERRIDE', w * 0.57, h * 0.52, w * 0.82, h * 0.85, 167, font, { fill: '#fff7df' });
+  }, { repeat: false });
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(11.38, 2.38),
+    new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  label.name = 'MANUAL OVERRIDE';
+  label.position.set(0, 5.94, 0.18);
+  board.add(label);
+  group.add(board);
+
+  const marking = canvasTex(256, 320, (g, w, h) => {
+    g.fillStyle = '#162535';
+    g.beginPath(); g.roundRect(14, 10, w - 28, h - 20, 12); g.fill();
+    g.fillStyle = MANUAL_AMBER;
+    manualChevron(g, w / 2, h * 0.31, 161, 93);
+    manualChevron(g, w / 2, h * 0.69, 161, 93);
+  }, { repeat: false, aniso: 8 });
+  const paint = new THREE.MeshBasicMaterial({ map: marking, transparent: true, alphaTest: 0.4, toneMapped: false, side: THREE.DoubleSide });
+  const point = {};
+  for (const [cp, lat] of [[43.72, -2.1], [43.96, -3.7], [44.19, titanPassPad.lat]]) {
+    const s = track.sAtCp(cp);
+    const geometry = new THREE.PlaneGeometry(1, 1, 3, 4);
+    const { position, uv } = geometry.attributes;
+    for (let n = 0; n < position.count; n++) {
+      track.pointAt(s + (uv.getY(n) - 0.5) * 4.5, lat + (0.5 - uv.getX(n)) * 2.65, point, 0.035);
+      position.setXYZ(n, point.x, point.y, point.z);
+    }
+    geometry.computeBoundingSphere();
+    const arrow = new THREE.Mesh(geometry, paint);
+    arrow.name = 'Manual Override pavement arrows';
+    group.add(arrow);
+  }
+}
+
+/** The test deck stays behind the existing guardrail. */
+export function decorateTitanTest({ track, group, anim, view }) {
+  const start = track.sAtCp(44.22), end = track.sAtCp(44.62);
+  const steps = Math.ceil((end - start) / 2);
+  const vertices = [], indices = [], p = {};
+  for (let n = 0; n <= steps; n++) {
+    const s = start + (end - start) * n / steps, i = Math.round(s / track.ds);
+    for (const lat of [track.hwL[i] + 0.45, track.hwL[i] + 4.42]) {
+      track.pointAt(s, lat, p, 0.04);
+      vertices.push(p.x, p.y, p.z);
+    }
+    if (n) {
+      const side = n * 2;
+      indices.push(side - 2, side - 1, side, side - 1, side + 1, side);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const deck = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xabb7ba, side: THREE.DoubleSide, roughness: 0.84 }));
+  deck.name = 'Titan roof test deck';
+  deck.receiveShadow = true;
+  group.add(deck);
+  const support = new ModelBuilder();
+  for (let n = 0; n <= 7; n++) {
+    const s = start + (end - start) * n / 7, i = Math.round(s / track.ds);
+    for (const shift of [0.66, 4.15]) {
+      track.pointAt(s, track.hwL[i] + shift, p);
+      const height = Math.max(0.4, p.y - TITAN_ROOF);
+      block(support, 'aluminum', [0.48, height, 0.48], [p.x, TITAN_ROOF + height / 2, p.z], 0.07);
+    }
+  }
+  const trestles = solid(support);
+  trestles.name = 'Titan test deck trestles';
+  group.add(trestles);
+  const car = titanDemo(), from = track.sAtCp(44.30), to = track.sAtCp(44.52);
+  car.name = 'Canceled Project Titan test vehicle';
+  group.add(car);
+  const moveCar = () => {
+    const phase = view.race.time * 1.9;
+    const s = from + (to - from) * (0.5 - 0.5 * Math.cos(phase));
+    const i = Math.round(s / track.ds);
+    track.pointAt(s, track.hwL[i] + 2.5, p, 0.04);
+    car.position.set(p.x, p.y, p.z);
+    car.rotation.y = track.yawAt(s);
+    car.userData.reverse.emissiveIntensity = Math.sin(phase) < 0 ? 2.5 : 0.24;
+  };
+  moveCar();
+  anim.push(moveCar);
+  titanPassSign({ track, group });
+}
+
 function titan() {
   const b = new ModelBuilder();
   bench(b, 12.6, 6.4, 'red');
@@ -163,7 +320,7 @@ function titan() {
   vehicle.rotation.y = -0.51;
   const group = solid(b);
   group.add(vehicle);
-  display(group, 'PROJECT TITAN', 'UNPLUGGED', [0.86, 3.99, 3.12], 8.6, 1.38, '#ff8299');
+  display(group, 'PROJECT TITAN', 'ONE LAST TEST DRIVE', [0.86, 3.99, 3.12], 8.6, 1.38, '#ff8299');
   return group;
 }
 

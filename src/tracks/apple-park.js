@@ -8,7 +8,7 @@ import { ModelBuilder, box, cyl, glow, loft, plastic, tube } from '../models/bui
 import { canvasTex, fitText } from '../render/textures.js';
 import { appleParkCable, decorateGags } from '../models/props-apple-park-gags.js';
 import { decorateCampus } from '../models/props-apple-park.js';
-import { appleParkLab, siriPatrol } from '../models/props-apple-park-labs.js';
+import { appleParkLab, decorateTitanTest, siriPatrol, titanPassPad } from '../models/props-apple-park-labs.js';
 import { appleParkDetail, floppyForklift, velvetCaster } from '../models/props-apple-park-details.js';
 import { keynoteFoldable } from '../models/props-apple-park-keynote.js';
 import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, faceScannerCart, freeAlbumCart, keynoteFinish } from '../models/props-apple-park-race-parody.js';
@@ -144,7 +144,7 @@ const GALLERY_PARODY = [
 ];
 const ROOF_PARODY = [
   { gag: 'imacSolar', at: 42.86, side: -1, offset: 6.8, look: 35, floor: 23.15 },
-  { gag: 'findMyKart', at: 44.61, side: -1, offset: 6.55, look: 39, floor: 23.15 },
+  { gag: 'findMyKart', at: 46.06, side: -1, offset: 6.55, look: 39, floor: 23.15 },
   { gag: 'watchRings', at: 45.35, side: 0, offset: 0, look: 14 },
   { gag: 'satellite', at: 51.72, side: 1, offset: 6.6, look: 36, floor: 23.15 },
   { gag: 'darkSky', at: 52.98, side: 1, offset: 6.8, look: 38, floor: 23.15 },
@@ -480,6 +480,7 @@ export default {
     { at: 33.24, lat: 4.45, w: 6.8, len: 8 },
     { at: 35.35, lat: 3.9, w: 4.5, len: 9 },
     { at: 41.75, lat: 0.0, w: 7, len: 11 },
+    titanPassPad,
     { at: 47.69, lat: -4.3, w: 5.4, len: 11 },
     { at: 50.6, lat: -4, w: 4.5, len: 8 },
     { at: 52.64, lat: 4.0, w: 4.6, len: 9 },
@@ -528,7 +529,6 @@ export default {
       kind: 'static', model: 'divider', at: SPLIT_VIEW + offset, lat: 0, radius: 1.19, effect: 'bump',
     })),
     { kind: 'patrol', model: 'floppyForklift', at: 36.2, lats: [-5.3, 2.2], speed: 3.5, radius: 1.45, effect: 'bump' },
-    { kind: 'orbit', model: 'drone', at: 44.23, lat: 4.7, orbit: 2.1, speed: 4, lift: 1.35, radius: 1.5, effect: 'bump' },
     { kind: 'patrol', model: 'faceScannerCart', at: 49.08, lats: [-4.3, 4.3], speed: 5.0, radius: 1.7, effect: 'bump' },
     { kind: 'static', model: 'cable', at: 50.7, lat: 5.8, radius: 1.7, effect: 'bump' },
   ],
@@ -582,6 +582,7 @@ export default {
     messagingGarden(ctx);
     liquidGlassDemo(ctx);
     decorateRoofHeadliners(ctx);
+    decorateTitanTest(ctx);
     gate(ctx, 0, 'CUPERTINO CIRCUIT', 0x5ff0b5, { lights: true });
     gate(ctx, STAIR_LINE, '2   DESIGN GALLERY', 0x57e9c4);
     gate(ctx, ROOF_LINE, '3   ROOF ACCESS', 0xffc152);

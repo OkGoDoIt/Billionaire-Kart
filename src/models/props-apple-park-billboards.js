@@ -132,12 +132,12 @@ function wheels() {
   });
 }
 
-/** Newton's handwriting team regrets the error. The pigs are excellent. */
-function pigCrew() {
+/** The AI pit bay is very proud of its output. Every tire is square. */
+function aiPitCrew() {
   const w = 15, h = 4.2, y = 4.6;
   const roofDrop = 3.3;
   const b = new ModelBuilder();
-  // The deck brings the crew up to track height while its feet sit on the solar roof.
+  // The deck brings the bay up to track height while its feet sit on the solar roof.
   b.add('ink', box(7.7, 0.29, 4.8, 0.12, 1), { p: [0, -0.12, 1.84] });
   b.add('metal', box(7.38, 0.13, 0.15, 0.046, 1), { p: [0, -0.1, 4.24] });
   for (const x of [-2.7, 2.7]) {
@@ -152,59 +152,59 @@ function pigCrew() {
   b.add('ink', box(w + 0.5, h + 0.5, 0.3, 0.08, 1), { p: [0, y, -0.22] });
   const group = new Group();
   group.add(b.build({ ink, metal }, { cast: false }));
-  // One oversized green handwriting board: the printed word, struck through
-  // in red, and the correction scrawled over it at a tilt, marker-yellow.
   const tex = canvasTex(1024, Math.round(1024 * h / w), (g, cw, ch) => {
-    g.fillStyle = '#17563a'; g.fillRect(0, 0, cw, ch);
-    g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, cw, ch * 0.05); g.fillRect(0, ch * 0.95, cw, ch * 0.05);
-    g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(232,245,233,0.92)';
-    g.font = '900 84px "Arial Black", Arial, sans-serif';
-    g.fillText('PIT CREW', 56, ch * 0.26);
-    // the strike: two red marker strokes through the printed word
-    g.strokeStyle = '#ff5252'; g.lineCap = 'round';
-    g.lineWidth = 15; g.beginPath(); g.moveTo(44, ch * 0.27); g.lineTo(560, ch * 0.235); g.stroke();
-    g.lineWidth = 9; g.beginPath(); g.moveTo(48, ch * 0.225); g.lineTo(548, ch * 0.275); g.stroke();
-    // the correction, hastily tilted, in marker yellow
-    g.save();
-    g.translate(cw / 2, ch * 0.68); g.rotate(-0.035);
-    g.textAlign = 'center';
-    g.fillStyle = '#ffe14d';
-    g.font = '900 138px "Arial Black", Arial, sans-serif';
-    g.fillText('PIG CREW', 0, 0);
-    g.restore();
-    g.textAlign = 'right';
-    g.fillStyle = 'rgba(232,245,233,0.75)';
-    g.font = '700 34px Arial, sans-serif';
-    g.fillText('fixed it. — N.', cw - 36, ch * 0.93);
+    g.fillStyle = '#10151f'; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = '#6ee7ff'; g.fillRect(0, 0, cw, ch * 0.07); g.fillRect(0, ch * 0.93, cw, ch * 0.07);
+    fitText(g, 'AI PIT CREW', cw / 2, ch * 0.36, cw * 0.94, ch * 0.52, 700, font, { fill: '#ffffff' });
+    fitText(g, 'GENERATING TIRES…', cw / 2, ch * 0.76, cw * 0.9, ch * 0.3, 360, font, { fill: '#6ee7ff' });
   }, { repeat: false });
   const sign = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, toneMapped: false }));
-  sign.name = 'PIG CREW';
+  sign.name = 'AI PIT CREW / GENERATING TIRES…';
   sign.position.set(0, y, 0);
   group.add(sign);
-  // the crew, with faces a driver can actually read: big round heads,
-  // snouts and eyes facing the road; the middle pig stands on the toolbox,
-  // marker still in hoof, looking pleased with the correction
+  // The payoff, big and square: a rack of freshly generated square tires
+  // with proper wheel hubs against the bay's bright back wall, so the dark
+  // square silhouettes read from the racing line; one normal round tire for
+  // contrast, and a mechanic leaning his whole weight into pushing one
+  // that has stopped, flat side down, and will not roll.
   const p = new ModelBuilder();
-  for (const [x, lift] of [[-2.7, 0], [0, 0.55], [2.7, 0]]) {
-    p.add('pink', cyl(0.62, 0.74, 1.05, 14), { p: [x, lift + 0.55, 2.6] });
-    p.add('denim', box(0.98, 0.52, 0.62, 0.08, 1), { p: [x, lift + 0.42, 2.66] });
-    p.add('pink', sphere(0.56), { p: [x, lift + 1.52, 2.6] });
-    for (const s of [-1, 1]) p.add('pink', cone(0.17, 0.3, 10), { p: [x + s * 0.4, lift + 1.98, 2.6], r: [0, 0, -s * 0.25] });
-    p.add('snout', cyl(0.21, 0.21, 0.12, 14), { p: [x, lift + 1.44, 3.14], r: [Math.PI / 2, 0, 0] });
-    for (const s of [-1, 1]) {
-      p.add('dark', sphere(0.045), { p: [x + s * 0.075, lift + 1.44, 3.21] });
-      p.add('dark', sphere(0.075), { p: [x + s * 0.21, lift + 1.68, 3.08] });
-    }
-  }
-  p.add('ink', box(1.3, 0.55, 0.7, 0.06, 1), { p: [0, 0.28, 2.6] }); // the toolbox step
-  p.add('pink', cyl(0.07, 0.07, 0.85, 8), { p: [0.62, 2.35, 2.75], r: [0.5, 0, -0.7] }); // raised arm
-  p.add('paper', box(0.1, 0.34, 0.1, 0.03, 1), { p: [0.86, 2.62, 2.95], r: [0.5, 0, -0.7] }); // the marker
-  group.add(p.build({ pink: plastic(0xf2a7b8, 0.65), snout: plastic(0xe88ca0, 0.6), dark: plastic(0x241a20, 0.5), denim: plastic(0x33549e, 0.8), ink, paper }, { cast: false }));
+  const tyre = plastic(0x14161a, 0.9);
+  // the bay back wall: bright, framed, and kept below the sign's lettering
+  // (built from the scene's existing metal so it adds no new draw calls)
+  p.add('ink', box(8.9, 3.06, 0.22, 0.05, 1), { p: [0, 1.45, 0.62] });
+  p.add('metal', box(8.6, 2.8, 0.24, 0.04, 1), { p: [0, 1.45, 0.66] });
+  p.add('vest', box(8.6, 0.16, 0.26, 0.03, 1), { p: [0, 2.78, 0.66] });
+  const squareTire = (x, y2, z, s) => {
+    p.add('tyre', box(s, s, s * 0.34, 0.07, 1), { p: [x, y2, z] });
+    p.add('metal', cyl(s * 0.23, s * 0.23, s * 0.4, 14), { p: [x, y2, z], r: [Math.PI / 2, 0, 0] });
+    p.add('metal', box(s * 0.66, s * 0.14, 0.07, 0.03, 1), { p: [x, y2, z + s * 0.19] });
+    p.add('metal', box(s * 0.14, s * 0.66, 0.07, 0.03, 1), { p: [x, y2, z + s * 0.19] });
+  };
+  // the rack: two posts, two rails, three square tires in a proud row
+  for (const x of [-3.72, -0.18]) p.add('metal', box(0.18, 2.3, 0.18, 0.04, 1), { p: [x, 1.15, 2.5] });
+  for (const ry of [0.45, 2.22]) p.add('metal', box(3.9, 0.14, 0.14, 0.03, 1), { p: [-1.95, ry, 2.5] });
+  for (const x of [-3.05, -1.95, -0.85]) squareTire(x, 1.38, 2.5, 1.68);
+  // last year's model: round, and quietly correct about it
+  p.add('tyre', torus(0.58, 0.22, 10, 22), { p: [3.35, 0.8, 3.0], r: [0, 0.35, 0] });
+  p.add('metal', cyl(0.19, 0.19, 0.3, 12), { p: [3.35, 0.8, 3.0], r: [Math.PI / 2, 0, 0.35] });
+  // a spare lying flat in front: squares stack beautifully, that is the problem
+  p.add('tyre', box(1.25, 0.46, 1.25, 0.06, 1), { p: [-1.6, 0.23, 3.85] });
+  p.add('metal', cyl(0.28, 0.28, 0.5, 14), { p: [-1.6, 0.23, 3.85] });
+  // the mechanic, mid-push, centre stage: legs braced, hi-vis on, both
+  // arms into the biggest square tire, flat side down and unmoved
+  const mx = 0.1, mz = 2.4;
+  for (const s of [-1, 1]) p.add('denim', box(0.26, 0.92, 0.3, 0.05, 1), { p: [mx + s * 0.19, 0.46, mz], r: [s * 0.1, 0, s * 0.06] });
+  p.add('vest', box(0.88, 1.0, 0.52, 0.09, 1), { p: [mx, 1.42, mz], r: [0.22, 0, 0] });
+  p.add('skin', sphere(0.34), { p: [mx, 2.28, mz + 0.1] });
+  p.add('ink', cyl(0.37, 0.39, 0.18, 12), { p: [mx, 2.56, mz + 0.1] });
+  p.add('ink', box(0.52, 0.06, 0.34, 0.02, 1), { p: [mx, 2.5, mz + 0.48] });
+  for (const s of [-1, 1]) p.add('skin', box(0.19, 0.19, 0.95, 0.05, 1), { p: [mx + s * 0.3, 1.62, mz + 0.62], r: [0.35, 0, 0] });
+  squareTire(1.3, 0.95, 3.35, 1.9);
+  group.add(p.build({ tyre, metal, vest: plastic(0xff8c1a, 0.7), skin: plastic(0xe8b08a, 0.6), denim: plastic(0x33549e, 0.8), ink }, { cast: false }));
   return group;
 }
 
-const billboards = { hoverRing, chandelier, pawnGold, standTruck, wheels, pigCrew };
+const billboards = { hoverRing, chandelier, pawnGold, standTruck, wheels, aiPitCrew };
 
 export function appleParkBillboard(id) {
   const group = billboards[id]();

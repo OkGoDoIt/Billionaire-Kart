@@ -165,7 +165,7 @@ const BILLBOARDS = [
   { gag: 'pawnGold', at: 14.2, side: -1, offset: 4.8, look: 36, floor: 0.36 },
   { gag: 'standTruck', at: 19.73, side: 1, offset: 12.7, look: 36, floor: 0.36 },
   { gag: 'wheels', at: 48.6, side: 1, offset: 9.2, look: 38, floor: 23.15 },
-  { gag: 'pigCrew', at: 46.7, side: 1, offset: 9, look: 38, floor: 23.15 },
+  { gag: 'aiPitCrew', at: 46.7, side: 1, offset: 9, look: 38, floor: 23.15 },
 ];
 
 function gate(ctx, at, name, accent, { lights = false, doors = false } = {}) {

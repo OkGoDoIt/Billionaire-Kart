@@ -12,7 +12,7 @@ import { appleParkLab, siriPatrol } from '../models/props-apple-park-labs.js';
 import { appleParkDetail, floppyForklift, velvetCaster } from '../models/props-apple-park-details.js';
 import { keynoteFoldable } from '../models/props-apple-park-keynote.js';
 import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, faceScannerCart, freeAlbumCart, keynoteFinish } from '../models/props-apple-park-race-parody.js';
-import { appleParkPlazaParody } from '../models/props-apple-park-plaza-parody.js';
+import { appleParkPlazaParody, decorateSnowLeopardExit, snowLeopardFreeItems, snowLeopardUpgrade } from '../models/props-apple-park-plaza-parody.js';
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
 import { antennaBoost, antennaObstacle, decorateAntennagate } from '../models/props-apple-park-antennagate.js';
@@ -130,7 +130,7 @@ const PLAZA_PARODY = [
   { gag: 'airpower', at: 10.72, side: 1, offset: 9, look: 36, scale: 1.1, floor: 0.36 },
   { gag: 'bigBrother', at: 12.99, side: -1, offset: 8.2, look: 35, scale: 1.04, floor: 0.36 },
   { gag: 'ipod', at: 15.35, side: -1, offset: 8.4, look: 35, scale: 1.05, floor: 0.36 },
-  { gag: 'snowLeopard', at: 20.12, side: -1, offset: 8.9, look: 35, scale: 1.05, floor: 0.36 },
+  { gag: 'snowLeopard', at: 20.41, side: 1, offset: 6.5, look: 37, scale: 1.13 },
 ];
 const GALLERY_PARODY = [
   { gag: 'pippin', at: 6.76, side: -1, offset: 7.8, look: 29, floor: 0.36 },
@@ -472,6 +472,7 @@ export default {
     { at: 10.06, lat: -4.3, w: 5.1, len: 10 },
     { at: 13.17, lat: -6.46, w: 5.3, len: 9 },
     { at: 16.53, lat: -4.6, w: 4.8, len: 10 },
+    snowLeopardUpgrade,
     { at: 23.25, lat: 0, w: 7.5, len: 9 },
     { at: 28.15, lat: -4.8, w: 4.7, len: 9 },
     { at: 29.84, lat: -5.5, w: 7, len: 13 },
@@ -486,7 +487,7 @@ export default {
   ],
   itemRows: [
     { at: 2.61, lats: [-7.7, -4.4, -1.1, 2.2, 5.5] }, { at: 7.7 },
-    { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] },
+    { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] }, snowLeopardFreeItems,
     { at: 25.2 }, { at: 29.85, lats: [4.6, 7.55] }, { at: 32.85, lats: [-7.5, -4.5, -1.5] }, { at: 37.3 },
     { at: 43.05 }, { at: 46.7 }, { at: 50.3 }, { at: 54.25 },
   ],
@@ -572,6 +573,7 @@ export default {
     foldableGate(ctx, sc);
     unboxingGate(ctx, UNBOXING);
     decorateSideload(ctx);
+    decorateSnowLeopardExit(ctx);
     miniPowerGate(ctx, MINI_POWER);
     faceScannerGate(ctx, FACE_SCANNER);
     appleParkBarrierNotes(ctx);

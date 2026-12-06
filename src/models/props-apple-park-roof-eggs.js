@@ -64,7 +64,7 @@ function headline(group, text, [x, y, z], width, height, accent) {
 }
 
 /* A small bright badge worn on a prop — here, the parolee's number. */
-function badge(group, text, [x, y, z], width, height, accent, r) {
+function badge(group, text, [x, y, z], width, height, accent) {
   const texHeight = Math.round(256 * height / width);
   const texture = canvasTex(256, texHeight, (g, w, h) => {
     g.fillStyle = '#132032';
@@ -74,7 +74,6 @@ function badge(group, text, [x, y, z], width, height, accent, r) {
   const face = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: texture, toneMapped: false }));
   face.name = text;
   face.position.set(x, y, z);
-  if (r) face.rotation.set(r[0], r[1], r[2]);
   group.add(face);
 }
 
@@ -99,11 +98,11 @@ function batteryCage() {
     block(b, 'metal', [0.22, 1.25, 0.22], [x, 1.16, z], 0.05);
   }
   // The floor slab, built as four pieces around an actual hatch opening
-  // (x -0.28..1.72, z -0.8..0.6) instead of one solid plate.
+  // (x -0.28..1.72, z -0.8..0.82) instead of one solid plate.
   block(b, 'metal', [2.02, 0.18, 3.0], [-1.29, 1.82, 0], 0.06);
   block(b, 'metal', [0.58, 0.18, 3.0], [2.01, 1.82, 0], 0.06);
   block(b, 'metal', [2.0, 0.18, 0.7], [0.72, 1.82, -1.15], 0.06);
-  block(b, 'metal', [2.0, 0.18, 0.9], [0.72, 1.82, 1.05], 0.06);
+  block(b, 'metal', [2.0, 0.18, 0.68], [0.72, 1.82, 1.16], 0.06);
   // Corner posts, top frame and roof plate.
   for (const x of [-2.2, 2.2]) for (const z of [-1.4, 1.4]) {
     block(b, 'dark', [0.17, 2.2, 0.17], [x, 2.95, z], 0.04);
@@ -123,20 +122,19 @@ function batteryCage() {
   for (let i = 0; i < 3; i++) block(b, 'green', [0.95, 0.16, 0.05], [0.72, 2.25 + i * 0.42, 0.07], 0.02);
   block(b, 'case', [0.88, 1.72, 0.13], [-1.05, 2.76, 0.25], 0.06, [0, 0, 0.13]);
   block(b, 'dark', [0.74, 1.5, 0.04], [-1.08, 2.78, 0.33], 0.03, [0, 0, 0.13]);
-  // The cut-out hatch door itself, swung down from the hole's front edge.
-  block(b, 'metal', [2.0, 0.09, 1.4], [0.72, 1.28, 0.95], 0.03, [-0.95, 0, 0]);
-  block(b, 'dark', [0.5, 0.07, 0.12], [0.72, 0.92, 1.52], 0.03, [-0.95, 0, 0]);
-  // The parolee: a big bright battery halfway through the hatch, tilted
-  // up into the daylight, wearing its number where the road can read it.
-  block(b, 'case', [1.7, 1.45, 0.6], [0.72, 1.95, -0.1], 0.09, [-0.28, 0, 0.06]);
-  for (let i = 0; i < 3; i++) block(b, 'green', [1.3, 0.2, 0.06], [0.72, 1.62 + i * 0.38, 0.24], 0.02, [-0.28, 0, 0.06]);
+  // Hinge at the back of the opening to reveal the cell as it drops toward the road.
+  block(b, 'metal', [1.9, 0.09, 1.55], [0.72, 1.35, -0.15], 0.03, [0.66, 0, 0]);
+  for (const x of [0.18, 1.28]) b.add('warm', cyl(0.10, 0.10, 0.22, 10), { p: [x, 1.78, -0.75], r: [0, 0, Math.PI / 2] });
+  block(b, 'case', [1.67, 1.43, 0.54], [0.72, 1.32, 0.43], 0.09);
+  block(b, 'green', [1.54, 1.28, 0.10], [0.72, 1.32, 0.74], 0.08);
+  block(b, 'green', [0.48, 0.18, 0.25], [0.72, 2.06, 0.6], 0.04);
   // Sign board on tall posts over the front, sized so the title stands
   // ~0.85 m tall: inside the sight gate's checked set, not under it.
-  for (const x of [-4.55, 4.55]) block(b, 'rail', [0.2, 5.2, 0.2], [x, 3.1, 1.5], 0.05);
-  display(b, 0, 5.78, 1.5, 10.6, 2.3);
+  for (const x of [-4.55, 4.55]) block(b, 'rail', [0.2, 5.2, 0.2], [x, 3.1, 1.25], 0.05);
+  display(b, 0, 5.83, 1.5, 12.35, 2.58);
   const group = solid(b);
-  label(group, 'PAROLE BELOW 80%', 'TIME SERVED', [0, 5.78, 1.5], 10.6, 2.3, '#a7e83a');
-  badge(group, '79%', [0.72, 2.02, 0.27], 1.15, 0.78, '#a7e83a', [-0.28, 0, 0.06]);
+  label(group, 'BATTERY SERVICE', 'PAROLE BELOW 80%', [0, 5.83, 1.5], 12.35, 2.58, '#a7e83a');
+  badge(group, '79%', [0.72, 1.32, 0.8], 1.3, 0.79, '#a7e83a');
   return group;
 }
 
@@ -149,17 +147,17 @@ function powerButton() {
   pedestal(b, 9.6, 4.8);
   // Panel frame: two A-legs and a crossbeam, panel tilted over them.
   for (const x of [-2.6, 2.6]) {
-    block(b, 'rail', [0.24, 3.3, 0.24], [x + 0.7, 2.05, -1.55], 0.06, [0.5, 0, 0]);
-    block(b, 'rail', [0.24, 1.7, 0.24], [x + 0.7, 1.3, 0.62], 0.06, [-0.42, 0, 0]);
+    block(b, 'rail', [0.24, 3.4, 0.24], [x + 0.7, 2.2, -1.44], 0.06, [0.27, 0, 0]);
+    block(b, 'rail', [0.24, 2.32, 0.24], [x + 0.7, 1.67, 0.64], 0.06, [-0.25, 0, 0]);
   }
-  block(b, 'rail', [5.9, 0.26, 0.26], [0.7, 3.32, -1.98], 0.06);
+  block(b, 'rail', [5.9, 0.26, 0.26], [0.7, 3.78, -1.77], 0.06);
   // The panel itself, low edge tipped toward the road so the racers see
   // the underside — and the button mounted under it — as they approach.
-  const tilt = -0.52;
-  block(b, 'metal', [6.6, 0.18, 3.9], [0.7, 2.62, -0.62], 0.08, [tilt, 0, 0]);
-  block(b, 'cells', [6.25, 0.1, 3.55], [0.7, 2.74, -0.62], 0.05, [tilt, 0, 0]);
-  for (const gx of [-2.08, 0, 2.08]) block(b, 'rail', [0.05, 0.05, 3.5], [0.7 + gx, 2.83, -0.62], 0.01, [tilt, 0, 0]);
-  for (const gz of [-1.18, 0, 1.18]) block(b, 'rail', [6.2, 0.05, 0.05], [0.7, 2.83, -0.62 + gz], 0.01, [tilt, 0, 0]);
+  const tilt = 0.36;
+  block(b, 'metal', [6.6, 0.18, 3.9], [0.7, 3.38, -0.62], 0.08, [tilt, 0, 0]);
+  block(b, 'cells', [6.25, 0.1, 3.55], [0.7, 3.51, -0.62], 0.05, [tilt, 0, 0]);
+  for (const gx of [-2.08, 0, 2.08]) block(b, 'rail', [0.05, 0.05, 3.5], [0.7 + gx, 3.58, -0.62], 0.01, [tilt, 0, 0]);
+  for (const gz of [-1.18, 0, 1.18]) block(b, 'rail', [6.2, 0.05, 0.05], [0.7, 3.58 - Math.sin(tilt) * gz, -0.62 + Math.cos(tilt) * gz], 0.01, [tilt, 0, 0]);
   // Technician one: kneeling at the low edge, arm reaching underneath.
   block(b, 'dark', [0.52, 0.62, 0.9], [-1.15, 0.85, 1.28], 0.1, [0.35, 0, 0]);       // folded legs
   block(b, 'case', [0.62, 0.95, 0.4], [-1.15, 1.5, 1.05], 0.12, [0.3, 0, 0]);        // coat torso, leaning in
@@ -177,34 +175,33 @@ function powerButton() {
   block(b, 'red', [1.15, 0.75, 0.12], [3.35, 1.05, 1.36], 0.06, [-0.5, 0, 0]);
   block(b, 'dark', [0.95, 0.08, 0.55], [3.35, 0.86, 1.68], 0.03);
   b.add('dark', tube([[-0.2, 0.62, 1.35], [0.9, 0.58, 1.75], [2.2, 0.6, 1.85], [3.0, 0.68, 1.78]], 0.055, 12, 6));
-  // The button's bracket: a mounting rail under the panel's low edge and
-  // two struts down to the plate, so the button visibly hangs off the
-  // panel instead of floating near it.
-  block(b, 'dark', [1.9, 0.12, 0.3], [0.1, 2.08, 0.4], 0.04, [0.52, 0, 0]);
-  for (const x of [-0.55, 0.75]) block(b, 'metal', [0.13, 0.6, 0.13], [x, 1.95, 0.45], 0.04, [0.3, 0, 0]);
+  // The plate attaches to the panel's lower edge on a visible metal bracket.
+  block(b, 'metal', [1.47, 0.64, 0.34], [0.12, 2.67, 1.03], 0.055);
+  block(b, 'dark', [1.86, 1.54, 0.23], [0.12, 2.34, 1.16], 0.11);
   // Gantry board on tall front posts, above the sightline to the crew so
   // the panel and both technicians stay visible underneath it. The
   // headline runs two lines at full size — one line would shrink it —
   // on a 13.4x3.0 m board, so the read clears the 20 m bar with margin.
-  for (const x of [-6.45, 6.45]) block(b, 'rail', [0.2, 5.7, 0.2], [x, 3.34, 1.6], 0.05);
-  display(b, 0, 4.68, 1.6, 13.4, 3.0);
+  for (const x of [-4.5, 4.5]) {
+    block(b, 'metal', [0.5, 0.16, 0.47], [x, 0.59, 1.33], 0.055);
+    block(b, 'rail', [0.27, 5.7, 0.24], [x, 3.47, 1.33], 0.055);
+  }
+  display(b, 0, 5.42, 1.6, 13.4, 3.0);
   const group = solid(b);
-  headline(group, 'PLEASE TURN THE ROOF OVER', [0, 4.68, 1.6], 13.4, 3.0, '#ffc56b');
+  headline(group, 'PLEASE TURN THE ROOF OVER', [0, 5.42, 1.6], 13.4, 3.0, '#ffc56b');
 
   // The button itself: a glowing amber power symbol, ring oversized and
   // the plate raised on its bracket so the symbol clears the roof rail
   // from the kart, throbbing gently while the calibration runs.
   const btn = new ModelBuilder();
-  block(btn, 'dark', [1.9, 0.14, 1.9], [0, 0, 0], 0.05);
-  btn.add('warm', torus(0.66, 0.12, 8, 28, Math.PI * 1.5), { p: [0, -0.12, 0], r: [Math.PI / 2, 0, Math.PI * 0.75] });
-  block(btn, 'warm', [0.2, 0.74, 0.2], [0, -0.12, -0.44], 0.04);
+  btn.add('warm', torus(0.58, 0.09, 8, 28, Math.PI * 1.5), { r: [0, 0, Math.PI * 0.75] });
+  block(btn, 'warm', [0.17, 0.54, 0.12], [0, 0.36, 0], 0.04);
   const buttonPlate = solid(btn);
-  buttonPlate.position.set(0.1, 1.74, 1.0);
-  buttonPlate.rotation.x = 0.58;
+  buttonPlate.position.set(0.12, 2.34, 1.30);
   group.add(buttonPlate);
   group.userData.animate = time => {
     const pulse = 1 + 0.07 * Math.sin(time * 2.6);
-    buttonPlate.scale.set(pulse, 1, pulse);
+    buttonPlate.scale.set(pulse, pulse, 1);
   };
   return group;
 }
@@ -245,7 +242,7 @@ function trashCanPro() {
   ball(b, 'paper', [3.95, 1.5, 1.05], [0.34, 0.3, 0.32]);
   // Board on posts at the front of the pedestal, sized so the title
   // stands ~0.85 m: inside the sight gate's checked set, not under it.
-  for (const x of [-4.2, 4.2]) block(b, 'rail', [0.18, 2.0, 0.18], [x, 1.3, 1.95], 0.05);
+  for (const x of [-4.2, 4.2]) block(b, 'rail', [0.18, 2.0, 0.18], [x, 1.3, 1.73], 0.05);
   display(b, 0, 1.85, 1.95, 9.4, 2.1);
   const group = solid(b);
   label(group, 'TRASH CAN', 'FORMERLY: MAC PRO', [0, 1.85, 1.95], 9.4, 2.1, '#c8deff');

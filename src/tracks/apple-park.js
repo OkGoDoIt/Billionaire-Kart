@@ -154,7 +154,7 @@ const ROOF_PARODY = [
   { gag: 'ipodWeatherPole', at: 54.82, side: 1, offset: 7.25, look: 40, floor: 23.15 },
 ];
 const ROOF_EGGS = [
-  { gag: 'batteryCage', at: 51.5, side: -1, offset: 6.6, look: 36, floor: 23.15 },
+  { gag: 'batteryCage', at: 51.5, side: -1, offset: 7.0, look: 41, floor: 23.15 },
   { gag: 'powerButton', at: 52.3, side: -1, offset: 6.4, look: 36, floor: 23.15 },
   { gag: 'trashCanPro', at: 42.15, side: 1, offset: 7.05, look: 38, floor: 23.15 },
 ];

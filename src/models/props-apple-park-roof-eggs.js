@@ -138,11 +138,13 @@ function powerButton() {
   // Gantry board on tall front posts, above the sightline to the crew so
   // the panel and both technicians stay visible underneath it. Sized so
   // the title stands ~1.0 m: the approach bends away early here, so the
-  // board is widened until the text clears 12 px a full 20 m out.
-  for (const x of [-5.55, 5.55]) block(b, 'rail', [0.2, 5.3, 0.2], [x, 3.15, 1.6], 0.05);
-  display(b, 0, 4.68, 1.6, 11.8, 2.3);
+  // board is widened until the text clears 12 px a full 20 m out — then
+  // widened once more (13.4x2.7 m) so the read clears the bar with margin
+  // instead of landing exactly on it.
+  for (const x of [-6.45, 6.45]) block(b, 'rail', [0.2, 5.6, 0.2], [x, 3.3, 1.6], 0.05);
+  display(b, 0, 4.68, 1.6, 13.4, 2.7);
   const group = solid(b);
-  label(group, 'POWER BUTTON', 'UNDER THE PANEL', [0, 4.68, 1.6], 11.8, 2.3, '#ffc56b');
+  label(group, 'POWER BUTTON', 'UNDER THE PANEL', [0, 4.68, 1.6], 13.4, 2.7, '#ffc56b');
 
   // The button itself: a glowing amber power symbol on a plate bolted to the
   // panel's underside, throbbing gently while the calibration runs.

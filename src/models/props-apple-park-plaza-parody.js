@@ -12,6 +12,11 @@ const mat = {
 };
 const faceFont = '"Arial Black", Arial, sans-serif';
 const flat = [Math.PI / 2, 0, 0];
+
+export const snowLeopardUpgrade = { at: 20.71, lat: 4.5, w: 6.2, len: 11.5 };
+export const snowLeopardFreeItems = { at: 20.64, lats: [-7.25, -4.15, -1.05] };
+const UPGRADE_GATE = 20.49;
+const GLACIER = '#83e8ff', MINT = '#c0ee9f';
 const bake = builder => builder.build(mat, { cast: false });
 
 function block(b, material, size, p, r, corner = 0.09) {
@@ -42,6 +47,19 @@ function sign(title, detail, { w, h, x = 0, y, z, bg = '#12172c', fg = '#fff7ed'
 
 function backdrop(b, material, w, h, x, y, z) {
   block(b, material, [w + 0.14, h + 0.12, 0.2], [x, y, z - 0.11], undefined, 0.07);
+}
+
+function chevron(g, x, y, w, h, down = false) {
+  const spread = down ? -1 : 1;
+  g.beginPath();
+  g.moveTo(x - w / 2, y + h * spread / 3);
+  g.lineTo(x, y - h * spread * 2 / 3);
+  g.lineTo(x + w / 2, y + h * spread / 3);
+  g.lineTo(x + w / 2, y + h * spread * 2 / 3);
+  g.lineTo(x, y - h * spread / 3);
+  g.lineTo(x - w / 2, y + h * spread * 2 / 3);
+  g.closePath();
+  g.fill();
 }
 
 function platform(b, material, w, d, height = 0.38) {
@@ -360,10 +378,100 @@ function ipod() {
   return group;
 }
 
+/** The road labels and arrows lead directly to the two real rewards. */
+export function decorateSnowLeopardExit({ track, group, anim, view }) {
+  const s = track.sAtCp(UPGRADE_GATE), station = track.indexAtCp(UPGRADE_GATE);
+  const origin = track.pointAt(s, 0, {});
+  const left = track.hwL[station], right = track.hwR[station];
+  const b = new ModelBuilder();
+  const transom = 6.61, headerFace = 0.43, laneHeight = 5.32, laneWidth = 8.51;
+  block(b, 'steel', [left + right + 1.4, 0.23, 0.62], [0, transom + 0.7, -0.13], undefined, 0.035);
+  for (const post of [-left - 0.66, right + 0.66]) {
+    block(b, 'putty', [0.64, 7.3, 0.83], [post, 3.59, -0.13], undefined, 0.15);
+  }
+  backdrop(b, 'navy', 17.1, 1.3, 0, transom, headerFace);
+  for (const x of [-4.46, 4.46]) {
+    backdrop(b, 'navy', laneWidth, 1.95, x, laneHeight, 0.25);
+    block(b, 'steel', [0.16, 2.21, 0.22], [x, 5.9, -0.05], undefined, 0.025);
+  }
+  const gate = bake(b);
+  gate.name = 'Snow Leopard upgrade gantry';
+  gate.position.set(origin.x, origin.y, origin.z);
+  gate.rotation.y = track.yawAt(s) + Math.PI;
+  gate.add(sign('SNOW LEOPARD', '', { w: 17.1, h: 1.3, y: transom, z: headerFace, bg: '#203852', fg: '#e2f8ff' }));
+  for (const [x, text, fill] of [[-4.46, '$29 BOOST', GLACIER], [4.46, 'FREE ITEMS', MINT]]) {
+    const tex = canvasTex(768, 176, (g, w, h) => {
+      g.fillStyle = '#182439'; g.fillRect(0, 0, w, h);
+      g.fillStyle = fill; g.fillRect(0, 0, w, 9);
+      chevron(g, 74, h * 0.44, 96, 112, true);
+      fitText(g, text, w * 0.58, h * 0.53, w * 0.79, h * 0.87, 195, faceFont, { fill: '#fffcf1' });
+    }, { repeat: false });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(laneWidth, 1.95),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    face.name = text;
+    face.position.set(x, laneHeight, 0.25);
+    gate.add(face);
+  }
+  group.add(gate);
+
+  for (const [lane, fill] of [[snowLeopardUpgrade.lat, GLACIER], [snowLeopardFreeItems.lats[1], MINT]]) {
+    const map = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#253148'; g.fillRect(19, 9, w - 38, h - 18);
+      g.fillStyle = fill;
+      chevron(g, w / 2, h * 0.32, 171, 84);
+      chevron(g, w / 2, h * 0.68, 171, 84);
+    }, { repeat: false, aniso: 8 });
+    const material = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.42, toneMapped: false });
+    for (const at of [20.12, 20.37]) {
+      const d = track.sAtCp(at), p = track.pointAt(d, lane, {}, 0.035);
+      const arrow = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 4.05), material);
+      const i = track.indexAtCp(at), tangent = new THREE.Vector3(track.tx[i], track.ty[i], track.tz[i]);
+      const cross = new THREE.Vector3(-track.lx[i], -track.ly[i], -track.lz[i]);
+      const up = new THREE.Vector3(track.ux[i], track.uy[i], track.uz[i]);
+      arrow.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(cross, tangent, up));
+      arrow.position.set(p.x, p.y, p.z);
+      arrow.name = 'Snow Leopard lane arrows';
+      group.add(arrow);
+    }
+  }
+
+  // The blue tiles fill like an installer as a kart actually takes the pad.
+  const pad = track.boosts.find(boost => boost.i0 === track.indexAtCp(snowLeopardUpgrade.at));
+  const tileCount = 6, tileLength = pad.len / tileCount;
+  const tiles = new THREE.InstancedMesh(box(0.64, 0.035, tileLength - 0.15, 0.012, 1),
+    new THREE.MeshBasicMaterial({ toneMapped: false }), tileCount);
+  const placement = new THREE.Object3D(), light = new THREE.Color(0xa2efff), dark = new THREE.Color(0x264954);
+  for (let n = 0; n < tileCount; n++) {
+    const d = pad.s0 + tileLength * (n + 0.5);
+    const p = track.pointAt(d, pad.lat + pad.half + 0.62, {}, 0.032);
+    placement.position.set(p.x, p.y, p.z);
+    placement.rotation.y = track.yawAt(d);
+    placement.updateMatrix();
+    tiles.setMatrixAt(n, placement.matrix);
+    tiles.setColorAt(n, dark);
+  }
+  tiles.name = 'Snow Leopard install progress';
+  group.add(tiles);
+  let previous = 0;
+  anim.push(() => {
+    let completion = 0;
+    for (const kart of view.race.karts) {
+      if (kart.lastBoostPad === pad) completion = Math.max(completion, (kart.s - pad.s0) / pad.len);
+    }
+    const installed = Math.min(tileCount, Math.ceil(completion * tileCount));
+    if (installed === previous) return;
+    previous = installed;
+    for (let n = 0; n < tileCount; n++) tiles.setColorAt(n, n < installed ? light : dark);
+    tiles.instanceColor.needsUpdate = true;
+  });
+}
+
 /** The physical install disc has its own sleepy Mac OS X mascot. */
 function snowLeopard() {
   const b = new ModelBuilder();
-  platform(b, 'aqua', 13.5, 5.78, 0.49);
+  platform(b, 'putty', 13.5, 5.78, 0.49);
+  block(b, 'putty', [12.94, 1.56, 5.38], [0, -0.74, 0], undefined, 0.18);
+  block(b, 'steel', [12.36, 0.17, 5.14], [0, -1.38, 0], undefined, 0.062);
   b.add('steel', cyl(3.02, 3.02, 0.19, 32), { p: [1.56, 1.10, -0.01], r: [0.28, 0, -0.13] });
   b.add('aqua', torus(2.54, 0.075, 7, 32), { p: [1.56, 1.20, -0.01], r: [Math.PI / 2 + 0.28, 0.13, 0] });
   b.add('purple', torus(2.68, 0.055, 7, 32), { p: [1.56, 1.23, -0.01], r: [Math.PI / 2 + 0.28, 0.13, 0] });
@@ -387,9 +495,9 @@ function snowLeopard() {
   }
   backdrop(b, 'navy', 8.21, 1.05, 1.19, 1.04, 2.97);
   const group = bake(b);
-  const cover = sign('OS X 10.6', '$29 UPGRADE', { w: 2.8, h: 3.78, x: -4.43, y: 2.64, z: -0.438, bg: '#d6f3ff', fg: '#2b355a', accent: '#4d3974' });
+  const cover = sign('OS X 10.6', '$29 UPGRADE', { w: 2.8, h: 3.78, x: -4.43, y: 2.64, z: -0.438, bg: '#203852', fg: '#e2f8ff', accent: '#7defff' });
   cover.rotation.z = 0.09;
-  group.add(cover, sign('SNOW LEOPARD', 'NO NEW FEATURES. NEEDS NAP.', { w: 8.21, h: 1.05, x: 1.19, y: 1.04, z: 2.97, bg: '#203852', accent: '#88e5f0' }));
+  group.add(cover, sign('FASTER NAPS', 'ZERO NEW FEATURES', { w: 8.21, h: 1.05, x: 1.19, y: 1.04, z: 2.97, bg: '#203852', accent: '#88e5f0' }));
   return group;
 }
 

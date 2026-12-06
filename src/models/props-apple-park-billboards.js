@@ -135,8 +135,20 @@ function wheels() {
 /** Newton's handwriting team regrets the error. The pigs are excellent. */
 function pigCrew() {
   const w = 15, h = 4.2, y = 4.6;
+  const roofDrop = 3.3;
   const b = new ModelBuilder();
-  for (const x of [-w / 2 + 1.2, w / 2 - 1.2]) b.add('metal', box(0.42, y + h / 2, 0.42, 0.06, 1), { p: [x, (y + h / 2) / 2 - 0.4, -0.35] });
+  // The deck brings the crew up to track height while its feet sit on the solar roof.
+  b.add('ink', box(7.7, 0.29, 4.8, 0.12, 1), { p: [0, -0.12, 1.84] });
+  b.add('metal', box(7.38, 0.13, 0.15, 0.046, 1), { p: [0, -0.1, 4.24] });
+  for (const x of [-2.7, 2.7]) {
+    b.add('metal', box(0.43, roofDrop - 0.13, 0.43, 0.07, 1), { p: [x, -(roofDrop + 0.13) / 2, 3.42] });
+    b.add('ink', box(0.89, 0.15, 0.84, 0.06, 1), { p: [x, -roofDrop + 0.05, 3.42] });
+  }
+  const postHeight = roofDrop + y + h / 2 - 0.4;
+  for (const x of [-w / 2 + 1.2, w / 2 - 1.2]) {
+    b.add('metal', box(0.42, postHeight, 0.42, 0.06, 1), { p: [x, postHeight / 2 - roofDrop, -0.35] });
+    b.add('ink', box(0.82, 0.15, 0.82, 0.06, 1), { p: [x, -roofDrop + 0.05, -0.35] });
+  }
   b.add('ink', box(w + 0.5, h + 0.5, 0.3, 0.08, 1), { p: [0, y, -0.22] });
   const group = new Group();
   group.add(b.build({ ink, metal }, { cast: false }));

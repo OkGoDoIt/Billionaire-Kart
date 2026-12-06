@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Billionaire Kart — Davos Circuit</title>
+<meta name="description" content="Up the biggest mountain in the game, then off the top of it. Race Davos Circuit in Billionaire Kart: eight egos, one trophy, in your browser.">
+<link rel="canonical" href="https://billionaire-kart.okgodoit.com/t/davos/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Billionaire Kart — Davos Circuit">
+<meta property="og:description" content="Up the biggest mountain in the game, then off the top of it. Race Davos Circuit in Billionaire Kart: eight egos, one trophy, in your browser.">
+<meta property="og:url" content="https://billionaire-kart.okgodoit.com/t/davos/">
+<meta property="og:image" content="https://billionaire-kart.okgodoit.com/assets/tracks/og/davos.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0; url=/?track=davos">
+<script>
+/* Into the race at once, keeping any extra parameters the link carried
+   (engine class, racers, seed...) instead of dropping them on the floor. */
+(() => {
+  const q = new URLSearchParams(location.search);
+  q.delete('track');
+  const rest = q.toString();
+  location.replace('/?track=davos' + (rest ? '&' + rest : '') + location.hash);
+})();
+</script>
+</head>
+<body>
+<p>Racing to <a href="/?track=davos">Davos Circuit</a>…</p>
+</body>
+</html>

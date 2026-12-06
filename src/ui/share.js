@@ -22,6 +22,9 @@ const DISPLAY = '"Luckiest Guy", "Arial Black", Impact, sans-serif', BODY = '"Fr
 
 /** Where people go to play: the game's home (src/moved.js forwards the old GitHub address there). */
 export const gameAddress = () => 'https://billionaire-kart.okgodoit.com/';
+/** A track's share link (#421): the static /t/<id>/ page carries that track's own preview card and forwards
+    straight into the race, so a pasted track link unfurls with the track's picture instead of the generic card. */
+export const trackShareUrl = id => `${gameAddress()}t/${id}/`;
 const shortAddress = () => gameAddress().replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 const loadImage = src => new Promise(res => { if (!src) return res(null); const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });

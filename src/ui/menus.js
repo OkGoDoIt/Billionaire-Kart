@@ -430,15 +430,29 @@ export class Menus {
     // which fits a growing roster on the same screen instead of growing a
     // third row off the bottom; the line under the title describes the track in focus
     const head = this.header(flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
+    let focused = TRACKS.find(t => t.id === A.save.data.last.track) || TRACKS[0];
     const cards = TRACKS.map(t => {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); } },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
-      const say = () => { sub.textContent = t.tagline || '\u00a0'; };
+      const say = () => { focused = t; sub.textContent = t.tagline || '\u00a0'; };
       card.addEventListener('menufocus', say); card.addEventListener('pointerenter', say);
       return card;
     });
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards)) };
+    // Share the focused track: the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
+    const shareTrack = this.btn('Share track', async () => {
+      const label = shareTrack.querySelector('.btn-label'), t = focused;
+      const { trackShareUrl } = await import('./share.js');
+      const url = trackShareUrl(t.id);
+      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
+      let how = 'Link copied';
+      try { await navigator.clipboard.writeText(url); } catch {
+        const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
+      }
+      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+    }, { cls: 'small' });
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), h('div', { class: 'foot' }, shareTrack)) };
   }
 
   /* ---------- pause ---------- */

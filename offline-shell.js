@@ -42,6 +42,7 @@ const SHELL = [
   'src/models/props-apple-park-labs.js',
   'src/models/props-apple-park-plaza-parody.js',
   'src/models/props-apple-park-race-parody.js',
+  'src/models/props-apple-park-roof-eggs.js',
   'src/models/props-apple-park-roof-headliners.js',
   'src/models/props-apple-park-roof-parody.js',
   'src/models/props-apple-park-sideload.js',

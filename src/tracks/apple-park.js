@@ -15,6 +15,7 @@ import { appleParkBarrierNotes, unboxingGate, miniPowerGate, faceScannerGate, fa
 import { appleParkPlazaParody, decorateSnowLeopardExit, snowLeopardFreeItems, snowLeopardUpgrade } from '../models/props-apple-park-plaza-parody.js';
 import { appleParkGalleryParody, appleParkMapsRoad, galleryCrumb } from '../models/props-apple-park-gallery-parody.js';
 import { appleParkRoofParody } from '../models/props-apple-park-roof-parody.js';
+import { appleParkRoofEggs } from '../models/props-apple-park-roof-eggs.js';
 import { antennaBoost, antennaObstacle, decorateAntennagate } from '../models/props-apple-park-antennagate.js';
 import { appleParkBillboard } from '../models/props-apple-park-billboards.js';
 import { gardenMedian, messagingGarden } from '../models/props-apple-park-garden.js';
@@ -151,6 +152,11 @@ const ROOF_PARODY = [
   { gag: 'satellite', at: 51.72, side: 1, offset: 6.6, look: 36, floor: 23.15 },
   { gag: 'darkSky', at: 52.98, side: 1, offset: 6.8, look: 38, floor: 23.15 },
   { gag: 'ipodWeatherPole', at: 54.82, side: 1, offset: 7.25, look: 40, floor: 23.15 },
+];
+const ROOF_EGGS = [
+  { gag: 'batteryCage', at: 51.5, side: -1, offset: 7.0, look: 41, floor: 23.15 },
+  { gag: 'powerButton', at: 52.3, side: -1, offset: 6.4, look: 36, floor: 23.15 },
+  { gag: 'trashCanPro', at: 42.15, side: 1, offset: 7.05, look: 38, floor: 23.15 },
 ];
 const CLEAR_FURNITURE = [SPLIT_VIEW, MINI_POWER].flatMap(at => [-1, 1].map(side => ({ at, side })));
 const BILLBOARDS = [
@@ -598,6 +604,7 @@ export default {
     decorateGags(ctx, PLAZA_PARODY, appleParkPlazaParody);
     decorateGags(ctx, GALLERY_PARODY, appleParkGalleryParody);
     decorateGags(ctx, ROOF_PARODY, appleParkRoofParody);
+    decorateGags(ctx, ROOF_EGGS, appleParkRoofEggs);
     decorateGags(ctx, BILLBOARDS, appleParkBillboard);
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });

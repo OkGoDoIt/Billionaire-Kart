@@ -154,7 +154,7 @@ const ROOF_PARODY = [
 const ROOF_EGGS = [
   { gag: 'batteryCage', at: 51.5, side: -1, offset: 6.6, look: 36, floor: 23.15 },
   { gag: 'powerButton', at: 52.3, side: -1, offset: 6.4, look: 36, floor: 23.15 },
-  { gag: 'trashCanPro', at: 52.62, side: -1, offset: 6.4, look: 38, floor: 23.15 },
+  { gag: 'trashCanPro', at: 42.15, side: 1, offset: 7.05, look: 38, floor: 23.15 },
 ];
 const CLEAR_FURNITURE = [SPLIT_VIEW, MINI_POWER].flatMap(at => [-1, 1].map(side => ({ at, side })));
 const BILLBOARDS = [

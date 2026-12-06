@@ -381,19 +381,24 @@ function thunderbolt() {
   const b = new ModelBuilder();
   island(b, 10.6, 4.4, { trim: 'graphite', base: 'silver' });
   // A museum plinth, a velvet cushion, and the crown jewel: a cable.
-  block(b, 'graphite', [3.1, 0.92, 1.6], [0, 0.91, 0.1], 0.07);
-  block(b, 'gold', [3.26, 0.09, 1.76], [0, 1.4, 0.1], 0.04);
+  // The plinth runs 3.3 m deep, so the whole glass dome has a footing.
+  block(b, 'graphite', [3.1, 0.92, 3.3], [0, 0.91, 0.1], 0.07);
+  block(b, 'gold', [3.26, 0.09, 3.46], [0, 1.4, 0.1], 0.04);
   b.add('velvet', cyl(1.04, 1.14, 0.3, 24), { p: [0, 1.6, 0.1] });
   // Three metres of black braid, spooled like a royal rope.
   for (const [i, r] of [0.7, 0.66, 0.58].entries()) {
     b.add('braid', torus(r, 0.115, 10, 36), { p: [0, 1.87 + i * 0.21, 0.1], r: [Math.PI / 2, 0, 0] });
   }
-  // One end rears up out of the coil, and the giant connector carries
-  // the shot: strain relief, then the oversized USB-C shell itself.
-  line(b, 'braid', [[0, 2.3, 0.1], [0.05, 2.95, 0.24], [0.08, 3.5, 0.44]], 0.115);
-  b.add('black', cyl(0.13, 0.2, 0.52, 16), { p: [0.09, 3.66, 0.5], r: [0.32, 0, 0] });
-  block(b, 'aluminium', [0.52, 1.05, 0.24], [0.12, 4.32, 0.66], 0.11, [0.32, 0, 0]);
-  block(b, 'graphite', [0.34, 0.16, 0.13], [0.14, 4.86, 0.82], 0.05, [0.32, 0, 0]);
+  // One end rears up out of the coil in a broad sweep, and the giant
+  // connector turns its port to face the kart: a wide flat shell, the
+  // dark mouth of the port, and the tongue inside it. It reads as a
+  // plug at speed, not a microphone.
+  line(b, 'braid', [[0, 2.3, 0.1], [0.05, 2.95, 0.22], [0.08, 3.45, 0.38]], 0.13);
+  b.add('black', cyl(0.15, 0.21, 0.5, 16), { p: [0.08, 3.58, 0.52], r: [1.15, 0, 0] });
+  block(b, 'aluminium', [1.08, 0.5, 1.05], [0.08, 3.68, 0.95], 0.2);
+  block(b, 'aluminium', [0.92, 0.38, 0.05], [0.08, 3.68, 1.49], 0.02);
+  block(b, 'graphite', [0.74, 0.26, 0.05], [0.08, 3.68, 1.52], 0.02);
+  block(b, 'silver', [0.46, 0.09, 0.05], [0.08, 3.68, 1.545], 0.02);
   // The other end drapes over the cushion's front edge, presented too.
   line(b, 'braid', [[0.3, 1.86, 0.62], [0.42, 1.78, 0.85]], 0.1);
   block(b, 'aluminium', [0.4, 0.16, 0.78], [0.42, 1.62, 0.98], 0.07, [-0.35, 0.1, 0]);
@@ -410,6 +415,10 @@ function thunderbolt() {
   }
   b.add('gold', torus(1.5, 0.05, 8, 36), { p: [0, 1.42, 0.1], r: [Math.PI / 2, 0, 0] });
   round(b, 'gold', [0, 5.86, 0.1], [0.1, 0.1, 0.1]);
+  // The price gets a primary read on posts in front of the dome, up in
+  // the clear above the barrier; the plinth plaque is the second read.
+  for (const x of [-1.95, 1.95]) block(b, 'graphite', [0.14, 1.75, 0.14], [x, 1.32, 1.92], 0.05);
+  block(b, 'graphite', [4.5, 1.3, 0.12], [0, 2.62, 1.92], 0.05);
   const group = build(b);
   // The dome is a real mesh, not builder geometry: faint and see-through,
   // so the coil and connector stay visible through it from the racing line.
@@ -421,32 +430,43 @@ function thunderbolt() {
   const cap = new Mesh(new SphereGeometry(1.5, 28, 14, 0, tau, 0, Math.PI / 2), glass);
   cap.position.set(0, 4.3, 0.1);
   group.add(dome, cap);
-  label(group, 'CABLE: $159', 'COILS WITHOUT TANGLING', [0, 0.92, 0.915], 2.9, 0.66, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
+  label(group, '$159 CABLE', '', [0, 2.62, 1.99], 4.4, 1.2, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
+  label(group, 'CABLE: $159', 'COILS WITHOUT TANGLING', [0, 0.92, 1.765], 2.9, 0.66, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
   return group;
 }
 
 function puck() {
   const b = new ModelBuilder();
   island(b, 10.6, 4.6, { trim: 'graphite', base: 'silver' });
-  // A giant desk mat, and on it the roundest mouse Apple ever shipped.
-  block(b, 'graphite', [7.8, 0.16, 3.5], [0, 0.53, 0.25], 0.07);
-  // The puck in Bondi blue: shell, lighter button top, and the little
-  // divot Apple added once nobody could tell which way it pointed.
-  b.add('bondi', cyl(1.62, 1.68, 0.36, 30), { p: [-0.7, 0.79, 0.25] });
-  b.add('bondiTop', cyl(1.48, 1.56, 0.3, 30), { p: [-0.7, 1.1, 0.25] });
-  round(b, 'bondiTop', [-0.7, 1.24, 0.25], [1.3, 0.24, 1.3]);
-  round(b, 'white', [-1.62, 1.33, -0.68], [0.17, 0.07, 0.17]);
-  // Its cord leaves at the wrong angle and gives up in a tangle: the puck
-  // rotated in every hand it ever met, exactly as it did in 1998.
-  line(b, 'white', [[-1.95, 0.98, -0.55], [-2.95, 0.72, -1.15], [-3.62, 0.64, -0.35], [-3.3, 0.64, 0.72], [-2.55, 0.64, 0.92]], 0.075);
-  block(b, 'silver', [0.36, 0.17, 0.52], [-2.38, 0.68, 0.98], 0.05, [0, 0.5, 0]);
+  // A raised display plinth and a giant desk mat, and on it the
+  // roundest mouse Apple ever shipped, lifted to be the big shape.
+  block(b, 'graphite', [8.2, 0.55, 3.9], [0, 0.725, 0.25], 0.07);
+  block(b, 'graphite', [7.8, 0.16, 3.5], [0, 1.08, 0.25], 0.07);
+  // The puck in Bondi blue (the 1998 iMac mouse, M4848: 75 mm across,
+  // a single button): base shell, the seam where the button top meets
+  // it, the lighter button top, and the little divot Apple added once
+  // nobody could tell which way it pointed.
+  b.add('bondi', cyl(1.62, 1.68, 0.36, 30), { p: [-0.7, 1.34, 0.25] });
+  b.add('graphite', torus(1.66, 0.032, 8, 40), { p: [-0.7, 1.47, 0.25], r: [Math.PI / 2, 0, 0] });
+  b.add('bondiTop', cyl(1.48, 1.56, 0.3, 30), { p: [-0.7, 1.65, 0.25] });
+  round(b, 'bondiTop', [-0.7, 1.79, 0.25], [1.3, 0.24, 1.3]);
+  round(b, 'white', [-1.62, 1.88, -0.68], [0.17, 0.07, 0.17]);
+  // Its white cord leaves the front and drapes over the mat, and still
+  // ends in a coil: the puck rotated in every hand it ever met,
+  // exactly as it did in 1998.
+  line(b, 'white', [[-0.7, 1.62, 1.86], [-0.52, 1.38, 2.14], [-0.1, 1.21, 2.02], [0.42, 1.19, 1.62]], 0.075);
+  b.add('white', torus(0.4, 0.07, 8, 28), { p: [1.3, 1.19, 0.75], r: [Math.PI / 2, 0, 0] });
+  block(b, 'silver', [0.36, 0.17, 0.52], [1.95, 1.24, 1.05], 0.05, [0, 0.5, 0]);
   // A miniature hockey stick leans on the mat, in case of overtime.
-  block(b, 'brown', [0.09, 2.6, 0.05], [3.35, 1.72, 1.55], 0.03, [0, 0, 0.34]);
-  block(b, 'black', [0.1, 0.3, 0.9], [3.76, 0.62, 1.78], 0.03, [0, -0.5, 0]);
-  block(b, 'black', [0.11, 0.34, 0.07], [2.92, 2.86, 1.55], 0.03, [0, 0, 0.34]);
-  block(b, 'graphite', [9.9, 1.5, 0.19], [0, 1.2, 2.14], 0.075);
+  block(b, 'brown', [0.09, 2.6, 0.05], [3.35, 2.27, 1.55], 0.03, [0, 0, 0.34]);
+  block(b, 'black', [0.1, 0.3, 0.9], [3.76, 1.17, 1.78], 0.03, [0, -0.5, 0]);
+  block(b, 'black', [0.11, 0.34, 0.07], [2.92, 3.41, 1.55], 0.03, [0, 0, 0.34]);
+  // The banner stands behind the raised puck, so the mouse is the big
+  // shape in front of its own sign instead of hidden behind it.
+  for (const x of [-4.4, 4.4]) block(b, 'graphite', [0.24, 2.3, 0.24], [x, 1.5, -1.98], 0.06);
+  block(b, 'graphite', [9.9, 1.6, 0.19], [0, 2.55, -1.98], 0.075);
   const group = build(b);
-  label(group, 'THE PUCK', 'IT ROTATED. YOU ADAPTED.', [0, 1.2, 2.26], 9.7, 1.45, { bg: '#0d3038', fg: '#eafcff', accent: '#7ce2a4' });
+  label(group, 'THE PUCK', 'IT ROTATED. YOU ADAPTED.', [0, 2.55, -1.86], 9.7, 1.45, { bg: '#0d3038', fg: '#eafcff', accent: '#7ce2a4' });
   return group;
 }
 

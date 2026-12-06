@@ -1,7 +1,7 @@
 /* The design gallery's product tests are full-size props, facing arrivals at +Z. */
-import { ExtrudeGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Shape } from 'three';
+import { CylinderGeometry, DoubleSide, ExtrudeGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, SphereGeometry } from 'three';
 import { canvasTex, fitText } from '../render/textures.js';
-import { ModelBuilder, box, cyl, glow, plastic, sphere, torus, tube } from './build.js';
+import { ModelBuilder, box, capsule, cyl, glow, plastic, sphere, torus, tube } from './build.js';
 
 const materials = {
   white: plastic(0xf4f2e8, 0.56), silver: plastic(0xb9d0db, 0.34, 0.56),
@@ -13,6 +13,9 @@ const materials = {
   beige: plastic(0xc9bc93, 0.62), brown: plastic(0x65493c, 0.79),
   chill: glow(0x829dfb, 1.02), heat: glow(0xff7462, 1.15), green: glow(0x7ce2a4, 1.03),
   lake: plastic(0x62c3e1, 0.48), red: plastic(0xf65862, 0.48),
+  velvet: plastic(0x71263d, 0.92), gold: plastic(0xd8a94e, 0.32, 0.8),
+  bondi: plastic(0x2f8fa3, 0.22, 0.05), bondiTop: plastic(0x8fc9d4, 0.3),
+  braid: plastic(0x17181c, 0.85), aluminium: plastic(0xd9dee2, 0.25, 0.85),
 };
 const font = '"Arial Black", "Fredoka", Arial, sans-serif';
 const tau = Math.PI * 2;
@@ -374,7 +377,80 @@ function lisa() {
   return group;
 }
 
-const exhibits = { butterfly, bend, beachball, thermal, maps, escape, pippin, lisa };
+function thunderbolt() {
+  const b = new ModelBuilder();
+  island(b, 10.6, 4.4, { trim: 'graphite', base: 'silver' });
+  // A museum plinth, a velvet cushion, and the crown jewel: a cable.
+  block(b, 'graphite', [3.1, 0.92, 1.6], [0, 0.91, 0.1], 0.07);
+  block(b, 'gold', [3.26, 0.09, 1.76], [0, 1.4, 0.1], 0.04);
+  b.add('velvet', cyl(1.04, 1.14, 0.3, 24), { p: [0, 1.6, 0.1] });
+  // Three metres of black braid, spooled like a royal rope.
+  for (const [i, r] of [0.7, 0.66, 0.58].entries()) {
+    b.add('braid', torus(r, 0.115, 10, 36), { p: [0, 1.87 + i * 0.21, 0.1], r: [Math.PI / 2, 0, 0] });
+  }
+  // One end rears up out of the coil, and the giant connector carries
+  // the shot: strain relief, then the oversized USB-C shell itself.
+  line(b, 'braid', [[0, 2.3, 0.1], [0.05, 2.95, 0.24], [0.08, 3.5, 0.44]], 0.115);
+  b.add('black', cyl(0.13, 0.2, 0.52, 16), { p: [0.09, 3.66, 0.5], r: [0.32, 0, 0] });
+  block(b, 'aluminium', [0.52, 1.05, 0.24], [0.12, 4.32, 0.66], 0.11, [0.32, 0, 0]);
+  block(b, 'graphite', [0.34, 0.16, 0.13], [0.14, 4.86, 0.82], 0.05, [0.32, 0, 0]);
+  // The other end drapes over the cushion's front edge, presented too.
+  line(b, 'braid', [[0.3, 1.86, 0.62], [0.42, 1.78, 0.85]], 0.1);
+  block(b, 'aluminium', [0.4, 0.16, 0.78], [0.42, 1.62, 0.98], 0.07, [-0.35, 0.1, 0]);
+  block(b, 'graphite', [0.26, 0.09, 0.1], [0.44, 1.48, 1.4], 0.04, [-0.35, 0.1, 0]);
+  // Two concierge arms in black sleeves present it, palms up, white gloves.
+  for (const side of [-1, 1]) {
+    line(b, 'black', [[side * 3.35, 0.48, -0.55], [side * 2.95, 1.1, -0.2], [side * 2.45, 1.66, 0.16]], 0.21);
+    b.add('white', cyl(0.26, 0.29, 0.34, 14), { p: [side * 2.5, 1.58, 0.1], r: [0.95, 0, side * 0.42] });
+    round(b, 'white', [side * 2.28, 1.86, 0.3], [0.37, 0.13, 0.47]);
+    for (let f = 0; f < 4; f++) {
+      b.add('white', capsule(0.062, 0.2, 4, 8), { p: [side * 2.28 + (f - 1.5) * 0.155, 1.9, 0.72], r: [1.25, 0, 0] });
+    }
+    b.add('white', capsule(0.06, 0.16, 4, 8), { p: [side * 1.95, 1.88, 0.52], r: [1.1, 0, side * 0.7] });
+  }
+  b.add('gold', torus(1.5, 0.05, 8, 36), { p: [0, 1.42, 0.1], r: [Math.PI / 2, 0, 0] });
+  round(b, 'gold', [0, 5.86, 0.1], [0.1, 0.1, 0.1]);
+  const group = build(b);
+  // The dome is a real mesh, not builder geometry: faint and see-through,
+  // so the coil and connector stay visible through it from the racing line.
+  const glass = new MeshStandardMaterial({
+    color: 0xd8eef7, transparent: true, opacity: 0.15, roughness: 0.08, metalness: 0, depthWrite: false, side: DoubleSide,
+  });
+  const dome = new Mesh(new CylinderGeometry(1.5, 1.5, 2.9, 28, 1, true), glass);
+  dome.position.set(0, 2.85, 0.1);
+  const cap = new Mesh(new SphereGeometry(1.5, 28, 14, 0, tau, 0, Math.PI / 2), glass);
+  cap.position.set(0, 4.3, 0.1);
+  group.add(dome, cap);
+  label(group, 'CABLE: $159', 'COILS WITHOUT TANGLING', [0, 0.92, 0.915], 2.9, 0.66, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
+  return group;
+}
+
+function puck() {
+  const b = new ModelBuilder();
+  island(b, 10.6, 4.6, { trim: 'graphite', base: 'silver' });
+  // A giant desk mat, and on it the roundest mouse Apple ever shipped.
+  block(b, 'graphite', [7.8, 0.16, 3.5], [0, 0.53, 0.25], 0.07);
+  // The puck in Bondi blue: shell, lighter button top, and the little
+  // divot Apple added once nobody could tell which way it pointed.
+  b.add('bondi', cyl(1.62, 1.68, 0.36, 30), { p: [-0.7, 0.79, 0.25] });
+  b.add('bondiTop', cyl(1.48, 1.56, 0.3, 30), { p: [-0.7, 1.1, 0.25] });
+  round(b, 'bondiTop', [-0.7, 1.24, 0.25], [1.3, 0.24, 1.3]);
+  round(b, 'white', [-1.62, 1.33, -0.68], [0.17, 0.07, 0.17]);
+  // Its cord leaves at the wrong angle and gives up in a tangle: the puck
+  // rotated in every hand it ever met, exactly as it did in 1998.
+  line(b, 'white', [[-1.95, 0.98, -0.55], [-2.95, 0.72, -1.15], [-3.62, 0.64, -0.35], [-3.3, 0.64, 0.72], [-2.55, 0.64, 0.92]], 0.075);
+  block(b, 'silver', [0.36, 0.17, 0.52], [-2.38, 0.68, 0.98], 0.05, [0, 0.5, 0]);
+  // A miniature hockey stick leans on the mat, in case of overtime.
+  block(b, 'brown', [0.09, 2.6, 0.05], [3.35, 1.72, 1.55], 0.03, [0, 0, 0.34]);
+  block(b, 'black', [0.1, 0.3, 0.9], [3.76, 0.62, 1.78], 0.03, [0, -0.5, 0]);
+  block(b, 'black', [0.11, 0.34, 0.07], [2.92, 2.86, 1.55], 0.03, [0, 0, 0.34]);
+  block(b, 'graphite', [9.9, 1.5, 0.19], [0, 1.2, 2.14], 0.075);
+  const group = build(b);
+  label(group, 'THE PUCK', 'IT ROTATED. YOU ADAPTED.', [0, 1.2, 2.26], 9.7, 1.45, { bg: '#0d3038', fg: '#eafcff', accent: '#7ce2a4' });
+  return group;
+}
+
+const exhibits = { butterfly, bend, beachball, thermal, maps, escape, pippin, lisa, thunderbolt, puck };
 
 export function appleParkGalleryParody(kind) {
   const group = exhibits[kind]();

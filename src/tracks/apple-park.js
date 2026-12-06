@@ -134,6 +134,8 @@ const PLAZA_PARODY = [
 ];
 const GALLERY_PARODY = [
   { gag: 'pippin', at: 6.76, side: -1, offset: 7.8, look: 29, floor: 0.36 },
+  { gag: 'thunderbolt', at: 25.55, side: 1, offset: 6.3, look: 30, floor: 11.15 },
+  { gag: 'puck', at: 27.20, side: 1, offset: 6.3, look: 34, floor: 11.15 },
   { gag: 'butterfly', at: 27.9, side: 1, offset: 6.5, look: 27, floor: 11.15 },
   { gag: 'bend', at: 30.5, side: 1, offset: 6.2, look: 27, floor: 11.15 },
   { gag: 'beachball', at: 32.95, side: 1, offset: 6.7, look: 27, floor: 11.15 },

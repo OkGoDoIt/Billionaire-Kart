@@ -331,7 +331,7 @@ function talent() {
   for (const side of [-1, 1]) block(b, 'aluminum', [0.26, 3.14, 0.39], [side * 4.93, 2.28, -0.82]);
   block(b, 'black', [11.24, 0.17, 1.06], [0, 0.86, 0.68], 0.05);
   const group = solid(b);
-  display(group, 'TALENT DEPARTURES', 'CUPERTINO → OPEN A.I.R.', [0, 3.66, -0.58], 10.64, 1.93, '#ffcd72');
+  display(group, 'TALENT DEPARTURES', 'CUPERTINO → OpenAI', [0, 3.66, -0.58], 10.64, 1.93, '#ffcd72');
 
   const bags = ['rose', 'orange', 'sky'].map(material => {
     const bag = new ModelBuilder();

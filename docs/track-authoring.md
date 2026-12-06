@@ -67,6 +67,7 @@ export default {
 - Per point: `w` (road width there), `wl`/`wr` (half-widths if asymmetric), `bank` (extra banking in degrees; the engine already banks corners automatically).
 - Height comes from the `y` values. Keep grades under about 10%. Crests that drop away quickly make karts catch air, which is good in moderation.
 - The track may cross over itself only with a bridge (mark the upper section in `bridges`) and at least 9 m of clearance.
+- For a continuous course with separate lap routes, `lapLines` lists the control-point timing lines in order after point 0. The last line is the finish. Leave enough road after it for the cooldown and for the path to close behind the starting grid. `apple-park.js` uses this for floor changes, with independent checkpoints for each lap and a minimap of the current section.
 
 ### Edges
 
@@ -210,6 +211,8 @@ shortcuts: [
 `skin` sets how a stretch of road looks; `surface` sets how it drives. They are independent. Set a default for the whole track with `look.road.skin`, and change it over a range with a `zones` entry.
 
 Skins: `asphalt` (default, painted lines), `wood` (pier planks), `sand`, `dirt` (packed, tyre tracks), `metal` (riveted plates, hazard edges), `neon` (dark floor, glowing edge lines; pass `look.road.glow` for the colour), `glass` (rainbow road), `snow`, `ice`, `stone` (pale slabs), `cobble`, `carpet` (red, gold trim). `src/tracks/_lab.js` shows every one. Use at least two skins per track: a change of surface under the wheels is one of the cheapest ways to make a lap feel like a journey.
+
+`look.road.variants` can give a built-in skin a different palette under a new name. Apple Park supplies `terrazzo` colors for its visitor lobby, Caffè, and keynote stage. Use that variant name in `zones`, and optionally in `look.wallSkins` for a matching barrier and stripe. `laneSurfaces: [{ from, to, lat, w, surface }]` changes the grip just within a marked lane. The Liquid Glass lane uses `polished` grip and draws its own road markings.
 
 ## Solid scenery
 

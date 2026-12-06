@@ -79,11 +79,11 @@ export class AfterFinish {
   }
 
   _state(p, board) {
-    const race = this.s.race, laps = race.laps, len = race.track.length || 1;
+    const race = this.s.race, laps = race.laps;
     const row = k => {
       const lap = Math.min(Math.max(k.lap, 1), laps);
       return { kart: k, name: this.nameOf(k), color: this.colorOf(k), me: race.players.includes(k), finished: k.finished, rank: k.finished ? (k.finishRank || k.rank) : k.rank,
-        lap, laps, prog: k.finished ? 1 : Math.min(1, Math.max(0, (k.lap - 1 + Math.min(Math.max(k.s / len, 0), 1)) / laps)), time: k.finished && !k.dnfEstimate ? k.finishTime : 0 };
+        lap, laps, prog: k.raceProgress, time: k.finished && !k.dnfEstimate ? k.finishTime : 0 };
     };
     const rows = this.humans.map(row).sort((a, b) => a.rank - b.rank);
     const target = rows.find(r => r.kart === p.target) || row(p.target);

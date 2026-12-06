@@ -260,6 +260,8 @@ export const DEFAULT_ADS = [
 /* ---------- road skins ---------- */
 /** Material settings for a named road surface. U spans the width, V runs along the track. */
 export function roadSkin(name, style = {}) {
+  const variant = style.variants?.[name];
+  if (variant) { name = variant.skin; style = { ...style, ...variant }; }
   const rngOf = seed => makeRng(seed);
   const lines = (g, w, h, col = 'rgba(255,255,255,0.9)') => { g.fillStyle = col; g.fillRect(w * 0.035, 0, w * 0.018, h); g.fillRect(w * (1 - 0.053), 0, w * 0.018, h); };
   switch (name) {
@@ -317,7 +319,19 @@ export function roadSkin(name, style = {}) {
       for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,120,140' : '60,0,10'},0.12)`; g.fillRect(rng() * w, rng() * h, 2, 2); }
       g.fillStyle = '#f2c94c'; g.fillRect(w * 0.04, 0, w * 0.03, h); g.fillRect(w * 0.93, 0, w * 0.03, h);
     }, { aniso: 16 }) };
+    case 'terrazzo': return { tile: 12, roughness: 0.51, map: canvasTex(512, 512, (g, w, h) => {
+      const { base = '#b9c5c0', light = '#d8ddd3', dark = '#8eaaa6', seam = '#9eafae', edge = '#f7fff9' } = style.terrazzo ?? {};
+      g.fillStyle = base; g.fillRect(0, 0, w, h);
+      const rng = rngOf(59);
+      for (let i = 0; i < 3100; i++) {
+        g.fillStyle = rng() < 0.52 ? light : dark;
+        g.fillRect(rng() * w, rng() * h, 1 + rng() * 3, 1 + rng() * 2);
+      }
+      g.fillStyle = seam;
+      for (let i = 0; i < 4; i++) { g.fillRect(i * w / 4, 0, 2, h); g.fillRect(0, i * h / 4, w, 2); }
+      lines(g, w, h, edge);
+    }, { aniso: 8 }) };
     default: return { tile: style.tile ?? 18, roughness: style.roughness ?? 0.82, map: roadTexture(style) };
   }
 }
-export const ROAD_SKINS = ['asphalt', 'wood', 'sand', 'dirt', 'metal', 'neon', 'glass', 'snow', 'ice', 'stone', 'cobble', 'carpet'];
+export const ROAD_SKINS = ['asphalt', 'wood', 'sand', 'dirt', 'metal', 'neon', 'glass', 'snow', 'ice', 'stone', 'cobble', 'carpet', 'terrazzo'];

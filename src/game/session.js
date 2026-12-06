@@ -14,6 +14,7 @@ import { RACERS, RACER_BY_ID, RIVAL_PASS, HIT_REPLY } from '../content/racers.js
 import { trialKey } from '../core/save.js';
 import { GhostRecorder } from '../core/ghost.js';
 import { makeRng } from '../core/util.js';
+import { RouteCues } from './route-cues.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
    making pausing pay: it holds to STAND_IN_PACE of the class's top speed and leaves the player's item alone.
@@ -63,6 +64,9 @@ export class RaceSession {
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
     this.view = new RaceView(app.gfx, this.race, def, { onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
+    this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
+      (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
+    ) : null;
     app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
@@ -173,7 +177,8 @@ export class RaceSession {
           else if (e.type === 'driftTier' && e.data > 0) app.input.rumble(p, 0.1, 0.5, 70);
         }
       }
-      app.audio?.kartEvent(e, kart, !!hud);
+      const heard = !this.menuOpen && this.routeCues?.kartEvent(e, kart);
+      if (!heard) app.audio?.kartEvent(e, kart, !!hud);
     } else {
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
@@ -196,6 +201,7 @@ export class RaceSession {
           h.suitNotice = { row, shot: e.data.shot };
         }
       }
+      if (!this.menuOpen) this.routeCues?.raceEvent(e);
       app.audio?.raceEvent(e, this.race);
     }
   }
@@ -220,6 +226,7 @@ export class RaceSession {
         let inp = inputs;
         if (this.autopilots) inp = this.autopilots.map(a => a.think(STEP));
         race.step(STEP, inp);
+        this.routeCues?.step();
         this.acc -= STEP; stepped = true;
         if (this.rec && !race.frozen) this.rec.sample(race.time, race.players[0]);
       }
@@ -265,11 +272,12 @@ export class RaceSession {
     if (target - net.n > 120) {
       net.wake();
       while (net.n < target) { race.step(STEP, []); for (const k of race.karts) k.events.length = 0; race.events.length = 0; }
+      this.routeCues?.step(false);
       for (const c of view.cams) c.snap?.();
       target = net.targetStep();
     }
     const n0 = net.n;
-    while (net.n < target) { view.snapshot(); race.step(STEP, think()); }
+    while (net.n < target) { view.snapshot(); race.step(STEP, think()); this.routeCues?.step(!this.menuOpen); }
     this._keepCarry(inputs, net.n > n0);
     for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
     if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
@@ -309,12 +317,12 @@ export class RaceSession {
     if (this.net) {   // online the race never stops: the menu opens over it, a stand-in drives, and the others see this player is away
       if (p === this.menuOpen) return;
       this.menuOpen = p;
-      if (p) { this.app.input.stopRumble(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
+      if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
       this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
+  dispose() { this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
 }

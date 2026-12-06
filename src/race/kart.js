@@ -136,7 +136,8 @@ export class Kart {
 
   // The grid is just before race distance zero. A reverse crossing takes the kart
   // back onto the previous circuit without erasing a legitimately completed lap.
-  get raceDistance() { return this.finished ? this.race.laps * this.race.track.length : this.circuit * this.race.track.length + this.s; }
+  get raceDistance() { return this.finished ? this.race.distance : this.circuit * this.race.track.length + this.s; }
+  get raceProgress() { return clamp(this.raceDistance / this.race.distance, 0, 1); }
 
   _setCoursePosition(s) {
     const delta = s - this.s, half = this.race.track.length / 2;
@@ -174,7 +175,9 @@ export class Kart {
       if (b.t > T) { this.boostT = b.t; this.boostKind = kind; if (next) { next.t += T - b.t; if (next.t <= 0) this.boostNext = null; } }
     } else if (b.t > T) this._queueBoost({ t: b.t - T, mul: b.mul, kind });
     this.stats.boosts++;
-    this.emit('boost', kind);
+    // A later physics step can clear lastBoostPad before the render drains this event.
+    if (kind === 'pad') this.events.push({ type: 'boost', data: kind, pad: this.lastBoostPad });
+    else this.emit('boost', kind);
   }
   /** One boost waiting under the current one: c.t is how long it runs once the current one ends. The stronger
       of two waiting boosts is kept, so the queue can drop a weak tail but never makes anything stronger or longer. */
@@ -504,8 +507,8 @@ export class Kart {
     if (!hit.boost || !controllable) this.lastBoostPad = null;
     else if (this.grounded && !this.finished && this.rescueT <= 0) {
       if (hit.boost !== this.lastBoostPad) {
-        this.boost('pad');
         this.lastBoostPad = hit.boost;
+        this.boost('pad');
       } else if (this.boostKind === 'pad') {
         this.boostT = Math.max(this.boostT, T.pad.t * (this.sp.boostDur || 1));
       } else if (this.boostT > 0) this._queueBoost({ t: T.pad.t * (this.sp.boostDur || 1), mul: T.pad.mul * (this.sp.boostMul || 1), kind: 'pad' });   // under a stronger boost, the strip waits its turn
@@ -609,23 +612,17 @@ export class Kart {
     const prevCircuit = this.circuit, prevS = this.s;
     if (this.finished) { this.s = hit.s; return; }
     this._setCoursePosition(hit.s);
-    const sector = Math.min(3, Math.floor((this.s / L) * 4));
-    if (this.circuit === this.lap - 1 && sector === this.cpNext && this.cpNext < 4) this.cpNext++;
-    if (this.circuit > prevCircuit && this.circuit === this.lap) {
-      if (this.cpNext >= 4) {
-        this.lap++; this.cpNext = 1;
-        // Time the stripe between the two physics samples. Two noses can
-        // cross in the same frame, and the faster kart can be ahead by its end.
-        const travelled = L - prevS + this.s;
-        const crossedAt = travelled > 0 ? Math.max(0, this.race.time - dt * this.s / travelled) : this.race.time;
-        if (this.lap > 1) { const t = crossedAt - this.lapStart; this.lapTimes.push(t); if (t < this.bestLap) this.bestLap = t; }
-        this.lapStart = crossedAt;
-        this.emit('lap', this.lap);
-      } else {
-        // A shortcut skipped a checkpoint. Start this lap again from the line.
-        this.circuit--; this.cpNext = 1;
+    if (tr.lapLines) {
+      const previous = prevCircuit * L + prevS;
+      const distance = this.raceDistance;
+      // A distant floor can be closer in plan view after a fall or collision.
+      // Only accept progress that the kart could have driven in this step.
+      if (Math.abs(distance - previous) > Math.max(12, this.speed * dt * 3) || !this._sectionLap(previous, distance, dt, tr.lapLines)) {
+        this.circuit = prevCircuit; this.s = prevS;
+        this.startRescue();
+        return;
       }
-    }
+    } else this._circuitLap(prevCircuit, prevS, dt, L);
     // wrong way / stuck detection
     const along = this.vx * hit.tx + this.vz * hit.tz;
     const facing = Math.sin(this.yaw) * hit.tx + Math.cos(this.yaw) * hit.tz;
@@ -638,6 +635,45 @@ export class Kart {
     const ref = tr.py[hit.i];
     const inLake = tr.def.lake && !hit.onRoad && tr.def.lake.inside(this.x, this.z);   // a drained lake bed may lie far below the road
     if ((this.y < ref - 9 && !inLake) || (tr.water != null && this.y < tr.water - 0.9 && this.grounded) || (this.grounded && hit.surface === SURFACES.void)) this.startRescue();
+  }
+
+  _circuitLap(prevCircuit, prevS, dt, L) {
+    const sector = Math.min(3, Math.floor((this.s / L) * 4));
+    if (this.circuit === this.lap - 1 && sector === this.cpNext && this.cpNext < 4) this.cpNext++;
+    if (this.circuit > prevCircuit && this.circuit === this.lap) {
+      if (this.cpNext >= 4) {
+        this._crossLine(dt, this.s, L - prevS + this.s);
+      } else {
+        // A shortcut skipped a checkpoint. Start this lap again from the line.
+        this.circuit--; this.cpNext = 1;
+      }
+    }
+  }
+
+  _sectionLap(previous, distance, dt, lines) {
+    const end = this.lap === 0 ? 0 : lines[this.lap - 1];
+    const start = lines[this.lap - 2] ?? 0;
+    if (this.lap > 0 && this.cpNext < 4) {
+      const checkpoint = start + (end - start) * this.cpNext / 4;
+      if (previous < checkpoint && distance >= checkpoint) this.cpNext++;
+    }
+    if (previous < end && distance >= end) {
+      if (this.cpNext < 4) return false;
+      this._crossLine(dt, distance - end, distance - previous);
+    }
+    return true;
+  }
+
+  _crossLine(dt, overshoot, travelled) {
+    this.lap++; this.cpNext = 1;
+    // Interpolate the stripe crossing between physics samples for close finishes.
+    const crossedAt = travelled > 0 ? Math.max(0, this.race.time - dt * overshoot / travelled) : this.race.time;
+    if (this.lap > 1) {
+      const t = crossedAt - this.lapStart;
+      this.lapTimes.push(t); this.bestLap = Math.min(this.bestLap, t);
+    }
+    this.lapStart = crossedAt;
+    this.emit('lap', this.lap);
   }
 
   startRescue() {

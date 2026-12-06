@@ -385,22 +385,22 @@ function thunderbolt() {
   block(b, 'graphite', [3.1, 0.92, 3.3], [0, 0.91, 0.1], 0.07);
   block(b, 'gold', [3.26, 0.09, 3.46], [0, 1.4, 0.1], 0.04);
   b.add('velvet', cyl(1.04, 1.14, 0.3, 24), { p: [0, 1.6, 0.1] });
-  // Three metres of black braid, spooled like a royal rope.
-  for (const [i, r] of [0.7, 0.66, 0.58].entries()) {
-    b.add('braid', torus(r, 0.115, 10, 36), { p: [0, 1.87 + i * 0.21, 0.1], r: [Math.PI / 2, 0, 0] });
+  // Three metres of black braid, turned toward the gallery like a royal rope.
+  for (const [i, r] of [0.97, 0.73, 0.5].entries()) {
+    b.add('braid', torus(r, 0.123, 10, 36), { p: [0, 2.7, 0.11 + i * 0.08], r: [0.32, 0, 0] });
   }
   // One end rears up out of the coil in a broad sweep, and the giant
   // connector turns its port to face the kart: a wide flat shell, the
   // dark mouth of the port, and the tongue inside it. It reads as a
   // plug at speed, not a microphone.
-  line(b, 'braid', [[0, 2.3, 0.1], [0.05, 2.95, 0.22], [0.08, 3.45, 0.38]], 0.13);
+  line(b, 'braid', [[0.64, 2.99, 0.2], [0.36, 3.29, 0.28], [0.08, 3.45, 0.38]], 0.13);
   b.add('black', cyl(0.15, 0.21, 0.5, 16), { p: [0.08, 3.58, 0.52], r: [1.15, 0, 0] });
   block(b, 'aluminium', [1.08, 0.5, 1.05], [0.08, 3.68, 0.95], 0.2);
   block(b, 'aluminium', [0.92, 0.38, 0.05], [0.08, 3.68, 1.49], 0.02);
   block(b, 'graphite', [0.74, 0.26, 0.05], [0.08, 3.68, 1.52], 0.02);
   block(b, 'silver', [0.46, 0.09, 0.05], [0.08, 3.68, 1.545], 0.02);
   // The other end drapes over the cushion's front edge, presented too.
-  line(b, 'braid', [[0.3, 1.86, 0.62], [0.42, 1.78, 0.85]], 0.1);
+  line(b, 'braid', [[0.23, 1.83, 0.36], [0.32, 1.75, 0.65], [0.42, 1.67, 0.85]], 0.1);
   block(b, 'aluminium', [0.4, 0.16, 0.78], [0.42, 1.62, 0.98], 0.07, [-0.35, 0.1, 0]);
   block(b, 'graphite', [0.26, 0.09, 0.1], [0.44, 1.48, 1.4], 0.04, [-0.35, 0.1, 0]);
   // Two concierge arms in black sleeves present it, palms up, white gloves.
@@ -415,10 +415,10 @@ function thunderbolt() {
   }
   b.add('gold', torus(1.5, 0.05, 8, 36), { p: [0, 1.42, 0.1], r: [Math.PI / 2, 0, 0] });
   round(b, 'gold', [0, 5.86, 0.1], [0.1, 0.1, 0.1]);
-  // The price gets a primary read on posts in front of the dome, up in
-  // the clear above the barrier; the plinth plaque is the second read.
-  for (const x of [-1.95, 1.95]) block(b, 'graphite', [0.14, 1.75, 0.14], [x, 1.32, 1.92], 0.05);
-  block(b, 'graphite', [4.5, 1.3, 0.12], [0, 2.62, 1.92], 0.05);
+  // The price has its own pedestal beside the dome, clear of the cable silhouette.
+  block(b, 'graphite', [2.0, 0.22, 1.5], [3.02, 0.57, 0.8], 0.1);
+  block(b, 'gold', [0.25, 1.83, 0.28], [3.02, 1.56, 0.78], 0.06);
+  block(b, 'graphite', [4.54, 2.51, 0.22], [3.02, 3.43, 0.8], 0.11);
   const group = build(b);
   // The dome is a real mesh, not builder geometry: faint and see-through,
   // so the coil and connector stay visible through it from the racing line.
@@ -430,7 +430,7 @@ function thunderbolt() {
   const cap = new Mesh(new SphereGeometry(1.5, 28, 14, 0, tau, 0, Math.PI / 2), glass);
   cap.position.set(0, 4.3, 0.1);
   group.add(dome, cap);
-  label(group, '$159 CABLE', '', [0, 2.62, 1.99], 4.4, 1.2, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
+  label(group, '$159', 'A CABLE', [3.02, 3.43, 0.93], 4.38, 2.4, { bg: '#382324', fg: '#fff2c9', accent: '#ffe283' });
   label(group, 'CABLE: $159', 'COILS WITHOUT TANGLING', [0, 0.92, 1.765], 2.9, 0.66, { bg: '#2a2118', fg: '#f7e8c8', accent: '#d8a94e' });
   return group;
 }
@@ -446,15 +446,15 @@ function puck() {
   // a single button): base shell, the seam where the button top meets
   // it, the lighter button top, and the little divot Apple added once
   // nobody could tell which way it pointed.
-  b.add('bondi', cyl(1.62, 1.68, 0.36, 30), { p: [-0.7, 1.34, 0.25] });
-  b.add('graphite', torus(1.66, 0.032, 8, 40), { p: [-0.7, 1.47, 0.25], r: [Math.PI / 2, 0, 0] });
-  b.add('bondiTop', cyl(1.48, 1.56, 0.3, 30), { p: [-0.7, 1.65, 0.25] });
-  round(b, 'bondiTop', [-0.7, 1.79, 0.25], [1.3, 0.24, 1.3]);
+  b.add('bondi', cyl(1.87, 1.94, 0.41, 30), { p: [-0.7, 1.36, 0.25] });
+  b.add('graphite', torus(1.90, 0.045, 8, 40), { p: [-0.7, 1.53, 0.25], r: [Math.PI / 2, 0, 0] });
+  b.add('bondiTop', cyl(1.73, 1.81, 0.32, 30), { p: [-0.7, 1.71, 0.25] });
+  round(b, 'bondiTop', [-0.7, 1.85, 0.25], [1.58, 0.26, 1.58]);
   round(b, 'white', [-1.62, 1.88, -0.68], [0.17, 0.07, 0.17]);
   // Its white cord leaves the front and drapes over the mat, and still
   // ends in a coil: the puck rotated in every hand it ever met,
   // exactly as it did in 1998.
-  line(b, 'white', [[-0.7, 1.62, 1.86], [-0.52, 1.38, 2.14], [-0.1, 1.21, 2.02], [0.42, 1.19, 1.62]], 0.075);
+  line(b, 'white', [[-0.7, 1.50, 2.12], [-0.48, 1.44, 2.26], [-0.1, 1.21, 2.04], [0.42, 1.19, 1.62], [0.96, 1.19, 0.98]], 0.085);
   b.add('white', torus(0.4, 0.07, 8, 28), { p: [1.3, 1.19, 0.75], r: [Math.PI / 2, 0, 0] });
   block(b, 'silver', [0.36, 0.17, 0.52], [1.95, 1.24, 1.05], 0.05, [0, 0.5, 0]);
   // A miniature hockey stick leans on the mat, in case of overtime.
@@ -463,10 +463,10 @@ function puck() {
   block(b, 'black', [0.11, 0.34, 0.07], [2.92, 3.41, 1.55], 0.03, [0, 0, 0.34]);
   // The banner stands behind the raised puck, so the mouse is the big
   // shape in front of its own sign instead of hidden behind it.
-  for (const x of [-4.4, 4.4]) block(b, 'graphite', [0.24, 2.3, 0.24], [x, 1.5, -1.98], 0.06);
-  block(b, 'graphite', [9.9, 1.6, 0.19], [0, 2.55, -1.98], 0.075);
+  for (const x of [-4.4, 4.4]) block(b, 'graphite', [0.24, 3.75, 0.24], [x, 2.25, -1.98], 0.06);
+  block(b, 'graphite', [9.9, 2.57, 0.19], [0, 4.43, -1.98], 0.075);
   const group = build(b);
-  label(group, 'THE PUCK', 'IT ROTATED. YOU ADAPTED.', [0, 2.55, -1.86], 9.7, 1.45, { bg: '#0d3038', fg: '#eafcff', accent: '#7ce2a4' });
+  label(group, 'THE PUCK', 'IT ROTATED. YOU ADAPTED.', [0, 4.43, -1.86], 9.7, 2.38, { bg: '#0d3038', fg: '#eafcff', accent: '#7ce2a4' });
   return group;
 }
 

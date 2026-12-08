@@ -33,8 +33,8 @@ function billboard(title, caption, { w = 15, h = 3.2, y = 4.3, bg = '#182132', f
 }
 
 /** The spaceship has landed. Please do not touch the spaceship. */
-function hoverRing() {
-  return billboard('SPACESHIP PARK', 'PLEASE DO NOT TAP THE GLASS', {
+function hoverRing(trackName) {
+  return billboard(trackName, 'PLEASE DO NOT TAP THE GLASS', {
     w: 15.5, bg: '#101d2b', fg: '#eaf6ff', accent: '#7ce7ff',
     extra(group) {
       const b = new ModelBuilder();
@@ -208,8 +208,8 @@ function aiPitCrew() {
 
 const billboards = { hoverRing, chandelier, pawnGold, standTruck, wheels, aiPitCrew };
 
-export function appleParkBillboard(id) {
-  const group = billboards[id]();
+export function appleParkBillboard(id, trackName) {
+  const group = billboards[id](trackName);
   group.name = id;
   return group;
 }

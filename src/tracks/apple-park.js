@@ -630,6 +630,7 @@ export default {
   ],
   decorate(ctx) {
     const sc = new Scenery(ctx);
+    const trackName = ctx.track.name.toUpperCase();
     decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...BILLBOARDS, ...CLEAR_FURNITURE]);
     decorateVisionTheater(ctx);
     decorateAntennagate(ctx);
@@ -650,7 +651,7 @@ export default {
     liquidGlassDemo(ctx);
     decorateRoofHeadliners(ctx);
     decorateTitanTest(ctx);
-    gate(ctx, 0, 'CUPERTINO CIRCUIT', 0x5ff0b5, { lights: true });
+    gate(ctx, 0, trackName, 0x5ff0b5, { lights: true });
     gate(ctx, STAIR_LINE, '2   DESIGN GALLERY', 0x57e9c4);
     gate(ctx, ROOF_LINE, '3   ROOF ACCESS', 0xffc152);
     gate(ctx, 40.84, 'EMERGENCY EXIT', 0xffb364, { doors: true });
@@ -664,7 +665,7 @@ export default {
     decorateGags(ctx, GALLERY_PARODY, appleParkGalleryParody);
     decorateGags(ctx, ROOF_PARODY, appleParkRoofParody);
     decorateGags(ctx, ROOF_EGGS, appleParkRoofEggs);
-    decorateGags(ctx, BILLBOARDS, appleParkBillboard);
+    decorateGags(ctx, BILLBOARDS, id => appleParkBillboard(id, trackName));
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });
   },

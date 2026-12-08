@@ -53,7 +53,7 @@ const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpa
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
 /* The larger of the two areas a panel leaves free: beside it (landscape) or above it (portrait). The 3D scene is framed there. */
-const freeRect = panel => { const r = panel.getBoundingClientRect(), W = innerWidth, H = innerHeight; return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
+const freeRect = (panel, { width: W, height: H }) => { const r = panel.getBoundingClientRect(); return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
 const PLAYER_COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];
 const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'Competitive', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'Ruthless', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
@@ -78,8 +78,7 @@ export class Menus {
     });
     this.layer.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-f]'); if (t && t !== this.focusEl && e.pointerType === 'mouse' && !t.hasAttribute('data-nohover')) this.focus(t, false); });
     // screens that frame the 3D scene (racer select, podium) re-measure when the layout changes
-    const relayout = () => requestAnimationFrame(() => this.screen?.onLayout?.());
-    addEventListener('resize', relayout); screen.orientation?.addEventListener?.('change', relayout);
+    app.gfx.resizeHooks.add(() => requestAnimationFrame(() => this.screen?.onLayout?.()));
   }
 
   get visible() { return !!this.screen; }
@@ -128,9 +127,10 @@ export class Menus {
     const check = () => sc.classList.toggle('more-below', sc.scrollHeight - sc.scrollTop - sc.clientHeight > 4);
     check(); requestAnimationFrame(check);
     sc.addEventListener('scroll', check, { passive: true });
-    addEventListener('resize', check);
+    const observer = new ResizeObserver(check);
+    observer.observe(sc);
     const prevClose = def.onClose;
-    def.onClose = () => { removeEventListener('resize', check); prevClose?.(); };
+    def.onClose = () => { observer.disconnect(); prevClose?.(); };
   }
   focus(el, sound = true) {
     if (this.focusEl === el) return;
@@ -575,7 +575,7 @@ export class Menus {
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild)) }
+      ? { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
       : { el, onBack: () => false };
   }
 
@@ -590,7 +590,7 @@ export class Menus {
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       h('div', { class: 'foot' }, this.btn('Replay cup', () => A.restartCup(), { def: true }), this.cupShare(cup, standings, best), this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
-    return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild)) };
+    return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }
 
   /* ---------- options ---------- */

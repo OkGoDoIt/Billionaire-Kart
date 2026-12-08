@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* The short, blocking browser check: the page boots to the title screen, a key press reaches the main menu,
-   a race renders for a few seconds, and nothing errors or 404s on the way. CI runs it on every pull request and
+   a race renders and follows viewport changes, and nothing errors or 404s on the way. CI runs it on every pull request and
    again on the exact folder it is about to publish, so a broken import or a file left out of the deploy can't go
    live. The full menus-to-results bot stays the local gate.
    Usage: node tools/boot-check.mjs [--root dir] */
@@ -57,6 +57,27 @@ try {
   const started = Date.now();
   await page.waitForFunction(() => window.BK.app.session.race.time > 0.5, null, { timeout: 150000 }).catch(() => { throw new Error('the race never started'); });
   console.log(`boot-check: race running after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+
+  // A phone can return from the system overlay with a new visible size before the layout viewport catches up.
+  // Keep the layout viewport upright while exposing the new landscape dimensions to the game.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const checkViewport = async (w, h, signal) => {
+    await page.evaluate(({ w, h, signal }) => {
+      Object.defineProperties(visualViewport, { width: { value: w, configurable: true }, height: { value: h, configurable: true } });
+      (signal === 'resize' ? visualViewport : window).dispatchEvent(new Event(signal));
+    }, { w, h, signal });
+    await page.waitForFunction(({ w, h }) => {
+      const { gfx } = window.BK, { canvas, composer, pixelRatio } = gfx;
+      const gl = gfx.renderer.getContext();
+      const bw = Math.floor(w * pixelRatio), bh = Math.floor(h * pixelRatio);
+      return [canvas, document.getElementById('ui')].every(el => el.clientWidth === w && el.clientHeight === h)
+        && gl.drawingBufferWidth === bw && gl.drawingBufferHeight === bh
+        && composer.readBuffer.width === bw && composer.readBuffer.height === bh;
+    }, { w, h }, { timeout: 10000 }).catch(() => { throw new Error(`game layers did not fit the ${w}×${h} visible area after ${signal}`); });
+  };
+  await checkViewport(844, 390, 'resize');
+  await checkViewport(390, 760, 'pageshow');
+  console.log('boot-check: canvas and UI follow the visible viewport on rotation and restore');
 } catch (e) { failed = true; console.error('boot-check: FAIL', e.message); }
 await browser.close(); server.close();
 // a favicon or an optional probe may 404 in a dev server; anything the game itself asked for may not

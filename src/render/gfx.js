@@ -119,9 +119,39 @@ class GradePass extends Pass {
   dispose() { this.material.dispose(); this.quad.dispose(); }
 }
 
+/* The fixed-position layout can lag behind the visible page when a phone turns or wakes.
+   Update the shared stage and the drawing buffer together, just before painting. */
+function watchViewport(stage) {
+  const viewport = window.visualViewport;
+  let dirty = true, width, height;
+  const changed = () => { dirty = true; };
+  viewport?.addEventListener('resize', changed);
+  for (const event of ['resize', 'orientationchange', 'pageshow']) addEventListener(event, changed);
+  screen.orientation?.addEventListener?.('change', changed);
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) changed(); });
+  return () => {
+    if (!dirty) return false;
+    dirty = false;
+    // At browser zoom, keep layout sizing so the player can pan around the page.
+    const visible = viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
+    const w = visible ? viewport.width : innerWidth;
+    const h = visible ? viewport.height : innerHeight;
+    if (w > 0 && h > 0 && (w !== width || h !== height)) {
+      width = w; height = h;
+      stage.style.setProperty('--stage-width', w + 'px');
+      stage.style.setProperty('--stage-height', h + 'px');
+    }
+    return true;   // device pixel ratio can also change on resize
+  };
+}
+
 export class Gfx {
   constructor(canvas, { quality = detectQuality() } = {}) {
     this.canvas = canvas;
+    this.stage = canvas.parentElement;
+    this.fitStage = watchViewport(this.stage);
+    this.fitStage();
     this.qualityName = quality; this.q = QUALITY[quality];
     const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -143,12 +173,7 @@ export class Gfx {
     this.scene.add(this.sun, this.sunTarget, this.hemi);
     this._sunOffset = new THREE.Vector3(1, 1, 1);
 
-    this._buildComposer();
     this.applyQuality(quality);
-    this.resize();
-    addEventListener('resize', () => this.resize());
-    if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize());
-    if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas.parentElement || document.body);
   }
 
   _buildComposer() {
@@ -157,6 +182,7 @@ export class Gfx {
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
     const composer = this.composer = new EffectComposer(r, rt);
+    composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.6, 1.25);
     this.bloom.enabled = q.bloom; composer.addPass(this.bloom);
@@ -182,15 +208,12 @@ export class Gfx {
   }
 
   resize() {
-    const el = this.canvas.parentElement || document.body;
-    const w = Math.max(2, el.clientWidth), h = Math.max(2, el.clientHeight);
+    const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
     const pr = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))) * this.scale;
     if (w === this.width && h === this.height && pr === this.pixelRatio) return;
     this.width = w; this.height = h; this.pixelRatio = pr;
-    this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
+    this.renderer.setDrawingBufferSize(w, h, pr);
+    this.composer.setSize(this.canvas.width, this.canvas.height);
     for (const hook of this.resizeHooks || []) hook();
   }
 
@@ -251,6 +274,10 @@ export class Gfx {
   setViews(views) { this.views = views; this.grade.uniforms.uSingle.value = views.length === 1 ? 1 : 0; }
 
   render(dt, frameTime = dt) {
+    if (this.fitStage() || this.resizePending) {
+      this.resizePending = false;
+      this.resize();
+    }
     this.time += dt;
     if (this.sky) this.sky.update(this.time);
     const u = this.grade.uniforms, p = this.post;
@@ -280,9 +307,9 @@ export class Gfx {
     if (this._ft > 21 && this.scale > 0.55) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
-      this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resize();
+      this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;
     } else if (this._ft < keepingUp && this.scale < 1) {
-      this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resize();
+      this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;
       if (this._bounces && this._ft < keepingUp * 0.9) this._bounces--;
     }
   }

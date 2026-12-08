@@ -78,7 +78,7 @@ const PATH = [
   { ...orbit(793, 170, 25.45, 20), bank: 0.8 },       // 45 unwind before the exposed edge and watch rings
   orbit(814, 164, 25.5),                          // 46 inner solar rim
   orbit(834, 180, 26.8),
-  orbit(848, 200, 26.6),
+  { ...orbit(848, 200, 26.6), wr: 10.65 },          // 48 recovery apron on the mouse landing side
   orbit(863, 196, 25.65),
   orbit(878, 163, 25.25, 18),                     // 50 rooftop trick line
   orbit(897, 158, 25.8, 18),
@@ -98,6 +98,7 @@ const PATH = [
 
 const STAIR_LINE = 22, ROOF_LINE = 39, FINISH_LINE = 56, CHECKOUT = 9.85, SPLIT_VIEW = 29.74;
 const UNBOXING = 2.31, MINI_POWER = 31.96, FACE_SCANNER = 48.96;
+const PIT_ITEMS = { at: 46.7, lats: [2.65, 5.15, 7.65] };
 const EXHIBITS = [
   { gag: 'jobs', at: 3.35, side: -1, offset: 15.5, look: 70, scale: 1.35, floor: 0.1 },
   { gag: 'gatekeeper', at: 9.73, side: -1, offset: 6.5, look: 32, floor: 0.35 },
@@ -341,6 +342,61 @@ function solarCableCrossing(ctx, sc) {
   sc.place(equipment, bay.x, bay.z, { y: 23.15, yaw: Math.atan2(approach.x - bay.x, approach.z - bay.z), cast: false });
 }
 
+/** The pit bay offers items while the other lane lines up the charging mouse. */
+function solarPitLanes({ track, group, THREE }, sc) {
+  const [ramp] = track.ramps;
+  const lanes = [
+    { display: PIT_ITEMS.lats[1] - 0.72, title: 'FREE ITEMS', color: '#8df9d5',
+      arrows: [[46.24, PIT_ITEMS.lats[1]], [46.51, PIT_ITEMS.lats[1]]] },
+    { display: ramp.lat, title: 'MOUSE JUMP', color: '#ffce70',
+      arrows: [[46.26, ramp.lat], [46.55, ramp.lat], [46.83, ramp.lat], [47.98, -3.10, 0.22]] },
+  ];
+  const s = track.sAtCp(46.53), i = Math.round(s / track.ds);
+  const p = track.pointAt(s, 0, {}), post = track.hwR[i] + 0.85, foot = 23.15 - p.y, height = 6.83;
+  const gantry = new ModelBuilder();
+  gantry.add('post', box(0.64, 7.64 - foot, 0.74, 0.13, 1), { p: [post, (7.64 + foot) / 2, -0.24] });
+  gantry.add('post', box(1.14, 0.29, 1.22, 0.08, 1), { p: [post, foot + 0.15, -0.24] });
+  gantry.add('post', box(post + 8.4, 0.22, 0.54, 0.07, 1), { p: [(post - 8.4) / 2, 7.38, -0.24] });
+  for (const { display } of lanes) gantry.add('case', box(8.19, 2.28, 0.25, 0.09, 1), { p: [-display, height, -0.1] });
+  const boards = gantry.build({ post: plastic(0xb4c7ca, 0.62), case: plastic(0x123147, 0.68) });
+
+  for (const { display, title, color, arrows } of lanes) {
+    const sign = canvasTex(768, 224, (g, w, h) => {
+      g.fillStyle = '#12253c'; g.fillRect(0, 0, w, h);
+      g.fillStyle = color; g.fillRect(0, 0, w, 10);
+      fitText(g, title, w * 0.50, h * 0.36, w * 0.94, h * 0.58, 130, 'Arial Black, Arial, sans-serif', { fill: '#fff9ed' });
+      g.fillStyle = color;
+      g.beginPath(); g.moveTo(w * 0.44, h * 0.66); g.lineTo(w * 0.56, h * 0.66); g.lineTo(w * 0.50, h * 0.89); g.fill();
+    }, { repeat: false });
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(8.02, 2.13), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false }));
+    board.position.set(-display, height, 0.036);
+    board.name = title;
+    boards.add(board);
+
+    const paint = canvasTex(192, 256, (g, w, h) => {
+      g.fillStyle = '#162639'; g.beginPath(); g.roundRect(10, 8, w - 20, h - 16, 12); g.fill();
+      g.fillStyle = color;
+      for (const y of [74, 162]) {
+        g.beginPath(); g.moveTo(29, y + 43); g.lineTo(96, y - 10); g.lineTo(163, y + 43);
+        g.lineTo(163, y + 67); g.lineTo(96, y + 17); g.lineTo(29, y + 67); g.closePath(); g.fill();
+      }
+    }, { repeat: false });
+    const mat = new THREE.MeshBasicMaterial({ map: paint, alphaTest: 0.45, toneMapped: false, side: THREE.DoubleSide });
+    for (const [cp, lat, inward = 0] of arrows) {
+      const d = track.sAtCp(cp), geometry = new THREE.PlaneGeometry(1, 1, 3, 4);
+      const { position, uv } = geometry.attributes, point = {};
+      for (let j = 0; j < position.count; j++) {
+        const advance = (uv.getY(j) - 0.5) * 4.55;
+        track.pointAt(d + advance, lat + (0.5 - uv.getX(j)) * 2.9 + advance * inward, point, 0.037);
+        position.setXYZ(j, point.x, point.y, point.z);
+      }
+      geometry.computeBoundingSphere();
+      group.add(new THREE.Mesh(geometry, mat));
+    }
+  }
+  sc.place(boards, p.x, p.z, { y: p.y, yaw: track.yawAt(s) + Math.PI, cast: false });
+}
+
 function foldableGate(ctx, sc) {
   const { track } = ctx, s = track.sAtCp(SPLIT_VIEW), p = track.pointAt(s, 0, {});
   const phone = keynoteFoldable();
@@ -421,6 +477,7 @@ export default {
   tagline: 'Three floors. Three different invoices.',
   width: 18,
   lapLines: [STAIR_LINE, ROOF_LINE, FINISH_LINE],
+  lapNames: ['Visitor Floor', 'Design Gallery', 'Solar Roof'],
   lapNotes: [
     '<b>Level 2.</b> Take the stairs to the Design Gallery.',
     '<b>Final lap.</b> Take the emergency exit to the solar roof.',
@@ -498,7 +555,7 @@ export default {
     { at: 2.61, lats: [-7.7, -4.4, -1.1, 2.2, 5.5] }, { at: 7.7 },
     { at: 13.06, lats: [3.1, 6.4, 8.8] }, { at: 18.66, lats: [-6.9, -4.1, -1.3] }, snowLeopardFreeItems,
     { at: 25.2 }, { at: 29.85, lats: [4.6, 7.55] }, { at: 32.85, lats: [-7.5, -4.5, -1.5] }, { at: 37.3 },
-    { at: 43.05 }, { at: 46.7 }, { at: 50.3 }, { at: 54.25 },
+    { at: 43.05 }, PIT_ITEMS, { at: 50.3 }, { at: 54.25 },
   ],
   coins: [
     { from: 1.03, to: 1.65, n: 6, lat: [3.6, -2.5] },
@@ -547,6 +604,7 @@ export default {
   },
   terrain: { fn: terraceGround, margin: 138, cell: 4, blend: 18 },
   look: {
+    batchRaceMeshes: true,
     road: { base: 0x677a83, line: 0xf1f9f7, center: false, variants: {
       'visitor-limestone': { skin: 'terrazzo', terrazzo: { base: '#c8b49a', light: '#e5d5b9', dark: '#b29d83', seam: '#b5a189', edge: '#fff3dd' } },
       'caffe-porcelain': { skin: 'terrazzo', terrazzo: { base: '#c6a67f', light: '#dbc39d', dark: '#a98e6b', seam: '#a98b6d', edge: '#fff1cc' } },
@@ -577,6 +635,7 @@ export default {
     decorateAntennagate(ctx);
     plazaGallery(ctx, sc);
     solarCableCrossing(ctx, sc);
+    solarPitLanes(ctx, sc);
     checkout(ctx, sc);
     foldableGate(ctx, sc);
     unboxingGate(ctx, UNBOXING);

@@ -4,7 +4,7 @@
    with a small scene underneath for the second look on the next lap. */
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { canvasTex, fitText } from '../render/textures.js';
-import { ModelBuilder, box, cone, cyl, plastic, sphere, torus } from './build.js';
+import { ModelBuilder, box, cyl, plastic, torus } from './build.js';
 
 const font = 'Arial Black, Arial, sans-serif';
 const ink = plastic(0x182132, 0.47);
@@ -132,9 +132,9 @@ function wheels() {
   });
 }
 
-/** The AI pit bay is very proud of its output. Every tire is square. */
+/** The AI pit bay gave its new tires four perfect corners. Watch one try to roll. */
 function aiPitCrew() {
-  const w = 15, h = 4.2, y = 4.6;
+  const w = 14.2, h = 3.6, y = 5.6;
   const roofDrop = 3.3;
   const b = new ModelBuilder();
   // The deck brings the bay up to track height while its feet sit on the solar roof.
@@ -156,51 +156,53 @@ function aiPitCrew() {
     g.fillStyle = '#10151f'; g.fillRect(0, 0, cw, ch);
     g.fillStyle = '#6ee7ff'; g.fillRect(0, 0, cw, ch * 0.07); g.fillRect(0, ch * 0.93, cw, ch * 0.07);
     fitText(g, 'AI PIT CREW', cw / 2, ch * 0.36, cw * 0.94, ch * 0.52, 700, font, { fill: '#ffffff' });
-    fitText(g, 'GENERATING TIRES…', cw / 2, ch * 0.76, cw * 0.9, ch * 0.3, 360, font, { fill: '#6ee7ff' });
+    fitText(g, '4 PERFECT CORNERS', cw / 2, ch * 0.76, cw * 0.9, ch * 0.3, 360, font, { fill: '#6ee7ff' });
   }, { repeat: false });
   const sign = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, toneMapped: false }));
-  sign.name = 'AI PIT CREW / GENERATING TIRES…';
+  sign.name = 'AI PIT CREW / 4 PERFECT CORNERS';
   sign.position.set(0, y, 0);
   group.add(sign);
-  // The payoff, big and square: a rack of freshly generated square tires
-  // with proper wheel hubs against the bay's bright back wall, so the dark
-  // square silhouettes read from the racing line; one normal round tire for
-  // contrast, and a mechanic leaning his whole weight into pushing one
-  // that has stopped, flat side down, and will not roll.
-  const p = new ModelBuilder();
-  const tyre = plastic(0x14161a, 0.9);
-  // the bay back wall: bright, framed, and kept below the sign's lettering
-  // (built from the scene's existing metal so it adds no new draw calls)
-  p.add('ink', box(8.9, 3.06, 0.22, 0.05, 1), { p: [0, 1.45, 0.62] });
-  p.add('metal', box(8.6, 2.8, 0.24, 0.04, 1), { p: [0, 1.45, 0.66] });
-  p.add('vest', box(8.6, 0.16, 0.26, 0.03, 1), { p: [0, 2.78, 0.66] });
-  const squareTire = (x, y2, z, s) => {
-    p.add('tyre', box(s, s, s * 0.34, 0.07, 1), { p: [x, y2, z] });
-    p.add('metal', cyl(s * 0.23, s * 0.23, s * 0.4, 14), { p: [x, y2, z], r: [Math.PI / 2, 0, 0] });
-    p.add('metal', box(s * 0.66, s * 0.14, 0.07, 0.03, 1), { p: [x, y2, z + s * 0.19] });
-    p.add('metal', box(s * 0.14, s * 0.66, 0.07, 0.03, 1), { p: [x, y2, z + s * 0.19] });
+  const bay = new ModelBuilder();
+  const materials = { ink, metal, tyre: plastic(0x151a24, 0.89), hub: plastic(0xb3ddee, 0.42, 0.4),
+    panel: plastic(0xe1eee6, 0.77), amber: plastic(0xffc669, 0.54), blue: plastic(0x48c8cb, 0.47) };
+  bay.add('ink', box(8.65, 3.7, 0.27, 0.12, 1), { p: [0, 1.87, 0.63] });
+  bay.add('panel', box(8.39, 3.42, 0.24, 0.10, 1), { p: [0, 1.87, 0.73] });
+  bay.add('blue', box(8.3, 0.14, 0.27, 0.045, 1), { p: [0, 3.50, 0.87] });
+  bay.add('metal', box(6.1, 0.24, 1.61, 0.10, 1), { p: [0.55, 0.17, 3.02] });
+  for (const x of [-1.85, -0.88, 0.09, 1.06, 2.03, 3.00]) {
+    bay.add('amber', box(0.43, 0.11, 0.07, 0.02, 1), { p: [x, 0.18, 3.84], r: [0, 0, 0.23] });
+  }
+  // Keep the round reference far enough from the moving square for both silhouettes to read.
+  bay.add('metal', box(2.08, 0.54, 1.72, 0.10, 1), { p: [-2.80, 0.29, 2.88] });
+  bay.add('tyre', torus(0.74, 0.26, 12, 28), { p: [-2.80, 1.54, 2.90] });
+  bay.add('hub', cyl(0.37, 0.37, 0.42, 24), { p: [-2.80, 1.54, 2.90], r: [Math.PI / 2, 0, 0] });
+  bay.add('ink', box(1.27, 1.18, 1.60, 0.15, 1), { p: [3.22, 0.87, 1.87] });
+  bay.add('blue', box(0.78, 0.37, 0.11, 0.06, 1), { p: [3.22, 1.08, 2.68] });
+  group.add(bay.build(materials, { cast: false }));
+
+  const wheel = new ModelBuilder(), half = 1.17;
+  wheel.add('tyre', box(half * 2, half * 2, 1.00, 0.095, 2));
+  wheel.add('ink', cyl(0.72, 0.72, 1.03, 28), { r: [Math.PI / 2, 0, 0] });
+  wheel.add('hub', torus(0.61, 0.085, 12, 28), { p: [0, 0, 0.54] });
+  wheel.add('hub', cyl(0.24, 0.24, 1.15, 24), { r: [Math.PI / 2, 0, 0] });
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) wheel.add('amber', box(0.23, 0.23, 0.06, 0.025, 1), { p: [x * 0.94, y * 0.94, 0.497] });
+  }
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * 0.4;
+    wheel.add('hub', box(0.14, 0.45, 0.09, 0.04, 1), { p: [-0.44 * Math.sin(angle), 0.44 * Math.cos(angle), 0.55], r: [0, 0, angle] });
+  }
+  const square = wheel.build(materials, { cast: false });
+  square.name = 'Square tire on the roll tester';
+  group.add(square);
+  group.userData.animate = time => {
+    // The lower right corner stays planted as the tire tips forward and falls flat again.
+    const angle = 0.57 * Math.pow(Math.max(0, Math.sin(time * 3.7)), 1.7);
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    square.rotation.z = -angle;
+    square.position.set(0.15 + half * (1 - cos + sin), 0.29 + half * (cos + sin), 3.04);
   };
-  // the rack: two posts, two rails, three square tires in a proud row
-  for (const x of [-3.72, -0.18]) p.add('metal', box(0.18, 2.3, 0.18, 0.04, 1), { p: [x, 1.15, 2.5] });
-  for (const ry of [0.45, 2.22]) p.add('metal', box(3.9, 0.14, 0.14, 0.03, 1), { p: [-1.95, ry, 2.5] });
-  for (const x of [-3.05, -1.95, -0.85]) squareTire(x, 1.38, 2.5, 1.68);
-  // last year's model: round, and quietly correct about it
-  p.add('tyre', torus(0.58, 0.22, 10, 22), { p: [3.35, 0.8, 3.0], r: [0, 0.35, 0] });
-  p.add('metal', cyl(0.19, 0.19, 0.3, 12), { p: [3.35, 0.8, 3.0], r: [Math.PI / 2, 0, 0.35] });
-  // a spare lying flat in front: squares stack beautifully, that is the problem
-  p.add('tyre', box(1.25, 0.46, 1.25, 0.06, 1), { p: [-1.6, 0.23, 3.85] });
-  p.add('metal', cyl(0.28, 0.28, 0.5, 14), { p: [-1.6, 0.23, 3.85] });
-  // the mechanic, mid-push, centre stage: legs braced, hi-vis on, both
-  // arms into the biggest square tire, flat side down and unmoved
-  const mx = 0.1, mz = 2.4;
-  for (const s of [-1, 1]) p.add('denim', box(0.26, 0.92, 0.3, 0.05, 1), { p: [mx + s * 0.19, 0.46, mz], r: [s * 0.1, 0, s * 0.06] });
-  p.add('vest', box(0.88, 1.0, 0.52, 0.09, 1), { p: [mx, 1.42, mz], r: [0.22, 0, 0] });
-  p.add('skin', sphere(0.34), { p: [mx, 2.28, mz + 0.1] });
-  p.add('ink', cyl(0.37, 0.39, 0.18, 12), { p: [mx, 2.56, mz + 0.1] });
-  p.add('ink', box(0.52, 0.06, 0.34, 0.02, 1), { p: [mx, 2.5, mz + 0.48] });
-  for (const s of [-1, 1]) p.add('skin', box(0.19, 0.19, 0.95, 0.05, 1), { p: [mx + s * 0.3, 1.62, mz + 0.62], r: [0.35, 0, 0] });
-  squareTire(1.3, 0.95, 3.35, 1.9);
-  group.add(p.build({ tyre, metal, vest: plastic(0xff8c1a, 0.7), skin: plastic(0xe8b08a, 0.6), denim: plastic(0x33549e, 0.8), ink }, { cast: false }));
+  group.userData.animate(0);
   return group;
 }
 

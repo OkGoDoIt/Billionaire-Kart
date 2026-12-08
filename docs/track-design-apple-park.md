@@ -2,6 +2,8 @@
 
 Apple Park is a standalone race with three timed laps on one continuous course. The grid sits in the visitor plaza. Lap 1 enters the glazed lobby and takes the ground-floor ring through exhibits and the App Store switchback. The lap 2 line leads up a drivable stair ramp to the office and design gallery. The final lap takes the emergency exit to a roof course between solar arrays, with two exposed inner-edge sections and a rooftop finish. The road beyond the finish is the cooldown descent.
 
+Time Trial reports Visitor Floor, Design Gallery, and Solar Roof splits alongside the total time and ghost.
+
 The three courses have different lengths and timing lines. The HUD follows the driver's current lap. Each lap checks three intermediate points and a forward crossing of its timing line. Upper-road placement uses elevation as well as plan position, and a projection that jumps between floors brings the kart back to its last safe stretch.
 
 ## Campus references
@@ -68,4 +70,6 @@ The score adds new instruments on the office floor and roof without restarting t
 
 The smaller premises continue through the hardware rooms. There is a Pippin console still waiting for its second player, a Lisa with its original $9,995 price tag, and an empty Ping guest list backstage at the concert. [Computer History Museum's Pippin](https://www.computerhistory.org/revolution/computer-games/16/210/899) · [Mimms Museum's Lisa](https://museum.cbmo.net/catalog/apple-lisa.html) · [Apple's Ping announcement](https://www.apple.com/newsroom/2010/09/01Apple-Introduces-iTunes-10-With-Ping/)
 
-Muse's comedy pass adds an adapter chandelier to the one-port altar, sends the gold Watch to a pawn shop, and puts a pig pit crew on the early solar arc. The delivery truck sits by the existing velvet-rope stand exhibit. [Apple's 12-inch MacBook announcement](https://www.apple.com/newsroom/2015/03/09Apple-Unveils-All-New-MacBook/) · [Apple's gold Watch Edition announcement](https://www.apple.com/newsroom/2015/03/09Apple-Watch-Available-in-Nine-Countries-on-April-24/) · [Computer History Museum on the Newton](https://www.computerhistory.org/timeline/1993/)
+The one-port altar has an adapter chandelier, the gold Watch ends up in a pawn shop, and the delivery truck sits by the velvet-rope stand exhibit. [Apple's 12-inch MacBook announcement](https://www.apple.com/newsroom/2015/03/09Apple-Unveils-All-New-MacBook/) · [Apple's gold Watch Edition announcement](https://www.apple.com/newsroom/2015/03/09Apple-Watch-Available-in-Nine-Countries-on-April-24/)
+
+On the early solar arc, the AI pit crew demonstrates a square tire next to a round reference wheel. Overhead arrows and pavement markings route drivers left for items or right to trick off the charging mouse and catch the landing boost. The center stays open. The outside edge flares at the merge to give faster karts room to land and turn.

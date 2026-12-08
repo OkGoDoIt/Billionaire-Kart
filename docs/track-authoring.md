@@ -32,6 +32,7 @@ export default {
   name: 'My Track',
   tagline: 'One short line.',
   laps: 3,
+  lapNames: ['Lobby', 'Workshop', 'Roof'], // optional Time Trial split names for distinct sections
   width: 17,                      // default road width in metres (15–20 is the useful range)
   sky: 'day',                     // day | golden | dusk | night | mars | space  (see src/render/sky.js)
   skyOverrides: {},               // optional tweaks to that preset (same keys)
@@ -97,6 +98,8 @@ Scripted, deterministic, and avoided by AI drivers.
 Common fields: `model` (`barrel`, `crate`, `drone`, `bot`, `flame`, or a name in your `models`), `radius`, `effect` (`spin`, `bump`, `squash`, `tumble`), `lift` (height above the road). Use 3–8 per track. Leave a clear line through every hazard so a good driver is never forced to get hit.
 
 ### Look
+
+`look.batchRaceMeshes: true` uses the split-screen kart and item-box batching in solo races too. Measure the difference on the track before enabling it.
 
 ```js
 look: {

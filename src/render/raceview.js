@@ -52,8 +52,9 @@ export class RaceView {
 
     // pickups
     this.boxes = race.items.boxes.map(b => { const m = buildItemBox(); m.position.set(b.x, b.y, b.z); m.rotation.set(0.5, Math.random() * 6, 0.3); this.root.add(m); return { b, m, pop: 1 }; });
-    // All boxes share a finish; split cameras draw the visible row in one submission.
-    if (race.players.length > 1 && this.boxes.length) {
+    const batchRaceMeshes = race.players.length > 1 || def.look?.batchRaceMeshes;
+    // All boxes share a finish, so each camera can draw its visible boxes together.
+    if (batchRaceMeshes && this.boxes.length) {
       const cube = this.boxes[0].m.userData.cube;
       this.boxMesh = new THREE.InstancedMesh(cube.geometry, cube.material, this.boxes.length);
       this.boxMesh.frustumCulled = false; this.boxMesh.castShadow = cube.castShadow;
@@ -78,9 +79,8 @@ export class RaceView {
     });
 
     // karts and cameras
-    // Rivals are always batched: on the grid all of them are in view and in the shadow pass at once, and unbatched
-    // they were most of the start frame's draw calls (#361). A lone player's own kart keeps its separate parts.
-    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: race.players.length !== 1 || !k.isPlayer }));
+    // Rivals share the batched rig so a full grid still fits the draw budget (#361).
+    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer }));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
     const many = race.players.length > 2;
     gfx.sun.castShadow = gfx.q.shadow > 0 && !many; gfx.renderer.shadowMap.enabled = gfx.sun.castShadow;
@@ -156,7 +156,7 @@ export class RaceView {
     const h = this.gfx.renderer.domElement.height * (v.drawRect || v.rect)[3];
     this.fx.setViewport(h, cam.fov);
     // The light sees some casters behind the driver. Keep their geometry in this pane's batch.
-    const sun = this.gfx.sun, shadow = (this.cull || this.coinMesh) && sun.castShadow ? sun.shadow : null;
+    const sun = this.gfx.sun, shadow = (this.cull || this.pickupFrustum) && sun.castShadow ? sun.shadow : null;
     if (shadow) shadow.updateMatrices(sun);
     this.cull?.before(cam, shadow?.camera);
     const lightFrustum = shadow?.getFrustum();

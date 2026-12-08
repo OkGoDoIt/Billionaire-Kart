@@ -31,12 +31,12 @@ export class Showroom {
 
   /** The part of the screen the menu leaves free for the scene, as a DOM rectangle. The camera frames the subject inside it. */
   setStage(r) {
-    const W = Math.max(1, innerWidth), H = Math.max(1, innerHeight);
+    const { width: W, height: H } = this.gfx;
     if (r.width < 8 || r.height < 8) return;
     this.stage = { cx: (r.left + r.width / 2) / W, cy: (r.top + r.height / 2) / H, w: r.width / W, h: r.height / H };
   }
   _frame(dt) {
-    const s = this.subject, want = this.stage, W = this.gfx.width || innerWidth, H = this.gfx.height || innerHeight;
+    const { width: W, height: H } = this.gfx, s = this.subject, want = this.stage;
     const st = this.stageNow || (this.stageNow = { ...want });
     for (const k of ['cx', 'cy', 'w', 'h']) st[k] = dt > 0 ? damp(st[k], want[k], 6, dt) : want[k];
     // the world height the whole screen must span for the subject to fit inside the stage, both ways

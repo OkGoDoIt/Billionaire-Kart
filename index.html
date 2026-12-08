@@ -39,7 +39,7 @@
 <style>
 /* The loading screen: plain HTML, so it paints with the first byte of the page instead of after the whole game has
    downloaded. Same logo as the title. Five start lights fill as the game loads; the grid pops in face by face. */
-#boot { --u: min(1vw, 1.78vh); position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4.5); background: radial-gradient(ellipse at 50% 38%, #1d2a6b 0%, #0b1026 62%); color: #fff; transition: opacity 0.45s ease; user-select: none; -webkit-user-select: none; }
+#boot { --u: min(1vw, 1.78vh); position: absolute; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4.5); background: radial-gradient(ellipse at 50% 38%, #1d2a6b 0%, #0b1026 62%); color: #fff; transition: opacity 0.45s ease; user-select: none; -webkit-user-select: none; }
 #boot.out { opacity: 0; pointer-events: none; }
 #boot .logo { margin-top: 0; }
 #boot .logo-main span { animation-delay: calc(var(--i) * 90ms + 60ms); }
@@ -61,13 +61,15 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="game"></canvas></div>
+<div id="stage">
+<canvas id="game"></canvas>
 <div id="ui"></div>
 <div id="boot" role="progressbar" aria-label="Loading Billionaire Kart" aria-valuemin="0" aria-valuemax="5" aria-valuenow="1">
   <div class="logo" aria-hidden="true"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span style="--i:0">K</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">T</span></div></div>
   <div class="boot-lights"><i class="on"></i><i></i><i></i><i></i><i></i></div>
   <div class="boot-grid"></div>
   <div class="boot-fail"><span>The game didn't load.</span><button type="button" onclick="location.reload()">Reload</button></div>
+</div>
 </div>
 <script src="offline-shell.js"></script>
 <script>

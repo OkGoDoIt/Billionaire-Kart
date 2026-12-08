@@ -36,7 +36,7 @@ export class App {
     this.menus = new Menus(this);
     this.audio = new AudioEngine(this.save);
     this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._turnOk = false;
-    this.wipe = new Wipe();
+    this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
@@ -49,8 +49,7 @@ export class App {
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
     // menus work either way up; a race on a touch screen needs the phone on its side
-    const turned = () => this._onTurn();
-    addEventListener('resize', turned); screen.orientation?.addEventListener?.('change', turned);
+    this.gfx.resizeHooks.add(() => this._onTurn());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
     this.applySettings(true);
     this._motionStart();
@@ -218,7 +217,7 @@ export class App {
     if (this.save.settings.pausePortrait === false) return false;   // the Options switch: never pause for portrait
     if (this._turnOk) return false;                                 // resumed upright: sticks until the phone has been sideways and back
     if (this._nonTouchPlayer()) return false;                       // a controller or keyboard player is not holding the screen to steer
-    return matchMedia('(orientation: portrait)').matches;
+    return this.gfx.width <= this.gfx.height;
   }
   /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone
       cannot say so: it starts life as 'kb' and touch never overwrites it. A connected pad, a pad that has
@@ -227,7 +226,7 @@ export class App {
   /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
   _lockLandscape(on) { try { if (on) screen.orientation?.lock?.('landscape')?.catch(() => {}); else screen.orientation?.unlock?.(); } catch { /* not supported here */ } }
   _onTurn() {
-    if (!matchMedia('(orientation: portrait)').matches) this._turnOk = false;   // sideways again: the upright prompt re-arms
+    if (this.gfx.width > this.gfx.height) this._turnOk = false;   // sideways again: the upright prompt re-arms
     const turn = this.mustTurn();
     document.body.classList.toggle('must-turn', turn);
     if (!this.session?.touch || this.attract) return;

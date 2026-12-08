@@ -197,7 +197,8 @@ try {
     await page.locator('.panel.narrow .btn').first().tap(); await page.waitForTimeout(400);
     if (await screen()) fails.push('pause menu did not close on Resume after turning the phone back');
     await touch('.tc-right', 'pointerup', 1, vw.width * 0.8, vw.height * 0.6);
-    await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6); await page.waitForTimeout(1500);
+    await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6);
+    await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating and resuming'));
   }
   const moved = await page.evaluate('BK.race.players[0].speed');
   if (!(moved > 3)) fails.push(`player kart is not moving (speed ${moved})`);

@@ -541,14 +541,14 @@ export class Menus {
       const improved = difference < 0;
       const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
         `${(Math.abs(difference) / 1000).toFixed(3)} s ${improved ? 'faster' : 'off your best'}`;
-      const quickest = laps.indexOf(Math.min(...laps));
+      const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
       return { onBack: () => false, el: h('div', {}, h('div', { class: 'panel results trial-results' },
         h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
         h('h1', {}, track.name),
         h('div', { class: 'trial-finish' }, h('div', {}, h('span', { class: 'trial-caption' }, improved ? 'New personal best' : trialBest == null ? 'First finish' : 'Finish time'), h('strong', {}, fmtTime(run.time))),
           delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
         h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
-          h('span', {}, `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
+          h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
         vsLine, ...strips, h('div', { class: 'foot' }, buttons))) };
     }
     // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.

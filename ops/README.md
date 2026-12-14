@@ -44,6 +44,8 @@ Rooms live in the server's memory, so a server restart ends races in progress (`
 ssh root@178.128.11.103 cat /etc/billionaire-kart/secrets.env
 ```
 
+There is one admin and one secret. The sign-in page is built for a password manager: the first time on a device, paste the secret and let the browser save it (it is filed under the name `admin`); after that the browser fills it with Face ID, Touch ID, or the device's own unlock. A sign-in lasts 30 days from the last visit. To change the secret, edit `Kart__AdminToken` in that file and restart the service; every device then asks once more.
+
 Every tunable number (lobby timers, CPU fill, rating constants) is edited there and takes effect at once.
 
 The **Analytics** page there shows who is playing, what they race, and how it goes, from the game's own first-party analytics (no outside service). What is recorded and how to query it: [docs/analytics.md](../docs/analytics.md).

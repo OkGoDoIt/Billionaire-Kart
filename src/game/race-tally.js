@@ -6,6 +6,7 @@ import { track } from '../core/tally.js';
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
 const total = (list, key) => list.reduce((n, p) => n + (p[key] || 0), 0);
+let races = 0;   // this visit's races, numbered: a race's start, laps, and end carry the same number
 
 export class RaceTally {
   /** A tally for this race, or null if making one failed: a race never fails to start over its analytics. */
@@ -21,7 +22,7 @@ export class RaceTally {
     // what the player holds: the touch screen, or whichever of keyboard and controller they last used
     const solo = race.players.length === 1, pad = d => (String(d).startsWith('pad') ? 'pad' : 'keyboard');
     this.base = {
-      track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
+      race: ++races, track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
       cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
       cup: cup || undefined, cup_race: cup && Number.isInteger(cupRace) ? cupRace + 1 : undefined,
       public: net ? !!net.room.public : undefined,

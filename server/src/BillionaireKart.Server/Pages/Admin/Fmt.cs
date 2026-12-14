@@ -50,6 +50,34 @@ public static class Fmt
 
     /// <summary>"42%" of a whole; "0%" when there is no whole.</summary>
     public static string Percent(int part, int whole) => whole <= 0 ? "0%" : Math.Round(100.0 * part / whole).ToString("0", Us) + "%";
+    /// <summary>The same as words in a sentence ("69%").</summary>
+    public static string Share(int part, int whole) => Percent(part, whole);
+
+    /// <summary>"42%" from 0.42; a dash when there is no figure.</summary>
+    public static string Rate(double? rate) => rate is double r ? Math.Round(100 * r).ToString("0", Us) + "%" : "—";
+
+    /// <summary>A CSS width from a part of a whole ("37.5%").</summary>
+    public static string Width(double part, double whole) => whole <= 0 ? "0%" : Math.Clamp(100 * part / whole, 0, 100).ToString("0.#", Us) + "%";
+
+    public static string Count(int n) => n.ToString("N0", Us);
+
+    public static string People(int n) => n == 1 ? "1 person" : Count(n) + " people";
+
+    public static string Races(int n) => n == 1 ? "1 race" : Count(n) + " races";
+
+    public static string One(double? v) => v is double d ? d.ToString("0.0", Us) : "—";
+
+    public static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => n.ToString(Us) + "th" };
+
+    /// <summary>How a figure moved against the span before: the arrow, the size, and whether that is up, down, or level.
+    /// A share moves in points; anything else in percent. Null when there is no earlier figure to set it beside.</summary>
+    public static (string Text, string Kind)? Delta(double? now, double? before, bool points = false)
+    {
+        if (now is not double a || before is not double b || (!points && b == 0)) return null;
+        double d = points ? (a - b) * 100 : (a - b) / b * 100;
+        string size = Math.Abs(Math.Round(d)).ToString("0", Us) + (points ? " pts" : "%");
+        return d > 0.5 ? ("▲ " + size, "up") : d < -0.5 ? ("▼ " + size, "down") : (size, "flat");
+    }
 
     public static string Phase(Phase p) => p switch
     {

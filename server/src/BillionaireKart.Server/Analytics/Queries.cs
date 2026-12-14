@@ -1,0 +1,237 @@
+using BillionaireKart.Server.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace BillionaireKart.Server.Analytics;
+
+/// <summary>One way of cutting the data. A dimension describes either a race (track, racer, controls) or the visit
+/// it happened in (device, browser, how the visitor arrived). <paramref name="Sql"/> is its value in a query whose
+/// visits are <c>v</c> and whose races are <c>r</c>; it is one of the constants below, never input.</summary>
+public sealed record Dimension(string Key, string Label, bool OfRace, string Sql, Func<string, string>? Name = null, string Empty = "Not recorded", string? Picture = null)
+{
+    public string NameOf(string value) => value.Length == 0 ? Empty : Name?.Invoke(value) ?? value;
+
+    public static readonly IReadOnlyList<Dimension> All =
+    [
+        new("track", "Track", true, "r.track", Names.Track, Picture: "tracks"),
+        new("racer", "Racer", true, "r.racer", Names.Racer, Picture: "portraits"),
+        new("mode", "Mode", true, "r.mode", v => v switch { "race" => "Single race", "cup" => "Cup", "timetrial" => "Time Trial", _ => v }),
+        new("online", "Online", true, "r.online", v => v == "yes" ? "Online" : "On this device"),
+        new("cc", "Engine class", true, "r.cc", v => v + "cc"),
+        new("level", "CPU skill", true, "r.level", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
+        new("players", "Players", true, "r.players", v => v == "1" ? "1 player" : v + " players"),
+        new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", _ => v }),
+        new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", _ => v }),
+        new("system", "System", false, "v.platform", v => v switch { "ios" => "iPhone or iPad", "android" => "Android", "desktop" => "Computer", _ => v }),
+        new("browser", "Browser", false, "v.browser", v => v switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", "other" => "Another browser", _ => v }),
+        new("installed", "Installed", false, "CASE WHEN v.standalone THEN 'yes' ELSE 'no' END", v => v == "yes" ? "Installed game" : "Browser"),
+        new("visitor", "New or returning", false, "CASE WHEN analytics_num(v.context->'nth') > 1 THEN 'back' ELSE 'new' END", v => v == "back" ? "Returning" : "New"),
+        new("arrived", "Arrived by", false, "v.landing", v => v switch { "home" => "The game’s address", "room" => "A room link", "challenge" => "A shared result", "track-page" => "A track’s page", _ => v }),
+        new("from", "Linked from", false, "v.referrer_host", Empty: "Typed, bookmarked, or from an app"),
+        new("campaign", "Campaign", false, "v.utm_source", Empty: "No campaign"),
+        new("language", "Language", false, "v.language"),
+        new("quality", "Picture quality", false, "v.context->>'quality'", v => v.Length > 0 ? char.ToUpperInvariant(v[0]) + v[1..] : v),
+        new("version", "Version", false, "left(v.build, 7)", Empty: "Not the live site"),
+    ];
+
+    public static readonly IReadOnlyDictionary<string, Dimension> ByKey = All.ToDictionary(d => d.Key);
+}
+
+/// <summary>The figures for one group of visits and races: the whole slice, or one value of a dimension.</summary>
+public sealed class Figures
+{
+    public string Value { get; set; } = "";
+    public int Visits { get; set; }
+    public int People { get; set; }
+    /// <summary>Visits by a browser that had been before.</summary>
+    public int BackVisits { get; set; }
+    public double MedianSeconds { get; set; }
+    public int Races { get; set; }
+    public int Finished { get; set; }
+    public int Quit { get; set; }
+    public int Restarted { get; set; }
+    /// <summary>Finished races with a place (not time trials).</summary>
+    public int Placed { get; set; }
+    public int Wins { get; set; }
+    public double? Place { get; set; }
+    public double? RaceSeconds { get; set; }
+    public double? Rescues { get; set; }
+    public double? Fps { get; set; }
+
+    public double? FinishRate => Races > 0 ? (double)Finished / Races : null;
+    public double? QuitRate => Races > 0 ? (double)Quit / Races : null;
+    public double? WinRate => Placed > 0 ? (double)Wins / Placed : null;
+    public double? BackRate => Visits > 0 ? (double)BackVisits / Visits : null;
+}
+
+public sealed class Bucket
+{
+    public DateTimeOffset At { get; set; }
+    public int People { get; set; }
+    public int Visits { get; set; }
+    public int BackVisits { get; set; }
+    public double MedianSeconds { get; set; }
+    public int Races { get; set; }
+    public int Finished { get; set; }
+}
+
+public sealed class Funnel { public int Visits { get; set; } public int Menu { get; set; } public int Started { get; set; } public int Finished { get; set; } public int Twice { get; set; } }
+public sealed class Tally { public int Key { get; set; } public int N { get; set; } }
+public sealed class ErrorRow { public string Message { get; set; } = ""; public string Where { get; set; } = ""; public int Times { get; set; } public int Visits { get; set; } public DateTimeOffset Last { get; set; } }
+public sealed class RacedTrack { public Guid VisitId { get; set; } public string? Track { get; set; } }
+
+/// <summary>
+/// A slice of the analytics: a span of time and a filter per chosen dimension. Everything the Analytics page shows is
+/// a question asked of one slice, so its figures always agree with each other. Automated visits are never in a slice.
+/// A filter on a race dimension keeps the races that match and the visits that had one.
+/// </summary>
+public sealed class Slice(DateTimeOffset from, DateTimeOffset to, IReadOnlyDictionary<string, string> filters)
+{
+    public DateTimeOffset From { get; } = from;
+    public DateTimeOffset To { get; } = to;
+    public IReadOnlyDictionary<string, string> Filters { get; } = filters;
+    public bool HasRaceFilter => Filters.Keys.Any(k => Dimension.ByKey[k].OfRace);
+
+    /// <summary>The same filters over another span.</summary>
+    public Slice Over(DateTimeOffset from, DateTimeOffset to) => new(from, to, Filters);
+
+    IEnumerable<(Dimension Dim, string Param)> Chosen(bool ofRace) =>
+        Filters.Keys.Order().Select((k, i) => (Dim: Dimension.ByKey[k], Param: "@f" + i)).Where(x => x.Dim.OfRace == ofRace);
+
+    string RaceFilters => string.Concat(Chosen(true).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
+    string VisitFilters => string.Concat(Chosen(false).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
+
+    /// <summary>Which visits (alias v) are in the slice.</summary>
+    string VisitWhere => $"NOT v.automated AND v.started_at >= @from AND v.started_at < @to{VisitFilters}" +
+        (HasRaceFilter ? $" AND EXISTS (SELECT 1 FROM analytics_races r WHERE r.visit_id = v.id{RaceFilters})" : "");
+
+    /// <summary>Which races (alias r, joined to their visit v) are in the slice.</summary>
+    string RaceWhere => $"NOT v.automated AND r.at >= @from AND r.at < @to{VisitFilters}{RaceFilters}";
+
+    const string RaceFrom = "analytics_races r JOIN analytics_visits v ON v.id = r.visit_id";
+
+    /// <summary>Fresh parameters for one command (a parameter cannot be shared between commands).</summary>
+    object[] Params(params NpgsqlParameter[] more) =>
+    [
+        new NpgsqlParameter("from", From), new NpgsqlParameter("to", To),
+        .. Filters.Keys.Order().Select((k, i) => new NpgsqlParameter("f" + i, Filters[k])),
+        .. more,
+    ];
+
+#pragma warning disable EF1002 // every interpolated piece is one of this file's own constants; values travel as parameters
+
+    /// <summary>The slice's figures, as one row.</summary>
+    public async Task<Figures> Totals(KartDb db) => (await Rows(db, null)).FirstOrDefault() ?? new Figures();
+
+    /// <summary>The slice cut by one dimension: a row of figures per value.</summary>
+    public Task<List<Figures>> By(KartDb db, Dimension dim) => Rows(db, dim);
+
+    Task<List<Figures>> Rows(KartDb db, Dimension? dim)
+    {
+        string key = dim == null ? "''" : $"left(coalesce({dim.Sql}, ''), 80)";
+        const string back = "coalesce(analytics_num(v.context->'nth') > 1, false)";
+        // a race dimension's visits are the visits its races happened in; a visit dimension's races are its visits' races
+        string sets = dim?.OfRace == true
+            ? $"""
+               rs AS (SELECT {key} AS k, r.visit_id, r.visitor_id, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps, v.active_seconds, {back} AS back FROM {RaceFrom} WHERE {RaceWhere}),
+               vs AS (SELECT DISTINCT k, visit_id, visitor_id, active_seconds, back FROM rs)
+               """
+            : $"""
+               vs AS (SELECT {key} AS k, v.id AS visit_id, v.visitor_id, v.active_seconds, {back} AS back FROM analytics_visits v WHERE {VisitWhere}),
+               rs AS (SELECT {key} AS k, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps FROM {RaceFrom} WHERE {RaceWhere})
+               """;
+        return db.Database.SqlQueryRaw<Figures>($"""
+            WITH {sets}
+            SELECT coalesce(a.k, b.k) AS "Value",
+                   coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "BackVisits", coalesce(a.median, 0)::float8 AS "MedianSeconds",
+                   coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
+                   coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
+            FROM (SELECT k, count(*) AS visits, count(DISTINCT visitor_id) AS people, count(*) FILTER (WHERE back) AS back,
+                         percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS median
+                  FROM vs GROUP BY k) a
+            FULL JOIN (SELECT k, count(*) AS races,
+                         count(*) FILTER (WHERE outcome = 'finished') AS finished, count(*) FILTER (WHERE outcome = 'quit') AS quit, count(*) FILTER (WHERE outcome = 'restart') AS restarted,
+                         count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place IS NOT NULL) AS placed,
+                         count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place = 1) AS wins,
+                         avg(place) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial') AS place,
+                         percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) FILTER (WHERE outcome = 'finished') AS seconds,
+                         avg(rescues) AS rescues, avg(fps) AS fps
+                  FROM rs GROUP BY k) b ON a.k = b.k
+            ORDER BY coalesce(b.races, 0) DESC, coalesce(a.visits, 0) DESC, 1
+            LIMIT 60
+            """, Params()).ToListAsync();
+    }
+
+    /// <summary>The slice through time: one row per step from its start, empty steps included. Steps are counted in
+    /// seconds, so a day is always 24 hours whatever time zone the database session is in.</summary>
+    public Task<List<Bucket>> Series(KartDb db, TimeSpan step) => db.Database.SqlQueryRaw<Bucket>($"""
+        WITH steps AS (SELECT @from + make_interval(secs => n * @step) AS d FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
+             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits, count(DISTINCT v.visitor_id) AS people,
+                           count(*) FILTER (WHERE analytics_num(v.context->'nth') > 1) AS back,
+                           percentile_cont(0.5) WITHIN GROUP (ORDER BY v.active_seconds) AS median
+                    FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1),
+             rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
+                    FROM {RaceFrom} WHERE {RaceWhere} GROUP BY 1)
+        SELECT steps.d AS "At", coalesce(vs.people, 0)::int AS "People", coalesce(vs.visits, 0)::int AS "Visits", coalesce(vs.back, 0)::int AS "BackVisits",
+               coalesce(vs.median, 0)::float8 AS "MedianSeconds", coalesce(rs.races, 0)::int AS "Races", coalesce(rs.finished, 0)::int AS "Finished"
+        FROM steps LEFT JOIN vs ON vs.d = steps.d LEFT JOIN rs ON rs.d = steps.d
+        ORDER BY 1
+        """, Params(new NpgsqlParameter("step", step.TotalSeconds))).ToListAsync();
+
+    /// <summary>How many of the slice's visits reached each step on the way to racing.</summary>
+    public async Task<Funnel> Funnel(KartDb db) => (await db.Database.SqlQueryRaw<Funnel>($"""
+        SELECT count(*)::int AS "Visits",
+               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'screen' AND e.props->>'name' = 'main')))::int AS "Menu",
+               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')))::int AS "Started",
+               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished')))::int AS "Finished",
+               (count(*) FILTER (WHERE (SELECT count(*) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished') >= 2))::int AS "Twice"
+        FROM analytics_visits v WHERE {VisitWhere}
+        """, Params()).ToListAsync()).Single();
+
+    /// <summary>Races the player gave up on (quit or restarted), by how far through the race they were, in <paramref name="parts"/> equal parts (1 is the first).</summary>
+    public Task<List<Tally>> GaveUpAt(KartDb db, int parts) => db.Database.SqlQueryRaw<Tally>($"""
+        SELECT least(@parts, width_bucket(r.progress, 0, 1, @parts))::int AS "Key", count(*)::int AS "N"
+        FROM {RaceFrom} WHERE {RaceWhere} AND r.outcome IN ('quit', 'restart') AND r.progress >= 0 AND r.progress <= 1
+        GROUP BY 1
+        """, Params(new NpgsqlParameter("parts", parts))).ToListAsync();
+
+    /// <summary>Finished races by the place the player took, first to eighth.</summary>
+    public Task<List<Tally>> Places(KartDb db) => db.Database.SqlQueryRaw<Tally>($"""
+        SELECT r.place::int AS "Key", count(*)::int AS "N"
+        FROM {RaceFrom} WHERE {RaceWhere} AND r.outcome = 'finished' AND r.mode <> 'timetrial' AND r.place BETWEEN 1 AND 8
+        GROUP BY 1
+        """, Params()).ToListAsync();
+
+    /// <summary>The laps of the slice's races (the most common count), for marking a race's parts.</summary>
+    public async Task<int> Laps(KartDb db) => (await db.Database.SqlQueryRaw<Tally>($"""
+        SELECT r.laps::int AS "Key", count(*)::int AS "N"
+        FROM {RaceFrom} WHERE {RaceWhere} AND r.laps BETWEEN 1 AND 20
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+        """, Params()).ToListAsync()).FirstOrDefault()?.Key ?? 3;
+
+    public Task<List<ErrorRow>> Errors(KartDb db) => db.Database.SqlQueryRaw<ErrorRow>($"""
+        SELECT left(coalesce(e.props->>'message', ''), 200) AS "Message", left(coalesce(e.props->>'where', ''), 80) AS "Where",
+               count(*)::int AS "Times", count(DISTINCT e.visit_id)::int AS "Visits", max(e.at) AS "Last"
+        FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
+        WHERE {VisitWhere} AND e.name = 'error'
+        GROUP BY 1, 2 ORDER BY 3 DESC, 5 DESC LIMIT 12
+        """, Params()).ToListAsync();
+
+    /// <summary>The slice's latest visits.</summary>
+    public Task<List<AnalyticsVisit>> Latest(KartDb db, int count) => db.AnalyticsVisits.FromSqlRaw($"""
+        SELECT v.* FROM analytics_visits v WHERE {VisitWhere} ORDER BY v.last_seen_at DESC LIMIT {count}
+        """, Params()).AsNoTracking().ToListAsync();
+
+#pragma warning restore EF1002
+
+    /// <summary>The tracks each of these visits raced, in order.</summary>
+    public static async Task<ILookup<Guid, string>> TracksRaced(KartDb db, IReadOnlyCollection<Guid> visits)
+    {
+        if (visits.Count == 0) return Array.Empty<RacedTrack>().ToLookup(r => r.VisitId, r => "");
+        var ids = visits.ToArray();
+        var rows = await db.Database.SqlQuery<RacedTrack>($"""
+            SELECT r.visit_id AS "VisitId", r.track AS "Track" FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.visit_id, r.seq
+            """).ToListAsync();
+        return rows.Where(r => !string.IsNullOrEmpty(r.Track)).ToLookup(r => r.VisitId, r => r.Track!);
+    }
+}

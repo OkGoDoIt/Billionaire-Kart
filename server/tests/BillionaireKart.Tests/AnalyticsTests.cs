@@ -44,10 +44,11 @@ public sealed class AnalyticsTests(TestApp app)
             e = new object[]
             {
                 new { n = "screen", t = sent - 110_000, s = 1, p = new { name = "main" } },
-                new { n = "race_start", t = sent - 90_000, s = 2, p = new { track = "davos", mode = "race", cc = 150, level = "normal", players = 1, racers = new[] { "elon" }, controls = new[] { "touch" } } },
-                new { n = "race_end", t = sent - 10_000, s = 3, p = new { track = "davos", mode = "race", outcome = "finished", rank = 1, time = 78.5, rescues = 2, walls = 4 } },
+                new { n = "race_start", t = sent - 90_000, s = 2, p = new { race = 1, track = "davos", mode = "race", cc = 150, level = "normal", laps = 3, players = 1, racers = new[] { "elon" }, controls = new[] { "touch" } } },
+                new { n = "race_end", t = sent - 10_000, s = 3, p = new { race = 1, track = "davos", mode = "race", outcome = "finished", rank = 1, time = 78.5, progress = 1, rescues = 2, walls = 4, fps = 58 } },
                 // odd rows the report must survive: details of the wrong kind, a name that is not one, and no number
-                new { n = "race_end", t = sent - 9_000, s = 4, p = new { track = "davos", mode = "race", outcome = "finished", rank = "first", time = 1e300, rescues = new[] { 1 }, walls = (string?)null } },
+                new { n = "race_start", t = sent - 9_500, s = 4, p = new { race = "two", track = new[] { "davos" }, mode = 7, racers = "elon", controls = new { }, laps = 1e300 } },
+                new { n = "race_end", t = sent - 9_000, s = 7, p = new { race = "two", track = "davos", mode = "race", outcome = "exploded", rank = "first", time = 1e300, progress = -4, rescues = new[] { 1 }, walls = (string?)null } },
                 new { n = "Not A Name", t = sent, s = 5, p = new { } },
                 new { n = "screen", t = sent, p = new { name = "lost" } },
             },
@@ -61,7 +62,7 @@ public sealed class AnalyticsTests(TestApp app)
         var stored = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == visit));
         Assert.Equal(visitor, stored.VisitorId);
         Assert.Equal(gamer.Id, stored.PlayerId);
-        Assert.Equal(5, stored.Events);
+        Assert.Equal(6, stored.Events);
         Assert.Equal(120, stored.ActiveSeconds);
         Assert.False(stored.Automated);
         Assert.True(stored.Standalone);
@@ -72,14 +73,14 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.InRange((DateTimeOffset.UtcNow - stored.StartedAt).TotalSeconds, 115, 140);
 
         var events = await Db(db => db.AnalyticsEvents.AsNoTracking().Where(e => e.VisitId == visit).OrderBy(e => e.Seq).ToListAsync());
-        Assert.Equal(["screen", "race_start", "race_end", "race_end", "share"], events.Select(e => e.Name));
+        Assert.Equal(["screen", "race_start", "race_end", "race_start", "share", "race_end"], events.Select(e => e.Name));
         Assert.InRange((DateTimeOffset.UtcNow - events[1].At).TotalSeconds, 85, 110);
         Assert.Contains("davos", events[1].Props);
 
         // another browser cannot add to this visit
         var other = new { v = new { visitor = Guid.NewGuid(), visit }, sent, live = true, e = new[] { new { n = "screen", t = sent, s = 50, p = new { name = "forged" } } } };
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(other))).StatusCode);
-        Assert.Equal(5, await Db(db => db.AnalyticsEvents.CountAsync(e => e.VisitId == visit)));
+        Assert.Equal(6, await Db(db => db.AnalyticsEvents.CountAsync(e => e.VisitId == visit)));
 
         // a test browser's visit is stored, marked, and left out of the figures
         var robot = new { v = new { visitor = Guid.NewGuid(), visit = Guid.NewGuid(), started = sent, webdriver = true }, sent, live = true, e = new[] { new { n = "race_start", t = sent, s = 1, p = new { track = "robot-only" } } } };
@@ -99,8 +100,27 @@ public sealed class AnalyticsTests(TestApp app)
         var page = await admin.GetAsync("/admin/analytics?days=1");
         var html = await page.Content.ReadAsStringAsync();
         Assert.True(page.IsSuccessStatusCode, html);
-        Assert.Contains("davos", html);
+        Assert.Contains("Davos Circuit", html);
         Assert.DoesNotContain("robot-only", html);
+        // every way of narrowing and cutting the page answers, whatever is asked of it
+        foreach (var query in new[]
+        {
+            "?days=1&track=davos", "?days=7&track=davos&device=phone&by=racer&sort=quit", "?days=30&device=phone&by=track&sort=place", "?days=365&visitor=back&by=from",
+            "?days=90&racer=elon&controls=touch&online=no&mode=race&cc=150&level=normal&players=1&by=browser&sort=fps", "?days=1&installed=yes&system=ios&browser=safari&arrived=room&campaign=newsletter&language=en-US",
+            "?days=12&by=nonsense&sort=%27%3B--&track=%27%20OR%201%3D1%20--&quality=", "?days=1&track=no-such-track",
+        })
+        {
+            var sliced = await admin.GetAsync("/admin/analytics" + query);
+            Assert.True(sliced.IsSuccessStatusCode, query + "\n" + await sliced.Content.ReadAsStringAsync());
+        }
+        var phones = await admin.GetStringAsync("/admin/analytics?days=1&track=davos&device=phone");
+        Assert.Contains("Where races were given up", phones);
+        Assert.Contains("Stop filtering by Device", phones);
+        Assert.Contains("Nothing matches", await admin.GetStringAsync("/admin/analytics?days=1&device=tablet"));
+        // one row per race: the first finished in first place; the odd one has a start and nothing usable after it
+        var race = await Db(db => db.Database.SqlQuery<string>($"SELECT track || ' ' || outcome || ' ' || place::text || ' ' || racer || ' ' || controls AS \"Value\" FROM analytics_races WHERE visit_id = {visit} AND track = 'davos'").SingleAsync());
+        Assert.Equal("davos finished 1 elon touch", race);
+        Assert.Equal(2, await Db(db => db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM analytics_races WHERE visit_id = {visit}").SingleAsync()));
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/admin/analytics/visit?id={visit}")).StatusCode);
         var csv = await admin.GetStringAsync("/admin/analytics?handler=export&days=1");
         Assert.Contains("race_start", csv);

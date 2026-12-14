@@ -108,11 +108,41 @@ namespace BillionaireKart.Server.Data.Migrations
                   SELECT CASE WHEN jsonb_typeof(v) = 'number' AND abs((v #>> '{}')::numeric) < 1e15 THEN (v #>> '{}')::double precision END
                 $$;
                 """);
+
+            // One row per race: what its race_start said, and how its race_end (the one with the same number in the
+            // same visit) says it went. A race with no end was left by closing or leaving the page.
+            migrationBuilder.Sql("""
+                CREATE VIEW analytics_races AS
+                SELECT s.id, s.visit_id, s.visitor_id, s.seq, s.at,
+                       left(s.props->>'track', 64) AS track,
+                       left(coalesce(s.props->>'mode', 'race'), 16) AS mode,
+                       CASE WHEN s.props->>'online' = 'true' THEN 'yes' ELSE 'no' END AS online,
+                       left(s.props->>'cc', 8) AS cc,
+                       left(s.props->>'level', 16) AS level,
+                       left(s.props->>'players', 4) AS players,
+                       CASE WHEN jsonb_typeof(s.props->'racers') = 'array' THEN left(s.props->'racers'->>0, 64) END AS racer,
+                       CASE WHEN jsonb_typeof(s.props->'controls') = 'array' THEN left(s.props->'controls'->>0, 16) END AS controls,
+                       analytics_num(s.props->'laps') AS laps,
+                       CASE WHEN e.props->>'outcome' IN ('finished', 'quit', 'restart') THEN e.props->>'outcome' ELSE 'closed' END AS outcome,
+                       analytics_num(e.props->'rank') AS place,
+                       analytics_num(e.props->'time') AS seconds,
+                       analytics_num(e.props->'progress') AS progress,
+                       analytics_num(e.props->'rescues') AS rescues,
+                       analytics_num(e.props->'walls') AS walls,
+                       analytics_num(e.props->'fps') AS fps
+                FROM analytics_events s
+                LEFT JOIN LATERAL (
+                  SELECT x.props FROM analytics_events x
+                  WHERE x.visit_id = s.visit_id AND x.name = 'race_end' AND x.props->'race' = s.props->'race'
+                  ORDER BY x.seq LIMIT 1) e ON true
+                WHERE s.name = 'race_start';
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP VIEW analytics_races;");
             migrationBuilder.Sql("DROP FUNCTION analytics_num(jsonb);");
 
             migrationBuilder.DropTable(

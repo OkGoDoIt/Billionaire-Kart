@@ -1,0 +1,89 @@
+/* What one race tells the tally (src/core/tally.js): a race_start when it begins, a lap as each local player
+   completes one, and a race_end with how it went. A race that is neither finished nor left (the tab was closed)
+   has no race_end; its laps say how far it got. The fields are listed in docs/analytics.md. */
+import { track } from '../core/tally.js';
+
+const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
+const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
+const total = (list, key) => list.reduce((n, p) => n + (p[key] || 0), 0);
+
+export class RaceTally {
+  /** A tally for this race, or null if making one failed: a race never fails to start over its analytics. */
+  static begin(session) { try { return new RaceTally(session); } catch { return null; } }
+
+  constructor(session) {
+    const app = session.app, cfg = session.config, race = session.race, net = cfg.net, S = app.save?.settings || {};
+    this.session = session; this.over = false;
+    this.frames = 0; this.slow = 0; this.clock = 0; this.pauses = 0;
+    this.per = new Map(race.players.map(k => [k, { rescues: 0, walls: 0, tricks: 0, used: {}, hit_by: {}, hit_with: {} }]));
+    const cup = net ? (net.room.rules?.mode === 'cup' ? net.room.rules.cup : null) : app.gp?.cup.id ?? null;
+    const cupRace = net ? net.room.cupState?.index : app.gp?.index;
+    // what the player holds: the touch screen, or whichever of keyboard and controller they last used
+    const solo = race.players.length === 1, pad = d => (String(d).startsWith('pad') ? 'pad' : 'keyboard');
+    this.base = {
+      track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
+      cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
+      cup: cup || undefined, cup_race: cup && Number.isInteger(cupRace) ? cupRace + 1 : undefined,
+      public: net ? !!net.room.public : undefined,
+      challenge: !net && app.flow?.challenge?.id || undefined,
+    };
+    track('race_start', {
+      ...this.base,
+      racers: race.players.map(k => k.racer.id), field: race.karts.length,
+      humans: net ? race.karts.filter(k => k.isPlayer || k.human).length : race.players.length,
+      controls: solo ? [session.touch ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
+      settings: { quality: app.gfx.qualityName, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: !!S.smartSteer, auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false },
+    });
+  }
+
+  /** Every race event the session hears (RaceSession._onEvent). */
+  event(kind, e, kart) {
+    if (this.over) return;
+    try {
+      if (kind === 'kart') {
+        const p = this.per.get(kart);
+        if (!p) return;
+        if (e.type === 'rescue') p.rescues++;
+        else if (e.type === 'wall') p.walls++;
+        else if (e.type === 'trick') p.tricks++;
+        else if (e.type === 'itemUse') bump(p.used, e.data);
+        else if (e.type === 'lap' && e.data > 1) track('lap', { ...this.base, racer: kart.racer.id, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) });
+      } else if (e.type === 'kartHit') {
+        const { by, victim, with: w } = e.data, hurt = this.per.get(victim), hitter = by && by !== victim && this.per.get(by);
+        if (hurt) bump(hurt.hit_by, w);
+        if (hitter) bump(hitter.hit_with, w);
+      }
+    } catch { /* never the race's problem */ }
+  }
+
+  /** One drawn frame of racing, for the frame rate. */
+  frame(dt) { this.frames++; this.clock += dt; if (dt > 0.034) this.slow++; }
+  paused() { this.pauses++; }
+
+  /** The race is over for this screen: 'finished', 'quit' (left for the menus), or 'restart'. Only the first call counts. */
+  end(outcome, results = null) {
+    if (this.over) return; this.over = true;
+    try {
+      const s = this.session, race = s.race;
+      const players = race.players.map(k => {
+        const row = results?.find(r => r.kart === k), finished = !!k.finished && !k.dnfEstimate && !row?.estimated, st = k.stats;
+        return {
+          racer: k.racer.id, rank: row?.rank ?? k.rank, finished, time: finished && isFinite(row?.time ?? k.finishTime) ? r3(row?.time ?? k.finishTime) : null,
+          best_lap: isFinite(k.bestLap) ? r3(k.bestLap) : null, lap_times: k.lapTimes.map(r3), progress: r3(Math.max(0, Math.min(1, k.raceDistance / race.distance))),
+          hits_given: st.hitsGiven, hits_taken: st.hitsTaken, drifts: st.drifts, boosts: st.boosts, coins: st.coins, items: st.items, overtakes: st.overtakes,
+          top_speed: r1(st.topSpeed), airtime: r1(st.airtime), rating_change: row?.after != null && row?.before != null ? row.after - row.before : undefined,
+          ...this.per.get(k),
+        };
+      });
+      // the screen's best player stands for the race in the summary fields
+      const best = players.reduce((a, b) => (a && a.rank <= b.rank ? a : b), null);
+      track('race_end', {
+        ...this.base, outcome, race_time: r1(race.time),
+        rank: best?.rank, finished: !!best?.finished, time: best?.time ?? null, best_lap: best?.best_lap ?? null, progress: best?.progress,
+        rescues: total(players, 'rescues'), walls: total(players, 'walls'), hits_taken: total(players, 'hits_taken'), hits_given: total(players, 'hits_given'),
+        fps: this.clock > 1 ? Math.round(this.frames / this.clock) : undefined, slow_frames: this.frames ? r3(this.slow / this.frames) : undefined,
+        pauses: this.pauses, quality: s.app.gfx.qualityName, p: players,
+      });
+    } catch { /* never the race's problem */ }
+  }
+}

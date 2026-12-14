@@ -15,6 +15,7 @@ import { trialKey } from '../core/save.js';
 import { GhostRecorder } from '../core/ghost.js';
 import { makeRng } from '../core/util.js';
 import { RouteCues } from './route-cues.js';
+import { RaceTally } from './race-tally.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
    making pausing pay: it holds to STAND_IN_PACE of the class's top speed and leaves the player's item alone.
@@ -107,6 +108,8 @@ export class RaceSession {
       this.rec = new GhostRecorder(this.race.players[0].racer.id);
     }
     this.after = new AfterFinish(this);
+    // a race someone on this screen is driving is counted (not the title's attract race, a spectator's view, or an autopilot)
+    this.tally = this.race.players.length && !config.quiet && !config.auto ? RaceTally.begin(this) : null;
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else app.audio?.event('countdownStart', def);
@@ -149,6 +152,7 @@ export class RaceSession {
   }
 
   _onEvent(kind, e, kart) {
+    this.tally?.event(kind, e, kart);
     const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
     if (kind === 'kart') {
       const hud = this.hudOf.get(kart);
@@ -233,6 +237,7 @@ export class RaceSession {
       this._keepCarry(inputs, stepped);
       for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
       if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
+      if (this.phase === 'racing' && race.state !== 'done') this.tally?.frame(frameTime);
       this.touch?.sync(dt);
       for (const [i, guide] of this.guides.entries()) {
         if (this.autopilots) guide.hide(); else guide.update(dt, inputs[i]);
@@ -240,7 +245,7 @@ export class RaceSession {
       this.board?.update(dt);
       for (const h of this.hudOf.values()) h.update(dt);
       this.after?.frame(dt);
-      if (race.state === 'done') { this.doneT += dt; if (!this.reported && this.doneT > 1.2) { this.reported = true; app.onRaceDone?.(this, race.results()); } }
+      if (race.state === 'done') { this.doneT += dt; if (!this.reported && this.doneT > 1.2) { this.reported = true; const results = race.results(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); } }
     }
     view.update(dt, this.acc / STEP);
     app.afterUpdate?.(this);
@@ -281,12 +286,13 @@ export class RaceSession {
     this._keepCarry(inputs, net.n > n0);
     for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
     if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
+    if (this.phase === 'racing' && net.phase === 'race') this.tally?.frame(dt);
     this.touch?.sync(dt);
     for (const [i, guide] of this.guides.entries()) { if (this.autopilots) guide.hide(); else guide.update(dt, inputs[i]); }
     this.board?.update(dt);
     for (const h of this.hudOf.values()) h.update(dt);
     this.after?.frame(dt);
-    if (!this.reported && net.phase === 'results' && net.room.last) { this.reported = true; app.onRaceDone?.(this, this.onlineResults()); }
+    if (!this.reported && net.phase === 'results' && net.room.last) { this.reported = true; const results = this.onlineResults(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); }
     view.update(dt, net.stepFraction());
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
@@ -316,13 +322,14 @@ export class RaceSession {
   setPaused(p) {
     if (this.net) {   // online the race never stops: the menu opens over it, a stand-in drives, and the others see this player is away
       if (p === this.menuOpen) return;
-      this.menuOpen = p;
+      this.menuOpen = p; if (p) this.tally?.paused();
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
       this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }
+    if (p && !this.paused) this.tally?.paused();
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
+  dispose() { this.tally?.end('quit'); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
 }

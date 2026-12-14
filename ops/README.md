@@ -46,6 +46,8 @@ ssh root@178.128.11.103 cat /etc/billionaire-kart/secrets.env
 
 Every tunable number (lobby timers, CPU fill, rating constants) is edited there and takes effect at once.
 
+The **Analytics** page there shows who is playing, what they race, and how it goes, from the game's own first-party analytics (no outside service). What is recorded and how to query it: [docs/analytics.md](../docs/analytics.md).
+
 ## What is not here
 
 Backups are the host's weekly snapshots plus the local dumps above. There is no off-site copy and no point-in-time recovery; the data is ratings and race results, which can be lost without harming anyone. Deploys are run by hand, not by CI.

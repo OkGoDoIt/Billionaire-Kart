@@ -1,0 +1,33 @@
+@page "/admin/analytics/visit"
+@model AnalyticsVisitModel
+@{
+  ViewData["Title"] = "Visit";
+  var v = Model.Visit;
+}
+<p><a href="/admin/analytics">Analytics</a></p>
+<h1>Visit</h1>
+<p class="lede">
+  @Fmt.When(v.StartedAt) · @AnalyticsModel.DeviceName(v.Device ?? "Unknown device") · @AnalyticsModel.BrowserName(v.Browser ?? "Unknown browser")@(v.Standalone ? " · installed game" : "") ·
+  @Fmt.Duration(v.ActiveSeconds) in the game · @Model.VisitsByVisitor.ToString("N0") @(Model.VisitsByVisitor == 1 ? "visit" : "visits") from this browser
+  @if (Model.Player is { } p) { <text> · <a href="/admin/players?number=@p.HandleNumber">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a></text> }
+  @if (v.Automated) { <span class="tag">Automated</span> }
+</p>
+
+<h2>Events</h2>
+@if (Model.Events.Count == 0) { <p class="empty">This visit sent no events.</p> }
+else
+{
+  <table>
+    <thead><tr><th class="num">After</th><th>Event</th><th>Details</th></tr></thead>
+    <tbody>
+    @foreach (var e in Model.Events)
+    {
+      <tr><td class="num">@Fmt.Duration((e.At - v.StartedAt).TotalSeconds)</td><td class="mono">@e.Name</td><td class="mono wrap">@(e.Props == "{}" ? "" : e.Props)</td></tr>
+    }
+    </tbody>
+  </table>
+}
+
+<h2>What the game said about this visit</h2>
+<pre class="mono wrap card">@v.Context</pre>
+<p class="sub">@v.UserAgent</p>

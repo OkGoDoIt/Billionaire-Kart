@@ -1,0 +1,148 @@
+@page "/admin/analytics"
+@model AnalyticsModel
+@{
+  ViewData["Title"] = "Analytics";
+  var range = AnalyticsModel.Ranges.First(r => r.Days == Model.Days).Label;
+  int topVisitors = Math.Max(1, Model.Series.Count == 0 ? 1 : Model.Series.Max(p => p.Visitors));
+  int topRaces = Math.Max(1, Model.Series.Count == 0 ? 1 : Model.Series.Max(p => p.Races));
+  int topStarts = Math.Max(1, Model.Tracks.Count == 0 ? 1 : Model.Tracks.Max(t => t.Starts));
+  var f = Model.Funnel;
+  var steps = new (string Label, int N)[] { ("Opened the game", f.Visits), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice) };
+  string Bucket(DateTimeOffset t) => Model.Hourly ? t.UtcDateTime.ToString("MMM d, HH:00") : Model.Weekly ? "Week of " + t.UtcDateTime.ToString("MMM d") : t.UtcDateTime.ToString("MMM d");
+}
+<h1>Analytics</h1>
+<nav class="ranges" aria-label="Time range">
+  @foreach (var r in AnalyticsModel.Ranges)
+  {
+    <a href="/admin/analytics?days=@r.Days" class="@(r.Days == Model.Days ? "current" : "")">@r.Label</a>
+  }
+</nav>
+
+<div class="tiles">
+  <div class="tile"><span class="big">@Model.PlayingNow.ToString("N0")</span><span>playing now</span></div>
+  <div class="tile"><span class="big">@Model.Visits.Visitors.ToString("N0")</span><span>people in the last @range, @Model.Visits.NewVisitors.ToString("N0") of them new</span></div>
+  <div class="tile"><span class="big">@Model.Visits.Visits.ToString("N0")</span><span>visits</span></div>
+  <div class="tile"><span class="big">@Fmt.Duration(Model.Visits.MedianSeconds)</span><span>typical time in the game per visit</span></div>
+  <div class="tile"><span class="big">@Model.Races.Started.ToString("N0")</span><span>races started, @Fmt.Percent(Model.Races.Finished, Model.Races.Started) of them finished</span></div>
+</div>
+
+@if (Model.Visits.Visits == 0)
+{
+  <p class="empty">Nobody has played in the last @range.</p>
+}
+else
+{
+  <h2>@(Model.Hourly ? "By hour" : Model.Weekly ? "By week" : "By day")</h2>
+  <div class="card chart">
+    <div class="chart-row">
+      <div class="chart-label"><b>People</b><span class="sub">most: @topVisitors.ToString("N0")</span></div>
+      <div class="bars">
+        @foreach (var p in Model.Series) { <i style="height:@Fmt.Percent(p.Visitors, topVisitors)" title="@Bucket(p.At): @p.Visitors.ToString("N0") people"></i> }
+      </div>
+    </div>
+    <div class="chart-row">
+      <div class="chart-label"><b>Races</b><span class="sub">most: @topRaces.ToString("N0")</span></div>
+      <div class="bars races">
+        @foreach (var p in Model.Series) { <i style="height:@Fmt.Percent(p.Races, topRaces)" title="@Bucket(p.At): @p.Races.ToString("N0") races"></i> }
+      </div>
+    </div>
+    <div class="chart-row"><div class="chart-label"></div><div class="axis sub"><span>@Bucket(Model.Series[0].At)</span><span>@Bucket(Model.Series[^1].At) (UTC)</span></div></div>
+  </div>
+
+  <h2>From opening the game to racing</h2>
+  <table class="breakdown funnel">
+    <tbody>
+    @foreach (var s in steps)
+    {
+      <tr><td>@s.Label</td><td class="meter"><span style="width:@Fmt.Percent(s.N, f.Visits)"></span></td><td class="num">@s.N.ToString("N0")</td><td class="num sub">@Fmt.Percent(s.N, f.Visits)</td></tr>
+    }
+    </tbody>
+  </table>
+
+  <h2>Tracks</h2>
+  @if (Model.Tracks.Count == 0) { <p class="empty">No races in the last @range.</p> }
+  else
+  {
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Track</th><th colspan="2">Races started</th><th class="num">Finished</th><th class="num">Quit</th><th class="num">Restarted</th><th class="num">Average place</th><th class="num">Wins</th><th class="num">Typical time</th><th class="num">Rescues a race</th><th class="num">Wall hits a race</th></tr></thead>
+      <tbody>
+      @foreach (var t in Model.Tracks)
+      {
+        <tr>
+          <td class="mono nowrap">@t.Track</td>
+          <td class="meter"><span style="width:@Fmt.Percent(t.Starts, topStarts)"></span></td>
+          <td class="num">@t.Starts.ToString("N0")</td>
+          <td class="num">@Fmt.Percent(t.Finished, t.Starts)</td>
+          <td class="num">@Fmt.Percent(t.Quits, t.Starts)</td>
+          <td class="num">@Fmt.Percent(t.Restarts, t.Starts)</td>
+          <td class="num">@(t.AvgRank is double a ? a.ToString("0.0") : "—")</td>
+          <td class="num">@(t.Placed > 0 ? Fmt.Percent(t.Wins, t.Placed) : "—")</td>
+          <td class="num">@Fmt.Time(t.MedianTime)</td>
+          <td class="num">@(t.Rescues is double r ? r.ToString("0.0") : "—")</td>
+          <td class="num">@(t.Walls is double w ? w.ToString("0.0") : "—")</td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+  }
+
+  <h2>How they play</h2>
+  <div class="cards">
+    @foreach (var b in Model.Play) { <partial name="_Breakdown" model="b" /> }
+  </div>
+
+  <h2>What they play on</h2>
+  <div class="cards">
+    @foreach (var b in Model.People) { <partial name="_Breakdown" model="b" /> }
+  </div>
+
+  <h2>Where they come from</h2>
+  <div class="cards">
+    @foreach (var b in Model.Sources) { <partial name="_Breakdown" model="b" /> }
+  </div>
+
+  <h2>Screens</h2>
+  <p class="lede">How many visits opened each screen.</p>
+  <div class="cards"><partial name="_Breakdown" model="Model.Screens" /></div>
+
+  <h2>Errors</h2>
+  @if (Model.Errors.Count == 0) { <p class="empty">No script errors in the last @range.</p> }
+  else
+  {
+    <table>
+      <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">Visits</th><th>Last</th></tr></thead>
+      <tbody>
+      @foreach (var e in Model.Errors)
+      {
+        <tr><td>@e.Message</td><td class="mono">@e.Where</td><td class="num">@e.Times.ToString("N0")</td><td class="num">@e.Visits.ToString("N0")</td><td>@Fmt.When(e.Last)</td></tr>
+      }
+      </tbody>
+    </table>
+  }
+}
+
+<h2>Latest visits</h2>
+@if (Model.Latest.Count == 0) { <p class="empty">No visits yet.</p> }
+else
+{
+  <table>
+    <thead><tr><th>Last seen</th><th>On</th><th>Arrived by</th><th class="num">Time in the game</th><th class="num">Races</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var v in Model.Latest)
+    {
+      <tr>
+        <td>@Fmt.When(v.LastSeenAt)</td>
+        <td>@AnalyticsModel.DeviceName(v.Device ?? "Unknown device") · @AnalyticsModel.BrowserName(v.Browser ?? "Unknown browser")@if (v.Standalone) { <span class="tag">Installed</span> }</td>
+        <td>@AnalyticsModel.LandingName(v.Landing ?? "")@if (v.ReferrerHost != null) { <span class="sub"> from @v.ReferrerHost</span> }</td>
+        <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>
+        <td class="num">@Model.LatestRaces.GetValueOrDefault(v.Id).ToString("N0")</td>
+        <td><a href="/admin/analytics/visit?id=@v.Id">Events</a></td>
+      </tr>
+    }
+    </tbody>
+  </table>
+}
+
+<p class="export"><a href="/admin/analytics?handler=export&amp;days=@Model.Days">Download every event from the last @range (CSV)</a></p>

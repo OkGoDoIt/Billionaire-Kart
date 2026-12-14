@@ -120,3 +120,35 @@ td.actions form { margin: 0; }
 .share p { margin: 0 0 6px; }
 .share form { margin-top: 8px; }
 @media (max-width: 560px) { .share { grid-template-columns: 1fr; } }
+
+/* analytics */
+h3 { font-size: 15px; margin: 0 0 8px; }
+.ranges { display: flex; gap: 4px; flex-wrap: wrap; margin: -4px 0 16px; }
+.ranges a { text-decoration: none; color: var(--ink); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); min-height: 36px; display: inline-flex; align-items: center; }
+.ranges a.current { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.card table, table.breakdown { border: 0; border-radius: 0; background: transparent; }
+.breakdown td { padding: 5px 8px 5px 0; border-bottom: 0; vertical-align: middle; }
+.breakdown td:first-child { overflow-wrap: anywhere; width: 44%; }
+.breakdown td.num:last-child { padding-right: 0; width: 3.4em; }
+table.funnel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+table.funnel td, table.funnel td.num:last-child { padding: 9px 12px; }
+table.funnel td.num:last-child { width: 4.6em; }
+.nowrap { white-space: nowrap; }
+/* a table wider than the page scrolls sideways inside its own frame, at any width */
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.scroll > table { border: 0; border-radius: 0; display: table; }
+td.meter { width: 30%; min-width: 48px; vertical-align: middle; }
+td.meter span { display: block; height: 10px; min-width: 2px; border-radius: 5px; background: var(--accent); }
+.chart { display: grid; gap: 14px; }
+.chart-row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: end; }
+.chart-label { display: flex; flex-direction: column; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; border-bottom: 1px solid var(--line); }
+.bars i { flex: 1 1 0; min-width: 1px; min-height: 1px; background: var(--accent); border-radius: 2px 2px 0 0; }
+.bars.races i { background: var(--muted); }
+.axis { display: flex; justify-content: space-between; }
+.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.card { font-size: 13px; }
+.export { margin-top: 28px; }
+@media (max-width: 720px) { .chart-row { grid-template-columns: 1fr; gap: 4px; } .chart-label { flex-direction: row; gap: 8px; align-items: baseline; } table.breakdown { display: table; } }

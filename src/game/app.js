@@ -15,11 +15,13 @@ import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
+import { track, context, SERVER_HOSTS } from '../core/tally.js';
+import { installContext } from '../ui/install.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
-/* Where a race server lives beside the game: the live site, and the development server (server/README.md). */
-const ONLINE_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212'];   // 5212: a second local server while another session's test holds 5211
+/* Where a race server lives beside the game (the list is the tally's, which posts to the same server). */
+const ONLINE_HOSTS = SERVER_HOSTS;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -30,7 +32,8 @@ export class App {
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
-    this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality); } };
+    this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
+    this._describeVisit();
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);
@@ -73,6 +76,20 @@ export class App {
     const claim = () => { announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
     claim();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
+  }
+
+  /** What the tally (src/core/tally.js) knows about this visit beyond the browser's own facts: how the game is
+      installed, the picture it is drawing, and how far the save has come. */
+  _describeVisit() {
+    try {
+      const c = installContext(), d = this.save.data, S = d.settings, gl = this.gfx.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+      context({
+        platform: c.platform, browser: c.browser, standalone: !!c.standalone, in_app: !!c.inApp || undefined,
+        quality: this.gfx.qualityName, quality_setting: S.quality, gpu: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '').slice(0, 120),
+        progress: { races: d.stats.races, wins: d.stats.wins, trophies: Object.keys(d.trophies).length, bests: Object.keys(d.best).length },
+        music: S.music, sfx: S.sfx,
+      });
+    } catch { /* the tally goes without */ }
   }
 
   /** A room link arrived (or was left for the installed game): on the title it waits for the tap; mid-race it is
@@ -376,6 +393,7 @@ export class App {
     const field = [...rivals, ...f.racers];
     // places: each racer's finish in every race so far, for the countback on a tie (cupOrder in content/cups.js)
     this.gp = { cup, tracks, index: 0, grid: rivals, totals: Object.fromEntries(field.map(id => [id, 0])), places: Object.fromEntries(field.map(id => [id, []])), order: null, cc: f.cc, level: f.level };
+    track('cup_start', { cup: cup.id, cc: f.cc, level: f.level, players: f.racers.length, racers: f.racers, challenge: f.challenge?.id });
     this._gpRace();
   }
   _gpRace() {
@@ -405,6 +423,7 @@ export class App {
   restartRace() {
     const config = this.lastConfig;
     if (!config) return;
+    this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;
     const players = config.players.map(player => ({ ...player, autoTrick, smartSteer }));
     this._race({ ...config, players }, this.lastCupLine);
@@ -485,6 +504,7 @@ export class App {
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);
     const best = Math.min(...playerRanks), bestPts = standings[best - 1].points, stars = cupStars(best, bestPts, g.tracks.length);
     this.save.recordCup(g.cup.id, g.cc, best, bestPts, stars);
+    track('cup_end', { cup: g.cup.id, cc: g.cc, level: g.level, players: playerRanks.length, rank: best, points: bestPts, stars });
     this.menus.close();
     this.transition(() => {
       this._clearScene();

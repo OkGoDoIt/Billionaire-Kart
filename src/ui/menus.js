@@ -13,6 +13,7 @@ import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/k
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
+import { track } from '../core/tally.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -108,6 +109,7 @@ export class Menus {
     this._doMount(spec);
   }
   _doMount(spec) {
+    if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
@@ -191,6 +193,7 @@ export class Menus {
       const label = b.querySelector('.btn-label');
       if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
       const how = p ? await mod.sharePrepared(p) : failed ? 'failed' : 'preparing';
+      track('share', { how, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
       if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = 'Share'; }, how === 'preparing' ? 1200 : 2600); }
     });
     b.classList.add('share');
@@ -226,6 +229,7 @@ export class Menus {
     A.challengeAsk?.then(c => {
       if (!c || !card.isConnected) return;
       challenge = c;
+      track('challenge_open', { id: c.id, mode: c.mode, track: c.track || undefined, cup: c.cup || undefined, cc: c.cc });
       const [goal, where] = challengeLines(c);
       card.replaceChildren(h('img', { src: c.racer.portrait, alt: '', style: `--rc:${hex(c.racer.color)}` }), h('div', {}, h('small', {}, 'A friend’s challenge'), h('b', {}, goal), h('span', {}, where)));
       card.hidden = false; label();

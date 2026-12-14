@@ -1,0 +1,174 @@
+/* Tally: the game's own play analytics. It records what happens (screens, races, results, errors) and posts it to
+   the game's own server, which keeps it for the admin's Analytics page. What is sent, and how to read it, is in
+   docs/analytics.md.
+
+   Best effort by design. Nothing here may throw into the game or hold it up: every entry point swallows its own
+   errors, sending happens in the background, and where there is no server (a plain file server, the old address,
+   offline) it does nothing or waits. Unsent events are kept in localStorage and go out on a later visit; the
+   server ignores anything it has already stored.
+
+   The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
+
+/* Where a race server lives beside the game: the live site, and the development server (server/README.md). */
+export const SERVER_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212'];   // 5212: a second local server while another session's test holds 5211
+
+const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
+const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
+const SEND_MS = 10000;       // queued events wait at most this long
+const BEAT_MS = 60000;       // with nothing queued, a visible game still says it is open this often
+const MAX_BATCH = 40;        // events per request
+const MAX_BYTES = 56000;     // the server's /api limit is 64 KB
+const MAX_KEPT = 400;        // events kept for one visit while they cannot be sent
+const MAX_PROPS = 3500;      // characters of one event's details
+const MAX_ERRORS = 10;       // script errors recorded per visit
+const MAX_REFUSALS = 3;      // a batch the server keeps failing on is dropped after this many tries
+
+let on = false;              // recording at all (false: no server here, or it said to stop)
+let ctx = null;              // this visit: ids and what the device is (sent with every batch)
+let queue = [];              // this visit's unsent events
+const older = [];            // earlier visits' unsent events: [{ v, e, a, key }]
+let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, errors = 0, saveTimer = 0;
+
+const now = () => Date.now();
+const short = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
+function uuid() {
+  try { return crypto.randomUUID(); } catch { /* an old browser, or not a secure context */ }
+  const b = new Uint8Array(16);
+  try { crypto.getRandomValues(b); } catch { for (let i = 0; i < 16; i++) b[i] = Math.random() * 256; }
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const x = [...b].map(v => v.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const load = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
+const store = (key, value) => { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full: the events stay in memory */ } };
+
+/** What can be known about this visit without asking the game: where it came from and what it is running on. */
+function describe() {
+  const q = new URLSearchParams(location.search), ref = document.referrer || '';
+  let landing = q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
+  try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
+  const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
+  return {
+    landing, ref: short(ref, 300),
+    utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
+    lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64),
+    screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
+    touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',
+    cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),
+    webdriver: navigator.webdriver === true || undefined,
+  };
+}
+
+function start() {
+  if (typeof window === 'undefined' || !SERVER_HOSTS.includes(location.host)) return;
+  const me = load(KEY) || {};
+  const known = UUID.test(me.visitor || '');
+  const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
+  store(KEY, { visitor, first, visits });
+  ctx = { visitor, visit: uuid(), started: now(), nth: visits, first, ...describe() };
+  // what earlier visits could not send (closed mid-request, offline): each goes out as its own batch
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(KEY + ':')) continue;
+      const job = load(key);
+      if (job && UUID.test(job.v?.visit || '') && Array.isArray(job.e) && job.e.length) older.push({ v: job.v, e: job.e.slice(-MAX_KEPT), a: job.a || 0, key });
+      else store(key, null);
+    }
+  } catch { /* no storage */ }
+  on = true; lastTick = lastSend = now();
+  setInterval(tick, TICK_MS);
+  // the page going away is the last chance to send; whatever does not make it is kept for the next visit
+  const leave = () => { clock(); save(); flush(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else lastTick = now(); });
+  addEventListener('pagehide', leave);
+  addEventListener('error', e => fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
+  // which build this is: only the live site publishes its commit
+  if (location.host === SERVER_HOSTS[0]) fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+}
+
+function fault(message, error, where) {
+  if (errors++ >= MAX_ERRORS) return;
+  track('error', { message: String(message ?? 'unknown').slice(0, 300), where, stack: typeof error?.stack === 'string' ? error.stack.slice(0, 900) : undefined });
+}
+
+/** Seconds the game has been on screen this visit. */
+function clock() {
+  const t = now();
+  if (!document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  lastTick = t;
+}
+
+function tick() {
+  try {
+    clock();
+    const t = now();
+    if (t < waitUntil) return;
+    if (older.length || (queue.length && t - lastSend >= SEND_MS) || (!document.hidden && t - lastSend >= BEAT_MS)) flush();
+  } catch { /* never the game's problem */ }
+}
+
+function save() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  if (!ctx) return;
+  store(`${KEY}:${ctx.visit}`, queue.length ? { v: ctx, e: queue, a: Math.round(active) } : null);
+}
+const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
+
+async function flush() {
+  if (!on || sending) return;
+  sending = true;
+  let again = false;
+  try {
+    const job = older[0] || null, source = job ? job.e : queue;
+    let events = source.slice(0, MAX_BATCH), body;
+    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, e: events });
+    for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
+    lastSend = now();
+    let status = 0;
+    try { status = (await fetch(ENDPOINT, { method: 'POST', body, credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'text/plain' } })).status; }
+    catch { /* offline, or the page is going away: everything is kept */ }
+    const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
+    // a server that keeps failing on one batch never gets to hold up the ones behind it
+    const stuck = status >= 500 && ++refusals >= MAX_REFUSALS;
+    if (taken || refused || stuck) {
+      refusals = 0; waitUntil = 0;
+      const last = events.length ? events[events.length - 1].s : -1;
+      if (job) { job.e = job.e.filter(e => e.s > last); if (job.e.length) store(job.key, { v: job.v, e: job.e, a: job.a }); else { store(job.key, null); older.shift(); } }
+      else { queue = queue.filter(e => e.s > last); save(); }
+      again = older.length > 0 || queue.length >= MAX_BATCH;
+    } else if (status === 403 || status === 404 || status === 405 || status === 501) {
+      on = false;                       // no tally here (or this visit is not wanted): stop for the visit, keep nothing
+      queue = []; save();
+    } else {
+      misses++;                         // offline, busy, or failing: back off (20 s, 40 s, … 5 min) and keep everything
+      waitUntil = now() + Math.min(300000, SEND_MS * 2 ** Math.min(misses, 5));
+    }
+    if (taken) misses = 0;
+  } catch { /* never the game's problem */ }
+  sending = false;
+  if (again) setTimeout(flush, 400);
+}
+
+/** Record that something happened. `props` is a small plain object of details; anything else about the visit is
+    already known. Safe to call anywhere, any number of times: it never throws and never waits. */
+export function track(name, props) {
+  if (!on) return;
+  try {
+    let text = props == null ? null : JSON.stringify(props);
+    if (text && text.length > MAX_PROPS) text = JSON.stringify({ cut: text.length });
+    queue.push({ n: String(name), t: now(), s: ++seq, p: text ? JSON.parse(text) : undefined });
+    if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
+    saveSoon();
+  } catch { /* never the game's problem */ }
+}
+
+/** Add to what is known about this visit (the installed app or a browser tab, the picture quality, the save's progress). */
+export function context(more) {
+  if (!on) return;
+  try { Object.assign(ctx, JSON.parse(JSON.stringify(more))); saveSoon(); } catch { /* never the game's problem */ }
+}
+
+try { start(); } catch { on = false; }

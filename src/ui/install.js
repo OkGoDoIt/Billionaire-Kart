@@ -23,9 +23,11 @@
    The get-the-app sheet opens by itself in a phone browser, once per visit and for every room link,
    and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it. */
 
+import { track, SERVER_HOSTS } from '../core/tally.js';
+
 const STORE_KEY = 'bk-install';
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
-const ONLINE_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211'];
+const ONLINE_HOSTS = SERVER_HOSTS;   // one list for everything that talks to the game's server
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -106,7 +108,7 @@ let deferredPrompt = null;
 const listeners = new Set();
 const notify = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* a dead screen unsubscribes itself */ } } };
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; notify(); });
-addEventListener('appinstalled', () => { deferredPrompt = null; store.write({ installed: true }); closeSheet(); notify(); });
+addEventListener('appinstalled', () => { track('installed'); deferredPrompt = null; store.write({ installed: true }); closeSheet(); notify(); });
 /** Run fn whenever installability changes (the prompt arriving, an install). Returns an unsubscribe. */
 export const onInstallChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 
@@ -219,6 +221,7 @@ function onSheetKey(e) {
 export function openInstall(trigger = document.activeElement, { room = null, onPlay = null, hasApp = false } = {}) {
   const kind = installOffer();
   if (!kind) { onPlay?.(); return false; }
+  track('install_open', { kind, room: !!room, has_app: !!hasApp });
   closeSheet();
   opener = trigger instanceof HTMLElement && trigger !== document.body ? trigger : null;
   opener?.classList.remove('focus');
@@ -283,6 +286,7 @@ async function promptInstall(room) {
   try {
     e.prompt();
     const choice = await e.userChoice.catch(() => null);
+    track('install_prompt', { outcome: choice?.outcome || 'unknown' });
     if (choice?.outcome === 'accepted') { store.write({ installed: true }); if (room) rememberRoom(room); }
   } catch { /* the browser declined to show it; the menu advice still applies */ }
   notify();

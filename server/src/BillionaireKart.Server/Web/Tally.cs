@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Settings;
+using Microsoft.EntityFrameworkCore;
+
+namespace BillionaireKart.Server.Web;
+
+/// <summary>
+/// The game's own analytics. The game (src/core/tally.js) posts batches of events with a description of the visit;
+/// this stores them as they are, for the admin's Analytics page and for whatever is asked of them later
+/// (docs/analytics.md lists the events and has queries to start from). Best effort on both sides: the game never
+/// waits on this, and a batch sent twice is stored once.
+///
+/// The address says "tally" because content blockers drop requests whose address says "analytics".
+/// </summary>
+public static partial class TallyApi
+{
+    /// <summary>nginx allows /api 64 KB (ops/nginx/billionaire-kart.conf); the game keeps its batches under that.</summary>
+    public const int MaxBodyBytes = 64 * 1024;
+    public const int MaxEventsPerBatch = 100;
+    const int MaxPropsChars = 4096, MaxContextChars = 8192;
+    /// <summary>An event older than this when it arrives is stored as this old: the game keeps unsent events between visits.</summary>
+    static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
+    static readonly TimeSpan PruneEvery = TimeSpan.FromHours(1);
+    static long _prunedAt;
+
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,47}$")]
+    private static partial Regex NamePattern();
+
+    [GeneratedRegex("bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|playwright|puppeteer", RegexOptions.IgnoreCase)]
+    private static partial Regex Machine();
+
+    public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
+
+    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit)
+    {
+        var s = settings.Current;
+        if (!limit.TryCount(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", s.AnalyticsBatchesPerAddress))
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        if (ctx.Request.ContentLength > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+        using var body = new MemoryStream();
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await ctx.Request.Body.ReadAsync(buffer, ctx.RequestAborted)) > 0)
+        {
+            if (body.Length + read > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            body.Write(buffer, 0, read);
+        }
+
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length)); }
+        catch (JsonException) { return Bad("Send one JSON object."); }
+        using var _ = doc;
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Object)
+            return Bad("The visit is missing.");
+        if (!Guid.TryParse(Text(v, "visitor", 36), out var visitorId) || !Guid.TryParse(Text(v, "visit", 36), out var visitId))
+            return Bad("The visit needs its ids.");
+
+        var now = DateTimeOffset.UtcNow;
+        double sent = Number(root, "sent") ?? 0;
+        // The game's clock may be wrong, but it is wrong by the same amount for every time in the batch: each one is
+        // placed by how long before the sending it happened.
+        DateTimeOffset At(double? clientMs)
+        {
+            var ago = clientMs is double t && sent > 0 ? TimeSpan.FromMilliseconds(Math.Clamp(sent - t, 0, MaxAge.TotalMilliseconds)) : TimeSpan.Zero;
+            return now - ago;
+        }
+
+        var events = new List<(int Seq, DateTimeOffset At, string Name, string Props)>();
+        if (root.TryGetProperty("e", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var e in list.EnumerateArray())
+            {
+                if (events.Count >= MaxEventsPerBatch) break;
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                var name = Text(e, "n", 48);
+                if (name == null || !NamePattern().IsMatch(name)) continue;
+                if (Number(e, "s") is not double seq || seq < 0 || seq > int.MaxValue) continue;
+                var props = e.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Object ? Json(p, MaxPropsChars) : "{}";
+                events.Add(((int)seq, At(Number(e, "t")), name, props));
+            }
+        }
+        // one batch never names a number twice; the table's unique index would refuse the whole insert
+        events = events.DistinctBy(e => e.Seq).ToList();
+
+        bool live = root.TryGetProperty("live", out var l) && l.ValueKind == JsonValueKind.True;
+        var seen = live || events.Count == 0 ? now : events.Max(e => e.At);
+        int active = (int)Math.Clamp(Number(root, "active") ?? 0, 0, 7 * 86400);
+        var userAgent = ctx.Request.Headers.UserAgent.ToString();
+        Uri.TryCreate(Text(v, "ref", 300), UriKind.Absolute, out var referrer);
+
+        var visit = await db.AnalyticsVisits.FindAsync([visitId], ctx.RequestAborted);
+        if (visit == null)
+        {
+            visit = new AnalyticsVisit { Id = visitId, VisitorId = visitorId, StartedAt = At(Number(v, "started")), LastSeenAt = seen };
+            db.AnalyticsVisits.Add(visit);
+        }
+        else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
+        if (seen > visit.LastSeenAt) visit.LastSeenAt = seen;
+        if (active > visit.ActiveSeconds) visit.ActiveSeconds = active;
+        visit.PlayerId = cookie.Read(ctx.Request) ?? visit.PlayerId;
+        visit.Automated = visit.Automated || Flag(v, "webdriver") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
+        visit.Standalone = Flag(v, "standalone");
+        visit.Build = Text(v, "build", 64) ?? visit.Build;
+        visit.Platform = Text(v, "platform", 16) ?? visit.Platform;
+        visit.Browser = Text(v, "browser", 24) ?? visit.Browser;
+        visit.Device = Text(v, "device", 16) ?? visit.Device;
+        visit.Language = Text(v, "lang", 16) ?? visit.Language;
+        visit.Landing = Text(v, "landing", 16) ?? visit.Landing;
+        visit.Referrer = referrer?.AbsoluteUri is { Length: <= 300 } r ? r : visit.Referrer;
+        // a referrer on the game's own address is a page of the game (a track page), not where the visitor came from
+        visit.ReferrerHost = referrer != null && !string.Equals(referrer.Host, ctx.Request.Host.Host, StringComparison.OrdinalIgnoreCase) && referrer.Host.Length is > 0 and <= 120
+            ? referrer.Host.ToLowerInvariant() : visit.ReferrerHost;
+        visit.UtmSource = Text(v, "utm_source", 80) ?? visit.UtmSource;
+        visit.UtmMedium = Text(v, "utm_medium", 80) ?? visit.UtmMedium;
+        visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
+        visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
+        visit.Context = Json(v, MaxContextChars);
+        try { await db.SaveChangesAsync(ctx.RequestAborted); }
+        catch (DbUpdateException)
+        {
+            // two first batches for one visit at once: the other one made the row; the game sends these events again
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        int room = s.AnalyticsEventsPerVisit - visit.Events;
+        if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();
+        if (events.Count > 0)
+        {
+            var seqs = events.Select(e => e.Seq).ToArray();
+            var ats = events.Select(e => e.At).ToArray();
+            var names = events.Select(e => e.Name).ToArray();
+            var props = events.Select(e => e.Props).ToArray();
+            int stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
+                SELECT {visitId}, {visitorId}, t.seq, t.at, t.name, t.props::jsonb
+                FROM unnest({seqs}, {ats}, {names}, {props}) AS t(seq, at, name, props)
+                ON CONFLICT (visit_id, seq) DO NOTHING
+                """, ctx.RequestAborted);
+            if (stored > 0)
+                await db.AnalyticsVisits.Where(x => x.Id == visitId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Events, x => x.Events + stored), ctx.RequestAborted);
+        }
+
+        // Old visits go as new ones arrive, at most once an hour: no timer to run.
+        long ticks = now.UtcTicks, last = Interlocked.Read(ref _prunedAt);
+        if (ticks - last > PruneEvery.Ticks && Interlocked.CompareExchange(ref _prunedAt, ticks, last) == last)
+            await Prune(db, s, now, ctx.RequestAborted);
+        return Results.NoContent();
+    }
+
+    /// <summary>Deletes the visits last seen longer ago than the lifetime in the settings, and their events with them.</summary>
+    internal static Task<int> Prune(KartDb db, KartSettings s, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var expiry = now.AddDays(-s.AnalyticsKeepDays);
+        return db.AnalyticsVisits.Where(x => x.LastSeenAt < expiry).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>A short string field, or null when it is missing, not text, empty, too long, or not storable.</summary>
+    static string? Text(JsonElement o, string name, int max)
+    {
+        if (!o.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.String) return null;
+        var s = p.GetString()!.Trim();
+        return s.Length == 0 || s.Length > max || s.Contains('\0') ? null : s;
+    }
+
+    static double? Number(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var d) && double.IsFinite(d) ? d : null;
+
+    static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.True;
+
+    /// <summary>The object as JSON text Postgres will take: an empty object when it is too long or holds a NUL (jsonb refuses \u0000).</summary>
+    static string Json(JsonElement o, int max)
+    {
+        var raw = o.GetRawText();
+        return raw.Length > max || raw.Contains("\\u0000", StringComparison.OrdinalIgnoreCase) ? "{}" : raw;
+    }
+
+    static IResult Bad(string error) => Results.BadRequest(new { error });
+}
+
+/// <summary>A generous cap on reports from one address (the number is a setting), so a script cannot fill the events table.</summary>
+public sealed class TallyLimit
+{
+    static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
+    readonly ConcurrentDictionary<string, (DateTimeOffset Start, int Count)> _seen = new();
+
+    public bool TryCount(string address, int perWindow)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var entry = _seen.AddOrUpdate(address, _ => (now, 1),
+            (_, e) => now - e.Start > Window ? (now, 1) : (e.Start, e.Count + 1));
+        if (_seen.Count > 10_000)
+            foreach (var (k, v) in _seen) if (now - v.Start > Window) _seen.TryRemove(k, out _);
+        return entry.Count <= perWindow;
+    }
+}

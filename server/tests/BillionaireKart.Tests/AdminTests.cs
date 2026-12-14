@@ -18,7 +18,9 @@ public sealed partial class AdminTests(TestApp app)
         return AntiforgeryField().Match(html).Groups[1].Value;
     }
 
-    async Task<HttpClient> SignedIn()
+    Task<HttpClient> SignedIn() => SignedIn(app);
+
+    internal static async Task<HttpClient> SignedIn(TestApp app)
     {
         var http = app.Http(cookies: true);
         var token = await FormToken(http, "/admin/signin");
@@ -57,7 +59,7 @@ public sealed partial class AdminTests(TestApp app)
         Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/admin")).StatusCode);
 
         var admin = await SignedIn();
-        foreach (var page in new[] { "/admin", "/admin/players", "/admin/races", "/admin/settings" })
+        foreach (var page in new[] { "/admin", "/admin/players", "/admin/races", "/admin/shares", "/admin/analytics", "/admin/settings" })
         {
             var res = await admin.GetAsync(page);
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);

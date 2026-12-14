@@ -16,6 +16,7 @@ import { fmtTime } from '../core/util.js';
 import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
+import { track } from '../core/tally.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
 const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
@@ -112,7 +113,7 @@ export class Online {
 
   async connect() {
     const attempt = ++this.attempt;
-    this.state = 'connecting'; this.refreshHub();
+    this.state = 'connecting'; this.refreshHub(); this.connectAt = performance.now();
     // each leg of the way in (the session and the netcode, then the socket and its welcome) gets CONNECT_MS; a leg
     // that goes quiet ends on the can't-reach screen instead of "Connecting…" forever
     const deadline = () => { clearTimeout(this.welcomeTimer); this.welcomeTimer = setTimeout(() => this.unreachable(attempt), CONNECT_MS); };
@@ -158,6 +159,7 @@ export class Online {
       (Try again, Back), from wherever online the player is. A stale attempt (the player left, or tried again) is ignored. */
   unreachable(attempt = this.attempt) {
     if (attempt !== this.attempt) return;
+    track('online_connect', { ok: false, was: this.state, in_room: !!this.room, racing: this.inRace() });
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
     if (this.room) this.leaveRoom();
@@ -174,6 +176,7 @@ export class Online {
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     this.setPill(null);
     const first = this.state !== 'ready', updated = this.byeClosed;
+    if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
     if (first) this.refreshHub();
     // back after an update: the new server has no rooms, so ours has gone
@@ -262,7 +265,9 @@ export class Online {
   /** Every room message: follow the room to the screen for its phase. */
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
-    const prev = this.room; this.room = room; this.joining = null;
+    const prev = this.room; this.room = room;
+    if (prev?.code !== room.code) track('room_enter', { public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
+    this.joining = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
     // a cup still under way: any earlier cup's "Done" no longer applies, so the same cup run again shows its own standings (#394)

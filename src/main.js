@@ -12,6 +12,7 @@ import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, TRACK_BY_ID, registerTrack } from './content/tracks.js';
+import { track } from './core/tally.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 boot.step(3);                                                   // the code has arrived
@@ -90,5 +91,5 @@ if (q.get('view') === 'kart') {
   boot.step(5);
   app.run();
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => boot.done()));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName }); }));
 }

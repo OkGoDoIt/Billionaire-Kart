@@ -38,7 +38,7 @@
    track's scattered scenery lands somewhere else, and a tree that misses a board on one tier can stand in front of it on
    another.
 
-   Usage: node tools/sign-sight-check.mjs [--track id[,id]] [--q high,medium,low] [--out dir] [--shots] [--all] [--only re] [--trace re]
+   Usage: node tools/sign-sight-check.mjs [--track id[,id]] [--q high,medium,low] [--out dir] [--shots] [--all] [--only re] [--trace re] [--at 1.5]
      --shots  for each flagged sign: its picture, the race-camera view at its best moment, and the ID view beside it
               (that sign red, other signs blue, what hides them black, sky white)
      --all    prints every checked sign with its best run, not only the flagged ones
@@ -344,6 +344,7 @@ const tracks = opt.track ? String(opt.track).split(',') : all;
 // every quality tier: lower tiers plant fewer trees, and the rest of a track's scattered scenery then lands elsewhere
 const tiers = String(opt.q || 'high,medium,low').split(',');
 let total = 0;
+const SCAN_AT = +(opt.at || 1.5);   // seconds of track animation before the scan
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, serviceWorkers: 'block' });
 await ctx.addInitScript(recordText);
 const allowed = (id, text) => ALLOW.find(a => a.track === id && text.startsWith(a.text)) || KNOWN.find(a => a.track === id && text.includes(a.text)), used = new Set();
@@ -354,7 +355,9 @@ try {
     try {
       await page.goto(base + `?track=${id}&r=larrysergey&intro=0&seed=3&q=${q}`, { waitUntil: 'load' });
       await page.waitForFunction('window.BK && BK.race && BK.session && BK.session.view', null, { timeout: 120000 });
-      await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(1200);
+      // Carts, cursors, and flying cards cross in front of signs, so scan at a set moment of the track's own clock.
+      // A fixed wait after loading made the verdict follow how fast the page happened to start.
+      await page.evaluate(() => document.fonts.ready); await page.waitForFunction(`BK.session.view.time >= ${SCAN_AT}`, null, { timeout: 60000 });
     } catch (e) { console.log(`\n== ${name}: did not load (${e.message.split('\n')[0]})${errs.length ? ' ERR ' + errs[0] : ''}`); total++; await page.close(); continue; }
     const res = await page.evaluate(scan, [T, STEP, 480, 270, !!opt.shots, opt.trace || null]);
     const bad = res.list.filter(s => !s.pass && !allowed(id, s.text));

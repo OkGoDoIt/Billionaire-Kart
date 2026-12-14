@@ -290,8 +290,8 @@ export class KartView {
   _ghost(on) {
     if (on === this.ghost) return;
     this.ghost = on;
-    if (on) { this.origMats = new Map(); this.rig.tilt.traverse(o => { if (o.isMesh && o.material !== ghostMat) { this.origMats.set(o, o.material); o.material = ghostMat; o.castShadow = false; } }); }
-    else if (this.origMats) { for (const [o, m] of this.origMats) { o.material = m; o.castShadow = true; } this.origMats = null; }
+    if (on) { this.origMats = new Map(); this.rig.tilt.traverse(o => { if (o.isMesh && o.material !== ghostMat) { this.origMats.set(o, [o.material, o.castShadow]); o.material = ghostMat; o.castShadow = false; } }); }
+    else if (this.origMats) { for (const [o, [m, cast]] of this.origMats) { o.material = m; o.castShadow = cast; } this.origMats = null; }
   }
 
   /** Show the held item trailing behind (or circling, for triples). */

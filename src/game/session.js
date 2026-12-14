@@ -107,6 +107,7 @@ export class RaceSession {
       this.rec = new GhostRecorder(this.race.players[0].racer.id);
     }
     this.after = new AfterFinish(this);
+    this.view.prewarm();   // while the wipe still covers the screen
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else app.audio?.event('countdownStart', def);

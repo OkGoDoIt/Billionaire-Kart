@@ -31,6 +31,14 @@ const HIT_SEV = { zap: 0.45, spin: 0.6, squash: 0.7, tumble: 1 };
 const BOOST_PUNCH = { mushroom: 0.85, pad: 0.7, start: 0.9, trick: 0.5, draft: 0.45 };
 /** Seconds the screen takes to divide into panes after the flyover. */
 const SPLIT_IN = 0.7;
+/** Every model buildItemModel makes (the last is its stand-in for an item with no model of its own). */
+const ITEM_MODELS = ['leak', 'subpoena', 'tweet', 'antitrust', 'pinkslip', 'star', 'other'];
+/** The antitrust suit's target ring, flat on the road under its victim. */
+function targetRing() {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40), new THREE.MeshBasicMaterial({ color: 0x4d8dff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5;
+  return ring;
+}
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _coinBounds = new THREE.Sphere();
 
@@ -91,6 +99,21 @@ export class RaceView {
     this.layout();
     // a resize while paused has no update() to catch it, so listen for it as well
     this._onResize = () => this.relayout(); gfx.resizeHooks?.add(this._onResize);
+  }
+
+  /** Before the lights go out, draw once everything this race can put on screen, so nothing is made mid-race
+      (see Gfx.prewarm). The track and the field are already in the scene. What a race adds as it goes is not:
+      thrown and dropped items, the antitrust target ring, and the ghost a rescued kart becomes. One of each
+      is built here and kept, hidden, for the length of the race. */
+  prewarm() {
+    const kit = new THREE.Group(); kit.name = 'prewarm';
+    for (const type of ITEM_MODELS) kit.add(buildItemModel(type));
+    kit.add(targetRing());
+    this.root.add(kit);
+    this.gfx.prewarm();
+    kit.visible = false;
+    const kv = this.karts[0];
+    if (kv) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
   }
 
   _water(track, def) {
@@ -462,10 +485,7 @@ export class RaceView {
           const hovering = o.phase === 'hover' || o.phase === 'dive';
           let ring = m.userData.ring;
           if (hovering && !ring) {
-            ring = m.userData.ring = new THREE.Mesh(
-              new THREE.RingGeometry(0.86, 1, 40),
-              new THREE.MeshBasicMaterial({ color: 0x4d8dff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
-            ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5; this.root.add(ring);
+            ring = m.userData.ring = targetRing(); this.root.add(ring);
           }
           if (ring) {
             ring.visible = hovering;

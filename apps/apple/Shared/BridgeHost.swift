@@ -282,17 +282,28 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         guard let id else { return }
+        // WebKit raises an exception when a reply handler is called twice, and some system callbacks (the share
+        // sheet's) can fire more than once: a request is answered once, and later answers are dropped.
+        var answered = false
+        let once: (String?) -> Void = { text in
+            guard !answered else { return BKLog.say("bridge: a second answer to \(cmd) #\(id) dropped") }
+            answered = true
+            answer(text)
+        }
+        func failOnce(_ f: Failure) {
+            once(BridgeHost.json(["v": 1, "re": id, "ok": false, "error": ["code": f.code, "message": f.message]]))
+        }
         if h.sideEffect {
             let now = Date()
             guard isForeground(), now.timeIntervalSince(lastSideEffect) >= 2 else {
-                return fail(Failure(code: "denied", message: "rate"))
+                return failOnce(Failure(code: "denied", message: "rate"))
             }
             lastSideEffect = now
         }
         h.request?(args) { result in
             switch result {
-            case .success(let value): answer(BridgeHost.json(["v": 1, "re": id, "ok": true, "value": value]))
-            case .failure(let f): fail(f)
+            case .success(let value): once(BridgeHost.json(["v": 1, "re": id, "ok": true, "value": value]))
+            case .failure(let f): failOnce(f)
             }
         }
     }

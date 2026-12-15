@@ -316,8 +316,21 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 pop.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
             }
         }
-        sheet.completionWithItemsHandler = { _, completed, _, _ in
-            reply(.success(["result": completed ? "shared" : "cancelled"]))
+        // UIKit calls this again when the player backs out of a target's own screen (Messages, Mail) and the sheet
+        // stays up for another pick: answer when something was shared or the sheet itself is gone, once.
+        var answered = false
+        sheet.completionWithItemsHandler = { [weak sheet] activity, completed, _, _ in
+            let finish = { (result: String) in
+                guard !answered else { return }
+                answered = true
+                reply(.success(["result": result]))
+            }
+            if completed { return finish("shared") }
+            if activity == nil { return finish("cancelled") }
+            // a target's screen was cancelled: if that also took the sheet away, the player is done
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                if sheet?.presentingViewController == nil { finish("cancelled") }
+            }
         }
         present(sheet, animated: true)
     }

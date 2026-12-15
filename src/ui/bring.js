@@ -19,11 +19,12 @@ export function installBring(menus, app) {
       app.audio?.ui?.(r.ok ? 'select' : 'back');
       menus.back();   // the screen it opened over, drawn again with the progress in it
     };
-    const el = h('div', {},
-      menus.header('Bring in your progress?', `${plural(records, 'record', 'records')}, ${plural(trophies, 'trophy', 'trophies')}, and ${plural(races, 'race', 'races')} from your browser.`),
-      h('div', { class: 'row bring-row' },
-        menus.btn('Bring it in', bring, { cls: 'big c1', def: true }),
-        menus.btn('Not now', () => menus.back(), { cls: 'big' })));
+    // the game's own question card (the flick card's layout: a heading, one line, a yes and a not now)
+    const el = h('div', {}, h('div', { class: 'panel narrow' },
+      h('h1', {}, 'Bring in your progress?'),
+      h('p', { class: 'turn-sub' }, `${plural(records, 'record', 'records')}, ${plural(trophies, 'trophy', 'trophies')}, and ${plural(races, 'race', 'races')} from your browser.`),
+      menus.btn('Bring it in', bring, { def: true, cls: 'go' }),
+      menus.btn('Not now', () => menus.back())));
     return { el };
   };
   menus.s_linkUnreachable = () => {

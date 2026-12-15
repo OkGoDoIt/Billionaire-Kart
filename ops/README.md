@@ -21,6 +21,10 @@ nginx serves the game's files itself and passes `/api`, `/ws`, `/admin`, and `/h
 
 The game files include `/.well-known/apple-app-site-association`, which lets the iPhone and iPad app open the game's links. It has no file extension, so the nginx file gives it its JSON type; a host set up before that block was added needs `ops/deploy.sh --setup` once.
 
+Each release also holds two files that nobody links to ([docs/native/offline-updates.md](../docs/native/offline-updates.md)). `race.txt` is the race version: the online server reads it from `/srv/billionaire-kart/current` every two seconds (`Kart:SiteRoot`) and lets only that version race, so a site-only deploy and a rollback count by themselves. `/healthz` shows it as `race`; `null` there means the server cannot read the file and checks nothing. `bundle.json` lists every file with its hash, and the installed apps update from it.
+
+To take back a bad release, revert it on `main` or deploy an older commit by hand. Browsers and apps that have updated to the bad one follow the site back.
+
 ## Deploying
 
 Deploys happen by themselves. After the checks pass on `main`, CI publishes the game files here and to GitHub Pages, and ships the server app too when its sources changed ([site-deploy/README.md](site-deploy/README.md)). The server goes first; if it does not come up healthy the previous one is put back and the game files are not swapped.

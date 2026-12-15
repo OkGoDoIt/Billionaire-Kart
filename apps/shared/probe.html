@@ -53,7 +53,7 @@ if (!shell) {
   const save = shell.save && typeof shell.save === 'object' ? shell.save : {};
   const rows = {
     v: shell.v, platform: shell.platform, os: shell.os, form: shell.form, store: shell.store, shellVersion: shell.shellVersion, shellBuild: shell.shellBuild,
-    mode: shell.mode, origin: location.origin, liveOrigin: shell.liveOrigin, liveAvailable: shell.liveAvailable, bundledBuild: shell.bundledBuild, launchUrl: shell.launchUrl,
+    mode: shell.mode, origin: location.origin, liveOrigin: shell.liveOrigin, bundledBuild: shell.bundledBuild, launchUrl: shell.launchUrl,
     save: Object.keys(save).length ? Object.entries(save).map(([k, e]) => `${k}  at ${e?.at}  ${String(e?.v ?? '').length} chars`).join('\n') : '{} (empty)',
     insets: shell.insets, 'window === top': window === window.top, isSecureContext: window.isSecureContext,
     gamepads: typeof navigator.getGamepads === 'function', 'motion permission API': typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function',
@@ -65,7 +65,7 @@ if (!shell) {
 }
 
 /* ---------- events: every name in contract v1 ---------- */
-const EVENTS = ['app.pause', 'app.resume', 'app.back', 'app.liveAvailable', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
+const EVENTS = ['app.pause', 'app.resume', 'app.back', 'update.progress', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
   'pads.changed', 'services.changed', 'display.changed'];
 for (const ev of EVENTS) on(ev, data => {
   probe.events.push({ ev, data, t: Date.now() });
@@ -148,8 +148,8 @@ const COMMANDS = [
   ['Back handling on', '', 'N', 'app.setBackHandling', { on: true }],
   ['Back handling off', '', 'N', 'app.setBackHandling', { on: false }],
   ['app.ready', '', 'N', 'app.ready', {}],
-  ['Go live (title)', 'live', 'N', 'nav.goLive', { then: 'title' }],
-  ['Go live (online)', 'live', 'N', 'nav.goLive', { then: 'online' }],
+  ['Get the site\'s version', 'updates', 'R', 'update.get', {}],
+  ['Load the version that is ready', 'updates', 'N', 'update.use', {}],
   ['Open example.com', 'openExternal', 'R', 'app.openExternal', { url: 'https://example.com/' }],
   ['Share a link', 'share', 'R', 'share.open', () => ({ title: 'Bridge probe', text: 'Bridge probe', url: (shell?.liveOrigin || location.origin) + '/' })],
   ['Share a picture', 'share', 'R', 'share.open', async () => ({ text: 'Bridge probe', image: await jpeg() })],

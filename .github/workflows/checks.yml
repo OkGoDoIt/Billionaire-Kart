@@ -77,7 +77,7 @@ jobs:
 
       # The exact folder that will be published, booted the same way, so a file left out of the site fails here.
       - name: Assemble and boot the site
-        run: npm run site && node tools/boot-check.mjs --root _site
+        run: npm run site -- --stamp && node tools/boot-check.mjs --root _site
 
       - name: Upload the site for Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -202,7 +202,8 @@ jobs:
           head=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$head" != "$SHA" ]; then echo "main has moved on to $head; skipping $SHA"; exit 0; fi
           mkdir -p _upload
-          node tools/build-site.mjs _upload/site && echo "$SHA" > _upload/site/version.txt
+          # --stamp: the checked-out commit, with version.txt, and race.txt and bundle.json for the online server and the apps
+          node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]
           # The server ships only when what it is built from changed since the commit it reports, because a restart
           # drops live online rooms. Its inputs: server/src and the handle list it embeds. Unknown? Ship it.
           server=""

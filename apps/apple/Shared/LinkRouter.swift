@@ -9,9 +9,6 @@ struct LinkRouter {
     let liveOrigin: String
     var releaseHost = ShellConfig.releaseLiveHost
 
-    static let roomRegex = try! NSRegularExpression(pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{4}\\z")
-    static let challengeRegex = try! NSRegularExpression(pattern: "^[A-Za-z0-9]{10,16}\\z")
-
     /// (url on liveOrigin, source) or nil.
     func translate(_ url: URL) -> (url: String, source: String)? {
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = comps.scheme?.lowercased()
@@ -31,7 +28,7 @@ struct LinkRouter {
         return (out, source)
     }
 
-    /// The `url` of `nav.goLive` (amendment 11): a game link the bundled page was handed and could not follow. It
+    /// The `url` of `update.use`: where the new version of the game should carry on. It
     /// passes the same checks as a link from outside: the app's live origin or the production origin, and a path the
     /// game knows. Returns it on `liveOrigin`, or nil.
     func fromPage(_ s: String) -> String? {
@@ -72,24 +69,5 @@ struct LinkRouter {
         if !names.isEmpty { out += " [\(names.prefix(8).joined(separator: ","))]" }
         if c.fragment != nil { out += " #…" }
         return out
-    }
-
-    /// A room link, a friend's challenge, or `?go=online`: the bundled copy has no server, so in bundled-first mode these
-    /// still start on the live origin (5.2 step 1). Read as the page reads them (`parseGameLink`): a room code in either
-    /// case, a challenge as `/?c=<id>` or `/s/<id>`.
-    static func needsLive(_ link: String?) -> Bool {
-        guard let link, let comps = URLComponents(string: link) else { return false }
-        if comps.path.hasPrefix("/s/") {
-            let id = comps.path.dropFirst(3)
-            return matches(challengeRegex, String(id.hasSuffix("/") ? id.dropLast() : id))
-        }
-        guard comps.path.isEmpty || comps.path == "/" else { return false }
-        let items = comps.queryItems ?? []
-        func value(_ name: String) -> String { items.first { $0.name == name }?.value ?? "" }
-        return matches(roomRegex, value("room").uppercased()) || matches(challengeRegex, value("c")) || value("go") == "online"
-    }
-
-    private static func matches(_ regex: NSRegularExpression, _ s: String) -> Bool {
-        regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
     }
 }

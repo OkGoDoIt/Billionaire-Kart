@@ -3,7 +3,7 @@ import XCTest
 /// The bridge's inbound rules (3.2): a request is answered exactly once, whatever its handler does.
 final class BridgeHostTests: XCTestCase {
     private func host() -> BridgeHost {
-        BridgeHost(isAllowedOrigin: { _ in true }, bundledOrigin: "bkapp://game")
+        BridgeHost(isAllowedOrigin: { _ in true })
     }
 
     func testARequestIsAnsweredOnceEvenWhenItsHandlerRepliesTwice() {

@@ -11,9 +11,20 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     let config = ShellConfig.load()
     let store = SaveStore()
-    private(set) lazy var bridge = BridgeHost(isAllowedOrigin: { [config] in config.isAllowed(origin: $0) },
-                                               bundledOrigin: ShellConfig.bundledOrigin)
-    private(set) lazy var loader = LoadController(config: config, bridge: bridge)
+    private(set) lazy var bridge = BridgeHost(isAllowedOrigin: { [config] in config.isAllowed(origin: $0) })
+    /// The shipped copy of the game.
+    private lazy var gameRoot: URL = {
+        #if DEBUG
+        if let d = config.gameDir { return URL(fileURLWithPath: d, isDirectory: true) }
+        #endif
+        return Bundle.main.url(forResource: "Game", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Game")
+    }()
+    /// Made on first use: a link that opens the app arrives before the view does.
+    private(set) lazy var versions = GameVersions(
+        shipped: gameRoot,
+        dir: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("game", isDirectory: true),
+        origin: config.liveOrigin)
+    private(set) lazy var loader = LoadController(config: config, bridge: bridge, versions: versions)
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
@@ -28,7 +39,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let pathMonitor = NWPathMonitor()
     private var started = false
     private var bundledBuild = ""
-    private var gameRoot = Bundle.main.bundleURL.appendingPathComponent("Game")
+    /// The player cookie an earlier build of the app, which loaded the site, was given (BKShell.player).
+    private var player: String?
     private var racing = false
     private var orientationLocked = false
     private var keepAwake = false
@@ -47,15 +59,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = GameViewController.night
-        gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
-            ?? Bundle.main.bundleURL.appendingPathComponent("Game")
         bundledBuild = (try? String(contentsOf: gameRoot.appendingPathComponent("version.txt"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         precondition(!WKWebView.handlesURLScheme(ShellConfig.bundledScheme))
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()
-        cfg.setURLSchemeHandler(BundleSchemeHandler(root: gameRoot), forURLScheme: ShellConfig.bundledScheme)
+        let files = BundleSchemeHandler(root: gameRoot)
+        files.downloaded = { [versions] in versions.running.downloaded ? { versions.downloadedFile($0) } : nil }
+        cfg.setURLSchemeHandler(files, forURLScheme: ShellConfig.bundledScheme)
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         cfg.dataDetectorTypes = []
         cfg.mediaTypesRequiringUserActionForPlayback = []
@@ -92,7 +104,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.allowedOriginsForScript = config.allowedOrigins
         bridge.shellFields = { [unowned self] in self.shellFields() }
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
-        loader.webView = webView
+        loader.load = { [weak self] address in
+            guard let self, let url = URL(string: address) else { return }
+            self.webView.load(URLRequest(url: url))
+        }
         loader.onStart = { [weak self] in self?.showSplash(true) }
         loader.onStopped = { [weak self] in self?.showStopped() }
         loader.onCommit = { [weak self] in self?.showSplash(false) }
@@ -113,7 +128,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         pathMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.loader.networkChanged(satisfied: path.status == .satisfied)
+                self.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained)
                 self.startOnce()
             }
         }
@@ -136,7 +151,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if config.selfTest == "late-fade" { runLateFadeTest() }
         #endif
-        loader.start(reason: "launch")
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self else { return }
+            let host = URL(string: self.config.liveOrigin)?.host
+            self.player = cookies.first { $0.name == "bk_player" && $0.domain == host }?.value
+            self.loader.start(reason: "launch")
+        }
     }
 
     /// Shown on the splash after repeated crashes, when nothing reloads by itself: the words and the button of the
@@ -210,7 +230,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         [
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild,
-            "liveOrigin": config.liveOrigin, "liveAvailable": loader.liveAvailable,
+            "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
             "bundledBuild": bundledBuild, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
         ]
     }
@@ -227,14 +247,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             loader.launchUrl = link
             return
         }
-        let toPage = { [weak self] in
-            BKLog.say("link: link.open queued for the page")
-            self?.bridge.send(event: "link.open", data: ["url": link, "source": source])
-        }
-        // A room, challenge, or ?go=online link while the bundled copy is up: try the live copy first, as a cold
-        // launch would (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
-        if LinkRouter.needsLive(link), loader.goLive(link: link, otherwise: toPage) { return }
-        toPage()
+        BKLog.say("link: link.open queued for the page")
+        bridge.send(event: "link.open", data: ["url": link, "source": source])
     }
 
     func lifecycle(pause: Bool, reason: String) {
@@ -250,6 +264,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if pause && reason == "background" {
             UIApplication.shared.isIdleTimerDisabled = false
             store.flush()
+            loader.wentToBackground()
         }
         if !pause && reason == "inactive" {
             UIApplication.shared.isIdleTimerDisabled = keepAwake
@@ -318,7 +333,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.onNotice("debug.network") { [weak self] a in
             guard let on = a.bool("on") else { return }
             BKLog.say("debug: network \(on ? "back" : "gone")")
-            self?.loader.networkChanged(satisfied: on)
+            self?.loader.networkChanged(satisfied: on, metered: false)
         }
         bridge.onNotice("debug.log") { a in BKLog.say("page: \(a.string("text", max: 8000) ?? "?")") }
         #endif
@@ -491,7 +506,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
-    // MARK: navigation (3.4 navigation lock, 5.2 watchdog)
+    // MARK: navigation (3.4 navigation lock)
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -505,15 +520,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         let origin = ShellConfig.origin(of: url)
         if target.isMainFrame {
-            if let origin, config.isAllowed(origin: origin) {
-                let isLive = origin == config.liveOrigin || origin == ShellConfig.releaseLiveOrigin
-                if isLive && (url.path == "/admin" || url.path.hasPrefix("/admin/")) {
-                    openOutside(url)
-                    return decisionHandler(.cancel)
-                }
-                return decisionHandler(.allow)
-            }
-            openOutside(url)
+            if let origin, config.isAllowed(origin: origin) { return decisionHandler(.allow) }
+            openOutside(url)   // any web page, the game's own site included
             return decisionHandler(.cancel)
         }
         // Subframes: the game has none; allow only our own origins and about:blank / about:srcdoc.
@@ -531,22 +539,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         UIApplication.shared.open(url)
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse,
-           !loader.allowMainFrameResponse(status: http.statusCode) {
-            return decisionHandler(.cancel)
-        }
-        decisionHandler(.allow)
-    }
-
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         bridge.pageChanged()
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
         display?.pageChanged()
         resetScreenState(reason: "page changed")
-        loader.didCommit(navigation)
+        loader.didCommit()
     }
 
     /// What a page set with screen.orientation, screen.chrome, and screen.keepAwake belongs to that page: a new page
@@ -594,7 +593,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        loader.didFailProvisional(navigation, error: error)
+        loader.didFailProvisional(error)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

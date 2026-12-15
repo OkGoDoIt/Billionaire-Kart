@@ -1,12 +1,15 @@
 import Foundation
 import WebKit
 
-/// Serves the bundled copy of the game (the app's `Game` folder) at `bkapp://game/` (architecture 5.1).
+/// Serves the game at `bkapp://game/`: the running version's files, the app's own `Game` folder unless that is a
+/// downloaded one (docs/native/offline-updates.md).
 /// `/` and any path ending `/` serve that folder's index.html; `..` is refused; a missing file is an HTTP 404 response;
 /// every response carries status, Content-Type, Content-Length, and Cache-Control: no-cache; `Range: bytes=` gets 206.
 /// Files are read off the main thread; a task WebKit has stopped is never answered.
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     let root: URL
+    /// The running version, when it is a downloaded one: its file for a path ("src/main.js"), and whether it is.
+    var downloaded: () -> ((String) -> URL?)? = { nil }
     private var live = Set<ObjectIdentifier>()
     private let queue = DispatchQueue(label: "com.okgodoit.billionairekart.bundle", qos: .userInitiated, attributes: .concurrent)
 
@@ -38,6 +41,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         if path.isEmpty || url.hasDirectoryPath { path = (path.hasSuffix("/") ? path : path + "/") + "index.html" }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true)
         if parts.contains(where: { $0 == ".." || $0 == "." }) { return nil }
+        if let find = downloaded() { return find(parts.joined(separator: "/")) }
         let file = parts.reduce(root) { $0.appendingPathComponent(String($1)) }.standardizedFileURL
         guard file.path.hasPrefix(root.path + "/") else { return nil }
         return file
@@ -82,7 +86,9 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
             return (404, ["Content-Type": "text/plain; charset=utf-8", "Content-Length": "\(body.count)",
                           "Cache-Control": "no-cache"], body)
         }
-        var headers = ["Content-Type": BundleSchemeHandler.mimeType(for: file.path), "Cache-Control": "no-cache",
+        // by the name asked for: a downloaded file is stored under its hash
+        let name = url.path.isEmpty || url.hasDirectoryPath ? "index.html" : url.path
+        var headers = ["Content-Type": BundleSchemeHandler.mimeType(for: name), "Cache-Control": "no-cache",
                        "Accept-Ranges": "bytes"]
         let total = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
         if let range, let (lo, hi) = BundleSchemeHandler.parseRange(range, total: total) {

@@ -37,8 +37,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     weak var webView: WKWebView?
     let isAllowedOrigin: (String) -> Bool
-    let bundledOrigin: String
-    /// Static BKShell fields except `mode` (computed by the script) and the functions; called at every rebuild.
+    /// Static BKShell fields except `mode` and the functions; called at every rebuild.
     var shellFields: () -> Args = { [:] }
     /// The app is frontmost (side-effect commands are refused otherwise).
     var isForeground: () -> Bool = { true }
@@ -55,9 +54,8 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     private var loggedDrops = Set<String>()
     private var rebuildWork: DispatchWorkItem?
 
-    init(isAllowedOrigin: @escaping (String) -> Bool, bundledOrigin: String) {
+    init(isAllowedOrigin: @escaping (String) -> Bool) {
         self.isAllowedOrigin = isAllowedOrigin
-        self.bundledOrigin = bundledOrigin
         super.init()
         onNotice("app.hello") { [weak self] _ in self?.helloReceived() }
     }
@@ -125,11 +123,10 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             else if (queue.length < 256) queue.push(s);
           }
           Object.defineProperty(window, '__bkIn', { value: deliver, writable: false, configurable: false });
-          var mode = location.origin === \(BridgeHost.jsonString(bundledOrigin)) ? 'bundled' : 'live';
           var shell = {
             v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,
             shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(),
-            mode: mode, liveOrigin: f.liveOrigin, liveAvailable: mode === 'bundled' ? !!f.liveAvailable : false,
+            mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,
             bundledBuild: f.bundledBuild, launchUrl: f.launchUrl || null, save: f.save || {},
             post: function (msg) {
               if (typeof msg !== 'string') msg = JSON.stringify(msg);
@@ -161,7 +158,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// A new main-frame document: it has not said hello yet. Events queued for the page that left are dropped (its
-    /// pause, resume, liveAvailable, and store.changed say nothing true about the new page, whose BKShell snapshot is
+    /// pause, resume, and store.changed say nothing true about the new page, whose BKShell snapshot is
     /// current), except link.open: a link the player tapped still has to reach whichever page says hello next.
     func pageChanged() {
         helloSeen = false
@@ -331,9 +328,6 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         return String(data: d, encoding: .utf8)
     }
 
-    static func jsonString(_ s: String) -> String {
-        jsonArray([s]).map { String($0.dropFirst().dropLast()) } ?? "\"\""
-    }
 }
 
 extension WKSecurityOrigin {

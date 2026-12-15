@@ -21,20 +21,40 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertEqual(r.translate(URL(string: "bkart://open/t/silicon-valley/")!)?.url, "http://localhost:5210/t/silicon-valley/")
     }
 
-    func testRoomChallengeAndOnlineLinksNeedLive() {
-        XCTAssertTrue(LinkRouter.needsLive("https://x/?room=BCDF"))
-        XCTAssertTrue(LinkRouter.needsLive("https://x/?go=online"))
-        XCTAssertFalse(LinkRouter.needsLive("https://x/?room=ABCD"))   // vowels are never in a room code
-        XCTAssertTrue(LinkRouter.needsLive("https://x/?room=bcdf"))    // the page upper-cases it
-        XCTAssertTrue(LinkRouter.needsLive("https://x/?c=abcdef123456"))
-        XCTAssertTrue(LinkRouter.needsLive("https://x/s/abcdef123456"))
-        XCTAssertTrue(LinkRouter.needsLive("https://x/s/abcdef123456/"))
-        for other in ["https://x/", "https://x/?c=abc", "https://x/s/abc", "https://x/?c=abcdef123456abcdef", "https://x/?c=abcdef-12345",
-                      "https://x/t/silicon-valley/", "https://x/t/silicon-valley/?c=abcdef123456", "https://x/#moved=abcdef123456"] {
-            XCTAssertFalse(LinkRouter.needsLive(other), other)
+    private var live: String { "http://localhost:5210" }
+
+    func testPageLinksPassOnlyTheChecksOfALinkFromOutside() {
+        let r = LinkRouter(liveOrigin: live)
+        XCTAssertEqual(r.fromPage("http://localhost:5210/?room=BCDF"), "http://localhost:5210/?room=BCDF")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/?c=abcdef123456"), "http://localhost:5210/?c=abcdef123456")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/s/abcdef123456"), "http://localhost:5210/s/abcdef123456")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/t/silicon-valley/"), "http://localhost:5210/t/silicon-valley/")
+        // the production origin maps to the app's live origin, as a universal link does
+        XCTAssertEqual(r.fromPage("https://billionaire-kart.okgodoit.com/?room=BCDF"), "http://localhost:5210/?room=BCDF")
+        for bad in ["https://example.com/?room=BCDF", "http://localhost:5211/?room=BCDF", "bkapp://game/?room=BCDF",
+                    "http://localhost:5210/admin", "http://localhost:5210/s/abc/../../admin", "http://localhost:5210/src/main.js",
+                    "http://localhost:5210/t/x/y/", "javascript:alert(1)", "http://user@localhost:5210/?room=BCDF",
+                    "http://localhost:5210/" + String(repeating: "x", count: 70_000), "not a url"] {
+            XCTAssertNil(r.fromPage(bad), bad)
         }
-        XCTAssertFalse(LinkRouter.needsLive(nil))
-        XCTAssertFalse(LinkRouter.needsLive("https://x/?room=BCDF%0A"))   // a trailing newline is not a room code
+        let release = LinkRouter(liveOrigin: ShellConfig.releaseLiveOrigin)
+        XCTAssertEqual(release.fromPage("https://billionaire-kart.okgodoit.com/?c=abcdef123456"),
+                       "https://billionaire-kart.okgodoit.com/?c=abcdef123456")
+        XCTAssertNil(release.fromPage("http://localhost:5210/?room=BCDF"))   // a debug origin is not a release link
+    }
+
+    func testOutsideLinksNeedAGamePath() {
+        let r = LinkRouter(liveOrigin: live)
+        XCTAssertNotNil(r.translate(URL(string: "bkart://open/?room=BCDF")!))
+        XCTAssertNil(r.translate(URL(string: "bkart://open/admin")!))
+        XCTAssertNil(r.translate(URL(string: "https://billionaire-kart.okgodoit.com/assets/x.png")!))
+    }
+
+    func testTheLogNamesNoQueryValuesAndNoFragment() {
+        let d = LinkRouter.describe(URL(string: "bkart://open/?room=BCDF#moved=SECRETSAVE")!)
+        XCTAssertFalse(d.contains("BCDF"))
+        XCTAssertFalse(d.contains("SECRETSAVE"))
+        XCTAssertTrue(d.contains("[room]"))
     }
 
     func testBundlePaths() {
@@ -46,6 +66,12 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/../etc/passwd")!))
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/a/%2e%2e/%2e%2e/etc")!))
         XCTAssertNil(h.fileURL(for: URL(string: "bkapp://other/index.html")!))
+        // a downloaded version answers from its own list, and only for paths on it
+        h.downloaded = { { ["src/main.js": URL(fileURLWithPath: "/tmp/f/abc"), "index.html": URL(fileURLWithPath: "/tmp/f/def")][$0] } }
+        XCTAssertEqual(h.fileURL(for: URL(string: "bkapp://game/src/main.js")!)?.path, "/tmp/f/abc")
+        XCTAssertEqual(h.fileURL(for: URL(string: "bkapp://game/?go=online")!)?.path, "/tmp/f/def")
+        XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/src/other.js")!))
+        XCTAssertNil(h.fileURL(for: URL(string: "bkapp://game/%2e%2e/main.js")!))
         XCTAssertEqual(BundleSchemeHandler.mimeType(for: "a.js"), "text/javascript; charset=utf-8")
         XCTAssertEqual(BundleSchemeHandler.mimeType(for: "a.webmanifest"), "application/manifest+json")
         XCTAssertEqual(BundleSchemeHandler.mimeType(for: "a.bin"), "application/octet-stream")

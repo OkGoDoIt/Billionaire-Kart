@@ -31,8 +31,9 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     static let messageName = "bk"
     static let defaultMaxBytes = 64 * 1024
-    /// Larger than any command allows (4 MB); a message over this is not parsed at all, but a request is still answered.
-    static let parseLimit = 16 * 1024 * 1024
+    /// The largest any command allows (share.open and media.saveImage, amendment 5). A message over this is not parsed
+    /// at all; a request is still answered from its leading id.
+    static let parseLimit = 4 * 1024 * 1024 + 4096
 
     weak var webView: WKWebView?
     let isAllowedOrigin: (String) -> Bool
@@ -296,12 +297,14 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// The request id of a message too large to parse: `"id":<n>` within its first 200 characters, else nil.
+    /// The request id of a message too large to parse, read only where the web layer writes it: the text starts
+    /// `{"v":1,"id":<n>`. Anything else (a notice, an `"id"` inside args) gives nil.
     static func leadingId(_ body: String) -> Int? {
         let head = String(body.prefix(200))
-        guard let r = head.range(of: #""id"\s*:\s*([1-9][0-9]{0,14})[,}\s]"#, options: .regularExpression) else { return nil }
-        let digits = head[r].drop { !$0.isNumber }.prefix { $0.isNumber }
-        return Int(digits)
+        guard let re = try? NSRegularExpression(pattern: #"^\{\s*"v"\s*:\s*1\s*,\s*"id"\s*:\s*([1-9][0-9]{0,14})\s*[,}]"#),
+              let m = re.firstMatch(in: head, range: NSRange(head.startIndex..., in: head)),
+              let r = Range(m.range(at: 1), in: head) else { return nil }
+        return Int(head[r])
     }
 
     // MARK: JSON helpers

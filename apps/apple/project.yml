@@ -70,6 +70,7 @@ targets:
       - path: Shared/BridgeHost.swift
       - path: Shared/Haptics.swift
       - path: Shared/Pads.swift
+      - path: Shared/CrashLimit.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

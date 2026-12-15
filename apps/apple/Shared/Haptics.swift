@@ -117,15 +117,21 @@ enum HapticTable {
     }
 }
 
-/// Coalescing (6.1): while an effect is being felt, a weaker one arriving within its duration is dropped.
+/// Coalescing (6.1): while an effect is being felt, a weaker one arriving within its duration is dropped. An effect as
+/// strong that arrives meanwhile plays, and never shortens the window of the one still being felt.
 struct HapticGate {
     private(set) var busyUntil: TimeInterval = 0
     private(set) var busyPeak = 0.0
 
     mutating func admit(peak: Double, length: Double, now: TimeInterval) -> Bool {
-        if now < busyUntil && peak < busyPeak { return false }
-        busyUntil = now + length
-        busyPeak = peak
+        if now < busyUntil {
+            if peak < busyPeak { return false }
+            busyUntil = max(busyUntil, now + length)
+            busyPeak = max(busyPeak, peak)
+        } else {
+            busyUntil = now + length
+            busyPeak = peak
+        }
         return true
     }
 

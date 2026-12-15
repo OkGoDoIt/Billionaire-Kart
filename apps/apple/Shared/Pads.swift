@@ -121,17 +121,22 @@ final class ControllerRumbler: PadRumbler {
             let loc: GCHapticsLocality = part.place == "left handle" ? .leftHandle : part.place == "right handle" ? .rightHandle : .default
             guard let engine = startedEngine(loc) else { continue }
             do {
-                let params = [CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(part.intensity)),
-                              CHHapticEventParameter(parameterID: .hapticSharpness, value: Float(part.sharpness))]
-                let event = CHHapticEvent(eventType: .hapticContinuous, parameters: params, relativeTime: 0,
-                                          duration: Double(ms) / 1000)
-                let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
+                let player = try engine.makePlayer(with: ControllerRumbler.pattern(part, ms: ms))
                 try player.start(atTime: CHHapticTimeImmediate)
                 players.append(player)
             } catch {
                 failed("play", error)
             }
         }
+    }
+
+    /// One continuous event for the whole rumble.
+    static func pattern(_ part: PadRumblePlan.Part, ms: Int) throws -> CHHapticPattern {
+        let params = [CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(part.intensity)),
+                      CHHapticEventParameter(parameterID: .hapticSharpness, value: Float(part.sharpness))]
+        let event = CHHapticEvent(eventType: .hapticContinuous, parameters: params, relativeTime: 0,
+                                  duration: Double(ms) / 1000)
+        return try CHHapticPattern(events: [event], parameters: [])
     }
 
     private func startedEngine(_ loc: GCHapticsLocality) -> CHHapticEngine? {
@@ -141,6 +146,7 @@ final class ControllerRumbler: PadRumbler {
                 return nil
             }
             e.playsHapticsOnly = true
+            e.isAutoShutdownEnabled = true   // saves the controller's battery when idle; the next rumble starts it again
             e.stoppedHandler = { [weak self] _ in DispatchQueue.main.async { self?.running.remove(loc) } }
             e.resetHandler = { [weak self] in DispatchQueue.main.async { self?.running.remove(loc) } }
             engines[loc] = e
@@ -210,7 +216,10 @@ final class Pads {
     static let cap = "padRumble"
 
     private struct Pad {
+        /// What the page matches against its Gamepad `id` ("" when the controller has no vendor name).
         let name: String
+        /// For the log.
+        let label: String
         let family: String
         let rumbler: PadRumbler
     }
@@ -261,19 +270,21 @@ final class Pads {
     private func connected(_ c: GCController) {
         // The pads WebKit offers the page as gamepads are the extended gamepads; the rest get no slot.
         guard c.extendedGamepad != nil else { return }
-        let name = c.vendorName ?? c.productCategory
-        add(key: Pads.key(c), name: name, family: PadFamily.of(category: c.productCategory, vendor: c.vendorName),
-            rumbler: ControllerRumbler(c))
+        // WebKit names a pad "<vendorName> Extended Gamepad"; with no vendor name there is nothing the page could
+        // match, so the name stays empty (the page then maps it only when it is the one pad) and the log says the
+        // product category.
+        add(key: Pads.key(c), name: c.vendorName ?? "", label: c.vendorName ?? c.productCategory,
+            family: PadFamily.of(category: c.productCategory, vendor: c.vendorName), rumbler: ControllerRumbler(c))
     }
 
-    private func add(key: String, name: String, family: String, rumbler: PadRumbler) {
+    private func add(key: String, name: String, label: String, family: String, rumbler: PadRumbler) {
         guard pads[key] == nil else { return }
         guard let slot = slots.add(key) else {
-            BKLog.say("pads: \(name) connected, but all four slots are taken")
+            BKLog.say("pads: \(label) connected, but all four slots are taken")
             return
         }
-        pads[key] = Pad(name: name, family: family, rumbler: rumbler)
-        BKLog.say("pads: \(name) connected in slot \(slot) (\(family), \(rumbler.canRumble ? "rumble" : "no rumble"))")
+        pads[key] = Pad(name: name, label: label, family: family, rumbler: rumbler)
+        BKLog.say("pads: \(label) connected in slot \(slot) (\(family), \(rumbler.canRumble ? "rumble" : "no rumble"))")
         sendTable()
     }
 
@@ -282,7 +293,7 @@ final class Pads {
         pad.rumbler.shutdown()
         pads.removeValue(forKey: key)
         let slot = slots.remove(key) ?? -1
-        BKLog.say("pads: \(pad.name) disconnected from slot \(slot)")
+        BKLog.say("pads: \(pad.label) disconnected from slot \(slot)")
         sendTable()
     }
 
@@ -291,7 +302,8 @@ final class Pads {
         let names = ["xb": "Xbox Wireless Controller", "ps": "DualSense Wireless Controller", "nin": "Pro Controller",
                      "other": "Game Controller"]
         let f = names[family] == nil ? "other" : family
-        add(key: "pretend", name: names[f] ?? "Game Controller", family: f,
+        let name = names[f] ?? "Game Controller"
+        add(key: "pretend", name: name, label: name, family: f,
             rumbler: LogRumbler(slot: { [weak self] in self?.slots.slot(of: "pretend") ?? -1 }))
     }
     #endif

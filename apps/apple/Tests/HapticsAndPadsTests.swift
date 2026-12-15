@@ -1,4 +1,5 @@
 import XCTest
+import CoreHaptics
 
 /// The device effect table (6.2), coalescing (6.1), the controller slot table and families (3.6.11), and how a
 /// pad.rumble is split over a controller's engines (6.3).
@@ -56,6 +57,7 @@ final class HapticsAndPadsTests: XCTestCase {
         XCTAssertTrue(gate.admit(peak: hit.peak, length: hit.length, now: 10))
         XCTAssertFalse(gate.admit(peak: spark.peak, length: spark.length, now: 10.2))    // within the hit, weaker
         XCTAssertTrue(gate.admit(peak: 1, length: 0.03, now: 10.3))                      // as strong: plays
+        XCTAssertFalse(gate.admit(peak: spark.peak, length: spark.length, now: 10.4))    // the hit is still felt
         XCTAssertTrue(gate.admit(peak: spark.peak, length: spark.length, now: 11))        // after it: plays
         gate.reset()
         XCTAssertTrue(gate.admit(peak: 0.1, length: 0.03, now: 11.001))
@@ -106,5 +108,49 @@ final class HapticsAndPadsTests: XCTestCase {
         XCTAssertEqual(BridgeHost.leadingId(#"{"v":1,"id":17,"cmd":"share.open","args":{}}"#), 17)
         XCTAssertNil(BridgeHost.leadingId(#"{"v":1,"cmd":"haptic.play","args":{}}"#))
         XCTAssertNil(BridgeHost.leadingId(#"{"v":1,"id":0,"cmd":"x"}"#))
+        XCTAssertNil(BridgeHost.leadingId(#"{"v":1,"cmd":"haptic.play","args":{"id":5}}"#))   // not a request's id
+        XCTAssertNil(BridgeHost.leadingId(#"xx{"v":1,"id":9,"cmd":"x"}"#))
+        XCTAssertEqual(BridgeHost.leadingId(#"{"v":1,"id":123456789012345}"#), 123456789012345)
+        XCTAssertEqual(BridgeHost.parseLimit, 4 * 1024 * 1024 + 4096)
+    }
+
+    /// Core Haptics accepts every pattern the table makes, and the controller's one-event rumble (no hardware needed
+    /// to build a pattern; only to play one).
+    func testCoreHapticsAcceptsEveryPattern() throws {
+        for fx in HapticTable.names {
+            for k in [0.0, 0.5, 1.0] {
+                for hard in [false, true] {
+                    let p = try XCTUnwrap(HapticTable.pattern(fx: fx, k: k, hard: hard))
+                    if p.feedback != nil { continue }
+                    XCTAssertNoThrow(try Haptics.chPattern(p), "\(fx) k=\(k) hard=\(hard)")
+                }
+            }
+        }
+        for ms in [1, 5000] {
+            for part in PadRumblePlan.parts(strong: 1, weak: 0.8, dual: true) + PadRumblePlan.parts(strong: 0.3, weak: 0.6, dual: false) {
+                XCTAssertNoThrow(try ControllerRumbler.pattern(part, ms: ms), "\(part.place) \(ms) ms")
+            }
+        }
+    }
+
+    /// Amendment 4: three reloads a minute, then the bundled copy once, then nothing until the foreground.
+    func testCrashesReloadThenBundledOnceThenStop() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var c = CrashLimit()
+        // Steady crashes 16 s apart: never five in a minute, but the bundled copy is tried only once.
+        let steps = (0..<8).map { c.crashed(at: t0.addingTimeInterval(Double($0) * 16)) }
+        XCTAssertEqual(steps, [.reload, .reload, .reload, .bundled, .stop, .stop, .stop, .stop])
+        XCTAssertTrue(c.stopped)
+        // Back in the foreground: it starts over.
+        c.reset()
+        XCTAssertEqual(c.crashed(at: t0.addingTimeInterval(200)), .reload)
+        // The bundled copy held for an hour, then crashed: still no reload until the foreground.
+        var d = CrashLimit()
+        for i in 0..<3 { XCTAssertEqual(d.crashed(at: t0.addingTimeInterval(Double(i))), .reload) }
+        XCTAssertEqual(d.crashed(at: t0.addingTimeInterval(3)), .bundled)
+        XCTAssertEqual(d.crashed(at: t0.addingTimeInterval(3600)), .stop)
+        // Crashes more than a minute apart reload every time (never more than three a minute).
+        var e = CrashLimit()
+        for i in 0..<10 { XCTAssertEqual(e.crashed(at: t0.addingTimeInterval(Double(i) * 61)), .reload) }
     }
 }

@@ -166,6 +166,7 @@ export class Gfx {
     this.scene.matrixWorldAutoUpdate = false;   // render() updates the world matrices once a frame; three.js would do it again for every split-screen pane
     this.views = [];
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
+    this._stillDrawn = 0; this._stillAt = 0;   // see still()
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
@@ -243,6 +244,7 @@ export class Gfx {
   settle() { if (this.built !== this.q) this.applyQuality(this.qualityName); }
 
   resize() {
+    this._stillDrawn = 0;   // the canvas may have been cleared: see still()
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
     const fit = q => Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
     // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
@@ -307,6 +309,7 @@ export class Gfx {
      go first (a track bakes its sky again, the race draws everything once so no shader is left to compile as it
      comes into view), then the reflections, which are baked from that sky. */
   _restored() {
+    this._stillDrawn = 0;
     for (const hook of this.restoreHooks) hook();
     if (this.sky) this._bakeEnvironment();
   }
@@ -391,7 +394,21 @@ export class Gfx {
     return done.catch(() => {});
   }
 
+  /** A frame of a picture that is not moving (a paused race). The canvas keeps what it last showed, so drawing the
+      same thing again only warms the phone. Draw a few frames as it comes to rest, a few more whenever something
+      cleared or changed the canvas (a resize, another quality tier, a graphics context handed back), and otherwise
+      four times a second, in case a picture that was still loading has arrived. */
+  still() {
+    if (this.fitStage()) this.resizePending = true;
+    const now = performance.now();
+    if (!this.resizePending && this._stillDrawn >= 3 && now - this._stillAt < 250) return;
+    const drawn = this.resizePending ? 0 : this._stillDrawn;
+    this.render(0);
+    this._stillDrawn = drawn + 1; this._stillAt = now;
+  }
+
   render(dt, frameTime = dt) {
+    this._stillDrawn = 0;
     if (this.fitStage() || this.resizePending) {
       this.resizePending = false;
       this.resize();

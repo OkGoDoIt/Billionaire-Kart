@@ -43,6 +43,16 @@ object Links {
         return Link(liveOrigin + p + rest, source)
     }
 
+    /** Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY (a relaunch from Recents hands back the task's first intent). */
+    const val LAUNCHED_FROM_HISTORY = 0x00100000
+
+    /**
+     * Whether the intent onCreate sees is a new link to open: not when the activity is being rebuilt from saved state
+     * (process death, a configuration change) and not when the player reopened the app from Recents.
+     */
+    fun isNewLaunch(restored: Boolean, intentFlags: Int): Boolean =
+        !restored && (intentFlags and LAUNCHED_FROM_HISTORY) == 0
+
     /** A link only the live game can serve: a room (`?room=` with a real code) or straight to Online (`?go=online`). */
     fun wantsLive(url: String?): Boolean {
         if (url == null) return false

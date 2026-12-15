@@ -160,7 +160,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
         share = Share(this, BuildConfig.DEBUG)
-        takeLink(intent, warm = false)
+        // A link opens once. The activity rebuilt after process death or a configuration change, or relaunched from
+        // Recents, gets the original VIEW intent back: that link was already handled (or is long gone).
+        if (Links.isNewLaunch(savedInstanceState != null, intent.flags)) {
+            takeLink(intent, warm = false)
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            Log.i(TAG, "link: not reopened (${if (savedInstanceState != null) "restored" else "from Recents"})")
+            consumeLink()
+        }
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
@@ -277,7 +284,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             root.removeView(view)
             view.destroy()
             webView = null
+            // No page is committed now: a link that arrives before the next commit waits as launchUrl, not in a queue
+            // the next page's start would clear.
+            committed = false
             createWebView() // empty until the controller loads into it; after a crash stop it stays empty (night)
+            // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
+            denyCamera("renderer gone")
+            screenDefaults()
             shell.onRendererGone()
             return true
         }
@@ -381,7 +394,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
-                    bridge.installScriptSoon()
+                    bridge.installScript() // at once: a reload the page starts next must not route the link again
                 }
                 // insets can change between the snapshot and the page's first message; hand over the current ones
                 if (cmd == "app.hello") {
@@ -502,6 +515,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      */
     private fun takeLink(intent: Intent?, warm: Boolean) {
         if (intent?.action != Intent.ACTION_VIEW) return
+        consumeLink()
         val link = Links.translate(intent.dataString, cfg.liveOrigin)
         if (link == null) {
             Log.i(TAG, "link: ignored ${intent.data?.scheme}://${intent.data?.host} link")
@@ -522,6 +536,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
         }
         deliverLink(link)
+    }
+
+    /** The activity's intent no longer carries the link, so nothing that reads it later opens the link again. */
+    private fun consumeLink() {
+        setIntent(Intent(intent).setData(null).setAction(Intent.ACTION_MAIN))
     }
 
     private fun deliverLink(link: Links.Link) {
@@ -760,7 +779,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        takeLink(intent, warm = true)
+        takeLink(intent, warm = true) // consumes the link: the activity's intent keeps no VIEW data
     }
 
     override fun onDestroy() {

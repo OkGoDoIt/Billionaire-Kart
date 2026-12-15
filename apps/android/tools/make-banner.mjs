@@ -3,12 +3,15 @@
    the game's own art: the app icon on the left, the title screen's logo (styles/menu.css .logo) on the right, on the
    icon's own blue-to-purple. Run from the repository root after the icon or the logo changes:
      node apps/android/tools/make-banner.mjs            (BK_CHROMIUM=<path> to use a particular Chromium build)
-   Needs the repository's Playwright; then `sips -z 180 320` makes the xhdpi copy from the 640x360 one (macOS). */
+   Needs the repository's Playwright; then `sips -z 180 320` makes the xhdpi copy from the 640x360 one (macOS).
+   It starts a headless browser, so like the repository's own tools/*.mjs it takes one of the machine's two heavy-job
+   slots first (tools/slot.mjs) and may wait for one: run it as it is, not inside another slot wrapper. */
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { takeSlot } from '../../../tools/slot.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
 const res = path.join(root, 'apps/android/app/src/main/res');
@@ -23,7 +26,10 @@ html,body{margin:0;width:320px;height:180px;overflow:hidden}
 .lg .logo{margin:0;text-align:center} .lg .logo-main span{animation:none}
 </style></head><body><div class="b"><div class="ic"></div><div class="lg"><div class="logo"><div class="logo-top">BILLIONAIRE</div>
 <div class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></div></div></div></div></body></html>`;
-const file = path.join(mkdtempSync(path.join(tmpdir(), 'bk-banner-')), 'banner.html');
+await takeSlot('android banner');
+const dir = mkdtempSync(path.join(tmpdir(), 'bk-banner-'));
+process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+const file = path.join(dir, 'banner.html');
 writeFileSync(file, html);
 const browser = await chromium.launch(process.env.BK_CHROMIUM ? { executablePath: process.env.BK_CHROMIUM } : {});
 const page = await browser.newPage({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 2 });

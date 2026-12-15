@@ -57,6 +57,14 @@ class LinksTest {
         assertNull(t("bkart://open/#moved=" + "a".repeat(Links.MAX_LINK)))
     }
 
+    @Test fun aLinkOpensOnceNotAgainOnRestoreOrFromRecents() {
+        assertEquals(android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY, Links.LAUNCHED_FROM_HISTORY)
+        assertTrue(Links.isNewLaunch(restored = false, intentFlags = 0x10000000)) // NEW_TASK from a browser
+        assertFalse(Links.isNewLaunch(restored = true, intentFlags = 0))          // rebuilt after process death
+        assertFalse(Links.isNewLaunch(restored = false, intentFlags = 0x10000000 or Links.LAUNCHED_FROM_HISTORY))
+        assertFalse(Links.isNewLaunch(restored = true, intentFlags = Links.LAUNCHED_FROM_HISTORY))
+    }
+
     @Test fun onlyRoomAndOnlineLinksNeedTheLiveGame() {
         assertTrue(Links.wantsLive("$rel/?room=BCDF"))
         assertTrue(Links.wantsLive("$rel/?x=1&room=BCDF"))

@@ -53,6 +53,12 @@
                 <data android:path="/" />
                 <data android:pathPrefix="/s/" />
                 <data android:pathPrefix="/t/" />
+                <!-- The share card's picture (/s/<id>.jpg) stays in the browser, as in the AASA (5.6). Android 15 and
+                     later read this group; on older versions a tapped picture link opens the app at the title. -->
+                <uri-relative-filter-group android:allow="false">
+                    <data android:pathPrefix="/s/" />
+                    <data android:pathSuffix=".jpg" />
+                </uri-relative-filter-group>
             </intent-filter>
             <!-- bkart://open/<path>?<query>#<fragment>: the same links, and progress brought from a browser (#moved=) -->
             <intent-filter>

@@ -123,13 +123,13 @@ class Shell(
     /**
      * A room or Online link reached the bundled copy on its title or main menu (amendment 2): check the live origin,
      * and if it answers (and [stillOk] still holds), call [beforeLoad] (the caller makes the link the next page's
-     * launchUrl) and load live `/`. Returns false when no check was started (not bundled, a check already running, or
-     * a live load failed and the backoff has not found the site healthy again): the caller gives the link to the
-     * current page. Otherwise [done] runs later with whether the live copy is loading.
+     * launchUrl) and load live `/`. A link is the player's own act, so it is checked even while the re-probe backoff
+     * after a failed live load is running. Returns false when no check was started (not bundled, or a check already
+     * running): the caller gives the link to the current page. Otherwise [done] runs later with whether the live copy
+     * is loading. A check that finds the site up tells the bundled page so, even when the player has left the menu.
      */
     fun liveForLink(beforeLoad: () -> Unit, stillOk: () -> Boolean, done: (Boolean) -> Unit): Boolean {
         if (phase != Phase.BUNDLED || linkProbing) return false
-        if (liveFails > 0 && !liveAvailable) return false
         linkProbing = true
         val gen = attempt
         fx.probe { ok ->
@@ -141,6 +141,7 @@ class Shell(
             }
             reprobeFails = 0
             reprobeNotBefore = 0
+            setLiveAvailable(true)
             if (!stillOk()) return@probe done(false)
             next()
             beforeLoad()

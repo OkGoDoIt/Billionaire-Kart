@@ -197,6 +197,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.onNotice("screen.chrome", cap: "chrome") { [weak self] a in
             guard let self, let r = a.bool("racing"), r != self.racing else { return }
             self.racing = r
+            BKLog.say("chrome: \(r ? "racing (home indicator hidden, edges deferred)" : "menus")")
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
             self.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         }
@@ -204,6 +205,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             guard let self, let on = a.bool("on") else { return }
             self.keepAwake = on
             UIApplication.shared.isIdleTimerDisabled = on
+            BKLog.say("keepAwake: idle timer \(on ? "disabled" : "enabled")")
         }
         #if DEBUG
         // Debug builds only, never announced: lets the shell's own test pages write to the log.
@@ -300,6 +302,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private func setOrientation(locked: Bool) {
         guard locked != orientationLocked else { return }
         orientationLocked = locked
+        BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: lock preference only)" : "")")
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -378,6 +381,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.becomeFirstResponder()
+        #if DEBUG
+        // -BKSelfTest motion-tap: press the capability page's motion button from native code, which WebKit runs as
+        // a user gesture, so the motion permission path can be checked without a finger.
+        if config.selfTest == "motion-tap" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                BKLog.say("selftest: pressing the motion button as a gesture")
+                webView.evaluateJavaScript("document.getElementById('motion').click(); 1")
+            }
+        }
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

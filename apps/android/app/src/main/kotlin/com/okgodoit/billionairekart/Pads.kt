@@ -95,7 +95,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
 
     fun close() {
         if (!started) return
-        stopAll()
+        stopAll("closing")
         input?.unregisterInputDeviceListener(this)
         started = false
         slots.clear()
@@ -133,9 +133,11 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         log("stop slot $slot")
     }
 
-    /** `pad.stop {}`, pause, a new page, and leaving the screen. */
-    fun stopAll() {
-        for ((_, id) in slots.taken()) cancel(input?.getInputDevice(id))
+    /** `pad.stop {}`, pause, a new page, and leaving the screen ([why], for the debug log). */
+    fun stopAll(why: String) {
+        val taken = slots.taken()
+        for ((_, id) in taken) cancel(input?.getInputDevice(id))
+        if (taken.isNotEmpty()) log("stop all ($why)")
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {

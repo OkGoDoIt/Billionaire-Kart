@@ -211,8 +211,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             if (view !== webView) return
             currentOrigin = Origins.of(url)
             bridge.pageStarted()
-            haptics.stop()
-            pads.stopAll()
+            haptics.stop("new page")
+            pads.stopAll("new page")
             back.isEnabled = false
             keepSplash = false
             Log.i(TAG, "page committed: $url")
@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 val k = (args.opt("k") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return true
                 haptics.play(fx, k.coerceIn(0.0, 1.0), args.optBoolean("hard", false), webView)
             }
-            "haptic.stop" -> haptics.stop()
+            "haptic.stop" -> haptics.stop("haptic.stop")
             "pad.rumble" -> {
                 val slot = (args.opt("slot") as? Number)?.toInt()?.takeIf { it in 0..3 } ?: return true
                 fun unit(name: String) = (args.opt(name) as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "pad.stop" -> {
                 val slot = (args.opt("slot") as? Number)?.toInt()
-                if (slot == null) pads.stopAll() else if (slot in 0..3) pads.stop(slot)
+                if (slot == null) pads.stopAll("pad.stop") else if (slot in 0..3) pads.stop(slot)
             }
             "nav.goLive" -> {
                 val then = args.optString("then", "title")
@@ -537,8 +537,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onPause() {
         foreground = false
         if (webView != null) {
-            haptics.stop()
-            pads.stopAll()
+            haptics.stop("pause")
+            pads.stopAll("pause")
         }
         if (webView != null) bridge.event("app.pause", JSONObject().put("reason", "inactive"))
         super.onPause()
@@ -560,7 +560,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null
         if (::pads.isInitialized) pads.close()
-        if (::haptics.isInitialized) haptics.stop()
+        if (::haptics.isInitialized) haptics.stop("closing")
         probes.shutdownNow()
         saveWriter.shutdown() // queued save files still get written
         main.removeCallbacksAndMessages(null)

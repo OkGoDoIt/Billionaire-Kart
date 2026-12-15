@@ -200,11 +200,13 @@ class Haptics(context: Context, private val debugLog: Boolean) {
         if (debugLog) Log.i(TAG, "play ${e.describe()} -> $how")
     }
 
-    /** `haptic.stop`, pause, a new page, and the app leaving the screen. */
-    fun stop() {
+    /** `haptic.stop`, pause, a new page, and the app leaving the screen ([why], for the debug log). */
+    fun stop(why: String) {
         cancelTails()
         gate.reset()
-        if (available) vibrator!!.cancel()
+        if (!available) return
+        vibrator!!.cancel()
+        if (debugLog) Log.i(TAG, "stop ($why)")
     }
 
     @SuppressLint("WrongConstant")

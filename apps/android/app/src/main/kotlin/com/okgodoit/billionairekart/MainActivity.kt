@@ -573,9 +573,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         immersive()
     }
 
-    /** `screen.insets` in CSS px (cutout and any bar swiped in); on TV a fixed 5% overscan margin (3.6.8). */
+    /**
+     * `screen.insets` in CSS px (cutout and any bar swiped in); on TV a fixed 5% overscan margin (3.6.8). The soft
+     * keyboard is room taken from the bottom of the WebView: edge-to-edge (forced at target 36) means adjustResize no
+     * longer resizes the window, and without this the keyboard covers the name field in landscape.
+     */
     private fun insets() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, wi ->
+            val ime = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (root.paddingBottom != ime) root.setPadding(0, 0, 0, ime)
             val css = if (form == "tv") {
                 JSONObject().put("t", 27).put("r", 48).put("b", 27).put("l", 48)
             } else {

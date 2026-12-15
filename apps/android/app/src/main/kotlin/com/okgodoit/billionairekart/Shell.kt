@@ -209,13 +209,21 @@ class Shell(
 
     /** The app came back to the foreground after [awayMs] in the background. After a crash stop: START, counts cleared. */
     fun onForeground(awayMs: Long) {
-        if (phase == Phase.STOPPED) {
-            crashes.clear()
-            crashBundled = false
-            fx.log("foreground after repeated crashes: start again")
-            return start()
-        }
+        if (restartAfterStop("foreground")) return
         if (awayMs >= AWAY_MS) reprobe("foreground")
+    }
+
+    /**
+     * After a crash stop the screen is empty: the player tapping it (or pressing a button) is the same as coming back
+     * to the foreground. Returns false when the shell was not stopped.
+     */
+    fun restartAfterStop(why: String): Boolean {
+        if (phase != Phase.STOPPED) return false
+        crashes.clear()
+        crashBundled = false
+        fx.log("$why after repeated crashes: start again")
+        start()
+        return true
     }
 
     /** The OS network changed. */

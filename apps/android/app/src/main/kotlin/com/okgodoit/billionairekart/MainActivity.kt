@@ -26,6 +26,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
@@ -857,12 +858,20 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Input ------------------------------------------------------------------------------------------------------
 
+    /** After a crash stop (amendment 4) the screen is empty: a tap starts the game again. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_UP && ::shell.isInitialized && shell.restartAfterStop("tap")) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
     /**
      * Game controllers never produce system Back (10.2): their keys go straight to the WebView, which feeds the Gamepad
      * API, and a BACK the system made up as a fallback for an unhandled controller button is swallowed. A TV remote's
      * Back (D-pad or keyboard source) still reaches the OnBackPressedCallback.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in RESTART_KEYS && ::shell.isInitialized &&
+            shell.restartAfterStop("key")) return true
         if (BuildConfig.DEBUG && event.action == KeyEvent.ACTION_DOWN) {
             Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} source 0x${Integer.toHexString(event.source)} flags 0x${Integer.toHexString(event.flags)}")
         }
@@ -1012,5 +1021,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         private const val SIDE_EFFECT_GAP_MS = 2_000L
         private val SHA = Regex("^[0-9a-f]{7,40}$")
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
+        /** Keys that start again after a crash stop: select on a remote, A on a pad, Enter or Space on a keyboard. */
+        private val RESTART_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE)
     }
 }

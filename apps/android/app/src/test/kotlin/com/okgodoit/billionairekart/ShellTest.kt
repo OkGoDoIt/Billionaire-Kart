@@ -225,6 +225,7 @@ class ShellTest {
         f.advance(600_000); s.lastScreen = "title"; s.onNetwork(true); s.goLive("online")
         assertTrue(f.probes.isEmpty())
         assertEquals(stoppedLoads, f.loads.size)
+        assertFalse("a tap does nothing while a page runs", shell(Fake()).restartAfterStop("tap"))
         s.onForeground(5_000) // even a short trip away: back in front, start again
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
@@ -365,5 +366,20 @@ class ShellTest {
         assertTrue(f.loads.isEmpty())
         assertEquals(listOf(true, false), f.available)
         assertEquals(Shell.Phase.BUNDLED, s.phase)
+    }
+
+    @Test fun aTapOnTheEmptyScreenAfterACrashStopStartsAgain() {
+        val f = Fake(); val s = shell(f)
+        fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
+        s.start(); liveReady()
+        repeat(3) { s.onRendererGone(); liveReady() }
+        s.onRendererGone() // the bundled copy
+        assertFalse(s.onRendererGone())
+        assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertTrue(s.restartAfterStop("tap"))
+        assertEquals(Shell.Phase.PROBING, s.phase)
+        liveReady()
+        assertFalse("only from a stop", s.restartAfterStop("tap"))
+        assertTrue("the count started over", s.onRendererGone())
     }
 }

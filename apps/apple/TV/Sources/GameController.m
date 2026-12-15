@@ -778,7 +778,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 #pragma mark - lifecycle
 
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason {
-    if (pause) [self stopRepeat];
+    // tvOS does not cancel a press held while the app leaves, and its end goes to whatever is in front then
+    if (pause) for (UIPress *p in _ours.allObjects) [self pressUp:p];
     [self send:pause ? @"app.pause" : @"app.resume" data:@{ @"reason": reason }];
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
@@ -902,25 +903,34 @@ static BOOL FromController(UIPress *p) {
     return YES;
 }
 
+/// A press the game took is over: the page hears the key come up, and swipes count again.
+- (void)pressUp:(UIPress *)p {
+    [_ours removeObject:p];
+    NSString *key = IsMenu(p) ? nil : KeyFor(p);
+    if (key && [key isEqual:_heldKey]) [self stopRepeat];
+    if (key) [self key:@"keyup" key:key repeat:NO];
+    [_swipe clickUpAtTime:NSProcessInfo.processInfo.systemUptime];
+}
+
 /// Every press of the remote comes here first (BKWindow): WebKit's own view, which holds the focus so controllers
 /// reach the Gamepad API, would otherwise take the Select press for itself. Returns YES when nothing is left for
 /// UIKit: then the event goes no further. A Menu press at the title is left to UIKit, which goes to the Home screen.
+/// While the keyboard is open every new press is the keyboard's, but one the game took before it opened (Select held
+/// on the name) still ends here: otherwise the game would count the clickpad as held for good, and ignore swipes.
 - (BOOL)takePresses:(UIPressesEvent *)event {
-    if (_text.open) return NO;   // the keyboard's
     BOOL all = YES;
 #if DEBUG
-    for (UIPress *p in event.allPresses) if (p.phase == UIPressPhaseBegan) BKSay(@"press: type %ld key %ld", (long)p.type, (long)p.key.keyCode);
+    for (UIPress *p in event.allPresses) if (p.phase != UIPressPhaseStationary && p.phase != UIPressPhaseChanged)
+        BKSay(@"press: type %ld key %ld %@", (long)p.type, (long)p.key.keyCode, p.phase == UIPressPhaseBegan ? @"down" : p.phase == UIPressPhaseEnded ? @"up" : @"cancelled");
 #endif
     for (UIPress *p in event.allPresses) {
         if (p.phase == UIPressPhaseBegan) {
-            if ([self pressDown:p]) { [_ours addObject:p]; [_swipe clickDown]; } else all = NO;
+            if (_text.open || ![self pressDown:p]) { all = NO; continue; }
+            [_ours addObject:p];
+            [_swipe clickDown];
         } else if ([_ours containsObject:p]) {
             if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
-            [_ours removeObject:p];
-            NSString *key = IsMenu(p) ? nil : KeyFor(p);
-            if (key && [key isEqual:_heldKey]) [self stopRepeat];
-            if (key) [self key:@"keyup" key:key repeat:NO];
-            [_swipe clickUpAtTime:NSProcessInfo.processInfo.systemUptime];
+            [self pressUp:p];
         } else {
             all = NO;
         }

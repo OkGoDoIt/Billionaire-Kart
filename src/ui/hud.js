@@ -250,8 +250,35 @@ export class Hud {
   }
   countdown(n) { this.banner(n === 0 ? 'GO!' : String(n), n === 0 ? 'go' : 'count', n === 0 ? 900 : 850, 3); }
 
+  /* The HUD's glows and blurs are CSS filters, and Chrome's compositor builds a shader for each the first time it
+     draws one (for a glow that grows, one for each size it passes through). On a busy or slow machine that held
+     up the whole picture, WebGL included: a tenth of a second the first time a player changed place mid-race,
+     with the page itself idle. So early in the countdown, copies of the parts that glow, blur, or cast a soft
+     shadow run once where the real ones are, all but transparent, and the shaders are built before the lights
+     go out. Not on the HUD's very first frame: the race has just been built and that frame can run long, and a
+     glow that grows and fades while nothing is being drawn warms nothing. */
+  _warm() {
+    this._warmed = true;
+    const icon = itemIcon('boost');
+    const box = el('div', 'hud-warm', `
+      <div class="hud-rank up"><b>1</b><span>st</span></div><div class="hud-rank down"><b>2</b><span>nd</span></div><div class="hud-rank done"><b>1</b><span>st</span></div>
+      <div class="hud-banner final show">FINAL LAP</div><div class="hud-banner finish win show">WINNER!</div>
+      <div class="hud-item has rolling"><div class="hud-item-ring"></div><img class="hud-item-img" alt="" src="${icon}"></div>
+      <div class="hud-item has golden"><img class="hud-item-img" alt="" src="${icon}"></div>
+      <div class="hud-item-info show"><b>Boost</b><span>Go.</span></div>
+      <div class="hud-feed"><div class="hud-feed-row">Go.</div></div>
+      <div class="hud-talk show"><img alt="" src="${icon}"><div><b>Go</b><span>Go.</span></div></div>
+      <div class="hud-warn show"><img src="${icon}" alt=""></div>
+      <div class="hud-wrong show">WRONG WAY</div>
+      <div class="hud-pill hud-coins glow"><i class="ico-coin"></i><b>0</b><div class="hud-coin-pop show">+1</div></div>`);
+    box.setAttribute('aria-hidden', 'true');
+    this.root.append(box);
+    this._warmT = setTimeout(() => box.remove(), 1500);   // long enough for each glow to grow and fade once
+  }
+
   update(dt) {
     const k = this.kart, $ = this.$, race = this.race;
+    if (!this._warmed && !this.root.classList.contains('hidden') && (this._shownFor = (this._shownFor || 0) + dt) > 0.4) this._warm();
     this.t += dt;
     if (this.warningShot?.dead) { $.warn.classList.remove('show'); this.warningShot = null; }
     if (this.suitNotice && (this.suitNotice.shot.dead || this.suitNotice.shot.hoverTarget !== k)) {
@@ -338,7 +365,7 @@ export class Hud {
     for (const k in v) this.root.style.setProperty('--hub-' + k, Math.round(v[k] || 0) + 'px');
   }
   setVisible(v) { this.root.classList.toggle('hidden', !v); }
-  dispose() { this.root.remove(); clearTimeout(this._bt); this._bNext = null; clearTimeout(this._wt); clearTimeout(this._kt); clearTimeout(this._ct); }
+  dispose() { this.root.remove(); clearTimeout(this._bt); this._bNext = null; clearTimeout(this._wt); clearTimeout(this._kt); clearTimeout(this._ct); clearTimeout(this._warmT); }
 }
 
 /** P1 to P4, the colors the join screen and the results use. */

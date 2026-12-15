@@ -22,6 +22,9 @@
      and the centre lane (feed and banners) with it, so nothing in the top lane narrows. */
   --hub-tl: 0px; --hub-tr: 0px; --hub-bl: 0px; --hub-br: 0px; --hub-ty: 0px; }
 .hud.hidden { visibility: hidden; }
+/* Hud._warm(): copies of the parts that glow or blur, run once where the real ones are and all but transparent, so
+   the browser has built their shaders before the race needs them */
+.hud-warm { position: absolute; inset: 0; opacity: 0.01; }
 .hud * { pointer-events: none; }
 .hud b { font-weight: normal; }
 

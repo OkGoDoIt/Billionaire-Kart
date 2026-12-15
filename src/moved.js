@@ -12,6 +12,8 @@
 
   function pack(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function unpack(text) { return JSON.parse(decodeURIComponent(escape(atob(text.replace(/-/g, '+').replace(/_/g, '/'))))); }
+  // The same merge, for anything else that has to combine two copies of a save.
+  window.BKSaveMerge = { better: better, unpack: unpack };
 
   if (location.hostname === OLD_HOST) {
     if (/[?&]stay=1(&|$)/.test(location.search)) return;

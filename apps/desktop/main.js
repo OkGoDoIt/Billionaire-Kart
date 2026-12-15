@@ -11,7 +11,7 @@ const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
 const { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent } = require('./load');
 const links = require('./links');
-const { downloadPath } = require('./downloads');
+const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
 const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
@@ -145,12 +145,18 @@ function ready() {
   protocol.handle('bkapp', serveBundled);
   setPermissions(session.defaultSession);
   // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
-  // keeps focus (a dialog would blur it and pause a race).
+  // keeps focus (a dialog would blur it and pause a race). Only that picture, from the game's own window.
   const saving = new Set();
-  session.defaultSession.on('will-download', (_e, item) => {
+  let lastPicture = 0;
+  session.defaultSession.on('will-download', (_e, item, from) => {
+    const r = from && win && !win.isDestroyed() && from === win.webContents
+      ? checkPicture({ url: item.getURL(), mime: item.getMimeType(), total: item.getTotalBytes(), name: item.getFilename(), origins: ALLOWED, last: lastPicture })
+      : { ok: false, why: 'not from the game window' };
+    if (!r.ok) { item.cancel(); return logOnce('download refused:', r.why); }
+    lastPicture = Date.now();
     const dir = app.getPath('downloads');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-    const file = downloadPath(dir, item.getFilename(), f => saving.has(f));
+    const file = downloadPath(dir, r.name, f => saving.has(f));
     saving.add(file);
     item.setSavePath(file);
     log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
@@ -186,6 +192,13 @@ function ready() {
 
   wc.on('will-navigate', guardNavigation);
   wc.on('will-redirect', guardNavigation);
+  // the game has no frames of its own: a frame inside the page stays on the game's origins (no other page shows
+  // inside the window, and none of them can start a download)
+  wc.on('will-frame-navigate', e => {
+    if (e.isMainFrame || ALLOWED.has(origin(e.url))) return;
+    e.preventDefault();
+    logOnce('frame navigation dropped:', scheme(e.url), origin(e.url) || '');
+  });
   // A new document is on its way: links wait for its snapshot. (Prevented navigations fire this too, so only an
   // allowed one counts; the next bk:boot sets booted again.)
   wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument && navAllowed(d.url)) booted = false; });

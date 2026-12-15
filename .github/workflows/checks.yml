@@ -109,10 +109,10 @@ jobs:
   # The native apps' web half (src/platform/): without an app the game must not change, and with one the save, links,
   # haptics, and achievements keep their contract. Also: a controller can scroll every list, and the iPhone app's Game
   # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). A job of its own that
-  # no deploy waits for, because the bridge check is slow. Of its checks, only Game Center can turn it red.
+  # no deploy waits for, because the bridge check is slow.
   app-bridge:
     runs-on: ubuntu-latest
-    timeout-minutes: 85   # more than the two advisory steps' own limits, so a slow one cannot fail the job
+    timeout-minutes: 125   # more than the steps' own limits together
     steps:
       - uses: actions/checkout@v4
 
@@ -131,20 +131,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx playwright install --with-deps chromium
 
-      # The next two steps are advisory, like the bot: they run in real time, and both fail with software rendering
-      # (the runner has no GPU). Controller scrolling never reaches an end of the longest lists, and two of the bridge's
-      # timing checks fail (a controller's rumble stopped by a pause, the pointer hiding in a race). With a GPU both
-      # pass; npm test runs both before every push.
-      - name: Controller scrolling (advisory)
+      # The runner has no GPU and draws a few frames a second, so both tools wait for frames and events, not for the
+      # clock. BK_SOFTWARE_GL=1 runs them the same way on a machine that has a GPU (tools/browser.mjs).
+      - name: Controller scrolling
         if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: node tools/pad-scroll-check.mjs
 
-      - name: Native app bridge (advisory)
+      - name: Native app bridge
         if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: node tools/platform-check.mjs
 
   deploy:

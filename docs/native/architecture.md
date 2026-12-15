@@ -697,8 +697,8 @@ motion API on `bkapp://` means the offline bundle lacks that input, and that wei
 START (cold launch, or reload after a WebContent/renderer crash)
  1. Read config: liveOrigin, startMode ('live'; iOS Info.plist BKStartMode, 'bundled' for the first submission
     per D2a), debug overrides (10.x; debug builds only, 3.4). Debug start path set → load it on the live origin with
-    the watchdog in 4b-4d off (probe page, 11). If startMode == 'bundled' and launchUrl is not a room or
-    ?go=online link → BUNDLED.
+    the watchdog in 4b-4d off (probe page, 11). If startMode == 'bundled' and launchUrl is not a room,
+    challenge, or ?go=online link → BUNDLED.
  2. OS says no network (NWPathMonitor .unsatisfied / ConnectivityManager no validated network / net.isOnline() false)
     → BUNDLED.
  3. Probe: GET <liveOrigin>/version.txt, Cache-Control: no-store, timeout 3 s.
@@ -733,7 +733,7 @@ START (cold launch, or reload after a WebContent/renderer crash)
      opens the online hub after the title. `then:'title'` loads `/`.
   4. Next cold launch always starts at step 1.
 - D2e bundled-first mode (iOS `BKStartMode = bundled`): identical, except step 1 picks BUNDLED for every launch that is
-  not a room or `?go=online` link, and the shell runs the probe once right after the bundled page's `app.ready` so
+  not a room, challenge (`/?c=<id>`, `/s/<id>`), or `?go=online` link, and the shell runs the probe once right after the bundled page's `app.ready` so
   Online appears without waiting for a trigger; Online always goes through `nav.goLive`.
 - iOS launch measurement (A1 brief asks for it; decides `BKStartMode` for the first submission, D2a): `BK Native
   iPhone`, the Mac's network throttled to the Network Link Conditioner "3G" profile (only if that tool is already
@@ -1306,7 +1306,8 @@ archived, never uploaded, never in CI upload lanes, and the owner is told it is 
   android:usesCleartextTraffic="false" android:dataExtractionRules=… android:fullBackupContent=…>` +
   `android.game_mode_config` meta-data; one `MainActivity` `exported`, `launchMode="singleTask"`,
   `screenOrientation="unspecified"`, `resizeableActivity="true"`,
-  `configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"`;
+  `configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|mcc|mnc|fontWeightAdjustment|grammaticalGender|colorMode|touchscreen"`
+  (a change that is not listed rebuilds the activity, which reloads the game and loses a race);
   intent filters: LAUNCHER + LEANBACK_LAUNCHER; App Links (5.6); `bkart`. Permissions: `INTERNET`, `VIBRATE`,
   `CAMERA` (web scanner). `uses-feature` touchscreen, leanback, gamepad, camera all `required="false"`.
   Debug source set: `network_security_config` allowing cleartext to `localhost` only.

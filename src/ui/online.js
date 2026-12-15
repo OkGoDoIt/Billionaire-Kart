@@ -481,12 +481,12 @@ export class Online {
     const M = this.menus, body = h('div', { class: 'ol-hub' });
     const draw = () => {
       if (this.state === 'failed') {
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back()))));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
       } else if (this.state === 'stuck') {
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back()))));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
       } else if (this.state === 'store') {
         const from = STORE_NAME[P.store];
-        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Update needed'), h('p', { class: 'ol-line' }, `Get the latest version${from ? ` from ${from}` : ''} to race online.`), h('div', { class: 'foot' }, M.btn('Back', () => M.back(), { def: true }))));
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Update needed'), h('p', { class: 'ol-line' }, `Get the latest version${from ? ` from ${from}` : ''} to race online.`), h('div', { class: 'foot' }, M.btn('Back', () => M.back(), { def: true, back: true }))));
       } else if (this.state === 'updating') {
         const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);
         const state = body.querySelector('.ol-update') || h('div', { class: 'ol-state ol-update' }, h('h2', {}, 'Updating the game'), h('span', { class: 'ol-bar', role: 'progressbar', 'aria-label': 'Updating the game' }, h('i', {})), h('p', { class: 'ol-line' }));
@@ -679,7 +679,7 @@ export class Online {
         const color = this.colorOf(m.id, room), racer = RACER_BY_ID[m.racer], me = m.id === this.you;
         row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', !m.connected);
         const card = me && changeRacer;
-        row.el.classList.toggle('mine', card);
+        row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && tv);   // (Menus._move)
         if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small ol-change' }); row.el.appendChild(row.btn); }
         if (row.btn) row.btn.querySelector('.btn-label').textContent = racer ? 'Change racer' : 'Pick a racer';
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
@@ -730,7 +730,7 @@ export class Online {
     /* the code as a QR code, for a friend in the same room to scan from the join screen (or their camera app);
        a tap shows it big, for scanning from across the table */
     const qr = h('button', { class: 'ol-qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
-    const big = h('button', { class: 'ol-qr-big', hidden: true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
+    const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
     this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
     /* alone in the room: the way into a friend's instead, gone as soon as anyone joins */

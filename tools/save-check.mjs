@@ -261,6 +261,24 @@ const keeps = (d, paths = UNKNOWN_PATHS) => paths.filter(p => canon(at(d, p)) !=
   ok(canon(cleanSave(d)) === canon(d), 'size: cleaning the result again changes nothing');
 }
 
+/* ---------- unlocks and racer counts outlast every other unknown data ---------- */
+// stats['ach:<id>'] and stats['racer:<id>'] must survive every copy of the game: unknown data that fills the room,
+// or 512 number-like counters (which come first in key order), must not push them out.
+{
+  const mine = { 'ach:first_race': 1734000000000, 'racer:elon': 12 };
+  const full = { stats: { races: 40, ...mine } };
+  for (let i = 0; i < 4; i++) full[`sec${i}`] = 'y'.repeat(65530);
+  const a = cleanSave(full);
+  ok(a.stats['ach:first_race'] === mine['ach:first_race'] && a.stats['racer:elon'] === 12 && a.stats.races === 40, 'stats: unknown sections that fill the 256 K room leave the unlocks and racer counts: ' + JSON.stringify(a.stats));
+  const nums = { races: 1 }; for (let i = 0; i < 512; i++) nums[String(i)] = 1;
+  const b = cleanSave({ stats: { ...nums, ...mine } });
+  ok(b.stats['ach:first_race'] === mine['ach:first_race'] && b.stats['racer:elon'] === 12 && !('0' in b.stats) && !('511' in b.stats), 'stats: 512 number-like counters are dropped, the unlocks and racer counts kept');
+  const many = { ...Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`c${i}`, 1])), ...mine };
+  const c = cleanSave({ stats: many }), kept = Object.keys(c.stats).filter(k => !['races', 'wins', 'coins', 'hitsGiven', 'hitsTaken'].includes(k));
+  ok(kept.length === 512 && c.stats['ach:first_race'] && c.stats['racer:elon'] === 12, 'stats: past 512 unknown counters, the unlocks and racer counts are kept first');
+  ok(canon(cleanSave(a)) === canon(a) && canon(cleanSave(c)) === canon(c), 'stats: cleaning again changes nothing');
+}
+
 /* ---------- the shared merge: src/moved.js exposes it as window.BKSaveMerge ---------- */
 const exposed = { location: { hostname: 'billionaire-kart.okgodoit.com', hash: '', search: '', pathname: '/' }, window: {} };
 runInNewContext(MOVED, { ...exposed, localStorage, history: { replaceState() {} }, atob: s => Buffer.from(s, 'base64').toString('binary'), btoa: s => Buffer.from(s, 'binary').toString('base64'), escape, unescape, JSON, Object, Array, Error, isFinite, Math });

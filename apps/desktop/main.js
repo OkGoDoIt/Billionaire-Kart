@@ -254,6 +254,7 @@ function ready() {
   ctl = new LoadController({
     liveOrigin, bundledOrigin: BUNDLED, startPath, forceBundled, log,
     isOnline: () => net.isOnline(),
+    onMenu: () => onBundledMenu(true),
     probe: () => probeLive(net.fetch, liveOrigin),
     // the current document is on its way out: events and links wait for the next one's snapshot
     load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
@@ -316,7 +317,7 @@ function onMessage(from, raw) {
     case 'window.setMode':
       if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
       return;
-    case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
+    case 'app.state': if (typeof args.screen === 'string') { lastScreen = args.screen.slice(0, 40); ctl.onScreen(); } return;
     case 'screen.keepAwake': return keepAwake(args.on === true);
     case 'app.setBackHandling': return;
     case 'store.set': {

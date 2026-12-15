@@ -8,7 +8,8 @@
      5. BUNDLED loads <bundled>/ and is final for this attempt.
    While bundled, the controller probes again (every 60 s, backing off 1, 5, 15 min after failures, and at once on
    resume, when the network comes back, and when the app returns to the front after 60 s or more away) and reports
-   changes; a live load happens again only when the player asks (nav.goLive), or when a room or
+   changes. These checks run only on the title or main menu; one that falls due elsewhere waits until the page is back
+   there. A live load happens again only when the player asks (nav.goLive), or when a room or
    Online link arrives on the title or main menu (liveForLink, amendment 2). A live load that fails takes the offer
    away (liveAvailable false) and checks again after 1, then 5, then 15 minutes; that count resets only when a live
    page reaches app.ready (amendment 3). A link does not wait for it: it is the player's own act, so it
@@ -22,6 +23,7 @@ const REPROBE_OK_MS = 60000, BACKOFF_MS = [60000, 5 * 60000, 15 * 60000];
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 const CRASH_MAX = 3, CRASH_WINDOW_MS = 60000;
 const AWAY_MS = 60000;
+const NETWORK_MS = 10000;   // a returning network brings a check at most this often
 
 /* The probe itself, given a fetch: 200 and a commit SHA, or it is not the game (a captive portal, an error page). */
 async function probeLive(fetch, liveOrigin, ms = PROBE_MS) {
@@ -33,9 +35,10 @@ async function probeLive(fetch, liveOrigin, ms = PROBE_MS) {
 }
 
 class LoadController {
-  constructor({ liveOrigin, bundledOrigin, startPath = null, forceBundled = false, isOnline = () => true, probe, load,
-    log = () => {}, onLiveAvailable = () => {}, onStopped = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
-    Object.assign(this, { liveOrigin, bundledOrigin, startPath, forceBundled, isOnline, probe, load, log, onLiveAvailable, onStopped, timers, now });
+  constructor({ liveOrigin, bundledOrigin, startPath = null, forceBundled = false, isOnline = () => true,
+    onMenu = () => true, probe, load, log = () => {}, onLiveAvailable = () => {}, onStopped = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
+    Object.assign(this, { liveOrigin, bundledOrigin, startPath, forceBundled, isOnline, onMenu, probe, load, log,
+      onLiveAvailable, onStopped, timers, now });
     this.state = 'idle';        // idle | probing | loading | committed | booting | live | bundled | stopped
     this.gen = 0;               // bumps on every START and every shell-started load; stale async results are ignored
     this.watch = false;
@@ -46,19 +49,23 @@ class LoadController {
     this.crashes = [];          // times of recent renderer crashes
     this.crashLoop = false;     // the bundled copy has been loaded once because of them
     this._t = null; this._probeT = null;
+    this.online = null;         // the OS's network state when last asked
+    this.probeDue = false;      // a background check fell due away from the title and main menu
+    this.checkedAt = -Infinity; // when the last background check ran
   }
 
   _clear() { if (this._t) this.timers.clearTimeout(this._t); this._t = null; }
-  _clearProbe() { if (this._probeT) this.timers.clearTimeout(this._probeT); this._probeT = null; }
+  _clearProbe() { if (this._probeT) this.timers.clearTimeout(this._probeT); this._probeT = null; this.probeDue = false; }
   _after(ms, fn) { this._clear(); const g = this.gen; this._t = this.timers.setTimeout(() => { if (g === this.gen) fn(); }, ms); }
 
   async start(reason = 'launch') {
     const g = ++this.gen;
     this._clear(); this._clearProbe();
     this.log('load: start', reason);
+    this.online = !!this.isOnline();   // so onNetwork sees the network come back even if it was gone from the start
     if (this.forceBundled) return this._bundled('forced');
     if (this.startPath) return this._live(this.startPath, false);
-    if (!this.isOnline()) return this._bundled('offline');
+    if (!this.online) return this._bundled('offline');
     this.state = 'probing';
     const ok = await this.probe();
     if (g !== this.gen) return;
@@ -125,12 +132,16 @@ class LoadController {
     if (awayMs >= AWAY_MS) this.probeNow();
   }
 
-  /* The OS's network state, polled: when it comes back, the bundled copy checks the live game at once (5.2). */
+  /* The OS's network state, polled: when it comes back after being gone, the bundled copy checks the live game
+     without the rest of its wait (5.2), but not within NETWORK_MS of the last check. */
   onNetwork(online) {
     const was = this.online;
     this.online = !!online;
-    if (this.online && was === false) this.probeNow();
+    if (this.online && was === false && this.state === 'bundled') this._scheduleProbe(Math.max(0, this.checkedAt + NETWORK_MS - this.now()));
   }
+
+  /* The page reported its screen: a check that waited for the title or main menu runs now. */
+  onScreen() { if (this.probeDue && this.state === 'bundled' && this.onMenu()) this._scheduleProbe(0); }
 
   /* The renderer died (not a clean exit). */
   onCrash(reason) {
@@ -213,7 +224,9 @@ class LoadController {
     this._probeT = this.timers.setTimeout(async () => {
       this._probeT = null;
       if (this.state !== 'bundled') return;
+      if (!this.onMenu()) { this.probeDue = true; return; }
       const g = this.gen;
+      this.checkedAt = this.now();
       const ok = await this.probe();
       if (g !== this.gen || this.state !== 'bundled') return;
       this._probed(ok);
@@ -262,4 +275,4 @@ function shellUserAgent(fallback, appName, version, os, form) {
   return ua + ` BillionaireKart/${version} (${os}; ${form})`;
 }
 
-module.exports = { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS, AWAY_MS };
+module.exports = { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS, AWAY_MS, NETWORK_MS };

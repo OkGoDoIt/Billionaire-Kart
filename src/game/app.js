@@ -138,6 +138,11 @@ export class App {
     if (action === 'mute') { this.audio?.toggleMute?.(); return; }
     if (action === 'fullscreen') { this.fullscreen(!document.fullscreenElement); return; }
     if (handleInstallAction(action)) return true;
+    if (action === 'mediaPause') {   // a remote's Play/Pause (inside an app): pauses a race and resumes it, never leaves a menu
+      const s = this.session, onPause = !!s?.paused && !this.menus.stack.length && ['pause', 'onlinePause'].includes(this.menus.screen?.spec.name);
+      if (!s || this.attract || (this.menus.visible && !onPause)) return false;
+      action = 'pause';
+    }
     if (this.menus.visible) return this.menus.handle(action, device);
     const s = this.session; if (!s || this.attract) return;
     if (action === 'pause' || (action === 'back' && device.startsWith('kb'))) { if (s.phase !== 'intro' && s.race.state !== 'done') this.pause(); else s.skipIntro(); }

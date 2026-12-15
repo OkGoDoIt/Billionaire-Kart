@@ -9,9 +9,12 @@
    Writes into input.touch. */
 import { clamp, lerp } from '../core/util.js';
 import { itemIcon } from './hud.js';
+import { shell } from '../platform/bridge.js';
+import { hasTouchScreen, handheldWord as deviceWord } from '../platform/device.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-const buzz = ms => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } };
+/* A short buzz under the thumb: the app's tap effect, or the browser's own vibration (app.haptics.tap); nothing with Vibration off. */
+const browserBuzz = ms => { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } };
 
 const TAP_MS = 230, TAP_MOVE = 12;      // a tap is shorter and stiller than this; until a touch is clearly not a tap, it does not steer
 /* When the finger touched and lifted, from the events themselves: a busy frame that delays the handlers
@@ -24,7 +27,8 @@ const GAS_GRACE = 0.22;                 // seconds the throttle holds after the 
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null } = {}) {
+    const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
     this.raw = 0; this.pedal = false; this.braking = false; this.gasT = 0; this.itemT = 0; this.trickT = 0; this.flickSeq = input.motion.seq;
@@ -100,7 +104,7 @@ export class TouchControls {
     this.sync(0);
   }
 
-  useItem() { this.itemT = 0.09; if (this.kart.item) buzz(12); }
+  useItem() { this.itemT = 0.09; if (this.kart.item) this.buzz(12); }
 
   /** Once per frame: turn thumbs into driving input, and reflect the kart's state in the controls. */
   sync(dt = 0) {
@@ -155,5 +159,6 @@ export class TouchControls {
   dispose() { this.setVisible(false); this.root.remove(); }
 }
 /** What the player is holding, for words like "flick your phone": a tablet once its short side is tablet-sized. */
-export const handheldWord = () => Math.min(screen.width || innerWidth, screen.height || innerHeight) >= 600 ? 'tablet' : 'phone';
-export const isTouchDevice = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+export const handheldWord = () => shell ? deviceWord() : Math.min(screen.width || innerWidth, screen.height || innerHeight) >= 600 ? 'tablet' : 'phone';
+/** Is there a touch screen for the on-screen controls? Inside an app the app says (a TV or a Steam Deck has none until touched). */
+export const isTouchDevice = () => shell ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;

@@ -2,6 +2,9 @@
    and tilt. Produces one driving state per local player plus menu navigation. */
 import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
+import { shell, has } from '../platform/bridge.js';
+import { hasKeyboard, notePad } from '../platform/device.js';
+import { padRumble, padStop, hapticStop } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -106,6 +109,17 @@ export const describePadBind = (bindings, action, family = 'xb') => { const l = 
     keyboard while no layout has taken that key for driving. R is reserved (src/core/keyboard.js); backslash is not. */
 export const rescueKey = (layout, keyBinds) => layout !== 'kb2' ? 'KeyR' : Object.values(keyBinds || {}).some(l => Object.values(l).some(k => k.includes('Backslash'))) ? null : 'Backslash';
 const MENU_KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'confirm', Space: 'confirm', Escape: 'back', Backspace: 'back', KeyP: 'pause' };
+/* Keys that arrive with no physical code: a TV remote's D-pad and Center in an Android WebView (KeyEvent DPAD_UP …
+   DPAD_CENTER come through as key 'ArrowUp' … 'Enter', keyCode 38 … 13, code '' when the remote sends no scan code,
+   as the emulator's does), Play/Pause as key 'MediaPlayPause' (179). They count as the keys they name. Everywhere a
+   key with no code at all is read this way; inside an app on a device with no keyboard (a TV) also a code the menus
+   do not use (a remote's own Select key). Where there is a keyboard, a code is always kept as it is, so a keypad
+   Enter or keypad arrow can still be bound (src/core/keyboard.js). */
+const KEY_FALLBACK = { ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', Enter: 'Enter', Escape: 'Escape', MediaPlayPause: 'MediaPlayPause' };
+export const keyCodeOf = e => (!e.code || (shell && !MENU_KEYS[e.code] && !hasKeyboard())) && KEY_FALLBACK[e.key] ? KEY_FALLBACK[e.key] : e.code;
+/* Inside an app, Play/Pause is its own action: it pauses a race and resumes it from the pause screen, and does nothing
+   on any other menu (src/game/app.js onMenu). A browser leaves the media keys to the browser, as before. */
+const menuKey = code => MENU_KEYS[code] || (shell && code === 'MediaPlayPause' ? 'mediaPause' : undefined);
 
 export class Input {
   constructor() {
@@ -129,29 +143,33 @@ export class Input {
     this.states = [blank(), blank(), blank(), blank()];
 
     addEventListener('keydown', e => {
-      if (this.captureKey || this.suppressed.has(e.code)) {
+      const code = keyCodeOf(e);
+      if (this.captureKey || this.suppressed.has(code)) {
         e.preventDefault();
-        this.keys.delete(e.code);
-        if (this.captureKey && !e.repeat && !this.suppressed.has(e.code)) {
-          this.suppressed.add(e.code); this.captureKey(e.code);
+        this.keys.delete(code);
+        if (this.captureKey && !e.repeat && !this.suppressed.has(code)) {
+          this.suppressed.add(code); this.captureKey(code);
         }
         return;
       }
       if (e.repeat) {
-        const action = MENU_KEYS[e.code];
+        const action = menuKey(code);
         if (action === 'confirm') e.preventDefault();
         if (['up', 'down', 'left', 'right'].includes(action) && this._menu(action, 'kb')) e.preventDefault();
         return;
       }
-      this.keys.add(e.code); this.tapped.add(e.code); this.lastDevice = 'kb'; this.kbUsed = true; this.onAnyInput?.();
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && !(e.target instanceof HTMLInputElement)) e.preventDefault();
-      if (this.onJoinKey?.(this._kbDeviceFor(e.code))) { e.preventDefault(); return; }
-      if (MENU_KEYS[e.code] && this._menu(MENU_KEYS[e.code], this._kbDeviceFor(e.code))) e.preventDefault();
-      if (e.code === 'KeyR' || e.code === 'Backslash') { const d = this._rescueDevice(e.code); if (d) this._menu('reset', d); }
-      if (e.code === 'KeyM') this._menu('mute', 'kb');
-      if (e.code === 'KeyF' && e.altKey || e.code === 'F11') this._menu('fullscreen', 'kb');
+      this.keys.add(code); this.tapped.add(code); this.lastDevice = 'kb'; this.kbUsed = true; this.onAnyInput?.();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code) && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+      // in an app with no real keyboard (a TV remote), keys drive the menus but join no one: the remote's Center is
+      // Enter, which a shared keyboard's Player 2 owns (src/core/keyboard.js), so its keys count as the solo keyboard
+      const remote = !!shell && !hasKeyboard(), dev = remote ? 'kb' : this._kbDeviceFor(code);
+      if (!remote && this.onJoinKey?.(dev)) { e.preventDefault(); return; }
+      if (menuKey(code) && this._menu(menuKey(code), dev)) e.preventDefault();
+      if (code === 'KeyR' || code === 'Backslash') { const d = this._rescueDevice(code); if (d) this._menu('reset', d); }
+      if (code === 'KeyM') this._menu('mute', 'kb');
+      if (code === 'KeyF' && e.altKey || code === 'F11') this._menu('fullscreen', 'kb');
     });
-    addEventListener('keyup', e => { this.keys.delete(e.code); this.suppressed.delete(e.code); });
+    addEventListener('keyup', e => { const code = keyCodeOf(e); this.keys.delete(code); this.suppressed.delete(code); });
     addEventListener('blur', () => { this.keys.clear(); this.suppressed.clear(); });
     addEventListener('gamepadconnected', e => { this.lastDevice = 'pad' + e.gamepad.index; this.onPads?.(); });
     addEventListener('gamepaddisconnected', e => { this._padGone(e.gamepad.index); this.onPads?.(); });
@@ -293,7 +311,7 @@ export class Input {
          (A confirms, B goes back). alt/alt2 stay on X/Y as before (nothing remaps them) */
       const now = { up: b(12) || gp.axes[1] < -0.6, down: b(13) || gp.axes[1] > 0.6, left: b(14) || gp.axes[0] < -0.6, right: b(15) || gp.axes[0] > 0.6, confirm: confirm.some(b), back: back.some(b), pause: !editor && has('pause'), reset: !editor && has('rescue'), alt: b(2), alt2: b(3) };
       // A trigger or shoulder button can be the first driving input on a hybrid device.
-      if (gp.buttons.some((button, j) => button.pressed && !prev.buttons?.[j])) this.lastDevice = dev;
+      if (gp.buttons.some((button, j) => button.pressed && !prev.buttons?.[j])) { this.lastDevice = dev; notePad(); }
       this.padPrev[i] = { ...now, buttons: gp.buttons.map(button => button.pressed) };
       if (captured || editor?.exclusive()) {
         this.padRepeat[i] = 0.38; continue;
@@ -301,7 +319,7 @@ export class Input {
       let anyDir = false;
       for (const k in now) {
         if (editor !== this.padEditor || editor?.exclusive()) break;
-        if (now[k] && !prev[k]) { this.lastDevice = dev; this.onAnyInput?.(); this._menu(k, dev); if (['up', 'down', 'left', 'right'].includes(k)) this.padRepeat[i] = 0.38; }
+        if (now[k] && !prev[k]) { this.lastDevice = dev; notePad(); this.onAnyInput?.(); this._menu(k, dev); if (['up', 'down', 'left', 'right'].includes(k)) this.padRepeat[i] = 0.38; }
         if (now[k] && ['up', 'down', 'left', 'right'].includes(k)) anyDir = k;
       }
       if (anyDir) { this.padRepeat[i] -= dt; if (this.padRepeat[i] <= 0) { this.padRepeat[i] = 0.12; this._menu(anyDir, dev); } }
@@ -313,6 +331,7 @@ export class Input {
     if (!pulse) return;
     clearTimeout(pulse.timer);
     this.motorPulses.delete(index);
+    if (pulse.slot >= 0) { padStop(pulse.slot); return; }   // a pad the app rumbles: the app stops it
     // Some drivers retain their last motor values until explicitly cleared.
     const { actuator } = pulse;
     const zero = () => actuator.playEffect('dual-rumble', { duration: 0, strongMagnitude: 0, weakMagnitude: 0 });
@@ -328,25 +347,32 @@ export class Input {
     for (const [index, pulse] of this.motorPulses) {
       if (player == null || pulse.player === player) this._endPulse(index);
     }
+    if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
   /** A new impact replaces this pad's previous deadline, independently of other players. */
   rumble(player, strong = 0.5, weak = 0.5, ms = 150) {
     if (!this.rumbleFocused || globalThis.document?.hidden) return;
+    if (this.rumbleOn?.() === false) return;   // Options: Vibration off (settings.rumble)
     const dev = this.assign[player];
     const ids = dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
     for (const index of ids) {
-      const actuator = navigator.getGamepads?.()[index]?.vibrationActuator;
-      if (!actuator?.playEffect) continue;
+      const gp = navigator.getGamepads?.()[index];
+      // a pad the app knows rumbles through the app (iPhone, iPad, Android); every other pad as before
+      const slot = shell && gp ? padRumble(index, gp.id, strong, weak, ms) : -1;
+      const actuator = gp?.vibrationActuator;
+      if (slot < 0 && !actuator?.playEffect) continue;
       const previous = this.motorPulses.get(index);
       if (previous) clearTimeout(previous.timer);
       const timer = setTimeout(() => this._endPulse(index), ms);
+      if (slot >= 0) { this.motorPulses.set(index, { slot, player, timer }); continue; }
       this.motorPulses.set(index, { actuator, player, timer });
       try {
         Promise.resolve(actuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })).catch(() => {});
       } catch { /* The actuator may have disconnected since the last poll. */ }
     }
-    if (dev === 'any' && this.touch.active && navigator.vibrate && strong > 0.5) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
+    // the phone itself: the app plays its own named effect for this moment (src/platform/haptics.js), so only a browser buzzes here
+    if (dev === 'any' && this.touch.active && navigator.vibrate && strong > 0.5 && !has('haptics')) { try { navigator.vibrate(Math.min(60, ms / 3)); } catch { /* ignore */ } }
   }
 
   /** Tilt steering. Must be called from a user gesture on iOS. Resolves to true when granted. */

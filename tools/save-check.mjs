@@ -170,13 +170,21 @@ for (const [name, raw] of Object.entries(SHAPES)) {
   ok(({}).polluted === undefined && ({}).race === undefined && ({}).races === undefined && ({}).x === undefined, `${name}: nothing leaks onto every object`);
 }
 
+/* Settings the game has learned since the old copy, with their defaults, in the order cleanSave writes them: a save
+   that does not hold one gets its default, which is the only difference from the old copy's result. */
+const ADDED = { rumble: true };   // Options: Vibration (W5)
+const OLD_NOW = x => {
+  const d = OLD(x), at = Object.keys(d.settings).indexOf('pausePortrait') + 1, e = Object.entries(d.settings);
+  return { ...d, settings: Object.fromEntries([...e.slice(0, at), ...Object.entries(ADDED), ...e.slice(at)]) };
+};
+
 /* ---------- old saves load exactly as before ---------- */
 // Every shape above, and the healthy save below, gives the game the same data the old cleaner gave it; only a save that
 // holds fields the game does not know loads differently, and then only by keeping those fields.
 const HAS_UNKNOWN = new Set(['extra keys everywhere', 'online data without a name']);
 for (const [name, raw] of Object.entries(SHAPES)) {
-  const x = stored(raw), now = cleanSave(x), then = OLD(x);
-  if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD(now)) === canon(then), `${name}: every known field loads as before`);
+  const x = stored(raw), now = cleanSave(x), then = OLD_NOW(x);
+  if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD_NOW(now)) === canon(then), `${name}: every known field loads as before`);
   else ok(canon(now) === canon(then) && JSON.stringify(now) === JSON.stringify(then), `${name}: loads exactly as before`);
 }
 {
@@ -193,7 +201,7 @@ const good = { settings: { music: 0.3, sfx: 0, quality: 'low', shake: false, pad
   best: { 'davos:200': { race: 95.25, lap: 30.5, racer: 'sam' }, 'davos:tt:50': { race: 120.75, lap: 39.5, racer: 'sam' } }, trophies: { 'seed:100': { rank: 2, points: 44, stars: 0 } },
   stats: { races: 40, wins: 9, coins: 812, hitsGiven: 77, hitsTaken: 66 }, drivingGuide: { kb: { drift: { binding: 'Space', uses: 3, shows: 2 } } }, online: { name: 'Pat' } };
 ok(canon(cleanSave(good)) === canon({ ...good, settings: { ...cleanSave(null).settings, ...good.settings } }), 'a healthy save loads unchanged');
-ok(JSON.stringify(cleanSave(good)) === JSON.stringify(OLD(good)), 'a healthy save loads exactly as the old cleaner loaded it');
+ok(JSON.stringify(cleanSave(good)) === JSON.stringify(OLD_NOW(good)), 'a healthy save loads exactly as the old cleaner loaded it (plus the default of each setting added since)');
 
 
 /* ---------- the #moved= import (src/moved.js) ---------- */
@@ -240,7 +248,7 @@ for (const junk of ['!!!not-base64', pack('just a string'), pack([1, 2]), pack(n
 
 /* ---------- unknown data survives (data a newer copy of the game wrote) ---------- */
 const NEWER = {
-  settings: { music: 0.5, rumble: false, theme: 'night', fov: 72.5 },
+  settings: { music: 0.5, glow: false, theme: 'night', fov: 72.5 },
   last: { racer: ['sam', 'zuck', 'elon', 'bill'], cc: 150, trialCc: 150, level: 'hard', cup: 'seed', track: 'davos', mirror: true },
   best: { 'davos:150': { race: 80, lap: 25, racer: 'elon', ghostId: 'g-1', splits: [20, 40, 60] } },
   trophies: { 'seed:150': { rank: 1, points: 60, stars: 3, at: 1765700000000 } },
@@ -249,7 +257,7 @@ const NEWER = {
   online: { name: 'Pat', color: 3 },
   achievements: { first: { at: 1765700000000 } }, pins: ['a', 'b'],
 };
-const UNKNOWN_PATHS = [['settings', 'rumble'], ['settings', 'theme'], ['settings', 'fov'], ['last', 'mirror'], ['best', 'davos:150', 'ghostId'], ['best', 'davos:150', 'splits'],
+const UNKNOWN_PATHS = [['settings', 'glow'], ['settings', 'theme'], ['settings', 'fov'], ['last', 'mirror'], ['best', 'davos:150', 'ghostId'], ['best', 'davos:150', 'splits'],
   ['trophies', 'seed:150', 'at'], ['stats', 'ach:x'], ['stats', 'racer:y'], ['drivingGuide', 'kb', 'drift', 'mastered'], ['online', 'color'], ['achievements'], ['pins']];
 const at = (o, path) => path.reduce((v, k) => (isObj(v) ? v[k] : undefined), o);
 const keeps = (d, paths = UNKNOWN_PATHS) => paths.filter(p => canon(at(d, p)) !== canon(at(NEWER, p))).map(p => p.join('.'));
@@ -340,6 +348,11 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   ok(m.stats['ach:x'] === 1 && m.stats['racer:y'] === 4 && m.stats.races === 51 && m.best['davos:150'].race === 80 && m.best['davos:100'].race === 91 && m.trophies['seed:150'].rank === 1 && m.settings.music === 0.2,
     'skew, pre-passthrough copy: the merge keeps every stats counter, record, and trophy, and the older copy\'s settings');
   ok(!shapeProblem(m), 'skew, pre-passthrough copy: the merged save is usable');
+  // a known loss: a setting added since (Vibration) is not carried by a pre-passthrough copy, so it comes back as its default
+  const off = { ...NEWER, settings: { ...NEWER.settings, rumble: false } };
+  const back = merge(plays(OLD(off)), off);
+  ok(back.settings.rumble === true && cleanSave(plays(OLD(off))).settings.rumble === true,
+    'skew, pre-passthrough copy (known loss): Vibration turned off comes back on once that copy writes the save');
 }
 {
   // a copy with this change, older than the data: what it writes keeps everything, and so does the merge either way round

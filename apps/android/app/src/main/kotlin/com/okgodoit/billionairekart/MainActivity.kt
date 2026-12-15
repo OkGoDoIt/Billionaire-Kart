@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var stoppedAt = 0L
     private var foreground = false
+    /** The page has been sent app.pause {inactive} (onPause, or the window lost focus to the shade or a dialog) and
+        not yet the matching app.resume: each pair is sent once, whichever of the two causes comes first. */
+    private var inactivePaused = false
     private var lastSideEffect = -SIDE_EFFECT_GAP_MS
     /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
         Cleared once a page that had it in its snapshot reaches app.ready. */
@@ -753,17 +756,33 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onResume() {
         super.onResume()
         foreground = true
-        if (webView != null) bridge.event("app.resume", JSONObject().put("reason", "inactive"))
+        // back from a pause; with the shade or a dialog still over the window, the resume waits for its focus
+        if (hasWindowFocus()) resumeInactive()
     }
 
     override fun onPause() {
         foreground = false
-        if (webView != null) {
-            haptics.stop("pause")
-            pads.stopAll("pause")
-        }
-        if (webView != null) bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+        pauseInactive()
         super.onPause()
+    }
+
+    /**
+     * app.pause {inactive}: the player is not looking at the game. onPause covers leaving the app; on Android 10+ the
+     * notification shade, a system dialog, or another app's window taking focus beside ours only takes the window's
+     * focus, so that counts too (the page pauses a local race on every reason).
+     */
+    private fun pauseInactive() {
+        if (webView == null || inactivePaused) return
+        inactivePaused = true
+        haptics.stop("pause")
+        pads.stopAll("pause")
+        bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+    }
+
+    private fun resumeInactive() {
+        if (webView == null || !inactivePaused) return
+        inactivePaused = false
+        bridge.event("app.resume", JSONObject().put("reason", "inactive"))
     }
 
     override fun onStop() {
@@ -833,7 +852,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) immersive()
+        if (hasFocus) {
+            immersive()
+            if (foreground) resumeInactive()
+        } else if (foreground) {
+            pauseInactive()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

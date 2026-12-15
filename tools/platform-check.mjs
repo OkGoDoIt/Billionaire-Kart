@@ -46,7 +46,15 @@
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
        rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus; a
        desktop app hides the pointer while racing.
-   Usage: node tools/platform-check.mjs [--root dir] */
+     - achievements, the Time Trial board, and app.state (W6): without an app a finished race adds no stats keys; with
+       an app that offers services and says the player is signed in, a prepared save earns exactly its rows at boot,
+       stored as numeric stats keys (ach:<id>) that survive a reload, another copy on the app's save, and a merge with
+       an older copy of the game (tools/save-fixture.mjs); each unlock is sent once per page load, progress for the
+       counting rows; nothing is sent signed out (until services.changed signs in), without services, in the attract
+       race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
+       racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
+       submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -56,6 +64,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -150,7 +159,275 @@ const toMain = async page => {
 };
 const clean = async (c, label) => { ok(!c.errors.length, `${label}: no page errors${c.errors.length ? ' (' + c.errors.join(' | ') + ')' : ''}`); await c.ctx.close(); };
 
+/** Race on to the finish: one lap, every local kart on the autopilot. */
+const finish = page => page.evaluate(async () => { const { AIDriver } = await import('/src/race/ai.js'); const { makeRng } = await import('/src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); });
+const racing = page => page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible, null, { timeout: 60000 }).catch(() => {});
+
+/* ---------- W6: achievements, the Time Trial board, and app.state (architecture 7) ---------- */
+const SVC = ['store', 'live', 'links', 'services', 'services.achievements', 'services.leaderboards'];
+const SIGNED_IN = { 'services.status': { ok: true, value: { kind: 'gamecenter', signedIn: true, alias: 'Tester' } } };
+const SIGNED_OUT = { 'services.status': { ok: true, value: { kind: 'gamecenter', signedIn: false } } };
+const unlocks = async page => (await posts(page)).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id);
+const achKeys = d => Object.keys(d?.stats || {}).filter(k => k.startsWith('ach:')).map(k => k.slice(4)).sort();
+const extraKeys = d => Object.keys(d?.stats || {}).filter(k => /^(ach|racer):/.test(k));
+const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+const svcPosts = async page => (await posts(page)).filter(m => /^(achievement|leaderboard)\./.test(m.cmd));
+/** Race on to the results: one lap, the player's kart(s) on the autopilot (the session itself is not an autopilot run). */
+const toResults = async (page, wait = 240000) => {
+  await page.waitForFunction(() => ['results', 'cupResults'].includes(BK.app.menus.screen?.spec.name), null, { timeout: wait }).catch(() => {});
+  await page.waitForTimeout(400);
+};
+/* A save that has earned some things already: first_race (recorded long ago), first_win, races_100, takeovers_100,
+   cup_seed (rank 1 at 100cc), and three_stars; not cup_unicorn (second), wins_25, or anything else. */
+const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTaken: 40, 'ach:first_race': 1700000000000, 'racer:elon': 2 },
+  trophies: { 'seed:100': { rank: 1, points: 60, stars: 3 }, 'unicorn:150': { rank: 2, points: 40, stars: 0 } }, best: { 'davos:tt:150': { race: 95, lap: 30, racer: 'elon' } } };
+const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
+
+async function servicesCases() {
+  // W6-0. without an app: a race to the finish leaves the save exactly as before (no ach: or racer: keys)
+  {
+    const c = await open({});
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.startSingle('apple-park'); });
+    await racing(page);
+    await finish(page);
+    await toResults(page);
+    const d = await stored(page, KEY);
+    ok(d?.stats.races === 1 && extraKeys(d).length === 0 && Object.keys(d.stats).sort().join() === 'coins,hitsGiven,hitsTaken,races,wins' && !(await page.evaluate(() => 'BKShell' in window)),
+      'W6 no app: a finished race leaves the five stats it always had and no ach: or racer: keys: ' + JSON.stringify(d?.stats));
+    await clean(c, 'W6 no app');
+  }
+
+  // W6-1. the save at boot: the right rows (and only those), stored as numeric stats keys, each sent once
+  const N = { [KEY]: { v: save(PREP), at: 1000 } };
+  {
+    const c = await open({ shell: { caps: SVC, replies: SIGNED_IN, save: N } });
+    const { page } = c;
+    await page.waitForTimeout(1500);
+    let d = await page.evaluate(() => BK.app.save.data);
+    const local = await stored(page, KEY), nat = await native(page, KEY);
+    ok(sameSet(achKeys(d), PREP_EARNED), 'W6 boot: the prepared save earns exactly ' + PREP_EARNED.join(', ') + ': ' + achKeys(d).join(', '));
+    ok(d.stats['ach:first_race'] === 1700000000000 && PREP_EARNED.every(id => Number.isFinite(d.stats['ach:' + id]) && d.stats['ach:' + id] > 1700000000000 || id === 'first_race'),
+      'W6 boot: an unlock is the time it was earned; one recorded before keeps its time');
+    ok(sameSet(achKeys(local), PREP_EARNED) && sameSet(achKeys(nat?.data), PREP_EARNED), 'W6 boot: stored in this origin\'s save and in the app\'s copy');
+    let u = await unlocks(page);
+    ok(sameSet(u, PREP_EARNED), 'W6 boot: achievement.unlock once for each recorded achievement: ' + u.join(', '));
+    const prog = Object.fromEntries((await posts(page)).filter(m => m.cmd === 'achievement.progress').map(m => [m.args.id, m.args.percent]));
+    ok(JSON.stringify(prog) === JSON.stringify({ wins_25: 12, coins_1000: 50, lawsuits_100: 40, trial_every_track: 7, diversified: 6 }), 'W6 boot: achievement.progress for the counting rows under way: ' + JSON.stringify(prog));
+    ok(!(await posts(page)).some(m => m.cmd === 'leaderboard.submit'), 'W6 boot: no leaderboard.submit from a best already in the save (no backfill)');
+    const st = (await posts(page)).filter(m => m.cmd === 'services.status');
+    ok(st.length === 1 && Number.isInteger(st[0].id), 'W6 boot: services.status asked once, as a request');
+    // a reload: the app's copy is the one it started with (without the unlocks); this origin's copy has them
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
+    await page.waitForTimeout(1500);
+    d = await page.evaluate(() => BK.app.save.data);
+    u = await unlocks(page);
+    ok(sameSet(achKeys(d), PREP_EARNED) && d.stats['ach:first_race'] === 1700000000000 && sameSet(u, PREP_EARNED), 'W6 reload: the unlocks survive the merge with the app\'s older copy, and are sent once in the new page load');
+    // an older copy of the game (before unknown data was carried through) writes the save; the app hands it back as a conflict
+    const { OLD } = await import('./save-fixture.mjs');
+    const old = OLD(JSON.parse(JSON.stringify(d))); old.stats.races++; old.settings.music = 0.25;
+    ok(!achKeys(old).length, 'W6 older copy: the fixture drops the unknown stats keys from what it writes');
+    // (what the app now holds is the older copy's write; it answers the page's next write with it, as a conflict)
+    await page.evaluate(([k, v]) => { const at = Date.now() + 5000; window.__native[k] = { v, at }; window.__deliver({ v: 1, ev: 'store.changed', data: { key: k, value: v, at, source: 'conflict' } }); }, [KEY, JSON.stringify(old)]);
+    await page.waitForTimeout(800);
+    d = await page.evaluate(() => BK.app.save.data);
+    const back = await native(page, KEY);
+    ok(sameSet(achKeys(d), PREP_EARNED) && d.stats.races === 121 && back?.data.stats.races === 121 && sameSet(achKeys(back?.data), PREP_EARNED) && back.data.stats['racer:elon'] === 2,
+      'W6 older copy: after the merge the game and the app\'s copy hold every unlock and racer count, and the older copy\'s race: ' + JSON.stringify(back?.data.stats));
+    ok(sameSet(await unlocks(page), PREP_EARNED), 'W6 older copy: nothing is sent again');
+    // a new device: the app's copy (with the unlocks) and an empty browser storage
+    const snap = await page.evaluate(k => window.__native[k], KEY);
+    await clean(c, 'W6 boot and reload');
+    const c2 = await open({ shell: { caps: SVC, replies: SIGNED_IN, save: { [KEY]: snap } } });
+    await c2.page.waitForTimeout(1500);
+    ok(sameSet(achKeys(await c2.page.evaluate(() => BK.app.save.data)), PREP_EARNED) && sameSet(await unlocks(c2.page), PREP_EARNED), 'W6 another copy on the app\'s save: the unlocks are there and are sent once');
+    await clean(c2, 'W6 app copy');
+  }
+
+  // W6-2. signed out: recorded, nothing sent; signing in sends what is recorded, once
+  {
+    const c = await open({ shell: { caps: SVC, replies: SIGNED_OUT, save: N } });
+    const { page } = c;
+    await page.waitForTimeout(1500);
+    ok(sameSet(achKeys(await page.evaluate(() => BK.app.save.data)), PREP_EARNED) && !(await svcPosts(page)).length, 'W6 signed out: the unlocks are recorded and nothing is sent');
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Tester' } }));
+    await page.waitForTimeout(300);
+    ok(sameSet(await unlocks(page), PREP_EARNED), 'W6 signed in later (services.changed): each recorded unlock sent once');
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: false } }));
+    await page.waitForTimeout(300);
+    const n = (await svcPosts(page)).length;
+    await page.evaluate(() => BK.app.services.challengeBeaten());
+    await page.waitForTimeout(300);
+    ok((await svcPosts(page)).length === n && (await page.evaluate(() => BK.app.save.data.stats['ach:challenge_beaten'])) > 0, 'W6 signed out again: a new unlock is recorded and not sent');
+    await clean(c, 'W6 signed out');
+  }
+
+  // W6-3. app without the services capability: recorded all the same (an app may gain the service later), nothing sent
+  {
+    const c = await open({ shell: { save: N } });
+    await c.page.waitForTimeout(1500);
+    ok(sameSet(achKeys(await c.page.evaluate(() => BK.app.save.data)), PREP_EARNED) && !(await svcPosts(c.page)).length && !(await posts(c.page)).some(m => m.cmd === 'services.status'),
+      'W6 an app without services: the unlocks are recorded; no services.* or achievement.* messages');
+    await clean(c, 'W6 no services');
+  }
+
+  // W6-4. the attract race and an autopilot: nothing checked, recorded, or sent
+  {
+    const c = await open({ shell: { caps: SVC, replies: SIGNED_IN } });
+    const { page } = c;
+    await page.waitForTimeout(4000);   // the title's attract race counts down and races meanwhile
+    ok(await page.evaluate(() => BK.app.attract && BK.app.session?.ach === null) && !achKeys(await page.evaluate(() => BK.app.save.data)).length && !(await svcPosts(page)).length,
+      'W6 attract race: no counters, nothing recorded or sent');
+    await toMain(page);
+    await page.evaluate(async () => {
+      const A = BK.app, m = await import('/src/content/achievements.js');
+      m.TRIAL_FLOOR_MS['apple-park'] = 1000;   // not the floor that stops it
+      A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' };
+      A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'timetrial', auto: true });
+    });
+    await racing(page);
+    await page.evaluate(() => { BK.app.session.race.laps = 1; const k = BK.app.session.race.players[0]; k.emit('rocketStart', 1); });
+    await toResults(page);
+    const d = await page.evaluate(() => BK.app.save.data);
+    ok(d.best['apple-park:tt:150']?.race > 0 && extraKeys(d).length === 0 && !(await svcPosts(page)).length, 'W6 autopilot: its Time Trial best and rocket start record and send nothing: ' + extraKeys(d).join(','));
+    await clean(c, 'W6 attract and autopilot');
+  }
+
+  // W6-5. scripted races through the real event path, signed in
+  {
+    const c = await open({ shell: { caps: SVC, replies: SIGNED_IN } });
+    const { page } = c;
+    const states = async () => (await posts(page)).filter(m => m.cmd === 'app.state').map(m => m.args);
+    await toMain(page);
+    ok((await states()).filter(s => ['title', 'main'].includes(s.screen)).every(s => !s.mode && !s.room), 'W6 app.state: the title and main menu carry no mode');
+    // a Time Trial at 150cc: a new best above the floor goes to the board, in milliseconds
+    await page.evaluate(async () => { (await import('/src/content/achievements.js')).TRIAL_FLOOR_MS['apple-park'] = 1000; const A = BK.app; A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.open('racers', { player: 0 }); });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => BK.app.startSingle('apple-park'));
+    await page.waitForFunction(() => BK.app.session?.config.mode === 'timetrial', null, { timeout: 60000 });
+    await racing(page);
+    await finish(page);
+    await toResults(page);
+    let list = await posts(page);
+    const sub = list.filter(m => m.cmd === 'leaderboard.submit'), best = await page.evaluate(() => BK.app.save.data.best['apple-park:tt:150']?.race);
+    ok(sub.length === 1 && sub[0].args.board === 'tt150_apple-park' && sub[0].args.value === Math.round(best * 1000) && !('id' in sub[0]),
+      'W6 Time Trial 150cc: one leaderboard.submit {board, value in ms}: ' + JSON.stringify(sub.map(m => m.args)) + ' best ' + best);
+    let st = await states();
+    ok(st.some(s => s.screen === 'racers' && s.mode === 'timetrial') && st.some(s => s.screen === 'race' && s.mode === 'timetrial') && st.some(s => s.screen === 'results' && s.mode === 'timetrial'),
+      'W6 app.state: racer select, the race, and the results say timetrial');
+    // the same rule refuses: under the floor, another class, not a new best
+    const refused = await page.evaluate(async () => {
+      const S = BK.app.services, m = await import('/src/content/achievements.js'), n0 = window.__posts.length;
+      m.TRIAL_FLOOR_MS['apple-park'] = 68000;
+      const sess = cc => ({ config: { trackId: 'apple-park', cc, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } });
+      S.raceDone(sess(150), [], { time: 40.2 });            // under the floor
+      S.raceDone(sess(100), [], { time: 100 });             // another class
+      S.raceDone(sess(150), [], null);                      // not a new best
+      S.raceDone({ config: { trackId: '_lab', cc: 150, mode: 'timetrial' }, ach: sess(150).ach }, [], { time: 300 });   // a track with no floor
+      return window.__posts.slice(n0).filter(p => p.cmd === 'leaderboard.submit').length;
+    });
+    ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a new best, or on a track with no floor');
+    // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 2 }); });
+    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 60000 });
+    await racing(page);
+    await page.evaluate(async () => {
+      const s = BK.app.session, race = s.race, k = race.players[0], cpu = race.karts.find(x => !x.isPlayer), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      cpu.ai.think = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false });   // the rival stays on the grid
+      k.emit('rocketStart', 1); k.emit('burnout'); k.emit('miniTurbo', 3); k.emit('dodged', 'antitrust'); for (let i = 0; i < 3; i++) k.emit('rescue');
+      race.emit('steal', { by: k, from: cpu, id: 'boost' });
+      race.emit('shock', { x: k.x, y: k.y, z: k.z, r: 30, by: k });
+      for (let i = 0; i < 3; i++) race.emit('kartHit', { by: k, victim: cpu, with: 'pr' });
+      race.emit('kartHit', { by: k, victim: cpu, with: 'bailout' });
+      await frame();
+    });
+    const during = achKeys(await page.evaluate(() => BK.app.save.data));
+    ok(!['rocket_start', 'stalled', 'spin_doctor'].some(id => during.includes(id)), 'W6 race: nothing from its events is recorded while the race is on');
+    await finish(page);
+    await toResults(page);
+    let d = await page.evaluate(() => BK.app.save.data);
+    const RACE2 = ['rocket_start', 'stalled', 'purple_sparks', 'case_dismissed', 'perfectly_legal', 'spin_doctor', 'too_big_to_fail', 'strategic_review', 'clean_audit', 'monopoly', 'first_win'];
+    const rank = await page.evaluate(() => BK.app.menus.screen?.spec.params?.results?.find(r => r.isPlayer)?.rank);
+    ok(RACE2.every(id => achKeys(d).includes(id)) && !achKeys(d).includes('long_term_thinking') && !achKeys(d).includes('board_meeting'),
+      'W6 Quick Race (won from the back, no hits): ' + RACE2.join(', ') + ' (rank ' + rank + '): ' + achKeys(d).join(', '));
+    st = await states();
+    ok(st.some(s => s.screen === 'race' && s.mode === 'quick') && st.some(s => s.screen === 'results' && s.mode === 'quick'), 'W6 app.state: a Quick Race and its results say quick');
+    // split screen: two players and two rivals; player 2 waits until both rivals are well ahead, then finishes last
+    await page.evaluate(async () => {
+      const A = BK.app; A.flow = { mode: 'vs', players: 2, devices: ['kb1', 'kb2'], racers: ['zuck', 'sam'], cc: 150, level: 'normal' };
+      A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 4 });
+    });
+    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 4, null, { timeout: 60000 });
+    await racing(page);
+    await page.evaluate(async () => {
+      const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
+      const s = BK.session, race = s.race; race.laps = 1;
+      const [p1, p2] = race.players, a1 = new AIDriver(p1, 'hard', makeRng(5)), a2 = new AIDriver(p2, 'hard', makeRng(6)), still = { steer: 0, throttle: 0, brake: 0, drift: false, item: false };
+      const rivalsAhead = () => race.karts.filter(k => !k.isPlayer).every(k => k.finished || k.raceDistance > race.distance * 0.6);
+      s.autopilots = [a1, { think: dt => (rivalsAhead() ? a2.think(dt) : still) }];
+    });
+    await toResults(page, 300000);
+    d = await page.evaluate(() => BK.app.save.data);
+    const res = await page.evaluate(() => BK.app.menus.screen?.spec.params?.results?.map(r => `${r.racer.id}:${r.rank}${r.estimated ? '?' : ''}`).join(' '));
+    ok(achKeys(d).includes('board_meeting') && achKeys(d).includes('long_term_thinking'), 'W6 split screen (player 2 last of four): board_meeting and long_term_thinking: ' + res);
+    ok(d.stats['racer:elon'] === 2 && d.stats['racer:zuck'] === 1 && d.stats['racer:sam'] === 1, 'W6 racers finished with, per racer, as numeric stats: ' + extraKeys(d).filter(k => k.startsWith('racer:')).map(k => k + '=' + d.stats[k]).join(' '));
+    list = await posts(page);
+    const u = list.filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id);
+    ok(sameSet(u, achKeys(d)) && new Set(u).size === u.length, 'W6 every recorded unlock is sent once, and only those: ' + u.length);
+    ok(list.filter(m => m.cmd === 'leaderboard.submit').length === 1, 'W6 nothing but the Time Trial best submits to a board');
+    ok(list.filter(m => /^(achievement|leaderboard)\./.test(m.cmd)).every(m => !('id' in m) && m.v === 1), 'W6 unlock, progress, and submit are notices');
+    // a challenge beaten on the results screen
+    await page.evaluate(async () => {
+      const A = BK.app, { TRACK_BY_ID } = await import('/src/content/tracks.js'), { RACER_BY_ID } = await import('/src/content/racers.js');
+      A.flow = { ...A.flow, challenge: { id: 'x', mode: 'race', track: 'apple-park', trackDef: TRACK_BY_ID['apple-park'], time: 999, cc: 150, racer: RACER_BY_ID.elon } };
+      const results = [{ racer: RACER_BY_ID.elon, rank: 1, time: 90, isPlayer: true, playerIndex: 0, stats: {}, kart: { lapTimes: [90] } }];
+      A.menus.reset('results', { results, gp: null, track: TRACK_BY_ID['apple-park'], records: null });
+    });
+    await page.waitForTimeout(300);
+    ok((await page.evaluate(() => BK.app.save.data.stats['ach:challenge_beaten'])) > 0 && (await unlocks(page)).includes('challenge_beaten') && /Challenge beaten/.test(await page.evaluate(() => document.querySelector('.res-vs')?.textContent || '')),
+      'W6 a challenge beaten on the results screen: challenge_beaten');
+    // a Grand Prix's screens, and an online room
+    await page.evaluate(() => { const A = BK.app; A.quitToMenu(); });
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'gp', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.open('cups'); });
+    await page.waitForTimeout(200);
+    await page.evaluate(async () => {
+      const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+      A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', phase: 'lobby', members: [{ id: 'm1', handle: { title: 0, n: 1 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
+      A.menus.open('onlineRoom');
+    });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => { const o = BK.app.online; o.room = { ...o.room, public: true, code: 'PQRS' }; BK.app.services.refreshState(); });
+    await page.waitForTimeout(200);
+    st = await states();
+    const last = st.slice(-2);
+    ok(st.some(s => s.screen === 'cups' && s.mode === 'grandprix'), 'W6 app.state: choosing a cup says grandprix');
+    ok(JSON.stringify(last[0]) === JSON.stringify({ screen: 'onlineRoom', mode: 'online', room: { joinable: true, code: 'BCDF' } }) && JSON.stringify(last[1]) === JSON.stringify({ screen: 'onlineRoom', mode: 'online', room: { joinable: false } }),
+      'W6 app.state: a friends\' room is joinable with its code; a public one is not, and has no code: ' + JSON.stringify(last));
+    // an online race's results (this test server has no race server: a stand-in session and results)
+    const online = await page.evaluate(() => {
+      const S = BK.app.services, n0 = window.__posts.length;
+      const kart = id => ({ racer: { id }, stats: { hitsTaken: 2, overtakes: 0, airtime: 0 }, rank: 2 });
+      const run = (pub, after) => {
+        const me = kart('dario'), cpu = kart('bill'), sess = { config: { mode: 'race' }, net: {}, race: { players: [me], karts: [cpu, me] } };
+        sess.ach = S.raceStart(sess);
+        S.onlineDone(sess, { member: 'm1', slot: 1, rank: 2, time: 95.5, estimated: false, before: 9e8, after }, { public: pub });
+      };
+      run(false, 2e9); const priv = { pub: !!BK.app.save.data.stats['ach:going_public'], uni: !!BK.app.save.data.stats['ach:unicorn_status'] };
+      run(true, 1.1e9);
+      return { priv, uni: !!BK.app.save.data.stats['ach:unicorn_status'], dario: BK.app.save.data.stats['racer:dario'], sent: window.__posts.slice(n0).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id) };
+    });
+    ok(online.priv.pub && !online.priv.uni && online.uni && online.dario === 2 && sameSet(online.sent, ['going_public', 'unicorn_status']),
+      'W6 online results: going_public from a friends\' room; unicorn_status only from a public race past a billion; the racer counts: ' + JSON.stringify(online));
+    await clean(c, 'W6 races');
+  }
+}
+
+const SKIP = Symbol('skip');
 try {
+  if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -701,8 +978,6 @@ try {
   }
 
   // 16b. links held through results, a cup, a room taken mid-race, and an online room
-  const finish = page => page.evaluate(async () => { const { AIDriver } = await import('/src/race/ai.js'); const { makeRng } = await import('/src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); });
-  const racing = page => page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible, null, { timeout: 60000 }).catch(() => {});
   const link = (page, url) => page.evaluate(u => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + u, source: 'scheme' } }), url);
   {
     // a Quick Race: the link waits on the results the player just earned, and goes once they leave them
@@ -1096,7 +1371,8 @@ try {
       await clean(c, 'W4b TV');
     }
   }
-} catch (e) { fails++; console.error('platform-check: FAIL', e.message); }
+  await servicesCases();
+} catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }
 console.log('platform-check: ok');

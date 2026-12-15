@@ -23,6 +23,18 @@ if (bkStartPath != null && !bkStartPath.startsWith("/")) {
 
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// versionCode: Play refuses a second upload with the same code. -PbkVersionCode or BK_VERSION_CODE sets it; otherwise
+// the number of commits on HEAD, which only grows on main (a shallow clone counts 1: release builds need full history).
+val repoRootPath = rootProject.layout.projectDirectory.dir("../..").asFile.path
+val bkVersionCode = (providers.gradleProperty("bkVersionCode").orNull ?: System.getenv("BK_VERSION_CODE"))?.trim()
+    ?: providers.exec { commandLine("git", "-C", repoRootPath, "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
+val versionCodeValue = bkVersionCode.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+    ?: throw GradleException("versionCode must be a whole number from 1 to 2100000000 (got '$bkVersionCode')")
+
+// A release build without the release signing key would be an unsigned package that Play refuses at upload; it fails
+// here instead, unless -PbkAllowUnsigned=true says an unsigned build is wanted (local testing).
+val bkAllowUnsigned = providers.gradleProperty("bkAllowUnsigned").orNull == "true"
+
 android {
     namespace = "com.okgodoit.billionairekart"
     compileSdk = 36
@@ -32,7 +44,7 @@ android {
         applicationId = "com.okgodoit.billionairekart"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = versionCodeValue
         versionName = "1.0.0"
         buildConfigField("String", "LIVE_ORIGIN", quoted(releaseLiveOrigin))
         buildConfigField("boolean", "FORCE_BUNDLED", "false")
@@ -114,6 +126,26 @@ abstract class BuildSiteTask : DefaultTask() {
         check(File(site, "version.txt").readText().trim() == head.get()) { "stamped copy does not match HEAD" }
     }
 }
+
+abstract class CheckReleaseSigningTask : DefaultTask() {
+    @get:Input abstract val signed: Property<Boolean>
+    @get:Input abstract val allowUnsigned: Property<Boolean>
+
+    @TaskAction
+    fun run() {
+        if (!signed.get() && !allowUnsigned.get()) throw GradleException(
+            "No release signing key: set bkKeystore, bkKeystorePassword, bkKeyAlias, and bkKeyPassword in " +
+                "~/.gradle/gradle.properties (or BK_KEYSTORE and the other BK_ variables), or pass -PbkAllowUnsigned=true " +
+                "for an unsigned local build."
+        )
+    }
+}
+
+val checkReleaseSigning = tasks.register<CheckReleaseSigningTask>("checkReleaseSigning") {
+    signed.set(android.signingConfigs.findByName("release") != null)
+    allowUnsigned.set(bkAllowUnsigned)
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
 
 val repoRootDir = rootProject.layout.projectDirectory.dir("../..")
 val gitHead = providers.exec {

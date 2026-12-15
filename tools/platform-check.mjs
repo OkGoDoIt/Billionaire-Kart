@@ -144,13 +144,17 @@ async function open({ shell = null, local = {}, query = '', phone = false, fill 
   await page.waitForFunction(names => names.includes(window.BK?.app?.menus?.screen?.spec.name), first, { timeout: 120000 });
   return { ctx, page, errors };
 }
+/* Give the page `ms` of time and, in it, the frames that 25 a second would draw (12 at most): a machine without a GPU may
+   draw three a second, and gets as far here as any other. */
+const wait = (page, ms, frames = Math.min(12, Math.ceil(ms / 40))) => Promise.all([page.waitForTimeout(ms),
+  page.evaluate(n => Promise.race([new Promise(r => setTimeout(r, 20000)), (async () => { while (n-- > 0) await new Promise(r => requestAnimationFrame(r)); })()]), frames).catch(() => {})]);   // (a page on its way out of a reload has no frames to give)
 const posts = page => page.evaluate(() => window.__posts || []);
 const sets = (list, key) => list.filter(m => m.cmd === 'store.set' && m.args.key === key);
 const stamps = page => page.evaluate(() => JSON.parse(localStorage.getItem('bk-store-at') || '{}'));
 const stored = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem(k) || 'null'), key);
 const native = (page, key) => page.evaluate(k => { const e = window.__native[k]; return e ? { at: e.at, data: JSON.parse(e.v) } : null; }, key);
 const toMain = async page => {
-  await page.waitForTimeout(600);
+  await wait(page, 600);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
 };
@@ -170,9 +174,9 @@ const extraKeys = d => Object.keys(d?.stats || {}).filter(k => /^(ach|racer):/.t
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const svcPosts = async page => (await posts(page)).filter(m => /^(achievement|leaderboard)\./.test(m.cmd));
 /** Race on to the results: one lap, the player's kart(s) on the autopilot (the session itself is not an autopilot run). */
-const toResults = async (page, wait = 240000) => {
-  await page.waitForFunction(() => ['results', 'cupResults'].includes(BK.app.menus.screen?.spec.name), null, { timeout: wait }).catch(() => {});
-  await page.waitForTimeout(400);
+const toResults = async (page, timeout = 240000) => {
+  await page.waitForFunction(() => ['results', 'cupResults'].includes(BK.app.menus.screen?.spec.name), null, { timeout }).catch(() => {});
+  await wait(page, 400);
 };
 /* A save that has earned some things already: first_race (recorded long ago), first_win, races_100, takeovers_100,
    cup_seed (rank 1 at 100cc), and three_stars; not cup_unicorn (second), wins_25, or anything else. */
@@ -201,7 +205,7 @@ async function servicesCases() {
   {
     const c = await open({ shell: { caps: SVC, replies: SIGNED_IN, save: N } });
     const { page } = c;
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     let d = await page.evaluate(() => BK.app.save.data);
     const local = await stored(page, KEY), nat = await native(page, KEY);
     ok(sameSet(achKeys(d), PREP_EARNED), 'W6 boot: the prepared save earns exactly ' + PREP_EARNED.join(', ') + ': ' + achKeys(d).join(', '));
@@ -218,7 +222,7 @@ async function servicesCases() {
     // a reload: the app's copy is the one it started with (without the unlocks); this origin's copy has them
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });   // window.BK: the game has not set it yet when 'load' fires
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     d = await page.evaluate(() => BK.app.save.data);
     u = await unlocks(page);
     ok(sameSet(achKeys(d), PREP_EARNED) && d.stats['ach:first_race'] === 1700000000000 && sameSet(u, PREP_EARNED), 'W6 reload: the unlocks survive the merge with the app\'s older copy, and are sent once in the new page load');
@@ -228,7 +232,7 @@ async function servicesCases() {
     ok(!achKeys(old).length, 'W6 older copy: the fixture drops the unknown stats keys from what it writes');
     // (what the app now holds is the older copy's write; it answers the page's next write with it, as a conflict)
     await page.evaluate(([k, v]) => { const at = Date.now() + 5000; window.__native[k] = { v, at }; window.__deliver({ v: 1, ev: 'store.changed', data: { key: k, value: v, at, source: 'conflict' } }); }, [KEY, JSON.stringify(old)]);
-    await page.waitForTimeout(800);
+    await wait(page, 800);
     d = await page.evaluate(() => BK.app.save.data);
     const back = await native(page, KEY);
     ok(sameSet(achKeys(d), PREP_EARNED) && d.stats.races === 121 && back?.data.stats.races === 121 && sameSet(achKeys(back?.data), PREP_EARNED) && back.data.stats['racer:elon'] === 2,
@@ -238,7 +242,7 @@ async function servicesCases() {
     const snap = await page.evaluate(k => window.__native[k], KEY);
     await clean(c, 'W6 boot and reload');
     const c2 = await open({ shell: { caps: SVC, replies: SIGNED_IN, save: { [KEY]: snap } } });
-    await c2.page.waitForTimeout(1500);
+    await wait(c2.page, 1500);
     ok(sameSet(achKeys(await c2.page.evaluate(() => BK.app.save.data)), PREP_EARNED) && sameSet(await unlocks(c2.page), PREP_EARNED), 'W6 another copy on the app\'s save: the unlocks are there and are sent once');
     await clean(c2, 'W6 app copy');
   }
@@ -247,19 +251,19 @@ async function servicesCases() {
   {
     const c = await open({ shell: { caps: SVC, replies: SIGNED_OUT, save: N } });
     const { page } = c;
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     ok(sameSet(achKeys(await page.evaluate(() => BK.app.save.data)), PREP_EARNED) && !(await svcPosts(page)).length, 'W6 signed out: the unlocks are recorded and nothing is sent');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Tester' } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(sameSet(await unlocks(page), PREP_EARNED), 'W6 signed in later (services.changed): each recorded unlock sent once');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: false } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     const n = (await svcPosts(page)).length;
     await page.evaluate(() => BK.app.services.challengeBeaten());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok((await svcPosts(page)).length === n && (await page.evaluate(() => BK.app.save.data.stats['ach:challenge_beaten'])) > 0, 'W6 signed out again: a new unlock is recorded and not sent');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Other' } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(sameSet((await unlocks(page)).slice(PREP_EARNED.length), [...PREP_EARNED, 'challenge_beaten']), 'W6 signed in again (another player, perhaps): every recorded unlock sent again, once');
     await clean(c, 'W6 signed out');
   }
@@ -267,7 +271,7 @@ async function servicesCases() {
   // W6-3. an app without a game service: recorded all the same (kept for the day the app gains one), nothing sent
   {
     const c = await open({ shell: { save: N } });
-    await c.page.waitForTimeout(1500);
+    await wait(c.page, 1500);
     const d = await c.page.evaluate(() => BK.app.save.data), nat = await native(c.page, KEY), w = sets(await posts(c.page), KEY);
     ok(sameSet(achKeys(d), PREP_EARNED) && sameSet(achKeys(nat?.data), PREP_EARNED) && w.length === 1 && w[0].args.base === 1000,
       'W6 an app without services: the unlocks are recorded in one save write the app accepts: ' + achKeys(nat?.data).join(', '));
@@ -279,7 +283,7 @@ async function servicesCases() {
   {
     const c = await open({ shell: { caps: SVC, replies: SIGNED_IN } });
     const { page } = c;
-    await page.waitForTimeout(4000);   // the title's attract race counts down and races meanwhile
+    await wait(page, 4000);   // the title's attract race counts down and races meanwhile
     ok(await page.evaluate(() => BK.app.attract && BK.app.session?.ach === null) && !achKeys(await page.evaluate(() => BK.app.save.data)).length && !(await svcPosts(page)).length,
       'W6 attract race: no counters, nothing recorded or sent');
     await toMain(page);
@@ -306,7 +310,7 @@ async function servicesCases() {
     ok((await states()).filter(s => ['title', 'main'].includes(s.screen)).every(s => !s.mode && !s.room), 'W6 app.state: the title and main menu carry no mode');
     // a Time Trial at 150cc: a new best above the floor goes to the board, in milliseconds
     await page.evaluate(async () => { (await import('/src/content/achievements.js')).TRIAL_FLOOR_MS['apple-park'] = 1000; const A = BK.app; A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.open('racers', { player: 0 }); });
-    await page.waitForTimeout(200);
+    await wait(page, 200);
     await page.evaluate(() => BK.app.startSingle('apple-park'));
     await page.waitForFunction(() => BK.app.session?.config.mode === 'timetrial', null, { timeout: 60000 });
     await racing(page);
@@ -387,22 +391,22 @@ async function servicesCases() {
       const results = [{ racer: RACER_BY_ID.elon, rank: 1, time: 90, isPlayer: true, playerIndex: 0, stats: {}, kart: { lapTimes: [90] } }];
       A.menus.reset('results', { results, gp: null, track: TRACK_BY_ID['apple-park'], records: null });
     });
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok((await page.evaluate(() => BK.app.save.data.stats['ach:challenge_beaten'])) > 0 && (await unlocks(page)).includes('challenge_beaten') && /Challenge beaten/.test(await page.evaluate(() => document.querySelector('.res-vs')?.textContent || '')),
       'W6 a challenge beaten on the results screen: challenge_beaten');
     // a Grand Prix's screens, and an online room
     await page.evaluate(() => { const A = BK.app; A.quitToMenu(); });
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'gp', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.open('cups'); });
-    await page.waitForTimeout(200);
+    await wait(page, 200);
     await page.evaluate(async () => {
       const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
       A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', phase: 'lobby', members: [{ id: 'm1', handle: { title: 0, n: 1 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
       A.menus.open('onlineRoom');
     });
-    await page.waitForTimeout(200);
+    await wait(page, 200);
     await page.evaluate(() => { const o = BK.app.online; o.room = { ...o.room, public: true, code: 'PQRS' }; BK.app.services.refreshState(); });
-    await page.waitForTimeout(200);
+    await wait(page, 200);
     st = await states();
     const last = st.slice(-2);
     ok(st.some(s => s.screen === 'cups' && s.mode === 'grandprix'), 'W6 app.state: choosing a cup says grandprix');
@@ -436,7 +440,7 @@ try {
   {
     const c = await open({ phone: true, query: '?install=ios' });
     const { page } = c;
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     const s = await page.evaluate(async () => {
       const P = (await import('/src/platform/platform.js')).default, store = await import('/src/platform/store.js');
       return { shell: 'BKShell' in window, native: P.native, mode: P.mode, has: P.has('store'), ctx: P.context(), sheet: !!document.querySelector('.install-overlay'),
@@ -445,7 +449,7 @@ try {
     ok(!s.shell && !s.native && s.mode === 'web' && !s.has, 'no app: no BKShell, P.native false, mode web, no capabilities');
     ok(s.sheet, 'no app: a phone browser is still offered the get-the-app sheet (?install=ios)');
     ok(s.style === null && Object.keys(s.ctx).length === 0 && s.state === false, 'no app: no inset styles, no analytics extras, P.state sends nothing');
-    await page.click('.install-play'); await page.waitForTimeout(300);
+    await page.click('.install-play'); await wait(page, 300);
     if (await page.evaluate(() => BK.app.menus.screen.spec.name === 'title')) await toMain(page);
     await page.evaluate(() => BK.app.save.set('music', 0.4));
     const keys = await page.evaluate(() => Object.keys(localStorage).sort());
@@ -458,7 +462,7 @@ try {
     const c = await open({ phone: true, query: '?install=ios', shell: { insets: { t: 11, r: 22, b: 33, l: 44 } } });
     const { page } = c;
     await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.ready'), null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     let list = await posts(page);
     const at = cmd => list.findIndex(m => m.cmd === cmd);
     ok(list[0]?.cmd === 'app.boot' && list[0].args.step === 0, 'app: app.boot {step:0} is the first message');
@@ -470,7 +474,7 @@ try {
     const insets = await page.evaluate(() => ['t', 'r', 'b', 'l'].map(k => getComputedStyle(document.documentElement).getPropertyValue('--safe-' + k).trim()));
     ok(insets.join() === '11px,22px,33px,44px', 'app: BKShell.insets set --safe-t/r/b/l: ' + insets.join(' '));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'screen.insets', data: { t: 5, r: 0, b: 7, l: 0 } }));
-    await page.waitForTimeout(100);
+    await wait(page, 100);
     ok(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--safe-b').trim()) === '7px', 'app: a screen.insets event updates them');
     await toMain(page);
     const main = await page.evaluate(() => document.querySelector('.menu-layer').innerText);
@@ -480,10 +484,10 @@ try {
     ok(!/install app/i.test(await page.evaluate(() => document.querySelector('.menu-layer').innerText)), 'app: no Install app row in Options');
     // a race on screen: the attract race made the player's (the menus' close is what a race start does)
     await page.evaluate(() => { BK.app.menus.close(); BK.app.attract = false; });
-    await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.state' && m.args.screen === 'race'), null, { timeout: 5000 }).catch(() => {});
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.state' && m.args.screen === 'race'), null, { timeout: 30000 }).catch(() => {});
+    await wait(page, 300);
     await page.evaluate(() => BK.app.toTitle());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     list = await posts(page);
     const states = list.filter(m => m.cmd === 'app.state').map(m => m.args.screen);
     const backs = list.filter(m => m.cmd === 'app.setBackHandling').map(m => m.args.on);
@@ -533,7 +537,7 @@ try {
     const appCopy = { [KEY]: { v: save({ stats: { races: 9, wins: 4, ...EARNED }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, best: { 'davos:100': { race: 75, racer: 'zuck' } } }), at: 5000 } };
     const c = await open({ local: { [KEY]: L }, shell: { save: {}, native: appCopy } });
     const { page } = c;
-    await page.waitForFunction(k => window.__posts.filter(m => m.cmd === 'store.set' && m.args.key === k).length >= 2, KEY, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(k => window.__posts.filter(m => m.cmd === 'store.set' && m.args.key === k).length >= 2, KEY, { timeout: 30000 }).catch(() => {});
     const w = sets(await posts(page), KEY), n = await native(page, KEY);
     ok(w[0]?.args.base === 0, 'reconcile, only here: offered to the app with base 0');
     ok(w[1]?.args.base === 5000, 'reconcile, only here: refused (the app had a copy), merged, and written again on the app\'s stamp');
@@ -592,13 +596,13 @@ try {
     ok(full, 'full storage: the app\'s copies did not fit in this origin\'s storage (the case is real)');
     ok(d.stats.races === 12 && d.best['davos:100']?.race === 44 && d.trophies['seed:100']?.rank === 1, 'full storage: the game still runs on the app\'s save' + (d.stats.races === 12 ? '' : ' ' + JSON.stringify(d.stats)));
     await page.evaluate(() => BK.app.save.set('music', 0.33));
-    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 30000 }).catch(() => {});
     const w = sets(await posts(page), KEY), n = await native(page, KEY);
     ok(w[0]?.args.base !== 1000, 'full storage: the app\'s stamp was not taken without its copy (first write on base ' + w[0]?.args.base + ')');
     ok(n?.data.stats.races === 12 && n.data.best['davos:100']?.race === 44 && n.data.trophies['seed:100']?.rank === 1 && n.data.settings.music === 0.33,
       'full storage: after the first write the app keeps its records and has the new setting: ' + JSON.stringify(n?.data.stats) + ' music ' + n?.data.settings?.music);
     await page.evaluate(() => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 65, step: 0.1, d: [] }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok((await native(page, GHOST))?.data.time === 61, 'full storage: a slower ghost does not replace the app\'s faster one');
     await clean(c, 'full storage');
   }
@@ -612,7 +616,7 @@ try {
     ok((await stored(page, KEY))?.stats.races === 2, 'full storage, older copy here: the merge did not fit in this origin\'s storage (the case is real)');
     ok(d.stats.races === 12 && d.best['mars-colony:100']?.race === 60 && d.best['davos:150']?.race === 30 && d.trophies['seed:100']?.rank === 1, 'full storage, older copy here: the game runs on the merge, not the old copy');
     await page.evaluate(() => BK.app.save.set('music', 0.33));
-    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 30000 }).catch(() => {});
     const n = await native(page, KEY);
     ok(n?.data.stats.races === 12 && n.data.best['mars-colony:100']?.race === 60 && n.data.best['capitol-hill:100']?.race === 58 && n.data.best['davos:150']?.race === 30 && n.data.trophies['seed:100']?.rank === 1 && n.data.settings.music === 0.33,
       'full storage, older copy here: after the first write the app keeps its records and has the new setting: ' + JSON.stringify(n?.data.stats) + ' ' + Object.keys(n?.data.best || {}).join(','));
@@ -624,7 +628,7 @@ try {
     const c = await open({ shell: { save: { [KEY]: { v: save({ stats: { races: 3 } }), at: 1000 } }, native: {} } });
     const { page } = c;
     await page.evaluate(() => { BK.app.save.data.stats.races = 9; BK.app.save.write(); });
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     const w = sets(await posts(page), KEY).pop(), n = await native(page, KEY), st = await stamps(page);
     ok(w?.args.base > 0 && n?.data.stats.races === 9 && n.at === w.args.at && st[KEY] === n.at, 'the app lost a key this page has a stamp for: the next write lands and the stamps agree: base ' + w?.args.base);
     await clean(c, 'lost key');
@@ -635,7 +639,7 @@ try {
     const c = await open({ noMerge: true, local: { [KEY]: save({ stats: { races: 2 } }) }, shell: { save: N } });
     const { page } = c;
     await page.evaluate(() => BK.app.save.set('music', 0.5));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(!sets(await posts(page), KEY).length && !(await page.evaluate(() => localStorage.getItem('bk-store-at'))) && (await native(page, KEY))?.data.stats.races === 7,
       'no shared merge: no store.set, no stamps, the app\'s copy untouched');
     await clean(c, 'no merge');
@@ -656,7 +660,7 @@ try {
     const c = await open({ phone: true, shell: { caps: ['store', 'live', 'haptics'] } });
     const { page } = c;
     const fx = async () => (await posts(page)).filter(m => m.cmd === 'haptic.play');
-    await page.waitForTimeout(4000);   // the title's attract race counts down and races meanwhile
+    await wait(page, 4000);   // the title's attract race counts down and races meanwhile
     ok(!(await fx()).length, 'haptics: nothing in the title\'s attract race');
     await toMain(page);
     await page.evaluate(() => { const A = BK.app; A.save.data.settings.motionAsked = true; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
@@ -679,15 +683,15 @@ try {
       'haptics: the k of each effect (6.2): ' + JSON.stringify(list.map(m => m.args)));
     ok(list.every(m => m.v === 1 && !('id' in m)), 'haptics: haptic.play is a notice');
     // a burst: 100 bumps in one frame
-    await page.waitForTimeout(1100);
-    await page.evaluate(async () => { const k = BK.app.session.race.players[0]; for (let i = 0; i < 100; i++) k.emit('bump', { v: 10 }); await new Promise(r => setTimeout(r, 300)); });
+    await wait(page, 1100);
+    await page.evaluate(async () => { const k = BK.app.session.race.players[0]; for (let i = 0; i < 100; i++) k.emit('bump', { v: 10 }); }); await wait(page, 300);
     list = await fx();
     let most = 0; for (let i = 0; i < list.length; i++) { let n = 0; for (let j = i; j < list.length && list[j].t - list[i].t < 1000; j++) n++; most = Math.max(most, n); }
     ok(list.some(m => m.args.fx === 'bump') && most <= 30, `haptics: never more than 30 a second (most in any second: ${most})`);
     // Vibration off
-    await page.waitForTimeout(1100);
+    await wait(page, 1100);
     const before = list.length;
-    await page.evaluate(async () => { BK.app.save.set('rumble', false); const k = BK.app.session.race.players[0]; k.emit('hit', { kind: 'tumble' }); k.emit('bump', { v: 9 }); await new Promise(r => setTimeout(r, 300)); });
+    await page.evaluate(async () => { BK.app.save.set('rumble', false); const k = BK.app.session.race.players[0]; k.emit('hit', { kind: 'tumble' }); k.emit('bump', { v: 9 }); }); await wait(page, 300);
     ok((await fx()).length === before, 'haptics: none with Vibration off (settings.rumble false)');
     ok(await page.evaluate(() => JSON.parse(localStorage.getItem('billionaire-kart-v2')).settings.rumble === false), 'haptics: the Vibration setting is saved');
     // pausing stops a device effect that may still be playing (haptic.stop, once)
@@ -774,11 +778,11 @@ try {
       const ev = { key, code: '', windowsVirtualKeyCode: KC[key], nativeVirtualKeyCode: KC[key] };
       await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
-      await page.waitForTimeout(350);
+      await wait(page, 350);
       const w = await where(); trace.push(`${label || key} → ${w.screen}${w.focus ? ' [' + w.focus + ']' : ''}`); return w;
     };
     await page.evaluate(() => addEventListener('keydown', e => { (window.__keys ||= []).push({ key: e.key, code: e.code, keyCode: e.keyCode, trusted: e.isTrusted }); }, true));
-    await page.waitForTimeout(800);
+    await wait(page, 800);
     let w = await remote('Enter', 'Center');
     ok(w.screen === 'main', 'TV: Center on the title starts the game (main menu)');
     w = await remote('MediaPlayPause', 'Play/Pause');
@@ -807,7 +811,7 @@ try {
       const list = pad ? [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 1 }] : [];
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
       const k = BK.app.session.race.players[0], seen = new Set();
-      for (let i = 0; i < 100; i++) {   // up to 10 s: a hint rests 6 s after the one before it
+      for (let i = 0; i < (pad ? 600 : 100); i++) {   // a hint rests 6 s of race time after the one before it: 10 s to see none, up to 60 to see one
         k.item = 'boost'; k.itemUses = 1; k.rouletteT = 0;
         const card = document.querySelector('.hint-card');
         if (card && !card.hidden) { seen.add(card.innerText.replace(/\s+/g, ' ').trim()); if (/Use item/.test(card.innerText)) break; }
@@ -839,7 +843,7 @@ try {
     const c = await open({ shell: {} });
     const { page } = c;
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=bcdf', source: 'scheme' } }));
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'title' && /join room BCDF/.test(document.querySelector('.press').textContent) && !BK.app.online),
       'room link on the title: the title says it will join room BCDF and waits for the tap');
     await page.keyboard.press('Enter');
@@ -847,21 +851,21 @@ try {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'room link, after the tap: the online hub, joining BCDF');
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=QRST', source: 'universal' } }));
-    await page.waitForFunction(() => BK.app.online?.pendingJoin === 'QRST', null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.online?.pendingJoin === 'QRST', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'QRST'), 'room link on the main menu: straight into the online hub, joining QRST');
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'applink' } }));
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     const t = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, under: BK.app.menus.stack.map(s => s.name).join(), mode: BK.app.flow.mode, players: BK.app.flow.players, last: BK.app.save.data.last.track, dev: !!new URLSearchParams(location.search).get('track') }));
     ok(t.screen === 'racers' && t.under === 'main' && t.mode === 'vs' && t.players === 1 && t.last === 'davos' && !t.dev, 'track link: Quick Race racer select for one player, Davos chosen, Back to the main menu: ' + JSON.stringify(t));
     await page.keyboard.press('Enter');   // choose the racer
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'setup', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'setup', null, { timeout: 30000 }).catch(() => {});
     await page.evaluate(() => BK.app.menus.screen.el.querySelector('.foot .btn').click());
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'tracks', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'tracks', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.focusEl?.textContent.includes('Davos')), 'track link: Choose a track opens on Davos');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: 'https://example.com/?room=BCDF', source: 'scheme' } }));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/_lab/', source: 'scheme' } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'tracks'), 'a link to another site, or to the lab track, does nothing');
     await clean(c, 'links');
   }
@@ -875,7 +879,7 @@ try {
   {
     // no app: ?go=online and a bare #moved= that is not a save change nothing
     const c = await open({ query: '?go=online' });
-    await c.page.waitForTimeout(800);
+    await wait(c.page, 800);
     ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && location.search === '?go=online'), 'no app: ?go=online is left alone (the title, as before)');
     await clean(c, 'no app go');
   }
@@ -892,14 +896,14 @@ try {
     const { page } = c;
     await toMain(page);
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 30000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
     ok(/Bring in your progress\?/.test(text || '') && /4 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 3 && BK.app.menus.focusEl?.textContent === 'Bring it in'), 'moved link: nothing merged before the player chooses; Bring it in has focus');
     const before = sets(await posts(page), KEY).length;
     await page.evaluate(() => { const a = BK.app.audio; window.__sounds = []; if (a?.ui) { const real = a.ui.bind(a); a.ui = n => { window.__sounds.push(n); return real(n); }; } });
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => !BK.app.audio?.ui || window.__sounds.filter(n => n !== 'move').join() === 'select'), 'Bring it in (Enter): one sound, the menus\' select, and no Back sound: ' + await page.evaluate(() => (window.__sounds || []).join()));
     const d = await page.evaluate(() => BK.app.save.data), l = await stored(page, KEY), n = await native(page, KEY);
     ok(d.stats.races === 12 && d.stats.wins === 3 && d.best['davos:100'].race === 60 && d.best['mars-colony:100'].race === 80 && d.best['capitol-hill:100'].lap === 20 && d.trophies['seed:100']?.rank === 1 && d.settings.music === 0.7,
@@ -914,7 +918,7 @@ try {
     ok(await page.evaluate(() => localStorage.getItem('other-key') === null), 'Bring it in: keys that are not the game\'s are ignored');
     // the same link again: everything in it is here already, so nothing is asked
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
-    await page.waitForTimeout(600);
+    await wait(page, 600);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'the same moved link again: its progress is in this save already, so nothing is asked');
     await clean(c, 'bring it in');
   }
@@ -928,10 +932,10 @@ try {
     const { page } = c;
     await toMain(page);
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(junk));
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 30000 }).catch(() => {});
     const before = (await posts(page)).length;
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Bring it in').click());
-    await page.waitForTimeout(600);
+    await wait(page, 600);
     const r = await page.evaluate(k => ({ keys: Object.keys(localStorage).filter(x => x.startsWith(k + ':')).sort(), stats: BK.app.save.data.stats, trophy: BK.app.save.data.trophies['seed:100'] }), KEY);
     const sent = [...new Set((await posts(page)).slice(before).filter(m => m.cmd === 'store.set').map(m => m.args.key))].sort();
     ok(r.keys.join() === [GHOST, KEY + ':ghost:davos:200'].sort().join() && sent.join() === [KEY, KEY + ':ghost:davos:200'].join(),
@@ -943,21 +947,21 @@ try {
   {
     const c = await open({ shell: { save: mine, native: mine, launchUrl: '/#moved=' + pack(theirs) }, first: ['title', 'bringProgress'] });
     const { page } = c;
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'bringProgress' && BK.app.menus.stack.map(s => s.name).join() === 'title'), 'launch link (moved): the confirm screen over the title');
     const before = (await posts(page)).length, saved = await page.evaluate(() => JSON.stringify(BK.app.save.data)), stored0 = await page.evaluate(() => JSON.stringify(localStorage));
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'title'), 'Not now: back to the title');
     ok(await page.evaluate(() => JSON.stringify(BK.app.save.data)) === saved && await page.evaluate(() => JSON.stringify(localStorage)) === stored0 && !(await posts(page)).slice(before).some(m => m.cmd === 'store.set'),
       'Not now: nothing changes (the save, the storage, nothing sent to the app)');
     await page.evaluate(async () => (await import('/src/platform/links.js')).startLinks(BK.app));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'title'), 'the launch link is taken once');
     // damaged: cut off, not a save, an entry that is not a save
     for (const [label, p] of [['cut off', pack(theirs).slice(0, 60)], ['not base64', '%%%'], ['a damaged entry', pack({ [KEY]: '{"stats":' })], ['nothing of the game\'s', pack({ other: '{}' })]]) {
       await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), p);
-      await page.waitForTimeout(250);
+      await wait(page, 250);
       ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'title'), `a damaged moved link (${label}) shows nothing`);
     }
     ok(await page.evaluate(() => JSON.stringify(BK.app.save.data)) === saved, 'damaged links: the save is untouched');
@@ -967,21 +971,21 @@ try {
     // a link sent while the game boots; then a link with nothing to bring (no records, trophies, races, or ghosts)
     const c = await open({ shell: { early: [{ ev: 'link.open', data: { url: '/#moved=' + pack(theirs), source: 'scheme' } }] }, first: ['title', 'bringProgress'] });
     const { page } = c;
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 30000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
     ok(/4 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     const saved = await page.evaluate(() => JSON.stringify(BK.app.save.data));
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack({ [KEY]: save({ settings: { music: 0.1 } }) }));
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'title') && await page.evaluate(() => JSON.stringify(BK.app.save.data)) === saved, 'a moved link with nothing to bring asks nothing and changes nothing');
     await clean(c, 'early link');
   }
   {
     const c = await open({ shell: {}, query: '#moved=' + pack(theirs), first: ['title', 'bringProgress'] });
     const { page } = c;
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 0 && BK.app.menus.screen?.spec.name === 'bringProgress' && location.hash === ''), 'in an app, a page opened with #moved= asks first (src/moved.js takes nothing in silently)');
     await clean(c, 'own hash');
   }
@@ -993,10 +997,10 @@ try {
     await toMain(page);
     await page.evaluate(() => BK.app.menus.open('options'));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
-    await page.waitForTimeout(250);
+    await wait(page, 250);
     const a = await page.evaluate(() => BK.app.menus.screen?.spec.name);
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
-    await page.waitForTimeout(250);
+    await wait(page, 250);
     ok(a === 'main' && await page.evaluate(() => BK.app.menus.screen?.spec.name) === 'title', 'Back: Options → main menu → title, as Escape does');
     await toMain(page);
     const n0 = (await posts(page)).length;
@@ -1006,23 +1010,23 @@ try {
     const has = (list, cmd, args) => list.some(m => m.cmd === cmd && JSON.stringify(m.args) === JSON.stringify(args));
     ok(has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: screen.orientation landscape, screen.chrome racing, screen.keepAwake on');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'scheme' } }));
-    await page.waitForTimeout(1000);
+    await wait(page, 1000);
     ok(await page.evaluate(() => !BK.app.menus.visible && !BK.app.session.paused && BK.app.pendingLink?.track === 'davos'), 'a link during the race waits: the race goes on, nothing opens');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.pause', data: { reason: 'inactive' } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.session.paused && BK.app.menus.screen?.spec.name === 'pause'), 'the app\'s pause event pauses the race');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.resume', data: { reason: 'inactive' } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.session.paused && BK.app.menus.screen?.spec.name === 'pause' && BK.app.pendingLink?.track === 'davos'), 'resume: the race stays paused for the player; the link still waits under the pause screen');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => !BK.app.session.paused && !BK.app.menus.visible), 'Back on the pause screen resumes, as Escape does');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.session.paused && BK.app.menus.screen?.spec.name === 'pause'), 'Back during the race pauses it');
     const n1 = (await posts(page)).length;
     await page.evaluate(() => BK.app.quitToMenu());
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'racers' && BK.app.save.data.last.track === 'davos' && !BK.app.pendingLink), 'the race over (Quit to menu): the held track link opens racer select');
     p = (await posts(page)).slice(n1);
     ok(has(p, 'screen.orientation', { lock: 'any' }) && has(p, 'screen.chrome', { racing: false }) && has(p, 'screen.keepAwake', { on: false }), 'race end: screen.orientation any, screen.chrome off, screen.keepAwake off');
@@ -1058,10 +1062,10 @@ try {
     await link(page, '/t/davos/');
     await finish(page);
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 240000 }).catch(() => {});
-    await page.waitForTimeout(2000);
+    await wait(page, 2000);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'results' && BK.app.pendingLink?.track === 'davos'), 'Quick Race: a link held through the race leaves the results on screen (2 s after they appear) and waits');
     await page.evaluate(() => [...document.querySelectorAll('.screen-results .btn')].find(b => b.textContent.includes('Main menu')).click());
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'racers' && BK.app.save.data.last.track === 'davos' && !BK.app.pendingLink), 'Quick Race: the player leaves the results (Main menu), then the held track link opens racer select');
     await clean(c, 'held over results');
   }
@@ -1075,19 +1079,19 @@ try {
     await link(page, '/t/davos/');
     await page.evaluate(() => BK.app.openRoomLink('WXZB'));
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
-    await page.waitForTimeout(1000);
+    await wait(page, 1000);
     ok(await page.evaluate(() => !BK.app.menus.visible && BK.app.pendingLink?.room === 'WXZB' && !!BK.app.pendingMoved?.moved && BK.app.gp?.index === 0), 'cup race: a room taken mid-race is kept (the latest link), progress apart from it; the race goes on');
     await finish(page);
     await page.waitForFunction(() => ['results', 'bringProgress'].includes(BK.app.menus.screen?.spec.name), null, { timeout: 240000 }).catch(() => {});
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     const r = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, under: BK.app.menus.stack.map(s => s.name).join(), gp: BK.app.gp?.index, room: BK.app.pendingLink?.room, online: !!BK.app.online }));
     ok(r.screen === 'bringProgress' && r.under === 'results' && r.gp === 0 && r.room === 'WXZB' && !r.online, 'cup race over: progress is asked over the results; the cup goes on; the room still waits: ' + JSON.stringify(r));
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'results' && BK.app.gp?.index === 0 && BK.app.pendingLink?.room === 'WXZB' && !BK.app.online), 'Not now: back on the cup race\'s results; the room waits (the cup is not ended)');
     await page.evaluate(() => BK.app.gpNext());
     await racing(page);
-    await page.waitForTimeout(800);
+    await wait(page, 800);
     ok(await page.evaluate(() => BK.app.gp?.index === 1 && !BK.app.menus.visible && BK.app.pendingLink?.room === 'WXZB'), 'Next race: race 2 of the cup starts; the room still waits');
     await page.evaluate(() => { BK.app.pause(); BK.app.quitToMenu(); });
     await page.waitForFunction(() => BK.app.online?.pendingJoin === 'WXZB', null, { timeout: 20000 }).catch(() => {});
@@ -1104,10 +1108,10 @@ try {
     await page.evaluate(() => { BK.app.online.room = { code: 'WXZB', public: false, members: [], phase: 'lobby' }; });
     await link(page, '/t/davos/');
     await link(page, '/?room=WXZB');
-    await page.waitForTimeout(1000);
+    await wait(page, 1000);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online.room?.code === 'WXZB' && BK.app.pendingLink?.track === 'davos'), 'in an online room: a track link waits (the room stays), and a link to that same room does nothing');
     await page.evaluate(() => BK.app.online.leaveRoom());
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 20000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'racers' && !BK.app.pendingLink), 'the player leaves the room: the held track link opens racer select');
     await clean(c, 'held in a room');
   }
@@ -1121,21 +1125,21 @@ try {
     ok(!(await shown()), 'bundled, live not reachable: no Online button');
     ok(await page.evaluate(async () => (await BK.app.checkOnline()) === 'down'), 'bundled: checkOnline never reports a server');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: true } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await shown(), 'bundled, app.liveAvailable true: the Online button appears in place');
     await page.evaluate(() => [...document.querySelectorAll('.main-nav .btn')].find(x => x.querySelector('.btn-label')?.textContent === 'Online').click());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     const go = (await posts(page)).filter(m => m.cmd === 'nav.goLive');
     ok(go.length === 1 && go[0].args.then === 'online' && await page.evaluate(() => !BK.app.online), 'bundled: pressing Online sends nav.goLive {then:"online"} and loads nothing here');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: false } }));
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(!(await shown()), 'bundled, app.liveAvailable false: the button goes again');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=BCDF', source: 'scheme' } }));
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     const u = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, text: document.querySelector('.menu-layer').innerText.replace(/\s+/g, ' ').trim() }));
     ok(u.screen === 'linkUnreachable' && /Can’t reach the online server/.test(u.text), 'bundled: a room link says the online server cannot be reached: ' + u.text);
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'bundled: Back from that screen to the main menu');
     ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').length === 1 && await page.evaluate(() => !performance.getEntriesByType('resource').some(e => /\/healthz|\/api\//.test(e.name))), 'bundled: never asks a race server, and the room link sent nothing to the app');
     await clean(c, 'bundled online');
@@ -1150,26 +1154,26 @@ try {
     const { page } = c;
     await toMain(page);
     await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     let g = await goes(page);
     ok(g.length === 1 && g[0].args.then === 'title' && g[0].args.url === base.replace(/\/$/, '') + '/?room=BCDF' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'),
       'bundled with liveLink: a room link sends nav.goLive {then:"title", url} once, from the main menu: ' + JSON.stringify(g.map(m => m.args)));
     // from Options: back to the main menu first, then the notice with the challenge link
     await page.evaluate(() => BK.app.menus.open('options'));
     await link(page, '/s/AbCdEf123456');
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     g = await goes(page);
     ok(g.length === 2 && g[1].args.url === base.replace(/\/$/, '') + '/?c=AbCdEf123456' && await screenBefore(page, g[1]) === 'main' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.menus.stack.length),
       'bundled with liveLink: a challenge link from Options returns to the main menu, then sends the notice: ' + JSON.stringify(g[1]?.args));
     // the app finds the live game gone after all
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: false } }));
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink: when the app then says the live game is down, the "Can\'t reach the online server" screen');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     // now the live game is down: a room link says so and sends nothing
     await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink, live game down: a room link shows the unreachable screen and sends nothing');
     await page.keyboard.press('Enter');
     // held through a race: the notice goes once, from the main menu, after the player leaves the results
@@ -1177,14 +1181,15 @@ try {
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
     await racing(page);
     await link(page, '/?room=WXZB');
-    await page.waitForTimeout(600);
+    await wait(page, 600);
     ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.pendingLink?.room === 'WXZB'), 'bundled with liveLink: a room link during a race waits, nothing sent');
     await finish(page);
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 240000 }).catch(() => {});
-    await page.waitForTimeout(1500);
+    await wait(page, 1500);
     ok((await goes(page)).length === 2, 'bundled with liveLink: the results stay up, nothing sent');
     await page.evaluate(() => [...document.querySelectorAll('.screen-results .btn')].find(b => b.textContent.includes('Main menu')).click());
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.__posts.filter(m => m.cmd === 'nav.goLive').length > 2, null, { timeout: 30000 }).catch(() => {});   // the main menu's scene loads first
+    await wait(page, 1000);
     g = await goes(page);
     ok(g.length === 3 && g[2].args.url === base.replace(/\/$/, '') + '/?room=WXZB' && await screenBefore(page, g[2]) === 'main' && await page.evaluate(() => !BK.app.pendingLink),
       'bundled with liveLink: the held room link goes once, from the main menu, after the results: ' + JSON.stringify(g.slice(2).map(m => m.args)));
@@ -1196,10 +1201,10 @@ try {
     const { page } = c;
     await toMain(page);
     await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
+    await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable') && !(await posts(page)).some(m => m.cmd === 'nav.goLive'), 'bundled without liveLink: a room link shows the unreachable screen and sends no nav.goLive');
     await page.evaluate(() => BK.app.goOnline());
-    await page.waitForTimeout(300);
+    await wait(page, 300);
     ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').every(m => !('url' in m.args)), 'bundled without liveLink: nav.goLive never carries a url');
     await clean(c, 'bundled no live link');
   }
@@ -1280,7 +1285,7 @@ try {
     const mainRow = page => page.evaluate(() => [...document.querySelectorAll('.main-nav .row .btn')].map(b => b.textContent));
     const optRow = (page, name) => page.evaluate(n => { const r = [...document.querySelectorAll('.panel.options .opt')].find(e => e.offsetParent && e.querySelector('span').textContent === n); return r ? r.innerText.replace(/\s+/g, ' ').trim() : null; }, name);
     const clickRow = (page, name) => page.evaluate(n => [...document.querySelectorAll('.panel.options .opt')].find(e => e.offsetParent && e.querySelector('span').textContent === n).click(), name);
-    const options = async page => { await page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); }); await page.waitForTimeout(200); };
+    const options = async page => { await page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); }); await wait(page, 200); };
     // controllers the case can plug in and out: window.__padList, each with a vibrationActuator that logs
     const pads = n => {
       const log = window.__rumbleLog = [];
@@ -1296,10 +1301,20 @@ try {
         const A = BK.app, results = RACERS.slice(0, 8).map((racer, i) => ({ racer, rank: i + 1, time: 95 + i, bestLap: 31, points: 0, isPlayer: i === 0, playerIndex: i ? -1 : 0, estimated: false, kart: { lapTimes: [31, 32, 32] }, stats: { drifts: 3, boosts: 2, topSpeed: 30, coins: 4 } }));
         A.flow = { mode: 'vs', players: 1, cc: 150 }; A.menus.reset('main'); A.menus.open('results', { results, gp: null, track: TRACKS[0], records: null, best: 1 });
       });
-      await page.waitForFunction(() => document.querySelector('.panel.results .foot .btn'), null, { timeout: 10000 }); await page.waitForTimeout(300);
+      await page.waitForFunction(() => document.querySelector('.panel.results .foot .btn'), null, { timeout: 30000 }); await wait(page, 300);
     };
     const footBtn = (page, word) => page.evaluate(w => [...document.querySelectorAll('.panel.results .foot .btn')].findIndex(b => b.querySelector('.btn-label').dataset.w === w || b.querySelector('.btn-label').textContent === w), word);
-    const tap = async (page, i) => { await page.evaluate(i => { const b = document.querySelectorAll('.panel.results .foot .btn')[i]; b.querySelector('.btn-label').dataset.w = b.querySelector('.btn-label').textContent; b.click(); }, i); await page.waitForTimeout(1500); return page.evaluate(i => document.querySelectorAll('.panel.results .foot .btn')[i].querySelector('.btn-label').textContent, i); };
+    /* press a results button and read what it then says; a card still being drawn ("One moment…") is pressed again, as a player would */
+    const tap = async (page, i) => {
+      for (let n = 0; ; n++) {
+        const sent = await page.evaluate(i => { const b = document.querySelectorAll('.panel.results .foot .btn')[i], l = b.querySelector('.btn-label'), sent = window.__posts.length; l.dataset.w = l.textContent; b.click(); return sent; }, i);
+        await page.waitForFunction(([i, sent]) => { const l = document.querySelectorAll('.panel.results .foot .btn')[i].querySelector('.btn-label'); return l.textContent !== l.dataset.w || window.__posts.slice(sent).some(m => /^(share\.open|media\.saveImage)$/.test(m.cmd)); }, [i, sent], { timeout: 30000 }).catch(() => {});
+        await wait(page, 300, 2);
+        const says = await page.evaluate(i => document.querySelectorAll('.panel.results .foot .btn')[i].querySelector('.btn-label').textContent, i);
+        if (says !== 'One moment…' || n === 10) return says;
+        await wait(page, 1500);
+      }
+    };
 
     // a browser: no Quit, Full screen as before, no Vibration without a controller that rumbles, one Share and no Save picture
     {
@@ -1310,9 +1325,9 @@ try {
       await options(page);
       const rows = await rowsOf(page);
       ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard') && rows.includes('Pause in portrait'), 'W4b browser, desktop: Options as before (Full screen, Keyboard, Pause in portrait; no Vibration): ' + rows.join(', '));
-      await page.evaluate(() => window.__plug(true)); await page.waitForTimeout(150);
+      await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       ok((await rowsOf(page)).includes('Vibration'), 'W4b browser: a controller that can rumble, plugged in while Options is open, brings the Vibration row');
-      await page.evaluate(() => window.__plug(false)); await page.waitForTimeout(150);
+      await page.evaluate(() => window.__plug(false)); await wait(page, 150);
       ok(!(await rowsOf(page)).includes('Vibration'), 'W4b browser: unplugged, the Vibration row goes');
       await results(page);
       ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: results have one Share button (no Save picture)');
@@ -1343,10 +1358,10 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records,Quit', 'W4b desktop app: Quit is last in the main menu row: ' + (await mainRow(page)).join(', '));
       await options(page);
       ok(await optRow(page, 'Full screen') === 'Full screen Off', 'W4b desktop app: Full screen Off in a window');
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'window.changed', data: { mode: 'fullscreen' } })); await page.waitForTimeout(100);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'window.changed', data: { mode: 'fullscreen' } })); await wait(page, 100);
       ok(await optRow(page, 'Full screen') === 'Full screen On', 'W4b desktop app: window.changed fullscreen (F11, the green button) turns the row On while Options is open');
       const n0 = (await posts(page)).length;
-      await clickRow(page, 'Full screen'); await page.waitForTimeout(100);
+      await clickRow(page, 'Full screen'); await wait(page, 100);
       const set = (await posts(page)).slice(n0).filter(m => m.cmd === 'window.setMode');
       ok(set.length === 1 && set[0].args.mode === 'windowed' && await optRow(page, 'Full screen') === 'Full screen Off', 'W4b desktop app: the row sends window.setMode windowed and reads Off: ' + JSON.stringify(set.map(m => m.args)));
       ok(!(await rowsOf(page)).includes('Vibration'), 'W4b desktop app: no Vibration row without a controller');
@@ -1377,7 +1392,7 @@ try {
       await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .row .btn')].find(b => b.textContent === 'Quit'), false); M.handle('confirm'); });
       const asked = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, text: document.querySelector('.screen-quit')?.innerText.replace(/\s+/g, ' ').trim(), focus: BK.app.menus.focusEl?.textContent }));
       ok(asked.screen === 'quit' && /Quit the game\?/.test(asked.text || '') && asked.focus === 'Cancel' && !(await posts(page)).slice(n1).some(m => m.cmd === 'app.quit'), 'W4b desktop app: Quit asks first, with Cancel focused, and sends nothing yet: ' + JSON.stringify(asked));
-      await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+      await page.keyboard.press('Enter'); await wait(page, 200);
       ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.menus.focusEl?.textContent === 'Quit') && !(await posts(page)).slice(n1).some(m => m.cmd === 'app.quit'), 'W4b desktop app: Cancel goes back to the main menu, focus on Quit, nothing sent');
       await page.evaluate(() => [...document.querySelectorAll('.main-nav .row .btn')].find(b => b.textContent === 'Quit').click());
       await page.evaluate(() => [...document.querySelectorAll('.screen-quit .btn')].find(b => b.textContent === 'Quit').click());
@@ -1397,31 +1412,31 @@ try {
       ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Pause in portrait') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
         'W4b phone app: Vibration; no Full screen, Keyboard, Pause in portrait (the app holds landscape), or Play on TV yet: ' + rows.join(', '));
       ok(await optRow(page, 'Vibration') === 'Vibration On', 'W4b phone app: Vibration On by default');
-      await page.evaluate(() => window.__plug(true)); await page.waitForTimeout(150);
-      await clickRow(page, 'Vibration'); await page.waitForTimeout(100);
+      await page.evaluate(() => window.__plug(true)); await wait(page, 150);
+      await clickRow(page, 'Vibration'); await wait(page, 100);
       const n0 = (await posts(page)).length;
       const silent = await page.evaluate(() => { const A = BK.app; A.input.assign = ['any']; A.input.rumble(0, 1, 1, 200); return { setting: A.save.settings.rumble, sent: A.haptics.play('go', 1), log: window.__rumbleLog.length, saved: JSON.parse(localStorage.getItem('billionaire-kart-v2')).settings.rumble }; });
       const after = (await posts(page)).slice(n0).filter(m => /haptic|pad\./.test(m.cmd));
       ok(await optRow(page, 'Vibration') === 'Vibration Off' && silent.setting === false && silent.saved === false && silent.sent === false && silent.log === 0 && !after.length,
         'W4b phone app: Vibration Off is saved and silences the device and the controllers: ' + JSON.stringify(silent) + ' ' + JSON.stringify(after));
-      await clickRow(page, 'Vibration'); await page.waitForTimeout(100);
+      await clickRow(page, 'Vibration'); await wait(page, 100);
       const loud = await page.evaluate(() => { BK.app.input.rumble(0, 1, 1, 200); return { setting: BK.app.save.settings.rumble, log: window.__rumbleLog.length }; });
       ok(loud.setting === true && loud.log > 0, 'W4b phone app: Vibration On again rumbles the controller: ' + JSON.stringify(loud));
       // Play on TV: a TV, and a controller (plugged in above)
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await page.waitForTimeout(100);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await wait(page, 100);
       ok((await rowsOf(page)).includes('Play on TV'), 'W4b phone app: a TV attached and a controller connected bring Play on TV');
       const n1 = (await posts(page)).length;
       await clickRow(page, 'Play on TV');
       const use = (await posts(page)).slice(n1).filter(m => m.cmd === 'display.use');
       ok(use.length === 1 && use[0].args.target === 'external' && !('id' in use[0]), 'W4b phone app: Play on TV sends display.use {target:"external"}');
       // the app moved the game to the TV: the row goes (it would do nothing there), and comes back with Play here
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'external' } })); await page.waitForTimeout(100);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'external' } })); await wait(page, 100);
       const onTv = !(await rowsOf(page)).includes('Play on TV') && await page.evaluate(async () => (await import('/src/platform/platform.js')).default.display.using);
-      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await page.waitForTimeout(100);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await wait(page, 100);
       ok(onTv === 'external' && (await rowsOf(page)).includes('Play on TV'), 'W4b phone app: while the game shows on the TV (P.display.using external) there is no Play on TV; back on the phone it returns: ' + onTv);
-      await page.evaluate(() => window.__plug(false)); await page.waitForTimeout(150);
+      await page.evaluate(() => window.__plug(false)); await wait(page, 150);
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: no controller, no Play on TV');
-      await page.evaluate(() => { window.__plug(true); window.__deliver({ v: 1, ev: 'display.changed', data: { external: null, using: 'device' } }); }); await page.waitForTimeout(150);
+      await page.evaluate(() => { window.__plug(true); window.__deliver({ v: 1, ev: 'display.changed', data: { external: null, using: 'device' } }); }); await wait(page, 150);
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: the TV detached, no Play on TV');
       // Share: the link (with the race server there) and the picture, in one share.open
       await page.evaluate(() => { BK.app.onlineState = 'ok'; });
@@ -1430,7 +1445,7 @@ try {
       const say = {};
       for (const [reply, key] of [[{ ok: true, value: { result: 'shared' } }, 'shared'], [{ ok: true, value: { result: 'cancelled' } }, 'cancelled'], [{ ok: false, error: { code: 'cancelled', message: '' } }, 'cancelled2'], [{ ok: false, error: { code: 'failed', message: '' } }, 'failed']]) {
         await page.evaluate(r => { window.__replies = { 'share.open': r }; }, reply);
-        await page.waitForTimeout(2700);
+        await wait(page, 2700);
         say[key] = await tap(page, 1);
       }
       const shares = (await posts(page)).filter(m => m.cmd === 'share.open');
@@ -1439,9 +1454,9 @@ try {
         `W4b phone app: Share sends share.open with the link and the card picture: url ${a?.url}, ${a?.image?.mime}, ${a?.image?.base64.length} base64 chars, "${a?.title}"`);
       ok(say.shared === 'Share' && say.cancelled === 'Share' && say.cancelled2 === 'Share' && say.failed === 'Try again', 'W4b phone app: shared and cancelled leave the label, a failure says Try again: ' + JSON.stringify(say));
       // Save picture: media.saveImage; saved, denied
-      await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: true, value: { result: 'saved' } } }; }); await page.waitForTimeout(2700);
+      await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: true, value: { result: 'saved' } } }; }); await wait(page, 2700);
       const saved = await tap(page, 2);
-      await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: false, error: { code: 'denied', message: '' } } }; }); await page.waitForTimeout(2700);
+      await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: false, error: { code: 'denied', message: '' } } }; }); await wait(page, 2700);
       const denied = await tap(page, 2);
       const saves = (await posts(page)).filter(m => m.cmd === 'media.saveImage');
       ok(saved === 'Saved to Photos' && denied === 'Not saved' && saves.length === 2 && saves[0].args.mime === 'image/jpeg' && saves[0].args.base64.length > 10000 && /\.jpg$/.test(saves[0].args.name),
@@ -1456,9 +1471,9 @@ try {
       await options(page);
       const vib = await page.evaluate(() => typeof navigator.vibrate === 'function');
       ok(vib && !(await rowsOf(page)).includes('Vibration'), 'W4b Android tablet app without haptics: no Vibration row though navigator.vibrate exists: ' + (await rowsOf(page)).join(', '));
-      await page.evaluate(() => window.__plug(true)); await page.waitForTimeout(150);
+      await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       ok((await rowsOf(page)).includes('Vibration'), 'W4b Android tablet app: a controller that can rumble brings the Vibration row');
-      await results(page); await page.waitForTimeout(1500);
+      await results(page); await wait(page, 1500);
       const saved = await tap(page, 2);
       ok(saved === 'Picture saved', `W4b Android tablet app: Save picture says "${saved}"`);
       await clean(c, 'W4b Android tablet');
@@ -1474,14 +1489,14 @@ try {
         A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
         A.menus.open('onlineRoom');
       });
-      await page.waitForTimeout(200);
+      await wait(page, 200);
       const asked = async () => (await posts(page)).filter(m => m.cmd === 'ui.textInput');
       const passed = await page.evaluate(() => { const f = document.querySelector('input.ol-name-in'); BK.app.menus.focus(f, false); return document.activeElement === f; });
-      await page.waitForTimeout(100);
+      await wait(page, 100);
       const onFocus = (await asked()).length;
       // the controller's confirm, as a real press arrives: the pad is the last input (input.js notePad), then the menu's confirm
       await page.evaluate(async () => { (await import('/src/platform/device.js')).notePad(); BK.app.menus.handle('confirm', 'pad0'); });
-      await page.waitForTimeout(100);
+      await wait(page, 100);
       const ti = await asked();
       ok(passed && onFocus === 0 && ti.length === 1 && ti[0].args.title === 'Your name' && ti[0].args.maxLength === 16 && ti[0].args.rect?.w > 0,
         'W4b handheld app: focus on the name field asks for no keyboard; the controller\'s confirm sends ui.textInput: ' + JSON.stringify({ passed, onFocus, args: ti[0]?.args }));
@@ -1491,7 +1506,7 @@ try {
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'share'], replies: { 'share.open': { ok: true, value: { result: 'shared' } } } } });
       await results(c.page);
-      await c.page.waitForTimeout(1500);
+      await wait(c.page, 1500);
       const label = await tap(c.page, 1);
       const s = (await posts(c.page)).filter(m => m.cmd === 'share.open');
       ok(s.length === 1 && !s[0].args.url && s[0].args.image?.base64.length > 10000 && label === 'Share', 'W4b app without the race server: Share sends the picture alone');
@@ -1530,14 +1545,14 @@ try {
       ok(!room.share && room.tv && room.btn && !room.field, 'W4b TV room: no Share link, the code card in its TV form, and the name as a button: ' + JSON.stringify(room));
       const focusName = await page.evaluate(() => { const M = BK.app.menus, b = document.querySelector('.ol-name-btn'); M.focus(b, false); return document.activeElement === b; });
       const opened = await page.evaluate(() => { document.querySelector('.ol-name-btn').click(); return document.activeElement?.tagName === 'INPUT'; });
-      await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+      await page.keyboard.press('Enter'); await wait(page, 100);
       const back = await page.evaluate(() => ({ btn: !!document.querySelector('.ol-name-btn'), active: document.activeElement?.className }));
       ok(focusName && opened && back.btn && /ol-name-btn/.test(back.active || ''), 'W4b TV room: focus on the name does not open the field; confirming does; Enter hands it back to the button: ' + JSON.stringify(back));
       // typing a name while the room updates (the name's own echo does that): the field keeps the keyboard
       await page.evaluate(() => document.querySelector('.ol-name-btn').click());
-      await page.keyboard.press('KeyQ'); await page.waitForTimeout(600);
+      await page.keyboard.press('KeyQ'); await wait(page, 600);
       await page.evaluate(() => BK.app.menus.screen.onRoom({ ...BK.app.online.room }));
-      await page.keyboard.press('KeyZ'); await page.waitForTimeout(100);
+      await page.keyboard.press('KeyZ'); await wait(page, 100);
       const typing = await page.evaluate(() => ({ tag: document.activeElement?.tagName, value: document.querySelector('input.ol-name-in')?.value }));
       ok(typing.tag === 'INPUT' && /qz$/i.test(typing.value || ''), 'TV room: a room update while typing a name leaves the field focused, and later letters go in: ' + JSON.stringify(typing));
       ok(await page.evaluate(async () => (await BK.app.online.hasCamera) === false), 'TV room: no camera, so no Scan buttons');
@@ -1567,7 +1582,7 @@ try {
     const startRace = async page => {
       await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
       await page.waitForFunction(() => BK.app.session && !BK.app.attract && ['countdown', 'racing'].includes(BK.app.session.phase), null, { timeout: 60000 }).catch(() => {});
-      await page.waitForTimeout(1200);
+      await wait(page, 1200);
     };
     // a TV with only its remote (arrow keys, as an Android TV delivers them): no key names in the race hint
     {
@@ -1589,7 +1604,7 @@ try {
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'externalDisplay'] } });
       const { page } = c;
-      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await wait(page, 600); await page.touchscreen.tap(400, 200);
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
       await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'external' } }));
       await page.evaluate(p => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [p] }), XPAD);
@@ -1597,7 +1612,7 @@ try {
       const away = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
       const awayHint = await hint(page);
       await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'device' } }));
-      await page.waitForTimeout(300);
+      await wait(page, 300);
       const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
       ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch,
         'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
@@ -1607,7 +1622,7 @@ try {
     for (const app of [true, false]) {
       const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
       const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
-      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await c.page.waitForTimeout(100); }
+      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await wait(c.page, 100); }
       const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
       ok(names === (app ? 'BAYX' : 'ABXY'), `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
       await clean(c, 'Switch pad names');
@@ -1616,7 +1631,7 @@ try {
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'haptics', 'share'], replies: { 'share.open': { ok: true, value: { result: 'shared' } } } } });
       const { page } = c;
-      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await wait(page, 600); await page.touchscreen.tap(400, 200);
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
       // what one tap on the first visible match of a selector (with this text, if given) is felt as
       await page.evaluate(() => { window.__clicks = 0; document.addEventListener('click', () => { window.__clicks++; }, true); BK.app.startCup = BK.app.startSingle = () => {}; });
@@ -1628,7 +1643,7 @@ try {
         if (!at) return 'not on the screen';
         await page.touchscreen.tap(at.x, at.y);
         await page.waitForFunction(n => window.__clicks > n, at.clicks, { timeout: 20000 }).catch(() => {});
-        await page.waitForTimeout(150);
+        await wait(page, 150);
         return (await posts(page)).slice(at.posts).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();
       };
       const on = (screen, params) => page.evaluate(([s, p]) => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], cc: 100, level: 'normal' }; A.menus.reset('main'); if (s !== 'main') A.menus.open(s, p); }, [screen, params || {}]);
@@ -1674,11 +1689,11 @@ try {
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'orientation', 'orientation.lock'] } });
       const { page } = c;
-      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await wait(page, 600); await page.touchscreen.tap(400, 200);
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
       await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(600);
-      await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(600);
+      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 600);
+      await page.setViewportSize({ width: 844, height: 390 }); await wait(page, 600);
       ok(await page.evaluate(() => !BK.app.session.paused && !BK.app.menus.visible && !document.body.classList.contains('must-turn')), 'orientation.lock: an upright frame while the app turns the screen does not pause the race');
       await clean(c, 'app landscape');
     }
@@ -1690,8 +1705,8 @@ try {
       const back = [];
       for (const label of ['Options', 'Records', 'How to play']) {
         await page.evaluate(l => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn')].find(b => b.textContent === l), false); }, label);
-        await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-        await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+        await page.keyboard.press('Enter'); await wait(page, 300);
+        await page.keyboard.press('Escape'); await wait(page, 300);
         back.push(await page.evaluate(() => BK.app.menus.screen?.spec.name + ':' + BK.app.menus.focusEl?.textContent));
       }
       ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
@@ -1713,10 +1728,10 @@ try {
     {
       const c = await open({ phone: true, shell: { form: 'tablet', os: 'ipados', caps: ['store', 'live', 'links', 'orientation'] } });
       const { page } = c;
-      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await wait(page, 600); await page.touchscreen.tap(400, 200);
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
       await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(800);
+      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 800);
       const t = await page.evaluate(() => document.querySelector('.screen-pause')?.innerText.replace(/\s+/g, ' ').trim() || '');
       ok(/Turn your tablet sideways/i.test(t), 'a tablet held upright: the pause card says "Turn your tablet sideways": ' + t);
       await clean(c, 'tablet pause word');

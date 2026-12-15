@@ -268,6 +268,7 @@ export class Online {
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
     const prev = this.room; this.room = room;
+    this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = null;
     clearTimeout(this.lostTimer);
@@ -407,7 +408,8 @@ export class Online {
     session.touch?.setVisible(false); A._lockLandscape(false); A._wake(false); document.body.classList.remove('must-turn');
     this.clearRace();
     this.showResults();
-    const mine = this.room?.last?.results.find(r => r.member === this.you);
+    const lines = this.room?.last?.results.filter(r => r.member === this.you) || [], mine = lines[0];
+    A.services?.onlineDone(session, lines, this.room);   // inside an app: achievements, for each player on this screen
     A.audio?.event?.('results', mine?.rank);
     A.audio?.music?.('results');
   }

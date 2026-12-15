@@ -46,7 +46,8 @@ test('Linux desktop entry: quoted, hidden from menus, handles bkart, written onc
   assert.match(desktopEntry('/a/$b"c%d'), /^Exec="\/a\/\\\\\$b\\\\"c%%d" %u$/m);
   const files = new Map(); let writes = 0;
   const fs = { existsSync: f => files.has(f), readFileSync: f => files.get(f), mkdirSync() {}, writeFileSync: (f, t) => { writes++; files.set(f, t); } };
-  const args = { env: { XDG_DATA_HOME: '/data' }, home: '/home/p', exe: '/opt/bk/billionaire-kart', fs };
+  // the entry is written only on Linux, so the test uses Linux paths on every OS the suite runs on
+  const args = { env: { XDG_DATA_HOME: '/data' }, home: '/home/p', exe: '/opt/bk/billionaire-kart', fs, path: require('node:path').posix };
   assert.equal(installDesktopEntry(args), true);
   assert.equal(installDesktopEntry(args), true);
   assert.deepEqual([...files.keys()], ['/data/applications/billionaire-kart.desktop']);

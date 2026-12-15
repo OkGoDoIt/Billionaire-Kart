@@ -16,6 +16,16 @@
 }
 @end
 
+/// The window hands every remote press to the game before any view sees it.
+@interface BKWindow : UIWindow
+@end
+@implementation BKWindow
+- (void)sendEvent:(UIEvent *)event {
+    if (event.type == UIEventTypePresses && [(BKGameController *)self.rootViewController takePresses:(UIPressesEvent *)event]) return;
+    [super sendEvent:event];
+}
+@end
+
 /// One window, one game. Forwards the scene lifecycle to the page (3.6.0): inactive and background pause a race.
 @interface BKSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
@@ -26,7 +36,7 @@
 }
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     _game = [BKGameController new];
-    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window = [[BKWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.backgroundColor = UIColor.blackColor;
     self.window.rootViewController = _game;
     [self.window makeKeyAndVisible];

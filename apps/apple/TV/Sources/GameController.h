@@ -7,4 +7,6 @@
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason;
 /// Back in the foreground after `away` seconds: the crash limit starts over, and a bundled page may check the live copy.
 - (void)cameToForegroundAfter:(NSTimeInterval)away;
+/// A press event, before any view sees it (BKWindow). YES: the game took every press in it.
+- (BOOL)takePresses:(UIPressesEvent *)event;
 @end

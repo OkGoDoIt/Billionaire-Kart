@@ -98,7 +98,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
     // the page and the remote
     BOOL _backHandling, _keepAwake;
-    NSMutableSet<UIPress *> *_menuToPage;   // Menu presses that went to the game as Back (their end is ours too)
+    NSMutableSet<UIPress *> *_ours;         // presses the game took when they went down (their end is ours too)
 #if DEBUG
     NSString *_cmdPath, *_scriptPath;
     NSDate *_cmdStamp;
@@ -113,7 +113,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _pending = [NSMutableArray array];
     _loggedDrops = [NSMutableSet set];
     _crashes = [NSMutableArray array];
-    _menuToPage = [NSMutableSet set];
+    _ours = [NSMutableSet set];
     _network = -1;
     _nextProbe = NSDate.distantPast;
     _liveOrigin = kReleaseLiveOrigin;
@@ -788,44 +788,38 @@ static BOOL FromController(UIPress *p) {
                inContentWorld:[NSClassFromString(@"WKContentWorld") pageWorld] completionHandler:^(id r, NSError *e) {}];
 }
 
-/// Returns the presses UIKit should still have (Menu at the title: the system leaves to the Home screen).
-- (NSSet<UIPress *> *)forward:(NSSet<UIPress *> *)presses down:(BOOL)down {
-    NSMutableSet *rest = [NSMutableSet set];
-    for (UIPress *p in presses) {
-        if (IsMenu(p)) {
-            if (down && _backHandling && !FromController(p)) {
-                [_menuToPage addObject:p];
-                BKSay(@"remote: Menu -> app.back");
-                [self send:@"app.back" data:@{}];
-            } else if (down) {
-                if (!_backHandling) BKSay(@"remote: Menu at the title -> Home screen");
-                [rest addObject:p];
-            } else if ([_menuToPage containsObject:p]) {
-                [_menuToPage removeObject:p];
-            } else {
-                [rest addObject:p];
-            }
-            continue;
-        }
-        NSString *key = KeyFor(p);
-        if (!key) { [rest addObject:p]; continue; }
-        if (down && FromController(p)) { BKSay(@"remote: press %ld skipped (a controller is pressing it)", (long)p.type); continue; }
-        [self key:down ? @"keydown" : @"keyup" key:key];
+/// One press going down: YES when the game takes it (it then never reaches WebKit or the system).
+- (BOOL)pressDown:(UIPress *)p {
+    if (IsMenu(p)) {
+        if (!_backHandling) { BKSay(@"remote: Menu at the title -> Home screen"); return NO; }
+        if (!FromController(p)) { BKSay(@"remote: Menu -> app.back"); [self send:@"app.back" data:@{}]; }
+        return YES;
     }
-    return rest;
+    NSString *key = KeyFor(p);
+    if (!key) return NO;
+    if (FromController(p)) BKSay(@"remote: press %ld skipped (a controller is pressing it)", (long)p.type);
+    else [self key:@"keydown" key:key];
+    return YES;
 }
 
-- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
-    NSSet *rest = [self forward:presses down:YES];
-    if (rest.count) [super pressesBegan:rest withEvent:event];
-}
-- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
-    NSSet *rest = [self forward:presses down:NO];
-    if (rest.count) [super pressesEnded:rest withEvent:event];
-}
-- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
-    NSSet *rest = [self forward:presses down:NO];
-    if (rest.count) [super pressesCancelled:rest withEvent:event];
+/// Every press of the remote comes here first (BKWindow): WebKit's own view, which holds the focus so controllers
+/// reach the Gamepad API, would otherwise take the Select press for itself. Returns YES when nothing is left for
+/// UIKit: then the event goes no further. A Menu press at the title is left to UIKit, which goes to the Home screen.
+- (BOOL)takePresses:(UIPressesEvent *)event {
+    BOOL all = YES;
+    for (UIPress *p in event.allPresses) {
+        if (p.phase == UIPressPhaseBegan) {
+            if ([self pressDown:p]) [_ours addObject:p]; else all = NO;
+        } else if ([_ours containsObject:p]) {
+            if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
+            [_ours removeObject:p];
+            NSString *key = IsMenu(p) ? nil : KeyFor(p);
+            if (key) [self key:@"keyup" key:key];
+        } else {
+            all = NO;
+        }
+    }
+    return all;
 }
 
 #pragma mark - Debug only: driving the app without a remote

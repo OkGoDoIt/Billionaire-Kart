@@ -12,8 +12,12 @@ import { cleanSave } from '../core/save.js';
 
 const KEY = 'billionaire-kart-v2';
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;   // the keys an app accepts (3.4)
+/** The keys mirrored here: the main save and ghosts, never the probe page's test key (apps/shared/probe.html). */
+const mirrored = key => KEY_RE.test(key) && !key.endsWith(':probe');
 const STAMPS = 'bk-store-at';                                      // this origin's stamp per mirrored key (never mirrored)
-const active = () => has('store');
+// Without the shared merge (src/moved.js, loaded before the game) two copies cannot be merged safely: then nothing here
+// runs, rather than a merge that drops records.
+const active = () => has('store') && typeof globalThis.BKSaveMerge?.better === 'function';
 
 let save = null;                 // the game's Save, once reconcile has run (conflicts merge into it)
 const listeners = new Set();
@@ -22,15 +26,20 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const parse = text => { try { const v = JSON.parse(text); return isObj(v) ? v : null; } catch { return null; } };
 const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const put = (key, value) => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
-const readStamps = () => { const s = parse(get(STAMPS)); return s || {}; };
-const writeStamps = s => put(STAMPS, JSON.stringify(s));
+/* The stamps live in memory once read, and are written through to localStorage when it has room: with a full
+   storage the stamp of the last write still reaches the next one (else every write would be refused, merged, and
+   sent again on the same stale stamp, for ever). A stamp written to storage is never newer than the copy stored
+   with it, except after a refused write's merge, which the next boot merges again (never a loss). */
+let stampCache = null;
+const readStamps = () => stampCache || (stampCache = parse(get(STAMPS)) || {});
+const writeStamps = s => { stampCache = s; put(STAMPS, JSON.stringify(s)); };
 /** A save in a form two copies can be compared by: cleaned, with every object's keys sorted. */
 function canonical(data) {
   const sort = v => Array.isArray(v) ? v.map(sort) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort(v[k])])) : v;
   return JSON.stringify(sort(cleanSave(data)));
 }
 /** The shared merge from src/moved.js: `a` gains b's better records (it is changed and returned). */
-const better = (a, b) => (globalThis.BKSaveMerge?.better ? globalThis.BKSaveMerge.better(a, b) : a);
+const better = (a, b) => globalThis.BKSaveMerge.better(a, b);
 /** A later stamp than any this page has used for the key, so consecutive writes always chain. */
 const stampAfter = (stamps, key) => Math.max(Date.now(), (stamps[key] || 0) + 1);
 const send = (key, value, at, base) => notify('store.set', { key, value, at, base });
@@ -45,56 +54,71 @@ function snapshot() {
   const out = {}, s = isObj(shell?.save) ? shell.save : {};
   for (const key of Object.keys(s)) {
     const e = s[key];
-    if (KEY_RE.test(key) && isObj(e) && typeof e.v === 'string' && Number.isFinite(e.at)) out[key] = { v: e.v, at: e.at };
+    if (mirrored(key) && isObj(e) && typeof e.v === 'string' && Number.isFinite(e.at)) out[key] = { v: e.v, at: e.at };
   }
   return out;
 }
 /** This origin's save keys. */
 function localKeys() {
   const out = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && KEY_RE.test(k)) out.push(k); } } catch { /* no storage */ }
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && mirrored(k)) out.push(k); } } catch { /* no storage */ }
   return out;
 }
 
-/** At boot, inside new Save() and before it reads: make this origin's copy and the app's copy agree. Synchronous. */
+/** At boot, inside new Save() and before it reads: make this origin's copy and the app's copy agree. Synchronous.
+    Returns the main save's text as settled (the game reads that, not localStorage, which may have had no room for
+    it), or undefined when there is nothing to settle (a browser, or neither side has a main save).
+    A key takes the app's stamp only once this origin holds what the app holds (or a copy that includes it): when
+    storage refuses the copy, the old stamp stays, so the next write is refused and merged rather than taken. */
 export function reconcile(game) {
   save = game || save;
-  if (!active()) return;
+  if (!active()) return undefined;
+  let main;
   try {
     const N = snapshot(), stamps = readStamps();
+    // take the app's copy here: its stamp only if it was stored
+    const take = (key, n) => { if (put(key, n.v)) stamps[key] = n.at; return n.v; };
     for (const key of new Set([...Object.keys(N), ...localKeys()])) {
       const lv = get(key), n = N[key];
-      if (n && lv === n.v) { stamps[key] = n.at; continue; }
-      if (n && lv == null) { put(key, n.v); stamps[key] = n.at; continue; }                 // only the app has it
-      if (!n) {                                                                               // only here: the app takes it if it really has none
+      let text = lv;
+      if (n && lv === n.v) stamps[key] = n.at;
+      else if (n && lv == null) text = take(key, n);                                          // only the app has it
+      else if (!n) {                                                                           // only here: the app takes it if it really has none
         if (lv != null) { const at = stampAfter(stamps, key); send(key, lv, at, 0); stamps[key] = at; }
-        continue;
-      }
-      const mine = parse(lv), theirs = parse(n.v);
-      if (!theirs && mine) { const at = stampAfter(stamps, key); send(key, lv, at, n.at); stamps[key] = at; continue; }   // the app's copy is unreadable: this one replaces it
-      if (!mine) { put(key, n.v); stamps[key] = n.at; continue; }                             // this copy is unreadable: the app's
-      if (key === KEY) {
-        if (canonical(mine) === canonical(theirs)) { put(key, n.v); stamps[key] = n.at; continue; }
-        const localNewer = (stamps[key] || 0) > n.at;                                         // a tie goes to the app's copy
-        const merged = cleanSave(localNewer ? better(mine, theirs) : better(parse(n.v), mine));   // better() changes its first argument: theirs stays as the app has it
-        const text = JSON.stringify(merged);
-        if (canonical(merged) === canonical(theirs)) { put(key, n.v); stamps[key] = n.at; continue; }
-        const at = stampAfter(stamps, key);
-        put(key, text); send(key, text, at, n.at); stamps[key] = at;
       } else {
-        const keep = faster(mine, theirs, (stamps[key] || 0) > n.at ? mine : theirs);
-        if (keep === theirs) { put(key, n.v); stamps[key] = n.at; continue; }
-        const at = stampAfter(stamps, key);
-        send(key, lv, at, n.at); stamps[key] = at;
+        const mine = parse(lv), theirs = parse(n.v);
+        if (!theirs && mine) { const at = stampAfter(stamps, key); send(key, lv, at, n.at); stamps[key] = at; }   // the app's copy is unreadable: this one replaces it
+        else if (!mine) text = take(key, n);                                                  // this copy is unreadable: the app's
+        else if (key === KEY) {
+          if (canonical(mine) === canonical(theirs)) text = take(key, n);
+          else {
+            const localNewer = (stamps[key] || 0) > n.at;                                      // a tie goes to the app's copy
+            const merged = cleanSave(localNewer ? better(mine, theirs) : better(parse(n.v), mine));   // better() changes its first argument: theirs stays as the app has it
+            if (canonical(merged) === canonical(theirs)) text = take(key, n);
+            else {
+              // the app gets the merge on its stamp; this origin's stamp moves on only if it holds the merge too
+              const at = stampAfter(stamps, key);
+              text = JSON.stringify(merged);
+              send(key, text, at, n.at);
+              if (put(key, text)) stamps[key] = at;
+            }
+          }
+        } else {
+          const keep = faster(mine, theirs, (stamps[key] || 0) > n.at ? mine : theirs);
+          if (keep === theirs) text = take(key, n);
+          else { const at = stampAfter(stamps, key); send(key, lv, at, n.at); stamps[key] = at; }
+        }
       }
+      if (key === KEY) main = text;
     }
     writeStamps(stamps);
   } catch { /* storage failed part way: the game's own checks (cleanSave) take what was read */ }
+  return main;
 }
 
 /** After the game wrote a save key to localStorage: send the same to the app. */
 export function mirrorSet(key, value) {
-  if (!active() || !KEY_RE.test(key) || typeof value !== 'string') return;
+  if (!active() || !mirrored(key) || typeof value !== 'string') return;
   try {
     const stamps = readStamps(), base = stamps[key] || 0, at = stampAfter(stamps, key);
     stamps[key] = at; writeStamps(stamps);
@@ -107,7 +131,7 @@ export function onRemoteSave(fn) { listeners.add(fn); return () => listeners.del
 
 /** The app's copy of a key arrived (it refused a write, or another device changed it): merge it in. */
 function arrived({ key, value, at, source }) {
-  if (!KEY_RE.test(key || '') || typeof value !== 'string' || !Number.isFinite(at) || (source !== 'conflict' && source !== 'cloud')) return;
+  if (!mirrored(key || '') || typeof value !== 'string' || !Number.isFinite(at) || (source !== 'conflict' && source !== 'cloud')) return;
   const theirs = parse(value);
   if (!theirs) return;
   const stamps = readStamps();
@@ -120,16 +144,15 @@ function arrived({ key, value, at, source }) {
     else save.write();                                                     // writes here, and to the app with base = its stamp
   } else if (key === KEY) {
     // no game yet: merge in storage, as reconcile does
+    // (a stamp is taken only with the copy it belongs to, as in reconcile)
     const mine = parse(get(key)), merged = mine ? cleanSave(better(mine, theirs)) : theirs, text = JSON.stringify(merged);
-    stamps[key] = at;
-    if (mine && canonical(merged) !== canonical(theirs)) { const next = stampAfter(stamps, key); put(key, text); send(key, text, next, at); stamps[key] = next; }
-    else put(key, value);
+    if (mine && canonical(merged) !== canonical(theirs)) { const next = stampAfter({ [key]: Math.max(at, stamps[key] || 0) }, key); send(key, text, next, at); if (put(key, text)) stamps[key] = next; }
+    else if (put(key, value)) stamps[key] = at;
     writeStamps(stamps);
   } else {
     const lv = get(key), mine = parse(lv), keep = mine ? faster(mine, theirs, theirs) : theirs;
-    stamps[key] = at;
-    if (keep === theirs) put(key, value);
-    else { const next = stampAfter(stamps, key); send(key, lv, next, at); stamps[key] = next; }
+    if (keep === theirs) { if (put(key, value)) stamps[key] = at; }
+    else { const next = stampAfter({ [key]: Math.max(at, stamps[key] || 0) }, key); send(key, lv, next, at); stamps[key] = next; }
     writeStamps(stamps);
   }
   for (const fn of [...listeners]) { try { fn({ key }); } catch { /* a listener's own problem */ } }

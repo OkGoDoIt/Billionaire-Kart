@@ -130,12 +130,15 @@ export const trialKey = cc => `tt:${cc}`;
 
 export class Save {
   constructor() {
-    reconcile(this);   // inside an app: agree with the app's copy first (does nothing in a browser)
+    // inside an app: agree with the app's copy first, and read what was agreed (storage may have had no room for it);
+    // in a browser this does nothing and returns undefined
+    const settled = reconcile(this);
     let raw = null;
-    try { const stored = localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    try { const stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
     this.data = cleanSave(raw);
   }
-  write() { try { const json = JSON.stringify(this.data); localStorage.setItem(KEY, json); mirrorSet(KEY, json); } catch { /* storage unavailable */ } }
+  // inside an app the write also goes to the app, even when this browser storage is full
+  write() { let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
   get settings() { return this.data.settings; }
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */
@@ -156,5 +159,5 @@ export class Save {
   trophy(cupId, cc) { return this.data.trophies[`${cupId}:${cc}`] || null; }
   /* Time-trial ghosts are stored one per track and engine class under their own keys, so a full storage quota cannot break the main save. */
   ghost(trackId, cc) { try { const raw = localStorage.getItem(`${KEY}:ghost:${trackId}:${cc}`); return raw ? JSON.parse(raw) : null; } catch { return null; } }
-  setGhost(trackId, cc, ghost) { try { const key = `${KEY}:ghost:${trackId}:${cc}`, json = JSON.stringify(ghost); localStorage.setItem(key, json); mirrorSet(key, json); } catch { /* out of space: keep the old one */ } }
+  setGhost(trackId, cc, ghost) { const key = `${KEY}:ghost:${trackId}:${cc}`; let json; try { json = JSON.stringify(ghost); localStorage.setItem(key, json); } catch { /* out of space: keep the old one */ } mirrorSet(key, json); }
 }

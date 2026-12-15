@@ -8,18 +8,22 @@
 //   (nav.goLive), watched: no commit in 8 s, no app.boot 5 s after commit, a failed load, or app.bootFailed sends it
 //   back to the bundled copy, once, so it never loops (5.2, amendment 3);
 // - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, live, keepAwake,
-//   insets), answers only the main frame of an allowed origin (3.4);
+//   insets, textInput), answers only the main frame of an allowed origin (3.4);
 // - keeps the one save with compare-and-set (3.6.1, SaveStore.h says where);
 // - turns Siri Remote presses into the keys the game reads from a TV remote (src/core/input.js): arrows, Enter,
 //   MediaPlayPause, with no key code, as an Android TV remote arrives, repeating while a direction is held; Menu is
 //   the game's Back (app.back) while the game has a use for it, and at the title it leaves to the Home screen as tvOS
 //   expects;
+// - turns swipes on the remote's touch surface into the same arrows, in the menus only (SwipeSteps.h);
+// - opens tvOS's own keyboard when the page asks for text (ui.textInput, TextEntry.h);
 // - keeps the web view first responder so controllers reach the Gamepad API (no native controller bridge);
 // - recovers when the web content process dies, at most three reloads a minute, then a stop (amendment 4).
 #import "GameController.h"
 #import "WebKitRuntime.h"
 #import "BundleScheme.h"
 #import "SaveStore.h"
+#import "SwipeSteps.h"
+#import "TextEntry.h"
 #import "Log.h"
 #import <GameController/GameController.h>
 #import <Network/Network.h>
@@ -28,6 +32,7 @@
 
 static NSString *const kReleaseLiveOrigin = @"https://billionaire-kart.okgodoit.com";
 static NSString *const kBundledOrigin = @"bkapp://game";
+static const NSTimeInterval kNetworkCheckGap = 10;                       // checks made because the network is back: at most one in this time
 static const NSTimeInterval kProbeTimeout = 3, kCommitTimeout = 8, kBootTimeout = 5;
 static const NSTimeInterval kRepeatDelay = 0.38, kRepeatEvery = 0.12;   // a held direction, as src/core/input.js repeats a controller's
 static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 + 4096;
@@ -64,6 +69,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)suspend;   // private: what the system does with a Menu press no app view handles
 @end
 
+@interface BKGameController () <UIGestureRecognizerDelegate>
+@end
+
 @implementation BKGameController {
     UIView<BKWK> *_web;
     UIView *_splash;
@@ -96,6 +104,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BOOL _recheckWaiting;
     nw_path_monitor_t _monitor;
     int _network;                  // -1 unknown, 0 no network, 1 network
+    BOOL _networkBack;             // the network came back: the next live check does not wait
+    NSDate *_networkCheckedAt;     // when the last check of that kind ran
 
     // crashes (amendment 4)
     NSMutableArray<NSDate *> *_crashes;
@@ -106,6 +116,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSMutableSet<UIPress *> *_ours;         // presses the game took when they went down (their end is ours too)
     NSString *_heldKey;                     // the arrow held down now, and the timer that repeats it
     NSTimer *_heldTimer;
+    UIPanGestureRecognizer *_pan;           // a finger moving on the remote's touch surface
+    BKSwipeSteps *_swipe;
+    BKTextEntry *_text;                     // tvOS's keyboard, while the page asks for text
+    dispatch_block_t _openKeyboard;         // waits for the press that asked for it to end
 #if DEBUG
     NSString *_cmdPath, *_scriptPath;
     NSDate *_cmdStamp;
@@ -121,7 +135,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _loggedDrops = [NSMutableSet set];
     _crashes = [NSMutableArray array];
     _ours = [NSMutableSet set];
+    _swipe = [BKSwipeSteps new];
+    _text = [BKTextEntry new];
     _network = -1;
+    _networkCheckedAt = NSDate.distantPast;
     _nextProbe = NSDate.distantPast;
     _liveOrigin = kReleaseLiveOrigin;
     _shellVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
@@ -133,7 +150,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
-    _caps = @[ @"store", @"live", @"keepAwake", @"insets" ];
+    _caps = @[ @"store", @"live", @"keepAwake", @"insets", @"textInput" ];
 
     if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
     Class WV = NSClassFromString(@"WKWebView"), CFG = NSClassFromString(@"WKWebViewConfiguration");
@@ -229,7 +246,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 /// The web view (its content view) takes the keyboard and controllers, so WebKit's Gamepad API sees connected pads.
 - (void)focusWeb {
-    if (!_web) return;
+    if (!_web || _text.open) return;
     if ([_web becomeFirstResponder]) return;
     for (UIView *v in _web.scrollView.subviews) if ([NSStringFromClass(v.class) isEqual:@"WKContentView"]) [v becomeFirstResponder];
 }
@@ -334,12 +351,12 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *args = obj[@"args"] ?: @{};
     if (![args isKindOfClass:NSDictionary.class]) return [self reply:rid code:@"invalid" message:@"args"];
 
-    // Every command this app knows is a notice, with the capability it needs (nil: core).
+    // Every command this app knows, with the capability it needs (empty: core). All but ui.textInput are notices.
     static NSDictionary *known;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"nav.goLive": @"live", @"screen.keepAwake": @"keepAwake" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"nav.goLive": @"live", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput" };
     });
     NSString *cap = known[cmd];
 #if DEBUG
@@ -348,9 +365,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     else if (![cmd isEqual:@"haptic.play"] && ![cmd isEqual:@"haptic.stop"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
 #endif
     if (!cap) return [self reply:rid code:@"unsupported" message:cmd];   // an unknown notice is dropped silently
-    if (rid) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
+    BOOL request = [cmd isEqual:@"ui.textInput"];
+    if (request != (rid != nil)) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
     if (cap.length && ![_caps containsObject:cap]) return;
-    if (size > ([cmd isEqual:@"store.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) { BKSay(@"bridge: %@ too large (%lu bytes)", cmd, (unsigned long)size); return; }
+    if (size > ([cmd isEqual:@"store.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) {
+        BKSay(@"bridge: %@ too large (%lu bytes)", cmd, (unsigned long)size);
+        return [self reply:rid code:@"invalid" message:@"size"];
+    }
 
     if ([cmd isEqual:@"app.hello"]) {
         _helloSeen = YES;
@@ -379,6 +400,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         _keepAwake = [args[@"on"] boolValue];
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         BKSay(@"keepAwake: idle timer %@", _keepAwake ? @"disabled" : @"enabled");
+    } else if ([cmd isEqual:@"ui.textInput"]) {
+        [self textInput:args rid:rid];
     }
 }
 
@@ -582,13 +605,37 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (void)screenIs:(NSString *)screen {
     _lastScreen = screen;
-    if (_recheckWaiting && [self bundledOnMenu]) [self runRecheck];
+    if (![self inMenus]) { [_swipe cancel]; [self stopTyping:YES]; }   // a race has begun
+    if (_networkBack) [self checkNetworkBack];
+    else if (_recheckWaiting && [self bundledOnMenu]) [self runRecheck];
 }
 
 - (void)networkIs:(BOOL)up {
     int was = _network;
     _network = up;
-    if (up && was == 0) [self probeForLive:@"network back"];
+    if (!up) _networkBack = NO;
+    if (up && was == 0) { _networkBack = YES; [self checkNetworkBack]; }
+}
+
+/// The network came back after being gone: the next live check skips its 1, 5, or 15 minute wait, once, and at most
+/// every 10 seconds. Like the others it runs on the title or the main menu only, and loads nothing by itself.
+- (void)checkNetworkBack {
+    if (!_networkBack || ![self bundledOnMenu]) return;   // runs when the page is back on a menu (screenIs:)
+    NSTimeInterval wait = kNetworkCheckGap + [_networkCheckedAt timeIntervalSinceNow];
+    if (wait > 0) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((wait + 0.05) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf checkNetworkBack]; });
+        return;
+    }
+    _networkBack = NO;
+    _networkCheckedAt = [NSDate date];
+    if (_recheck && _rechecksDone < 3) {   // a live load failed and its next check is waiting: that one, now
+        dispatch_block_cancel(_recheck);
+        BKSay(@"load: the network is back, live check %ld now", (long)_rechecksDone + 1);
+        return [self runRecheck];
+    }
+    _nextProbe = NSDate.distantPast;
+    [self probeForLive:@"network back"];
 }
 
 - (void)arm:(NSTimeInterval)seconds block:(dispatch_block_t)fn {
@@ -639,6 +686,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _keepAwake = NO;
     UIApplication.sharedApplication.idleTimerDisabled = NO;
     [self stopRepeat];
+    [_swipe cancel];
+    [self stopTyping:NO];
 }
 
 #pragma mark - navigation (3.4 navigation lock, 5.2 watchdog)
@@ -856,24 +905,113 @@ static BOOL FromController(UIPress *p) {
 /// reach the Gamepad API, would otherwise take the Select press for itself. Returns YES when nothing is left for
 /// UIKit: then the event goes no further. A Menu press at the title is left to UIKit, which goes to the Home screen.
 - (BOOL)takePresses:(UIPressesEvent *)event {
+    if (_text.open) return NO;   // the keyboard's
     BOOL all = YES;
 #if DEBUG
     for (UIPress *p in event.allPresses) if (p.phase == UIPressPhaseBegan) BKSay(@"press: type %ld key %ld", (long)p.type, (long)p.key.keyCode);
 #endif
     for (UIPress *p in event.allPresses) {
         if (p.phase == UIPressPhaseBegan) {
-            if ([self pressDown:p]) [_ours addObject:p]; else all = NO;
+            if ([self pressDown:p]) { [_ours addObject:p]; [_swipe clickDown]; } else all = NO;
         } else if ([_ours containsObject:p]) {
             if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
             [_ours removeObject:p];
             NSString *key = IsMenu(p) ? nil : KeyFor(p);
             if (key && [key isEqual:_heldKey]) [self stopRepeat];
             if (key) [self key:@"keyup" key:key repeat:NO];
+            [_swipe clickUpAtTime:NSProcessInfo.processInfo.systemUptime];
         } else {
             all = NO;
         }
     }
+    dispatch_block_t open = _openKeyboard;
+    if (open && !_ours.count) open();
     return all;
+}
+
+#pragma mark - swipes on the remote's touch surface
+
+/// A menu is up: the only place a swipe means anything. Never a race (a swipe must not steer), and never the title,
+/// which any press leaves, so that picking the remote up does not.
+- (BOOL)inMenus { return _lastScreen && ![_lastScreen isEqual:@"race"] && ![_lastScreen isEqual:@"title"]; }
+
+/// On the window, so that it sees the touch surface whichever view WebKit gives the focus.
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (_pan || !self.view.window) return;
+    _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
+    _pan.allowedTouchTypes = @[ @(UITouchTypeIndirect) ];
+    _pan.delegate = self;
+    [self.view.window addGestureRecognizer:_pan];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other { return YES; }
+
+- (void)panned:(UIPanGestureRecognizer *)g {
+    CGPoint p = [g translationInView:g.view];
+    NSTimeInterval t = NSProcessInfo.processInfo.systemUptime;
+    BKStep step = BKStepNone;
+    if (![self inMenus] || _text.open) { [_swipe cancel]; return; }
+    switch (g.state) {
+        case UIGestureRecognizerStateBegan: [_swipe beginAt:CGPointZero time:t]; step = [_swipe moveTo:p time:t]; break;
+        case UIGestureRecognizerStateChanged: step = [_swipe moveTo:p time:t]; break;
+        case UIGestureRecognizerStateEnded: step = [_swipe endAt:p time:t]; break;
+        default: [_swipe cancel]; break;
+    }
+    if (step == BKStepNone) return;
+    NSString *key = step == BKStepUp ? @"ArrowUp" : step == BKStepDown ? @"ArrowDown" : step == BKStepLeft ? @"ArrowLeft" : @"ArrowRight";
+#if DEBUG
+    BKSay(@"swipe: %@ at %.0f,%.0f", key, p.x, p.y);
+#endif
+    [self key:@"keydown" key:key repeat:NO];
+    [self key:@"keyup" key:key repeat:NO];
+}
+
+#pragma mark - typing (ui.textInput)
+
+/// {title, value, maxLength} -> {value} on Done, `cancelled` on Menu. `rect` is for an app whose keyboard leaves the
+/// field in view; tvOS's covers the screen.
+- (void)textInput:(NSDictionary *)a rid:(NSNumber *)rid {
+    id title = a[@"title"], value = a[@"value"], max = a[@"maxLength"];
+    if (![title isKindOfClass:NSString.class] || [title length] > 100 || ![value isKindOfClass:NSString.class]
+        || !IsNumber(max) || [max doubleValue] < 1 || [max doubleValue] > 1000) return [self reply:rid code:@"invalid" message:@"args"];
+    if (_text.open || _openKeyboard || ![self inMenus]) return [self reply:rid code:@"unavailable" message:@"not now"];
+    __weak typeof(self) weakSelf = self;
+    dispatch_block_t open = dispatch_block_create(0, ^{ [weakSelf openKeyboard:title value:value max:[max unsignedIntegerValue] rid:rid]; });
+    _openKeyboard = open;
+    // The press that chose the field is usually still down: it ends first, so the game sees it end and the keyboard
+    // does not take it for its own. A press whose end never comes must not hold the keyboard back.
+    if (!_ours.count) return open();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        typeof(self) s = weakSelf;
+        if (s && s->_openKeyboard == open) open();
+    });
+}
+
+- (void)openKeyboard:(NSString *)title value:(NSString *)value max:(NSUInteger)max rid:(NSNumber *)rid {
+    _openKeyboard = nil;
+    if (![self inMenus]) return [self reply:rid code:@"unavailable" message:@"not now"];
+    [self stopRepeat];
+    __weak typeof(self) weakSelf = self;
+    BOOL ok = [_text openIn:self.view title:title value:value maxLength:max done:^(NSString *text) {
+        typeof(self) s = weakSelf;
+        if (!s) return;
+        BKSay(@"typing: %@", text ? @"done" : @"cancelled");
+        if (text) [s deliver:JSON(@{ @"v": @1, @"re": rid, @"ok": @YES, @"value": @{ @"value": text } })];
+        else [s reply:rid code:@"cancelled" message:@"closed"];
+        [s focusWeb];   // controllers reach the Gamepad API through the web view again
+    }];
+    BKSay(@"typing: keyboard %@", ok ? @"open" : @"could not open");
+    if (!ok) { [self reply:rid code:@"failed" message:@"no keyboard"]; [self focusWeb]; }
+}
+
+/// Puts the keyboard away with nothing changed. `tell` NO: the page that asked is gone, and the next page's request
+/// numbers start over.
+- (void)stopTyping:(BOOL)tell {
+    if (!tell) { _openKeyboard = nil; [_text forget]; }
+    if (!_text.open) return;
+    [_text close];
+    if (!tell) [self focusWeb];
 }
 
 #pragma mark - Debug only: driving the app without a remote
@@ -882,7 +1020,8 @@ static BOOL FromController(UIPress *p) {
 // -BKScript <file>: a JavaScript file on the Mac, run as an async function body in every main-frame page after it
 // loads; the result is logged. -BKCmd <file>: a file on the Mac polled four times a second; when it changes, each line
 // runs: `remote <up|down|left|right|select|menu|playpause> [ms]`, `key <Enter|Escape|ArrowUp|…> [ms]`, `hid <page> <usage> [ms]` (hex) (a
-// press made with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`.
+// press made with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`, `net <up|down>` (what the
+// network monitor would say), `type <text>` (letters into the open keyboard).
 - (void)runScript {
     NSString *js = _scriptPath ? [NSString stringWithContentsOfFile:_scriptPath encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!js) return;
@@ -919,6 +1058,8 @@ static BOOL FromController(UIPress *p) {
     NSArray *w = [rest componentsSeparatedByString:@" "];
     double hold = w.count > 1 ? [w[1] doubleValue] : 80;
     if ([verb isEqual:@"js"]) return [self js:rest];
+    if ([verb isEqual:@"net"]) { BKSay(@"cmd: %@", line); return [self networkIs:[rest isEqual:@"up"]]; }
+    if ([verb isEqual:@"type"]) { BKSay(@"cmd: %@", line); return [_text insertText:rest]; }
     NSDictionary *usage = [verb isEqual:@"remote"]
         ? @{ @"menu": @0x40, @"select": @0x41, @"up": @0x42, @"down": @0x43, @"left": @0x44, @"right": @0x45, @"playpause": @0xCD }
         : @{ @"Enter": @0x28, @"Escape": @0x29, @"ArrowRight": @0x4F, @"ArrowLeft": @0x50, @"ArrowDown": @0x51, @"ArrowUp": @0x52 };

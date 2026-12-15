@@ -21,11 +21,18 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertEqual(r.translate(URL(string: "bkart://open/t/silicon-valley/")!)?.url, "http://localhost:5210/t/silicon-valley/")
     }
 
-    func testRoomAndOnlineLinksNeedLive() {
+    func testRoomChallengeAndOnlineLinksNeedLive() {
         XCTAssertTrue(LinkRouter.needsLive("https://x/?room=BCDF"))
         XCTAssertTrue(LinkRouter.needsLive("https://x/?go=online"))
         XCTAssertFalse(LinkRouter.needsLive("https://x/?room=ABCD"))   // vowels are never in a room code
-        XCTAssertFalse(LinkRouter.needsLive("https://x/?c=abc"))
+        XCTAssertTrue(LinkRouter.needsLive("https://x/?room=bcdf"))    // the page upper-cases it
+        XCTAssertTrue(LinkRouter.needsLive("https://x/?c=abcdef123456"))
+        XCTAssertTrue(LinkRouter.needsLive("https://x/s/abcdef123456"))
+        XCTAssertTrue(LinkRouter.needsLive("https://x/s/abcdef123456/"))
+        for other in ["https://x/", "https://x/?c=abc", "https://x/s/abc", "https://x/?c=abcdef123456abcdef", "https://x/?c=abcdef-12345",
+                      "https://x/t/silicon-valley/", "https://x/t/silicon-valley/?c=abcdef123456", "https://x/#moved=abcdef123456"] {
+            XCTAssertFalse(LinkRouter.needsLive(other), other)
+        }
         XCTAssertFalse(LinkRouter.needsLive(nil))
         XCTAssertFalse(LinkRouter.needsLive("https://x/?room=BCDF%0A"))   // a trailing newline is not a room code
     }

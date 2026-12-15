@@ -223,8 +223,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             BKLog.say("link: link.open queued for the page")
             self?.bridge.send(event: "link.open", data: ["url": link, "source": source])
         }
-        // A room or ?go=online link while the bundled copy is up: try the live copy first, as a cold launch would
-        // (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
+        // A room, challenge, or ?go=online link while the bundled copy is up: try the live copy first, as a cold
+        // launch would (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
         if LinkRouter.needsLive(link), loader.goLive(link: link, otherwise: toPage) { return }
         toPage()
     }

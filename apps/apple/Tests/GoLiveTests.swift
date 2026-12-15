@@ -46,13 +46,15 @@ final class GoLiveTests: XCTestCase {
         let loader: LoadController
         var probes: [(Bool, String) -> Void] = []
 
-        init(live: String, bundled: Bool = true) {
+        init(live: String, bundled: Bool = true, launchLink: String? = nil) {
             var c = ShellConfig()
             c.liveOrigin = live
+            // bundled: start() goes straight to the bundled copy unless the launch link needs live (no web view: nothing
+            // really loads)
             c.startMode = bundled ? .bundled : .live
-            c.forceBundled = bundled   // start() goes straight to the bundled copy (no web view: nothing really loads)
             loader = LoadController(config: c, bridge: bridge)
             loader.probeLive = { [unowned self] _, done in self.probes.append(done) }
+            loader.launchUrl = launchLink
             loader.start(reason: "test")
         }
 
@@ -136,6 +138,59 @@ final class GoLiveTests: XCTestCase {
         XCTAssertEqual(rig.loader.phase, .bundled)
         XCTAssertFalse(rig.loader.liveAvailable)
         XCTAssertNil(rig.loader.launchUrl)
+    }
+
+    // MARK: cold links and the first check
+
+    func testAColdChallengeLinkStartsOnTheLiveCopy() {
+        for link in [live + "/?c=abcdef123456", live + "/s/abcdef123456", live + "/?room=bcdf"] {
+            let rig = Rig(live: live, launchLink: link)
+            XCTAssertEqual(rig.loader.phase, .probing, link)
+            XCTAssertEqual(rig.probes.count, 1, link)
+            rig.probes[0](true, "ok")
+            XCTAssertEqual(rig.loader.phase, .liveLoading, link)
+            XCTAssertEqual(rig.loader.launchUrl, link)
+        }
+    }
+
+    func testAColdChallengeLinkWithLiveDownIsCheckedAgainOnTheBundledPage() {
+        let rig = Rig(live: live, launchLink: live + "/?c=abcdef123456")
+        rig.probes[0](false, "timeout")
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        XCTAssertNotNil(rig.loader.launchUrl)            // the bundled page says what happened to the link
+        rig.send("app.state", #"{"screen":"linkUnreachable"}"#)
+        rig.send("app.ready", "{}")
+        XCTAssertEqual(rig.probes.count, 2)
+        rig.probes[1](true, "ok")
+        XCTAssertTrue(rig.loader.liveAvailable)          // a second tap on the link can go live
+        XCTAssertEqual(rig.loader.phase, .bundled)       // nothing loads by itself
+    }
+
+    func testTheFirstCheckRunsWhateverScreenALaunchLinkOpened() {
+        let rig = Rig(live: live, launchLink: live + "/t/silicon-valley/")
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        rig.send("app.state", #"{"screen":"racers"}"#)
+        rig.send("app.ready", "{}")
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.probes[0](true, "ok")
+        XCTAssertTrue(rig.loader.liveAvailable)
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        rig.send("app.ready", "{}")                      // once per start
+        XCTAssertEqual(rig.probes.count, 1)
+    }
+
+    func testTheNetworkComingBackDuringARaceIsCheckedOnTheMenu() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"race"}"#)
+        rig.loader.networkChanged(satisfied: false)
+        rig.loader.networkChanged(satisfied: true)
+        XCTAssertEqual(rig.probes.count, 0)
+        rig.send("app.state", #"{"screen":"results"}"#)
+        XCTAssertEqual(rig.probes.count, 0)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.send("app.state", #"{"screen":"title"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
     }
 
     func testAServerErrorPageOnTheLivePageStartsOver() {

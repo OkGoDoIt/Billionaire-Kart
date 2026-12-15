@@ -3,8 +3,8 @@ import WebKit
 
 /// Live or bundled (architecture 5.2). Every launch, and every restart after a web content crash, runs START once:
 /// debug start path → that page, watchdog off; forced bundled → BUNDLED; bundled start mode (unless the launch link
-/// is a room or ?go=online) → BUNDLED; no network → BUNDLED; probe `<liveOrigin>/version.txt` (3 s) → live load,
-/// watched: provisional failure, no commit in 8 s, no `app.boot` 5 s after commit, or `app.bootFailed` before
+/// is a room, a challenge, or ?go=online) → BUNDLED; no network → BUNDLED; probe `<liveOrigin>/version.txt` (3 s) →
+/// live load, watched: provisional failure, no commit in 8 s, no `app.boot` 5 s after commit, or `app.bootFailed` before
 /// `app.ready` → BUNDLED. BUNDLED is final for the attempt, so the shell never loops. Loads the page starts itself
 /// (reloads, links) are not watched.
 final class LoadController {
@@ -58,6 +58,8 @@ final class LoadController {
     private var rechecksDone = 0
     /// A check fell due while the page was not on the title or main menu; it runs when the page gets there.
     private var recheckWaiting = false
+    /// The same for a check that the network or the foreground asked for: its trigger, or nil.
+    private var triggerWaiting: String?
 
     init(config: ShellConfig, bridge: BridgeHost) {
         self.config = config
@@ -253,7 +255,9 @@ final class LoadController {
             launchUrlDelivered()
         } else if phase == .bundled, config.startMode == .bundled, !bundledProbeDone {
             bundledProbeDone = true
-            probeForLive(trigger: "bundled page ready")
+            // Whatever the screen is: a launch link has already moved the page off the menu by now, and the check only
+            // tells the page whether Online is there.
+            runProbe(trigger: "bundled page ready")
         }
     }
 
@@ -284,8 +288,8 @@ final class LoadController {
         tryLive(path: then == "online" ? "/?go=online" : "/", link: nil, otherwise: {})
     }
 
-    /// A warm room or `?go=online` link while the bundled copy is on the title or main menu: probe, then load live
-    /// `/` with the link as `BKShell.launchUrl`, as a cold launch with that link would (5.2 step 1, 5.6). Returns false
+    /// A warm room, challenge, or `?go=online` link while the bundled copy is on the title or main menu: probe, then
+    /// load live `/` with the link as `BKShell.launchUrl`, as a cold launch with that link would (5.2 step 1, 5.6). Returns false
     /// when the link should go to the current page as `link.open` now; `otherwise` runs when the live copy is not
     /// loaded after all (the probe failed, or the page left the menu while it ran).
     func goLive(link: String, otherwise: @escaping () -> Void) -> Bool {
@@ -341,9 +345,16 @@ final class LoadController {
         if away >= 60 { probeForLive(trigger: "foreground after \(Int(away)) s") }
     }
 
-    /// Bundled pages only, never mid-race (title or main menu, or a page that has not said where it is).
+    /// Bundled pages only, never mid-race: away from the title and main menu it waits until the page is back there.
     func probeForLive(trigger: String) {
-        guard bundledOnMenu, Date() >= nextTriggerProbe else { return }
+        guard phase == .bundled else { return }
+        guard bundledOnMenu else { triggerWaiting = trigger; return }
+        guard Date() >= nextTriggerProbe else { return }
+        runProbe(trigger: trigger)
+    }
+
+    private func runProbe(trigger: String) {
+        triggerWaiting = nil
         let a = attempt
         probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt, self.phase == .bundled else { return }
@@ -404,7 +415,8 @@ final class LoadController {
     private func screenChanged(_ screen: String) {
         lastScreen = screen
         onScreen?(screen)
-        if recheckWaiting && bundledOnMenu { runRecheck() }
+        guard bundledOnMenu else { return }
+        if recheckWaiting { runRecheck() } else if let t = triggerWaiting { triggerWaiting = nil; probeForLive(trigger: t) }
     }
 
     private func cancelRechecks() {
@@ -412,6 +424,7 @@ final class LoadController {
         recheck = nil
         rechecksDone = 0
         recheckWaiting = false
+        triggerWaiting = nil
     }
 
     // MARK: timers and the probe

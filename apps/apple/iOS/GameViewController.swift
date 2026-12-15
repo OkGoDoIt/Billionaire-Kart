@@ -106,6 +106,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         started = true
         #if DEBUG
         if config.selfTest == "foreign-origin" { return runForeignOriginTest() }
+        // -BKTestLink <url>: the same path a link from the system takes, cold now and warm 5 s later (the
+        // Simulator asks before it opens a custom-scheme URL, which a headless test cannot answer).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-BKTestLink"), i + 1 < args.count, let url = URL(string: args[i + 1]) {
+            receiveLink(url, warm: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.receiveLink(url, warm: true) }
+        }
         #endif
         loader.start(reason: "launch")
     }
@@ -137,6 +144,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         BKLog.say("link: \(url.absoluteString.prefix(200)) -> \(link.prefix(200)) (\(source), \(warm ? "warm" : "cold"))")
         if warm && started {
+            BKLog.say("link: link.open queued for the page")
             bridge.send(event: "link.open", data: ["url": link, "source": source])
         } else {
             loader.launchUrl = link

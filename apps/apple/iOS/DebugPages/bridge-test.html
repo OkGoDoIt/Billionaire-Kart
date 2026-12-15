@@ -62,7 +62,11 @@ async function run() {
   S.listen(s => {
     const m = JSON.parse(s);
     if (m.re && waiting[m.re]) { waiting[m.re](m); delete waiting[m.re]; }
-    else if (m.ev) events.push(m);
+    else if (m.ev) {
+      events.push(m);
+      notify('debug.log', { text: 'selftest: event ' + m.ev + ' ' + JSON.stringify(m.data).slice(0, 300) });
+      if (m.ev === 'link.open') row('link.open', m.data.url + ' (' + m.data.source + ')', true);
+    }
   });
   notify('app.hello', { contract: 1, web: '', mode: S.mode });
 

@@ -1,0 +1,62 @@
+# XcodeGen spec for the Apple TV app. PERSONAL SIDELOAD ONLY (see README.md): it loads the system's private WebKit,
+# so it can never be archived, uploaded, or added to a CI upload lane. Generate the project with:
+#   xcodegen generate --spec apps/apple/TV/project.yml
+# BillionaireKart-tvOS.xcodeproj is generated and ignored (apps/apple/.gitignore); edit this file instead.
+name: BillionaireKart-tvOS
+options:
+  bundleIdPrefix: com.okgodoit
+  deploymentTarget:
+    tvOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    DEVELOPMENT_TEAM: R73F7TNT65
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  BillionaireKart-tvOS:
+    type: application
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: ../build/Game        # the same stamped game copy the iPhone app ships, written by ../scripts/build-game.sh
+        type: folder
+        buildPhase: resources
+        optional: true
+    preBuildScripts:
+      - name: Assemble game
+        script: 'bash "$SRCROOT/../scripts/build-game.sh"'
+        basedOnDependencyAnalysis: false
+    postBuildScripts:
+      - name: Debug local networking
+        # Debug builds talk to the local game server (http://localhost:5210); Release never carries this key.
+        script: |
+          if [ "$CONFIGURATION" = "Debug" ]; then
+            P="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+            /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$P" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P"
+          fi
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_NAME: BillionaireKart
+        PRODUCT_BUNDLE_IDENTIFIER: com.okgodoit.billionairekart.tv
+        TARGETED_DEVICE_FAMILY: "3"
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CLANG_ENABLE_OBJC_ARC: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # Never archived: an archive of this target holds no app (sideload only, see README.md).
+        SKIP_INSTALL: YES
+schemes:
+  BillionaireKart-tvOS:
+    build:
+      targets:
+        BillionaireKart-tvOS: all
+    run:
+      config: Debug

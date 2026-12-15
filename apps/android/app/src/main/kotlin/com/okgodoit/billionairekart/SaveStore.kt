@@ -28,7 +28,7 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
         data object Accepted : Result()
         /** Refused because `base` did not match: the caller sends this stored value back as `store.changed`. */
         data class Conflict(val stored: Entry) : Result()
-        /** Refused for a bad key, a non-zero base for an absent key, or the caps; dropped and logged. */
+        /** Refused for a bad key or the caps; dropped and logged. */
         data class Rejected(val reason: String) : Result()
     }
 
@@ -57,9 +57,8 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
         if (current != null) {
             if (base != current.at) return Result.Conflict(current)
         } else {
-            // 3.6.1 as written: an absent key takes only base 0. There is no stored value to send back, so a write with
-            // another base is dropped; the page still has it in localStorage and its next boot writes it with base 0.
-            if (base != 0L) return Result.Rejected("base $base for an absent key")
+            // A key this store does not hold is written whatever its base (amendment 1 to 3.6.1): nothing here can be
+            // lost, and a refusal could not be reported, since there is no stored value to send back.
             if (entries.size >= MAX_KEYS) return Result.Rejected("too many keys")
         }
         val newTotal = totalSize() - (current?.v?.length ?: 0) + value.length

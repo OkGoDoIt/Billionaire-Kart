@@ -37,13 +37,20 @@ class SaveStoreTest {
         assertEquals("merged", s.get(main)!!.v)
     }
 
-    @Test fun anAbsentKeyTakesOnlyBaseZero() {
+    @Test fun anAbsentKeyIsWrittenWhateverItsBase() {
+        // Amendment 1 to 3.6.1: the writer saw a stamp this store does not have (another copy of the app wrote it, or
+        // the native file was lost); nothing here can be lost, so the write is taken, and it chains as usual.
         val s = SaveStore(tmp.root)
-        // 3.6.1: the writer saw a value this store does not have; nothing to send back, so the write is dropped
-        assertTrue(s.set(main, "x", 2000, 1000) is SaveStore.Result.Rejected)
-        assertNull(s.get(main))
-        assertEquals(0, tmp.root.listFiles()!!.size)
-        assertEquals(SaveStore.Result.Accepted, s.set(main, "x", 2000, 0))
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "x", 2000, 1000))
+        assertEquals(SaveStore.Entry("x", 2000), s.get(main))
+        assertEquals(SaveStore.Entry("x", 2000), SaveStore(tmp.root).get(main))
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "y", 3000, 2000))
+        // once the key is held, a base that does not match is a conflict again
+        assertEquals(SaveStore.Result.Conflict(SaveStore.Entry("y", 3000)), s.set(main, "z", 4000, 1000))
+        // the caps still hold for a new key with any base
+        val full = SaveStore(tmp.newFolder())
+        for (i in 0 until SaveStore.MAX_KEYS) full.set("$main:k$i", "x", 1, 0)
+        assertTrue(full.set("$main:extra", "x", 9, 77) is SaveStore.Result.Rejected)
     }
 
     @Test fun decidesAtOnceAndWritesInOrderOffTheCallersThread() {

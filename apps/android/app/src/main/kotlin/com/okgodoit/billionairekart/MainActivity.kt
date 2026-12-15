@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var site: SiteAssets
     private lateinit var shell: Shell
     private lateinit var bridge: Bridge
+    private lateinit var haptics: Haptics
+    private lateinit var pads: Pads
     private var webView: WebView? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -138,6 +140,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         serviceWorkerClient()
         shell = Shell(cfg.liveOrigin, cfg.forceBundled, cfg.startPath, !Origins.isDebugLive(cfg.liveOrigin), effects)
         networkUp = watchNetwork()
+        haptics = Haptics(this, BuildConfig.DEBUG)
+        pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
+        pads.start()
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
@@ -206,6 +211,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             if (view !== webView) return
             currentOrigin = Origins.of(url)
             bridge.pageStarted()
+            haptics.stop()
+            pads.stopAll()
             back.isEnabled = false
             keepSplash = false
             Log.i(TAG, "page committed: $url")
@@ -306,6 +313,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun caps(): JSONArray {
         val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted")
         if (form != "tv") caps.put("openExternal")
+        if (haptics.available) caps.put("haptics")
+        // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
+        // through the app only when pads.changed says it can, so announcing this with no pad connected changes nothing.
+        caps.put("padRumble")
         return caps
     }
 
@@ -330,7 +341,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
                 shell.onMessage(cmd, origin)
                 // insets can change between the snapshot and the page's first message; hand over the current ones
-                if (cmd == "app.hello") bridge.event("screen.insets", insetsCss)
+                if (cmd == "app.hello") {
+                    bridge.event("screen.insets", insetsCss)
+                    bridge.event("pads.changed", pads.table())
+                }
             }
             "app.state" -> {
                 shell.lastScreen = args.optString("screen").ifEmpty { null }
@@ -342,6 +356,24 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
             "store.set" -> storeSet(args)
+            "haptic.play" -> {
+                val fx = args.opt("fx") as? String ?: return true
+                val k = (args.opt("k") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return true
+                haptics.play(fx, k.coerceIn(0.0, 1.0), args.optBoolean("hard", false), webView)
+            }
+            "haptic.stop" -> haptics.stop()
+            "pad.rumble" -> {
+                val slot = (args.opt("slot") as? Number)?.toInt()?.takeIf { it in 0..3 } ?: return true
+                fun unit(name: String) = (args.opt(name) as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+                val strong = unit("strong") ?: return true
+                val weak = unit("weak") ?: return true
+                val ms = (args.opt("ms") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return true
+                pads.rumble(slot, strong, weak, ms.coerceIn(0.0, 5000.0).toLong())
+            }
+            "pad.stop" -> {
+                val slot = (args.opt("slot") as? Number)?.toInt()
+                if (slot == null) pads.stopAll() else if (slot in 0..3) pads.stop(slot)
+            }
             "nav.goLive" -> {
                 val then = args.optString("then", "title")
                 if (origin == Origins.BUNDLED && (shell.lastScreen == "title" || shell.lastScreen == "main")) shell.goLive(then)
@@ -504,6 +536,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onPause() {
         foreground = false
+        if (webView != null) {
+            haptics.stop()
+            pads.stopAll()
+        }
         if (webView != null) bridge.event("app.pause", JSONObject().put("reason", "inactive"))
         super.onPause()
     }
@@ -523,6 +559,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null
+        if (::pads.isInitialized) pads.close()
+        if (::haptics.isInitialized) haptics.stop()
         probes.shutdownNow()
         saveWriter.shutdown() // queued save files still get written
         main.removeCallbacksAndMessages(null)

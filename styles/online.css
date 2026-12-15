@@ -247,6 +247,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .panel.ol-id { flex-wrap: wrap; }
   .ol-id .btn.small { flex: 1 1 100%; }
   .ol-hub { margin: auto 0; }
+  /* the rooms' grids and bottom bar sit in the centered column like the rest of the screen (portrait.css), not at its left */
+  .ol-room, .ol-lobby, .ol-bottom { align-self: center; }
   .ol-room { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .ol-room { grid-template-columns: minmax(0, 1fr); grid-template-areas: "code" "who"; }
   .ol-room.alone { grid-template-areas: "code" "join" "who"; }

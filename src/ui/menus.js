@@ -15,6 +15,7 @@ import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track } from '../core/tally.js';
 import P from '../platform/platform.js';
+import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -174,8 +175,32 @@ export class Menus {
       const score = along + across * 2.4;
       if (score < bs) { bs = score; best = e; }
     }
+    if (dy && this._scrollFor(dy, r, best)) return;
     if (best) this.focus(best);
   }
+  /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
+     a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
+     screen itself scrolls where there is nothing left to move to, or where the move would jump more than a screenful.
+     Down scrolls only a list below the focus. Up scrolls any list read down from, on purpose: these lists sit below
+     the controls that open them (the Records and Rich List chips), so Up reads back to the first row before the focus
+     leaves, and a list is never left scrolled where no press could bring it back. Back (B) leaves at once. */
+  _scrollFor(dy, from, best) {
+    const sc = this.screen.el, more = e => dy > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0;
+    const step = e => this._scrollBy(e, dy * Math.max(40, Math.round(e.clientHeight * 0.6)));
+    const to = best?.getBoundingClientRect();
+    for (const e of sc.querySelectorAll('*')) {
+      if (e.scrollHeight <= e.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(e).overflowY) || !more(e)) continue;
+      if ([...e.querySelectorAll('[data-f]')].some(f => f.offsetParent !== null)) continue;   // its rows take the focus themselves
+      const q = e.getBoundingClientRect();
+      if (dy > 0 ? q.bottom > from.bottom && (!to || to.top >= q.bottom - 1) : !to || to.bottom <= q.top + 1) { step(e); return true; }
+    }
+    if (!more(sc)) return false;
+    if (!to) { step(sc); return true; }
+    const view = sc.getBoundingClientRect(), need = dy > 0 ? to.bottom - view.bottom : view.top - to.top;
+    if (need > sc.clientHeight * 0.85) { step(sc); return true; }
+    return false;
+  }
+  _scrollBy(e, top) { e.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   btn(label, onClick, { cls = '', def = false, sub = null, icon = null } = {}) {
     return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
   }
@@ -219,14 +244,15 @@ export class Menus {
     let challenge = null;
     const go = () => {
       if (this.screen?.el !== el) return;
-      if (coarse) A.fullscreen(true); A.audio?.unlock?.(); A.audio?.ui('start'); A.audio?.say?.('title', { force: true, delay: 0.25 }); this.reset('main');
+      if (coarse && P.fullscreen.supported) A.fullscreen(true); A.audio?.unlock?.(); A.audio?.ui('start'); A.audio?.say?.('title', { force: true, delay: 0.25 }); this.reset('main');
       const room = roomNow(); if (room) return A.goOnline({ room });
       if (challenge) { A.challengeAsk = Promise.resolve(null); const q = new URLSearchParams(location.search); q.delete('c'); history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '')); this.raceChallenge(challenge); }
     };
     const card = h('div', { class: 'challenge', hidden: true }), press = h('div', { class: 'press' });
     const label = () => {
-      const room = roomNow(), tap = coarse ? 'Tap' : 'Press any button';
-      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : coarse ? 'Tap to start' : 'Press any button';
+      // the words follow what the player holds: a touch screen in hand says Tap, a controller, a remote, or keys say Press
+      const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
+      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
     };
     A.challengeAsk?.then(c => {
       if (!c || !card.isConnected) return;
@@ -308,7 +334,8 @@ export class Menus {
     const el = h('div', {}, head, h('div', { class: 'cards four' }, cards));
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
-      const touchOnly = matchMedia('(pointer: coarse)').matches && !A.input.pads().length;
+      // one player only when nobody else has anything to hold: no controllers, and no keyboard (in a browser, a touch screen)
+      const touchOnly = !A.input.pads().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
@@ -316,8 +343,11 @@ export class Menus {
     const prevPads = A.input.onPads;
     const onPads = () => { prevPads?.(); refresh(); };
     A.input.onPads = onPads;
+    // in an app a keyboard counts from its first key press: open the cards then, before the press itself moves the focus
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); refresh(); };
+    addEventListener('keydown', onKey, true);
     refresh();
-    return { el, onClose: () => { if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
+    return { el, onClose: () => { removeEventListener('keydown', onKey, true); if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
   }
 
   s_join({ n }) {
@@ -333,9 +363,14 @@ export class Menus {
       list.replaceChildren(...Array.from({ length: n }, (_, i) => h('div', { class: 'join-slot' + (joined[i] ? ' in' : ''), style: `--pc:${PLAYER_COLORS[i]}` }, h('b', {}, `P${i + 1}`), h('span', {}, joined[i] ? [DEVICE_LABEL[joined[i]] || joined[i], h('small', {}, keys(joined[i]))] : i === joined.length ? 'Press a button to join' : 'Waiting'))));
     };
     draw();
-    const el = h('div', {}, this.header('Join the race', `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.`), list);
+    // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
+    const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
+    const head = this.header('Join the race', how()), el = h('div', {}, head, list);
+    // the keyboard sentence appears with the first key press, as on the players screen
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); head.querySelector('p').textContent = how(); };
+    addEventListener('keydown', onKey, true);
     return {
-      el, onAction: (a, dev) => {
+      el, onClose: () => removeEventListener('keydown', onKey, true), onAction: (a, dev) => {
         if (a === 'back') return false;
         if (a !== 'confirm' && a !== 'pause') return true;
         if (dev === 'kb') return true;
@@ -868,7 +903,8 @@ export class Menus {
 
   /* ---------- how to play ---------- */
   s_howto() {
-    const touch = matchMedia('(pointer: coarse)').matches;
+    // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, and controllers everywhere
+    const touch = P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches;
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
@@ -893,8 +929,7 @@ export class Menus {
     ];
     const types = touch ? [['touch', 'Touch']] : [];
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
-    if (shared) types.push(['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']);
-    else types.push(['kb', 'Keyboard']);
+    if (hasKeyboard()) types.push(...(shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]));
     types.push(['pad', 'Controller']);
     let kind = this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
     const half = (who, ...lines) => h('div', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)));

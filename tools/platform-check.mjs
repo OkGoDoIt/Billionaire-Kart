@@ -60,7 +60,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
@@ -80,11 +80,7 @@ const server = http.createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
-const swiftshader = { headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] };
-let browser;
-if (process.env.CI || process.platform === 'linux') browser = await chromium.launch(swiftshader);
-else try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
-catch { browser = await chromium.launch(swiftshader); }
+const browser = await launchBrowser();
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
@@ -717,10 +713,14 @@ try {
     await toMain(page);
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 2, racers: ['elon', 'sam'], devices: ['pad0', 'pad1'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
     await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    // paused in the very frame that sent both rumbles (this callback runs after the game's in the same frame), so neither
+    // has run out, however long a frame takes: a mini-turbo's is over in 210 ms
     await page.evaluate(async () => {
-      const [a, b] = BK.app.session.race.players, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      a.hurt('tumble'); await frame(); b.emit('miniTurbo', 3); await frame();
-      window.__mark = window.__posts.length; BK.app.pause(); await frame();
+      const [a, b] = BK.app.session.race.players, frame = () => new Promise(r => requestAnimationFrame(r));
+      const sent = (slot, ms) => window.__posts.some(m => m.cmd === 'pad.rumble' && m.args.slot === slot && m.args.ms === ms);
+      a.hurt('tumble'); b.emit('miniTurbo', 3);
+      for (let i = 0; i < 100 && !(sent(0, 520) && sent(1, 210)); i++) await frame();
+      window.__mark = window.__posts.length; BK.app.pause(); await frame(); await frame();
     });
     const list = await posts(page), rumbles = list.filter(m => m.cmd === 'pad.rumble').map(m => m.args);
     const hit = rumbles.find(r => r.slot === 0 && r.ms === 520), turbo = rumbles.find(r => r.slot === 1 && r.ms === 210);
@@ -728,7 +728,7 @@ try {
       'pads: player 1\'s tumble on slot 0 (1/1/520), player 2\'s tier 3 mini-turbo on slot 1 (.65/.5/210): ' + JSON.stringify(rumbles));
     ok(!rumbles.some(r => r.slot === 1 && r.ms === 520) && !rumbles.some(r => r.slot === 0 && r.ms === 210), 'pads: each player\'s rumble goes to their own pad only');
     const stops = list.slice(await page.evaluate(() => window.__mark)).filter(m => m.cmd === 'pad.stop').map(m => m.args.slot);
-    ok(stops.length >= 1, 'pads: pausing stops the pads the app was rumbling: ' + JSON.stringify(stops));
+    ok(stops.includes(0) && stops.includes(1), 'pads: pausing stops the pads the app was rumbling: ' + JSON.stringify(stops));
     ok(!list.some(m => m.cmd === 'haptic.play'), 'pads: no haptic.play without the haptics capability');
     await clean(c, 'pads');
   }
@@ -1350,16 +1350,25 @@ try {
       const set = (await posts(page)).slice(n0).filter(m => m.cmd === 'window.setMode');
       ok(set.length === 1 && set[0].args.mode === 'windowed' && await optRow(page, 'Full screen') === 'Full screen Off', 'W4b desktop app: the row sends window.setMode windowed and reads Off: ' + JSON.stringify(set.map(m => m.args)));
       ok(!(await rowsOf(page)).includes('Vibration'), 'W4b desktop app: no Vibration row without a controller');
-      // the cursor: hidden 2.5 s into a race, back when the mouse moves or a menu opens
+      // the cursor: hidden 2.5 s into a race, back when the mouse moves or a menu opens. The page notes when each change
+      // happened and the check waits for the change, so it reads the same however long a frame takes
+      await page.evaluate(() => {
+        const e = document.documentElement, log = window.__cursor = []; let was = false;
+        new MutationObserver(() => { const on = e.classList.contains('cursor-idle'); if (on !== was) { was = on; log.push({ on, t: performance.now() }); } }).observe(e, { attributes: true, attributeFilter: ['class'] });
+        addEventListener('pointermove', () => { window.__moved = performance.now(); }, true);
+      });
       await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
       await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.state' && m.args.screen === 'race'), null, { timeout: 60000 }).catch(() => {});
-      const idle = () => page.evaluate(() => document.documentElement.classList.contains('cursor-idle'));
-      const early = await idle(); await page.waitForTimeout(2800); const later = await idle();
-      await page.mouse.move(200, 200); await page.mouse.move(220, 210); const moved = await idle();
-      await page.waitForTimeout(2800); const again = await idle();
-      await page.evaluate(() => BK.app.pause()); await page.waitForTimeout(200); const paused = await idle();
-      await page.waitForTimeout(2800); const pausedLater = await idle();
-      ok(!early && later && !moved && again && !paused && !pausedLater, `W4b desktop app: the pointer hides 2.5 s into a race, comes back on a move, hides again, and stays while paused (${[early, later, moved, again, paused, pausedLater]})`);
+      const changes = async n => { await page.waitForFunction(n => window.__cursor.length >= n, n, { timeout: 30000 }).catch(() => {}); return page.evaluate(() => window.__cursor.slice()); };
+      const raceAt = (await posts(page)).find(m => m.cmd === 'app.state' && m.args.screen === 'race')?.t;
+      const hid = (await changes(1))[0];
+      await page.mouse.move(200, 200); await page.mouse.move(220, 210);
+      const [, back, hidAgain] = await changes(3), movedAt = await page.evaluate(() => window.__moved);
+      // a hide still waiting when the race is paused would come within 2.5 s, before this later timer of the page's own
+      const paused = await page.evaluate(async () => { BK.app.pause(); await new Promise(r => setTimeout(r, 2800)); return { menu: BK.app.menus.screen?.spec.name, idle: document.documentElement.classList.contains('cursor-idle') }; });
+      const after = { hid: Math.round(hid?.t - raceAt), hidAgain: Math.round(hidAgain?.t - movedAt) };   // ms from the race or the move to the hide
+      ok(hid?.on && after.hid >= 2490 && back?.on === false && hidAgain?.on && after.hidAgain >= 2490 && paused.menu === 'pause' && !paused.idle,
+        `W4b desktop app: the pointer hides 2.5 s into a race, comes back on a move, hides again, and stays while paused: ${JSON.stringify({ ...after, back: back?.on, paused })}`);
       await page.evaluate(() => BK.app.quitToMenu()); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
       // a pad's Right from Time Trial stays among the modes (never onto Quit, at the end of the small row)
       await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn.big')].find(b => b.querySelector('.btn-label').textContent === 'Time Trial'), false); M.handle('right'); });
@@ -1638,9 +1647,11 @@ try {
       ok(Object.values(backs).every(v => v === 'uiBack'), 'Back, Cancel, and Done are felt as Back and nothing else: ' + JSON.stringify(backs));
       await on('options');
       const n0 = (await posts(page)).length;
-      await page.evaluate(() => { [...document.querySelectorAll('.main-nav .btn')].find(b => b.textContent === 'Options').click(); BK.app.menus.back(); });
-      const fx = (await posts(page)).slice(n0).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();
-      ok(fx === 'uiConfirm,uiBack', 'a touch player feels a button press and Back: ' + fx);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      const gesture = (await posts(page)).slice(n0).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();
+      ok(gesture === 'uiBack', 'the phone\'s own Back is felt as Back: ' + gesture);
+      await on('main');
       const box = await page.evaluate(async () => { const P = (await import('/src/platform/platform.js')).default, b = document.querySelector('.main-nav .btn'), r = b.getBoundingClientRect(); await P.share({ title: 'x', anchor: b }); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; });
       const sent = (await posts(page)).filter(m => m.cmd === 'share.open').pop();
       ok(JSON.stringify(sent?.args.anchor) === JSON.stringify(box), 'share.open carries the pressed button as its anchor: ' + JSON.stringify(sent?.args.anchor));

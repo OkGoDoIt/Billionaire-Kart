@@ -6,5 +6,7 @@
 	<array>
 		<string>applinks:billionaire-kart.okgodoit.com</string>
 	</array>
+	<key>com.apple.developer.game-center</key>
+	<true/>
 </dict>
 </plist>

@@ -19,6 +19,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var pads: Pads!
     /// Play on TV (3.6.14); nil where the system has no external display scenes.
     private var display: ExternalDisplay?
+    /// Game Center (3.6.12).
+    private var services: Services!
 
     private var webView: WKWebView!
     private let splash = UIView()
@@ -94,6 +96,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }
+        services.overlaysAllowed = { [weak self] in self?.onTV != true }
+        loader.onScreen = { [weak self] screen in self?.services.screenChanged(screen) }
         if #available(iOS 26.0, *) { setNeedsUpdateProperties() }
         #if DEBUG
         if config.showTVScreen { display?.showRemoteForDebug() }
@@ -185,6 +189,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if !pause && reason == "inactive" {
             UIApplication.shared.isIdleTimerDisabled = keepAwake
             webView?.becomeFirstResponder()
+            services.refresh()
         }
     }
 
@@ -201,9 +206,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #if DEBUG
         haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
         pads = Pads.attach(to: bridge, pretend: config.pretendPad)
+        services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
         #else
         haptics = Haptics.attach(to: bridge, logOnly: false)
         pads = Pads.attach(to: bridge, pretend: nil)
+        services = Services.attach(to: bridge, host: self, fake: false)
         #endif
 
         bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
@@ -377,6 +384,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// The game moved to the TV or back: orientation and system chrome follow (back on the phone, a race's landscape
     /// lock applies again).
     private func displayMoved() {
+        services.refresh()
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()

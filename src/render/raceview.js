@@ -48,6 +48,7 @@ export class RaceView {
   constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null } = {}) {
     this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
     const scene = gfx.scene, track = race.track;
+    gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
     this.root = new THREE.Group(); this.root.name = 'race'; scene.add(this.root);
     this.sky = gfx.setSky(def.sky || 'day', def.skyOverrides || {});
     if (def.backdrop) loadTexture(def.backdrop.img, tex => { if (gfx.sky === this.sky) this.sky.setPanorama(tex, def.backdrop); });
@@ -99,8 +100,10 @@ export class RaceView {
     this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this }));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
     const many = race.players.length > 2;
-    gfx.sun.castShadow = gfx.q.shadow > 0 && !many; gfx.renderer.shadowMap.enabled = gfx.sun.castShadow;
-    for (const v of this.karts) v.blob.visible = !gfx.sun.castShadow;
+    gfx.contactOnly = many;   // and it stays so if the quality is changed in Options mid-race
+    gfx.setShadows(gfx.q.shadow > 0);
+    this._shadowsOn = gfx.shadowsOn;
+    for (const v of this.karts) v.blob.visible = !this._shadowsOn;
     this.viewOf = new Map(this.karts.map(v => [v.kart, v]));
     this.cams = race.players.map((k, i) => new ChaseCam(k, track, i));
     this.intro = null; this.time = 0; this.flash = 0;
@@ -200,7 +203,7 @@ export class RaceView {
     const h = this.gfx.renderHeight * (v.drawRect || v.rect)[3];
     this.fx.setViewport(h, cam.fov);
     // The light sees some casters behind the driver. Keep their geometry in this pane's batch.
-    const sun = this.gfx.sun, shadow = (this.cull || this.pickupFrustum) && sun.castShadow ? sun.shadow : null;
+    const sun = this.gfx.sun, shadow = (this.cull || this.pickupFrustum) && this.gfx.shadowsOn ? sun.shadow : null;
     if (shadow) shadow.updateMatrices(sun);
     this.cull?.before(cam, shadow?.camera);
     const lightFrustum = shadow?.getFrustum();
@@ -422,6 +425,8 @@ export class RaceView {
   update(dt, alpha) {
     const race = this.race, gfx = this.gfx;
     this.relayout();   // the flyover just ended, or the window changed
+    // the game lowered its own quality and the shadows went with it: the karts get their contact shadows instead
+    if (gfx.shadowsOn !== this._shadowsOn) { this._shadowsOn = gfx.shadowsOn; for (const v of this.karts) v.blob.visible = !this._shadowsOn; }
     this._splitIn(dt);
     this.time += dt;
     trackUniforms.uTime.value = this.time;
@@ -547,6 +552,6 @@ export class RaceView {
     for (const thing of this.owned) thing.dispose?.();
     this.gfx.setViews([]);
     this.gfx.post.blur = 0; this.gfx.post.flash = 0; this.gfx.post.lines = 0; this.gfx.post.edge = 0; if (this._grade) { Object.assign(this.gfx.post, this._grade); this._grade = null; }
-    this.gfx.sun.castShadow = this.gfx.q.shadow > 0; this.gfx.renderer.shadowMap.enabled = this.gfx.sun.castShadow;
+    this.gfx.contactOnly = false; this.gfx.setShadows(this.gfx.q.shadow > 0);
   }
 }

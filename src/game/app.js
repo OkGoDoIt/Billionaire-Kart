@@ -32,7 +32,7 @@ export class App {
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
-    this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
+    this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality, { live: true }); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
     whenLeaving(() => ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));

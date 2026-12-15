@@ -14,6 +14,11 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
+    # The build number (CFBundleVersion). App Store Connect refuses a second upload with the same one, so every archive
+    # for upload sets it from the commit count instead of this local default:
+    #   xcodebuild archive -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS -configuration Release \
+    #     -destination "generic/platform=iOS" -archivePath build/BillionaireKart.xcarchive \
+    #     CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
     CURRENT_PROJECT_VERSION: "1"
 targets:
   BillionaireKart-iOS:

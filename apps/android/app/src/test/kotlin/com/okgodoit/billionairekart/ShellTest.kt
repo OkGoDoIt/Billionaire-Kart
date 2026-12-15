@@ -139,19 +139,47 @@ class ShellTest {
         assertFalse(s.liveAvailable)
         s.onNetwork(true); s.onForeground(61_000)
         assertTrue("no re-probe inside the first backoff step", f.probes.isEmpty())
-        f.advance(60_000); s.onForeground(61_000); f.answer(true)
+        f.advance(59_000)
+        assertTrue("nothing before the minute is up", f.probes.isEmpty())
+        f.advance(1_000) // amendment 3: the app checks again by itself, no foreground or network event
+        assertEquals(1, f.probes.size); f.answer(true)
         assertTrue("offered again after 1 min", s.liveAvailable)
-        // it fails the same way again: the wait grows to 5 min
+        // it fails the same way again: the next check is 5 min later
         s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.bootFailed", live)
         assertFalse(s.liveAvailable)
         f.advance(120_000); s.onForeground(61_000)
         assertTrue("still backing off at 2 min", f.probes.isEmpty())
-        f.advance(181_000); s.onForeground(61_000); f.answer(true)
+        f.advance(180_000)
+        assertEquals("checked at 5 min", 1, f.probes.size); f.answer(true)
         assertTrue(s.liveAvailable)
         // a live load that reaches app.ready clears the record
         s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
         assertEquals(Shell.Phase.LIVE, s.phase)
         assertEquals(listOf(bundled, "$live/?go=online", bundled, "$live/", bundled, "$live/"), f.loads)
+        f.advance(3_600_000)
+        assertTrue("no timed checks once live", f.probes.isEmpty())
+    }
+
+    @Test fun timedLiveChecksRunOnlyOnTheMenuAndStopAfterThree() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live); f.advance(Shell.BOOT_MS) // a live page that never booted
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        s.lastScreen = "race"
+        f.advance(60_000)
+        assertTrue("never mid-race", f.probes.isEmpty())
+        s.lastScreen = "results"
+        assertTrue(f.probes.isEmpty())
+        s.lastScreen = "main" // the check that fell due mid-race runs on the way back to the menu
+        assertEquals(1, f.probes.size); f.answer(false)
+        assertFalse(s.liveAvailable)
+        f.advance(299_000); assertTrue(f.probes.isEmpty())
+        f.advance(1_000); assertEquals("second check at 5 min", 1, f.probes.size); f.answer(false)
+        f.advance(899_000); assertTrue(f.probes.isEmpty())
+        f.advance(1_000); assertEquals("third check at 15 min", 1, f.probes.size); f.answer(false)
+        f.advance(3_600_000)
+        assertTrue("no fourth timed check", f.probes.isEmpty())
+        s.lastScreen = "title"; assertTrue(f.probes.isEmpty())
+        assertEquals(listOf("$live/", bundled), f.loads) // nothing reloads by itself
     }
 
     @Test fun startPathAndForcedBundle() {

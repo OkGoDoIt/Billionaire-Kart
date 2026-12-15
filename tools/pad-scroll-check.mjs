@@ -30,11 +30,14 @@ const server = http.createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
+// phones and tablets as Safari: in a browser, How to play also carries the Home Screen steps, its longest form
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const SIZES = [
-  { name: 'phone', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true },
-  { name: 'small-phone', viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true },
-  { name: 'phone-upright', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  { name: 'tablet', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true },
+  { name: 'phone', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
+  { name: 'small-phone', viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
+  { name: 'phone-upright', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
+  { name: 'tablet', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true, userAgent: IPAD },
   { name: 'desktop', viewport: { width: 1280, height: 720 } },
 ];
 const BOARD = { rows: Array.from({ length: 50 }, (_, i) => ({ rank: i + 1, handle: { title: i % 7, n: 1000 + i }, valuation: 5e9 - i * 7e7, me: false })), me: null };
@@ -42,8 +45,8 @@ const BOARD = { rows: Array.from({ length: 50 }, (_, i) => ({ rank: i + 1, handl
 // open each list; first and last are the rows that must come into view
 const LISTS = [
   { name: 'records', open: "BK.app.menus.open('records')", first: '.records tbody tr:first-child', last: '.records tbody tr:last-child' },
-  { name: 'howto', open: "BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.howto .tips li:last-child' },
-  { name: 'howtoPad', open: "BK.app.input.lastDevice = 'pad0'; BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.howto .tips li:last-child' },
+  { name: 'howto', open: "BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.screen-howto .foot' },
+  { name: 'howtoPad', open: "BK.app.input.lastDevice = 'pad0'; BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.screen-howto .foot' },
   { name: 'results', open: `(() => { const { RACERS, TRACKS } = window.__content;
       const results = RACERS.slice(0, 8).map((racer, i) => ({ racer, rank: i + 1, time: 95 + i * 1.7, bestLap: 30.5 + i / 3, isPlayer: i === 2, playerIndex: i === 2 ? 0 : -1, estimated: false, kart: { lapTimes: [31, 32, 32] }, stats: { drifts: 9, boosts: 4, topSpeed: 30, coins: 7, overtakes: 3 } }));
       BK.app.menus.open('results', { results, gp: null, track: TRACKS[0], records: null, best: 3 }); })()`, first: '.res-table .res-row:first-child', last: '.panel.results .foot' },

@@ -1,10 +1,11 @@
 #import "SwipeSteps.h"
 
-static const double kFirst = 220;                  // travel before a swipe's first step
-static const double kNext = 220;                   // and before each step after it, counted once the gap is over
+// Distances are points: 1920 across the surface, either way.
+static const double kFirst = 320;                  // travel before a swipe's first step: a sixth of the surface
+static const double kNext = 300;                   // and before each step after it, counted once the gap is over
 static const NSTimeInterval kGapAfterFirst = 0.3;  // a flick is over by then
 static const NSTimeInterval kGap = 0.14;           // between the steps of a long drag
-static const double kFlick = 90;                   // a short flick: this far,
+static const double kFlick = 140;                  // a short flick: this far,
 static const NSTimeInterval kFlickTime = 0.2;      // within this time
 static const NSTimeInterval kAfterClick = 0.15;    // the finger rolls as the clickpad comes up
 

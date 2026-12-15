@@ -604,8 +604,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 }
 
 - (void)screenIs:(NSString *)screen {
+    if (![screen isEqual:_lastScreen]) [self stopTyping:YES];   // the field is gone: the host has started, or the room closed
     _lastScreen = screen;
-    if (![self inMenus]) { [_swipe cancel]; [self stopTyping:YES]; }   // a race has begun
+    if (![self inMenus]) [_swipe cancel];                       // a race has begun
     if (_networkBack) [self checkNetworkBack];
     else if (_recheckWaiting && [self bundledOnMenu]) [self runRecheck];
 }

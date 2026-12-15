@@ -70,7 +70,10 @@ static NSString *Cut(NSString *s, NSUInteger max) {
 
 #if DEBUG
 - (void)insertText:(NSString *)text {
-    for (NSUInteger i = 0; i < text.length; i++) [_field insertText:[text substringWithRange:NSMakeRange(i, 1)]];
+    for (NSUInteger i = 0; i < text.length; i++) {
+        NSString *c = [text substringWithRange:NSMakeRange(i, 1)];
+        if ([self textField:_field shouldChangeCharactersInRange:NSMakeRange(_field.text.length, 0) replacementString:c]) [_field insertText:c];
+    }
 }
 #endif
 @end

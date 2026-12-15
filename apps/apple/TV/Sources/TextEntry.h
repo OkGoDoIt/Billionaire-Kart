@@ -11,6 +11,6 @@
 /// Whoever asked is gone: `done` is never called.
 - (void)forget;
 #if DEBUG
-- (void)insertText:(NSString *)text;   // as the keyboard's letters do (the driver's `type`)
+- (void)insertText:(NSString *)text;   // letter by letter, under the same rule as the keyboard's own (the driver's `type`)
 #endif
 @end

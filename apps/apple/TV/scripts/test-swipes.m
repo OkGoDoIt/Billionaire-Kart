@@ -32,12 +32,12 @@ int main(void) {
         NSString *a, *b;
         BKSwipeSteps *s = touch(); a = go(s, 900, 80, 0.15); check(@"a hard flick right", [a stringByAppendingString:lift(s)], @"R");
         s = touch(); a = go(s, -30, -700, 0.25); check(@"a flick up", [a stringByAppendingString:lift(s)], @"U");
-        s = touch(); a = go(s, 20, 120, 0.1); check(@"a short quick flick down", [a stringByAppendingString:lift(s)], @"D");
+        s = touch(); a = go(s, 20, 180, 0.1); check(@"a short quick flick down", [a stringByAppendingString:lift(s)], @"D");
         s = touch(); a = go(s, 900, 0, 0.15); b = go(s, 905, 4, 2); check(@"a flick, then the finger rests", [NSString stringWithFormat:@"%@%@%@", a, b, lift(s)], @"R");
         s = touch(); a = go(s, 60, 30, 0.1); check(@"a tap that slides a little", [a stringByAppendingString:lift(s)], @"");
         s = touch(); a = go(s, 150, 0, 1.5); check(@"a finger that settles slowly", [a stringByAppendingString:lift(s)], @"");
-        s = touch(); a = go(s, 1800, 0, 2); check(@"a long drag across the surface in 2 s", [a stringByAppendingString:lift(s)], @"RRRRR");
-        s = touch(); a = go(s, 500, 0, 0.2); b = go(s, 500, 800, 0.9); check(@"right, then down without lifting", [NSString stringWithFormat:@"%@%@%@", a, b, lift(s)], @"RDD");
+        s = touch(); a = go(s, 1800, 0, 2); check(@"a long drag across the surface in 2 s", [a stringByAppendingString:lift(s)], @"RRRR");
+        s = touch(); a = go(s, 500, 0, 0.2); b = go(s, 500, 800, 0.9); check(@"right, then down without lifting", [NSString stringWithFormat:@"%@%@%@", a, b, lift(s)], @"RD");
         s = touch(); [s clickDown]; a = go(s, 120, 40, 0.1); [s clickUpAtTime:now]; b = go(s, 260, 60, 0.12); check(@"a click whose finger rolls", [NSString stringWithFormat:@"%@%@%@", a, b, lift(s)], @"");
         s = touch(); a = go(s, 100, 0, 0.05); [s clickDown]; b = go(s, 700, 0, 0.3); [s clickUpAtTime:now]; check(@"a click in the middle of a movement", [NSString stringWithFormat:@"%@%@%@", a, b, lift(s)], @"");
         at = CGPointZero; now += 1; s = [BKSwipeSteps new]; [s clickDown]; [s beginAt:at time:now]; a = go(s, 600, 0, 0.8); [s clickUpAtTime:now]; check(@"an edge held down while the finger moves", [a stringByAppendingString:lift(s)], @"");

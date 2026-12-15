@@ -9,7 +9,7 @@ typedef NS_ENUM(NSInteger, BKStep) { BKStepNone, BKStepUp, BKStepDown, BKStepLef
 
 @interface BKSwipeSteps : NSObject
 /// A finger starts to move, at the point all later points count from. Points are the recognizer's: a finger that
-/// crosses the whole surface travels about 1920 by 1080. Times are seconds on one clock.
+/// crosses the whole surface, either way, travels 1920. Times are seconds on one clock.
 - (void)beginAt:(CGPoint)p time:(NSTimeInterval)t;
 - (BKStep)moveTo:(CGPoint)p time:(NSTimeInterval)t;
 /// The finger lifts: a flick too short for a step of its own still makes one if it was quick.

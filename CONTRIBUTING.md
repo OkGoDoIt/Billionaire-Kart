@@ -4,7 +4,7 @@ This repo is built by Roger and a team of AI agents. These are the working rules
 
 ## Where things go
 
-- The game is a static site with no build step. `README.md` has the folder map.
+- The game is a static site: the files run as written, with no build step in development. Publishing makes the code compact, file by file (`tools/build-site.mjs`). `README.md` has the folder map.
 - A track is one file in `src/tracks/`, plus optional props in `src/models/props-<id>.js`. Follow [docs/track-authoring.md](docs/track-authoring.md) exactly; it is the contract.
 - Art and audio live under `assets/`. Generated assets must be reproducible: add the prompt to the matching script in `tools/`.
 - Do not hand-edit generated files (`src/content/faces.js`, `src/content/audio-manifest.js`).

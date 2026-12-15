@@ -82,7 +82,7 @@ On a phone there are no buttons to find: the left half of the screen steers and 
 
 ## Running it yourself
 
-It is a static site: plain ES modules, no build step, three.js vendored in `vendor/`.
+It is a static site: plain ES modules that run as written, three.js vendored in `vendor/`. Publishing strips comments and spacing from the code, file by file (`npm run site`).
 
 ```bash
 python3 -m http.server 8765

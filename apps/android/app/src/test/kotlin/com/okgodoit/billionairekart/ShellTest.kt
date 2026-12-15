@@ -1,6 +1,7 @@
 package com.okgodoit.billionairekart
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,6 +125,33 @@ class ShellTest {
         assertEquals(listOf(bundled, "$live/?go=online"), f.loads)
         f.advance(8_001) // the live load stalls: back to the bundle, once
         assertEquals(listOf(bundled, "$live/?go=online", bundled), f.loads)
+        assertFalse("the bundled page must not offer Online straight back", s.liveAvailable)
+    }
+
+    @Test fun aLiveDeployThatAnswersTheProbeButFailsIsNotOfferedAgainAtOnce() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onNetwork(true); f.answer(true)
+        assertTrue(s.liveAvailable)
+        // version.txt answers, the page never sends app.boot (a bad deploy)
+        s.goLive("online"); f.answer(true); s.onCommit(live); f.advance(5_001)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        assertFalse(s.liveAvailable)
+        s.onNetwork(true); s.onForeground(61_000)
+        assertTrue("no re-probe inside the first backoff step", f.probes.isEmpty())
+        f.advance(60_000); s.onForeground(61_000); f.answer(true)
+        assertTrue("offered again after 1 min", s.liveAvailable)
+        // it fails the same way again: the wait grows to 5 min
+        s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.bootFailed", live)
+        assertFalse(s.liveAvailable)
+        f.advance(120_000); s.onForeground(61_000)
+        assertTrue("still backing off at 2 min", f.probes.isEmpty())
+        f.advance(181_000); s.onForeground(61_000); f.answer(true)
+        assertTrue(s.liveAvailable)
+        // a live load that reaches app.ready clears the record
+        s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
+        assertEquals(Shell.Phase.LIVE, s.phase)
+        assertEquals(listOf(bundled, "$live/?go=online", bundled, "$live/", bundled, "$live/"), f.loads)
     }
 
     @Test fun startPathAndForcedBundle() {

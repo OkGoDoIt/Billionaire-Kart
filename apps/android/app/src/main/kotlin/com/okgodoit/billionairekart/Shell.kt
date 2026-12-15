@@ -10,6 +10,8 @@ package com.okgodoit.billionairekart
  *       → app.ready → LIVE
  * BUNDLED is final for the attempt. From BUNDLED the shell only re-probes (foreground after 60 s away, network back)
  * and tells the page `app.liveAvailable`; it switches to live only when the page asks (`nav.goLive`).
+ * A live load that fails after the probe passed (a bad deploy that still answers version.txt) clears liveAvailable and
+ * holds re-probes off for 1, 5, then 15 min, so the bundled page does not offer Online straight back into the failure.
  */
 class Shell(
     private val liveOrigin: String,
@@ -48,6 +50,8 @@ class Shell(
     private var reprobeFails = 0
     private var reprobeNotBefore = 0L
     private var reprobing = false
+    /** Live loads that failed since the last one that reached app.ready (the probe answered, the page did not). */
+    private var liveFails = 0
 
     /** Cold launch, or the restart after a renderer crash. */
     fun start() {
@@ -60,12 +64,12 @@ class Shell(
             fx.load(origin + startPath)
             return
         }
-        if (forceBundled) return bundled("forced")
-        if (checkNetwork && !fx.networkUp()) return bundled("no network")
+        if (forceBundled) return bundled("forced", afterLive = false)
+        if (checkNetwork && !fx.networkUp()) return bundled("no network", afterLive = false)
         phase = Phase.PROBING
         fx.probe { ok ->
             if (gen != attempt) return@probe
-            if (ok) loadLive("/") else bundled("probe failed")
+            if (ok) loadLive("/") else bundled("probe failed", afterLive = false)
         }
     }
 
@@ -114,6 +118,7 @@ class Shell(
             "app.ready" -> if (phase in WATCHED) {
                 cancelTimer()
                 phase = Phase.LIVE
+                liveFails = 0
                 fx.log("live")
             }
         }
@@ -133,6 +138,7 @@ class Shell(
         if (phase != Phase.BUNDLED || reprobing) return
         if (lastScreen != "title" && lastScreen != "main") return
         if (fx.now() < reprobeNotBefore) return
+        if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
         reprobing = true
         val gen = attempt
         fx.probe { ok ->
@@ -169,10 +175,18 @@ class Shell(
         }
     }
 
-    private fun bundled(why: String) {
+    /**
+     * [afterLive]: a live load was started and failed (watchdog, app.bootFailed, main-frame error). Live is then not
+     * offered again until a re-probe after the backoff; the bundled page's snapshot (installed by [Effects.load]) says so.
+     */
+    private fun bundled(why: String, afterLive: Boolean = true) {
         next()
         phase = Phase.BUNDLED
         liveFailedAt = fx.now()
+        if (afterLive) {
+            liveFails++
+            liveAvailable = false // no page to tell: the page being replaced is the failed live one
+        }
         fx.log("bundled: $why")
         fx.load(Origins.BUNDLED + "/")
     }

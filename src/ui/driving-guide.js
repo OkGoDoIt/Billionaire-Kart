@@ -2,6 +2,7 @@ import { describePadBind, padFamily } from '../core/input.js';
 import { keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
+import { formFactor } from '../platform/device.js';
 
 // Each pane learns its own controls. Successful uses retire a lesson sooner;
 // the exposure limit also gives players who choose not to drift some peace.
@@ -24,6 +25,13 @@ export class DrivingGuide {
       if (pad?.connected) family = padFamily(pad.id);
       else if (assigned === 'any') device = 'kb';
       else return null;
+    }
+    // inside an app on a TV the remote counts as the solo keyboard, but a TV has no keys to name: the hint names a
+    // connected controller, or there is no hint
+    if (device === 'kb' && formFactor() === 'tv') {
+      const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.connected);
+      if (!pad) return null;
+      device = 'pad' + pad.index; family = padFamily(pad.id);
     }
     if (this.touch && device === 'kb' && !i.kbUsed) device = 'touch';
     if (device === 'touch') return { profile: 'touch', touch: true, gas: 'Hold right', steer: i.tilt.enabled ? 'Tilt' : 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: `Flick your ${handheldWord()}` };

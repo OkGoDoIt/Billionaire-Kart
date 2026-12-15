@@ -191,8 +191,8 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 - **Android:** debug builds also take the overrides as intent extras. The version code is the commit count. `bundleRelease`
   fails without a signing key; `assembleRelease` does not. The TV banner is in `drawable-xhdpi` and `drawable-xxxhdpi`.
 - **Desktop:** a packaged app refuses 16 switches, not three (`BAD_SWITCHES` in `main.js`).
-- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`. `platform-check` and
-  `pad-scroll-check` are advisory there, because both fail with software rendering. No deploy waits for the job.
+- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`, and any of them can turn it red.
+  No deploy waits for the job.
 
 ## Settled from "Known items for the last wave"
 

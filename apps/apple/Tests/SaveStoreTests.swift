@@ -91,23 +91,51 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(aside[0]).path))
     }
 
-    func testAFileThatCannotBeReadIsKeptAside() throws {
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        // a folder where a save file should be: reading it fails (an I/O error, not a parse error)
-        try FileManager.default.createDirectory(at: dir.appendingPathComponent("billionaire-kart-v2~ghost~y~150.json"),
-                                                withIntermediateDirectories: false)
+    func testAFileThatCannotBeReadStaysAndTakesNoWritesThisSession() throws {
+        let first = reopen()
+        XCTAssertEqual(first.set(key: "billionaire-kart-v2", value: "progress", at: 5, base: 0), .written)
+        first.flush()
+        let file = dir.appendingPathComponent("billionaire-kart-v2.json")
+        let stored = try Data(contentsOf: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        XCTAssertThrowsError(try Data(contentsOf: file))   // the read really fails here
+
         let s = reopen()
-        XCTAssertNil(s.get("billionaire-kart-v2:ghost:y:150"))
+        XCTAssertNil(s.get("billionaire-kart-v2"))
+        XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "fresh", at: 9, base: 0), .unreadable)
+        XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "fresh", at: 10, base: 9), .unreadable)
+        XCTAssertEqual(s.set(key: "billionaire-kart-v2:ghost:x:150", value: "g", at: 9, base: 0), .written)   // other keys work
+        s.flush()
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-        XCTAssertEqual(names.filter { $0.hasPrefix(".billionaire-kart-v2~ghost~y~150.json.unreadable-") }.count, 1)
+        XCTAssertEqual(names.sorted(), ["billionaire-kart-v2.json", "billionaire-kart-v2~ghost~x~150.json"])
+
+        // Readable again at the next launch: nothing was lost, and writes work.
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        XCTAssertEqual(try Data(contentsOf: file), stored)
+        let next = reopen()
+        XCTAssertEqual(next.get("billionaire-kart-v2"), SaveStore.Entry(at: 5, v: "progress"))
+        XCTAssertEqual(next.set(key: "billionaire-kart-v2", value: "more", at: 11, base: 5), .written)
+    }
+
+    func testAFolderThatCannotBeReadTakesNoWrites() throws {
+        let first = reopen()
+        first.set(key: "billionaire-kart-v2", value: "progress", at: 5, base: 0)
+        first.flush()
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: dir.path)   // writable, not listable
+        let s = reopen()
+        XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "fresh", at: 9, base: 0), .unreadable)
+        s.flush()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        XCTAssertEqual(reopen().get("billionaire-kart-v2")?.v, "progress")
     }
 
     func testKeyCap() {
+        XCTAssertEqual(SaveStore.maxKeys, 256)   // sixteen tracks with a ghost in each of four classes, and room to grow
         let s = reopen()
         for i in 0..<SaveStore.maxKeys - 1 {
             XCTAssertEqual(s.set(key: "billionaire-kart-v2:k\(i)", value: "x", at: 1, base: 0), .written)
         }
-        XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "x", at: 1, base: 0), .written)   // the 64th key
+        XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "x", at: 1, base: 0), .written)   // the last key that fits
         XCTAssertEqual(s.set(key: "billionaire-kart-v2:one-more", value: "x", at: 1, base: 0), .overLimit("keys"))
         XCTAssertEqual(s.set(key: "billionaire-kart-v2:k0", value: "y", at: 2, base: 1), .written)  // updates still work
     }

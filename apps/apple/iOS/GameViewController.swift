@@ -331,6 +331,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             BKLog.say("store.set: invalid \(why), dropped")
         case .overLimit(let why):
             BKLog.say("store.set: over the \(why) limit, dropped \(key)")
+        case .unreadable:
+            BKLog.say("store.set: \(key) could not be read at launch, dropped")
         }
     }
 

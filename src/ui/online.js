@@ -408,8 +408,8 @@ export class Online {
     session.touch?.setVisible(false); A._lockLandscape(false); A._wake(false); document.body.classList.remove('must-turn');
     this.clearRace();
     this.showResults();
-    const mine = this.room?.last?.results.find(r => r.member === this.you);
-    A.services?.onlineDone(session, mine, this.room);   // inside an app: achievements
+    const lines = this.room?.last?.results.filter(r => r.member === this.you) || [], mine = lines[0];
+    A.services?.onlineDone(session, lines, this.room);   // inside an app: achievements, for each player on this screen
     A.audio?.event?.('results', mine?.rank);
     A.audio?.music?.('results');
   }

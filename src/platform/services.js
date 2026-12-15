@@ -1,10 +1,10 @@
 /* Game services: achievements, Time Trial leaderboards, and what the player is doing (architecture 3.6.12 and 7).
-   Only inside an app that offers a game service (P.native and the 'services' capability) is anything checked,
-   recorded, or sent; another app's save stays exactly as a browser's. There an achievement is recorded in the save
-   as a numeric stats key, 'ach:<id>' = when it was earned, and each racer finished with as 'racer:<id>' = how many
+   Only inside an app (P.native) is anything checked or recorded, whether or not the app offers a game service yet,
+   so what a player earns in any app is kept for the day its service arrives. There an achievement is recorded in
+   the save as a numeric stats key, 'ach:<id>' = when it was earned, and each racer finished with as 'racer:<id>' = how many
    races; numeric stats survive every copy of the game and every merge (architecture D2g). The app hears of each
-   recorded achievement once per page load, and of a new Time Trial best at 150cc as it is set, only while its game
-   service (Game Center) says the player is signed in; it keeps its own list, so hearing again does no harm.
+   recorded achievement once per page load, and of a new Time Trial best at 150cc as it is set, only when it offers a
+   game service ('services' and its sub-capability) that says the player is signed in; it keeps its own list, so hearing again does no harm.
    A leaderboard only ever hears of a race finished in this page load, never of a time already in the save.
    In a browser every method here does nothing: the save gains no keys and nothing is sent. */
 import { shell, has, request, notify, on } from './bridge.js';
@@ -14,9 +14,12 @@ import P from './platform.js';
 
 const ACH = 'ach:', RACER = 'racer:';
 const SAVE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'save').map(a => a.id);
-const RACE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'race').map(a => a.id);
+/* the race rows checked from one race's counters; challenge_beaten has no check here: the results screen's verdict
+   records it (challengeBeaten below, from src/ui/menus.js) */
+const RACE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'race' && CHECKS[a.id]).map(a => a.id);
 const ONLINE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'online').map(a => a.id);
-/* screens that belong to one way of playing: the app hears which (app.state mode) */
+/* screens that belong to one way of playing: the app hears which (app.state mode). A new screen in a flow
+   (src/ui/menus.js) belongs in this list too, or its app.state has no mode. */
 const FLOW_SCREENS = new Set(['players', 'join', 'racers', 'setup', 'cups', 'tracks', 'flick', 'results', 'cupResults']);
 const FLOW_MODE = { gp: 'grandprix', vs: 'quick', timetrial: 'timetrial', online: 'online' };
 
@@ -24,12 +27,12 @@ const FLOW_MODE = { gp: 'grandprix', vs: 'quick', timetrial: 'timetrial', online
 export class Services {
   constructor(app) {
     this.app = app;
-    this.native = !!shell && P.native && has('services');   // an app with a game service (Game Center)
+    this.native = !!shell && P.native;   // inside an app: record (sending also needs its game service)
     this.kind = null; this.signedIn = false; this.alias = null;
     this.sent = new Set();          // achievements the app has heard of in this page load
     this.told = new Map();          // id -> the last progress percent the app heard
     this.raceCache = null;          // the app.state object for the race on screen (handed over every frame)
-    if (!this.native) return;
+    if (!this.native || !has('services')) return;
     on('services.changed', d => this._status(d));
     request('services.status', {}).then(r => { if (r.ok) this._status(r.value); });
   }
@@ -125,12 +128,14 @@ export class Services {
   }
   /** A race was left before its results (quit, restart, or the page moved on): what its events earned still counts. */
   raceLeft(counters) {
+    this.raceCache = null;   // the race is gone: let it go
     if (!this.native || !counters || counters.ended) return;
     if (this._record(this._raceRows(counters))) this.app.save.write();
   }
   /** A local race finished (App._finishRace, before it writes the save): the racers finished with, every check, and a
       new Time Trial best for the leaderboard. `best` is the fastest local human's line when it set the track's best. */
   raceDone(session, results, best = null) {
+    this.raceCache = null;
     if (!this.native) return;
     const cfg = session.config, d = this._data, counters = session.ach;
     if (!counters || !d) return;   // not checked: the attract race, an autopilot
@@ -150,22 +155,25 @@ export class Services {
   challengeBeaten() {
     if (this.native && this._record(['challenge_beaten'])) this.app.save.write();
   }
-  /** An online race reached its results (online.js raceDone): `mine` is this player's line, `room` the room. */
-  onlineDone(session, mine, room) {
+  /** An online race reached its results (online.js raceDone): `mine` is this device's lines (one per player on this
+      screen), `room` the room. */
+  onlineDone(session, mine = [], room) {
+    this.raceCache = null;
     if (!this.native) return;
     const counters = session?.ach, d = this._data;
     if (!counters || !d) return;
-    const k = mine ? session.race.karts[mine.slot] : null, own = k && session.race.players.includes(k) ? k : null;
-    const row = own ? { kart: own, rank: mine.rank, time: mine.time, estimated: !!mine.estimated } : null;
-    const ids = this._raceRows(counters, row ? [row] : []);
-    if (mine) {
-      const run = { online: true, public: !!room?.public, finished: !mine.estimated && Number.isFinite(mine.time), after: mine.after };
+    const lines = Array.isArray(mine) ? mine : mine ? [mine] : [], rows = [], ids = [];
+    for (const line of lines) {
+      const k = session.race.karts[line.slot], own = k && session.race.players.includes(k) ? k : null;
+      if (own) rows.push({ kart: own, rank: line.rank, time: line.time, estimated: !!line.estimated });
+      const run = { online: true, public: !!room?.public, finished: !line.estimated && Number.isFinite(line.time), after: line.after };
       for (const id of ONLINE_ROWS) { try { if (CHECKS[id](d, run)) ids.push(id); } catch { /* a check's own problem */ } }
       // a racer finished with online counts as one finished with offline (Diversified Portfolio)
       if (run.finished && own) d.stats[RACER + own.racer.id] = (d.stats[RACER + own.racer.id] || 0) + 1;
     }
+    ids.push(...this._raceRows(counters, rows));
     const recorded = this._record(ids), more = this._saveRows();
-    if (recorded || more || mine) this.app.save.write();
+    if (recorded || more || lines.length) this.app.save.write();
   }
 
   /* ---------- what the player is doing (app.state, architecture 7.3) ---------- */
@@ -186,7 +194,7 @@ export class Services {
   }
   /** Send app.state again for what is on screen now (the online room changed under the same screen). */
   refreshState() {
-    if (!P.native) return;
+    if (!this.native) return;
     const A = this.app, name = A.menus?.screen?.spec.name;
     if (A.session && !A.attract && !A.menus.visible) { P.state(this.raceState()); P.backHandling(true); }
     else if (name) { P.state(this.state(name)); P.backHandling(name !== 'title'); }
@@ -197,7 +205,9 @@ export class Services {
     if (screen.startsWith('online')) return 'online';
     return FLOW_SCREENS.has(screen) ? FLOW_MODE[A.flow?.mode] : undefined;
   }
-  /** The room the player is in: joinable when it is a friends' room with space; its code only then. */
+  /** The room the player is in: joinable when it is a friends' room with space; its code only then. Space is
+      measured against 8, the most the server ever allows; the room does not say its own cap (the admin setting
+      MaxMembersPerRoom, 1 to 8), so under a lower setting a full room can read as joinable and a join is refused. */
   _room() {
     const o = this.app.online, room = o?.room;
     if (!room || !o.mine?.(room)) return null;

@@ -48,7 +48,7 @@ export const CHECKS = {
   cloud_native: (d, r) => !!r?.finished && r.stats?.airtime >= 10,
   strategic_review: (d, r) => r?.rescues >= 3,
   long_term_thinking: (d, r) => !!r?.finished && !r.online && r.field >= 4 && r.rank === r.field,
-  challenge_beaten: (d, r) => !!r?.challengeBeaten,
+  // challenge_beaten: no check here; the results screen's verdict records it (Services.challengeBeaten)
   board_meeting: (d, r) => !!r?.finished && !r.online && r.players >= 2,
   // an online race's results, for this player
   going_public: (d, r) => !!r?.online && !!r.finished,

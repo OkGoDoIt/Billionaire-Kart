@@ -113,7 +113,7 @@ export class Menus {
   }
   _doMount(spec) {
     if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
-    P.state(P.native && this.app.services ? this.app.services.state(spec.name) : { screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up, and for which way of playing (nothing in a browser)
+    P.state(P.native && this.app.services ? this.app.services.state(spec.name) : { screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up, and for which way of playing (nothing in a browser; a new screen in a flow joins FLOW_SCREENS in src/platform/services.js)
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);

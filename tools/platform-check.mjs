@@ -264,13 +264,14 @@ async function servicesCases() {
     await clean(c, 'W6 signed out');
   }
 
-  // W6-3. an app without a game service: its save is left as a browser's, and nothing is sent
+  // W6-3. an app without a game service: recorded all the same (kept for the day the app gains one), nothing sent
   {
     const c = await open({ shell: { save: N } });
     await c.page.waitForTimeout(1500);
-    const d = await c.page.evaluate(() => BK.app.save.data);
-    ok(sameSet(achKeys(d), ['first_race']) && !(await svcPosts(c.page)).length && !(await posts(c.page)).some(m => m.cmd === 'services.status') && sets(await posts(c.page), KEY).length === 0,
-      'W6 an app without services: nothing recorded (only the save\'s own first_race key), no save write, no services.* or achievement.* messages');
+    const d = await c.page.evaluate(() => BK.app.save.data), nat = await native(c.page, KEY), w = sets(await posts(c.page), KEY);
+    ok(sameSet(achKeys(d), PREP_EARNED) && sameSet(achKeys(nat?.data), PREP_EARNED) && w.length === 1 && w[0].args.base === 1000,
+      'W6 an app without services: the unlocks are recorded in one save write the app accepts: ' + achKeys(nat?.data).join(', '));
+    ok(!(await svcPosts(c.page)).length && !(await posts(c.page)).some(m => m.cmd.startsWith('services.')), 'W6 an app without services: no services.* or achievement.* messages');
     await clean(c, 'W6 no services');
   }
 
@@ -410,18 +411,20 @@ async function servicesCases() {
     // an online race's results (this test server has no race server: a stand-in session and results)
     const online = await page.evaluate(() => {
       const S = BK.app.services, n0 = window.__posts.length;
-      const kart = id => ({ racer: { id }, stats: { hitsTaken: 2, overtakes: 0, airtime: 0 }, rank: 2 });
+      const kart = (id, overtakes = 0) => ({ racer: { id }, stats: { hitsTaken: 2, overtakes, airtime: 0 }, rank: 2 });
+      // two players on this device: slots 1 and 2 are this member's, slot 0 a rival's
       const run = (pub, after) => {
-        const me = kart('dario'), cpu = kart('bill'), sess = { config: { mode: 'race' }, net: {}, race: { players: [me], karts: [cpu, me] } };
+        const me = kart('dario'), me2 = kart('jeff', 7), cpu = kart('bill'), sess = { config: { mode: 'race' }, net: {}, race: { players: [me, me2], karts: [cpu, me, me2] } };
         sess.ach = S.raceStart(sess);
-        S.onlineDone(sess, { member: 'm1', slot: 1, rank: 2, time: 95.5, estimated: false, before: 9e8, after }, { public: pub });
+        S.onlineDone(sess, [{ member: 'm1', slot: 1, rank: 2, time: 95.5, estimated: false, before: 9e8, after }, { member: 'm1', slot: 2, rank: 3, time: 97.1, estimated: false, before: 9e8, after }], { public: pub });
       };
       run(false, 2e9); const priv = { pub: !!BK.app.save.data.stats['ach:going_public'], uni: !!BK.app.save.data.stats['ach:unicorn_status'] };
       run(true, 1.1e9);
-      return { priv, uni: !!BK.app.save.data.stats['ach:unicorn_status'], dario: BK.app.save.data.stats['racer:dario'], sent: window.__posts.slice(n0).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id) };
+      const st = BK.app.save.data.stats;
+      return { priv, uni: !!st['ach:unicorn_status'], dario: st['racer:dario'], jeff: st['racer:jeff'], hyper: !!st['ach:hypergrowth'], sent: window.__posts.slice(n0).filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id) };
     });
-    ok(online.priv.pub && !online.priv.uni && online.uni && online.dario === 2 && sameSet(online.sent, ['going_public', 'unicorn_status']),
-      'W6 online results: going_public from a friends\' room; unicorn_status only from a public race past a billion; the racer counts: ' + JSON.stringify(online));
+    ok(online.priv.pub && !online.priv.uni && online.uni && online.dario === 2 && online.jeff === 2 && online.hyper && sameSet(online.sent, ['going_public', 'unicorn_status', 'hypergrowth']),
+      'W6 online results: going_public from a friends\' room; unicorn_status only from a public race past a billion; both players on this device count (racers, hypergrowth for the second): ' + JSON.stringify(online));
     await clean(c, 'W6 races');
   }
 }
@@ -495,9 +498,12 @@ try {
     await clean(c, 'app');
   }
 
+  /* The saves in these reconcile cases have already recorded what they earned (an app records it at boot, W6), so
+     the only writes are the ones the save mirroring itself makes. */
+  const EARNED = { 'ach:first_race': 1700000000000, 'ach:first_win': 1700000000000, 'ach:cup_seed': 1700000000000, 'ach:three_stars': 1700000000000 };
   // 3. reconcile: only the app has the save (a fresh origin, a ghost too)
   {
-    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2 }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 },
+    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2, ...EARNED }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 },
       [KEY + ':probe']: { v: save({ probe: 3 }), at: 1200 } };
     const c = await open({ shell: { save: N } });
     const { page } = c;
@@ -523,8 +529,8 @@ try {
 
   // 4. reconcile: only this origin has the save, but the app does too (its snapshot missed it): refused, merged, written again
   {
-    const L = save({ stats: { races: 3 }, best: { 'davos:100': { race: 70, racer: 'elon' } }, settings: { music: 0.25 } });
-    const appCopy = { [KEY]: { v: save({ stats: { races: 9, wins: 4 }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, best: { 'davos:100': { race: 75, racer: 'zuck' } } }), at: 5000 } };
+    const L = save({ stats: { races: 3, ...EARNED }, best: { 'davos:100': { race: 70, racer: 'elon' } }, settings: { music: 0.25 } });
+    const appCopy = { [KEY]: { v: save({ stats: { races: 9, wins: 4, ...EARNED }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, best: { 'davos:100': { race: 75, racer: 'zuck' } } }), at: 5000 } };
     const c = await open({ local: { [KEY]: L }, shell: { save: {}, native: appCopy } });
     const { page } = c;
     await page.waitForFunction(k => window.__posts.filter(m => m.cmd === 'store.set' && m.args.key === k).length >= 2, KEY, { timeout: 10000 }).catch(() => {});
@@ -541,8 +547,8 @@ try {
 
   // 5. reconcile: both have a save and they differ (the app's is newer); ghosts keep the faster run
   {
-    const L = save({ stats: { races: 3, coins: 900 }, best: { 'davos:100': { race: 50 }, 'capitol-hill:100': { race: 55 } }, settings: { music: 0.2 } });
-    const N = { [KEY]: { v: save({ stats: { races: 5, coins: 100 }, best: { 'davos:100': { race: 40 }, 'mars-colony:100': { race: 60 } }, settings: { music: 0.9 } }), at: 2000 },
+    const L = save({ stats: { races: 3, coins: 900, ...EARNED }, best: { 'davos:100': { race: 50 }, 'capitol-hill:100': { race: 55 } }, settings: { music: 0.2 } });
+    const N = { [KEY]: { v: save({ stats: { races: 5, coins: 100, ...EARNED }, best: { 'davos:100': { race: 40 }, 'mars-colony:100': { race: 60 } }, settings: { music: 0.9 } }), at: 2000 },
       [GHOST]: { v: save({ racer: 'sam', time: 60, step: 0.1, d: [] }), at: 2100 } };
     const c = await open({ local: { [KEY]: L, [GHOST]: save({ racer: 'elon', time: 50, step: 0.1, d: [] }), 'bk-store-at': save({ [KEY]: 1000, [GHOST]: 1000 }) }, shell: { save: N } });
     const { page } = c;
@@ -560,8 +566,8 @@ try {
 
   // 6. reconcile: both differ, this origin's copy is newer: its settings win; the app's same copy needs no write
   {
-    const L = save({ stats: { races: 2 }, settings: { music: 0.1 } });
-    const N = { [KEY]: { v: save({ stats: { races: 6 }, settings: { music: 0.8 } }), at: 2000 } };
+    const L = save({ stats: { races: 2, ...EARNED }, settings: { music: 0.1 } });
+    const N = { [KEY]: { v: save({ stats: { races: 6, ...EARNED }, settings: { music: 0.8 } }), at: 2000 } };
     const c = await open({ local: { [KEY]: L, 'bk-store-at': save({ [KEY]: 3000 }) }, shell: { save: N } });
     const { page } = c;
     const d = await page.evaluate(() => BK.app.save.data), w = sets(await posts(page), KEY);
@@ -569,7 +575,7 @@ try {
     await clean(c, 'this side newer');
   }
   {
-    const same = save({ stats: { races: 4 } });
+    const same = save({ stats: { races: 4, ...EARNED } });
     const c = await open({ local: { [KEY]: same }, shell: { save: { [KEY]: { v: same, at: 4000 } } } });
     ok(!sets(await posts(c.page), KEY).length && (await stamps(c.page))[KEY] === 4000, 'reconcile, the same save: nothing sent, the app\'s stamp adopted');
     await clean(c, 'same save');
@@ -866,7 +872,10 @@ try {
     ok(d.stats.races === 12 && d.stats.wins === 3 && d.best['davos:100'].race === 60 && d.best['mars-colony:100'].race === 80 && d.best['capitol-hill:100'].lap === 20 && d.trophies['seed:100']?.rank === 1 && d.settings.music === 0.7,
       'Bring it in: the better of every record (races 12, Davos stays 60, Mars 80, the trophy), this app\'s settings kept');
     ok(l?.stats.races === 12 && l.best['mars-colony:100'].race === 80, 'Bring it in: the stored save has it');
-    ok(sets(await posts(page), KEY).length === before + 1 && n?.data.stats.races === 12 && n.data.trophies['seed:100']?.rank === 1, 'Bring it in: the app got the merged save (one store.set)');
+    // (one store.set for the merge, then one carrying what the brought-in progress earned: an app records it, W6)
+    const nw = sets(await posts(page), KEY).slice(before), earned = nw[1] && Object.keys(JSON.parse(nw[1].args.value).stats).filter(k => k.startsWith('ach:'));
+    ok(nw.length === 2 && earned.length > 0 && nw[1].args.base === nw[0].args.at && n?.at === nw[1].args.at && n.data.stats.races === 12 && n.data.trophies['seed:100']?.rank === 1,
+      'Bring it in: the app got the merged save, then what it earned (' + (earned || []).join(', ') + ')');
     ok((await stored(page, GHOST))?.time === 61 && (await stored(page, GHOST2))?.time === 81 && (await native(page, GHOST2))?.data.time === 81 && (await native(page, GHOST))?.data.time === 61,
       'Bring it in: a ghost already kept stays (61 s), a new one comes in (Mars, 81 s) and goes to the app');
     ok(await page.evaluate(() => localStorage.getItem('other-key') === null), 'Bring it in: keys that are not the game\'s are ignored');

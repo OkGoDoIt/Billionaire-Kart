@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private val main = Handler(Looper.getMainLooper())
     private val probes = Executors.newCachedThreadPool()
+    /** The save's file writes, one at a time in order, off the UI thread. */
+    private val saveWriter = Executors.newSingleThreadExecutor()
+    private var destroyed = false
+    /** A snapshot refresh skipped while racing; done at the next screen change. */
+    private var scriptStale = false
     private var keepSplash = true
     private var form = "phone"
     private var bundledBuild = ""
@@ -121,13 +126,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val major = pkg?.versionName?.substringBefore('.')?.toIntOrNull()
         Log.i(TAG, "WebView ${pkg?.packageName} ${pkg?.versionName}; gate ${cfg.minWebViewMajor}; form $form; live ${cfg.liveOrigin}")
         if (pkg == null || (major != null && major < cfg.minWebViewMajor)) {
-            showUpdateScreen()
+            showUpdateScreen(pkg?.packageName)
             keepSplash = false
             return
         }
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        store = SaveStore(File(filesDir, "save"))
+        store = SaveStore(File(filesDir, "save"), saveWriter)
         site = SiteAssets(assets, cfg.debug)
         bundledBuild = try { assets.open("site/version.txt").use { it.readBytes().toString(Charsets.UTF_8).trim() } } catch (e: Exception) { "" }
         serviceWorkerClient()
@@ -161,7 +166,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity) +
-                " BillionaireKartApp/${BuildConfig.VERSION_NAME} (android; $form)"
+                " BillionaireKart/${BuildConfig.VERSION_NAME} (android; $form)"
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, false)
@@ -234,6 +239,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.e(TAG, "renderer gone: crashed=${detail.didCrash()} priorityAtExit=${detail.rendererPriorityAtExit()}")
             if (view !== webView) return true
+            bridge.detach()
             root.removeView(view)
             view.destroy()
             webView = null
@@ -267,7 +273,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun navigationLock(url: Uri, mainFrame: Boolean): Boolean {
         val origin = Origins.of(url)
         if (origin != null && origin in cfg.allowedOrigins) {
-            val path = url.path ?: ""
+            val path = (url.path ?: "").lowercase() // the server's routing ignores case: /Admin is /admin
             if (origin != Origins.BUNDLED && (path == "/admin" || path.startsWith("/admin/"))) {
                 openBrowser(url)
                 return true
@@ -326,7 +332,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 // insets can change between the snapshot and the page's first message; hand over the current ones
                 if (cmd == "app.hello") bridge.event("screen.insets", insetsCss)
             }
-            "app.state" -> shell.lastScreen = args.optString("screen").ifEmpty { null }
+            "app.state" -> {
+                shell.lastScreen = args.optString("screen").ifEmpty { null }
+                if (scriptStale && shell.lastScreen != "race") {
+                    scriptStale = false
+                    Log.i(TAG, "snapshot refresh after the race")
+                    bridge.installScriptSoon()
+                }
+            }
             "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
             "store.set" -> storeSet(args)
             "nav.goLive" -> {
@@ -363,7 +376,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         when (val r = store.set(key, value, at, base)) {
             SaveStore.Result.Accepted -> {
                 Log.i(TAG, "store.set $key (${value.length} chars) at $at")
-                bridge.installScriptSoon()
+                refreshScriptSoon()
             }
             is SaveStore.Result.Conflict -> {
                 Log.i(TAG, "store.set $key refused: base $base, stored at ${r.stored.at}")
@@ -372,6 +385,18 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             is SaveStore.Result.Rejected -> Log.w(TAG, "store.set $key dropped: ${r.reason}")
         }
+    }
+
+    /**
+     * The document-start snapshot is rebuilt 1 s after a store write or an insets change, so a load the page starts
+     * itself sees current values. While racing (the game writes hints mid-race) that rebuild, a JSON copy of every
+     * stored key, waits for the next screen change; a reload meanwhile gets an older snapshot, which compare-and-set
+     * and the boot reconcile already handle (5.4).
+     */
+    private fun refreshScriptSoon() {
+        if (shell.lastScreen != "race") return bridge.installScriptSoon()
+        if (!scriptStale) Log.i(TAG, "snapshot refresh held until the race ends")
+        scriptStale = true
     }
 
     // ---- Load controller effects ------------------------------------------------------------------------------------
@@ -384,13 +409,16 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             val finish = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
             main.postDelayed({ finish(false) }, PROBE_MS)
             val url = cfg.liveOrigin + "/version.txt"
-            probes.execute {
-                val ok = probeOnce(url)
-                main.post { finish(ok) }
-            }
+            try {
+                probes.execute {
+                    val ok = probeOnce(url)
+                    main.post { if (!destroyed) finish(ok) }
+                }
+            } catch (e: java.util.concurrent.RejectedExecutionException) { /* destroyed */ }
         }
         override fun load(url: String) {
             val wv = webView ?: return
+            scriptStale = false
             bridge.installScript()
             wv.loadUrl(url)
         }
@@ -450,7 +478,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     private fun setNetwork(up: Boolean) {
-        if (up == networkUp) return
+        if (destroyed || up == networkUp) return
         networkUp = up
         webView?.setNetworkAvailable(up)
         shell.onNetwork(up)
@@ -491,10 +519,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     override fun onDestroy() {
+        destroyed = true
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
-        webView?.let { root.removeView(it); it.destroy() }
+        webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null
         probes.shutdownNow()
+        saveWriter.shutdown() // queued save files still get written
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -558,7 +588,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 insetsCss = css
                 Log.i(TAG, "insets $css")
                 bridge.event("screen.insets", css)
-                bridge.installScriptSoon()
+                refreshScriptSoon()
             }
             wi
         }
@@ -580,7 +610,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- WebView version gate ---------------------------------------------------------------------------------------
 
     /** The game needs Chromium 111+ (color-mix, :has, dvh, import maps). Below that: one native screen. DRAFT words. */
-    private fun showUpdateScreen() {
+    /** [provider]: the package that supplies WebView here (Chrome on Android 8 and 9, else Android System WebView). */
+    private fun showUpdateScreen(provider: String?) {
+        val id = provider ?: WEBVIEW_PACKAGE
+        val name = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(id, 0)).toString()
+        } catch (e: Exception) { getString(R.string.update_provider_fallback) }
         fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -595,7 +630,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             gravity = Gravity.CENTER
         })
         col.addView(TextView(this).apply {
-            setText(R.string.update_line)
+            text = getString(R.string.update_line, name)
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 17f
             gravity = Gravity.CENTER
@@ -613,14 +648,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 setStroke(dp(3f).toInt(), INK)
             }
             setPadding(dp(36f).toInt(), dp(12f).toInt(), dp(36f).toInt(), dp(12f).toInt())
-            setOnClickListener { openWebViewListing() }
+            setOnClickListener { openStoreListing(id) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         col.getChildAt(2).requestFocus()
     }
 
-    private fun openWebViewListing() {
-        val id = "com.google.android.webview"
+    private fun openStoreListing(id: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
         } catch (e: ActivityNotFoundException) {
@@ -640,5 +674,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         private const val PROBE_MS = 3_000L
         private const val SIDE_EFFECT_GAP_MS = 2_000L
         private val SHA = Regex("^[0-9a-f]{7,40}$")
+        private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }
 }

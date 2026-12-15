@@ -352,8 +352,10 @@ function askAfterCrashes() {
   dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Reload', 'Quit'],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
-    if (ask.signal.aborted) return;
-    if (response === 1) { log('quit (the game stopped)'); app.quit(); } else ctl.reload();
+    // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
+    // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Reload), so 1 is always a real press.
+    if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
+    if (!ask.signal.aborted) ctl.reload();
   }, () => { stoppedAsk = null; });
 }
 

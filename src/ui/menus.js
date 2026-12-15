@@ -174,13 +174,19 @@ export class Menus {
     if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
     const r = this.focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    // a row marked data-row reads as one line however far apart its buttons are (your card in a friends' room): left and
+    // right stay in it while it has more that way, and up and down stop at it rather than pass between its buttons
+    const here = this.focusEl.closest('[data-row]');
     let best = null, bs = Infinity;
     for (const e of all) {
       if (e === this.focusEl) continue;
       const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
       const along = ex * dx + ey * dy; if (along < 4) continue;
       // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
-      const across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
+      let across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
+      const row = e.closest('[data-row]');
+      if (row && row === here) { if (dx) across -= 1e4; }
+      else if (row && dy) { const w = row.getBoundingClientRect(); if (w.left <= cx && w.right >= cx) across *= 0.25; }
       const score = along + across * 2.4;
       if (score < bs) { bs = score; best = e; }
     }

@@ -6,6 +6,7 @@
 .menu-layer.tv { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) * 0.0165)); }
 .menu-layer.tv .menu-screen { padding-top: calc(var(--u) + var(--safe-t)); padding-bottom: calc(var(--u) + var(--safe-b)); }
 .menu-layer.tv .scroll-fade { bottom: calc(var(--u) * -1 - var(--safe-b)); }
+.menu-layer.tv .btn.big { text-align: left; }   /* a big button's second line, once it wraps, stays under its label */
 /* while a screen has more below the fold, a fade at its bottom edge says so; menus.js adds the element
    and the more-below class, and takes the class away at the end of the scroll */
 .scroll-fade { flex: none; align-self: stretch; height: calc(var(--u) * 7); margin-top: calc(var(--u) * -7); margin-left: calc(var(--u) * -4 - var(--safe-l)); margin-right: calc(var(--u) * -4 - var(--safe-r)); position: sticky; bottom: calc(var(--u) * -3 - var(--safe-b)); background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.85)); pointer-events: none; opacity: 0; transition: opacity 0.25s; z-index: 5; }

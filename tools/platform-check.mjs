@@ -1530,6 +1530,21 @@ try {
       const typing = await page.evaluate(() => ({ tag: document.activeElement?.tagName, value: document.querySelector('input.ol-name-in')?.value }));
       ok(typing.tag === 'INPUT' && /qz$/i.test(typing.value || ''), 'TV room: a room update while typing a name leaves the field focused, and later letters go in: ' + JSON.stringify(typing));
       ok(await page.evaluate(async () => (await BK.app.online.hasCamera) === false), 'TV room: no camera, so no Scan buttons');
+      // the D-pad around the room, with a friend there and alone, at a TV's size: your card is one row (data-row)
+      await page.setViewportSize({ width: 960, height: 540 });
+      for (const alone of [false, true]) {
+        const walk = await page.evaluate(alone => {
+          document.activeElement?.blur(); const A = BK.app, M = A.menus;
+          if (alone) A.online.room = { ...A.online.room, members: A.online.room.members.slice(0, 1) };
+          M.reset('main'); M.open('onlineRoom');
+          const name = e => e?.classList.contains('back') ? 'Back' : e?.classList.contains('ol-name-btn') ? 'name' : e?.classList.contains('ol-qr') ? 'QR code' : e?.textContent;
+          const el = n => [...M.screen.el.querySelectorAll('[data-f]')].find(e => e.offsetParent !== null && name(e) === n);
+          const go = (from, dir) => { M.focus(el(from), false); M.handle(dir); return `${from} ${dir}: ${name(M.focusEl)}`; };
+          return [go('Change racer', 'left'), go('name', 'right'), go('Change rules', 'up'), go('Start', 'up'), go('Change racer', 'down'), go('name', 'down'), ...(alone ? [go('Back', 'down'), go('name', 'up'), go('QR code', 'down'), go('Type their code', 'down'), go('Change racer', 'up')] : [])];
+        }, alone);
+        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: Change racer', 'Start up: Change racer', 'Change racer down: Start', 'name down: Change rules', ...(alone ? ['Back down: QR code', 'name up: QR code', 'QR code down: name', 'Type their code down: Change racer', 'Change racer up: Type their code'] : [])];
+        ok(walk.join() === want.join(), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
+      }
       await clean(c, 'W4b TV');
     }
   }

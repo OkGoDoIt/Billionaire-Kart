@@ -30,9 +30,14 @@ function fromArgv(argv, liveOrigin) {
   return null;
 }
 
-/* A link only the live game can serve: a room (?room=) or straight to Online (?go=online). */
+/* A link only the live game can serve: a room (?room=) or straight to Online (?go=online), read exactly as the page
+   reads it (src/platform/links.js parseGameLink): only on the path /, the room code trimmed and upper-cased. */
 function wantsLive(url) {
-  try { const q = new URL(url).searchParams; return q.has('room') || q.get('go') === 'online'; } catch { return false; }
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.pathname !== '/' && u.pathname !== '') return false;
+  if (u.hash.startsWith('#moved=') && u.hash.length > 7) return false;   // progress from a browser: the page reads that first
+  return ROOM_RE.test((u.searchParams.get('room') || '').trim().toUpperCase()) || u.searchParams.get('go') === 'online';
 }
 
 /* Linux: the system finds a bkart:// handler through a desktop entry (MimeType=x-scheme-handler/bkart), and a plain

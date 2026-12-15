@@ -35,6 +35,13 @@ test('only room and Online links need the live game', () => {
   assert.equal(wantsLive(LIVE + '/s/abc123'), false);
   assert.equal(wantsLive(LIVE + '/#moved=xyz'), false);
   assert.equal(wantsLive('not a url'), false);
+  // the page's own rule: the code trimmed and upper-cased, only on the path /
+  assert.equal(wantsLive(LIVE + '/?room=bcdf'), true);
+  assert.equal(wantsLive(LIVE + '/?room=%20BCDF%20'), true);
+  assert.equal(wantsLive(LIVE + '/?room=hello'), false);
+  assert.equal(wantsLive(LIVE + '/?room='), false);
+  assert.equal(wantsLive(LIVE + '/s/?room=BCDF'), false);
+  assert.equal(wantsLive(LIVE + '/t/x/?go=online'), false);
 });
 
 test('Linux desktop entry: quoted, hidden from menus, handles bkart, written once', () => {

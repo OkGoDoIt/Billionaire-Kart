@@ -3,8 +3,10 @@
    their signs and surfaces onto canvases, and several props keep those textures in module caches, so without help
    every track visited in a session stays alive: a four-race cup passes the cap and later textures come up blank.
 
-   releaseCanvases(root) runs when a race is torn down. Each large canvas texture under `root` gets a bitmap copy,
-   its GPU copy is freed, and the canvas shrinks to 1x1. A bitmap is not canvas memory. If anything reads the
+   releaseCanvases(root) runs when a race is torn down. Every texture under `root` gives up its copy on the graphics
+   card (three.js never frees one by itself, so each race used to leave about thirty behind, its backdrop among
+   them); one that is used again is simply sent again. Each large canvas texture also gets a bitmap copy and the
+   canvas shrinks to 1x1. A bitmap is not canvas memory. If anything reads the
    texture's image again (a cached texture reused by a later race, or the renderer re-uploading after a lost
    context) the canvas grows back and the bitmap is drawn onto it first, so nothing is ever blank. */
 const KEYS = ['map', 'emissiveMap', 'alphaMap', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'lightMap', 'displacementMap', 'specularMap', 'gradientMap'];
@@ -42,7 +44,7 @@ function release(tex, minPx) {
   const src = tex.source, c = src.data;
   const known = states.get(src);
   if (known?.released) return;
-  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) return;
+  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { if (!tex.isRenderTargetTexture) tex.dispose(); return; }
   const st = known || { canvas: c, w: c.width, h: c.height, bmp: null, released: false };
   if (known) { st.w = c.width; st.h = c.height; }
   createImageBitmap(c).then(bmp => {
@@ -55,7 +57,7 @@ function release(tex, minPx) {
   }).catch(() => { /* leave the canvas as it was */ });
 }
 
-/** Free the canvas memory behind every large canvas texture under `root`; they come back on demand. */
+/** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand. */
 export function releaseCanvases(root, minPx = 32768) {
   try { for (const t of textures(root)) release(t, minPx); } catch { /* memory housekeeping must never break a race */ }
 }

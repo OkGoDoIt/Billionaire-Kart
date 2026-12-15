@@ -6,6 +6,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sky, SKY_PRESETS } from './sky.js';
+import { drain } from './uploads.js';
 import { clamp } from '../core/util.js';
 
 /* maxPixelRatio caps sharpness; pixels is a budget of rendered pixels, so a small, dense phone screen can
@@ -161,6 +162,7 @@ export class Gfx {
     renderer.info.autoReset = false;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
     this.scene = new THREE.Scene();
+    this.scene.matrixWorldAutoUpdate = false;   // render() updates the world matrices once a frame; three.js would do it again for every split-screen pane
     this.views = [];
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this.time = 0; this.scale = 1; this._ft = 16; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
@@ -203,23 +205,29 @@ export class Gfx {
       this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.06; this.sun.shadow.radius = 2.2;
     }
     this._buildComposer();
-    this.width = 0; this.resize();
+    this.width = 0; this.renderWidth = 0; this.resize();
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
 
   resize() {
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
-    const pr = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio, Math.max(1, Math.sqrt(this.q.pixels / (w * h)))) * this.scale;
-    if (w === this.width && h === this.height && pr === this.pixelRatio) return;
-    this.width = w; this.height = h; this.pixelRatio = pr;
-    this.renderer.setDrawingBufferSize(w, h, pr);
-    this.composer.setSize(this.canvas.width, this.canvas.height);
-    for (const hook of this.resizeHooks || []) hook();
+    const pr = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio, Math.max(1, Math.sqrt(this.q.pixels / (w * h))));
+    const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;
+    if (windowChanged) {
+      this.width = w; this.height = h; this.pixelRatio = pr;
+      this.renderer.setDrawingBufferSize(w, h, pr);
+    }
+    /* Dynamic resolution shrinks only the buffers the race is drawn into; the last pass stretches the picture
+       back over the canvas. Resizing the canvas itself waits for the graphics card to catch up, which is a
+       stall of its own at exactly the moment the card is behind. */
+    const rw = Math.max(2, Math.round(this.canvas.width * this.scale)), rh = Math.max(2, Math.round(this.canvas.height * this.scale));
+    if (rw !== this.renderWidth || rh !== this.renderHeight) { this.renderWidth = rw; this.renderHeight = rh; this.composer.setSize(rw, rh); }
+    if (windowChanged) for (const hook of this.resizeHooks || []) hook();
   }
 
   /** Configure sky, lights, fog, and environment for a track. Returns the Sky. */
   setSky(preset = 'day', overrides = {}) {
-    if (this.sky) this.scene.remove(this.sky.mesh);
+    if (this.sky) { this.scene.remove(this.sky.mesh); this.sky.dispose(); }
     const sky = this.sky = new Sky(preset, overrides), p = sky.p;
     sky.mesh.scale.setScalar(1);
     this.scene.add(sky.mesh);
@@ -232,9 +240,7 @@ export class Gfx {
     this.hemi.color.set(p.hemiSky); this.hemi.groundColor.set(p.hemiGround); this.hemi.intensity = p.hemiIntensity * L;
     this.scene.fog = new THREE.Fog(new THREE.Color(p.fog).multiplyScalar(L), p.fogNear, p.fogFar);
     this.renderer.toneMappingExposure = p.exposure / L;
-    if (this.envTex) this.envTex.dispose();
-    this.envTex = sky.bakeEnvironment(this.renderer);
-    this.scene.environment = this.envTex;
+    this._bakeEnvironment();
     this.scene.environmentIntensity = p.envIntensity ?? 0.9;
     return sky;
   }
@@ -256,7 +262,15 @@ export class Gfx {
     this.renderer.toneMappingExposure = num('exposure') / L;
     if (over.panoTint) { const b = sky.panoTint0 || (sky.panoTint0 = u.uPanoTint.value.clone()); u.uPanoTint.value.set(b.x + (over.panoTint[0] - b.x) * t, b.y + (over.panoTint[1] - b.y) * t, b.z + (over.panoTint[2] - b.z) * t); }
     // reflections follow the sky, re-baked only when it has moved a fair way
-    if (Math.abs(t - (sky.envT ?? 0)) >= 0.25) { sky.envT = t; if (this.envTex) this.envTex.dispose(); this.envTex = sky.bakeEnvironment(this.renderer); this.scene.environment = this.envTex; }
+    if (Math.abs(t - (sky.envT ?? 0)) >= 0.25) { sky.envT = t; this._bakeEnvironment(); }
+  }
+
+  /** Reflections follow the sky: bake them again, and free the last bake (the whole render target: freeing only its texture leaves it on the card). */
+  _bakeEnvironment() {
+    const old = this.envTarget;
+    this.envTarget = this.sky.bakeEnvironment(this.renderer);
+    this.scene.environment = this.envTarget.texture;
+    old?.dispose();
   }
 
   /** Centre the shadow frustum on a world position (snapped to texels so shadows do not shimmer). */
@@ -294,9 +308,12 @@ export class Gfx {
       // an empty batch (particles before the first puff, a pickup row with none showing) would be skipped: lend it something to draw
       if (g && g.drawRange.count === 0) { g.setDrawRange(0, 3); undo.push(() => g.setDrawRange(0, 0)); }
       if (o.isInstancedMesh && o.count === 0) { o.count = 1; undo.push(() => { o.count = 0; }); }
-      // three.js draws shadows with one shared material and picks its shader by what was drawn just before, so which
-      // shadow shaders exist depends on the order things happen to be drawn in. Have each caster ask for its own here.
-      if (o.castShadow && !Object.hasOwn(o, 'onBeforeShadow')) { o.onBeforeShadow = freshShadowShader; undo.push(() => { delete o.onBeforeShadow; }); }
+      /* three.js draws every shadow with one shared material and works out its shader again whenever the kind of
+         thing changes (a skinned kart, then a plain mesh, then an instanced row): twenty times a frame, and which
+         shaders that makes depends on the order things happen to be drawn in. Give each kind its own material,
+         so each has one shader for good. A material that cuts holes with a texture keeps three.js's own handling. */
+      if (o.castShadow && (o.isInstancedMesh || o.isSkinnedMesh) && o.customDepthMaterial === undefined && !cutsHoles(o.material))
+        o.customDepthMaterial = o.isSkinnedMesh ? SHADOW.skinned : o.instanceColor ? SHADOW.tinted : SHADOW.instanced;
     });
     if (only) {
       for (const o of [this.sun, this.hemi]) { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); }
@@ -306,12 +323,26 @@ export class Gfx {
     // The race is drawn into this buffer, and a shader is compiled for where it draws. One pixel is enough.
     rt.viewport.set(0, 0, 1, 1); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true;
     r.setRenderTarget(rt);
+    this.scene.updateMatrixWorld();
     r.compile(this.scene, camera);   // hands every shader to the compiler at once, so they build side by side...
     r.render(this.scene, camera);    // ...then draws with each, which waits only for the ones still building
     r.setRenderTarget(null);
     rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
     camera.layers.mask = layers;
     for (const f of undo) f();
+  }
+
+  /**
+   * Get an object's shaders compiled in the background, without holding a frame up: resolves when it can be shown.
+   * For something added to a scene the player is already looking at (a kart arriving on the showroom turntable).
+   * Add it hidden, and show it when this resolves.
+   */
+  ready(object) {
+    const camera = this.views[0]?.camera; if (!camera) return Promise.resolve();
+    this.renderer.setRenderTarget(this.composer.readBuffer);   // a shader is compiled for where it draws
+    const done = this.renderer.compileAsync(object, camera, this.scene);
+    this.renderer.setRenderTarget(null);
+    return done.catch(() => {});
   }
 
   render(dt, frameTime = dt) {
@@ -326,6 +357,8 @@ export class Gfx {
     u.uLines.value = this.views.length === 1 ? p.lines : 0; u.uEdge.value = this.views.length === 1 ? p.edge : 0; u.uEdgeColor.value.copy(p.edgeColor); u.uTime.value = this.time; u.uAspect.value = this.canvas.width / Math.max(1, this.canvas.height);
     u.uVignette.value = p.vignette; u.uSat.value = p.sat; u.uContrast.value = p.contrast;
     this.renderer.info.reset();
+    drain(this.renderer);
+    this.scene.updateMatrixWorld();
     this.composer.render(dt);
     this._autoScale(frameTime);
   }
@@ -357,7 +390,8 @@ export class Gfx {
   }
 }
 
-const freshShadowShader = (renderer, object, camera, shadowCamera, geometry, depthMaterial) => { depthMaterial.needsUpdate = true; };
+const SHADOW = { skinned: new THREE.MeshDepthMaterial(), instanced: new THREE.MeshDepthMaterial(), tinted: new THREE.MeshDepthMaterial() };
+const cutsHoles = m => Array.isArray(m) || !m || m.alphaToCoverage || (m.alphaTest > 0 && (m.map || m.alphaMap)) || (m.displacementMap && m.displacementScale !== 0);
 const _shift = new THREE.Color();
 const _t = new THREE.Vector3(), _z = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4();

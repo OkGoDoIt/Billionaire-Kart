@@ -112,8 +112,8 @@ function nameTag(racer, isPlayer, pIndex) {
 }
 
 export class KartView {
-  constructor(kart, scene, fx, { shadow = true, batch = false } = {}) {
-    this.kart = kart; this.fx = fx;
+  constructor(kart, scene, fx, { shadow = true, batch = false, items = null } = {}) {
+    this.kart = kart; this.fx = fx; this.items = items;   // items: where held-item models come from and go back to (the race view's spares)
     const rig = this.rig = buildKart(kart.racer, { shadow });
     scene.add(rig.root);
     this.prev = { x: kart.x, y: kart.y, z: kart.z, yaw: kart.yaw, pitch: 0, roll: 0 };
@@ -134,7 +134,7 @@ export class KartView {
     // soft contact shadow, used when real shadows are off (low quality, or three or more split-screen views)
     this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); this.blob.rotation.x = -Math.PI / 2; this.blob.renderOrder = 3; this.blob.visible = false; scene.add(this.blob);
     // spinning rainbow halo on the ground while the hype-cycle star is active — readable from any camera, at any size
-    this.halo = new THREE.Mesh(HALO_GEO, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.halo = new THREE.Mesh(HALO_GEO, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.halo.rotation.x = -Math.PI / 2; this.halo.renderOrder = 4; this.halo.visible = false; scene.add(this.halo);
     // drift flares on the rear wheels
     this.flareMat = new THREE.SpriteMaterial({ map: flareTex(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -144,7 +144,9 @@ export class KartView {
     this.flareKick = 0; this.flameKick = 0; this.mtTier = 1;
     // boost glow at the exhausts
     this.flames = rig.exhausts.map(a => {
-      const m = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: 0xffa040, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      // one pass for both faces: additive light adds up the same in any order, and three.js's two-pass drawing of a
+      // see-through double-sided mesh works out its shader twice every draw
+      const m = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: 0xffa040, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
       m.rotation.x = -Math.PI / 2 + 0.1; m.visible = false; a.add(m); return m;   // straight back from the exhaust, tipped up a touch
     });
     // Elon's flamethrower pilot flame (#208): only his driver rig carries one. The view flares
@@ -294,14 +296,21 @@ export class KartView {
     else if (this.origMats) { for (const [o, [m, cast]] of this.origMats) { o.material = m; o.castShadow = cast; } this.origMats = null; }
   }
 
+  /** A held item goes back to the spares. If this kart is a ghost just now, the item was ghosted with it: give it
+      its own look back first, or the next kart to hold it would get a ghost. */
+  _putAway(m) {
+    if (this.origMats) m.traverse(o => { const was = this.origMats.get(o); if (was) { o.material = was[0]; o.castShadow = was[1]; this.origMats.delete(o); } });
+    if (this.items) this.items.giveItem(m); else this.rig.tilt.remove(m);
+  }
+
   /** Show the held item trailing behind (or circling, for triples). */
   _trail(dt) {
     const k = this.kart, type = k.item ? TRAIL_MODEL[k.item] : null, n = type ? (k.item === 'subpoena3' ? k.itemUses : 1) : 0;
     const key = type ? type + ':' + n : null;
     if (key !== this.trailType) {
-      for (const m of this.orbit) this.rig.tilt.remove(m);
+      for (const m of this.orbit) this._putAway(m);
       this.orbit = [];
-      for (let i = 0; i < n; i++) { const m = buildItemModel(type); m.scale.setScalar(type === 'leak' ? 0.8 : 0.7); this.rig.tilt.add(m); this.orbit.push(m); }
+      for (let i = 0; i < n; i++) { const m = this.items ? this.items.takeItem(type) : buildItemModel(type); m.scale.setScalar(type === 'leak' ? 0.8 : 0.7); this.rig.tilt.add(m); this.orbit.push(m); }
       this.trailType = key; this.orbitT = 0;
     }
     if (!this.orbit.length) return;

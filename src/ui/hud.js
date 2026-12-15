@@ -62,6 +62,16 @@ function mapBase(tr, size, k = 1) {
   };
   return { bg: draw(), xy, sectionMaps: lines.length ? paths.map((_, i) => draw(i)) : null };
 }
+/* The item pictures, fetched and decoded once and kept for good. The roulette swaps the slot's picture every 70 ms:
+   one that had been let go would be fetched or decoded again in the middle of the roll. */
+const ICONS = new Map();
+function preloadIcons() {
+  for (const id of Object.keys(ITEMS)) {
+    const src = itemIcon(id); if (!src || ICONS.has(src)) continue;
+    const img = new Image(); img.decoding = 'async'; img.src = src; ICONS.set(src, img);
+    img.decode?.().catch(() => {});
+  }
+}
 /** Portraits for map markers, loaded once; a kart whose portrait has not arrived yet keeps its colored dot. */
 function loadFaces(karts) {
   const faces = new Map();
@@ -118,7 +128,7 @@ export class Hud {
       clock.append(this.trialLabel, this.trialTime, this.trialMark); root.append(clock);
     }
     if (showMap) this._buildMap();
-    for (const id of ROULETTE) { const i = new Image(); i.src = itemIcon(id); }
+    preloadIcons();
     this.update(0);
   }
 

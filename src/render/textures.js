@@ -1,6 +1,7 @@
 /* Procedural canvas textures. Browser only. */
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
+import { send } from './uploads.js';
 
 export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, mip = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,6 +14,52 @@ export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, m
   t.generateMipmaps = mip;
   t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   return t;
+}
+
+/* A bitmap decoded off the page's own thread, the right way up for the graphics card. three.js's own loaders
+   leave Safari before 17 and Firefox before 98 on plain images for the same reason: their bitmaps were unreliable. */
+const UA = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+const SAFARI = /^((?!chrome|android).)*safari/i.test(UA) ? +(UA.match(/Version\/(\d+)/) || [])[1] || 0 : null;
+const FIREFOX = +(UA.match(/Firefox\/(\d+)/) || [])[1] || null;
+const BITMAPS = typeof createImageBitmap === 'function' && !(SAFARI !== null && SAFARI < 17) && !(FIREFOX && FIREFOX < 98);
+
+/**
+ * Load an image file as a texture. Returns the texture at once, blank until the file arrives, like
+ * THREE.TextureLoader; onLoad(texture) is called when it has, onError() if it cannot be had. Use this, not TextureLoader: an <img> costs 15 to 50 ms
+ * on the page's own thread when it is sent to the graphics card (mid-race, if that is when the file arrives or first
+ * comes into view), and a bitmap costs a millisecond or two.
+ */
+export function loadTexture(url, onLoad, onError) {
+  const tex = new THREE.Texture();
+  const plain = () => new THREE.ImageLoader().load(url, image => { tex.image = image; tex.needsUpdate = true; onLoad?.(tex); }, undefined, e => onError?.(e));
+  if (!BITMAPS) { plain(); return tex; }
+  const options = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  fetch(url).then(r => r.ok ? r.blob() : Promise.reject(new Error(url + ': ' + r.status)))
+    .then(blob => createImageBitmap(blob, options).then(bitmap => {
+      // Chrome hands over a bitmap of under 16 MiB in a millisecond or two and takes 30 ms over one that is not
+      // (a 4096 by 1024 backdrop is exactly 16 MiB). Lose a row or two of pixels to stay under.
+      const w = bitmap.width, h = bitmap.height, fits = Math.floor((2 ** 24 - 1) / (4 * w));
+      if (h <= fits) return bitmap;
+      bitmap.close();
+      return createImageBitmap(blob, { ...options, resizeWidth: w, resizeHeight: fits, resizeQuality: 'high' });
+    }))
+    .then(bitmap => { tex.image = bitmap; tex.flipY = false; send(tex); onLoad?.(tex); }, plain);
+  return tex;
+}
+
+/* The game's two web fonts are loaded while it boots (src/main.js). A sign painted in the first moments after that
+   can still come out in the fallback font (Safari can paint a just-loaded font late), so it is painted again once
+   the fonts settle. A sign painted later already has them: painting and uploading it twice is wasted work at the
+   start of every race, a quarter of a second of it on a phone for a track's sheets of signs. */
+const FONTS = ['40px "Luckiest Guy"', '600 20px "Fredoka"'];
+let fontsSettled = Infinity;
+if (typeof document !== 'undefined' && document.fonts?.load) Promise.all(FONTS.map(f => document.fonts.load(f))).then(() => { fontsSettled = performance.now(); }, () => {});
+/** Call repaint() once the web fonts have arrived, if a canvas painted just now might not have had them. */
+export function whenFontsArrive(repaint) {
+  const fonts = typeof document !== 'undefined' && document.fonts;
+  if (!fonts?.ready) return;
+  if (fonts.status === 'loaded' && performance.now() - fontsSettled > 2000 && FONTS.every(f => fonts.check(f))) return;
+  fonts.ready.then(repaint);
 }
 
 const hex = n => '#' + n.toString(16).padStart(6, '0');

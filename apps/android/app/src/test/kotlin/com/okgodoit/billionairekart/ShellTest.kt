@@ -117,9 +117,9 @@ class ShellTest {
         assertTrue("short trips away do not probe", f.probes.isEmpty())
         s.onForeground(61_000); f.answer(false)
         assertEquals(emptyList<Boolean>(), f.available)
-        s.onNetwork(true)
+        s.onForeground(61_000)
         assertTrue("backs off after a failed probe", f.probes.isEmpty())
-        f.advance(61_000); s.onNetwork(true); f.answer(true)
+        f.advance(61_000); s.onForeground(61_000); f.answer(true)
         assertEquals(listOf(true), f.available)
         assertEquals(listOf(bundled), f.loads) // nothing reloads by itself
         s.goLive("online"); f.answer(true)
@@ -138,7 +138,7 @@ class ShellTest {
         s.goLive("online"); f.answer(true); s.onCommit(live); f.advance(5_001)
         assertEquals(Shell.Phase.BUNDLED, s.phase)
         assertFalse(s.liveAvailable)
-        s.onNetwork(true); s.onForeground(61_000)
+        s.onForeground(61_000)
         assertTrue("no re-probe inside the first backoff step", f.probes.isEmpty())
         f.advance(59_000)
         assertTrue("nothing before the minute is up", f.probes.isEmpty())
@@ -181,6 +181,61 @@ class ShellTest {
         assertTrue("no fourth timed check", f.probes.isEmpty())
         s.lastScreen = "title"; assertTrue(f.probes.isEmpty())
         assertEquals(listOf("$live/", bundled), f.loads) // nothing reloads by itself
+    }
+
+    // ---- the network came back: one live check with no wait, at most every 10 s ----
+
+    @Test fun theNetworkComingBackSkipsTheWaitOnce() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onForeground(61_000); f.answer(false) // now a minute's wait
+        s.onNetwork(false); f.advance(1_000)
+        assertTrue(f.probes.isEmpty())
+        s.onNetwork(true)
+        assertEquals("checked at once", 1, f.probes.size); f.answer(false)
+        s.lastScreen = "title"; s.lastScreen = "main"; s.onForeground(61_000); f.advance(50_000)
+        assertTrue("once: the next one waits again", f.probes.isEmpty())
+        // after a live load that failed (a wait of its own)
+        f.advance(400_000); s.onForeground(61_000); f.answer(true)
+        s.goLive("online"); f.answer(true); s.onCommit(live); f.advance(5_001); s.lastScreen = "main"
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        s.onNetwork(false); s.onNetwork(true)
+        assertEquals(1, f.probes.size); f.answer(true)
+        assertTrue(s.liveAvailable)
+        assertEquals(listOf(bundled, "$live/?go=online", bundled), f.loads) // nothing reloads by itself
+    }
+
+    @Test fun aNetworkThatComesAndGoesIsCheckedAtMostEveryTenSeconds() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onNetwork(false); s.onNetwork(true)
+        assertEquals(1, f.probes.size)
+        f.advance(1_000); s.onNetwork(false); s.onNetwork(true); f.answer(false) // it went while the check ran
+        repeat(5) { f.advance(1_000); s.onNetwork(false); s.onNetwork(true) }
+        f.advance(3_999)
+        assertTrue("not inside 10 s", f.probes.isEmpty())
+        f.advance(1)
+        assertEquals("one for all of them", 1, f.probes.size); f.answer(false)
+        f.advance(2_000); s.onNetwork(true); s.onNetwork(false); f.advance(30_000)
+        assertTrue("gone again before its turn: none", f.probes.isEmpty())
+    }
+
+    @Test fun theNetworkCheckWaitsForTheMenu() {
+        val f = Fake().apply { net = false }; val s = shell(f)
+        s.start() // no network: the bundled copy
+        f.net = true; s.onNetwork(true)
+        assertTrue("the page has not said where it is", f.probes.isEmpty())
+        s.lastScreen = "race"; f.advance(60_000)
+        assertTrue("never mid-race", f.probes.isEmpty())
+        s.lastScreen = "main"
+        assertEquals(1, f.probes.size); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        assertEquals(listOf(bundled), f.loads)
+        // never while the live game runs, nor kept for after it
+        val g = Fake(); val l = shell(g)
+        l.start(); g.answer(true); l.onCommit(live); l.onMessage("app.boot", live); l.onMessage("app.ready", live)
+        l.lastScreen = "main"; l.onNetwork(false); l.onNetwork(true)
+        assertTrue(g.probes.isEmpty())
     }
 
     @Test fun startPathAndForcedBundle() {

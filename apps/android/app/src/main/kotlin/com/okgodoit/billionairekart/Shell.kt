@@ -14,6 +14,7 @@ package com.okgodoit.billionairekart
  * checks the live origin again 1, 5, and 15 min later (amendment 3), only while the bundled page is on the title or main
  * menu: a check that falls due elsewhere waits for the page to get back there. The other triggers are held off for the
  * same steps, so the bundled page does not offer Online straight back into the failure. app.ready resets the schedule.
+ * The network coming back after being gone earns one check with no wait, at most every 10 s; off the menu it waits for it.
  * A renderer crash restarts at START, at most three times a minute; then the bundled copy once; then nothing reloads
  * until the app comes back to the foreground or is launched again (amendment 4).
  */
@@ -46,11 +47,11 @@ class Shell(
         private set
     var liveFailedAt = 0L
         private set
-    /** Last `app.state.screen` the page reported. A timed live check that waited for the menu runs when it gets there. */
+    /** Last `app.state.screen` the page reported. A live check that waited for the menu runs when it gets there. */
     var lastScreen: String? = null
         set(value) {
             field = value
-            if (recheckWaiting && onMenu()) runRecheck()
+            if (recheckWaiting && onMenu()) runRecheck() else networkCheck()
         }
 
     private var attempt = 0
@@ -68,11 +69,16 @@ class Shell(
     private var rechecksDone = 0
     private var recheckTimer: (() -> Unit)? = null
     private var recheckWaiting = false
+    /** The network came back after being gone and no live check has started since: one runs with no wait. */
+    private var networkCame = false
+    private var networkCheckedAt: Long? = null
+    private var networkTimer: (() -> Unit)? = null
 
     /** Cold launch, or the restart after a renderer crash. */
     fun start() {
         val gen = next()
         liveAvailable = false
+        forgetNetworkCheck() // START checks for itself
         if (startPath.isNotEmpty()) {
             phase = Phase.UNWATCHED
             val origin = if (forceBundled) Origins.BUNDLED else liveOrigin
@@ -231,18 +237,42 @@ class Shell(
         return true
     }
 
-    /** The OS network changed. */
+    /** The OS network changed: gone, or back after being gone (the caller sends changes only). */
     fun onNetwork(up: Boolean) {
-        if (up) reprobe("network back")
+        forgetNetworkCheck()
+        if (!up || phase == Phase.LIVE || phase == Phase.STOPPED) return
+        networkCame = true
+        networkCheck()
+    }
+
+    /** The one check the network's return earned: no 1, 5, or 15 min wait, but never off the menu or twice in 10 s. */
+    private fun networkCheck() {
+        if (!networkCame || networkTimer != null || phase != Phase.BUNDLED || reprobing || !onMenu()) return
+        val wait = networkCheckedAt?.let { it + NETWORK_GAP_MS - fx.now() } ?: 0
+        if (wait > 0) {
+            networkTimer = fx.after(wait) { networkTimer = null; networkCheck() }
+            return
+        }
+        networkCheckedAt = fx.now()
+        reprobe("network back", noWait = true)
+    }
+
+    private fun forgetNetworkCheck() {
+        networkCame = false
+        networkTimer?.invoke()
+        networkTimer = null
     }
 
     private fun onMenu() = lastScreen == "title" || lastScreen == "main"
 
-    private fun reprobe(why: String) {
+    private fun reprobe(why: String, noWait: Boolean = false) {
         if (phase != Phase.BUNDLED || reprobing) return
         if (!onMenu()) return
-        if (fx.now() < reprobeNotBefore) return
-        if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
+        if (!noWait) {
+            if (fx.now() < reprobeNotBefore) return
+            if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
+        }
+        forgetNetworkCheck()
         reprobing = true
         val gen = attempt
         fx.probe { ok ->
@@ -257,6 +287,7 @@ class Shell(
             }
             fx.log("re-probe ($why): ${if (ok) "live reachable" else "still unreachable"}")
             setLiveAvailable(ok)
+            networkCheck() // the network went and came back while this one ran
         }
     }
 
@@ -282,6 +313,7 @@ class Shell(
 
     private fun runRecheck() {
         recheckWaiting = false
+        forgetNetworkCheck()
         rechecksDone++
         val gen = attempt
         fx.probe { ok ->
@@ -307,6 +339,7 @@ class Shell(
 
     private fun loadLive(path: String) {
         phase = Phase.LIVE_LOADING
+        forgetNetworkCheck() // the live game has just answered
         val gen = attempt
         fx.log("loading live $liveOrigin$path")
         fx.load(liveOrigin + path)
@@ -350,6 +383,7 @@ class Shell(
         const val BOOT_MS = 5_000L
         const val AWAY_MS = 60_000L
         val BACKOFF_MS = longArrayOf(60_000L, 300_000L, 900_000L)
+        const val NETWORK_GAP_MS = 10_000L
         const val CRASH_MAX = 3
         const val CRASH_WINDOW_MS = 60_000L
         private val WATCHED = setOf(Phase.LIVE_LOADING, Phase.LIVE_COMMITTED, Phase.LIVE_BOOTING)

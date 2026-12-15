@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bridge probe</title>
+<!-- The bridge test page for the native apps (architecture section 2 and 11). A debug app opens it with its start-path
+     override (iOS -BKStartPath, Android -PbkStartPath, Electron BK_START_PATH = /apps/shared/probe.html) on the local
+     live origin. It lists what the app announced, round-trips the requests that need no player, runs the save's
+     compare-and-set both ways, logs every event, and has a button for every command. Development only: not published
+     with the site (tools/build-site.mjs). Results are also on window.__probe and in the page title. -->
+<style>
+  :root { color-scheme: dark; --ink: #0b1026; --paper: #fffdf5; --mint: #2ee6a6; --hot: #ff4d6d; --gold: #ffd23c; --dim: #8b90b5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--ink); color: var(--paper); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 20px 0 6px; color: var(--gold); }
+  #verdict { font-weight: 700; } .pass { color: var(--mint); } .fail { color: var(--hot); } .dim { color: var(--dim); }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid #1d2450; }
+  th { color: var(--dim); font-weight: 600; } code, pre { font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; margin: 0; }
+  .caps span { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 99px; background: #1d2a6b; }
+  #buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; color: var(--ink); background: var(--paper); border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button:disabled { background: #2a2e4d; color: var(--dim); cursor: default; }
+  #events { max-height: 40vh; overflow: auto; background: #070a1c; padding: 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Bridge probe</h1>
+<div id="verdict" class="dim">Running…</div>
+<h2>What the app announced</h2>
+<table id="shell"></table>
+<h2>Capabilities</h2>
+<div class="caps" id="caps"></div>
+<h2>Checks</h2>
+<table id="results"><tr><th>Check</th><th>Result</th><th>ms</th><th>Detail</th></tr></table>
+<h2>Commands</h2>
+<div id="buttons"></div>
+<h2>Events</h2>
+<div id="events"><span class="dim">None yet.</span></div>
+<script type="module">
+import { shell, has, request, notify, on } from '/src/platform/bridge.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => { const e = Object.assign(document.createElement(tag), attrs); e.append(...kids); return e; };
+const show = v => typeof v === 'string' ? v : JSON.stringify(v);
+const probe = window.__probe = { shell: !!shell, results: [], events: [], done: false };
+
+/* ---------- what the app announced ---------- */
+if (!shell) {
+  $('shell').append(el('tr', {}, el('td', { className: 'fail', textContent: 'No BKShell on this page: open it inside a debug app (or with a stand-in).' })));
+} else {
+  const save = shell.save && typeof shell.save === 'object' ? shell.save : {};
+  const rows = {
+    v: shell.v, platform: shell.platform, os: shell.os, form: shell.form, store: shell.store, shellVersion: shell.shellVersion, shellBuild: shell.shellBuild,
+    mode: shell.mode, origin: location.origin, liveOrigin: shell.liveOrigin, liveAvailable: shell.liveAvailable, bundledBuild: shell.bundledBuild, launchUrl: shell.launchUrl,
+    save: Object.keys(save).length ? Object.entries(save).map(([k, e]) => `${k}  at ${e?.at}  ${String(e?.v ?? '').length} chars`).join('\n') : '{} (empty)',
+    insets: shell.insets, 'window === top': window === window.top, isSecureContext: window.isSecureContext,
+    gamepads: typeof navigator.getGamepads === 'function', 'motion permission API': typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function',
+    userAgent: navigator.userAgent,
+  };
+  for (const [k, v] of Object.entries(rows)) $('shell').append(el('tr', {}, el('th', { textContent: k }), el('td', {}, el('code', { textContent: v === undefined ? '(absent)' : show(v) }))));
+  for (const c of Array.isArray(shell.caps) ? shell.caps : []) $('caps').append(el('span', { textContent: c }));
+  if (!shell.caps?.length) $('caps').append(el('span', { className: 'dim', textContent: 'none' }));
+}
+
+/* ---------- events: every name in contract v1 ---------- */
+const EVENTS = ['app.pause', 'app.resume', 'app.back', 'app.liveAvailable', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
+  'pads.changed', 'services.changed', 'display.changed'];
+for (const ev of EVENTS) on(ev, data => {
+  probe.events.push({ ev, data, t: Date.now() });
+  if (probe.events.length === 1) $('events').replaceChildren();
+  $('events').prepend(el('div', {}, el('code', { textContent: `${new Date().toLocaleTimeString()}  ${ev}  ${show(data)}` })));
+});
+
+/* ---------- checks ---------- */
+function result(name, pass, ms, detail) {
+  probe.results.push({ name, pass, ms, detail });
+  $('results').append(el('tr', {}, el('td', { textContent: name }), el('td', { className: pass ? 'pass' : 'fail', textContent: pass ? 'pass' : 'FAIL' }),
+    el('td', { textContent: ms == null ? '' : String(ms) }), el('td', {}, el('code', { textContent: show(detail) }))));
+}
+async function timed(cmd, args, opts) { const t = performance.now(); const r = await request(cmd, args, opts); return [r, Math.round(performance.now() - t)]; }
+const waitFor = (ev, test, ms) => new Promise(resolve => {
+  const off = on(ev, d => { if (test(d)) { off(); clearTimeout(timer); resolve(d); } });
+  const timer = setTimeout(() => { off(); resolve(null); }, ms);
+});
+
+async function run() {
+  if (!shell) result('BKShell present', false, null, 'window.BKShell is missing');
+  else await checks();
+  const failed = probe.results.filter(r => !r.pass).length;
+  probe.done = true;
+  document.title = `probe: ${probe.results.length - failed} pass, ${failed} fail`;
+  $('verdict').textContent = failed ? `${failed} of ${probe.results.length} checks failed` : `All ${probe.results.length} checks passed`;
+  $('verdict').className = failed ? 'fail' : 'pass';
+}
+async function checks() {
+  result('BKShell shape', Number(shell.v) >= 1 && typeof shell.post === 'function' && typeof shell.listen === 'function' && Array.isArray(shell.caps) && ['live', 'bundled'].includes(shell.mode),
+    null, { v: shell.v, mode: shell.mode, caps: shell.caps?.length });
+  result('app.hello sent', notify('app.hello', { contract: 1, web: '', mode: shell.mode === 'bundled' ? 'bundled' : 'live' }), null, 'notice: no reply expected');
+  notify('app.state', { screen: 'probe' }); notify('app.setBackHandling', { on: true });
+  // an unknown command must come back 'unsupported' (proves requests round-trip at all)
+  { const [r, ms] = await timed('probe.unknown', {}); result('unknown command answers unsupported', !r.ok && r.error.code === 'unsupported', ms, r); }
+  // a request over the 64 KB limit never leaves the page
+  { const [r, ms] = await timed('window.get', { pad: 'x'.repeat(70000) }); result('oversize request refused in the page', !r.ok && r.error.code === 'invalid', ms, r); }
+  if (has('window')) { const [r, ms] = await timed('window.get', {}); result('window.get', r.ok && ['windowed', 'fullscreen'].includes(r.value.mode), ms, r); }
+  if (has('services')) { const [r, ms] = await timed('services.status', {}); result('services.status', r.ok && typeof r.value.signedIn === 'boolean', ms, r); }
+  if (has('store')) await storeChecks();
+}
+
+/* The save's compare-and-set, on a key of its own (billionaire-kart-v2:probe; the game never reads it, and its
+   store.js leaves any key ending ':probe' out of the save it mirrors, so the key stays harmless in the app's store):
+   a write on the right base lands; a write on a stale base is refused and answered with the app's copy. */
+async function storeChecks() {
+  const key = 'billionaire-kart-v2:probe', known = shell.save?.[key];
+  const base = Number.isFinite(known?.at) ? known.at : 0;
+  const at1 = Math.max(Date.now(), base + 1), v1 = JSON.stringify({ probe: 1, at: at1 });
+  notify('store.set', { key, value: v1, at: at1, base });
+  // the app answers a good write with nothing; a stale one (base 1) with its copy, which must be the first write
+  const t = performance.now();
+  const at2 = at1 + 1, conflict = waitFor('store.changed', d => d.key === key, 3000);
+  notify('store.set', { key, value: JSON.stringify({ probe: 2 }), at: at2, base: 1 });
+  const d = await conflict, ms = Math.round(performance.now() - t);
+  result('store.set on the right base lands; a stale base is refused with the app\'s copy', !!d && d.source === 'conflict' && d.value === v1 && d.at === at1, ms, d || 'no store.changed within 3 s');
+  // and a write on the app's stamp lands again
+  const at3 = at1 + 2, v3 = JSON.stringify({ probe: 3, at: at3 });
+  notify('store.set', { key, value: v3, at: at3, base: at1 });
+  const stale = waitFor('store.changed', x => x.key === key, 3000);
+  notify('store.set', { key, value: '{}', at: at3 + 1, base: at1 });
+  const d2 = await stale;
+  result('store.set chains: the next write on the new stamp lands', !!d2 && d2.value === v3 && d2.at === at3, null, d2 || 'no store.changed within 3 s');
+}
+
+/* ---------- a button for every command (absent capabilities greyed) ---------- */
+let image = null;
+async function jpeg() {
+  if (image) return image;
+  const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 }), g = c.getContext('2d');
+  g.fillStyle = '#0b1026'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#ffd23c'; g.font = 'bold 28px system-ui'; g.fillText('Bridge probe', 70, 100);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  const base64 = await new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(blob); });
+  return (image = { mime: 'image/jpeg', base64, name: 'probe.jpg' });
+}
+const COMMANDS = [
+  // [label, capability or '' for core, kind 'R' request or 'N' notice, command, args (object or async function)]
+  ['app.state title', '', 'N', 'app.state', { screen: 'title' }],
+  ['app.state onlineJoin', '', 'N', 'app.state', { screen: 'onlineJoin' }],
+  ['Back handling on', '', 'N', 'app.setBackHandling', { on: true }],
+  ['Back handling off', '', 'N', 'app.setBackHandling', { on: false }],
+  ['app.ready', '', 'N', 'app.ready', {}],
+  ['Go live (title)', 'live', 'N', 'nav.goLive', { then: 'title' }],
+  ['Go live (online)', 'live', 'N', 'nav.goLive', { then: 'online' }],
+  ['Open example.com', 'openExternal', 'R', 'app.openExternal', { url: 'https://example.com/' }],
+  ['Share a link', 'share', 'R', 'share.open', () => ({ title: 'Bridge probe', text: 'Bridge probe', url: (shell?.liveOrigin || location.origin) + '/' })],
+  ['Share a picture', 'share', 'R', 'share.open', async () => ({ text: 'Bridge probe', image: await jpeg() })],
+  ['Save a picture', 'saveImage', 'R', 'media.saveImage', jpeg],
+  ['Quit', 'quit', 'N', 'app.quit', {}],
+  ['window.get', 'window', 'R', 'window.get', {}],
+  ['Full screen', 'window', 'N', 'window.setMode', { mode: 'fullscreen' }],
+  ['Windowed', 'window', 'N', 'window.setMode', { mode: 'windowed' }],
+  ['Lock landscape', 'orientation', 'N', 'screen.orientation', { lock: 'landscape' }],
+  ['Any orientation', 'orientation', 'N', 'screen.orientation', { lock: 'any' }],
+  ['Racing chrome on', 'chrome', 'N', 'screen.chrome', { racing: true }],
+  ['Racing chrome off', 'chrome', 'N', 'screen.chrome', { racing: false }],
+  ['Keep awake on', 'keepAwake', 'N', 'screen.keepAwake', { on: true }],
+  ['Keep awake off', 'keepAwake', 'N', 'screen.keepAwake', { on: false }],
+  ['Haptic tap', 'haptics', 'N', 'haptic.play', { fx: 'tap', k: 1 }],
+  ['Haptic go', 'haptics', 'N', 'haptic.play', { fx: 'go', k: 1 }],
+  ['Haptic turbo', 'haptics', 'N', 'haptic.play', { fx: 'turbo', k: 1 }],
+  ['Haptic wall', 'haptics', 'N', 'haptic.play', { fx: 'wall', k: 1 }],
+  ['Haptic hit', 'haptics', 'N', 'haptic.play', { fx: 'hit', k: 1 }],
+  ['Haptic finish', 'haptics', 'N', 'haptic.play', { fx: 'finish', k: 1 }],
+  ['Haptic stop', 'haptics', 'N', 'haptic.stop', {}],
+  ['Rumble pad 0', 'padRumble', 'N', 'pad.rumble', { slot: 0, strong: 1, weak: 0.5, ms: 400 }],
+  ['Stop pads', 'padRumble', 'N', 'pad.stop', {}],
+  ['services.status', 'services', 'R', 'services.status', {}],
+  ['Show dashboard', 'services', 'R', 'services.show', { view: 'dashboard' }],
+  ['Show achievements', 'services', 'R', 'services.show', { view: 'achievements' }],
+  ['Show leaderboard', 'services', 'R', 'services.show', { view: 'leaderboard', board: 'tt150_silicon-valley' }],
+  ['Unlock first_race', 'services.achievements', 'N', 'achievement.unlock', { id: 'first_race' }],
+  ['first_race 50%', 'services.achievements', 'N', 'achievement.progress', { id: 'first_race', percent: 50 }],
+  ['Submit 60.000 s', 'services.leaderboards', 'N', 'leaderboard.submit', { board: 'tt150_silicon-valley', value: 60000 }],
+  ['Sign in', 'services.signin', 'N', 'services.signIn', {}],
+  ['Text input', 'textInput', 'R', 'ui.textInput', { title: 'Name', value: 'Probe', maxLength: 16, rect: { x: 20, y: 20, w: 200, h: 40 } }],
+  ['Use the TV', 'externalDisplay', 'N', 'display.use', { target: 'external' }],
+  ['Use the device', 'externalDisplay', 'N', 'display.use', { target: 'device' }],
+];
+for (const [label, cap, kind, cmd, args] of COMMANDS) {
+  const b = el('button', { type: 'button', textContent: label, title: `${cmd}${cap ? ' (cap ' + cap + ')' : ' (core)'}`, disabled: !shell || (cap && !has(cap)) });
+  b.addEventListener('click', async () => {
+    const a = typeof args === 'function' ? await args() : args;
+    if (kind === 'N') { result(`${cmd} (sent)`, notify(cmd, a), null, 'notice'); return; }
+    const [r, ms] = await timed(cmd, a);
+    result(`${cmd}`, r.ok || ['cancelled', 'unavailable', 'denied'].includes(r.error?.code), ms, r);
+  });
+  $('buttons').append(b);
+}
+
+run();
+</script>
+</body>
+</html>

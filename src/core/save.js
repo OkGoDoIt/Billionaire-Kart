@@ -1,4 +1,7 @@
-/* Saved data: settings, unlocks, trophies, best times. One localStorage key. */
+/* Saved data: settings, unlocks, trophies, best times. One localStorage key. Inside an app the same keys are also
+   kept by the app, so its live and bundled copies of the game share one save (src/platform/store.js). */
+import { reconcile, mirrorSet } from '../platform/store.js';
+
 const KEY = 'billionaire-kart-v2';
 const DEFAULTS = {
   settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true },   // padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered
@@ -127,11 +130,15 @@ export const trialKey = cc => `tt:${cc}`;
 
 export class Save {
   constructor() {
+    // inside an app: agree with the app's copy first, and read what was agreed (storage may have had no room for it);
+    // in a browser this does nothing and returns undefined
+    const settled = reconcile(this);
     let raw = null;
-    try { const stored = localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    try { const stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
     this.data = cleanSave(raw);
   }
-  write() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* storage unavailable */ } }
+  // inside an app the write also goes to the app, even when this browser storage is full
+  write() { let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
   get settings() { return this.data.settings; }
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */
@@ -152,5 +159,5 @@ export class Save {
   trophy(cupId, cc) { return this.data.trophies[`${cupId}:${cc}`] || null; }
   /* Time-trial ghosts are stored one per track and engine class under their own keys, so a full storage quota cannot break the main save. */
   ghost(trackId, cc) { try { const raw = localStorage.getItem(`${KEY}:ghost:${trackId}:${cc}`); return raw ? JSON.parse(raw) : null; } catch { return null; } }
-  setGhost(trackId, cc, ghost) { try { localStorage.setItem(`${KEY}:ghost:${trackId}:${cc}`, JSON.stringify(ghost)); } catch { /* out of space: keep the old one */ } }
+  setGhost(trackId, cc, ghost) { const key = `${KEY}:ghost:${trackId}:${cc}`; let json; try { json = JSON.stringify(ghost); localStorage.setItem(key, json); } catch { /* out of space: keep the old one */ } mirrorSet(key, json); }
 }

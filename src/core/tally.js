@@ -8,6 +8,7 @@
    server ignores anything it has already stored.
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
+import P from '../platform/platform.js';
 
 /* Where a race server lives beside the game: the live site, and the development server (server/README.md). */
 export const SERVER_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212'];   // 5212: a second local server while another session's test holds 5211
@@ -54,7 +55,7 @@ function describe() {
     utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64),
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
-    touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',
+    touch: coarse, device: P.native ? P.form : !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',   // an app says what it is
     cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),
     webdriver: navigator.webdriver === true || undefined,
   };

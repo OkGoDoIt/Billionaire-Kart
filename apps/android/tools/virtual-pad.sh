@@ -9,7 +9,9 @@
 #   A down:  {"id":1,"command":"inject","events":[1,304,1,0,0,0]}     (EV_KEY BTN_A 1, EV_SYN)
 #   A up:    {"id":1,"command":"inject","events":[1,304,0,0,0,0]}
 #   stick:   {"id":1,"command":"inject","events":[3,0,30000,0,0,0]}   (EV_ABS ABS_X)
-# The tool prints {"reason":"vibrating","id":1,"status":1} when the pad's motor starts and status 0 when it stops.
+# The tool prints {"reason":"vibrating","id":1,"status":1} when the pad's motor starts and status 0 when it stops,
+# but over adb its output is buffered and may arrive late or not at all; for timings, poll the motor on the device:
+#   adb shell 'while :; do echo $(date +%T.%N | cut -c1-12) $(dumpsys input | grep -m1 Vibrating:); done'
 # Stop the script (Ctrl-C, or kill its tail) to unplug the pad.
 set -e
 serial=${1:?adb serial, e.g. emulator-5560}

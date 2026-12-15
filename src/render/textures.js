@@ -244,12 +244,13 @@ export function puffTexture(size = 128, seed = 5) {
 
 /** Number of illustrated sponsor boards in assets/ads (ad-01.webp ...). */
 export const AD_IMAGES = 24;
-const adImageCache = new Map();
+const adImageCache = new Map(), adImageReady = new Map();   // the request for each advert, and the picture once it has arrived (null if it failed)
+const adSrc = (n, set = '') => set ? `assets/ads/${set}/ad-${n}.webp` : `assets/ads/ad-${String(n).padStart(2, '0')}.webp`;
 /** Tracks with their own set of boards in assets/ads/<track id>/ (ad-1.webp ...), and how many each has. */
 export const AD_SETS = { 'silicon-valley': 8, 'bliss-hills': 8, 'crypto-cove': 8, 'datacenter-dash': 8, 'capitol-hill': 8, 'burning-circuit': 8, 'mars-colony': 8, 'singularity-speedway': 8, 'boring-tunnel': 8, 'international-waters': 8, 'wework-memorial': 8, 'davos': 8 };
 function adImage(n, set = '') {
-  const src = set ? `assets/ads/${set}/ad-${n}.webp` : `assets/ads/ad-${String(n).padStart(2, '0')}.webp`;
-  if (!adImageCache.has(src)) adImageCache.set(src, new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
+  const src = adSrc(n, set);
+  if (!adImageCache.has(src)) adImageCache.set(src, new Promise(res => { const i = new Image(), done = img => { adImageReady.set(src, img); res(img); }; i.onload = () => done(i); i.onerror = () => done(null); i.src = src; }));
   return adImageCache.get(src);
 }
 
@@ -289,11 +290,18 @@ export function bannerTexture(ads, seed = 1, { set = '' } = {}) {
   if (typeof Image !== 'undefined') {
     const rng = makeRng(seed * 31 + 7), slots = setN ? [...Array(n).keys()] : own ? [1, 3] : [0, 1, 2, 3], used = new Set();
     const order = setN ? rng.shuffle([...Array(n).keys()].map(i => i + 1)) : null;
-    // draw every board as it arrives, then upload the strip once
-    Promise.all(slots.map(slot => {
+    const picks = slots.map(slot => {
       let pick; if (order) pick = order[slot]; else { do { pick = 1 + Math.floor(rng() * AD_IMAGES); } while (used.has(pick)); used.add(pick); }
-      return adImage(pick, setN ? set : '').then(img => { if (!img) return; const c = tex.image, g = c.getContext('2d'), bw = c.width / n; g.drawImage(img, slot * bw, 0, bw, c.height); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect((slot + 1) * bw - 3, 0, 3, c.height); });
-    })).then(() => { tex.needsUpdate = true; });
+      return [slot, pick];
+    });
+    const put = (slot, img) => { if (!img) return; const c = tex.image, g = c.getContext('2d'), bw = c.width / n; g.drawImage(img, slot * bw, 0, bw, c.height); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect((slot + 1) * bw - 3, 0, 3, c.height); };
+    const adSet = setN ? set : '';
+    /* Every race after a track's first finds its adverts already loaded: draw them now, before the strip is first
+       sent to the graphics card. Waiting on promises that had already settled sent it twice every race, the second
+       time a few frames into the flyover. */
+    if (picks.every(([, pick]) => adImageReady.has(adSrc(pick, adSet)))) for (const [slot, pick] of picks) put(slot, adImageReady.get(adSrc(pick, adSet)));
+    // otherwise draw every board as it arrives, then upload the strip once
+    else Promise.all(picks.map(([slot, pick]) => adImage(pick, adSet).then(img => put(slot, img)))).then(() => { tex.needsUpdate = true; });
   }
   return tex;
 }

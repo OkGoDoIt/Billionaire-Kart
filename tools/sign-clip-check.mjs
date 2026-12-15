@@ -76,7 +76,7 @@ const scan = ([DEPTH, MIN]) => {
     const m = mats(o)[0], g = o.geometry, pos = g.attributes.position;
     if (!isCanvas(m) || !pos) return;
     const img = m.map.image, wm = o.matrixWorld;
-    if (!g.index && pos.count % 6 === 0 && img.width >= 1024 && img.width === img.height) {
+    if (!g.index && pos.count % 6 === 0 && img.width >= 1024 && (img.width === img.height || m.map.userData.atlas)) {
       // an atlas: Quads writes each face as two triangles a,b,c + a,c,d
       const uv = g.attributes.uv; let n = 0;
       for (let q = 0; q < pos.count; q += 6) {

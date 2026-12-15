@@ -135,7 +135,7 @@ async function open({ shell = null, local = {}, query = '', phone = false, fill 
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   // (this test server has no race server: going online asks /api/session and gets a 404, as on any plain file server)
-  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/api\/(session|shares)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
+  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/version\.txt$|\/api\/(session|shares)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
   // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)

@@ -10,8 +10,10 @@ struct ShellConfig {
     static let bundledHost = "game"
 
     var liveOrigin = ShellConfig.releaseLiveOrigin
-    /// Debug: look for a newer version of the game (in a build that may update it at all).
+    #if GAME_UPDATES
+    /// Debug: look for a newer version of the game.
     var updates = true
+    #endif
     /// Debug: a folder on the Mac to run the game from, such as a checkout of the repository: an edit shows on reload.
     var gameDir: String?
     /// Debug: a path to open at start in place of the game.
@@ -53,7 +55,9 @@ struct ShellConfig {
                 BKLog.say("config: ignored -BKLiveURL \(url) (must be http://localhost:<port>)")
             }
         }
+        #if GAME_UPDATES
         if let f = arg("-BKGameUpdates") { c.updates = !["NO", "no", "0", "false"].contains(f) }
+        #endif
         if let d = arg("-BKGameDir"), d.hasPrefix("/") { c.gameDir = d }
         if let p = arg("-BKStartPath") {
             if p.range(of: #"^/[A-Za-z0-9._~/?&=%,:+-]{0,300}\z"#, options: .regularExpression) != nil, !p.contains("..") {

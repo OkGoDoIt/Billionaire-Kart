@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
-const { LoadController, probeLive, origin, allowedSender, shellUserAgent } = require('./load');
+const { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent } = require('./load');
 const links = require('./links');
 const { downloadPath } = require('./downloads');
 const { WindowControl } = require('./window');
@@ -32,7 +32,7 @@ const FORM = (() => {
   }
   return 'desktop';
 })();
-const CAPS = ['store', 'live', 'links', 'openExternal', 'quit', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', 'live', 'liveLink', 'links', 'openExternal', 'quit', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -292,9 +292,14 @@ function onMessage(from, raw) {
       else if (!r.ok) log('store.set dropped:', r.error, typeof args.key === 'string' ? args.key.slice(0, 140) : '');
       return;
     }
-    case 'nav.goLive':
-      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu);
+    case 'nav.goLive': {
+      // url (amendment 11, cap liveLink): a link the bundled page could not follow, checked as a link from outside;
+      // the live copy loads with it as its launchUrl
+      const url = args.url == null ? null : links.fromPage(args.url, liveOrigin);
+      if (args.url != null && !url) return logOnce('nav.goLive dropped: not a game link');
+      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu, url && (() => { launchUrl = url; }));
       return;
+    }
     case 'app.openExternal': {
       if (!id) return;
       const r = openExternal(args.url, 'app.openExternal');
@@ -335,7 +340,7 @@ function takeLink(url, source) {
 
 /* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
 function onBundledMenu(orUnknown = false) {
-  return booted && pageOrigin() === BUNDLED && ((orUnknown && lastScreen == null) || lastScreen === 'title' || lastScreen === 'main');
+  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, orUnknown);
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */

@@ -4,6 +4,7 @@
    <liveOrigin>/?room=XXXX. Everything else on the command line is ignored. Plain Node, unit-tested. */
 
 const SCHEME = 'bkart';
+const RELEASE_ORIGIN = 'https://billionaire-kart.okgodoit.com';
 const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 const MAX_LINK = 60000;   // a #moved= save is at most 48 000 characters
 
@@ -15,7 +16,21 @@ function fromScheme(raw, liveOrigin) {
   if (pathPart.startsWith('//') || /(^|\/)\.\.?(\/|$)/.test(pathPart)) return null;
   let u;
   try { u = new URL(pathPart + (m[2] || '') + (m[3] || ''), liveOrigin + '/'); } catch { return null; }
-  return u.origin === liveOrigin ? u.href : null;
+  return u.origin === liveOrigin && knownPath(u.pathname) ? u.href : null;
+}
+
+/* The paths the game reads a link from (the page's parseGameLink): /, /s/<id>, and /t/<id>/. */
+function knownPath(p) { return p === '/' || /^\/[st]\/[^/]+\/?$/.test(p); }
+
+/* A link the page hands back with nav.goLive {url} (amendment 11): one it was given (link.open or launchUrl) and
+   could not follow on the bundled copy. It is checked exactly as a link from outside: on the live origin or the
+   public site, a path the game knows, and then rebuilt on the live origin. Returns that URL, or null. */
+function fromPage(raw, liveOrigin) {
+  if (typeof raw !== 'string' || raw.length > MAX_LINK) return null;
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if ((u.origin !== liveOrigin && u.origin !== RELEASE_ORIGIN) || u.username || u.password) return null;
+  return fromScheme(SCHEME + '://open' + u.pathname + u.search + u.hash, liveOrigin);
 }
 
 function fromArgv(argv, liveOrigin) {
@@ -63,4 +78,4 @@ function installDesktopEntry({ env = {}, home, exe, icon, fs = require('node:fs'
   } catch (e) { return String(e && e.message || e); }
 }
 
-module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, wantsLive, desktopEntry, installDesktopEntry, DESKTOP_FILE };
+module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, fromPage, knownPath, wantsLive, desktopEntry, installDesktopEntry, DESKTOP_FILE };

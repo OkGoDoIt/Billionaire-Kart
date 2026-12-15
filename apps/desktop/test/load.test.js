@@ -347,3 +347,31 @@ test('a watched live load holds its launch link until app.ready: it can still fa
   await r.c.start();
   assert.equal(r.c.watchingLive(), false); // an unwatched load cannot fall back: hello delivers
 });
+
+test('amendment 11: nav.goLive with a link loads the live copy at / with the link, under the same guard', async () => {
+  const { onMenuScreen } = require('../load.js');
+  // the guard: only the title or main menu (a link from outside also before any screen was reported)
+  assert.equal(onMenuScreen('title'), true);
+  assert.equal(onMenuScreen('main'), true);
+  for (const s of [null, undefined, 'racers', 'race', 'results', 'onlineJoin', 'linkUnreachable']) assert.equal(onMenuScreen(s), false, String(s));
+  assert.equal(onMenuScreen(null, true), true);
+  assert.equal(onMenuScreen('race', true), false);
+
+  const r = rig();
+  r.setProbe(false);
+  await r.c.start();                                         // site down: bundled
+  let handed = 0;
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 0);                                   // the site does not answer: no link handed over, no load
+  assert.equal(r.loads.at(-1), 'bundled ' + B + '/');
+  r.setProbe(true);
+  await r.c.goLive('online', () => false, () => { handed++; });
+  assert.equal(handed, 0);                                   // the player left the menu while the check ran
+  assert.equal(r.c.state, 'bundled');
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');       // at /, never ?go=online: the link says where to go
+  assert.equal(r.c.watchingLive(), true);                    // the link stays until this load is ready
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 1);                                   // not from a live load
+});

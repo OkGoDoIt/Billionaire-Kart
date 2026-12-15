@@ -164,8 +164,10 @@ class LoadController {
   /* A live load the shell started and still watches: it can yet fall back to the bundled copy (until app.ready). */
   watchingLive() { return this.watch && ['loading', 'committed', 'booting'].includes(this.state); }
 
-  /* The player chose Online (or Play) on the bundled copy. stillOk() is asked again after the probe, as above. */
-  async goLive(then, stillOk = () => true) {
+  /* The player chose Online (or Play) on the bundled copy, or followed a link only the live game can serve
+     (amendment 11: beforeLoad hands that link to the live load as its launchUrl, and the live copy loads at /).
+     stillOk() is asked again after the probe, as above. */
+  async goLive(then, stillOk = () => true, beforeLoad = null) {
     if (this.state !== 'bundled') return;
     const g = this.gen;
     this._clearProbe();
@@ -174,7 +176,8 @@ class LoadController {
     this._probed(ok);
     if (!ok || !stillOk()) return;
     this._clearProbe();
-    this._live(then === 'online' ? '/?go=online' : '/', true);
+    if (beforeLoad) beforeLoad();
+    this._live(!beforeLoad && then === 'online' ? '/?go=online' : '/', true);
   }
 
   /* Resume from sleep, network back: probe now if bundled. */
@@ -210,6 +213,12 @@ class LoadController {
   }
 }
 
+/* The page's last reported screen is its title or main menu (for a link from outside, also none reported yet): the
+   only places the app may swap the bundled copy for the live one (5.2, amendments 2 and 11). */
+function onMenuScreen(screen, orUnknown = false) {
+  return (orUnknown && screen == null) || screen === 'title' || screen === 'main';
+}
+
 /* scheme://host[:port] of a URL. Node's URL gives "null" as the origin of a custom scheme such as bkapp://game,
    which Chromium (where bkapp is registered as standard) calls bkapp://game, so build it from the parts. */
 function origin(url) {
@@ -238,4 +247,4 @@ function shellUserAgent(fallback, appName, version, os, form) {
   return ua + ` BillionaireKart/${version} (${os}; ${form})`;
 }
 
-module.exports = { LoadController, probeLive, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };
+module.exports = { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };

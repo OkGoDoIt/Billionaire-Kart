@@ -13,15 +13,39 @@ const clone = o => JSON.parse(JSON.stringify(o));
 /* The stored save is read through these checks, section by section and field by field, so a damaged, old, or
    hand-made save (bit rot, an old version, a #moved= import from the old address) can never hand the game a shape
    it would trip on: anything that does not fit is replaced by its default, the rest is kept. Keyboard and
-   controller bindings are checked in full where they are read (keyboardBindings, sanitizePadBindings). */
+   controller bindings are checked in full where they are read (keyboardBindings, sanitizePadBindings).
+   Data this version does not know (a section, a setting, a field, or a stats counter written by a newer copy of the
+   game, such as the app's bundled copy meeting a save the live site wrote) is carried through unchanged within the
+   limits below, so an older copy never deletes what a newer one saved. Nothing in the game reads it. */
 const CCS = [50, 100, 150, 200];                          // the engine classes (CLASSES in src/race/kart.js)
 const LEVEL_IDS = ['easy', 'normal', 'hard'], QUALITIES = ['auto', 'low', 'medium', 'high', 'ultra'], PAD_STEERS = ['both', 'stick', 'dpad'];
 const MAX_ID = 120, MAX_ENTRIES = 2000, MAX_TEXT = 200;
+const KEEP = { sections: 16, sectionKey: 40, sectionJson: 65536, fields: 32, fieldJson: 4096, stats: 512 };   // limits for unknown data
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const time = v => (Number.isFinite(v) && v > 0 ? v : undefined);
 const text = (v, max = MAX_ID) => (typeof v === 'string' && v.length <= max ? v : undefined);
 const oneOf = (list, v, fallback) => (list.includes(v) ? v : fallback);
+/** A copy of what fits in at most `maxJson` characters of JSON, or undefined. */
+function json(v, maxJson) {
+  try { const s = JSON.stringify(v); return s !== undefined && s.length <= maxJson ? JSON.parse(s) : undefined; } catch { return undefined; }
+}
+/** The fields of `raw` this version does not know (not in `known`), at most `max` of them, each checked by `fix`. */
+function unknown(raw, known, fix, max = KEEP.fields, maxKey = MAX_ID) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  let n = 0;
+  for (const k of Object.keys(raw)) {
+    if (n >= max) break;
+    if (known.includes(k) || k.length > maxKey || k === '__proto__') continue;
+    const v = fix(raw[k]);
+    if (v !== undefined) { out[k] = v; n++; }
+  }
+  return out;
+}
+const field = v => json(v, KEEP.fieldJson);
+/** The cleaned known fields laid over the raw object's unknown ones. */
+const keep = (raw, known) => Object.assign(unknown(raw, Object.keys(known), field), known);
 /** A stored map with short keys: each value goes through `fix`, which returns undefined to drop it. */
 function table(raw, fix) {
   const out = {};
@@ -34,6 +58,8 @@ function table(raw, fix) {
   }
   return out;
 }
+const SETTING_NAMES = [...Object.keys(DEFAULTS.settings), 'keyBinds'];
+const setting = v => (typeof v === 'boolean' || Number.isFinite(v) ? v : text(v, MAX_TEXT));
 function cleanSettings(raw) {
   const d = DEFAULTS.settings, out = clone(d), r = isObj(raw) ? raw : {};
   for (const k of Object.keys(d)) if (typeof d[k] === 'boolean' && typeof r[k] === 'boolean') out[k] = r[k];
@@ -42,38 +68,43 @@ function cleanSettings(raw) {
   out.padSteer = oneOf(PAD_STEERS, r.padSteer, d.padSteer);
   if (isObj(r.padBinds)) out.padBinds = r.padBinds;
   if (isObj(r.keyBinds)) out.keyBinds = r.keyBinds;
-  return out;
+  return Object.assign(unknown(r, SETTING_NAMES, setting), out);
 }
 function cleanLast(raw) {
   const d = DEFAULTS.last, r = isObj(raw) ? raw : {}, racers = Array.isArray(r.racer) ? r.racer : [];
-  return {
+  return keep(r, {
     racer: d.racer.map((id, i) => text(racers[i]) ?? id),
     cc: oneOf(CCS, r.cc, d.cc), trialCc: oneOf(CCS, r.trialCc, d.trialCc), level: oneOf(LEVEL_IDS, r.level, d.level),
     cup: text(r.cup) ?? d.cup, track: text(r.track) ?? d.track,
-  };
+  });
 }
 const cleanBest = b => {
   if (!isObj(b)) return undefined;
   const out = {};
   if (time(b.race)) { out.race = b.race; if (text(b.racer)) out.racer = b.racer; }
   if (time(b.lap)) out.lap = b.lap;
-  return out;
+  return Object.assign(unknown(b, ['race', 'lap', 'racer'], field), out);
 };
-const cleanTrophy = t => (isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && t.rank <= 99 ? { rank: t.rank, points: count(t.points), stars: Math.min(3, count(t.stars)) } : undefined);
-const cleanLesson = l => (isObj(l) && text(l.binding, MAX_TEXT) !== undefined ? { binding: l.binding, uses: count(l.uses), shows: count(l.shows) } : undefined);
+const cleanTrophy = t => (isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && t.rank <= 99 ? keep(t, { rank: t.rank, points: count(t.points), stars: Math.min(3, count(t.stars)) }) : undefined);
+const cleanLesson = l => (isObj(l) && text(l.binding, MAX_TEXT) !== undefined ? keep(l, { binding: l.binding, uses: count(l.uses), shows: count(l.shows) }) : undefined);
+function cleanStats(raw) {
+  const r = isObj(raw) ? raw : {}, out = Object.fromEntries(Object.keys(DEFAULTS.stats).map(k => [k, count(r[k])]));
+  return Object.assign(out, unknown(r, Object.keys(DEFAULTS.stats), v => count(v) || undefined, KEEP.stats));
+}
+const SECTION_NAMES = [...Object.keys(DEFAULTS), 'online'];
 /** A whole save as the game may use it, from whatever was stored (anything at all, or nothing). */
 export function cleanSave(raw) {
   const r = isObj(raw) ? raw : {};
-  const data = {
+  const data = Object.assign(unknown(r, SECTION_NAMES, v => json(v, KEEP.sectionJson), KEEP.sections, KEEP.sectionKey), {
     settings: cleanSettings(r.settings),
     last: cleanLast(r.last),
     trophies: table(r.trophies, cleanTrophy),
     best: table(r.best, cleanBest),
-    stats: Object.fromEntries(Object.keys(DEFAULTS.stats).map(k => [k, count(isObj(r.stats) ? r.stats[k] : 0)])),
+    stats: cleanStats(r.stats),
     drivingGuide: table(r.drivingGuide, p => (isObj(p) ? table(p, cleanLesson) : undefined)),
-  };
+  });
   const name = isObj(r.online) ? text(r.online.name, 40) : undefined;
-  if (name !== undefined) data.online = { name };
+  if (name !== undefined) data.online = keep(r.online, { name });
   return data;
 }
 

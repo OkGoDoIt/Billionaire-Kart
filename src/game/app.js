@@ -486,7 +486,7 @@ export class App {
       if (cfg.mode === 'timetrial' && session.rec && saved.newBestRace && fastest.kart === session.race.players[0]) this.save.setGhost(cfg.trackId, cfg.cc, session.rec.ghost(fastest.time));
       const st = this.save.data.stats;
       for (const r of humans) { st.coins += r.stats.coins; st.hitsGiven += r.stats.hitsGiven; st.hitsTaken += r.stats.hitsTaken; }
-      this.services.raceDone(session, results, saved.newBestRace ? fastest : null);   // inside an app: achievements and the Time Trial board
+      this.services?.raceDone(session, results, saved.newBestRace ? fastest : null);   // inside an app: achievements and the Time Trial board
       this.save.write();
     }
     let gp = null;
@@ -533,7 +533,7 @@ export class App {
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);
     const best = Math.min(...playerRanks), bestPts = standings[best - 1].points, stars = cupStars(best, bestPts, g.tracks.length);
     this.save.recordCup(g.cup.id, g.cc, best, bestPts, stars);
-    this.services.cupDone();
+    this.services?.cupDone();
     track('cup_end', { cup: g.cup.id, cc: g.cc, level: g.level, players: playerRanks.length, rank: best, points: bestPts, stars });
     this.menus.close();
     this.transition(() => {

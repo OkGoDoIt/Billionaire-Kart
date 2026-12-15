@@ -1,5 +1,6 @@
 /* Game services: achievements, Time Trial leaderboards, and what the player is doing (architecture 3.6.12 and 7).
-   Only inside an app (P.native) is anything checked, recorded, or sent. There an achievement is recorded in the save
+   Only inside an app that offers a game service (P.native and the 'services' capability) is anything checked,
+   recorded, or sent; another app's save stays exactly as a browser's. There an achievement is recorded in the save
    as a numeric stats key, 'ach:<id>' = when it was earned, and each racer finished with as 'racer:<id>' = how many
    races; numeric stats survive every copy of the game and every merge (architecture D2g). The app hears of each
    recorded achievement once per page load, and of a new Time Trial best at 150cc as it is set, only while its game
@@ -23,12 +24,12 @@ const FLOW_MODE = { gp: 'grandprix', vs: 'quick', timetrial: 'timetrial', online
 export class Services {
   constructor(app) {
     this.app = app;
-    this.native = !!shell && P.native;
+    this.native = !!shell && P.native && has('services');   // an app with a game service (Game Center)
     this.kind = null; this.signedIn = false; this.alias = null;
     this.sent = new Set();          // achievements the app has heard of in this page load
     this.told = new Map();          // id -> the last progress percent the app heard
     this.raceCache = null;          // the app.state object for the race on screen (handed over every frame)
-    if (!this.native || !has('services')) return;
+    if (!this.native) return;
     on('services.changed', d => this._status(d));
     request('services.status', {}).then(r => { if (r.ok) this._status(r.value); });
   }
@@ -185,7 +186,7 @@ export class Services {
   }
   /** Send app.state again for what is on screen now (the online room changed under the same screen). */
   refreshState() {
-    if (!this.native) return;
+    if (!P.native) return;
     const A = this.app, name = A.menus?.screen?.spec.name;
     if (A.session && !A.attract && !A.menus.visible) { P.state(this.raceState()); P.backHandling(true); }
     else if (name) { P.state(this.state(name)); P.backHandling(name !== 'title'); }

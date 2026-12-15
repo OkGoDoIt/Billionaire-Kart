@@ -264,12 +264,13 @@ async function servicesCases() {
     await clean(c, 'W6 signed out');
   }
 
-  // W6-3. app without the services capability: recorded all the same (an app may gain the service later), nothing sent
+  // W6-3. an app without a game service: its save is left as a browser's, and nothing is sent
   {
     const c = await open({ shell: { save: N } });
     await c.page.waitForTimeout(1500);
-    ok(sameSet(achKeys(await c.page.evaluate(() => BK.app.save.data)), PREP_EARNED) && !(await svcPosts(c.page)).length && !(await posts(c.page)).some(m => m.cmd === 'services.status'),
-      'W6 an app without services: the unlocks are recorded; no services.* or achievement.* messages');
+    const d = await c.page.evaluate(() => BK.app.save.data);
+    ok(sameSet(achKeys(d), ['first_race']) && !(await svcPosts(c.page)).length && !(await posts(c.page)).some(m => m.cmd === 'services.status') && sets(await posts(c.page), KEY).length === 0,
+      'W6 an app without services: nothing recorded (only the save\'s own first_race key), no save write, no services.* or achievement.* messages');
     await clean(c, 'W6 no services');
   }
 

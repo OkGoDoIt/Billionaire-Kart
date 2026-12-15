@@ -53,6 +53,7 @@ echo "deploying $SHA ($REF) to $HOST"
 # new one is not healthy, and only then swaps the game files. One go-live path, by hand or from CI.
 mkdir -p "$WORK/tree" "$WORK/up"
 git archive "$SHA" | tar -x -C "$WORK/tree" --exclude screenshots --exclude docs
+( cd "$WORK/tree" && npm ci --ignore-scripts --silent )   # the minifier build-site uses, pinned in package-lock.json
 node "$WORK/tree/tools/build-site.mjs" "$WORK/up/site" >/dev/null
 printf '%s\n' "$SHA" > "$WORK/up/site/version.txt"
 if [[ $MODE == full ]]; then

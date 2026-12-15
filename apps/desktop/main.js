@@ -49,6 +49,8 @@ if (!DEV) {
 const SMOKE = smokeOptions(process.argv, process.env);
 if (SMOKE) {
   if (SMOKE.softwareGl) for (const [k, v] of SOFTWARE_GL) app.commandLine.appendSwitch(k, v);
+  // never touch the login keychain: on a Mac it can put up a dialog nobody answers (a new ad-hoc signature does)
+  if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'bkart-smoke-')));
 }
 
@@ -316,10 +318,9 @@ function smokeReport(line, code) {
   if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
   try { fs.writeSync(1, text + '\n'); } catch {}
   const dir = app.getPath('userData');
-  // a stuck GPU or renderer can keep a normal exit from finishing: the result is out, so end it regardless
-  setTimeout(() => process.kill(process.pid, 'SIGKILL'), 5000).unref();
   try { if (path.basename(dir).startsWith('bkart-smoke-')) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-  app.exit(code);
+  // end at once: the result is out, and a stuck GPU or renderer could keep a normal exit from finishing
+  process.reallyExit(code);
 }
 
 /* ---- system browser, navigation lock, permissions ------------------------------------------------------------- */

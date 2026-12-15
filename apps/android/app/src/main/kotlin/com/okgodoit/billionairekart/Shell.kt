@@ -12,6 +12,8 @@ package com.okgodoit.billionairekart
  * and tells the page `app.liveAvailable`; it switches to live only when the page asks (`nav.goLive`).
  * A live load that fails after the probe passed (a bad deploy that still answers version.txt) clears liveAvailable and
  * holds re-probes off for 1, 5, then 15 min, so the bundled page does not offer Online straight back into the failure.
+ * A renderer crash restarts at START, at most three times a minute; then the bundled copy once; then nothing reloads
+ * until the app comes back to the foreground or is launched again (amendment 4).
  */
 class Shell(
     private val liveOrigin: String,
@@ -34,7 +36,7 @@ class Shell(
         fun log(message: String)
     }
 
-    enum class Phase { IDLE, PROBING, LIVE_LOADING, LIVE_COMMITTED, LIVE_BOOTING, LIVE, BUNDLED, UNWATCHED }
+    enum class Phase { IDLE, PROBING, LIVE_LOADING, LIVE_COMMITTED, LIVE_BOOTING, LIVE, BUNDLED, UNWATCHED, STOPPED }
 
     var phase = Phase.IDLE
         private set
@@ -52,6 +54,9 @@ class Shell(
     private var reprobing = false
     /** Live loads that failed since the last one that reached app.ready (the probe answered, the page did not). */
     private var liveFails = 0
+    /** Times of recent renderer crashes, and whether they have already sent START to the bundled copy once. */
+    private val crashes = ArrayDeque<Long>()
+    private var crashBundled = false
 
     /** Cold launch, or the restart after a renderer crash. */
     fun start() {
@@ -71,6 +76,32 @@ class Shell(
             if (gen != attempt) return@probe
             if (ok) loadLive("/") else bundled("probe failed", afterLive = false)
         }
+    }
+
+    /**
+     * The renderer died (the caller has already put a fresh, empty WebView in place). Returns true when a page loads
+     * again, false when the shell has stopped: then nothing loads until [onForeground] or a relaunch.
+     */
+    fun onRendererGone(): Boolean {
+        val t = fx.now()
+        while (crashes.isNotEmpty() && t - crashes.first() >= CRASH_WINDOW_MS) crashes.removeAt(0)
+        if (crashes.isEmpty()) crashBundled = false // a quiet minute: a later run of crashes gets its bundled try again
+        crashes.addLast(t)
+        if (crashes.size <= CRASH_MAX) {
+            fx.log("renderer gone (${crashes.size} in a minute): start again")
+            start()
+            return true
+        }
+        if (!crashBundled) {
+            crashBundled = true
+            liveAvailable = false
+            bundled("renderer keeps crashing; the bundled copy, once", afterLive = false)
+            return true
+        }
+        next()
+        phase = Phase.STOPPED
+        fx.log("renderer keeps crashing: not reloading until the app comes back to the foreground")
+        return false
     }
 
     /** `nav.goLive {then}` from a bundled page on the title or main menu. */
@@ -124,8 +155,14 @@ class Shell(
         }
     }
 
-    /** The app came back to the foreground after [awayMs] in the background. */
+    /** The app came back to the foreground after [awayMs] in the background. After a crash stop: START, counts cleared. */
     fun onForeground(awayMs: Long) {
+        if (phase == Phase.STOPPED) {
+            crashes.clear()
+            crashBundled = false
+            fx.log("foreground after repeated crashes: start again")
+            return start()
+        }
         if (awayMs >= AWAY_MS) reprobe("foreground")
     }
 
@@ -206,6 +243,8 @@ class Shell(
         const val BOOT_MS = 5_000L
         const val AWAY_MS = 60_000L
         val BACKOFF_MS = longArrayOf(60_000L, 300_000L, 900_000L)
+        const val CRASH_MAX = 3
+        const val CRASH_WINDOW_MS = 60_000L
         private val WATCHED = setOf(Phase.LIVE_LOADING, Phase.LIVE_COMMITTED, Phase.LIVE_BOOTING)
     }
 }

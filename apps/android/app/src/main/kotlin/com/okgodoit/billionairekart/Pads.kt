@@ -90,7 +90,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         started = true
         input.registerInputDeviceListener(this, main)
         for (id in input.inputDeviceIds) if (isPad(input.getInputDevice(id))) slots.add(id)
-        log("controllers at start: ${table()}")
+        log { "controllers at start: ${table()}" }
     }
 
     fun close() {
@@ -116,42 +116,42 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
 
     /** `pad.rumble {slot, strong, weak, ms}`: ms 0 stops that pad. */
     fun rumble(slot: Int, strong: Double, weak: Double, ms: Long) {
-        val id = slots.deviceAt(slot) ?: return log("rumble slot $slot: no controller there")
+        val id = slots.deviceAt(slot) ?: return log { "rumble slot $slot: no controller there" }
         if (ms <= 0) return stop(slot)
-        if (!limit.take(SystemClock.elapsedRealtime())) return log("rumble slot $slot dropped: over 30 a second")
+        if (!limit.take(SystemClock.elapsedRealtime())) return log { "rumble slot $slot dropped: over 30 a second" }
         val d = input?.getInputDevice(id) ?: return
         val s = motorAmp(strong)
         val w = motorAmp(weak)
         val how = try { run(d, s, w, ms) } catch (e: Exception) { "failed: ${e.javaClass.simpleName} ${e.message}" }
-        log("rumble slot $slot (${d.name}) strong ${"%.2f".format(strong)} weak ${"%.2f".format(weak)} ms $ms -> $how")
+        log { "rumble slot $slot (${d.name}) strong ${"%.2f".format(strong)} weak ${"%.2f".format(weak)} ms $ms -> $how" }
     }
 
     /** `pad.stop {slot}`. */
     fun stop(slot: Int) {
         val id = slots.deviceAt(slot) ?: return
         cancel(input?.getInputDevice(id))
-        log("stop slot $slot")
+        log { "stop slot $slot" }
     }
 
     /** `pad.stop {}`, pause, a new page, and leaving the screen ([why], for the debug log). */
     fun stopAll(why: String) {
         val taken = slots.taken()
         for ((_, id) in taken) cancel(input?.getInputDevice(id))
-        if (taken.isNotEmpty()) log("stop all ($why)")
+        if (taken.isNotEmpty()) log { "stop all ($why)" }
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
         val d = input?.getInputDevice(deviceId)
         if (!isPad(d)) return
         val slot = slots.add(deviceId)
-        log("controller connected: ${d?.name} -> slot $slot")
+        log { "controller connected: ${d?.name} -> slot $slot" }
         if (slot >= 0) changed(table())
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
         val slot = slots.remove(deviceId)
         if (slot < 0) return
-        log("controller gone from slot $slot") // its motors went with it; nothing left to stop
+        log { "controller gone from slot $slot" } // its motors went with it; nothing left to stop
         changed(table())
     }
 
@@ -200,7 +200,8 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         } catch (e: Exception) { /* the controller just went away */ }
     }
 
-    private fun log(message: String) { if (debugLog) Log.i(TAG, message) }
+    /** The message is built only when it is logged (debug builds): rumble runs up to 30 times a second in a race. */
+    private inline fun log(message: () -> String) { if (debugLog) Log.i(TAG, message()) }
 
     companion object {
         private const val TAG = "BKPads"

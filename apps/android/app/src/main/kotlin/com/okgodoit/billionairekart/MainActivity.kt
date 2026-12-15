@@ -243,15 +243,19 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             handler.cancel() // never proceed()
         }
 
+        /** Crash recovery with an end (amendment 4): the load controller decides whether a fresh WebView loads at all. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.e(TAG, "renderer gone: crashed=${detail.didCrash()} priorityAtExit=${detail.rendererPriorityAtExit()}")
             if (view !== webView) return true
+            haptics.stop("renderer gone")
+            pads.stopAll("renderer gone")
+            back.isEnabled = false
             bridge.detach()
             root.removeView(view)
             view.destroy()
             webView = null
-            createWebView()
-            shell.start()
+            createWebView() // empty until the controller loads into it; after a crash stop it stays empty (night)
+            shell.onRendererGone()
             return true
         }
     }
@@ -524,7 +528,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.onResume()
         if (stoppedAt > 0) {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
-            shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt)
+            shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop
         }
     }
 

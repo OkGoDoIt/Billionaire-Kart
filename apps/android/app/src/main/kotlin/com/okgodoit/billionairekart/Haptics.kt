@@ -92,12 +92,13 @@ object EffectTable {
             "wall" -> one(fx, k, k, listOf(Step(if (hard) Prim.THUD else Prim.CLICK, k, 0)), 40, 100f + 150f * k)
             "land" -> one(fx, k, .4f + .6f * k, listOf(Step(Prim.THUD, c(.4f + .6f * k), 0)), 50, 120f + 130f * k)
             "hit" -> {
-                // THUD, then 300 ms falling away; k scales both (1 tumble or squash, .7 spin, .4 zap).
+                // a full THUD (as iOS's full transient), then 300 ms falling away scaled by k (1 tumble or squash,
+                // .7 spin, .4 zap)
                 val fall = listOf(60, 60, 60, 60, 60)
                 val fallAmps = listOf(230f, 180f, 130f, 80f, 40f).map { amp(it * k) }
                 val tail = Effect("hit.tail", k, k, 300, timings = fall, amps = fallAmps, plain = listOf(0, 300))
-                Effect(fx, k, k, 340, listOf(Step(Prim.THUD, k, 0)),
-                    listOf(40) + fall, listOf(amp(255f * k)) + fallAmps, listOf(0, 60), tail, 40)
+                Effect(fx, k, 1f, 340, listOf(Step(Prim.THUD, 1f, 0)),
+                    listOf(40) + fall, listOf(255) + fallAmps, listOf(0, 60), tail, 40)
             }
             "warning" -> {
                 // two ticks 80 ms apart (20 on, 60 off, 20 on); the antitrust strike on this kart (k 1) has three
@@ -125,6 +126,28 @@ object EffectTable {
         "warning", "finish", "uiMove", "uiConfirm", "uiBack")
 }
 
+/**
+ * [e] played as primitives: each primitive's delay as VibrationEffect.Composition counts it (from the end of the one
+ * before), when [tail] starts, and how long the whole effect really lasts. [durations] are the vibrator's own
+ * primitive lengths in ms (API 31+); a primitive missing from it counts as 0 ms.
+ */
+data class PrimPlan(val delays: List<Int>, val tailAtMs: Int, val lengthMs: Int) {
+    companion object {
+        fun of(e: Effect, durations: Map<Prim, Int>): PrimPlan {
+            var end = 0
+            val delays = e.steps.map { s ->
+                val delay = (s.atMs - end).coerceAtLeast(0)
+                end += delay + (durations[s.prim] ?: 0)
+                delay
+            }
+            val tail = e.tail
+            val tailAt = if (tail != null) maxOf(e.tailAtMs, end) else end
+            val length = if (tail != null) tailAt + tail.durationMs else end
+            return PrimPlan(delays, tailAt, maxOf(e.durationMs, length))
+        }
+    }
+}
+
 /** At most [max] in any [windowMs] (3.4: 30 a second; the excess is dropped). */
 class RateLimit(private val max: Int = 30, private val windowMs: Long = 1000) {
     private val ring = LongArray(max) { Long.MIN_VALUE / 2 }
@@ -147,10 +170,11 @@ class HapticGate(private val limit: RateLimit = RateLimit()) {
     var lastDrop: String? = null
         private set
 
-    fun admit(now: Long, e: Effect): Boolean {
+    /** [lengthMs]: how long [e] really plays on this vibrator (primitives can run longer than the table's figure). */
+    fun admit(now: Long, e: Effect, lengthMs: Int = e.durationMs): Boolean {
         if (now < until && e.intensity < playing) { lastDrop = "weaker than the effect playing"; return false }
         if (!limit.take(now)) { lastDrop = "over 30 a second"; return false }
-        until = now + e.durationMs
+        until = now + lengthMs
         playing = e.intensity
         return true
     }
@@ -191,12 +215,13 @@ class Haptics(context: Context, private val debugLog: Boolean) {
     fun play(fx: String, k: Double, hard: Boolean, view: View?) {
         if (!available) return
         val e = EffectTable.effect(fx, k, hard) ?: return
-        if (!gate.admit(SystemClock.elapsedRealtime(), e)) {
+        val plan = if (usePrimitives(e)) PrimPlan.of(e, primDuration) else null
+        if (!gate.admit(SystemClock.elapsedRealtime(), e, plan?.lengthMs ?: e.durationMs)) {
             if (debugLog) Log.d(TAG, "drop $fx k=${"%.2f".format(k)}: ${gate.lastDrop}")
             return
         }
         cancelTails()
-        val how = try { render(e, view) } catch (ex: Exception) { "failed: ${ex.javaClass.simpleName} ${ex.message}" }
+        val how = try { render(e, plan, view) } catch (ex: Exception) { "failed: ${ex.javaClass.simpleName} ${ex.message}" }
         if (debugLog) Log.i(TAG, "play ${e.describe()} -> $how")
     }
 
@@ -209,8 +234,16 @@ class Haptics(context: Context, private val debugLog: Boolean) {
         if (debugLog) Log.i(TAG, "stop ($why)")
     }
 
+    /**
+     * Primitives when the vibrator has every one the effect uses. Spacing primitives in time needs their lengths, which
+     * only API 31+ reports; on API 30 an effect with timed steps (itemGet, warning, finish) plays its waveform instead.
+     */
+    private fun usePrimitives(e: Effect): Boolean =
+        Build.VERSION.SDK_INT >= 30 && e.ui == null && e.steps.isNotEmpty() && e.steps.all { primSupport[it.prim] == true } &&
+            (e.steps.all { it.atMs == 0 } || e.steps.all { primDuration.containsKey(it.prim) })
+
     @SuppressLint("WrongConstant")
-    private fun render(e: Effect, view: View?): String {
+    private fun render(e: Effect, plan: PrimPlan?, view: View?): String {
         val v = vibrator!!
         e.ui?.let { ui ->
             val c = when (ui) {
@@ -221,23 +254,17 @@ class Haptics(context: Context, private val debugLog: Boolean) {
             val done = view?.performHapticFeedback(c) == true
             return "view feedback $ui ${if (done) "played" else "not played (system touch feedback off?)"}"
         }
-        if (Build.VERSION.SDK_INT >= 30 && e.steps.isNotEmpty() && e.steps.all { primSupport[it.prim] == true }) {
+        if (plan != null && Build.VERSION.SDK_INT >= 30) {
             val comp = VibrationEffect.startComposition()
-            var end = 0
-            for (s in e.steps) {
-                // a primitive's delay counts from the end of the one before it
-                val delay = (s.atMs - end).coerceAtLeast(0)
-                comp.addPrimitive(primId(s.prim)!!, s.scale.coerceIn(0f, 1f), delay)
-                end = maxOf(end, s.atMs) + (primDuration[s.prim] ?: 0)
-            }
+            e.steps.forEachIndexed { i, s -> comp.addPrimitive(primId(s.prim)!!, s.scale.coerceIn(0f, 1f), plan.delays[i]) }
             vibrate(v, comp.compose())
             val tail = e.tail
             if (tail != null && amplitude) {
                 val r = Runnable { vibrate(v, wave(tail)) }
                 tails += r
-                main.postDelayed(r, e.tailAtMs.toLong().coerceAtLeast(end.toLong()))
+                main.postDelayed(r, plan.tailAtMs.toLong())
             }
-            return "primitives" + if (tail != null && amplitude) " + tail" else ""
+            return "primitives" + (if (tail != null && amplitude) " + tail at ${plan.tailAtMs} ms" else "") + ", ${plan.lengthMs} ms"
         }
         if (amplitude) {
             vibrate(v, wave(e))

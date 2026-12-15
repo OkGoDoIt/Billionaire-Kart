@@ -72,6 +72,10 @@
 @media (orientation: landscape) {
   .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; width: calc(var(--u) * 74); }   /* down the first column, then the second: Down from Grand Prix is still Quick Race */
   .main-nav .row { grid-column: 1 / -1; grid-row: 3; }
+  /* no Online (no race server here): Quick Race takes the whole second row, so the two by two has no hole */
+  .main-nav.no-online > .btn.c1 { grid-area: 1 / 1; }
+  .main-nav.no-online > .btn.c3 { grid-area: 1 / 2; }
+  .main-nav.no-online > .btn.c2 { grid-area: 2 / 1 / 3 / 3; }
 }
 
 /* cards */

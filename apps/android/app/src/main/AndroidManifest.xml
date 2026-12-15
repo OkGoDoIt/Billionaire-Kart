@@ -27,13 +27,16 @@
 
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
 
+        <!-- configChanges: every change the shell can take in place (onConfigurationChanged only re-applies immersive
+             mode). Any change not listed rebuilds the activity, which reloads the game and loses a race: a SIM
+             appearing (mcc, mnc), the system language, Bold text, or a touchscreen coming or going. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
             android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|mcc|mnc|fontWeightAdjustment|grammaticalGender|colorMode|touchscreen"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

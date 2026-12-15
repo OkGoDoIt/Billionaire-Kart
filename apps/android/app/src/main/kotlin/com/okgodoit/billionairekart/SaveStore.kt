@@ -96,8 +96,8 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
     private fun read(file: File): Entry? = try {
         val o = JSONObject(String(AtomicFile(file).readFully(), Charsets.UTF_8))
         val v = o.opt("v")
-        val at = o.opt("at")
-        if (v is String && at is Number) Entry(v, at.toLong()) else null
+        val at = stamp(o.opt("at"))
+        if (v is String && at != null) Entry(v, at) else null
     } catch (e: Exception) {
         null
     }
@@ -108,6 +108,16 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
         const val MAX_KEYS = 64
         const val MAX_TOTAL_CHARS = 20L * 1024 * 1024
         private const val SUFFIX = ".json"
+
+        /** Stamps are integer ms below 9e15 (the same rule as iOS): `at` above 0, `base` 0 or above. */
+        private const val STAMP_MAX = 9e15
+
+        /** [o] as a stamp, or null when it is not a whole number in range ([allowZero] for `base`, where 0 means absent). */
+        fun stamp(o: Any?, allowZero: Boolean = false): Long? {
+            val d = (o as? Number)?.toDouble() ?: return null
+            if (!d.isFinite() || d != Math.floor(d) || d >= STAMP_MAX || d < 0 || (d == 0.0 && !allowZero)) return null
+            return d.toLong()
+        }
 
         fun keyOf(fileName: String): String? {
             if (!fileName.endsWith(SUFFIX)) return null

@@ -76,4 +76,22 @@ class LinksTest {
         assertFalse(Links.wantsLive("$rel/#room=BCDF"))
         assertFalse(Links.wantsLive(null))
     }
+
+    /** Amendment 11: nav.goLive {url} takes only a game link on the live or production origin, checked like an App Link. */
+    @Test fun aGoLiveLinkIsCheckedLikeALinkFromOutside() {
+        fun g(raw: String?, live: String = dev) = Links.liveLink(raw, live)
+        assertEquals("$dev/?room=BCDF", g("$dev/?room=BCDF"))
+        assertEquals("$dev/?c=abc123defg", g("$dev/?c=abc123defg"))
+        assertEquals("$dev/s/abc123defg", g("$dev/s/abc123defg"))
+        assertEquals("$dev/#moved=xyz", g("$dev/#moved=xyz"))
+        assertEquals("$dev/?room=BCDF", g("$rel/?room=BCDF")) // the production origin maps to this build's live origin
+        assertEquals("$rel/?room=BCDF", g("$rel/?room=BCDF", rel))
+        assertEquals("$dev/?room=BCDF", g("$dev?room=BCDF"))
+        for (bad in listOf(
+            null, "", "/?room=BCDF", "https://evil.example/?room=BCDF", "$dev.evil.example/?room=BCDF", "${dev}0/?room=BCDF",
+            "http://localhost:5212/?room=BCDF", "https://billionaire-kart.okgodoit.com.evil.example/", "bkart://open/?room=BCDF",
+            "$dev//evil.example/", "$dev/../x", "$dev/%2e%2e/x", "$dev/a\\b", "$dev/?room=BC DF", "$dev/\n",
+            "javascript:alert(1)", "$rel@evil.example/", "$dev/" + "a".repeat(Links.MAX_LINK),
+        )) assertNull(bad?.take(60), g(bad))
+    }
 }

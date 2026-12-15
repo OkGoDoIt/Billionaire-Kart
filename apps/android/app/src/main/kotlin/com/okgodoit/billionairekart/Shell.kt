@@ -1,0 +1,211 @@
+package com.okgodoit.billionairekart
+
+/**
+ * The load controller (architecture 5.2): decides between the live origin and the bundled copy, watches the live load,
+ * and never loops. Plain Kotlin with every side effect behind [Effects], so the JVM tests drive it with a fake clock.
+ *
+ * START → (debug start path: load it, no watchdog) → forced bundled / no network → BUNDLED
+ *       → probe <live>/version.txt (3 s) → fail → BUNDLED
+ *       → load <live>/ → error, or no commit in 8 s, or no app.boot within 5 s of commit, or app.bootFailed → BUNDLED
+ *       → app.ready → LIVE
+ * BUNDLED is final for the attempt. From BUNDLED the shell only re-probes (foreground after 60 s away, network back)
+ * and tells the page `app.liveAvailable`; it switches to live only when the page asks (`nav.goLive`).
+ * A live load that fails after the probe passed (a bad deploy that still answers version.txt) clears liveAvailable and
+ * holds re-probes off for 1, 5, then 15 min, so the bundled page does not offer Online straight back into the failure.
+ */
+class Shell(
+    private val liveOrigin: String,
+    private val forceBundled: Boolean,
+    private val startPath: String,
+    private val checkNetwork: Boolean,
+    private val fx: Effects,
+) {
+    interface Effects {
+        fun now(): Long
+        fun networkUp(): Boolean
+        /** GET <live>/version.txt with no cache, 3 s; answers true only for a 200 whose body is a commit SHA. */
+        fun probe(done: (Boolean) -> Unit)
+        /** Load a URL in the main frame (a load the shell starts: the document-start snapshot is refreshed first). */
+        fun load(url: String)
+        fun stopLoading()
+        /** Run [fn] after [ms] on the main thread; the returned function cancels it. */
+        fun after(ms: Long, fn: () -> Unit): () -> Unit
+        fun liveAvailableChanged(available: Boolean)
+        fun log(message: String)
+    }
+
+    enum class Phase { IDLE, PROBING, LIVE_LOADING, LIVE_COMMITTED, LIVE_BOOTING, LIVE, BUNDLED, UNWATCHED }
+
+    var phase = Phase.IDLE
+        private set
+    var liveAvailable = false
+        private set
+    var liveFailedAt = 0L
+        private set
+    /** Last `app.state.screen` the page reported. */
+    var lastScreen: String? = null
+
+    private var attempt = 0
+    private var timer: (() -> Unit)? = null
+    private var reprobeFails = 0
+    private var reprobeNotBefore = 0L
+    private var reprobing = false
+    /** Live loads that failed since the last one that reached app.ready (the probe answered, the page did not). */
+    private var liveFails = 0
+
+    /** Cold launch, or the restart after a renderer crash. */
+    fun start() {
+        val gen = next()
+        liveAvailable = false
+        if (startPath.isNotEmpty()) {
+            phase = Phase.UNWATCHED
+            val origin = if (forceBundled) Origins.BUNDLED else liveOrigin
+            fx.log("start path $startPath on $origin, no watchdog")
+            fx.load(origin + startPath)
+            return
+        }
+        if (forceBundled) return bundled("forced", afterLive = false)
+        if (checkNetwork && !fx.networkUp()) return bundled("no network", afterLive = false)
+        phase = Phase.PROBING
+        fx.probe { ok ->
+            if (gen != attempt) return@probe
+            if (ok) loadLive("/") else bundled("probe failed", afterLive = false)
+        }
+    }
+
+    /** `nav.goLive {then}` from a bundled page on the title or main menu. */
+    fun goLive(then: String) {
+        if (phase != Phase.BUNDLED) return
+        val gen = attempt
+        fx.probe { ok ->
+            if (gen != attempt || phase != Phase.BUNDLED) return@probe
+            if (ok) {
+                next()
+                loadLive(if (then == "online") "/?go=online" else "/")
+            } else {
+                setLiveAvailable(false)
+            }
+        }
+    }
+
+    /** The main frame committed a navigation to [origin] (WebViewClient.onPageStarted). */
+    fun onCommit(origin: String?) {
+        if (phase != Phase.LIVE_LOADING || origin != liveOrigin) return
+        cancelTimer()
+        phase = Phase.LIVE_COMMITTED
+        val gen = attempt
+        timer = fx.after(BOOT_MS) { if (gen == attempt && phase == Phase.LIVE_COMMITTED) bundled("no app.boot within 5 s") }
+    }
+
+    /** Main-frame load error, or an HTTP 5xx for the main frame. */
+    fun onMainFrameError(origin: String?, what: String) {
+        if (origin != liveOrigin) return
+        when (phase) {
+            Phase.LIVE_LOADING, Phase.LIVE_COMMITTED, Phase.LIVE_BOOTING -> bundled("main frame failed: $what")
+            else -> {}
+        }
+    }
+
+    /** A core message from a main-frame page on [origin]. */
+    fun onMessage(cmd: String, origin: String) {
+        if (origin != liveOrigin) return
+        when (cmd) {
+            "app.boot", "app.hello" -> if (phase == Phase.LIVE_LOADING || phase == Phase.LIVE_COMMITTED) {
+                cancelTimer()
+                phase = Phase.LIVE_BOOTING
+            }
+            "app.bootFailed" -> if (phase in WATCHED) bundled("app.bootFailed")
+            "app.ready" -> if (phase in WATCHED) {
+                cancelTimer()
+                phase = Phase.LIVE
+                liveFails = 0
+                fx.log("live")
+            }
+        }
+    }
+
+    /** The app came back to the foreground after [awayMs] in the background. */
+    fun onForeground(awayMs: Long) {
+        if (awayMs >= AWAY_MS) reprobe("foreground")
+    }
+
+    /** The OS network changed. */
+    fun onNetwork(up: Boolean) {
+        if (up) reprobe("network back")
+    }
+
+    private fun reprobe(why: String) {
+        if (phase != Phase.BUNDLED || reprobing) return
+        if (lastScreen != "title" && lastScreen != "main") return
+        if (fx.now() < reprobeNotBefore) return
+        if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
+        reprobing = true
+        val gen = attempt
+        fx.probe { ok ->
+            reprobing = false
+            if (gen != attempt || phase != Phase.BUNDLED) return@probe
+            if (ok) {
+                reprobeFails = 0
+                reprobeNotBefore = 0
+            } else {
+                reprobeNotBefore = fx.now() + BACKOFF_MS[minOf(reprobeFails, BACKOFF_MS.size - 1)]
+                reprobeFails++
+            }
+            fx.log("re-probe ($why): ${if (ok) "live reachable" else "still unreachable"}")
+            setLiveAvailable(ok)
+        }
+    }
+
+    private fun setLiveAvailable(available: Boolean) {
+        if (liveAvailable == available) return
+        liveAvailable = available
+        fx.liveAvailableChanged(available)
+    }
+
+    private fun loadLive(path: String) {
+        phase = Phase.LIVE_LOADING
+        val gen = attempt
+        fx.log("loading live $liveOrigin$path")
+        fx.load(liveOrigin + path)
+        timer = fx.after(COMMIT_MS) {
+            if (gen == attempt && phase == Phase.LIVE_LOADING) {
+                fx.stopLoading()
+                bundled("not committed within 8 s")
+            }
+        }
+    }
+
+    /**
+     * [afterLive]: a live load was started and failed (watchdog, app.bootFailed, main-frame error). Live is then not
+     * offered again until a re-probe after the backoff; the bundled page's snapshot (installed by [Effects.load]) says so.
+     */
+    private fun bundled(why: String, afterLive: Boolean = true) {
+        next()
+        phase = Phase.BUNDLED
+        liveFailedAt = fx.now()
+        if (afterLive) {
+            liveFails++
+            liveAvailable = false // no page to tell: the page being replaced is the failed live one
+        }
+        fx.log("bundled: $why")
+        fx.load(Origins.BUNDLED + "/")
+    }
+
+    private fun next(): Int {
+        cancelTimer()
+        return ++attempt
+    }
+
+    private fun cancelTimer() {
+        timer?.invoke()
+        timer = null
+    }
+
+    companion object {
+        const val COMMIT_MS = 8_000L
+        const val BOOT_MS = 5_000L
+        const val AWAY_MS = 60_000L
+        val BACKOFF_MS = longArrayOf(60_000L, 300_000L, 900_000L)
+        private val WATCHED = setOf(Phase.LIVE_LOADING, Phase.LIVE_COMMITTED, Phase.LIVE_BOOTING)
+    }
+}

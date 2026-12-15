@@ -1,0 +1,685 @@
+package com.okgodoit.billionairekart
+
+import android.annotation.SuppressLint
+import android.app.UiModeManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.InputDevice
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * The one screen: a full-screen WebView that runs the game from the live origin or from the bundled copy
+ * (architecture 5.2, 10.2), with the bridge (section 3), the native save, Back, immersive mode, lifecycle events,
+ * renderer-crash recovery, and the WebView version gate.
+ */
+class MainActivity : ComponentActivity(), Bridge.Host {
+
+    private lateinit var cfg: ShellConfig
+    private lateinit var root: FrameLayout
+    private lateinit var store: SaveStore
+    private lateinit var site: SiteAssets
+    private lateinit var shell: Shell
+    private lateinit var bridge: Bridge
+    private var webView: WebView? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private val probes = Executors.newCachedThreadPool()
+    /** The save's file writes, one at a time in order, off the UI thread. */
+    private val saveWriter = Executors.newSingleThreadExecutor()
+    private var destroyed = false
+    /** A snapshot refresh skipped while racing; done at the next screen change. */
+    private var scriptStale = false
+    private var keepSplash = true
+    private var form = "phone"
+    private var bundledBuild = ""
+    private var currentOrigin: String? = null
+    private var insetsCss = JSONObject().put("t", 0).put("r", 0).put("b", 0).put("l", 0)
+    private var networkUp = true
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var stoppedAt = 0L
+    private var foreground = false
+    private var lastSideEffect = -SIDE_EFFECT_GAP_MS
+
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            bridge.event("app.back")
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
+        splash.setKeepOnScreenCondition { keepSplash }
+        super.onCreate(savedInstanceState)
+        cfg = ShellConfig.from(intent)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        form = detectForm()
+        root = FrameLayout(this).apply { setBackgroundColor(NIGHT) }
+        setContentView(root)
+        immersive()
+
+        val pkg = WebViewCompat.getCurrentWebViewPackage(this)
+        val major = pkg?.versionName?.substringBefore('.')?.toIntOrNull()
+        Log.i(TAG, "WebView ${pkg?.packageName} ${pkg?.versionName}; gate ${cfg.minWebViewMajor}; form $form; live ${cfg.liveOrigin}")
+        if (pkg == null || (major != null && major < cfg.minWebViewMajor)) {
+            showUpdateScreen(pkg?.packageName)
+            keepSplash = false
+            return
+        }
+
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        store = SaveStore(File(filesDir, "save"), saveWriter)
+        site = SiteAssets(assets, cfg.debug)
+        bundledBuild = try { assets.open("site/version.txt").use { it.readBytes().toString(Charsets.UTF_8).trim() } } catch (e: Exception) { "" }
+        serviceWorkerClient()
+        shell = Shell(cfg.liveOrigin, cfg.forceBundled, cfg.startPath, !Origins.isDebugLive(cfg.liveOrigin), effects)
+        networkUp = watchNetwork()
+        createWebView()
+        insets()
+        onBackPressedDispatcher.addCallback(this, back)
+        shell.start()
+    }
+
+    // ---- WebView ----------------------------------------------------------------------------------------------------
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView() {
+        val wv = WebView(this)
+        wv.setBackgroundColor(NIGHT)
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
+        with(wv.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity) +
+                " BillionaireKart/${BuildConfig.VERSION_NAME} (android; $form)"
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, false)
+        }
+        wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        wv.webViewClient = Client()
+        wv.webChromeClient = Chrome()
+        wv.setNetworkAvailable(networkUp)
+        root.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webView = wv
+        bridge = Bridge(wv, cfg.allowedOrigins, this)
+        bridge.attach()
+        wv.requestFocus()
+    }
+
+    /** Requests from a service worker skip WebViewClient; the bundled host is answered here too, never by the network. */
+    private fun serviceWorkerClient() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) return
+        val sw = ServiceWorkerControllerCompat.getInstance()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_FILE_ACCESS)) sw.serviceWorkerWebSettings.allowFileAccess = false
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_CONTENT_ACCESS)) sw.serviceWorkerWebSettings.allowContentAccess = false
+        sw.setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = site.intercept(request)
+        })
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            site.intercept(request)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            navigationLock(request.url, request.isForMainFrame)
+
+        /** Called when a main-frame navigation commits. */
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (view !== webView) return
+            currentOrigin = Origins.of(url)
+            bridge.pageStarted()
+            back.isEnabled = false
+            keepSplash = false
+            Log.i(TAG, "page committed: $url")
+            shell.onCommit(currentOrigin)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (view !== webView || !request.isForMainFrame) return
+            shell.onMainFrameError(Origins.of(request.url), "${error.errorCode} ${error.description}")
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (view !== webView || !request.isForMainFrame || response.statusCode < 500) return
+            shell.onMainFrameError(Origins.of(request.url), "HTTP ${response.statusCode}")
+        }
+
+        /**
+         * The default hands a key the page did not use back to the window, where Android turns an unused controller B
+         * into a system Back (seen on the emulator: B produced app.back). Controller keys stop here.
+         */
+        override fun onUnhandledKeyEvent(view: WebView, event: KeyEvent) {
+            if (isPad(event)) return
+            super.onUnhandledKeyEvent(view, event)
+        }
+
+        @SuppressLint("WebViewClientOnReceivedSslError")
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel() // never proceed()
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Log.e(TAG, "renderer gone: crashed=${detail.didCrash()} priorityAtExit=${detail.rendererPriorityAtExit()}")
+            if (view !== webView) return true
+            bridge.detach()
+            root.removeView(view)
+            view.destroy()
+            webView = null
+            createWebView()
+            shell.start()
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            // Camera on the online join screen arrives with package D2 (3.6.9); every other web permission is denied.
+            Log.i(TAG, "denied web permission ${request.resources.joinToString()} for ${request.origin}")
+            request.deny()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) {
+            callback.invoke(origin, false, false)
+        }
+
+        override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+            if (BuildConfig.DEBUG) Log.i("BKConsole", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+            return BuildConfig.DEBUG
+        }
+    }
+
+    /**
+     * Navigation lock (3.4): the frames may go only to allowed origins. Other https links open in the browser (phones;
+     * nothing on TV); every other scheme is dropped. /admin on the live origin opens in the browser.
+     */
+    private fun navigationLock(url: Uri, mainFrame: Boolean): Boolean {
+        val origin = Origins.of(url)
+        if (origin != null && origin in cfg.allowedOrigins) {
+            val path = (url.path ?: "").lowercase() // the server's routing ignores case: /Admin is /admin
+            if (origin != Origins.BUNDLED && (path == "/admin" || path.startsWith("/admin/"))) {
+                openBrowser(url)
+                return true
+            }
+            return false
+        }
+        if (mainFrame && url.scheme == "https") openBrowser(url)
+        else Log.i(TAG, "dropped navigation to ${url.scheme}: (main frame $mainFrame)")
+        return true
+    }
+
+    private fun openBrowser(url: Uri): Boolean {
+        if (form == "tv" || url.scheme != "https") return false
+        val now = SystemClock.elapsedRealtime()
+        if (!foreground || now - lastSideEffect < SIDE_EFFECT_GAP_MS) return false
+        lastSideEffect = now
+        return try {
+            CustomTabsIntent.Builder().build().launchUrl(this, url)
+            true
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
+                true
+            } catch (e2: ActivityNotFoundException) { false }
+        }
+    }
+
+    // ---- Bridge host ------------------------------------------------------------------------------------------------
+
+    private fun caps(): JSONArray {
+        val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted")
+        if (form != "tv") caps.put("openExternal")
+        return caps
+    }
+
+    override fun snapshot(): JSONObject = JSONObject()
+        .put("platform", "android")
+        .put("os", "android")
+        .put("form", form)
+        .put("store", BuildConfig.STORE)
+        .put("shellVersion", BuildConfig.VERSION_NAME)
+        .put("shellBuild", BuildConfig.VERSION_CODE.toString())
+        .put("caps", caps())
+        .put("liveOrigin", cfg.liveOrigin)
+        .put("liveAvailable", shell.liveAvailable)
+        .put("bundledBuild", bundledBuild)
+        .put("launchUrl", JSONObject.NULL)
+        .put("save", store.snapshotJson())
+        .put("insets", insetsCss)
+
+    override fun onCommand(cmd: String, args: JSONObject, id: Long?, origin: String): Boolean {
+        when (cmd) {
+            "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
+                if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
+                shell.onMessage(cmd, origin)
+                // insets can change between the snapshot and the page's first message; hand over the current ones
+                if (cmd == "app.hello") bridge.event("screen.insets", insetsCss)
+            }
+            "app.state" -> {
+                shell.lastScreen = args.optString("screen").ifEmpty { null }
+                if (scriptStale && shell.lastScreen != "race") {
+                    scriptStale = false
+                    Log.i(TAG, "snapshot refresh after the race")
+                    bridge.installScriptSoon()
+                }
+            }
+            "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
+            "store.set" -> storeSet(args)
+            "nav.goLive" -> {
+                val then = args.optString("then", "title")
+                if (origin == Origins.BUNDLED && (shell.lastScreen == "title" || shell.lastScreen == "main")) shell.goLive(then)
+                else Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
+            }
+            "app.openExternal" -> {
+                if (form == "tv") return false
+                val reply = bridge.current ?: return true
+                val url = args.optString("url")
+                val uri = Uri.parse(url)
+                when {
+                    id == null -> {}
+                    uri.scheme != "https" || uri.host.isNullOrEmpty() -> bridge.error(reply, id, "invalid", "https only")
+                    openBrowser(uri) -> bridge.reply(reply, id, JSONObject())
+                    else -> bridge.error(reply, id, "denied", "not now")
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun storeSet(args: JSONObject) {
+        val key = args.opt("key") as? String
+        val value = args.opt("value") as? String
+        val at = (args.opt("at") as? Number)?.toLong()
+        val base = (args.opt("base") as? Number)?.toLong()
+        if (key == null || value == null || at == null || base == null || at < 0 || base < 0) {
+            Log.w(TAG, "store.set dropped: bad args")
+            return
+        }
+        when (val r = store.set(key, value, at, base)) {
+            SaveStore.Result.Accepted -> {
+                Log.i(TAG, "store.set $key (${value.length} chars) at $at")
+                refreshScriptSoon()
+            }
+            is SaveStore.Result.Conflict -> {
+                Log.i(TAG, "store.set $key refused: base $base, stored at ${r.stored.at}")
+                bridge.event("store.changed", JSONObject().put("key", key).put("value", r.stored.v)
+                    .put("at", r.stored.at).put("source", "conflict"))
+            }
+            is SaveStore.Result.Rejected -> Log.w(TAG, "store.set $key dropped: ${r.reason}")
+        }
+    }
+
+    /**
+     * The document-start snapshot is rebuilt 1 s after a store write or an insets change, so a load the page starts
+     * itself sees current values. While racing (the game writes hints mid-race) that rebuild, a JSON copy of every
+     * stored key, waits for the next screen change; a reload meanwhile gets an older snapshot, which compare-and-set
+     * and the boot reconcile already handle (5.4).
+     */
+    private fun refreshScriptSoon() {
+        if (shell.lastScreen != "race") return bridge.installScriptSoon()
+        if (!scriptStale) Log.i(TAG, "snapshot refresh held until the race ends")
+        scriptStale = true
+    }
+
+    // ---- Load controller effects ------------------------------------------------------------------------------------
+
+    private val effects = object : Shell.Effects {
+        override fun now() = SystemClock.elapsedRealtime()
+        override fun networkUp() = networkUp
+        override fun probe(done: (Boolean) -> Unit) {
+            var answered = false
+            val finish = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
+            main.postDelayed({ finish(false) }, PROBE_MS)
+            val url = cfg.liveOrigin + "/version.txt"
+            try {
+                probes.execute {
+                    val ok = probeOnce(url)
+                    main.post { if (!destroyed) finish(ok) }
+                }
+            } catch (e: java.util.concurrent.RejectedExecutionException) { /* destroyed */ }
+        }
+        override fun load(url: String) {
+            val wv = webView ?: return
+            scriptStale = false
+            bridge.installScript()
+            wv.loadUrl(url)
+        }
+        override fun stopLoading() { webView?.stopLoading() }
+        override fun after(ms: Long, fn: () -> Unit): () -> Unit {
+            val r = Runnable(fn)
+            main.postDelayed(r, ms)
+            return { main.removeCallbacks(r) }
+        }
+        override fun liveAvailableChanged(available: Boolean) {
+            bridge.installScript()
+            if (currentOrigin == Origins.BUNDLED) bridge.event("app.liveAvailable", JSONObject().put("available", available))
+        }
+        override fun log(message: String) { Log.i(TAG, "load: $message") }
+    }
+
+    private fun probeOnce(url: String): Boolean {
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = PROBE_MS.toInt()
+            c.readTimeout = PROBE_MS.toInt()
+            c.useCaches = false
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("Cache-Control", "no-store")
+            try {
+                val code = c.responseCode
+                val body = if (code == 200) c.inputStream.bufferedReader().use { r ->
+                    val buf = CharArray(200)
+                    val n = r.read(buf)
+                    if (n > 0) String(buf, 0, n).trim() else ""
+                } else ""
+                val ok = code == 200 && SHA.matches(body)
+                Log.i(TAG, "probe $url: HTTP $code ${if (ok) "ok" else "not a version"} in ${SystemClock.elapsedRealtime() - t0} ms")
+                ok
+            } finally { c.disconnect() }
+        } catch (e: Exception) {
+            Log.i(TAG, "probe $url failed in ${SystemClock.elapsedRealtime() - t0} ms: ${e.javaClass.simpleName} ${e.message}")
+            false
+        }
+    }
+
+    private fun watchNetwork(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val up = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                main.post { setNetwork(up) }
+            }
+            override fun onLost(network: Network) { main.post { setNetwork(false) } }
+        }
+        cm.registerDefaultNetworkCallback(cb)
+        networkCallback = cb
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        return caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
+    private fun setNetwork(up: Boolean) {
+        if (destroyed || up == networkUp) return
+        networkUp = up
+        webView?.setNetworkAvailable(up)
+        shell.onNetwork(up)
+    }
+
+    // ---- Lifecycle --------------------------------------------------------------------------------------------------
+
+    override fun onStart() {
+        super.onStart()
+        val wv = webView ?: return
+        wv.onResume()
+        if (stoppedAt > 0) {
+            bridge.event("app.resume", JSONObject().put("reason", "background"))
+            shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        if (webView != null) bridge.event("app.resume", JSONObject().put("reason", "inactive"))
+    }
+
+    override fun onPause() {
+        foreground = false
+        if (webView != null) bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+        super.onPause()
+    }
+
+    override fun onStop() {
+        webView?.let {
+            bridge.event("app.pause", JSONObject().put("reason", "background"))
+            it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
+            CookieManager.getInstance().flush()
+            stoppedAt = SystemClock.elapsedRealtime()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
+        webView = null
+        probes.shutdownNow()
+        saveWriter.shutdown() // queued save files still get written
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    // ---- Input ------------------------------------------------------------------------------------------------------
+
+    /**
+     * Game controllers never produce system Back (10.2): their keys go straight to the WebView, which feeds the Gamepad
+     * API, and a BACK the system made up as a fallback for an unhandled controller button is swallowed. A TV remote's
+     * Back (D-pad or keyboard source) still reaches the OnBackPressedCallback.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (BuildConfig.DEBUG && event.action == KeyEvent.ACTION_DOWN) {
+            Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} source 0x${Integer.toHexString(event.source)} flags 0x${Integer.toHexString(event.flags)}")
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && (event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
+        val wv = webView
+        if (isPad(event) && wv != null) {
+            wv.dispatchKeyEvent(event)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun isPad(event: KeyEvent): Boolean {
+        val src = event.source
+        return (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    }
+
+    // ---- Screen -----------------------------------------------------------------------------------------------------
+
+    private fun immersive() {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        immersive()
+    }
+
+    /**
+     * `screen.insets` in CSS px (cutout and any bar swiped in); on TV a fixed 5% overscan margin (3.6.8). The soft
+     * keyboard is room taken from the bottom of the WebView: edge-to-edge (forced at target 36) means adjustResize no
+     * longer resizes the window, and without this the keyboard covers the name field in landscape.
+     */
+    private fun insets() {
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, wi ->
+            val ime = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (root.paddingBottom != ime) root.setPadding(0, 0, 0, ime)
+            val css = if (form == "tv") {
+                JSONObject().put("t", 27).put("r", 48).put("b", 27).put("l", 48)
+            } else {
+                val d = resources.displayMetrics.density
+                val i = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                fun px(v: Int) = Math.round(v / d * 10) / 10.0
+                JSONObject().put("t", px(i.top)).put("r", px(i.right)).put("b", px(i.bottom)).put("l", px(i.left))
+            }
+            if (css.toString() != insetsCss.toString()) {
+                insetsCss = css
+                Log.i(TAG, "insets $css")
+                bridge.event("screen.insets", css)
+                refreshScriptSoon()
+            }
+            wi
+        }
+    }
+
+    private fun detectForm(): String {
+        val ui = getSystemService(UiModeManager::class.java)
+        val pm = packageManager
+        return when {
+            ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+                pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) -> "tv"
+            pm.hasSystemFeature("org.chromium.arc") ||
+                pm.hasSystemFeature("com.google.android.play.feature.HPE_EXPERIENCE") -> "desktop"
+            resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+            else -> "phone"
+        }
+    }
+
+    // ---- WebView version gate ---------------------------------------------------------------------------------------
+
+    /** The game needs Chromium 111+ (color-mix, :has, dvh, import maps). Below that: one native screen. DRAFT words. */
+    /** [provider]: the package that supplies WebView here (Chrome on Android 8 and 9, else Android System WebView). */
+    private fun showUpdateScreen(provider: String?) {
+        val id = provider ?: WEBVIEW_PACKAGE
+        val name = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(id, 0)).toString()
+        } catch (e: Exception) { getString(R.string.update_provider_fallback) }
+        fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(32f).toInt(), dp(32f).toInt(), dp(32f).toInt(), dp(32f).toInt())
+        }
+        col.addView(TextView(this).apply {
+            setText(R.string.update_heading)
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        })
+        col.addView(TextView(this).apply {
+            text = getString(R.string.update_line, name)
+            setTextColor(0xCCFFFFFF.toInt())
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12f).toInt(), 0, dp(28f).toInt())
+        })
+        col.addView(Button(this).apply {
+            setText(R.string.update_button)
+            isAllCaps = false
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(INK)
+            background = GradientDrawable().apply {
+                setColor(MINT)
+                cornerRadius = dp(999f)
+                setStroke(dp(3f).toInt(), INK)
+            }
+            setPadding(dp(36f).toInt(), dp(12f).toInt(), dp(36f).toInt(), dp(12f).toInt())
+            setOnClickListener { openStoreListing(id) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        col.getChildAt(2).requestFocus()
+    }
+
+    private fun openStoreListing(id: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
+            } catch (e2: ActivityNotFoundException) {
+                Log.w(TAG, "no store or browser to update WebView")
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "BKShell"
+        private const val NIGHT = 0xFF0B1026.toInt()
+        private const val MINT = 0xFF2EE6A6.toInt()
+        private const val INK = 0xFF12142B.toInt()
+        private const val PROBE_MS = 3_000L
+        private const val SIDE_EFFECT_GAP_MS = 2_000L
+        private val SHA = Regex("^[0-9a-f]{7,40}$")
+        private const val WEBVIEW_PACKAGE = "com.google.android.webview"
+    }
+}

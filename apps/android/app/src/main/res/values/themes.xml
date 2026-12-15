@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The game's own background (#0b1026, index.html theme-color) behind everything native. -->
+    <style name="Theme.BK" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bk_night</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Held only until the first page commits (section 5.2), then the web's own loading screen takes over. -->
+    <style name="Theme.BK.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bk_night</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.BK</item>
+    </style>
+</resources>

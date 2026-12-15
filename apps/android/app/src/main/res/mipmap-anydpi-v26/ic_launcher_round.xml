@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Derived from the web's maskable icon (assets/icons/icon-maskable-512.png). The foreground is inset 8.33% so the
+     launcher's 72dp window shows the icon's rounded square; the background is the same art scaled to the full 108dp,
+     so its blurred edge fills the bleed. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

@@ -395,8 +395,17 @@ final class LoadController {
         c.timeoutIntervalForRequest = probeTimeout
         c.timeoutIntervalForResource = probeTimeout
         c.waitsForConnectivity = false
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: NoRedirects(), delegateQueue: nil)
     }()
+
+    /// 5.2 step 3: OK only for HTTP 200 from version.txt itself. A redirect is not followed, so it fails the probe, as
+    /// it does on Android.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
 
     /// `GET <origin>/version.txt`, no-store, 3 s; OK only for HTTP 200 and a commit SHA as the body (a captive portal
     /// or an error page fails). Calls back once, on the main thread.

@@ -14,6 +14,7 @@ import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, TRACK_BY_ID, registerTrack } from './content/tracks.js';
 import { track } from './core/tally.js';
 import P from './platform/platform.js';
+import { goLink } from './core/server.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -108,6 +109,13 @@ if (q.get('view') === 'kart') {
   app.toTitle();
   boot.step(5);
   app.run();
+  // ?go=: this page was loaded to carry on into online play, usually because the game was just updated (Online#_old)
+  const go = goLink(q);
+  if (go) {
+    q.delete('go'); q.delete('room');
+    history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+    app.menus.reset('main'); app.goOnline(go);
+  }
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn

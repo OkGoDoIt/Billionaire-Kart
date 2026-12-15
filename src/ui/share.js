@@ -15,6 +15,7 @@
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
 import P from '../platform/platform.js';
+import { api, openSession } from '../core/server.js';
 
 const W = 1200, H = 630;                            // the link-preview shape every app shows uncropped
 const INK = '#12142b', GOLD = '#ffd23c', HOT = '#ff4d6d', SKY = '#38b6ff', MINT = '#2ee6a6';
@@ -204,7 +205,7 @@ function upload(p) {
   if (!p.upload) {
     p.upload = (async () => {
       const { blob } = await card(p), r = p.result;
-      await fetch('/api/session', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(10000) });   // the player cookie the upload is checked against
+      await openSession();   // the player the upload is checked against
       const f = new FormData(), put = (k, v) => { if (v != null && v !== '') f.set(k, String(v)); };
       put('id', p.id); put('mode', r.mode); put('racer', r.racer.id); put('cc', r.cc);
       if (r.mode === 'cup') { put('cup', r.cup?.id); put('points', r.points); } else put('track', r.track?.id);
@@ -212,7 +213,7 @@ function upload(p) {
       if (r.mode !== 'cup' && !r.estimated && isFinite(r.time)) put('timeMs', Math.round(r.time * 1000));
       put('title', p.words.title); put('description', p.words.head);
       f.set('image', blob, 'card.jpg');
-      const res = await fetch('/api/shares', { method: 'POST', body: f, credentials: 'same-origin', signal: AbortSignal.timeout(30000) });   // a stalled upload gives way to the next tap's
+      const res = await api('/api/shares', { method: 'POST', body: f, signal: AbortSignal.timeout(30000) });   // a stalled upload gives way to the next tap's
       if (!res.ok && res.status !== 409) throw new Error(`The share upload failed (${res.status})`);
     })();
     p.upload.catch(() => { p.upload = null; });

@@ -10,7 +10,7 @@ const g = typeof window !== 'undefined' ? window : null;
 
 /* game-level event names -> the app's event names */
 const EVENTS = {
-  pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', liveAvailable: 'app.liveAvailable',
+  pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
   insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed',
 };
 
@@ -22,7 +22,7 @@ function browserPlatform() {
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 
-let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null;
+let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null;
 const toBase64 = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
@@ -37,16 +37,18 @@ const download = (blob, name) => {
 
 const P = {
   native: !!shell,
+  /** 'bundled': this page runs from the device, inside an app. 'live': an app from before updates loaded the website. 'web': a browser. */
   mode: shell ? (shell.mode === 'bundled' ? 'bundled' : 'live') : 'web',
   platform: shell ? String(shell.platform || '') : 'web',
   os: shell ? String(shell.os || '') : browserPlatform(),
   get form() { return formFactor(); },
+  /** Where the app came from ('appstore', 'play', 'direct', …); '' in a browser. */
+  store: shell ? String(shell.store || '') : '',
   version: shell ? (shell.shellVersion ?? null) : null,
   liveOrigin: shell?.liveOrigin || g?.location?.origin || '',
   has,
-  get liveAvailable() { return P.mode === 'bundled' && has('live') && liveAvailable; },
 
-  /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'liveAvailable', 'insets', 'window', 'display',
+  /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',
       'pads', 'services', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
   on(name, fn) {
     if (name === 'saveChanged') return onRemoteSave(fn);
@@ -161,13 +163,20 @@ const P = {
     },
     setMode(m) { if (has('window') && (m === 'windowed' || m === 'fullscreen')) { windowMode = m; notify('window.setMode', { mode: m }); } },
   },
-  /** From the bundled copy: load the live game ('title') or go straight online ('online'). `url`: a game link (a room
-      or a challenge) the live game should open, sent only to an app that takes one ('liveLink', amendment 11). */
-  goLive(then = 'title', url = null) {
-    if (!has('live')) return;
-    const args = { then: then === 'online' ? 'online' : 'title' };
-    if (url && has('liveLink')) args.url = String(url);
-    notify('nav.goLive', args);
+  /** A newer copy of the game for the device (apps with 'updates'; docs/native/offline-updates.md). */
+  update: {
+    /** Fetch the version the site serves now. 'ready' (use() loads it), 'current' (this is it), 'failed', or 'store'
+        (only a new app can help). onProgress(done, total) in bytes. A download may take minutes; the app itself gives
+        up on a connection that stops. */
+    async get(onProgress) {
+      if (!has('updates')) return 'store';
+      const off = onProgress ? P.on('updateProgress', d => onProgress(+d.done || 0, +d.total || 0)) : () => {};
+      const r = await request('update.get', {}, { timeout: 15 * 60000 });
+      off();
+      return r.ok && ['ready', 'current', 'store'].includes(r.value.result) ? r.value.result : 'failed';
+    },
+    /** Load the version that is ready, opening `url` (a game link) in it. */
+    use(url = null) { notify('update.use', url ? { url: String(url) } : {}); },
   },
   /** The app's own on-screen keyboard over a text field (Steam Deck). */
   textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
@@ -187,7 +196,6 @@ const P = {
   },
 };
 if (shell) {
-  onEvent('app.liveAvailable', d => { liveAvailable = d.available === true; });
   onEvent('display.changed', d => {
     external = d.external && typeof d.external === 'object' ? d.external : null;
     displayUsing = external && d.using === 'external' ? 'external' : 'device';

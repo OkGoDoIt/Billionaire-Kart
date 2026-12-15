@@ -9,9 +9,7 @@
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
-
-/* Where a race server lives beside the game: the live site, and the development server (server/README.md). */
-export const SERVER_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212'];   // 5212: a second local server while another session's test holds 5211
+import { hasServer, onLiveSite, api, playerToken } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
@@ -67,7 +65,7 @@ function describe() {
 }
 
 function start() {
-  if (typeof window === 'undefined' || !SERVER_HOSTS.includes(location.host)) return;
+  if (typeof window === 'undefined' || !hasServer()) return;
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
@@ -103,8 +101,8 @@ function start() {
     fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
   }, true);
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
-  // which build this is: only the live site publishes its commit
-  if (location.host === SERVER_HOSTS[0]) fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+  // which build this is: the live site and an app's copy both name their commit
+  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
 }
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
@@ -153,6 +151,11 @@ function save() {
 }
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 
+/** From an app's copy this is a plain cross-origin post: a header of our own would need a question first, which a page
+    that is going away cannot wait for. */
+const send = body => P.mode === 'bundled' ? fetch(P.liveOrigin + ENDPOINT, { method: 'POST', body, credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'text/plain' } })
+  : api(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } });
+
 async function flush() {
   if (!on || sending) return;
   sending = true;
@@ -160,11 +163,11 @@ async function flush() {
   try {
     const job = older[0] || null, source = job ? job.e : queue;
     let events = source.slice(0, MAX_BATCH), body;
-    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, e: events });
+    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
     for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
     lastSend = now();
     let status = 0;
-    try { status = (await fetch(ENDPOINT, { method: 'POST', body, credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'text/plain' } })).status; }
+    try { status = (await send(body)).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
     const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
     // a server that keeps failing on one batch never gets to hold up the ones behind it

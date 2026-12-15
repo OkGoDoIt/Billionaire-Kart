@@ -15,7 +15,8 @@ import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, SERVER_HOSTS } from '../core/tally.js';
+import { track, context, whenLeaving } from '../core/tally.js';
+import { hasServer, api } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { Haptics } from '../platform/haptics.js';
@@ -24,8 +25,6 @@ import { installBring } from '../ui/bring.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
-/* Where a race server lives beside the game (the list is the tally's, which posts to the same server). */
-const ONLINE_HOSTS = SERVER_HOSTS;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -74,9 +73,6 @@ export class App {
     P.on('resume', () => this.audio?.resumeIfAllowed?.());
     P.on('back', () => this.onMenu('back', 'kb'));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
-    // the bundled copy has no race server; it shows Online while the app says the live game can be reached (goOnline)
-    this.liveReachable = P.mode === 'bundled' && P.liveAvailable;
-    P.on('liveAvailable', () => { this.liveReachable = P.mode === 'bundled' && P.liveAvailable; this.onOnlineState?.(this.onlineState); });
     this.applySettings(true);
     this._motionStart();
     this.checkOnline();
@@ -366,10 +362,9 @@ export class App {
     if (this._onlineBusy) return this._onlineAsk;
     clearTimeout(this._onlineRetry);
     const ask = async () => {
-      if (P.mode === 'bundled') return 'none';   // the app's bundled copy has no race server (it goes live for Online: goOnline)
-      if (!ONLINE_HOSTS.includes(location.host)) return 'none';   // a plain file server or the old address: no race server to ask
+      if (!hasServer()) return 'none';   // a plain file server or the old address: no race server to ask
       try {
-        const r = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const r = await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
         if (r.status === 404) return 'none';
         const h = r.ok ? await r.json() : null;
         if (!h?.ok || !Number.isInteger(h.protocol)) return 'down';
@@ -391,8 +386,9 @@ export class App {
     });
   }
   async goOnline(opts) {
-    if (P.mode === 'bundled') { P.goLive('online'); return; }   // the app loads the live game, which opens the online hub
-    if (this.onlineState === 'old') { try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return; }
+    if (this.onlineState === 'old' && P.mode !== 'bundled') {   // an app's copy updates itself on the way in (Online#_old)
+      try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return;
+    }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
     catch { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = 'Can’t reach the online server.'; return; }
     this.online.enter(opts);

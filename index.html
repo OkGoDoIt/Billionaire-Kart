@@ -109,6 +109,9 @@ window.BKBoot = (() => {
     if (now - heard > 20000) fail('silence');
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) news(); });
+  // in an app, a broken update has to be noticed at once, not after 20 s of silence: a script that cannot even be read
+  // reports here and nowhere else
+  if (window.BKShell) addEventListener('error', e => { if (e.error || e.message) fail('module'); });
   for (const [id, color] of racers) {
     const img = new Image();
     img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'low'; img.style.setProperty('--rc', '#' + color);

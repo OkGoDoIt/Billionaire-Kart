@@ -19,6 +19,7 @@ const SHELL = [
   'src/core/input.js',
   'src/core/keyboard.js',
   'src/core/save.js',
+  'src/core/server.js',
   'src/core/tally.js',
   'src/core/util.js',
   'src/game/afterfinish.js',

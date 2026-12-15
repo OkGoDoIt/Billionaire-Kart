@@ -17,6 +17,8 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
+import { api, openSession, socket, siteOrigin } from '../core/server.js';
+import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 import { primaryInput, handheldWord } from '../platform/device.js';
 
@@ -30,6 +32,9 @@ const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
 const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the way in, per leg; a lost connection; any other request
 const NBSP = '\u00a0';
+const RESULTS_MS = 5000;        // the results stay up this long before the game moves to a new version
+const MOVED = 'bk-moved-to';    // sessionStorage: the race version this page was loaded to get
+const STORE_NAME = { appstore: 'the App Store', play: 'Google Play' };
 const UPDATING = 'The race server is updating. Back in a moment.', UPDATED = 'That room closed for an update.';
 const JOIN_ERRORS = { no_room: 'No room has that code.', full: 'That room is full.' };
 
@@ -43,7 +48,7 @@ function roomFromText(text) {
 /** The objects in a list from the server, or none if it is not a list. */
 const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 /** A room's address: what Share sends and what the QR code holds. */
-const roomUrl = code => location.origin + location.pathname + '?room=' + code;
+const roomUrl = code => siteOrigin() + (P.mode === 'bundled' ? '/' : location.pathname) + '?room=' + code;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
 function qrSvg(encode, code) {
   const { data, size } = encode(roomUrl(code), { ecc: 'M', border: 2 });
@@ -68,7 +73,8 @@ export class Online {
     this.conn = null; this.Conn = null; this.NetRace = null;
     this.me = null;            // { id, handle, rating: { valuation, races } } from /api/session
     this.room = null;          // the latest room, or null when not in one
-    this.state = 'idle';       // idle | connecting | ready | failed
+    this.state = 'idle';       // idle | connecting | ready | failed | updating | stuck (the update did not work) | store (only a new app can help)
+    this.updating = false; this.progress = null; this.pendingGo = null;
     this.notice = null;        // one line for the hub ("That room has closed.")
     this.names = new Map();    // member id -> { handle, name }, kept after they leave so results can still name them
     this.attempt = 0; this.leaving = false; this.joining = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
@@ -104,14 +110,22 @@ export class Online {
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null } = {}) {
+  async enter({ room: code = null, go = null } = {}) {
     if (code) { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u); }
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
+    this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // what was asked for before an update
     this.show('online');
     if (!this.conn) this.connect();
-    else if (this.conn.ready && this.pendingJoin) { this.join(this.pendingJoin); this.pendingJoin = null; }
+    else if (this.conn.ready) this._carryOn();
+  }
+  /** Once connected: into the room, or the race, that was asked for. True if there was one. */
+  _carryOn() {
+    const { pendingJoin: code, pendingGo: go } = this;
+    this.pendingJoin = this.pendingGo = null;
+    if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create();
+    return !!(code || go);
   }
 
   async connect() {
@@ -122,9 +136,7 @@ export class Online {
     const deadline = () => { clearTimeout(this.welcomeTimer); this.welcomeTimer = setTimeout(() => this.unreachable(attempt), CONNECT_MS); };
     deadline();
     try {
-      const res = await fetch('/api/session', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(CONNECT_MS) });
-      if (!res.ok) throw new Error('session ' + res.status);
-      const me = await res.json();
+      const me = await openSession(CONNECT_MS);
       if (!this.NetRace) {
         const [c, n] = await Promise.all([import('../net/conn.js'), import('../net/netrace.js')]);
         this.Conn = c.Conn; this.NetRace = n.NetRace;
@@ -136,7 +148,7 @@ export class Online {
       return;
     }
     deadline();
-    const conn = this.conn = this.Conn.open({ build: '' });
+    const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
     conn.on('err', m => { if (conn === this.conn) this._err(m.code); });
@@ -144,7 +156,7 @@ export class Online {
     // screen; the room's countdowns stop showing (this.bye), since nothing moves on until the server is back
     conn.on('bye', () => { if (conn === this.conn) { this.bye = true; this.setPill(UPDATING, true); } });
     conn.on('close', () => {
-      if (conn !== this.conn) return;
+      if (conn !== this.conn || this.updating) return;
       if (!this.bye) {
         // Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud
         this.setPill('Reconnecting…');
@@ -155,7 +167,7 @@ export class Online {
       // cut off mid-race: the race is over; lobbies, track picks, and results wait for the server to come back
       if (this.room?.phase === 'race' && this.inRace()) this.roomClosed(UPDATED);
     });
-    conn.on('old', () => this._old());
+    conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol'); });
   }
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
@@ -178,6 +190,7 @@ export class Online {
     if (conn !== this.conn) return;
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     this.setPill(null);
+    try { sessionStorage.removeItem(MOVED); } catch { /* no storage */ }
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
@@ -185,9 +198,9 @@ export class Online {
     // back after an update: the new server has no rooms, so ours has gone
     if (updated && this.room) this.roomClosed(UPDATED);
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
-    if (this.pendingJoin) { this.join(this.pendingJoin); this.pendingJoin = null; }
+    if (this._carryOn()) return;
     // back after a drop: the server sends our room straight away if we still have a seat; if none comes, it has gone
-    else if (!first && this.room && !this.leaving) {
+    if (!first && this.room && !this.leaving) {
       clearTimeout(this.lostTimer);
       this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn) this.roomClosed(); }, 2500);
     }
@@ -202,10 +215,51 @@ export class Online {
     else if (code === 'full' && !this.room) { this.notice = 'Every room is taken right now. Try again soon.'; if (s?.spec.name === 'online') this.refreshHub(); }
   }
 
-  _old() {
-    this.setPill('Updating the game…');
-    const reload = () => location.reload();
-    Promise.resolve(navigator.serviceWorker?.getRegistration?.()).then(r => r?.update()).catch(() => {}).finally(() => setTimeout(reload, 900));
+  /** The server says this is not the race version the site serves now, `race` (docs/online-protocol.md, "One version
+      per race"). Get it and carry on to what was asked for: an app fetches the files that changed, a web page reloads.
+      In a room this happens between races, and the seat waits. Told again about the version this page was loaded to
+      get, it stops and says so, so it can never go round in circles. */
+  async _old(race) {
+    if (this.updating) return;
+    const room = this.room?.code || this.joining || this.pendingJoin, go = this.asked || this.pendingGo;
+    let moved = null; try { moved = sessionStorage.getItem(MOVED); } catch { /* no storage */ }
+    track('online_update', { race, again: moved === race, in_room: !!this.room, phase: this.room?.phase });
+    clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer); clearTimeout(this.lostTimer);
+    const attempt = ++this.attempt, gone = () => attempt !== this.attempt, seated = !!this.room && !this.inRace(), reading = this.room?.phase === 'results' ? RESULTS_MS : 0;
+    const end = state => {
+      if (gone()) return;
+      this.updating = false; this.setPill(null);
+      this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null;
+      if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
+    };
+    if (moved === race) { try { sessionStorage.removeItem(MOVED); } catch { /* no storage */ } return end('stuck'); }
+    this.updating = true;
+    if (this.room) this.setPill('Updating the game…', true);
+    if (!seated && !reading) {   // on the way in: the hub shows how far it is
+      this.state = 'updating'; this.progress = null;
+      if (this.inRace()) this.toScene(() => this.show('online')); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
+    }
+    const wait = new Promise(r => setTimeout(r, reading)), query = new URLSearchParams({ go: go || 'online', ...(room ? { room } : {}) });
+    const arrive = () => { try { sessionStorage.setItem(MOVED, race); } catch { /* no storage: the server still has the last word */ } };
+    if (P.mode === 'bundled') {
+      let drawn = 0;
+      const got = await P.update.get((done, total) => {
+        if (gone() || (performance.now() - drawn < 100 && done < total)) return;
+        drawn = performance.now(); this.progress = { done, total }; this.refreshHub();
+      });
+      await wait;
+      if (gone()) return;
+      if (got === 'ready') { arrive(); P.update.use(`${siteOrigin()}/?${query}`); setTimeout(() => end('stuck'), 15000); return; }
+      // this is what the site serves already: the server has not caught up with a deploy that is landing now
+      if (got === 'current') { await new Promise(r => setTimeout(r, 2500)); if (gone()) return; arrive(); this.updating = false; this.setPill(null); this.conn?.close(); this.conn = null; if (room) this.pendingJoin = room; else this.pendingGo = go; this.leaveRoom(); this.show('online'); this.connect(); return; }
+      end(got === 'store' ? 'store' : 'stuck');
+      return;
+    }
+    const worker = Promise.resolve(navigator.serviceWorker?.getRegistration?.()).then(r => r?.update()).catch(() => {});
+    await Promise.all([wait, Promise.race([worker, new Promise(r => setTimeout(r, 3000))])]);
+    if (gone()) return;
+    arrive();
+    location.replace(`${location.pathname}?${query}`);
   }
 
   /** The small pill at the top of the screen ("Reconnecting…"); null hides it. A calm one is news, not trouble. */
@@ -224,16 +278,16 @@ export class Online {
   /** Back to the main menu: leave any room and close the connection. */
   exit() {
     this.leaveRoom();
-    this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = false;
+    this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
     this.conn?.close(); this.conn = null; this.state = 'idle';
     this.setPill(null); this.setBanner(null);
   }
 
   /* ---------- rooms ---------- */
 
-  create() { this.leaving = false; this.joining = null; this.conn?.send({ t: 'create' }); }
-  find() { this.leaving = false; this.joining = null; this.conn?.send({ t: 'find' }); }
-  join(code) { this.leaving = false; this.joining = code; this.conn?.send({ t: 'join', code }); }
+  create() { this.leaving = false; this.joining = null; this.asked = 'create'; this.conn?.send({ t: 'create' }); }
+  find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find' }); }
+  join(code) { this.leaving = false; this.joining = code; this.asked = null; this.conn?.send({ t: 'join', code }); }
   leaveRoom() {
     if (this.room && this.conn) this.conn.send({ t: 'leave' });
     this.room = null; this.leaving = true; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
@@ -268,7 +322,7 @@ export class Online {
   /** Every room message: follow the room to the screen for its phase. */
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
-    const prev = this.room; this.room = room;
+    const prev = this.room; this.room = room; this.asked = null;
     this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = null;
@@ -311,6 +365,8 @@ export class Online {
         else this.show('onlineTrack');
         break;
       case 'race': {
+        // a race that began on another version than ours (we just updated, or are about to): the room's own screen until it ends
+        if (this.updating || me?.connected === false) { if (!this.inRace()) this.show(room.public ? 'onlinePublic' : 'onlineRoom'); break; }
         const n = room.race?.n;
         if (n == null || this.startedN === n || this.app.session?.net?.raceN === n) { this.retag(this.app.session, room); break; }
         this.startedN = n;
@@ -426,6 +482,19 @@ export class Online {
     const draw = () => {
       if (this.state === 'failed') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back()))));
+      } else if (this.state === 'stuck') {
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back()))));
+      } else if (this.state === 'store') {
+        const from = STORE_NAME[P.store];
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Update needed'), h('p', { class: 'ol-line' }, `Get the latest version${from ? ` from ${from}` : ''} to race online.`), h('div', { class: 'foot' }, M.btn('Back', () => M.back(), { def: true }))));
+      } else if (this.state === 'updating') {
+        const { done = 0, total = 0 } = this.progress || {}, mb = n => (n / 1048576).toFixed(1);
+        const state = body.querySelector('.ol-update') || h('div', { class: 'ol-state ol-update' }, h('h2', {}, 'Updating the game'), h('span', { class: 'ol-bar', role: 'progressbar', 'aria-label': 'Updating the game' }, h('i', {})), h('p', { class: 'ol-line' }));
+        const bar = state.querySelector('.ol-bar'), pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+        bar.hidden = !total; bar.setAttribute('aria-valuenow', pct); bar.firstChild.style.setProperty('--p', pct + '%');
+        state.querySelector('.ol-line').textContent = total ? `${mb(done)} of ${mb(total)} MB` : NBSP;
+        if (state.isConnected) return;   // only the numbers moved: focus stays where it is
+        body.replaceChildren(state);
       } else if (this.state !== 'ready' || !this.me) {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Connecting…')));
       } else {
@@ -457,7 +526,7 @@ export class Online {
       if (busy) return; busy = true;
       let done = false;
       try {
-        const res = await fetch('/api/handle', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: i }), signal: AbortSignal.timeout(ASK_MS) });
+        const res = await api('/api/handle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: i }), signal: AbortSignal.timeout(ASK_MS) });
         if (res.ok) { this.me = { ...this.me, ...(await res.json()) }; done = true; }
       } catch { /* unchanged */ }
       busy = false;
@@ -912,7 +981,7 @@ export class Online {
       const n = ++seq;
       for (const [id, b] of chips) { b.classList.toggle('sel', id === board); b.setAttribute('aria-pressed', String(id === board)); }
       let data;
-      try { const res = await fetch(`/api/leaderboard?board=${board}&limit=50`, { credentials: 'same-origin', signal: AbortSignal.timeout(ASK_MS) }); if (!res.ok) throw 0; data = await res.json(); if (!Array.isArray(data?.rows)) throw 0; }
+      try { const res = await api(`/api/leaderboard?board=${board}&limit=50`, { signal: AbortSignal.timeout(ASK_MS) }); if (!res.ok) throw 0; data = await res.json(); if (!Array.isArray(data?.rows)) throw 0; }
       catch {
         if (n !== seq) return;
         const again = M.btn('Try again', () => { const f = M.focusEl === again; load().then(() => { if (f && !again.isConnected) M.focus(list.querySelector('[data-f]') || chips.find(([id]) => id === board)[1], false); }); }, { cls: 'small' });

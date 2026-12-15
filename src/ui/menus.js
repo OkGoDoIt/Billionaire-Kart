@@ -15,6 +15,7 @@ import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track } from '../core/tally.js';
 import P from '../platform/platform.js';
+import { siteOrigin } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 
@@ -220,7 +221,7 @@ export class Menus {
       shared is one link whose preview is the card (see ui/share.js). */
   shareButtons(result) {
     if (P.form === 'tv') return [];   // nothing to share from on a TV
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? location.origin : null;
+    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
@@ -318,8 +319,8 @@ export class Menus {
     // Online shows only when the race server answers and speaks this build's protocol (App#checkOnline)
     const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
     const drawOnline = state => {
-      onlineBtn.hidden = state !== 'ok' && state !== 'old' && !A.liveReachable;   // or, in an app's bundled copy, while the live game can be reached
-      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? 'A new version is ready. Reload.' : 'Friends, strangers, and CPUs';
+      onlineBtn.hidden = state !== 'ok' && state !== 'old';
+      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
       nav?.querySelector('.btn.c2').toggleAttribute('data-wide', onlineBtn.hidden);   // Quick Race spans the row then (styles/menu.css)

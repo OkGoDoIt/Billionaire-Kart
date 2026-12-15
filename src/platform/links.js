@@ -1,6 +1,6 @@
 /* Links into the game inside an app (architecture 5.6): a room link, a friend's challenge (/?c=<id> or /s/<id>), a
-   shared track (/t/<id>/), the online hub (?go=online), and progress brought from a browser (#moved=). They arrive as
-   the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
+   shared track (/t/<id>/), online play (?go=, how the game carries on after an update), and progress brought from a
+   browser (#moved=). They arrive as the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
    Loaded only inside an app (src/main.js); a browser reads its own address as it always has.
 
    A link never interrupts a race, its results, a cup, or an online room: one that arrives then is held (busy, hold), and
@@ -8,6 +8,7 @@
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
+import { goLink } from '../core/server.js';
 import { importMoved, movedChanges } from './store.js';
 import { TRACKS } from '../content/tracks.js';
 import { RACERS } from '../content/racers.js';
@@ -21,7 +22,7 @@ const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 /** The origins a link may name: the app's live origin (a local server in a debug build) and the public site. */
 const ORIGINS = new Set([P.liveOrigin, 'https://billionaire-kart.okgodoit.com'].filter(Boolean));
 
-/** What a link asks for ({ room } | { challenge } | { track } | { go: 'online' } | { moved }), or null. */
+/** What a link asks for ({ room } | { challenge } | { track } | { go, room } | { moved }), or null. */
 export function parseGameLink(url) {
   let u;
   try { u = new URL(String(url)); } catch { return null; }
@@ -29,11 +30,12 @@ export function parseGameLink(url) {
   const path = u.pathname;
   if (path === '/' || path === '') {
     if (u.hash.startsWith(MARK) && u.hash.length > MARK.length) return { moved: u.hash.slice(MARK.length) };
+    const go = goLink(u.searchParams);
+    if (go) return go;
     const room = (u.searchParams.get('room') || '').trim().toUpperCase();
     if (ROOM_RE.test(room)) return { room };
     const c = u.searchParams.get('c') || '';
     if (CHALLENGE_RE.test(c)) return { challenge: c };
-    if (u.searchParams.get('go') === 'online') return { go: 'online' };
     return null;
   }
   let m = /^\/s\/([^/]+)\/?$/.exec(path);
@@ -74,7 +76,7 @@ function hold(app, link) {
   }, 400);
 }
 
-/** The link needs the race server, and this is the bundled copy, which has none: say so on the main menu. */
+/** A challenge is kept by the server, and it cannot be reached: say so on the main menu. */
 function unreachable(app) {
   const M = app.menus;
   if (M.screen?.spec.name === 'linkUnreachable') return;   // the same link again: one screen, so Back still leaves it
@@ -82,29 +84,12 @@ function unreachable(app) {
   M.open('linkUnreachable');
 }
 
-/** A room or challenge link on the bundled copy: when the app can load the live game with it (amendment 11), go back to
-    the main menu and ask for that, once; the app takes it only from the title or the main menu. If the live game turns
-    out to be gone (the app says so), or the app cannot take a link, say the server cannot be reached. */
-function viaLive(app, link) {
-  if (!P.liveAvailable || !P.has('liveLink')) { unreachable(app); return; }
-  const M = app.menus;
-  if (M.screen?.spec.name !== 'main' || M.stack.length) M.reset('main');
-  const url = new URL(link.room ? `/?room=${link.room}` : `/?c=${link.challenge}`, P.liveOrigin).href;
-  P.goLive('title', url);
-  let timer = 0;
-  const stop = P.on('liveAvailable', () => {
-    stop(); clearTimeout(timer);
-    if (!P.liveAvailable && M.screen?.spec.name === 'main' && !M.stack.length) unreachable(app);
-  });
-  timer = setTimeout(stop, 20000);
-}
-
 /** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
   if (!app || !link || typeof link !== 'object') return false;
   if (link.room && app.online?.room?.code === link.room) return true;   // the room the player is in already
   if (busy(app, link)) { hold(app, link); return true; }
-  const M = app.menus, bundled = P.mode === 'bundled';
+  const M = app.menus;
   if (link.moved) {
     // checked before anything shows: a damaged or empty link shows nothing; nothing is written before the player says so
     const peek = importMoved(null, link.moved, KNOWN);
@@ -114,13 +99,13 @@ export function routeLink(app, link) {
     M.open('bringProgress', { packed: link.moved, ...peek });
     return true;
   }
-  if (link.room) {
-    if (bundled) { viaLive(app, link); return true; }
+  if (link.room && !link.go) {
     app.openRoomLink(link.room);
     return true;
   }
   if (link.challenge) {
-    if (bundled) { viaLive(app, link); return true; }
+    // asked first, because the title would only show nothing; the player may have started something meanwhile
+    if (!link.checked) { app.checkOnline().then(state => (state === 'down' ? unreachable(app) : routeLink(app, { ...link, checked: true }))); return true; }
     // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
     const u = new URL(location.href);
     u.searchParams.delete('room'); u.searchParams.set('c', link.challenge);
@@ -135,28 +120,22 @@ export function routeLink(app, link) {
     M.reset('main'); M.open('racers', { player: 0 });
     return true;
   }
-  if (link.go === 'online') {
-    if (bundled) { if (P.liveAvailable) P.goLive('online'); else unreachable(app); return true; }
+  if (link.go) {
     if (M.screen?.spec.name === 'title') M.reset('main');
-    app.goOnline();
+    app.goOnline(link);
     return true;
   }
   return false;
 }
 
 let started = false;
-/** Once the title is up (src/main.js): take the launch link, a ?go=online the app loaded this page with, every link
-    that arrived during boot (platform.js keeps them until this listens), and each one after. Once per page. */
+/** Once the title is up (src/main.js): take the launch link, every link that arrived during
+    boot (platform.js keeps them until this listens), and each one after. Once per page. */
 export function startLinks(app) {
   if (started || !P.native) return;
   started = true;
   const take = url => { const link = parseGameLink(url); if (link) routeLink(app, link); };
   const here = new URL(location.href);
-  if (here.searchParams.get('go') === 'online') {
-    here.searchParams.delete('go');
-    history.replaceState(history.state, '', here.pathname + here.search + here.hash);
-    routeLink(app, { go: 'online' });
-  }
   if (here.hash.startsWith(MARK)) {   // progress in this page's own address (src/moved.js leaves it to the game in an app)
     const packed = here.hash.slice(MARK.length);
     history.replaceState(history.state, '', location.pathname + location.search);

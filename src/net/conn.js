@@ -4,7 +4,7 @@
    WebSocket ({ send(data), close(), onopen, onmessage(data), onclose }), plus an
    optional clock and scheduler so tests can run it on simulated time.
 
-     const conn = Conn.open({ build });          // browser: wss://<host>/ws
+     const conn = Conn.open({ build, race });    // browser: wss://<host>/ws
      conn.on('room', m => ...); conn.send({ t: 'find' });
      conn.now()                                  // estimated server ms
 */
@@ -13,9 +13,9 @@ export const PROTO = 1;
 export const OPEN_TIMEOUT = 10000;
 
 /** A WebSocket to the same origin's /ws, wrapped as a transport. */
-export function webSocketTransport(url) {
+export function webSocketTransport(url, protocols) {
   return () => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, protocols);
     ws.binaryType = 'arraybuffer';
     const t = {
       send: d => ws.send(d), close: () => ws.close(),
@@ -32,7 +32,7 @@ export function webSocketTransport(url) {
 
 export class Conn {
   /**
-   * opts: { transport: () => transport, build, clock: () => localMs, schedule: (fn, ms) => cancel,
+   * opts: { transport: () => transport, build, race (this copy's race version, src/core/version.js), clock: () => localMs, schedule: (fn, ms) => cancel,
    *         reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
    */
   constructor(opts) {
@@ -47,10 +47,10 @@ export class Conn {
     this._connect();
   }
 
-  /** Browser: connect to wss://<this host>/ws. */
-  static open({ build = '', ...rest } = {}) {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-    return new Conn({ transport: webSocketTransport(url), build, ...rest });
+  /** Browser: connect to wss://<this host>/ws, or to `url` (an app's copy, with its token in `protocols`). */
+  static open({ build = '', url = null, protocols, ...rest } = {}) {
+    url ||= `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    return new Conn({ transport: webSocketTransport(url, protocols), build, ...rest });
   }
 
   /** Estimated server clock, ms. */
@@ -77,7 +77,7 @@ export class Conn {
 
   _connect() {
     const t = this.t = this.opts.transport();
-    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '' }));
+    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '' }));
     t.onmessage = data => this._message(data);
     t.onclose = () => this._closed(t);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so
@@ -107,6 +107,8 @@ export class Conn {
       // the sample with the smallest round trip wins: its midpoint is the best guess
       if (rtt >= 0 && rtt <= this.bestRtt) { this.bestRtt = rtt; this.offset = m.now - (m.c + t1) / 2; this.synced = true; this.rtt = rtt; }
     } else if (m.t === 'old') {
+      // not the version the site serves now: this connection is not tried again, but it stays open if the server leaves
+      // it open (the seat in a room is held for someone who is updating)
       this.closed = true;
       if (this.handlers.get('old')?.size) this.emit('old', m);
       else if (typeof location !== 'undefined') location.reload();

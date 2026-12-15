@@ -5,6 +5,7 @@ import { TRACK_BY_ID } from '../content/tracks.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { CUP_BY_ID, cupTracks } from '../content/cups.js';
 import { fmtTime } from '../core/util.js';
+import { api } from '../core/server.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -15,7 +16,7 @@ export async function loadChallenge(id) {
   for (const wait of [0, 2000, 5000]) {
     if (wait) await new Promise(r => setTimeout(r, wait));
     let res;
-    try { res = await fetch(`/api/shares/${id}`, { signal: AbortSignal.timeout(8000) }); } catch { continue; }
+    try { res = await api(`/api/shares/${id}`, { signal: AbortSignal.timeout(8000) }); } catch { continue; }
     if (res.status >= 500) continue;
     return res.ok ? readChallenge(res) : null;
   }

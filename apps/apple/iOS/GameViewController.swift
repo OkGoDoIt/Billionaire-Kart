@@ -14,6 +14,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                                                bundledOrigin: ShellConfig.bundledOrigin)
     private(set) lazy var loader = LoadController(config: config, bridge: bridge)
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
+    /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
+    private var haptics: Haptics?
+    private var pads: Pads!
 
     private var webView: WKWebView!
     private let splash = UIView()
@@ -159,6 +162,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func lifecycle(pause: Bool, reason: String) {
         bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
+        if pause {
+            haptics?.stop(reason: reason)
+            pads.stopAll(reason: reason)
+            if reason == "background" {
+                haptics?.background()
+                pads.background()
+            }
+        }
         if pause && reason == "background" {
             UIApplication.shared.isIdleTimerDisabled = false
             store.flush()
@@ -179,6 +190,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
+        haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
+        pads = Pads.attach(to: bridge, pretend: config.pretendPad)
 
         bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
 
@@ -386,6 +399,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         bridge.pageChanged()
+        haptics?.stop(reason: "page changed")
+        pads.pageChanged()
         loader.didCommit(navigation)
     }
 
@@ -420,6 +435,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        haptics?.stop(reason: "page ended")
+        pads.stopAll(reason: "page ended")
         loader.webContentCrashed()
     }
 

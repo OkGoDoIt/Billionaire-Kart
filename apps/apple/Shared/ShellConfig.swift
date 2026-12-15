@@ -20,6 +20,10 @@ struct ShellConfig {
     var selfTest: String?
     /// Debug: a JavaScript file on the Mac, run in every main-frame page after it finishes loading (test driving).
     var scriptPath: String?
+    /// Debug: announce `haptics` where the hardware has none (Simulator) and log each effect instead of playing it.
+    var logHaptics = false
+    /// Debug: a pretend controller of this family ("xb", "ps", "nin", "other") in the pad slot table; rumble is logged.
+    var pretendPad: String?
     var isDebug = false
 
     var allowedOrigins: [String] {
@@ -58,6 +62,8 @@ struct ShellConfig {
         if let m = arg("-BKStartMode"), let mode = StartMode(rawValue: m) { c.startMode = mode }
         c.selfTest = arg("-BKSelfTest")
         c.scriptPath = arg("-BKScript")
+        if let f = arg("-BKFakeHaptics") { c.logHaptics = ["YES", "yes", "1", "true"].contains(f) }
+        if let f = arg("-BKFakePad"), ["xb", "ps", "nin", "other"].contains(f) { c.pretendPad = f }
         #endif
         return c
     }

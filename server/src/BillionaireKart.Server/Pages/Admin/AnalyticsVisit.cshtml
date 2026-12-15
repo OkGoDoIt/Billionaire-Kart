@@ -13,6 +13,9 @@
   @if (Model.Player is { } p) { <text> · <a href="/admin/players?number=@p.HandleNumber">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a></text> }
   @if (v.Automated) { <span class="tag">Automated</span> }
 </p>
+<p class="lede">
+  Arrived by @Dimension.Channel(v.Channel ?? "direct").ToLowerInvariant()@if (v.Source != null) { <text>, sent by @v.Source</text> }@if (v.Country is { Length: 2 } cc) { <text> · @Countries.Flag(cc) @Countries.Name(cc)</text> } · @(v.Back ? "has played before" : "a first visit")
+</p>
 
 <h2>Events</h2>
 @if (Model.Events.Count == 0) { <p class="empty">This visit sent no events.</p> }

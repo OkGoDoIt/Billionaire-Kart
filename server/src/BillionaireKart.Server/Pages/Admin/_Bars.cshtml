@@ -1,0 +1,21 @@
+@model BarList
+@{
+  double most = Model.Rows.Count == 0 ? 0 : Model.Rows.Max(r => r.N), top = Model.Top ?? (most > 0 ? most : 1);
+  void Inner(BarRow r)
+  {
+    <span class="name">@if (r.Picture != null) { <img class="face" src="@r.Picture" alt="" loading="lazy"> }@if (r.Lead != null) { <span class="lead" aria-hidden="true">@r.Lead</span> }@r.Name</span>
+    <span class="track"><span class="fill @(r.Quiet ? "quiet" : "")" style="width:@Fmt.Width(r.N, top)"></span></span>
+    <span class="figure">@r.Figure@if (r.Small != null) { <small>@r.Small</small> }</span>
+  }
+}
+@if (Model.Rows.Count == 0) { <p class="empty">@Model.Empty</p> }
+else
+{
+  <div class="bars-list">
+    @foreach (var r in Model.Rows)
+    {
+      if (r.Href != null) { <a class="bar-row" href="@r.Href">@{ Inner(r); }</a> }
+      else { <div class="bar-row">@{ Inner(r); }</div> }
+    }
+  </div>
+}

@@ -16,7 +16,7 @@ export class RaceTally {
     const app = session.app, cfg = session.config, race = session.race, net = cfg.net, S = app.save?.settings || {};
     this.session = session; this.over = false;
     this.frames = 0; this.slow = 0; this.clock = 0; this.pauses = 0;
-    this.per = new Map(race.players.map(k => [k, { rescues: 0, walls: 0, tricks: 0, used: {}, hit_by: {}, hit_with: {} }]));
+    this.per = new Map(race.players.map(k => [k, { rescues: 0, walls: 0, tricks: 0, used: {}, hit_by: {}, hit_with: {}, ranks: [] }]));
     const cup = net ? (net.room.rules?.mode === 'cup' ? net.room.rules.cup : null) : app.gp?.cup.id ?? null;
     const cupRace = net ? net.room.cupState?.index : app.gp?.index;
     // what the player holds: the touch screen, or whichever of keyboard and controller they last used
@@ -26,14 +26,19 @@ export class RaceTally {
       cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
       cup: cup || undefined, cup_race: cup && Number.isInteger(cupRace) ? cupRace + 1 : undefined,
       public: net ? !!net.room.public : undefined,
+      room: net ? net.room.code : undefined,
       challenge: !net && app.flow?.challenge?.id || undefined,
     };
+    // online: the other people in the race, by the ids the room gives its members
+    const me = app.online?.you, others = net ? (net.room.members || []).map(m => m.id).filter(id => id && id !== me).slice(0, 7) : undefined;
     track('race_start', {
       ...this.base,
       racers: race.players.map(k => k.racer.id), field: race.karts.length,
       humans: net ? race.karts.filter(k => k.isPlayer || k.human).length : race.players.length,
+      with: others, host: net ? net.room.host === me : undefined,
+      career: app.save?.data?.stats?.races,   // races this save had finished before this one
       controls: solo ? [session.touch ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
-      settings: { quality: app.gfx.qualityName, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: !!S.smartSteer, auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false },
+      settings: { quality: app.gfx.qualityName, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: !!S.smartSteer, auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
     });
   }
 
@@ -48,7 +53,7 @@ export class RaceTally {
         else if (e.type === 'wall') p.walls++;
         else if (e.type === 'trick') p.tricks++;
         else if (e.type === 'itemUse') bump(p.used, e.data);
-        else if (e.type === 'lap' && e.data > 1) track('lap', { ...this.base, racer: kart.racer.id, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) });
+        else if (e.type === 'lap' && e.data > 1) { p.ranks.push(kart.rank); track('lap', { ...this.base, racer: kart.racer.id, lap: e.data - 1, time: r3(kart.lapTimes.at(-1)), rank: kart.rank, at: r1(kart.race.time) }); }
       } else if (e.type === 'kartHit') {
         const { by, victim, with: w } = e.data, hurt = this.per.get(victim), hitter = by && by !== victim && this.per.get(by);
         if (hurt) bump(hurt.hit_by, w);
@@ -78,9 +83,15 @@ export class RaceTally {
       });
       // the screen's best player stands for the race in the summary fields
       const best = players.reduce((a, b) => (a && a.rank <= b.rank ? a : b), null);
+      // how close it was: seconds behind the winner, or for the winner, seconds ahead of second (as a negative)
+      let gap;
+      if (results && best?.finished && best.time != null) {
+        const other = results.find(r => r.rank === (best.rank === 1 ? 2 : 1)), t = other && !other.estimated ? other.time : null;
+        if (isFinite(t) && t != null) gap = r3(best.time - t);
+      }
       track('race_end', {
         ...this.base, outcome, race_time: r1(race.time),
-        rank: best?.rank, finished: !!best?.finished, time: best?.time ?? null, best_lap: best?.best_lap ?? null, progress: best?.progress,
+        rank: best?.rank, finished: !!best?.finished, time: best?.time ?? null, best_lap: best?.best_lap ?? null, progress: best?.progress, gap,
         rescues: total(players, 'rescues'), walls: total(players, 'walls'), hits_taken: total(players, 'hits_taken'), hits_given: total(players, 'hits_given'),
         fps: this.clock > 1 ? Math.round(this.frames / this.clock) : undefined, slow_frames: this.frames ? r3(this.slow / this.frames) : undefined,
         pauses: this.pauses, quality: s.app.gfx.qualityName, p: players,

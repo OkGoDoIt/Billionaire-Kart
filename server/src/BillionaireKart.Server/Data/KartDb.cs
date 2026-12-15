@@ -116,6 +116,13 @@ public sealed class AnalyticsVisit
     public string? UtmMedium { get; set; }
     public string? UtmCampaign { get; set; }
     public string? UserAgent { get; set; }
+    /// <summary>Worked out from the fields above by the database's own functions as each report arrives (Web/Tally.cs):
+    /// the country the visit's time zone is in, the site or app that sent it, the kind of arrival, and whether this
+    /// browser had played before.</summary>
+    public string? Country { get; set; }
+    public string? Source { get; set; }
+    public string? Channel { get; set; }
+    public bool Back { get; set; }
     /// <summary>Everything the game said about the visit, as sent (screen, GPU, settings, progress, and the fields above).</summary>
     public string Context { get; set; } = "{}";
 }
@@ -200,6 +207,9 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.Property(x => x.UtmMedium).HasMaxLength(80);
             e.Property(x => x.UtmCampaign).HasMaxLength(80);
             e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.Source).HasMaxLength(80);
+            e.Property(x => x.Channel).HasMaxLength(16);
             e.Property(x => x.Context).HasColumnType("jsonb");
             e.HasIndex(x => x.StartedAt);
             e.HasIndex(x => x.LastSeenAt);

@@ -266,7 +266,7 @@ export class Online {
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
     const prev = this.room; this.room = room;
-    if (prev?.code !== room.code) track('room_enter', { public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
+    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
@@ -616,7 +616,13 @@ export class Online {
     if (!room) return this.s_online();
     const code = room.code, url = roomUrl(code);
     const share = M.btn('Share link', async () => {
-      if (navigator.share) { try { await navigator.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url }); } catch { /* dismissed */ } return; }
+      if (navigator.share) {
+        let how = 'shared';
+        try { await navigator.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url }); } catch { how = 'cancelled'; }
+        track('invite', { room: code, how, members: room.members.length });
+        return;
+      }
+      track('invite', { room: code, how: 'copied', members: room.members.length });
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { /* nothing more to try */ } ta.remove();

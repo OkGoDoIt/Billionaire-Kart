@@ -127,6 +127,17 @@ public static partial class TallyApi
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        // Where it came from and whether it had been before, by the same functions the admin's queries use, so
+        // history can be read again whenever those functions learn a new site.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE analytics_visits v SET
+              country = (SELECT z.country FROM analytics_zones z WHERE z.tz = v.context->>'tz'),
+              source = analytics_source(v.referrer_host, v.utm_source, v.user_agent),
+              channel = analytics_channel(v.landing, v.referrer_host, v.utm_source, v.utm_medium, v.user_agent, v.standalone),
+              back = analytics_back(v.context)
+            WHERE v.id = {visitId}
+            """, ctx.RequestAborted);
+
         int room = s.AnalyticsEventsPerVisit - visit.Events;
         if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();
         if (events.Count > 0)

@@ -77,12 +77,43 @@ let visitor;
   page.listeners.pagehide();
   await settle();
   const last = page.sent.at(-1);
-  ok(!threw && last.e.some(e => e.n === 'big' && e.p.cut > 10000) && !last.e.some(e => e.n === 'odd') && last.e.at(-1).n === 'last', 'details that cannot be sent are cut or dropped, and leaving the page sends what is queued');
+  ok(!threw && last.e.some(e => e.n === 'big' && e.p.cut > 10000) && !last.e.some(e => e.n === 'odd') && last.e.at(-2).n === 'last' && last.e.at(-1).n === 'away', 'details that cannot be sent are cut or dropped, and leaving the page sends what is queued, ending with the leaving');
+}
+
+// 2b. leaving and coming back: a short absence is the same visit; half an hour away starts a new one
+{
+  const { track, whenLeaving, page } = await visit();
+  whenLeaving(() => ({ screen: 'results', racing: false }));
+  track('screen', { name: 'results' });
+  page.hidden = true; page.listeners.visibilitychange();
+  await settle();
+  const one = page.sent.at(-1);
+  ok(one.e.at(-1).n === 'away' && one.e.at(-1).p.screen === 'results', 'leaving the screen says what the game was showing');
+  await page.pass(300);
+  page.hidden = false; page.listeners.visibilitychange();
+  track('screen', { name: 'main' });
+  await page.pass(15);
+  const two = page.sent.at(-1);
+  ok(two.v.visit === one.v.visit && two.e.some(e => e.n === 'back' && e.p.after >= 300), 'back after five minutes is the same visit');
+  page.hidden = true; page.listeners.visibilitychange();
+  await page.pass(2400);
+  page.hidden = false; page.listeners.visibilitychange();
+  track('screen', { name: 'tracks' });
+  await page.pass(15);
+  const three = page.sent.at(-1);
+  ok(three.v.visit !== one.v.visit && three.v.visitor === one.v.visitor && three.v.nth === one.v.nth + 1 && three.v.landing === 'resume' && three.e[0].s === 1 && three.e[0].p.name === 'tracks' && three.active < 60,
+    'back after forty minutes is a new visit by the same visitor, numbered from one');
+  page.listeners.error({ target: { tagName: 'IMG', src: 'https://localhost:5210/assets/tracks/davos.webp' } });
+  page.listeners.error({ target: globalThis, message: 'boom', filename: 'https://localhost:5210/src/x.js', lineno: 3, colno: 9 });
+  await page.pass(15);
+  const four = page.sent.at(-1);
+  ok(four.e.some(e => e.n === 'load_fail' && e.p.tag === 'img') && four.e.some(e => e.n === 'error' && e.p.where === 'x.js:3:9'), 'a file that would not load and a script error are told apart');
 }
 
 // 3. storage that throws and a network that is down: the game hears nothing of it, and the events wait
 {
-  const { track, page } = await visit({ brokenStorage: true, respond: i => (clock < 1_800_000_600_000 ? 0 : 204) });
+  const back = clock + 600_000;
+  const { track, page } = await visit({ brokenStorage: true, respond: () => (clock < back ? 0 : 204) });
   let threw = false;
   try { track('screen', { name: 'title' }); } catch { threw = true; }
   await page.pass(60);

@@ -195,7 +195,7 @@ export class Menus {
       const label = b.querySelector('.btn-label');
       if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
       const how = p ? await mod.sharePrepared(p) : failed ? 'failed' : 'preparing';
-      track('share', { how, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+      track('share', { how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
       if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = 'Share'; }, how === 'preparing' ? 1200 : 2600); }
     });
     b.classList.add('share');

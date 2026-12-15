@@ -170,6 +170,7 @@ export class Gfx {
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this._beat = 0; this._early = 0;   // see beat()
+    this._jitter = 0; this._fullFt = 0; this._fullAt = 0;   // how steady the frames are, and the frame time when the picture was last whole
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
     // lights (configured by setSky)
@@ -421,6 +422,7 @@ export class Gfx {
     if (this.fixedScale || dt <= 0) return;
     // One long frame (a tab coming back, a stall in the browser) says nothing about the GPU, so it counts for no more than a 20 fps frame would.
     const ms = Math.min(dt * 1000, 50);
+    this._jitter += (Math.abs(ms - this._ft) - this._jitter) * 0.05;
     this._ft += (ms - this._ft) * 0.05;
     // the display's own frame interval (16.7 ms at 60 Hz, 8.3 at 120): the fastest recent frame, drifting up slowly so a hitch is forgotten
     this._vsync = Math.max(6, Math.min(ms, this._vsync + 0.01));
@@ -439,6 +441,15 @@ export class Gfx {
        the quality tier, which sheds draw calls. Half the frame time is the line because frames come in whole
        screen refreshes: work that just misses one refresh waits for the next, and is then just over half. */
     const ownWork = this._work > this._ft * 0.5;
+    /* At the smallest picture, exactly as slow as it was at the full one a few seconds ago, and steady as a clock:
+       the picture was never the reason. This is a screen that began handing out fewer frames mid-session (Low Power
+       Mode switched on during a race), which the measurement at boot could not see. Give the picture back and take
+       this pace as the screen's beat, before any quality is given up for it. */
+    if (!ownWork && this.scale <= 0.56 && this._fullFt && this.time - this._fullAt < 30 && this._ft >= 20 && this._ft <= 36 && this._ft > this._fullFt * 0.94 && this._jitter < 2) {   // 20 to 36 ms: 50 down to 30 frames a second, the paces a screen is held to
+      this._beat = this._vsync = this._ft; this._early = 0; this._fullFt = 0; this._slowT = 0;
+      this.scale = 1; this.resizePending = true; this._scaleCooldown = 4;
+      return;
+    }
     // Out of room and still slow: tell the app, which steps down a quality tier when quality is automatic. Out of room
     // is the smallest picture when the card is behind, and the full one when the page is (a shrunk one is given back first).
     if (this._ft > struggling && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
@@ -448,6 +459,7 @@ export class Gfx {
     if (this._ft > slow && this.scale > 0.55 && !ownWork) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
+      if (this.scale >= 1) { this._fullFt = this._ft; this._fullAt = this.time; }
       this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;
     } else if ((this._ft < keepingUp || ownWork) && this.scale < 1) {
       this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;

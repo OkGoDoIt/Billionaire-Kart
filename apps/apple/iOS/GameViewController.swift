@@ -97,7 +97,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }
         services.overlaysAllowed = { [weak self] in self?.onTV != true }
-        loader.onScreen = { [weak self] screen in self?.services.screenChanged(screen) }
+        loader.onScreen = { [weak self] screen in
+            self?.services.screenChanged(screen)
+            self?.display?.screenChanged(screen)
+        }
         if #available(iOS 26.0, *) { setNeedsUpdateProperties() }
         #if DEBUG
         if config.showTVScreen { display?.showRemoteForDebug() }

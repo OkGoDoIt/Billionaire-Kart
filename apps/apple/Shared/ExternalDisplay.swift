@@ -59,6 +59,8 @@ final class ExternalDisplay {
     /// The page asked for the TV and the iOS 27 accessory is switching on; the move happens when the scene connects.
     private var wantsExternal = false
     private var remote: PlayingOnTVView?
+    /// The page's last app.state screen (nil while a new page has not said): the phone screen's button follows it.
+    private var screen: String?
     /// iOS 27: the scene accessory registration (kept for the life of the app).
     private var registration: AnyObject?
     private var lastAvailable: Bool?
@@ -341,6 +343,7 @@ final class ExternalDisplay {
             let v = remote ?? PlayingOnTVView(fontsRoot: fontsRoot)
             v.onPause = { [weak self] in self?.pausePressed() }
             v.onPlayHere = { [weak self] in self?.playHerePressed() }
+            v.show(screen: screen)
             v.frame = host.view.bounds
             v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             if v.superview == nil { host.view.addSubview(v) }
@@ -351,8 +354,14 @@ final class ExternalDisplay {
         }
     }
 
+    /// The page's screen changed (from LoadController's app.state).
+    func screenChanged(_ s: String?) {
+        screen = s
+        remote?.show(screen: s)
+    }
+
     private func pausePressed() {
-        BKLog.say("display: Pause pressed (app.back)")
+        BKLog.say("display: \(PlayingOnTVView.backLabel(screen: screen) ?? "hidden") pressed (app.back)")
         // app.back is the game's Escape: pause in a race, back in menus (9.2), on iOS only from this button.
         bridge?.send(event: "app.back")
     }
@@ -468,6 +477,26 @@ final class PlayingOnTVView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// What the game's Escape (app.back) does on this screen, as the button's words: pause a race, resume from the
+    /// pause card, go back in the menus. Nil hides it (the title has no Back; a new page has not said where it is).
+    static func backLabel(screen: String?) -> String? {
+        switch screen {
+        case "race": return "Pause"
+        case "pause": return "Resume"
+        case nil, "title": return nil
+        default: return "Back"
+        }
+    }
+
+    func show(screen: String?) {
+        if let label = PlayingOnTVView.backLabel(screen: screen) {
+            pause.title = label
+            pause.isHidden = false
+        } else {
+            pause.isHidden = true
+        }
+    }
+
     @objc private func pauseTapped() { onPause?() }
     @objc private func playHereTapped() { onPlayHere?() }
 }
@@ -478,6 +507,14 @@ final class GameButton: UIControl {
     private let label = UILabel()
     private let face = CAGradientLayer()
     private let radius: CGFloat = 22
+
+    var title: String {
+        get { label.text ?? "" }
+        set {
+            label.text = newValue
+            accessibilityLabel = newValue
+        }
+    }
 
     init(title: String, size: CGFloat) {
         super.init(frame: .zero)

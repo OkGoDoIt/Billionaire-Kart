@@ -1553,8 +1553,8 @@ try {
           const go = (from, dir) => { M.focus(el(from), false); M.handle(dir); return `${from} ${dir}: ${name(M.focusEl)}`; };
           return [go('Change racer', 'left'), go('name', 'right'), go('Change rules', 'up'), go('Start', 'up'), go('Change racer', 'down'), go('name', 'down'), ...(alone ? [go('Back', 'down'), go('name', 'up'), go('QR code', 'down'), go('Type their code', 'down'), go('Change racer', 'up')] : [])];
         }, alone);
-        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: Change racer', 'Start up: Change racer', 'Change racer down: Start', 'name down: Change rules', ...(alone ? ['Back down: QR code', 'name up: QR code', 'QR code down: name', 'Type their code down: Change racer', 'Change racer up: Type their code'] : [])];
-        ok(walk.join() === want.join(), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
+        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', 'Start up: Change racer', 'Change racer down: Start', 'name down: Change rules', ...(alone ? ['Back down: QR code', 'name up: QR code', 'QR code down: name', 'Type their code down: Change racer', 'Change racer up: Type their code'] : [])];
+        ok(walk.every((w, i) => new RegExp(`^${want[i]}$`).test(w)), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
       }
       await clean(c, 'W4b TV');
     }

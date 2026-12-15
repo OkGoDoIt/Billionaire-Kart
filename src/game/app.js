@@ -17,6 +17,10 @@ import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.
 import { makeRng } from '../core/util.js';
 import { track, context, SERVER_HOSTS } from '../core/tally.js';
 import { installContext } from '../ui/install.js';
+import P from '../platform/platform.js';
+import { Haptics } from '../platform/haptics.js';
+import { Services } from '../platform/services.js';
+import { installBring } from '../ui/bring.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
@@ -24,6 +28,8 @@ const ONLINE_PROTO = 1;
 const ONLINE_HOSTS = SERVER_HOSTS;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
+/* What the app is told while a race is on screen (src/platform/platform.js P.state; menus send their own). */
+const RACE_STATE = { screen: 'race' };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -37,6 +43,10 @@ export class App {
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);
+    // what the apps add (src/platform/): device haptics, game services, and the confirm screen for brought-in progress
+    this.haptics = new Haptics(this);
+    this.services = P.services = new Services(this);
+    installBring(this.menus, this);
     this.audio = new AudioEngine(this.save);
     this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._turnOk = false;
     this.wipe = new Wipe(canvas.parentElement);
@@ -88,6 +98,7 @@ export class App {
         quality: this.gfx.qualityName, quality_setting: S.quality, gpu: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '').slice(0, 120),
         progress: { races: d.stats.races, wins: d.stats.wins, trophies: Object.keys(d.trophies).length, bests: Object.keys(d.best).length },
         music: S.music, sfx: S.sfx,
+        ...P.context(),   // in an app: which app, device, and copy of the game (nothing in a browser)
       });
     } catch { /* the tally goes without */ }
   }
@@ -109,8 +120,10 @@ export class App {
       // very first frame, whose timestamp can predate `last`); a negative step would put the simulation in debt (#103).
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
       this.inputs = this.input.poll(dt);
-      if (this.session) this.session.frame(dt);
-      else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
+      if (this.session) {
+        if (P.native && !this.attract && !this.menus.visible) { P.state(RACE_STATE); P.backHandling(true); }   // a race on screen (the app only hears of changes)
+        this.session.frame(dt);
+      } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       requestAnimationFrame(frame);
     };

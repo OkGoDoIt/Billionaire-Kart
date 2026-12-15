@@ -31,6 +31,8 @@ final class LoadController {
 
     var onStart: (() -> Void)?
     var onCommit: (() -> Void)?
+    /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
+    var onScreen: ((String?) -> Void)?
 
     private var attempt = 0
     private var watched: WKNavigation?
@@ -153,6 +155,7 @@ final class LoadController {
     func didCommit(_ navigation: WKNavigation?) {
         onCommit?()
         lastScreen = nil   // a new document has not said where it is yet
+        onScreen?(nil)
         guard navigation === watched else { return }
         committed = true
         BKLog.say("load: \(phase.rawValue) page committed at \(elapsed)")
@@ -360,6 +363,7 @@ final class LoadController {
 
     private func screenChanged(_ screen: String) {
         lastScreen = screen
+        onScreen?(screen)
         if recheckWaiting && bundledOnMenu { runRecheck() }
     }
 

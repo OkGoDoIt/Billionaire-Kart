@@ -47,6 +47,8 @@ export class Services {
     this.alias = typeof d.alias === 'string' ? d.alias : null;
     const was = this.signedIn;
     this.signedIn = d.signedIn === true;
+    // signed out: whoever signs in next (another player, perhaps) hears of everything again
+    if (was && !this.signedIn) { this.sent.clear(); this.told.clear(); }
     if (this.signedIn && !was) this._report();   // everything recorded so far, once
   }
   _can(cap) { return this.native && this.signedIn && has('services') && has(cap); }

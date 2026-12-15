@@ -13,6 +13,8 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
+      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      - 'src/content/tracks.js'
       - '.github/workflows/apps.yml'
   push:
     branches: [main, 'claude/native-apps']
@@ -21,6 +23,8 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
+      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      - 'src/content/tracks.js'
       - '.github/workflows/apps.yml'
   workflow_dispatch:
 
@@ -236,6 +240,11 @@ jobs:
           v=$("$bin/xcodegen" --version)
           echo "$v"
           [ "$v" = "Version: $XCODEGEN_VERSION" ] || { echo "::error::expected XcodeGen $XCODEGEN_VERSION, got $v"; exit 1; }
+
+      # BillionaireKart.gamekit and GameCenterIds.swift must match the achievements and tracks (build-game.sh checks
+      # this in every build too; here it fails first, with the file to regenerate)
+      - name: Game Center configuration is up to date
+        run: node scripts/gamekit.mjs --check
 
       - name: Generate the Xcode project
         run: xcodegen generate --spec project.yml

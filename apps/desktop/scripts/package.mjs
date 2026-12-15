@@ -18,7 +18,7 @@
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -109,10 +109,14 @@ const wire = await getCurrentFuseWire(binary);
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
 // 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and
-//    notarization (10.3). Signed with the hardened runtime and its entitlements already, so what runs here is what a
-//    notarized build runs: without allow-jit it would crash, without the camera entitlement the QR scan would fail.
+//    notarization (10.3). The hardened runtime that notarization requires is on already, with the release entitlements
+//    (entitlements.mac.plist). An ad hoc signature has no team, so macOS would refuse to load Electron's own framework
+//    under it: this build alone also turns library validation off. A Developer ID build must not.
 if (platform === 'darwin' && process.platform === 'darwin') {
-  execFileSync('codesign', ['--force', '--deep', '--options', 'runtime', '--entitlements', join(DESKTOP, 'entitlements.mac.plist'), '--sign', '-', binary], { stdio: 'inherit' });
+  const release = readFileSync(join(DESKTOP, 'entitlements.mac.plist'), 'utf8');
+  const adhoc = join(OUT, 'entitlements.adhoc.plist');
+  writeFileSync(adhoc, release.replace(/<\/dict>\s*<\/plist>\s*$/, '  <key>com.apple.security.cs.disable-library-validation</key>\n    <true/>\n  </dict>\n</plist>\n'));
+  execFileSync('codesign', ['--force', '--deep', '--options', 'runtime', '--entitlements', adhoc, '--sign', '-', binary], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', binary], { stdio: 'inherit' });
   step('signed ad hoc (not for distribution)');
 }

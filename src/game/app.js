@@ -15,7 +15,7 @@ import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, SERVER_HOSTS } from '../core/tally.js';
+import { track, context, whenLeaving, SERVER_HOSTS } from '../core/tally.js';
 import { installContext } from '../ui/install.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
@@ -34,6 +34,10 @@ export class App {
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
     this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
     this._describeVisit();
+    // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
+    whenLeaving(() => ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
+    canvas.addEventListener('webglcontextlost', () => track('gl_lost', { racing: !!this.session && !this.attract, track: this.session?.config.trackId, quality: this.gfx.qualityName }));
+    canvas.addEventListener('webglcontextrestored', () => track('gl_back'));
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);

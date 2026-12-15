@@ -1,0 +1,140 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  var a = Model.Acq; var b = Model.AcqBefore; string range = Model.RangeName;
+  var arrived = Dimension.ByKey["arrived"]; var country = Dimension.ByKey["country"];
+  int visits = Math.Max(1, Model.Now.Visits);
+  var f = Model.NewFunnel;
+  (string Label, int N)[] steps = [("Opened the game", f.Visits), ("Saw it load", f.Loaded), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
+  int searchVisits = Model.Channels.Where(c => c.Value == "search").Sum(c => c.Visits);
+  int loads = Math.Max(1, Model.LoadBuckets.Sum(l => l.Count));
+}
+<div class="stats">
+  <partial name="_Stat" model='Model.Tile("New people", AnalyticsModel.Num(a.N), a.N, b.N, spark: Model.Spark(x => x.NewPeople))' />
+  <partial name="_Stat" model='Model.Tile("Raced on their first visit", Fmt.Rate(a.A), a.A, b.A, points: true, note: "70% is solid for a web game")' />
+  <partial name="_Stat" model='Model.Tile("Came back another day", Fmt.Rate(a.F), a.F, b.F, points: true, note: $"Of {AnalyticsModel.Num(a.H)} who first came over a day ago")' />
+  <partial name="_Stat" model='Model.Tile("Time to the title screen", AnalyticsModel.MsText(a.B), a.B, b.B, lowerIsBetter: true, note: $"Slowest tenth: {AnalyticsModel.MsText(a.C)}")' />
+  <partial name="_Stat" model='Model.Tile("Time to a first race", a.D is double firstRace ? Fmt.Duration(firstRace) : "—", a.D, b.D, lowerIsBetter: true, note: "From arriving, for new people")' />
+  <partial name="_Stat" model='Model.Tile("Countries", AnalyticsModel.Num(a.E), a.E, b.E)' />
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>How people arrive</h2>
+    <span class="sub">Visits. Click a row to see only those.</span>
+    @if (!Model.Filters.ContainsKey("arrived"))
+    {
+      <partial name="_Bars" model='new BarList(Model.Channels.OrderByDescending(c => c.Visits).Take(9).Select(c => new BarRow(arrived.NameOf(c.Value), c.Visits, Fmt.Count(c.Visits), Fmt.Percent(c.Visits, visits), Model.Link(add: ("arrived", c.Value)))).ToList())' />
+    }
+    else { <p class="empty">Showing only @arrived.NameOf(Model.Filters["arrived"]).ToLowerInvariant().</p> }
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>New people each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
+    <bk-trend height="230"><script type="application/json">@Html.Raw(Model.TrendJson(x => x.NewPeople, "New people"))</script></bk-trend>
+  </div>
+</div>
+
+<div class="card section" id="sources">
+  <div class="card-head"><h2>Who sent them</h2><span class="sub">The site, app, or tagged link behind each visit. Click a row to see only that.</span></div>
+  @if (Model.Sources.Count == 0) { <p class="empty">No visits in the last @range.</p> }
+  else
+  {
+    double top = Math.Max(1, Model.Sources.Max(s => s.N));
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Sent by</th><th>Arrived by</th><th>Visits</th><th class="num">People</th><th class="num">New people</th><th class="num">Raced</th><th class="num">Finished a race</th><th class="num">Time per visit</th><th class="num">New people who came back</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Sources)
+        {
+          <tr>
+            @if (s.K.Length > 0) { <td class="name"><a href="@Model.Link(add: ("from", s.K))">@s.K</a></td> }
+            else { <td class="name quiet"><a href="@Model.Link(add: ("arrived", s.K2))">Nothing says</a></td> }
+            <td>@arrived.NameOf(s.K2)</td>
+            <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(s.N, top)"></span></span><span class="num">@AnalyticsModel.Num(s.N)</span></div></td>
+            <td class="num">@AnalyticsModel.Num(s.A)</td>
+            <td class="num">@AnalyticsModel.Num(s.B)</td>
+            <td class="num">@Fmt.Rate(s.C)</td>
+            <td class="num">@Fmt.Rate(s.D)</td>
+            <td class="num">@Fmt.Duration(s.E ?? 0)</td>
+            <td class="num">@(s.G >= 1 ? Fmt.Rate(s.F) : "—")@if (s.G >= 1) { <small class="sub"> of @AnalyticsModel.Num(s.G)</small> }</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card" id="countries">
+    <h2>Where in the world</h2>
+    <span class="sub">Visits, by the country each device’s clock is set to.</span>
+    @if (!Model.Filters.ContainsKey("country"))
+    {
+      <partial name="_Bars" model='new BarList(Model.CountryRows.Take(14).Select(c => new BarRow(c.K.Length == 0 ? "Unknown" : Countries.Name(c.K), c.N, AnalyticsModel.Num(c.N), Fmt.Rate(c.C) + " raced", Model.Link(add: ("country", c.K)), Lead: c.K.Length == 0 ? "🌐" : Countries.Flag(c.K))).ToList())' />
+      @if (Model.CountryRows.Count > 14) { <p class="sub more">And @(Model.CountryRows.Count - 14) more. <a href="@Model.Link(by: "country", view: "")#breakdown">See them all</a></p> }
+    }
+    else { <p class="empty">Showing only @country.NameOf(Model.Filters["country"]).</p> }
+  </div>
+  <div class="card">
+    <h2>A new person’s first visit</h2>
+    <span class="sub">How far first visits get.</span>
+    <div class="steps">
+      @for (int i = 0; i < steps.Length; i++)
+      {
+        if (i > 0) { <div class="step-loss"><span></span><span>@Fmt.Rate(steps[i - 1].N > 0 ? 1 - (double)steps[i].N / steps[i - 1].N : 0) go no further</span></div> }
+        <div class="step"><span>@steps[i].Label</span><span><span class="fill" style="width:@Fmt.Width(steps[i].N, steps[0].N)"></span></span><span class="figure">@Fmt.Count(steps[i].N)</span></div>
+      }
+    </div>
+  </div>
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Loading, and who stays</h2>
+    <span class="sub">Visits by how long the game took to appear, and the share of each that went on to race.</span>
+    <partial name="_Bars" model='new BarList(Model.LoadBuckets.Select(l => new BarRow(AnalyticsModel.LoadLabels[Math.Clamp(int.Parse(l.K), 0, 5)], l.N, Fmt.Percent(l.Count, loads), l.K == "0" ? null : Fmt.Rate(l.A) + " raced", Quiet: l.K == "0")).ToList())' />
+  </div>
+  <div class="card">
+    <h2>Tagged links</h2>
+    @if (Model.Campaigns.Count == 0)
+    {
+      <p class="empty">No visit came by a tagged link in the last @range.</p>
+      <p class="sub">Tag a link you post and its visits are counted here by name:</p>
+      <p class="mono wrap">https://billionaire-kart.okgodoit.com/?utm_source=reddit&amp;utm_campaign=launch</p>
+    }
+    else
+    {
+      <span class="sub">Visits from links tagged with a campaign.</span>
+      <div class="scroll plain">
+        <table class="pivot">
+          <thead><tr><th>Campaign</th><th>Source</th><th class="num">Visits</th><th class="num">New people</th><th class="num">Raced</th></tr></thead>
+          <tbody>
+          @foreach (var c in Model.Campaigns)
+          {
+            <tr><td class="name"><a href="@Model.Link(add: ("campaign", c.K))">@c.K</a></td><td>@c.K2</td><td class="num">@AnalyticsModel.Num(c.N)</td><td class="num">@AnalyticsModel.Num(c.B)</td><td class="num">@Fmt.Rate(c.C)</td></tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Searches</h2>
+    @if (Model.SearchWords.Count > 0)
+    {
+      <span class="sub">The words searched for, on the few visits whose search engine passed them on.</span>
+      <partial name="_Bars" model='new BarList(Model.SearchWords.Select(w => new BarRow(w.K, w.N, AnalyticsModel.Num(w.N), w.K2)).ToList())' />
+    }
+    else if (searchVisits > 0) { <p class="empty">Search engines sent @Fmt.Count(searchVisits) @(searchVisits == 1 ? "visit" : "visits") and kept the words to themselves, as they nearly always do. Google shows the words in its own Search Console.</p> }
+    else { <p class="empty">No visit came from a search engine in the last @range.</p> }
+  </div>
+  <div class="card">
+    <h2>Languages</h2>
+    <span class="sub">Visits, by the device’s language.</span>
+    <partial name="_Bars" model='new BarList(Model.Languages.Select(l => new BarRow(l.K.Length == 0 ? "Not recorded" : l.K, l.N, AnalyticsModel.Num(l.N), Fmt.Percent(l.Count, visits), Model.Link(add: ("language", l.K)))).ToList())' />
+  </div>
+</div>

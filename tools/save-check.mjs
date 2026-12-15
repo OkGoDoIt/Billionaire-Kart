@@ -39,10 +39,11 @@ function shapeProblem(d) {
   return '';
 }
 
-/* ---------- the "old copy": cleanSave exactly as it was before unknown data was carried through ---------- */
+/* ---------- the "old copy": cleanSave exactly as it was before unknown data was carried through ----------
+   (with the settings added since, so a known setting is not counted as a difference: rumble, the Vibration option) */
 const OLD = (() => {
   const DEFAULTS = {
-    settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true },
+    settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true, rumble: true },
     last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
     trophies: {}, best: {}, stats: { races: 0, wins: 0, coins: 0, hitsGiven: 0, hitsTaken: 0 }, drivingGuide: {},
   };
@@ -240,7 +241,7 @@ for (const junk of ['!!!not-base64', pack('just a string'), pack([1, 2]), pack(n
 
 /* ---------- unknown data survives (data a newer copy of the game wrote) ---------- */
 const NEWER = {
-  settings: { music: 0.5, rumble: false, theme: 'night', fov: 72.5 },
+  settings: { music: 0.5, glow: false, theme: 'night', fov: 72.5 },
   last: { racer: ['sam', 'zuck', 'elon', 'bill'], cc: 150, trialCc: 150, level: 'hard', cup: 'seed', track: 'davos', mirror: true },
   best: { 'davos:150': { race: 80, lap: 25, racer: 'elon', ghostId: 'g-1', splits: [20, 40, 60] } },
   trophies: { 'seed:150': { rank: 1, points: 60, stars: 3, at: 1765700000000 } },
@@ -249,7 +250,7 @@ const NEWER = {
   online: { name: 'Pat', color: 3 },
   achievements: { first: { at: 1765700000000 } }, pins: ['a', 'b'],
 };
-const UNKNOWN_PATHS = [['settings', 'rumble'], ['settings', 'theme'], ['settings', 'fov'], ['last', 'mirror'], ['best', 'davos:150', 'ghostId'], ['best', 'davos:150', 'splits'],
+const UNKNOWN_PATHS = [['settings', 'glow'], ['settings', 'theme'], ['settings', 'fov'], ['last', 'mirror'], ['best', 'davos:150', 'ghostId'], ['best', 'davos:150', 'splits'],
   ['trophies', 'seed:150', 'at'], ['stats', 'ach:x'], ['stats', 'racer:y'], ['drivingGuide', 'kb', 'drift', 'mastered'], ['online', 'color'], ['achievements'], ['pins']];
 const at = (o, path) => path.reduce((v, k) => (isObj(v) ? v[k] : undefined), o);
 const keeps = (d, paths = UNKNOWN_PATHS) => paths.filter(p => canon(at(d, p)) !== canon(at(NEWER, p))).map(p => p.join('.'));

@@ -78,8 +78,28 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertNil(s.get("billionaire-kart-v2"))
         XCTAssertEqual(s.get("billionaire-kart-v2:ghost:x:150")?.v, "ok")
         XCTAssertEqual(s.entries.count, 1)
-        // Absent, so a first write with base 0 repairs it.
+        // The damaged file is kept aside for recovery, out of the store's way.
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertFalse(names.contains("billionaire-kart-v2.json"))
+        let aside = names.filter { $0.hasPrefix(".billionaire-kart-v2.json.unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(aside[0])), Data("{\"at\":1,\"v\":".utf8))
+        // Absent, so a first write with base 0 repairs it, and the kept copy is left alone.
         XCTAssertEqual(s.set(key: "billionaire-kart-v2", value: "fresh", at: 9, base: 0), .written)
+        s.flush()
+        XCTAssertEqual(reopen().get("billionaire-kart-v2")?.v, "fresh")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(aside[0]).path))
+    }
+
+    func testAFileThatCannotBeReadIsKeptAside() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // a folder where a save file should be: reading it fails (an I/O error, not a parse error)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("billionaire-kart-v2~ghost~y~150.json"),
+                                                withIntermediateDirectories: false)
+        let s = reopen()
+        XCTAssertNil(s.get("billionaire-kart-v2:ghost:y:150"))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertEqual(names.filter { $0.hasPrefix(".billionaire-kart-v2~ghost~y~150.json.unreadable-") }.count, 1)
     }
 
     func testKeyCap() {

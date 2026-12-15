@@ -37,6 +37,27 @@ class SaveStoreTest {
         assertEquals("merged", s.get(main)!!.v)
     }
 
+    @Test fun anAbsentKeyTakesOnlyBaseZero() {
+        val s = SaveStore(tmp.root)
+        // 3.6.1: the writer saw a value this store does not have; nothing to send back, so the write is dropped
+        assertTrue(s.set(main, "x", 2000, 1000) is SaveStore.Result.Rejected)
+        assertNull(s.get(main))
+        assertEquals(0, tmp.root.listFiles()!!.size)
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "x", 2000, 0))
+    }
+
+    @Test fun decidesAtOnceAndWritesInOrderOffTheCallersThread() {
+        val queued = ArrayDeque<Runnable>()
+        val s = SaveStore(tmp.root) { queued.addLast(it) }
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "one", 1000, 0))
+        // the next write chains on the in-memory stamp before the first reached the disk
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "two", 2000, 1000))
+        assertTrue(s.set(main, "stale", 3000, 1000) is SaveStore.Result.Conflict)
+        assertEquals(0, tmp.root.listFiles()!!.size)
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+        assertEquals(SaveStore.Entry("two", 2000), SaveStore(tmp.root).get(main))
+    }
+
     @Test fun survivesARestartAndKeepsUnicode() {
         val value = "{\"name\":\"Zoë \\\"Rocket\\\" 🚀\",\"line\":\"a\\u2028b\"}"
         SaveStore(tmp.root).apply {

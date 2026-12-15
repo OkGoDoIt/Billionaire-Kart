@@ -1,8 +1,10 @@
 package com.okgodoit.billionairekart
 
+import android.util.Log
 import androidx.core.util.AtomicFile
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executor
 
 /**
  * The native copy of the save (architecture 3.6.1): a dumb string store, one file per key, written atomically
@@ -11,8 +13,13 @@ import java.io.File
  *
  * File: `filesDir/save/<key with ':' as '~'>.json`, content `{"at":<ms>,"v":"<string>"}`. An unreadable file counts as
  * absent. The folder is in Auto Backup (res/xml/data_extraction_rules.xml).
+ *
+ * The compare-and-set decision is made at once, in memory, on the caller's thread; the file write (with its fsync) runs
+ * on [writer], which must run tasks one at a time in order (the app passes a single-thread executor, so the UI thread
+ * never waits on the disk mid-race). A write that fails on disk is logged; the page's localStorage still holds the
+ * value, and the next boot's reconcile writes it again (5.4).
  */
-class SaveStore(private val dir: File) {
+class SaveStore(private val dir: File, private val writer: Executor = Executor { it.run() }) {
 
     data class Entry(val v: String, val at: Long)
 
@@ -21,7 +28,7 @@ class SaveStore(private val dir: File) {
         data object Accepted : Result()
         /** Refused because `base` did not match: the caller sends this stored value back as `store.changed`. */
         data class Conflict(val stored: Entry) : Result()
-        /** Refused for a bad key, or because the write would exceed the caps; dropped and logged. */
+        /** Refused for a bad key, a non-zero base for an absent key, or the caps; dropped and logged. */
         data class Rejected(val reason: String) : Result()
     }
 
@@ -50,15 +57,17 @@ class SaveStore(private val dir: File) {
         if (current != null) {
             if (base != current.at) return Result.Conflict(current)
         } else {
-            // No stored value: a writer with base 0 is right. A non-zero base means it saw a value this store no longer
-            // has (for example after the app's data was cleared); nothing here can be lost, so the write is taken.
+            // 3.6.1 as written: an absent key takes only base 0. There is no stored value to send back, so a write with
+            // another base is dropped; the page still has it in localStorage and its next boot writes it with base 0.
+            if (base != 0L) return Result.Rejected("base $base for an absent key")
             if (entries.size >= MAX_KEYS) return Result.Rejected("too many keys")
         }
         val newTotal = totalSize() - (current?.v?.length ?: 0) + value.length
         if (newTotal > MAX_TOTAL_CHARS) return Result.Rejected("over the size cap")
         val entry = Entry(value, at)
-        if (!write(fileOf(key), entry)) return Result.Rejected("write failed")
         entries[key] = entry
+        val file = fileOf(key)
+        writer.execute { if (!write(file, entry)) Log.e("BKSave", "write of $key failed") }
         return Result.Accepted
     }
 

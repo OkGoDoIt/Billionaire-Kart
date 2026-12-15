@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Billionaire Kart</string>
-    <!-- DRAFT for the owner: shown only when the phone's Android System WebView is too old to run the game. -->
+    <!-- DRAFT for the owner: shown only when the app that draws web pages on this device (Android System WebView, or
+         Chrome on Android 8 and 9) is too old to run the game. %1$s is that app's own name as the device shows it. -->
     <string name="update_heading">Update needed</string>
-    <string name="update_line">Billionaire Kart needs a newer version of Android System WebView.</string>
+    <string name="update_line">Billionaire Kart needs a newer version of %1$s.</string>
+    <string name="update_provider_fallback" translatable="false">Android System WebView</string>
     <string name="update_button">Update</string>
 </resources>

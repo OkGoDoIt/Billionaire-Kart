@@ -83,6 +83,13 @@ window.BKBoot = (() => {
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
   let shown = 0, lit = 1, over = false;
+  /* How often this screen (or this browser, just now) hands out frames: the shortest gap between frames while the
+     game is still loading and nothing is being drawn. An iPhone in Low Power Mode hands out 30 a second however
+     light the work. The renderer has to know (Gfx.beat): a game held to 30 took itself for one that could not
+     keep up, shrank its picture, and dropped to Low quality, all for nothing. */
+  let beat = Infinity, beats = 0, lastBeat = 0, listening = true, enough = null;
+  const onBeat = t => { if (lastBeat) { beat = Math.min(beat, t - lastBeat); beats++; } lastBeat = t; if (beats >= 8 && enough) { enough(); enough = null; } if (listening && beats < 90) requestAnimationFrame(onBeat); };
+  requestAnimationFrame(onBeat);
   /* A load that goes quiet (a held connection, a captive portal) fails after 20 s of silence, not of slowness:
      every finished download and every step counts as news, so a slow link keeps waiting. A late tick means the page
      itself was busy or put away, which is not silence either. */
@@ -118,6 +125,12 @@ window.BKBoot = (() => {
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);
     },
     fail,
+    /** Milliseconds between frames on this screen, or 0 if too few came to say. Waits for eight frames if they
+        have not come yet (a quarter of a second at 30 a second), but never more than 400 ms. Then stops listening. */
+    cadence() {
+      const wait = beats >= 8 ? Promise.resolve() : new Promise(res => { enough = res; setTimeout(res, 400); });
+      return wait.then(() => { listening = false; enough = null; return beats >= 8 ? beat : 0; });
+    },
   };
 })();
 </script>

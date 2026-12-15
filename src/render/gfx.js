@@ -169,6 +169,7 @@ export class Gfx {
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
+    this._beat = 0; this._early = 0;   // see beat()
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
     // lights (configured by setSky)
@@ -408,6 +409,11 @@ export class Gfx {
   }
 
   /** Dynamic resolution: trade pixels for frame rate when the GPU is struggling. */
+  /** How often this screen hands out frames when nothing holds them up: the gap in ms, measured while the game
+      loads (index.html), or 0 if that is not known. An iPhone in Low Power Mode, a 30 Hz screen, and some embedded
+      browsers hand out 30 a second however light the work, and _autoScale must not take that for a slow card. */
+  beat(ms) { this._beat = ms >= 20 && ms <= 120 ? ms : 0; this._early = 0; if (this._beat) this._vsync = this._beat; }   // 50 a second or better needs no allowance
+
   /** The page's own work this frame, in ms, from the top of the frame callback to its end (App.run). */
   worked(ms) { this._work += (Math.min(ms, 50) - this._work) * 0.05; }
 
@@ -419,6 +425,12 @@ export class Gfx {
     // the display's own frame interval (16.7 ms at 60 Hz, 8.3 at 120): the fastest recent frame, drifting up slowly so a hitch is forgotten
     this._vsync = Math.max(6, Math.min(ms, this._vsync + 0.01));
     this._raisedAgo += dt;
+    /* What counts as slow depends on the screen's own beat. Held to 30 frames a second, a frame every 33 ms is all
+       there is: nothing to fix, where the usual lines (21 and 24 ms) would shrink the picture to its floor and step
+       the quality down to Low. Frames that keep coming much sooner than the beat we believed in show the screen can
+       do better (the mode was switched off, or the measurement was wrong): then the usual lines apply again. */
+    if (this._beat) { if (ms < this._beat * 0.75) { if (++this._early >= 8) { this._beat = 0; this._scaleCooldown = 2; } } else this._early = Math.max(0, this._early - 0.25); }   // the pause lets the average frame time catch up with the faster frames before it is judged
+    const slow = Math.max(21, this._beat * 1.26), struggling = Math.max(24, this._beat * 1.44);
     this._scaleCooldown -= dt;
     if (this._scaleCooldown > 0) return;
     /* Whose time is it? When the page's own work (the simulation, and handing the frame's draw calls to the
@@ -429,11 +441,11 @@ export class Gfx {
     const ownWork = this._work > this._ft * 0.5;
     // Out of room and still slow: tell the app, which steps down a quality tier when quality is automatic. Out of room
     // is the smallest picture when the card is behind, and the full one when the page is (a shrunk one is given back first).
-    if (this._ft > 24 && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
+    if (this._ft > struggling && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
     this._slowT = 0;
     // a 60 Hz screen never shows a frame faster than 16.7 ms, so "fast enough" means keeping up with the display, not beating 14.5 ms
     const keepingUp = Math.max(14.5, this._vsync * 1.08);
-    if (this._ft > 21 && this.scale > 0.55 && !ownWork) {
+    if (this._ft > slow && this.scale > 0.55 && !ownWork) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
       this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;

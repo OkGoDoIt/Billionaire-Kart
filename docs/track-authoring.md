@@ -177,6 +177,7 @@ A race must never wait on the graphics card, and must give back what it took. Ev
 - **Nothing new mid-race:** do not build meshes, materials, or textures in an `anim` callback. Build them in `decorate`, hide them (`visible = false`), and show them when their moment comes. A hidden object is still drawn once behind the wipe.
 - **Textures you swap in and out** (frames of a blinking panel, a second horizon): only the one on the material when the race ends is found and freed. Name the others with `ctx.view.own(...textures)`.
 - **Free what you bake:** a render target you create (a baked sky, a mirror) needs its own `dispose()`; hang it on an object under `ctx.group` as `userData.dispose`, or pass it to `ctx.view.own()`.
+- **Bake it again if the card forgets it:** a phone short of memory can take the graphics context away mid-race and hand back an empty one. Textures and meshes come back by themselves; a picture you drew on the card (that baked sky) does not. Add a function to `ctx.gfx.restoreHooks` that bakes it again, and remove it in your `dispose`. Bliss Hills's sky is the example.
 
 Check with these two, and read "Before you open a pull request" in `CONTRIBUTING.md` for what they must print:
 

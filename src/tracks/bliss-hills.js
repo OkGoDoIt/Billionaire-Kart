@@ -227,9 +227,12 @@ export default {
     // the wallpaper's sky, continued over the whole dome so it has no edge, and the far hills that show over the right shoulder
     {
       const small = (ctx.gfx.q?.pixels || 2e6) < 1.2e6 || matchMedia('(pointer: coarse)').matches, exposure = ctx.gfx.renderer.toneMappingExposure, eye = [VIEW.x, VIEW.eye, VIEW.z];
-      const dome = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small });
-      ctx.gfx.sky.setDome(dome);
-      const keeper = new THREE.Object3D(); keeper.userData.dispose = dome.dispose; ctx.group.add(keeper);
+      const sky = ctx.gfx.sky, bake = () => { const d = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small }); sky.setDome(d); return d; };
+      let dome = bake();
+      // the sky is a picture drawn on the graphics card: if the browser takes the card's memory away, draw it again
+      const again = () => { dome.dispose(); dome = bake(); };
+      ctx.gfx.restoreHooks?.add(again);
+      const keeper = new THREE.Object3D(); keeper.userData.dispose = () => { dome.dispose(); ctx.gfx.restoreHooks?.delete(again); }; ctx.group.add(keeper);
       // Keep the eastern sky clear from the road as well. Taper each end of the distant ridge
       // below the horizon, since a moving kart can see outside the original picture.
       const points = [[1220, 625], [1320, 558], [1460, 523], ...FAR_HILLS, [2250, 514], [2360, 563], [2470, 625]];

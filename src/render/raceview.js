@@ -85,6 +85,7 @@ export class RaceView {
     /* Item models are reused: one of each kind waits here, hidden, and goes back when its item is spent. Every model
        of a kind shares one geometry (itemModel), so when the spares run out another costs nothing to make. */
     this.spares = new THREE.Group(); this.spares.name = 'spare items'; this.spares.visible = false; this.root.add(this.spares);
+    this.spares.add(targetRing());   // never shown: there so its shader is ready (prewarm) before the first antitrust strike
     this.itemSpares = new Map(ITEM_MODELS.map(type => [type, [this._newItem(type)]]));
     // scripted track obstacles (patrols, orbiters, timed jets)
     this.obstacles = race.obstacles.map(o => {
@@ -106,17 +107,19 @@ export class RaceView {
     this.layout();
     // a resize while paused has no update() to catch it, so listen for it as well
     this._onResize = () => this.relayout(); gfx.resizeHooks?.add(this._onResize);
+    // a graphics context handed back mid-race is empty: draw everything once again rather than as it comes into view
+    this._onRestore = () => this.prewarm(); gfx.restoreHooks?.add(this._onRestore);
   }
 
   /** Before the lights go out, draw once everything this race can put on screen, so nothing is made mid-race
-      (see Gfx.prewarm). The track and the field are already in the scene, and so is one spare of every item
-      model. What a race shows later and has not built yet is the antitrust target ring and the ghost a rescued
-      kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (uploads.js). */
+      (see Gfx.prewarm). The track and the field are already in the scene, and so are one spare of every item
+      model and an antitrust target ring. What a race shows later and has not built yet is the ghost a rescued
+      kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (uploads.js).
+      Safe to call again mid-race (a lost graphics context comes back empty). */
   prewarm() {
-    this.spares.add(targetRing());
     this.gfx.prewarm();
     const kv = this.karts[0];
-    if (kv) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
+    if (kv && !kv.ghost) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
     pace(true);
   }
 
@@ -531,7 +534,7 @@ export class RaceView {
 
   dispose() {
     const scene = this.gfx.scene;
-    this.disposed = true; this.gfx.resizeHooks?.delete(this._onResize); this.onLayout = null;
+    this.disposed = true; this.gfx.resizeHooks?.delete(this._onResize); this.gfx.restoreHooks?.delete(this._onRestore); this.onLayout = null;
     scene.remove(this.root);
     this.cull?.dispose();
     pace(false);

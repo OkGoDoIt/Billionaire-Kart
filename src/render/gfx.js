@@ -165,6 +165,8 @@ export class Gfx {
     this.scene.matrixWorldAutoUpdate = false;   // render() updates the world matrices once a frame; three.js would do it again for every split-screen pane
     this.views = [];
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
+    this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
@@ -263,6 +265,17 @@ export class Gfx {
     if (over.panoTint) { const b = sky.panoTint0 || (sky.panoTint0 = u.uPanoTint.value.clone()); u.uPanoTint.value.set(b.x + (over.panoTint[0] - b.x) * t, b.y + (over.panoTint[1] - b.y) * t, b.z + (over.panoTint[2] - b.z) * t); }
     // reflections follow the sky, re-baked only when it has moved a fair way
     if (Math.abs(t - (sky.envT ?? 0)) >= 0.25) { sky.envT = t; this._bakeEnvironment(); }
+  }
+
+  /* The browser can take the graphics context away (a phone short of memory, a tab left in the background for a
+     long while) and hand back an empty one. three.js sends textures and meshes again from what the page still
+     holds, but a picture that was drawn on the card is gone with it: a track's baked sky, and the reflections
+     baked from the sky. Without this the rest of the race ran under a black sky with no reflections. The hooks
+     go first (a track bakes its sky again, the race draws everything once so no shader is left to compile as it
+     comes into view), then the reflections, which are baked from that sky. */
+  _restored() {
+    for (const hook of this.restoreHooks) hook();
+    if (this.sky) this._bakeEnvironment();
   }
 
   /** Reflections follow the sky: bake them again, and free the last bake (the whole render target: freeing only its texture leaves it on the card). */

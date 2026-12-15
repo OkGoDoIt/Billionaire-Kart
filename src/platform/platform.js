@@ -169,8 +169,9 @@ const P = {
     if (url && has('liveLink')) args.url = String(url);
     notify('nav.goLive', args);
   },
-  /** The app's own on-screen keyboard over a text field (Steam Deck). */
-  textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
+  /** The app's own on-screen keyboard for a text field: over the field, typing into it (Steam Deck), or over the whole
+      screen, answering with { value } once the player is done (Apple TV). Ten minutes: a name is slow with a remote. */
+  textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts, { timeout: 600000 }) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
   /** A second screen the game can move to (Play on TV). */
   display: {
     get external() { return external; },

@@ -45,8 +45,9 @@
        on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
        share.open with the link and the picture (shared, cancelled, failed); Save picture sends media.saveImage
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
-       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus; a
-       desktop app hides the pointer while racing.
+       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus, and
+       a TV app that answers it gives the name (cut, saved, and sent), or changes nothing; a desktop app hides the
+       pointer while racing.
      - achievements, the Time Trial board, and app.state (W6): without an app a finished race adds no stats keys; with
        an app that offers services and says the player is signed in, a prepared save earns exactly its rows at boot,
        stored as numeric stats keys (ach:<id>) that survive a reload, another copy on the app's save, and a merge with
@@ -1531,6 +1532,36 @@ try {
       ok(typing.tag === 'INPUT' && /qz$/i.test(typing.value || ''), 'TV room: a room update while typing a name leaves the field focused, and later letters go in: ' + JSON.stringify(typing));
       ok(await page.evaluate(async () => (await BK.app.online.hasCamera) === false), 'TV room: no camera, so no Scan buttons');
       await clean(c, 'W4b TV');
+    }
+    // a TV app with its own keyboard (Apple TV): confirming the name asks the app for text and never opens the field;
+    // the answer becomes the name, cut to the field's length, saved, and sent to the room; no answer changes nothing
+    {
+      const c = await open({ shell: { form: 'tv', platform: 'tvos', os: 'tvos', caps: [...TV, 'textInput'], replies: { 'ui.textInput': { ok: true, value: { value: 'Maximilian the\nThird of Geneva' } } } } });
+      const { page } = c;
+      await toMain(page);
+      await page.evaluate(async () => {
+        const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+        window.__sent = []; A.online.conn = { send: m => window.__sent.push(m), close() {} };
+        A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
+        A.menus.open('onlineRoom');
+      });
+      const confirm = async () => {
+        await page.evaluate(() => { const M = BK.app.menus; M.focus(document.querySelector('.ol-name-btn'), false); M.handle('confirm', 'kb'); });
+        await page.waitForTimeout(200);
+        return page.evaluate(() => ({ shown: document.querySelector('.ol-name-btn')?.textContent, field: !!document.querySelector('input.ol-name-in'), saved: BK.app.save.data.online?.name, sent: window.__sent.filter(m => m.t === 'name').map(m => m.name) }));
+      };
+      const named = await confirm();
+      const asked = (await posts(page)).filter(m => m.cmd === 'ui.textInput');
+      ok(asked.length === 1 && asked[0].args.title === 'Your name' && asked[0].args.value === '' && asked[0].args.maxLength === 16, 'TV app with a keyboard: confirming the name asks for text: ' + JSON.stringify(asked[0]?.args));
+      const want = 'Maximilian theTh';   // one line, 16 characters
+      ok(!named.field && named.shown === want && named.saved === want && named.sent.join() === want, 'TV app with a keyboard: the answer is the name, cut to 16, saved, and sent: ' + JSON.stringify(named));
+      await page.evaluate(() => { window.__replies = { 'ui.textInput': { ok: false, error: { code: 'cancelled', message: '' } } }; });
+      const kept = await confirm();
+      ok(!kept.field && kept.shown === want && kept.saved === want && kept.sent.length === 1, 'TV app with a keyboard: leaving the keyboard changes nothing: ' + JSON.stringify(kept));
+      await page.evaluate(() => { window.__replies = { 'ui.textInput': { ok: true, value: { value: '' } } }; });
+      const bare = await confirm();
+      ok(bare.saved === '' && /\S/.test(bare.shown) && bare.shown !== want && bare.sent.at(-1) === '', 'TV app with a keyboard: an empty answer goes back to the given name: ' + JSON.stringify(bare));
+      await clean(c, 'TV app with a keyboard');
     }
   }
   // 20. the review's fixes: the TV race hint, the game on a TV (Play on TV), typing is not a keyboard, the app's own

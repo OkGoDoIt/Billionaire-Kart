@@ -58,6 +58,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)_enqueueHIDEvent:(void *)event;
 @end
 #endif
+@interface UIApplication (BKHome)
+- (void)suspend;   // private: what the system does with a Menu press no app view handles
+@end
 
 @implementation BKGameController {
     UIView<BKWK> *_web;
@@ -222,10 +225,6 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (!_web) return;
     if ([_web becomeFirstResponder]) return;
     for (UIView *v in _web.scrollView.subviews) if ([NSStringFromClass(v.class) isEqual:@"WKContentView"]) [v becomeFirstResponder];
-}
-
-- (void)unfocusWeb {
-    for (UIView *v in [@[ _web ?: [UIView new] ] arrayByAddingObjectsFromArray:_web.scrollView.subviews]) if (v.isFirstResponder) [v resignFirstResponder];
 }
 
 - (void)showSplash:(BOOL)on {
@@ -796,11 +795,14 @@ static BOOL FromController(UIPress *p) {
 - (BOOL)pressDown:(UIPress *)p {
     if (IsMenu(p)) {
         if (!_backHandling) {
-            // WebKit's view would keep the press for itself: with it no longer first responder, UIKit hands the press
-            // up to the application, which goes to the Home screen. Focus returns when the app is active again.
+            // Left to UIKit, the press never reaches the system with WebKit's view in front, so the app asks to go
+            // to the Home screen itself, the way the system does for an unhandled Menu press (private, like WebKit
+            // here). Without that call the press goes on to UIKit as before.
             BKSay(@"remote: Menu at the title -> Home screen");
-            [self unfocusWeb];
-            return NO;
+            UIApplication *app = UIApplication.sharedApplication;
+            if (![app respondsToSelector:@selector(suspend)]) return NO;
+            if (!FromController(p)) [app performSelector:@selector(suspend)];
+            return YES;
         }
         if (!FromController(p)) { BKSay(@"remote: Menu -> app.back"); [self send:@"app.back" data:@{}]; }
         return YES;
@@ -817,6 +819,9 @@ static BOOL FromController(UIPress *p) {
 /// UIKit: then the event goes no further. A Menu press at the title is left to UIKit, which goes to the Home screen.
 - (BOOL)takePresses:(UIPressesEvent *)event {
     BOOL all = YES;
+#if DEBUG
+    for (UIPress *p in event.allPresses) if (p.phase == UIPressPhaseBegan) BKSay(@"press: type %ld key %ld", (long)p.type, (long)p.key.keyCode);
+#endif
     for (UIPress *p in event.allPresses) {
         if (p.phase == UIPressPhaseBegan) {
             if ([self pressDown:p]) [_ours addObject:p]; else all = NO;
@@ -837,8 +842,8 @@ static BOOL FromController(UIPress *p) {
 #if DEBUG
 // -BKScript <file>: a JavaScript file on the Mac, run as an async function body in every main-frame page after it
 // loads; the result is logged. -BKCmd <file>: a file on the Mac polled four times a second; when it changes, each line
-// runs: `remote <up|down|left|right|select|menu|playpause> [ms]`, `key <Enter|Escape|ArrowUp|…> [ms]` (a press made
-// with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`.
+// runs: `remote <up|down|left|right|select|menu|playpause> [ms]`, `key <Enter|Escape|ArrowUp|…> [ms]`, `hid <page> <usage> [ms]` (hex) (a
+// press made with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`.
 - (void)runScript {
     NSString *js = _scriptPath ? [NSString stringWithContentsOfFile:_scriptPath encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!js) return;
@@ -879,8 +884,13 @@ static BOOL FromController(UIPress *p) {
         ? @{ @"menu": @0x40, @"select": @0x41, @"up": @0x42, @"down": @0x43, @"left": @0x44, @"right": @0x45, @"playpause": @0xCD }
         : @{ @"Enter": @0x28, @"Escape": @0x29, @"ArrowRight": @0x4F, @"ArrowLeft": @0x50, @"ArrowDown": @0x51, @"ArrowUp": @0x52 };
     NSNumber *u = [verb isEqual:@"remote"] || [verb isEqual:@"key"] ? usage[w.firstObject] : nil;
-    if (!u) { BKSay(@"cmd: unknown %@", line); return; }
     uint32_t page = [verb isEqual:@"remote"] ? 0x0C : 0x07;
+    if ([verb isEqual:@"hid"] && w.count >= 2) {   // hid <page> <usage> [ms], both hex: any HID key event
+        page = (uint32_t)strtoul([w[0] UTF8String], NULL, 16);
+        u = @(strtoul([w[1] UTF8String], NULL, 16));
+        hold = w.count > 2 ? [w[2] doubleValue] : 80;
+    }
+    if (!u) { BKSay(@"cmd: unknown %@", line); return; }
     static BKCreateKeyFn create;
     if (!create) create = (BKCreateKeyFn)dlsym(RTLD_DEFAULT, "IOHIDEventCreateKeyboardEvent");
     UIApplication *app = UIApplication.sharedApplication;

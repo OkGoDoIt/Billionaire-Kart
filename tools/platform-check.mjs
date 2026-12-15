@@ -854,8 +854,9 @@ try {
   // 15. progress from a browser: "Bring in your progress?"
   const pack = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const GHOST2 = KEY + ':ghost:mars-colony:100';
-  const theirs = { [KEY]: save({ stats: { races: 12, wins: 3 }, best: { 'davos:100': { race: 70, racer: 'sam' }, 'mars-colony:100': { race: 80, racer: 'sam' }, 'capitol-hill:100': { lap: 20 } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.05 } }),
-    [GHOST]: save({ racer: 'sam', time: 99, step: 0.1, d: [] }), [GHOST2]: save({ racer: 'sam', time: 81, step: 0.1, d: [] }), 'other-key': 'ignored' };
+  const RUN = [0, 0, 0, 0, 1, 0, 1, 0.1];   // two samples of a ghost's run (src/core/ghost.js)
+  const theirs = { [KEY]: save({ stats: { races: 12, wins: 3 }, best: { 'davos:100': { race: 70, racer: 'sam' }, 'mars-colony:100': { race: 80, racer: 'sam' }, 'capitol-hill:100': { lap: 20 }, 'davos:tt:100': { race: 99, racer: 'sam' }, 'mars-colony:tt:100': { race: 81, racer: 'sam' } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.05 } }),
+    [GHOST]: save({ racer: 'sam', time: 99, step: 0.1, d: RUN }), [GHOST2]: save({ racer: 'sam', time: 81, step: 0.1, d: RUN }), 'other-key': 'ignored' };
   const mine = { [KEY]: { v: save({ stats: { races: 3 }, best: { 'davos:100': { race: 60, racer: 'elon' } }, settings: { music: 0.7 } }), at: 1000 }, [GHOST]: { v: save({ racer: 'elon', time: 61, step: 0.1, d: [] }), at: 1100 } };
   {
     const c = await open({ shell: { save: mine, native: mine }, phone: true });
@@ -864,7 +865,7 @@ try {
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
-    ok(/Bring in your progress\?/.test(text || '') && /2 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
+    ok(/Bring in your progress\?/.test(text || '') && /4 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 3 && BK.app.menus.focusEl?.textContent === 'Bring it in'), 'moved link: nothing merged before the player chooses; Bring it in has focus');
     const before = sets(await posts(page), KEY).length;
     await page.evaluate(() => { const a = BK.app.audio; window.__sounds = []; if (a?.ui) { const real = a.ui.bind(a); a.ui = n => { window.__sounds.push(n); return real(n); }; } });
@@ -882,7 +883,33 @@ try {
     ok((await stored(page, GHOST))?.time === 61 && (await stored(page, GHOST2))?.time === 81 && (await native(page, GHOST2))?.data.time === 81 && (await native(page, GHOST))?.data.time === 61,
       'Bring it in: a ghost already kept stays (61 s), a new one comes in (Mars, 81 s) and goes to the app');
     ok(await page.evaluate(() => localStorage.getItem('other-key') === null), 'Bring it in: keys that are not the game\'s are ignored');
+    // the same link again: everything in it is here already, so nothing is asked
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
+    await page.waitForTimeout(600);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'the same moved link again: its progress is in this save already, so nothing is asked');
     await clean(c, 'bring it in');
+  }
+  {
+    // a crafted link: made-up keys, a ghost faster than its own record, number-like counters, and unlocks
+    const junk = { [KEY]: save({ stats: { races: 5, 'ach:wins_25': 1, 'racer:elon': 3, 'racer:nobody': 9, ...Object.fromEntries(Array.from({ length: 512 }, (_, i) => [String(i), 1])) }, best: { 'davos:tt:150': { race: 90 } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3, fake: 'x' } } }),
+      [KEY + ':ghost:davos:150']: save({ racer: 'sam', time: 1, step: 0.1, d: RUN }), [KEY + ':ghost:davos:200']: save({ racer: 'sam', time: 90, step: 0.1, d: RUN }),
+      [KEY + ':ghost:mars-colony:150']: save({ racer: 'sam', time: 95, step: 0.1, d: 'x' }) };
+    for (let i = 0; i < 63; i++) junk[KEY + ':junk' + i] = save({ time: 1 });
+    const c = await open({ shell: { save: mine, native: mine } });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(junk));
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    const before = (await posts(page)).length;
+    await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Bring it in').click());
+    await page.waitForTimeout(600);
+    const r = await page.evaluate(k => ({ keys: Object.keys(localStorage).filter(x => x.startsWith(k + ':')).sort(), stats: BK.app.save.data.stats, trophy: BK.app.save.data.trophies['seed:100'] }), KEY);
+    const sent = [...new Set((await posts(page)).slice(before).filter(m => m.cmd === 'store.set').map(m => m.args.key))].sort();
+    ok(r.keys.join() === [GHOST, KEY + ':ghost:davos:200'].sort().join() && sent.join() === [KEY, KEY + ':ghost:davos:200'].join(),
+      'a crafted moved link: no made-up keys, no ghost faster than its record, no damaged ghost; only a real ghost is stored and sent: ' + r.keys.join() + ' / ' + sent.join());
+    ok(r.stats.races === 5 && r.stats['racer:elon'] === 3 && !('racer:nobody' in r.stats) && !('0' in r.stats) && !('ach:wins_25' in r.stats) && JSON.stringify(Object.keys(r.trophy).sort()) === '["points","rank","stars"]',
+      'a crafted moved link: counters and racer counts for real racers come in; no unlocks, number-like counters, or unknown trophy fields: ' + JSON.stringify(r.stats).slice(0, 200));
+    await clean(c, 'crafted moved link');
   }
   {
     const c = await open({ shell: { save: mine, native: mine, launchUrl: '/#moved=' + pack(theirs) }, first: ['title', 'bringProgress'] });
@@ -913,7 +940,7 @@ try {
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
-    ok(/2 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
+    ok(/4 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
     await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.stringify(BK.app.save.data));

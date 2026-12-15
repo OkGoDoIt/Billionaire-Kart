@@ -8,13 +8,16 @@
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
-import { importMoved } from './store.js';
+import { importMoved, movedChanges } from './store.js';
 import { TRACKS } from '../content/tracks.js';
+import { RACERS } from '../content/racers.js';
 
 /* The room code's letters, as src/ui/install.js ROOM_RE has them (this layer imports nothing from src/ui/). */
 const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 const CHALLENGE_RE = /^[A-Za-z0-9]{10,16}$/;
 const MARK = '#moved=';
+/** The ids a #moved= link may name: listed tracks (its ghosts) and racers (its racer counts). */
+const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 /** The origins a link may name: the app's live origin (a local server in a debug build) and the public site. */
 const ORIGINS = new Set([P.liveOrigin, 'https://billionaire-kart.okgodoit.com'].filter(Boolean));
 
@@ -86,9 +89,10 @@ export function routeLink(app, link) {
   const M = app.menus, bundled = P.mode === 'bundled';
   if (link.moved) {
     // checked before anything shows: a damaged or empty link shows nothing; nothing is written before the player says so
-    const peek = importMoved(null, link.moved);
+    const peek = importMoved(null, link.moved, KNOWN);
     if (!peek.ok || !M.s_bringProgress) return false;
-    if (!peek.records && !peek.trophies && !peek.races && !peek.ghosts) return false;   // nothing to bring: no question
+    if (!peek.records && !peek.trophies && !peek.races) return false;   // nothing the question could name (a ghost comes only with its record)
+    if (!movedChanges(app.save, link.moved, KNOWN)) return false;     // all of it is in this save already: no question
     M.open('bringProgress', { packed: link.moved, ...peek });
     return true;
   }

@@ -55,6 +55,10 @@
 // WKContentWorld, WKWebsiteDataStore (class methods, called on the Class)
 + (id)pageWorld;
 + (id)defaultDataStore;
+// WKWebViewConfiguration, WKWebsiteDataStore, WKHTTPCookieStore
+- (id)websiteDataStore;
+- (id)httpCookieStore;
+- (void)getAllCookies:(void (^)(NSArray<NSHTTPCookie *> *cookies))done;
 @end
 
 /// Loads the system WebKit once; YES when WKWebView exists afterwards.

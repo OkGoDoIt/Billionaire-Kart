@@ -1,15 +1,18 @@
 #import "BundleScheme.h"
 #import "WebKitRuntime.h"
 #import "Log.h"
+#import "BillionaireKart-Swift.h"
 
 @implementation BKBundleScheme {
     NSString *_root;
+    BKGameVersions *_versions;
     NSMutableSet<NSValue *> *_live;   // tasks WebKit has not stopped
     dispatch_queue_t _queue;
 }
 
-- (instancetype)initWithRoot:(NSURL *)root {
+- (instancetype)initWithRoot:(NSURL *)root versions:(BKGameVersions *)versions {
     if ((self = [super init])) {
+        _versions = versions;
         _root = root.URLByStandardizingPath.path;
         _live = [NSMutableSet set];
         _queue = dispatch_queue_create("com.okgodoit.billionairekart.tv.bundle", DISPATCH_QUEUE_CONCURRENT);
@@ -43,6 +46,7 @@ static NSString *Mime(NSString *path) {
         if ([p isEqual:@".."] || [p isEqual:@"."]) return nil;
         [parts addObject:p];
     }
+    if (_versions.running.downloaded) return [_versions downloadedFile:[parts componentsJoinedByString:@"/"]].path;   // a downloaded version answers from its own list
     NSString *file = [[_root stringByAppendingPathComponent:[parts componentsJoinedByString:@"/"]] stringByStandardizingPath];
     return [file hasPrefix:[_root stringByAppendingString:@"/"]] ? file : nil;
 }
@@ -83,7 +87,8 @@ static BOOL ParseRange(NSString *header, long long total, long long *lo, long lo
             status = 404; body = [@"Not found" dataUsingEncoding:NSUTF8StringEncoding];
             headers[@"Content-Type"] = @"text/plain; charset=utf-8";
         } else {
-            headers[@"Content-Type"] = Mime(file);
+            // by the name asked for: a downloaded file is stored under its hash
+            headers[@"Content-Type"] = Mime(!url.path.length || url.hasDirectoryPath ? @"index.html" : url.path);
             headers[@"Accept-Ranges"] = @"bytes";
             long long total = [[[NSFileManager defaultManager] attributesOfItemAtPath:file error:nil] fileSize], lo = 0, hi = 0;
             if (range && ParseRange(range, total, &lo, &hi)) {

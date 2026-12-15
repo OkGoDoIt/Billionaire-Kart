@@ -3,12 +3,11 @@
 // TestFlight, never add it to a CI upload lane. It is for the owner's own Apple TV, installed from Xcode.
 //
 // What it does, following the iPhone shell (apps/apple/Shared, iOS) in its simplest form:
-// - serves the stamped bundled copy at bkapp://game/ and always starts there; checks <liveOrigin>/version.txt once the
-//   bundled title is up and tells the page app.liveAvailable; loads the live copy only when the page asks
-//   (nav.goLive), watched: no commit in 8 s, no app.boot 5 s after commit, a failed load, or app.bootFailed sends it
-//   back to the bundled copy, once, so it never loops (5.2, amendment 3);
-// - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, live, keepAwake,
-//   insets), answers only the main frame of an allowed origin (3.4);
+// - always runs the game from the device, at bkapp://game/: the copy that came with the app, or a newer one it
+//   downloaded (docs/native/offline-updates.md; the versions are ../Shared/GameVersions.swift, the same file as the
+//   iPhone app's). A downloaded version that does not reach its title is dropped for the one before it;
+// - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, updates,
+//   keepAwake, insets), answers only the main frame of an allowed origin (3.4);
 // - keeps the one save with compare-and-set (3.6.1, SaveStore.h says where);
 // - turns Siri Remote presses into the keys the game reads from a TV remote (src/core/input.js): arrows, Enter,
 //   MediaPlayPause, with no key code, as an Android TV remote arrives, repeating while a direction is held; Menu is
@@ -21,6 +20,7 @@
 #import "BundleScheme.h"
 #import "SaveStore.h"
 #import "Log.h"
+#import "BillionaireKart-Swift.h"
 #import <GameController/GameController.h>
 #import <Network/Network.h>
 #import <objc/runtime.h>
@@ -28,11 +28,13 @@
 
 static NSString *const kReleaseLiveOrigin = @"https://billionaire-kart.okgodoit.com";
 static NSString *const kBundledOrigin = @"bkapp://game";
-static const NSTimeInterval kProbeTimeout = 3, kCommitTimeout = 8, kBootTimeout = 5;
+static const NSTimeInterval kBootTimeout = 10, kReadyTimeout = 60;            // a downloaded version's app.boot and app.ready
+static const NSTimeInterval kCheckEvery = 600, kRetryAfter = 60, kSettle = 3;   // looking for a newer version
+static const NSTimeInterval kLongAway = 600;                                    // away this long, and back on a menu: a newer version loads
 static const NSTimeInterval kRepeatDelay = 0.38, kRepeatEvery = 0.12;   // a held direction, as src/core/input.js repeats a controller's
 static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 + 4096;
 
-typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseBundled, BKPhaseLiveLoading, BKPhaseLive, BKPhaseDebug };
+typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseLoading, BKPhaseBooting, BKPhaseReady };
 
 static BOOL IsRemote(GCController *c);
 static UIColor *Night(void) { return [UIColor colorWithRed:0x0b / 255.0 green:0x10 / 255.0 blue:0x26 / 255.0 alpha:1]; }
@@ -71,8 +73,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKBundleScheme *_scheme;
     NSString *_liveOrigin, *_bundledBuild, *_shellVersion, *_shellBuild;
     BOOL _debug;
-    NSString *_startPath;          // debug: a page to open at launch, watchdog off
-    BOOL _startLive;               // debug: that page is on the live origin
+    NSString *_startPath;          // debug: a page to open at launch in place of the game
+    NSString *_gameDir;            // debug: a folder on the Mac to run the game from
+    NSString *_player;             // the player cookie a build that still loaded the site was given (BKShell.player)
+    NSString *_launchUrl;          // where a new version of the game carries on (update.use)
 
     // bridge
     NSArray<NSString *> *_caps;
@@ -81,19 +85,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     dispatch_block_t _rebuild;
     NSMutableSet<NSString *> *_loggedDrops;
 
-    // loading (5.2)
+    // loading
+    BKGameVersions *_versions;
     BKPhase _phase;
-    NSInteger _attempt;
-    id _watched;                   // the WKNavigation of a watched live load
-    BOOL _committed, _sawBoot, _liveAvailable, _bundledProbeDone, _goLiveInFlight;
-    dispatch_block_t _timer;
-    NSDate *_startedAt;
+    dispatch_block_t _timer;       // a downloaded version's time to start
+    NSDate *_startedAt, *_checkAt; // no check for a newer version before _checkAt
+    dispatch_block_t _nextCheck;
     NSString *_lastScreen;         // the page's last app.state screen (nil: a new page has not said)
-    NSInteger _probeFailures;
-    NSDate *_nextProbe;
-    dispatch_block_t _recheck;     // amendment 3: checks 1, 5, and 15 minutes after a failed live load
-    NSInteger _rechecksDone;
-    BOOL _recheckWaiting;
     nw_path_monitor_t _monitor;
     int _network;                  // -1 unknown, 0 no network, 1 network
 
@@ -122,18 +120,21 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _crashes = [NSMutableArray array];
     _ours = [NSMutableSet set];
     _network = -1;
-    _nextProbe = NSDate.distantPast;
+    _checkAt = NSDate.distantPast;
     _liveOrigin = kReleaseLiveOrigin;
     _shellVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
     _shellBuild = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"0";
     [self readDebugArguments];
 
     NSURL *gameRoot = [NSBundle.mainBundle URLForResource:@"Game" withExtension:nil] ?: [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Game"];
+    if (_gameDir) gameRoot = [NSURL fileURLWithPath:_gameDir isDirectory:YES];
     _bundledBuild = [[NSString stringWithContentsOfURL:[gameRoot URLByAppendingPathComponent:@"version.txt"] encoding:NSUTF8StringEncoding error:nil]
                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
-    _caps = @[ @"store", @"live", @"keepAwake", @"insets" ];
+    // tvOS keeps nothing but caches for an app; what it clears is found missing and fetched again
+    _versions = [[BKGameVersions alloc] initWithShipped:gameRoot dir:[caches URLByAppendingPathComponent:@"game" isDirectory:YES] origin:_liveOrigin];
+    _caps = BKGameVersions.canUpdate ? @[ @"store", @"updates", @"keepAwake", @"insets" ] : @[ @"store", @"keepAwake", @"insets" ];
 
     if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
     Class WV = NSClassFromString(@"WKWebView"), CFG = NSClassFromString(@"WKWebViewConfiguration");
@@ -147,7 +148,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [cfg setAllowsInlineMediaPlayback:YES];
     [cfg setApplicationNameForUserAgent:[NSString stringWithFormat:@"BillionaireKart/%@ (tvos; tv)", _shellVersion]];
     [[cfg preferences] setJavaScriptCanOpenWindowsAutomatically:NO];
-    _scheme = [[BKBundleScheme alloc] initWithRoot:gameRoot];
+    _scheme = [[BKBundleScheme alloc] initWithRoot:gameRoot versions:_versions];
     [cfg setURLSchemeHandler:_scheme forURLScheme:@"bkapp"];
     [[cfg userContentController] addScriptMessageHandler:self name:@"bk"];
 
@@ -179,7 +180,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     __weak typeof(self) weakSelf = self;
     _monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(_monitor, dispatch_get_main_queue());
-    nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) { [weakSelf networkIs:nw_path_get_status(path) == nw_path_status_satisfied]; });
+    nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) { [weakSelf networkIs:nw_path_get_status(path) == nw_path_status_satisfied]; });   // an Apple TV's network is never metered
     nw_path_monitor_start(_monitor);
 
     for (GCController *c in GCController.controllers) BKSay(@"controller: %@ (%@)%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
@@ -187,7 +188,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         GCController *c = n.object;
         BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
     }];
-    [self startReason:@"launch"];
+    [[[cfg websiteDataStore] httpCookieStore] getAllCookies:^(NSArray<NSHTTPCookie *> *cookies) {
+        NSString *host = [NSURL URLWithString:self->_liveOrigin].host;
+        for (NSHTTPCookie *c in cookies) if ([c.name isEqual:@"bk_player"] && [c.domain isEqual:host]) self->_player = c.value;
+        [self startReason:@"launch" shippedOnly:NO];
+    }];
 #if DEBUG
     if (_cmdPath) [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(pollCommands) userInfo:nil repeats:YES];
 #endif
@@ -214,15 +219,15 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     }
     NSString *path = [a stringForKey:@"BKStartPath"];
     if (path && [path rangeOfString:@"^/[A-Za-z0-9._~/?&=%,:+-]{0,300}\\z" options:NSRegularExpressionSearch].location != NSNotFound && ![path containsString:@".."]) _startPath = path;
-    _startLive = [a boolForKey:@"BKStartLive"];
+    NSString *dir = [a stringForKey:@"BKGameDir"];
+    if ([dir hasPrefix:@"/"]) _gameDir = dir;
     _cmdPath = [a stringForKey:@"BKCmd"];
     _scriptPath = [a stringForKey:@"BKScript"];
 #endif
 }
 
-- (NSArray<NSString *> *)allowedOrigins {
-    return [_liveOrigin isEqual:kReleaseLiveOrigin] ? @[ kReleaseLiveOrigin, kBundledOrigin ] : @[ kReleaseLiveOrigin, kBundledOrigin, _liveOrigin ];
-}
+/// The only place a page of the game ever comes from.
+- (NSArray<NSString *> *)allowedOrigins { return @[ kBundledOrigin ]; }
 - (BOOL)isAllowed:(NSString *)origin { return origin && [[self allowedOrigins] containsObject:origin]; }
 
 - (NSArray *)preferredFocusEnvironments { return _web ? @[ _web ] : @[]; }
@@ -244,11 +249,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (NSString *)script {
     NSDictionary *f = @{ @"v": @1, @"platform": @"tvos", @"os": @"tvos", @"form": @"tv", @"store": _debug ? @"dev" : @"direct",
                          @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps,
-                         @"liveOrigin": _liveOrigin, @"liveAvailable": @(_liveAvailable), @"bundledBuild": _bundledBuild,
-                         @"launchUrl": NSNull.null, @"save": [_store snapshot],
+                         @"liveOrigin": _liveOrigin, @"player": _player ?: (id)NSNull.null, @"bundledBuild": _bundledBuild,
+                         @"launchUrl": _launchUrl ?: (id)NSNull.null, @"save": [_store snapshot],
                          // tvOS's safe area, in points, which are CSS px here: content stays inside it, the picture fills the screen
                          @"insets": @{ @"t": @60, @"r": @80, @"b": @60, @"l": @80 } };
-    NSString *fields = JSON(f) ?: @"{}", *allowed = JSON([self allowedOrigins]) ?: @"[]", *bundled = JSON(@[ kBundledOrigin ]);
+    NSString *fields = JSON(f) ?: @"{}", *allowed = JSON([self allowedOrigins]) ?: @"[]";
     return [NSString stringWithFormat:@
         "(function () {\n"
         "  var ALLOWED = %@;\n"
@@ -263,17 +268,16 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         "    else if (queue.length < 256) queue.push(s);\n"
         "  }\n"
         "  Object.defineProperty(window, '__bkIn', { value: deliver, writable: false, configurable: false });\n"
-        "  var mode = location.origin === %@[0] ? 'bundled' : 'live';\n"
         "  var shell = {\n"
         "    v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,\n"
         "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(),\n"
-        "    mode: mode, liveOrigin: f.liveOrigin, liveAvailable: mode === 'bundled' ? !!f.liveAvailable : false,\n"
-        "    bundledBuild: f.bundledBuild, launchUrl: null, save: f.save || {}, insets: f.insets,\n"
+        "    mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,\n"
+        "    bundledBuild: f.bundledBuild, launchUrl: f.launchUrl || null, save: f.save || {}, insets: f.insets,\n"
         "    post: function (msg) { h.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg)); },\n"
         "    listen: function (fn) { sink = fn; var q = queue; queue = []; for (var i = 0; i < q.length; i++) deliver(q[i]); }\n"
         "  };\n"
         "  Object.defineProperty(window, 'BKShell', { value: shell, writable: false, configurable: false, enumerable: true });\n"
-        "})();", allowed, fields, bundled];
+        "})();", allowed, fields];
 }
 
 /// Before every load the app starts, and a second after a save write: later page loads get the current snapshot.
@@ -334,22 +338,22 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *args = obj[@"args"] ?: @{};
     if (![args isKindOfClass:NSDictionary.class]) return [self reply:rid code:@"invalid" message:@"args"];
 
-    // Every command this app knows is a notice, with the capability it needs (nil: core).
+    // Every command this app knows, with the capability it needs ("": core). All are notices but update.get.
     static NSDictionary *known;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"nav.goLive": @"live", @"screen.keepAwake": @"keepAwake" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake" };
     });
     NSString *cap = known[cmd];
 #if DEBUG
     if ([cmd isEqual:@"debug.log"]) { BKSay(@"page: %@", args[@"text"]); return; }
-    if ([cmd isEqual:@"app.state"] || [cmd isEqual:@"app.setBackHandling"] || [cmd isEqual:@"nav.goLive"]) BKSay(@"bridge: <- %@ %@", cmd, JSON(args));
+    if ([cmd isEqual:@"app.state"] || [cmd isEqual:@"app.setBackHandling"] || [cmd isEqual:@"update.use"]) BKSay(@"bridge: <- %@ %@", cmd, JSON(args));
     else if (![cmd isEqual:@"haptic.play"] && ![cmd isEqual:@"haptic.stop"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
 #endif
     if (!cap) return [self reply:rid code:@"unsupported" message:cmd];   // an unknown notice is dropped silently
-    if (rid) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
-    if (cap.length && ![_caps containsObject:cap]) return;
+    if (cap.length && ![_caps containsObject:cap]) return [self reply:rid code:@"unsupported" message:cmd];
+    if ((rid != nil) != [cmd isEqual:@"update.get"]) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
     if (size > ([cmd isEqual:@"store.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) { BKSay(@"bridge: %@ too large (%lu bytes)", cmd, (unsigned long)size); return; }
 
     if ([cmd isEqual:@"app.hello"]) {
@@ -358,10 +362,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         [_pending removeAllObjects];
         for (NSString *t in q) [self deliver:t];
     } else if ([cmd isEqual:@"app.boot"]) {
-        if (_phase == BKPhaseLiveLoading && !_sawBoot) { _sawBoot = YES; [self cancelTimer]; BKSay(@"load: app.boot at %@", [self elapsed]); }
+        if (_phase == BKPhaseLoading) { _phase = BKPhaseBooting; [self expectWithin:kReadyTimeout why:@"no app.ready in 60 s"]; }
     } else if ([cmd isEqual:@"app.bootFailed"]) {
-        BKSay(@"load: app.bootFailed (%@) in phase %ld", args[@"reason"], (long)_phase);
-        if (_phase == BKPhaseLiveLoading) [self toBundled:@"app.bootFailed"];
+        [self bootFailed:[NSString stringWithFormat:@"app.bootFailed %@", args[@"reason"]]];
     } else if ([cmd isEqual:@"app.ready"]) {
         [self pageReady];
     } else if ([cmd isEqual:@"app.state"]) {
@@ -371,9 +374,22 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         if (IsBool(args[@"on"])) _backHandling = [args[@"on"] boolValue];
     } else if ([cmd isEqual:@"store.set"]) {
         [self storeSet:args];
-    } else if ([cmd isEqual:@"nav.goLive"]) {
-        NSString *then = args[@"then"];
-        if ([then isEqual:@"title"] || [then isEqual:@"online"]) [self goLive:then];
+#if BK_GAME_UPDATES
+    } else if ([cmd isEqual:@"update.get"]) {
+        __block NSDate *told = NSDate.distantPast;
+        [_versions updateWithOnline:YES progress:^(NSInteger done, NSInteger total) {
+            if (done != total && -told.timeIntervalSinceNow < 0.1) return;
+            told = [NSDate date];
+            [self send:@"update.progress" data:@{ @"done": @(done), @"total": @(total) }];
+        } done:^(NSString *result) { [self deliver:JSON(@{ @"v": @1, @"re": rid, @"ok": @YES, @"value": @{ @"result": result } })]; }];
+    } else if ([cmd isEqual:@"update.use"]) {
+        // where to carry on: only an address of the game's own site, at its front page
+        NSString *link = [args[@"url"] isKindOfClass:NSString.class] ? args[@"url"] : nil;
+        if (link && (link.length > 400 || ![link hasPrefix:[_liveOrigin stringByAppendingString:@"/?"]])) { BKSay(@"load: update.use with a url that is not a game link, ignored"); return; }
+        if ([[_versions pick].sha isEqual:_versions.running.sha]) { BKSay(@"load: update.use: no other version is ready"); return; }
+        _launchUrl = link;
+        [self startReason:@"asked for" shippedOnly:NO];
+#endif
     } else if ([cmd isEqual:@"screen.keepAwake"]) {
         if (!IsBool(args[@"on"])) return;
         _keepAwake = [args[@"on"] boolValue];
@@ -428,205 +444,76 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (NSString *)elapsed { return [NSString stringWithFormat:@"%ld ms", (long)(-[_startedAt timeIntervalSinceNow] * 1000)]; }
 
-/// START: every launch and every recovery after a crash. The Apple TV app always starts on the bundled copy.
-- (void)startReason:(NSString *)reason {
-    _attempt++;
-    [self cancelTimer];
-    [self cancelRechecks];
-    _watched = nil;
-    _phase = BKPhaseIdle;
+/// Every launch, every recovery after a crash, and every change of version.
+- (void)startReason:(NSString *)reason shippedOnly:(BOOL)shippedOnly {
+    BKGameVersion *v = shippedOnly ? _versions.shipped : [_versions pick];
+    [_versions loading:v];
+    _phase = BKPhaseLoading;
     _startedAt = [NSDate date];
-    _liveAvailable = NO;
-    _bundledProbeDone = NO;
-    _goLiveInFlight = NO;
     [self showSplash:YES];
-    BKSay(@"load: start (%@)", reason);
-    if (_startPath) {
-        _phase = BKPhaseDebug;
-        NSString *base = _startLive ? _liveOrigin : kBundledOrigin;
-        BKSay(@"load: debug start path %@%@, watchdog off", base, _startPath);
-        [self load:[base stringByAppendingString:_startPath]];
-        return;
-    }
-    [self toBundled:reason];
-}
-
-- (void)toBundled:(NSString *)reason {
-    if (_phase == BKPhaseBundled) return;   // final for this attempt
-    [self cancelTimer];
-    BOOL liveFailed = _phase == BKPhaseLiveLoading;
-    _phase = BKPhaseBundled;
-    if (liveFailed) {   // the probe said yes but the live copy did not load (amendment 3)
-        _liveAvailable = NO;
-        _bundledProbeDone = YES;
-        [self scheduleRecheck];
-    }
-    BKSay(@"load: BUNDLED (%@) at %@", reason, [self elapsed]);
-    [self load:[kBundledOrigin stringByAppendingString:@"/"]];
-}
-
-- (void)loadLive:(NSString *)path {
-    _phase = BKPhaseLiveLoading;
-    _committed = NO;
-    _sawBoot = NO;
-    _startedAt = [NSDate date];
-    BKSay(@"load: live %@%@", _liveOrigin, path);
-    [self load:[_liveOrigin stringByAppendingString:path]];
-    __weak typeof(self) weakSelf = self;
-    [self arm:kCommitTimeout block:^{
-        BKGameController *s = weakSelf;
-        if (!s || s->_phase != BKPhaseLiveLoading || s->_committed) return;
-        [s->_web stopLoading];
-        [s toBundled:@"not committed in 8 s"];
-    }];
-}
-
-- (void)load:(NSString *)s {
-    NSURL *url = [NSURL URLWithString:s];
-    if (!url) return;
+    BKSay(@"load: %@: %@ version %@", reason, v.downloaded ? @"downloaded" : @"shipped", [v.sha substringToIndex:MIN(7, v.sha.length)]);
+    [self expectWithin:kBootTimeout why:@"no app.boot in 10 s"];
     [self rebuildScript];
-    _watched = [_web loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:30]];
+    [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[kBundledOrigin stringByAppendingString:_startPath ?: @"/"]]]];
+}
+
+/// Only a downloaded version is on the clock: the copy the app came with has nothing left to fall back to.
+- (void)expectWithin:(NSTimeInterval)seconds why:(NSString *)why {
+    [self cancelTimer];
+    if (!_versions.running.downloaded) return;
+    __weak typeof(self) weakSelf = self;
+    _timer = dispatch_block_create(0, ^{ [weakSelf bootFailed:why]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), _timer);
+}
+- (void)cancelTimer { if (_timer) dispatch_block_cancel(_timer); _timer = nil; }
+
+- (void)bootFailed:(NSString *)why {
+    [self cancelTimer];
+    if (_phase != BKPhaseLoading && _phase != BKPhaseBooting) return;
+    BKSay(@"load: did not start (%@) at %@", why, [self elapsed]);
+    if (!_versions.running.downloaded) return;
+    [_versions failed:_versions.running why:why];
+    [self startReason:@"the version before it" shippedOnly:NO];
 }
 
 - (void)pageReady {
-    BKSay(@"load: app.ready (phase %ld) at %@", (long)_phase, [self elapsed]);
-    if (_phase == BKPhaseLiveLoading) {
-        [self cancelTimer];
-        [self cancelRechecks];
-        _phase = BKPhaseLive;
-        _probeFailures = 0;
-        _nextProbe = NSDate.distantPast;
-    } else if (_phase == BKPhaseBundled && !_bundledProbeDone) {
-        _bundledProbeDone = YES;
-        [self probeForLive:@"bundled page ready"];
-    }
-}
-
-/// A bundled page on the title or main menu (or one that has not said where it is): never mid-race.
-- (BOOL)bundledOnMenu {
-    return _phase == BKPhaseBundled && (!_lastScreen || [_lastScreen isEqual:@"title"] || [_lastScreen isEqual:@"main"]);
-}
-
-- (void)goLive:(NSString *)then {
-    if (![self bundledOnMenu] || _goLiveInFlight) { BKSay(@"load: nav.goLive %@ ignored (phase %ld, screen %@)", then, (long)_phase, _lastScreen); return; }
-    BKSay(@"load: nav.goLive %@", then);
-    _goLiveInFlight = YES;
-    NSInteger a = _attempt;
-    [self probe:^(BOOL ok, NSString *why) {
-        if (a != self->_attempt) return;
-        self->_goLiveInFlight = NO;
-        if (self->_phase != BKPhaseBundled) return;
-        if (ok) { self->_probeFailures = 0; [self loadLive:[then isEqual:@"online"] ? @"/?go=online" : @"/"]; }
-        else { BKSay(@"load: live probe failed (%@)", why); [self setLiveAvailable:NO]; }
-    }];
-}
-
-- (void)probeForLive:(NSString *)trigger {
-    if (![self bundledOnMenu] || [_nextProbe timeIntervalSinceNow] > 0) return;
-    NSInteger a = _attempt;
-    [self probe:^(BOOL ok, NSString *why) {
-        if (a != self->_attempt || self->_phase != BKPhaseBundled) return;
-        BKSay(@"load: probe (%@) %@", trigger, ok ? @"ok" : [@"failed: " stringByAppendingString:why]);
-        if (ok) { self->_probeFailures = 0; self->_nextProbe = NSDate.distantPast; }
-        else {
-            static const NSTimeInterval backoff[] = { 60, 300, 900 };
-            self->_nextProbe = [NSDate dateWithTimeIntervalSinceNow:backoff[MIN(self->_probeFailures, 2)]];
-            self->_probeFailures++;
-        }
-        [self setLiveAvailable:ok];
-    }];
-}
-
-- (void)setLiveAvailable:(BOOL)v {
-    if (v == _liveAvailable) return;
-    _liveAvailable = v;
-    if (_phase == BKPhaseBundled) [self send:@"app.liveAvailable" data:@{ @"available": @(v) }];
-    [self rebuildScript];
-}
-
-- (void)scheduleRecheck {
-    static const NSTimeInterval delays[] = { 60, 300, 900 };
-    if (_recheck) dispatch_block_cancel(_recheck);
-    _recheckWaiting = NO;
-    if (_rechecksDone >= 3) return;
-    NSInteger a = _attempt;
-    __weak typeof(self) weakSelf = self;
-    _recheck = dispatch_block_create(0, ^{
-        BKGameController *s = weakSelf;
-        if (!s || a != s->_attempt || s->_phase != BKPhaseBundled) return;
-        if (![s bundledOnMenu]) { s->_recheckWaiting = YES; return; }   // runs when the page is back on a menu
-        [s runRecheck];
-    });
-    BKSay(@"load: live check %ld in %.0f s", (long)_rechecksDone + 1, delays[_rechecksDone]);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[_rechecksDone] * NSEC_PER_SEC)), dispatch_get_main_queue(), _recheck);
-}
-
-- (void)runRecheck {
-    _recheckWaiting = NO;
-    _rechecksDone++;
-    NSInteger a = _attempt;
-    [self probe:^(BOOL ok, NSString *why) {
-        if (a != self->_attempt || self->_phase != BKPhaseBundled) return;
-        BKSay(@"load: live check %ld after a failed live load: %@", (long)self->_rechecksDone, ok ? @"ok" : why);
-        [self setLiveAvailable:ok];
-        if (!ok) [self scheduleRecheck];
-    }];
-}
-
-- (void)cancelRechecks {
-    if (_recheck) dispatch_block_cancel(_recheck);
-    _recheck = nil;
-    _rechecksDone = 0;
-    _recheckWaiting = NO;
+    BKSay(@"load: app.ready at %@", [self elapsed]);
+    if (_launchUrl) { _launchUrl = nil; [self rebuildScript]; }
+    if (_phase == BKPhaseReady) return;   // the page reloaded itself
+    [self cancelTimer];
+    _phase = BKPhaseReady;
+    [_versions booted:_versions.running];
+    [self checkLater:kSettle];
 }
 
 - (void)screenIs:(NSString *)screen {
     _lastScreen = screen;
-    if (_recheckWaiting && [self bundledOnMenu]) [self runRecheck];
+    if ([screen isEqual:@"race"]) { if ([_versions stop]) _checkAt = NSDate.distantPast; return; }   // nothing competes with a race
+    [self check];
 }
 
 - (void)networkIs:(BOOL)up {
     int was = _network;
     _network = up;
-    if (up && was == 0) [self probeForLive:@"network back"];
+    if (up && was == 0) { _checkAt = NSDate.distantPast; [self check]; }
 }
 
-- (void)arm:(NSTimeInterval)seconds block:(dispatch_block_t)fn {
-    [self cancelTimer];
-    _timer = dispatch_block_create(0, fn);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), _timer);
-}
-- (void)cancelTimer { if (_timer) dispatch_block_cancel(_timer); _timer = nil; }
-
-/// GET <liveOrigin>/version.txt, no-store, 3 s: OK only for HTTP 200 with a commit SHA as the body (a captive portal
-/// or an error page fails). Calls back once, on the main thread.
-- (void)probe:(void (^)(BOOL ok, NSString *why))done {
-    static NSURLSession *session;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSURLSessionConfiguration *c = NSURLSessionConfiguration.ephemeralSessionConfiguration;
-        c.requestCachePolicy = NSURLRequestReloadIgnoringLocalAndRemoteCacheData;
-        c.URLCache = nil;
-        c.timeoutIntervalForRequest = kProbeTimeout;
-        c.timeoutIntervalForResource = kProbeTimeout;
-        session = [NSURLSession sessionWithConfiguration:c];
-    });
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[_liveOrigin stringByAppendingString:@"/version.txt"]]
-                                                       cachePolicy:NSURLRequestReloadIgnoringLocalAndRemoteCacheData timeoutInterval:kProbeTimeout];
-    [req setValue:@"no-store" forHTTPHeaderField:@"Cache-Control"];
-    __block BOOL finished = NO;
-    void (^finish)(BOOL, NSString *) = ^(BOOL ok, NSString *why) {
-        dispatch_async(dispatch_get_main_queue(), ^{ if (finished) return; finished = YES; done(ok, why); });
-    };
-    NSURLSessionDataTask *task = [session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
-        if (e) return finish(NO, e.localizedDescription);
-        NSInteger status = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 0;
-        NSString *body = [[[NSString alloc] initWithData:data ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        BOOL sha = body != nil && [body rangeOfString:@"^[0-9a-f]{7,40}\\z" options:NSRegularExpressionSearch].location != NSNotFound;
-        finish(status == 200 && sha, status == 200 ? (sha ? @"ok" : @"body is not a version") : [NSString stringWithFormat:@"HTTP %ld", (long)status]);
+/// Look for a newer version, quietly, if it is time and nobody is racing.
+- (void)check {
+#if BK_GAME_UPDATES
+    if (_phase != BKPhaseReady || _startPath || _network == 0 || [_lastScreen isEqual:@"race"] || _versions.isUpdating || _checkAt.timeIntervalSinceNow > 0) return;
+    _checkAt = [NSDate dateWithTimeIntervalSinceNow:kCheckEvery];
+    [_versions updateWithOnline:NO progress:^(NSInteger done, NSInteger total) {} done:^(NSString *result) {
+        if ([result isEqual:@"failed"] && self->_checkAt != NSDate.distantPast) self->_checkAt = [NSDate dateWithTimeIntervalSinceNow:kRetryAfter];
+        [self checkLater:MAX(1, self->_checkAt.timeIntervalSinceNow)];
     }];
-    [task resume];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kProbeTimeout + 0.2) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [task cancel]; finish(NO, @"timeout"); });
+#endif
+}
+- (void)checkLater:(NSTimeInterval)seconds {
+    if (_nextCheck) dispatch_block_cancel(_nextCheck);
+    __weak typeof(self) weakSelf = self;
+    _nextCheck = dispatch_block_create(0, ^{ [weakSelf check]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), _nextCheck);
 }
 
 /// The page the app knew is gone (a new document, or its process died): nothing it asked for holds any more.
@@ -641,7 +528,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [self stopRepeat];
 }
 
-#pragma mark - navigation (3.4 navigation lock, 5.2 watchdog)
+#pragma mark - navigation (3.4 navigation lock)
 
 - (void)webView:(id)wv decidePolicyForNavigationAction:(id<BKWK>)action decisionHandler:(void (^)(NSInteger))decide {
     NSURL *url = [action request].URL;
@@ -649,8 +536,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSString *origin = OriginOf(url);
     if (!target) { BKSay(@"nav: dropped a new-window load (%@)", url.scheme); return decide(BKPolicyCancel); }   // no browser on a TV
     if ([target isMainFrame]) {
-        BOOL live = [origin isEqual:_liveOrigin] || [origin isEqual:kReleaseLiveOrigin];
-        if ([self isAllowed:origin] && !(live && ([url.path isEqual:@"/admin"] || [url.path hasPrefix:@"/admin/"]))) return decide(BKPolicyAllow);
+        if ([self isAllowed:origin]) return decide(BKPolicyAllow);
         BKSay(@"nav: dropped a main-frame load to %@", url.scheme);
         return decide(BKPolicyCancel);
     }
@@ -659,31 +545,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     decide(BKPolicyCancel);
 }
 
-- (void)webView:(id)wv decidePolicyForNavigationResponse:(id<BKWK>)nr decisionHandler:(void (^)(NSInteger))decide {
-    NSURLResponse *r = [nr response];
-    if ([nr isForMainFrame] && [r isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)r).statusCode >= 500
-        && _phase == BKPhaseLiveLoading && !_committed) {
-        NSInteger status = ((NSHTTPURLResponse *)r).statusCode;
-        dispatch_async(dispatch_get_main_queue(), ^{ [self toBundled:[NSString stringWithFormat:@"HTTP %ld", (long)status]]; });
-        return decide(BKPolicyCancel);
-    }
-    decide(BKPolicyAllow);
-}
-
 - (void)webView:(id)wv didCommitNavigation:(id)nav {
     [self forgetPage];
     [self showSplash:NO];
-    if (nav != _watched) return;
-    _committed = YES;
-    BKSay(@"load: page committed (phase %ld) at %@", (long)_phase, [self elapsed]);
-    if (_phase != BKPhaseLiveLoading) return;
-    [self cancelTimer];
-    if (_sawBoot) return;
-    __weak typeof(self) weakSelf = self;
-    [self arm:kBootTimeout block:^{
-        BKGameController *s = weakSelf;
-        if (s && s->_phase == BKPhaseLiveLoading && !s->_sawBoot) [s toBundled:@"no app.boot within 5 s of commit"];
-    }];
+    BKSay(@"load: page committed at %@", [self elapsed]);
 }
 
 - (void)webView:(id)wv didFinishNavigation:(id)nav {
@@ -694,14 +559,14 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 }
 
 - (void)webView:(id)wv didFailProvisionalNavigation:(id)nav withError:(NSError *)e {
-    if (nav != _watched || ([e.domain isEqual:NSURLErrorDomain] && e.code == NSURLErrorCancelled)) return;
-    BKSay(@"load: load failed (%@ %ld) in phase %ld", e.domain, (long)e.code, (long)_phase);
-    if (_phase == BKPhaseLiveLoading) [self toBundled:[NSString stringWithFormat:@"provisional failure %ld", (long)e.code]];
+    if ([e.domain isEqual:NSURLErrorDomain] && e.code == NSURLErrorCancelled) return;   // replaced by another load
+    [self bootFailed:[NSString stringWithFormat:@"load failed %@ %ld", e.domain, (long)e.code]];
 }
 
-/// Amendment 4: three restarts a minute, then the bundled copy once more, then nothing until the app is back in
-/// the foreground. (Every restart is the bundled copy here: the Apple TV app always starts there.)
+/// Amendment 4: three restarts a minute, then the shipped copy once, then nothing until the app is back in the
+/// foreground. A downloaded version that ends before its title never counts: it is dropped.
 - (void)webViewWebContentProcessDidTerminate:(id)wv {
+    if ((_phase == BKPhaseLoading || _phase == BKPhaseBooting) && _versions.running.downloaded) { [self forgetPage]; return [self bootFailed:@"the web content process ended"]; }
     NSDate *now = [NSDate date];
     [_crashes addObject:now];
     [_crashes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDate *d, id b) { return [now timeIntervalSinceDate:d] < 60; }]];
@@ -709,16 +574,14 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [self forgetPage];
     if (_bundledAfterCrashes || _stopped) {
         _stopped = YES;
-        _attempt++;
         [self cancelTimer];
-        [self cancelRechecks];
         _phase = BKPhaseIdle;
         [self showSplash:YES];
         BKSay(@"load: stopped after crashes; next start when the app comes back to the foreground");
         return;
     }
     if (_crashes.count > 3) _bundledAfterCrashes = YES;
-    [self startReason:_bundledAfterCrashes ? @"web content crash, the last try" : @"web content crash"];
+    [self startReason:_bundledAfterCrashes ? @"web content crash, the last try" : @"web content crash" shippedOnly:_bundledAfterCrashes];
 }
 
 // No camera, microphone, or motion for page code on a TV.
@@ -733,6 +596,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
         [_store flush];
+        [self cancelTimer];   // a clock that runs out meanwhile would blame the version
     }
     if (!pause && [reason isEqual:@"inactive"]) {
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
@@ -745,8 +609,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [_crashes removeAllObjects];
     _bundledAfterCrashes = NO;
     _stopped = NO;
-    if (wasStopped) return [self startReason:@"foreground after repeated crashes"];
-    if (away >= 60) [self probeForLive:[NSString stringWithFormat:@"foreground after %.0f s", away]];
+    if (wasStopped) return [self startReason:@"foreground after repeated crashes" shippedOnly:NO];
+    BOOL onMenu = _phase == BKPhaseReady && ([_lastScreen isEqual:@"title"] || [_lastScreen isEqual:@"main"]);
+    if (away >= kLongAway && onMenu && ![[_versions pick].sha isEqual:_versions.running.sha]) return [self startReason:@"back after a while" shippedOnly:NO];
+    [self check];
 }
 
 #pragma mark - the Siri Remote

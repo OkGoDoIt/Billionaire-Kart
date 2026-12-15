@@ -280,7 +280,7 @@ struct GameManifest {
         job.cancel()
         return true
     }
-    var isUpdating: Bool { job != nil }
+    @objc var isUpdating: Bool { job != nil }
 
     @MainActor private func bring(online: Bool, progress: @escaping (Int, Int) -> Void) async throws -> String {
         let run = running

@@ -4,6 +4,7 @@
 // Content-Length, and Cache-Control: no-cache; `Range: bytes=` gets 206. A task WebKit has stopped is never answered.
 #import <Foundation/Foundation.h>
 
+@class BKGameVersions;
 @interface BKBundleScheme : NSObject
-- (instancetype)initWithRoot:(NSURL *)root;
+- (instancetype)initWithRoot:(NSURL *)root versions:(BKGameVersions *)versions;
 @end

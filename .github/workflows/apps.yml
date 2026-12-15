@@ -1,0 +1,262 @@
+# Builds and tests the native apps (apps/): the desktop app on Windows, macOS, and Linux (packaged and smoke-tested),
+# the Android app (JVM unit tests and a debug APK), and the iPhone and iPad app (Simulator build and unit tests).
+# It never gates the site: checks.yml and its deploy jobs do not depend on it, and nothing here deploys or signs.
+# Packages are unsigned and uploaded as short-lived artifacts so a run can be downloaded and tried.
+name: Apps
+
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'tools/build-site.mjs'
+      - '.github/workflows/apps.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'tools/build-site.mjs'
+      - '.github/workflows/apps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One package per OS, built on that OS by apps/desktop/scripts/package.mjs, then started in its smoke mode: the
+  # packaged app boots the bundled game copy on a hidden window and exits 0 only if the title is drawn with no
+  # console errors or missing files. Windows and Linux runners have no GPU, so they render in software
+  # (BK_SOFTWARE_GL=1, SwiftShader); macOS renders through Metal on the runner's virtual GPU.
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+            target: win x64
+            folder: Billionaire Kart-win32-x64
+            exe: Billionaire Kart.exe
+            archive: billionaire-kart-windows-x64.zip
+            software_gl: '1'
+          - os: macos-latest
+            name: macOS
+            target: mac universal
+            folder: Billionaire Kart-darwin-universal
+            exe: Billionaire Kart.app/Contents/MacOS/Billionaire Kart
+            archive: billionaire-kart-macos-universal.zip
+            software_gl: '0'   # SwiftShader (ANGLE over Vulkan) cannot start on macOS; the runner's VM GPU runs Metal
+          - os: ubuntu-latest
+            name: Linux
+            target: linux x64
+            folder: Billionaire Kart-linux-x64
+            exe: billionaire-kart
+            archive: billionaire-kart-linux-x64.tar.gz
+            software_gl: '1'
+    defaults:
+      run:
+        shell: bash   # Git Bash on Windows, so every step reads the same on all three
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      # build-game.mjs: tools/build-site.mjs --stamp, a copy of the committed tree with version.txt and bundle.json
+      - name: Build the bundled game copy
+        run: node build-game.mjs
+
+      - name: Package
+        run: node scripts/package.mjs ${{ matrix.target }} --skip-game
+
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox uses; allow them, so the smoke runs
+      # with the sandbox on (the app never ships --no-sandbox).
+      - name: Allow the Chromium sandbox (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # (an image without the setting has no such block; if the sandbox still cannot start, the smoke says so)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor user-namespace setting here"
+          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+
+      - name: Smoke test the package
+        env:
+          BK_SOFTWARE_GL: ${{ matrix.software_gl }}
+          APP: out/${{ matrix.folder }}/${{ matrix.exe }}
+        run: |
+          result="$RUNNER_TEMP/smoke-${{ runner.os }}.json"   # an absolute path; on Windows it is D:\a\_temp\...
+          rm -f "$result"
+          code=0
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a "$APP" --smoke="$result" --smoke-timeout=300 || code=$?
+          else
+            "$APP" --smoke="$result" --smoke-timeout=300 || code=$?
+          fi
+          # The app prints one JSON line and writes the same line to the file (a Windows GUI exe's stdout may be lost).
+          if [ ! -s "$result" ]; then echo "::error::the smoke run wrote no result (exit $code)"; exit 1; fi
+          cat "$result"
+          node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!r.ok) { console.log("::error::smoke failed: " + (r.reason || JSON.stringify(r))); process.exit(1); }' "$result"
+          [ "$code" = 0 ] || { echo "::error::the app exited $code after a passing smoke line"; exit 1; }
+
+      # Archived here, because an artifact upload does not keep the macOS app's symlinks or the executable bits.
+      - name: Archive the package
+        working-directory: apps/desktop/out
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   ditto -c -k --keepParent "${{ matrix.folder }}" "${{ matrix.archive }}" ;;
+            Linux)   tar -czf "${{ matrix.archive }}" "${{ matrix.folder }}" ;;
+            Windows) 7z a -tzip -bso0 "${{ matrix.archive }}" "${{ matrix.folder }}" ;;
+          esac
+          ls -l "${{ matrix.archive }}"
+
+      - name: Upload the package (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: apps/desktop/out/${{ matrix.archive }}
+          compression-level: 0
+          retention-days: 7
+
+      # the result line and the picture of the window it captured (smoke-<OS>.json and .png)
+      - name: Upload the smoke result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke-${{ matrix.name }}
+          path: ${{ runner.temp }}/smoke-${{ runner.os }}.*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # JVM unit tests and a debug APK. The Gradle build assembles the bundled game itself (task buildSite runs
+  # tools/build-site.mjs --stamp). No emulator.
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            apps/android/*.gradle.kts
+            apps/android/app/*.gradle.kts
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests and debug APK
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload the APK (debug)
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: apps/android/app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The project needs the iOS 27 SDK. GitHub's xcode-27 image (macOS 27, arm64) carries Xcode 27.0, 27.1 (default),
+  # and 27.2 with iOS 27 Simulator runtimes; macos-latest is still macOS 26 with Xcode 26. No signing: Simulator
+  # builds only. XcodeGen is not on the image, so it comes from Homebrew.
+  ios:
+    name: iPhone and iPad
+    runs-on: xcode-27
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build for the Simulator
+        run: |
+          xcodebuild build -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+
+      # A simulator of its own, so the run never depends on which devices the image happens to list: the newest
+      # "iPhone <n> Pro" on the newest iOS runtime no newer than the selected Xcode's SDK that offers one (an iOS 27.1
+      # runtime may offer only the iPhone Duo), else any iPhone on the newest runtime.
+      - name: Create a simulator
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          pick=$(xcrun simctl list runtimes -j | node -e '
+            const ver = s => s.split(".").map(Number), cmp = (a, b) => (a[0] - b[0]) || ((a[1] || 0) - (b[1] || 0));
+            const sdk = ver(process.argv[1]);
+            const rts = JSON.parse(require("fs").readFileSync(0, "utf8")).runtimes
+              .filter(r => r.platform === "iOS" && r.isAvailable && cmp(ver(r.version), sdk) <= 0)
+              .sort((a, b) => cmp(ver(b.version), ver(a.version)));
+            const pro = d => +((/^iPhone (\d+) Pro$/.exec(d.name) || [])[1] || 0);
+            for (const rt of rts) {
+              const best = rt.supportedDeviceTypes.filter(pro).sort((a, b) => pro(b) - pro(a))[0];
+              if (best) { console.log(best.identifier + " " + rt.identifier); process.exit(0); }
+            }
+            const any = rts.length ? rts[0].supportedDeviceTypes.filter(d => d.productFamily === "iPhone").pop() : null;
+            if (!any) { console.error("no iPhone simulator for SDK " + process.argv[1]); process.exit(1); }
+            console.log(any.identifier + " " + rts[0].identifier);' "$sdk")
+          echo "simulator: $pick"
+          udid=$(xcrun simctl create "BK Native CI iPhone" $pick)
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: |
+          xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload the test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: apps/apple/build/UnitTests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

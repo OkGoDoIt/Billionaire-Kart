@@ -35,9 +35,83 @@ function shapeProblem(d) {
   if (!isObj(d.best) || !Object.values(d.best).every(b => isObj(b) && (b.race === undefined || (Number.isFinite(b.race) && b.race > 0)) && (b.lap === undefined || (Number.isFinite(b.lap) && b.lap > 0)))) return 'best';
   if (!isObj(d.trophies) || !Object.values(d.trophies).every(t => isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && count(t.points) && count(t.stars) && t.stars <= 3)) return 'trophies';
   if (!isObj(d.drivingGuide) || !Object.values(d.drivingGuide).every(p => isObj(p) && Object.values(p).every(l => isObj(l) && typeof l.binding === 'string' && count(l.uses) && count(l.shows)))) return 'drivingGuide';
-  if (d.online !== undefined && !(isObj(d.online) && typeof d.online.name === 'string')) return 'online';
+  if (d.online !== undefined && !(isObj(d.online) && (d.online.name === undefined || typeof d.online.name === 'string'))) return 'online';   // online.js reads online?.name || ''
   return '';
 }
+
+/* ---------- the "old copy": cleanSave exactly as it was before unknown data was carried through ---------- */
+const OLD = (() => {
+  const DEFAULTS = {
+    settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true },
+    last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
+    trophies: {}, best: {}, stats: { races: 0, wins: 0, coins: 0, hitsGiven: 0, hitsTaken: 0 }, drivingGuide: {},
+  };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const CCS = [50, 100, 150, 200];
+  const LEVEL_IDS = ['easy', 'normal', 'hard'], QUALITIES = ['auto', 'low', 'medium', 'high', 'ultra'], PAD_STEERS = ['both', 'stick', 'dpad'];
+  const MAX_ID = 120, MAX_ENTRIES = 2000, MAX_TEXT = 200;
+  const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const time = v => (Number.isFinite(v) && v > 0 ? v : undefined);
+  const text = (v, max = MAX_ID) => (typeof v === 'string' && v.length <= max ? v : undefined);
+  const oneOf = (list, v, fallback) => (list.includes(v) ? v : fallback);
+  function table(raw, fix) {
+    const out = {};
+    if (!isObj(raw)) return out;
+    let n = 0;
+    for (const k of Object.keys(raw)) {
+      if (n >= MAX_ENTRIES || k.length > MAX_ID || k === '__proto__') continue;
+      const v = fix(raw[k]);
+      if (v !== undefined) { out[k] = v; n++; }
+    }
+    return out;
+  }
+  function cleanSettings(raw) {
+    const d = DEFAULTS.settings, out = clone(d), r = isObj(raw) ? raw : {};
+    for (const k of Object.keys(d)) if (typeof d[k] === 'boolean' && typeof r[k] === 'boolean') out[k] = r[k];
+    for (const k of ['music', 'sfx']) if (Number.isFinite(r[k])) out[k] = Math.min(1, Math.max(0, r[k]));
+    out.quality = oneOf(QUALITIES, r.quality, d.quality);
+    out.padSteer = oneOf(PAD_STEERS, r.padSteer, d.padSteer);
+    if (isObj(r.padBinds)) out.padBinds = r.padBinds;
+    if (isObj(r.keyBinds)) out.keyBinds = r.keyBinds;
+    return out;
+  }
+  function cleanLast(raw) {
+    const d = DEFAULTS.last, r = isObj(raw) ? raw : {}, racers = Array.isArray(r.racer) ? r.racer : [];
+    return {
+      racer: d.racer.map((id, i) => text(racers[i]) ?? id),
+      cc: oneOf(CCS, r.cc, d.cc), trialCc: oneOf(CCS, r.trialCc, d.trialCc), level: oneOf(LEVEL_IDS, r.level, d.level),
+      cup: text(r.cup) ?? d.cup, track: text(r.track) ?? d.track,
+    };
+  }
+  const cleanBest = b => {
+    if (!isObj(b)) return undefined;
+    const out = {};
+    if (time(b.race)) { out.race = b.race; if (text(b.racer)) out.racer = b.racer; }
+    if (time(b.lap)) out.lap = b.lap;
+    return out;
+  };
+  const cleanTrophy = t => (isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && t.rank <= 99 ? { rank: t.rank, points: count(t.points), stars: Math.min(3, count(t.stars)) } : undefined);
+  const cleanLesson = l => (isObj(l) && text(l.binding, MAX_TEXT) !== undefined ? { binding: l.binding, uses: count(l.uses), shows: count(l.shows) } : undefined);
+  return function cleanSave(raw) {
+    const r = isObj(raw) ? raw : {};
+    const data = {
+      settings: cleanSettings(r.settings),
+      last: cleanLast(r.last),
+      trophies: table(r.trophies, cleanTrophy),
+      best: table(r.best, cleanBest),
+      stats: Object.fromEntries(Object.keys(DEFAULTS.stats).map(k => [k, count(isObj(r.stats) ? r.stats[k] : 0)])),
+      drivingGuide: table(r.drivingGuide, p => (isObj(p) ? table(p, cleanLesson) : undefined)),
+    };
+    const name = isObj(r.online) ? text(r.online.name, 40) : undefined;
+    if (name !== undefined) data.online = { name };
+    return data;
+  };
+})();
+const canon = v => JSON.stringify(v, (k, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+/** `v` cut down to the keys `shape` has, at every depth: the part of a new load the old cleaner knows about. */
+const project = (v, shape) => (isObj(v) && isObj(shape) ? Object.fromEntries(Object.keys(shape).filter(k => k in v).map(k => [k, project(v[k], shape[k])])) : v);
+/** What Save's constructor hands cleanSave for this stored string. */
+const stored = raw => { if (raw === null) return null; if (typeof raw !== 'string') return JSON.parse(JSON.stringify(raw)); try { return JSON.parse(raw); } catch { return null; } };
 
 /** Every writer the game has, as it calls them. Throws if any of them would. */
 function writeAll(save) {
@@ -77,6 +151,9 @@ const SHAPES = {
   'online.name too long': { online: { name: huge } },
   'extra keys everywhere': { zzz: 1, settings: { zzz: { deep: 1 } }, stats: { zzz: 5, races: 3 }, last: { zzz: [] } },
   'an old save (v1 shape, no new sections)': { settings: { music: 0.5 }, best: { 'silicon-valley:tt': { race: 90.5, lap: 30.1, racer: 'elon' } }, stats: { races: 12, wins: 3 } },
+  // saved before #351 (11 to 19 Nov 2026), when the load kept every stored name: retired names are still in them
+  'a save from before #351, with retired names': { settings: { music: 0.6, sfx: 0.9, quality: 'auto', shake: true, autoGas: true, tilt: false, autoTrick: false, smartSteer: false, hudMap: true }, last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 150, level: 'normal', cup: 'seed', track: 'davos' }, trophies: { 'seed:150': { rank: 2, points: 40, stars: 1 } }, best: { 'davos:150': { race: 88.5, lap: 28.25, racer: 'elon' } }, stats: { races: 7, wins: 2, coins: 30, hitsGiven: 5, hitsTaken: 4 }, seenHowTo: true, touchRaces: 3 },
+  'online data without a name': { online: { id: 'abc', rating: 1200 } },
   'a prototype-polluting save': JSON.parse('{"__proto__": {"polluted": 1}, "best": {"__proto__": {"race": 1}}, "stats": {"__proto__": {"races": 1}}, "settings": {"__proto__": {"x": 1}}}'),
 };
 
@@ -93,12 +170,31 @@ for (const [name, raw] of Object.entries(SHAPES)) {
   ok(({}).polluted === undefined && ({}).race === undefined && ({}).races === undefined && ({}).x === undefined, `${name}: nothing leaks onto every object`);
 }
 
+/* ---------- old saves load exactly as before ---------- */
+// Every shape above, and the healthy save below, gives the game the same data the old cleaner gave it; only a save that
+// holds fields the game does not know loads differently, and then only by keeping those fields.
+const HAS_UNKNOWN = new Set(['extra keys everywhere', 'online data without a name']);
+for (const [name, raw] of Object.entries(SHAPES)) {
+  const x = stored(raw), now = cleanSave(x), then = OLD(x);
+  if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD(now)) === canon(then), `${name}: every known field loads as before`);
+  else ok(canon(now) === canon(then) && JSON.stringify(now) === JSON.stringify(then), `${name}: loads exactly as before`);
+}
+{
+  const now = cleanSave(SHAPES['extra keys everywhere']);
+  ok(now.zzz === 1 && now.settings.zzz === undefined && now.stats.zzz === 5 && now.stats.races === 3 && now.last.zzz.length === 0,
+    'extra keys everywhere: the unknown section, stats counter, and field are kept, the object-valued setting is not');
+  const retired = cleanSave(SHAPES['a save from before #351, with retired names']);
+  ok(!('autoGas' in retired.settings) && !('seenHowTo' in retired) && !('touchRaces' in retired), 'a save from before #351: retired names are dropped, not kept as unknown data');
+  ok(canon(cleanSave(SHAPES['online data without a name']).online) === canon({ id: 'abc', rating: 1200 }), 'online data without a name: kept, so a newer copy\'s online data survives before a name is chosen');
+}
+
 /* good data is kept as it was */
 const good = { settings: { music: 0.3, sfx: 0, quality: 'low', shake: false, padSteer: 'dpad', padBinds: { accelerate: [7] }, keyBinds: { kb: { gas: ['KeyW'] } } }, last: { racer: ['sam', 'zuck', 'elon', 'bill'], cc: 200, trialCc: 50, level: 'hard', cup: 'big-tech', track: 'davos' },
   best: { 'davos:200': { race: 95.25, lap: 30.5, racer: 'sam' }, 'davos:tt:50': { race: 120.75, lap: 39.5, racer: 'sam' } }, trophies: { 'seed:100': { rank: 2, points: 44, stars: 0 } },
   stats: { races: 40, wins: 9, coins: 812, hitsGiven: 77, hitsTaken: 66 }, drivingGuide: { kb: { drift: { binding: 'Space', uses: 3, shows: 2 } } }, online: { name: 'Pat' } };
-const canon = v => JSON.stringify(v, (k, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 ok(canon(cleanSave(good)) === canon({ ...good, settings: { ...cleanSave(null).settings, ...good.settings } }), 'a healthy save loads unchanged');
+ok(JSON.stringify(cleanSave(good)) === JSON.stringify(OLD(good)), 'a healthy save loads exactly as the old cleaner loaded it');
+
 
 /* ---------- the #moved= import (src/moved.js) ---------- */
 const MOVED = readFileSync(new URL('../src/moved.js', import.meta.url), 'utf8');
@@ -109,7 +205,7 @@ function arrive(fragment, existing = {}) {
   const location = { hostname: 'billionaire-kart.okgodoit.com', hash: '#moved=' + fragment, search: '', pathname: '/' };
   let threw = null;
   try {
-    runInNewContext(MOVED, { location, localStorage, history: { replaceState: () => { location.hash = ''; } }, atob: s => Buffer.from(s, 'base64').toString('binary'), btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    runInNewContext(MOVED, { window: {}, location, localStorage, history: { replaceState: () => { location.hash = ''; } }, atob: s => Buffer.from(s, 'base64').toString('binary'), btoa: s => Buffer.from(s, 'binary').toString('base64'),
       escape, unescape, fetch: () => Promise.reject(new Error('offline')), JSON, Object, Array, Error, isFinite, Math });
   } catch (e) { threw = e; }
   ok(!threw, `moved: ${fragment.slice(0, 24)}… runs without throwing${threw ? ` (${threw.message})` : ''}`);
@@ -140,6 +236,137 @@ ok(({}).race === undefined, 'moved: a prototype-polluting save leaks onto nothin
 for (const junk of ['!!!not-base64', pack('just a string'), pack([1, 2]), pack(null), pack({ [KEY]: 5 }), pack({ [KEY]: '[]' })]) {
   out = arrive(junk, before);
   ok(JSON.stringify(out) === JSON.stringify(before), `moved: junk fragment ${junk.slice(0, 16)} writes nothing`);
+}
+
+/* ---------- unknown data survives (data a newer copy of the game wrote) ---------- */
+const NEWER = {
+  settings: { music: 0.5, rumble: false, theme: 'night', fov: 72.5 },
+  last: { racer: ['sam', 'zuck', 'elon', 'bill'], cc: 150, trialCc: 150, level: 'hard', cup: 'seed', track: 'davos', mirror: true },
+  best: { 'davos:150': { race: 80, lap: 25, racer: 'elon', ghostId: 'g-1', splits: [20, 40, 60] } },
+  trophies: { 'seed:150': { rank: 1, points: 60, stars: 3, at: 1765700000000 } },
+  stats: { races: 50, wins: 20, coins: 9, hitsGiven: 4, hitsTaken: 2, 'ach:x': 1, 'racer:y': 4 },
+  drivingGuide: { kb: { drift: { binding: 'Space', uses: 3, shows: 2, mastered: true } } },
+  online: { name: 'Pat', color: 3 },
+  achievements: { first: { at: 1765700000000 } }, pins: ['a', 'b'],
+};
+const UNKNOWN_PATHS = [['settings', 'rumble'], ['settings', 'theme'], ['settings', 'fov'], ['last', 'mirror'], ['best', 'davos:150', 'ghostId'], ['best', 'davos:150', 'splits'],
+  ['trophies', 'seed:150', 'at'], ['stats', 'ach:x'], ['stats', 'racer:y'], ['drivingGuide', 'kb', 'drift', 'mastered'], ['online', 'color'], ['achievements'], ['pins']];
+const at = (o, path) => path.reduce((v, k) => (isObj(v) ? v[k] : undefined), o);
+const keeps = (d, paths = UNKNOWN_PATHS) => paths.filter(p => canon(at(d, p)) !== canon(at(NEWER, p))).map(p => p.join('.'));
+{
+  store.clear(); store.set(KEY, JSON.stringify(NEWER));
+  const save = new Save();
+  ok(!shapeProblem(save.data), 'round trip: a save with unknown data loads to a usable save');
+  ok(canon(project(save.data, NEWER)) === canon(NEWER), 'round trip: everything it holds loads unchanged, unknown data and all');
+  writeAll(save);
+  const lost = keeps(JSON.parse(store.get(KEY)), UNKNOWN_PATHS.filter(p => p[0] !== 'stats' || !['races', 'wins'].includes(p[1])));
+  ok(!lost.length, `round trip: every writer keeps the unknown data${lost.length ? ` (lost ${lost.join(', ')})` : ''}`);
+  const again = new Save().data;
+  ok(!keeps(again).length && !shapeProblem(again), 'round trip: and it loads again with the unknown data in place');
+  ok(canon(cleanSave(cleanSave(NEWER))) === canon(cleanSave(NEWER)) && canon(cleanSave(again)) === canon(again), 'round trip: cleaning twice changes nothing');
+}
+
+/* ---------- garbage among the unknown data is still cleaned ---------- */
+{
+  const big = n => 'x'.repeat(n);
+  const many = (n, v) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${String(i).padStart(3, '0')}`, v]));
+  const d = cleanSave({
+    ...many(17, 1),                                           // 17 unknown sections: 16 kept
+    [big(41)]: 1, huge: big(70000),                          // key too long; section over 64 KB
+    settings: { quality: 'potato', music: 'loud', obj: { a: 1 }, arr: [1], long: big(201), nan: NaN, ok: 'yes', n: 3, b: true, ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`s${i}`, true])) },
+    last: { ...many(40, 1), fat: big(5000) },
+    best: { 'davos:150': { race: -3, lap: 'x', racer: 'elon', fat: big(5000), keep: 1 }, 'x:1': 'fast' },
+    trophies: { 'seed:150': { rank: 0, note: 'kept?' }, 'seed:100': { rank: 2, points: 'lots', stars: 99, note: 'kept' } },
+    stats: { races: 'many', neg: -4, zero: 0, str: '9', frac: 1.7, inf: Infinity, obj: { a: 1 }, [big(121)]: 5, ...Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`c${i}`, 1])) },
+    drivingGuide: { kb: { drift: { binding: 9, extra: 1 }, item: { binding: 'KeyE', uses: -1, shows: 'x', extra: 1 } } },
+    online: { name: big(41), color: 3 },
+  });
+  const sectionKeys = Object.keys(d).filter(k => !['settings', 'last', 'trophies', 'best', 'stats', 'drivingGuide', 'online'].includes(k));
+  ok(!shapeProblem(d), 'garbage: still loads to a usable save');
+  ok(sectionKeys.length === 16 && !sectionKeys.includes('huge') && sectionKeys.every(k => k.length <= 40), 'garbage: at most 16 unknown sections, none too long or too big');
+  const S = d.settings, unknownSettings = Object.keys(S).filter(k => !(k in cleanSave(null).settings));
+  ok(S.quality === 'auto' && S.music === 0.7 && S.ok === 'yes' && S.n === 3 && S.b === true && !('obj' in S) && !('arr' in S) && !('long' in S) && !('nan' in S) && unknownSettings.length === 32,
+    'garbage: bad known settings still fall back, unknown settings are kept only as short plain values, 32 at most');
+  ok(Object.keys(d.last).length === 6 + 32 && !('fat' in d.last), 'garbage: at most 32 unknown fields per object, none over 4 KB');
+  ok(canon(d.best['davos:150']) === canon({ keep: 1 }) && !('x:1' in d.best), 'garbage: a bad best time is still dropped, its known fields never pass as unknown');
+  ok(!('seed:150' in d.trophies) && canon(d.trophies['seed:100']) === canon({ rank: 2, points: 0, stars: 3, note: 'kept' }), 'garbage: a bad trophy is still dropped whole, a good one keeps its note');
+  const st = d.stats, extra = Object.keys(st).filter(k => !['races', 'wins', 'coins', 'hitsGiven', 'hitsTaken'].includes(k));
+  ok(st.races === 0 && st.frac === 1 && !['neg', 'zero', 'str', 'inf', 'obj'].some(k => k in st) && extra.length === 512 && extra.every(k => k.length <= 120),
+    'garbage: unknown stats keep only positive finite counts (floored), 512 at most, keys up to 120 characters');
+  ok(!('drift' in d.drivingGuide.kb) && canon(d.drivingGuide.kb.item) === canon({ binding: 'KeyE', uses: 0, shows: 0, extra: 1 }), 'garbage: a bad lesson is still dropped, a good one keeps its extra field');
+  ok(canon(d.online) === canon({ color: 3 }), 'garbage: an unusable online name is still dropped, the unknown field beside it is kept');
+  const p = cleanSave(JSON.parse('{"__proto__":{"polluted":1},"zz":{"__proto__":{"polluted":1}},"settings":{"__proto__":{"polluted":1}},"last":{"__proto__":{"polluted":1}},"stats":{"__proto__":5},"best":{"a:1":{"__proto__":{"polluted":1}}}}'));
+  ok(({}).polluted === undefined && Object.getPrototypeOf(p) === Object.prototype && Object.getPrototypeOf(p.settings) === Object.prototype && Object.getPrototypeOf(p.last) === Object.prototype && Object.getPrototypeOf(p.best['a:1']) === Object.prototype,
+    'garbage: a prototype-polluting key in unknown data reaches nothing');
+}
+
+/* ---------- unknown data has one size limit across the whole save ---------- */
+// Each object has its own limits, but there are thousands of records, so a crafted save (a #moved= link, a native
+// snapshot) could pass them all and still outgrow storage, after which Save.write fails silently. 256 K in all.
+{
+  const fat = n => Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`f${i}`, `${n}`.padEnd(4000, 'x')]));
+  const raw = { best: {}, trophies: {}, drivingGuide: { kb: {} } };
+  for (let i = 0; i < 16; i++) raw[`sec${i}`] = 'y'.repeat(60000);
+  for (let i = 0; i < 150; i++) {
+    raw.best[`t${i}:150`] = { race: 90 + i, ...fat(i) };
+    raw.trophies[`c${i}:150`] = { rank: 1, points: 60, stars: 3, ...fat(i) };
+    raw.drivingGuide.kb[`l${i}`] = { binding: 'Space', uses: 1, shows: 1, ...fat(i) };
+  }
+  const rawSize = JSON.stringify(raw).length, d = cleanSave(raw), size = JSON.stringify(d).length;
+  const known = JSON.stringify(OLD(raw)).length;
+  ok(rawSize > 50e6 && size - known <= 262144 && size - known > 200000, `size: ${(rawSize / 1e6).toFixed(0)} MB of unknown data cleans to ${Math.round((size - known) / 1024)} K beside the known data (256 K at most)`);
+  ok(Object.keys(d.best).length === 150 && Object.keys(d.trophies).length === 150 && Object.keys(d.drivingGuide.kb).length === 150 && canon(OLD(d)) === canon(OLD(raw)), 'size: every record is still kept; only unknown data is cut');
+  ok(canon(cleanSave(d)) === canon(d), 'size: cleaning the result again changes nothing');
+}
+
+/* ---------- the shared merge: src/moved.js exposes it as window.BKSaveMerge ---------- */
+const exposed = { location: { hostname: 'billionaire-kart.okgodoit.com', hash: '', search: '', pathname: '/' }, window: {} };
+runInNewContext(MOVED, { ...exposed, localStorage, history: { replaceState() {} }, atob: s => Buffer.from(s, 'base64').toString('binary'), btoa: s => Buffer.from(s, 'binary').toString('base64'), escape, unescape, JSON, Object, Array, Error, isFinite, Math });
+const { better, unpack } = exposed.window.BKSaveMerge || {};
+ok(typeof better === 'function' && typeof unpack === 'function', 'merge: moved.js exposes BKSaveMerge.better and .unpack on every address');
+ok(canon(unpack(pack(NEWER))) === canon(NEWER), 'merge: unpack reads what the #moved= packer wrote');
+
+/* ---------- version skew: an older copy of the game writes the shared save ---------- */
+// The newer copy (live) wrote NEWER. An older copy (bundled) then loads it, plays one race, and writes; the newer copy
+// meets both and merges them as reconcile does (src/platform/store.js, architecture 5.4): cleanSave(better(newer, older)).
+const plays = d => { d.stats.races++; d.best['davos:100'] = { race: 91, lap: 30, racer: 'sam' }; d.settings.music = 0.2; return d; };
+const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer)), JSON.parse(JSON.stringify(older))));
+{
+  // a copy from before this change (the fixture): the unknown data is gone from what it writes...
+  const written = plays(OLD(NEWER));
+  ok(keeps(written).length === UNKNOWN_PATHS.length, 'skew, pre-passthrough copy: it drops every unknown field it loads (the hole this change closes)');
+  // ...and the merge brings back every numeric stats counter and every record, which is why new records are stats keys
+  const m = merge(written, NEWER);
+  ok(m.stats['ach:x'] === 1 && m.stats['racer:y'] === 4 && m.stats.races === 51 && m.best['davos:150'].race === 80 && m.best['davos:100'].race === 91 && m.trophies['seed:150'].rank === 1 && m.settings.music === 0.2,
+    'skew, pre-passthrough copy: the merge keeps every stats counter, record, and trophy, and the older copy\'s settings');
+  ok(!shapeProblem(m), 'skew, pre-passthrough copy: the merged save is usable');
+}
+{
+  // a copy with this change, older than the data: what it writes keeps everything, and so does the merge either way round
+  store.clear(); store.set(KEY, JSON.stringify(NEWER));
+  const save = new Save(); plays(save.data); save.write();
+  const written = JSON.parse(store.get(KEY));
+  const lost = keeps(written, UNKNOWN_PATHS.filter(p => p.join('.') !== 'stats.races'));
+  ok(!lost.length, `skew, passthrough copy: what it writes keeps every unknown field${lost.length ? ` (lost ${lost.join(', ')})` : ''}`);
+  for (const [label, m] of [['its write is newer', merge(written, NEWER)], ['the native save is newer', merge(NEWER, written)]]) {
+    const gone = keeps(m);
+    ok(!gone.length && m.stats.races === 51 && m.best['davos:100'].race === 91 && !shapeProblem(m), `skew, passthrough copy, ${label}: the merge keeps everything${gone.length ? ` (lost ${gone.join(', ')})` : ''}`);
+  }
+}
+
+{
+  // a copy with this change sets new records over records a newer copy wrote: the fields inside a record describe
+  // that record only. A new best keeps the old run's extra fields (now stale); a new trophy replaces the whole entry.
+  store.clear(); store.set(KEY, JSON.stringify(NEWER));
+  const save = new Save();
+  save.recordRace('davos', 150, 79, 24, 'sam', true);
+  save.recordCup('seed', 150, 1, 70, 3);
+  const written = JSON.parse(store.get(KEY));
+  for (const [label, m] of [['its write is newer', merge(written, NEWER)], ['the native save is newer', merge(NEWER, written)]]) {
+    const b = m.best['davos:150'], t = m.trophies['seed:150'];
+    ok(b.race === 79 && b.lap === 24 && b.racer === 'sam' && b.ghostId === 'g-1' && canon(t) === canon({ rank: 1, points: 70, stars: 3 }) && m.stats['ach:x'] === 1 && !shapeProblem(m),
+      `skew, passthrough copy sets new records, ${label}: the new records win, a best time keeps its old extra fields, a trophy loses them`);
+  }
 }
 
 console.log(fails ? `\nsave-check: ${fails} FAILED` : '\nsave-check: ok');

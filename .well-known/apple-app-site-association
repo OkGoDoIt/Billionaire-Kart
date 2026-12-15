@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["R73F7TNT65.com.okgodoit.billionairekart"],
+        "components": [
+          { "/": "/api/*", "exclude": true },
+          { "/": "/admin*", "exclude": true },
+          { "/": "/s/*.jpg", "exclude": true },
+          { "/": "/assets/*", "exclude": true },
+          { "/": "/src/*", "exclude": true },
+          { "/": "/vendor/*", "exclude": true },
+          { "/": "/", "?": { "room": "?*" } },
+          { "/": "/", "?": { "c": "?*" } },
+          { "/": "/s/*" },
+          { "/": "/t/*" }
+        ]
+      }
+    ]
+  }
+}

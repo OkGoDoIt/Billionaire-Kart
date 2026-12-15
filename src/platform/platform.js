@@ -42,7 +42,7 @@ const P = {
   os: shell ? String(shell.os || '') : browserPlatform(),
   get form() { return formFactor(); },
   version: shell ? (shell.shellVersion ?? null) : null,
-  liveOrigin: shell?.liveOrigin || (g ? g.location.origin : ''),
+  liveOrigin: shell?.liveOrigin || g?.location?.origin || '',
   has,
   get liveAvailable() { return P.mode === 'bundled' && liveAvailable; },
 

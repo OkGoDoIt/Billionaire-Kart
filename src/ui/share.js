@@ -7,11 +7,14 @@
    prepareShare(result) picks the words, makes the link's id, and draws the card straight away. The tap then shares
    the link at once (Safari refuses navigator.share() once a tap's moment has passed) and uploads the card beside it;
    the server holds a previewer's request until the upload lands. Without the race server (a plain file server, or
-   offline) the tap shares the picture itself.
+   offline) the tap shares the picture itself. Inside an app with its own share sheet (src/platform, 'share'), the
+   tap hands the app the link and the picture together; an app that can save to the player's photos ('saveImage')
+   also gets a Save picture button (savePrepared).
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
+import P from '../platform/platform.js';
 
 const W = 1200, H = 630;                            // the link-preview shape every app shows uncropped
 const INK = '#12142b', GOLD = '#ffd23c', HOT = '#ff4d6d', SKY = '#38b6ff', MINT = '#2ee6a6';
@@ -221,6 +224,7 @@ function upload(p) {
     clipboard), 'saved' (the picture was downloaded), 'preparing' (the picture is not drawn yet: tap again in a
     moment), 'again' (the browser wants a fresh tap), or 'failed'. */
 export async function sharePrepared(p) {
+  if (P.has('share')) return shareInApp(p);
   if (p.url) {
     upload(p).catch(() => {});
     if (navigator.share) {
@@ -238,11 +242,29 @@ export async function sharePrepared(p) {
     try { await navigator.share(data); return 'shared'; }
     catch (e) { if (e?.name === 'AbortError') return 'cancelled'; if (e?.name === 'NotAllowedError') return 'again'; }
   }
-  // no file sharing at all (a computer, or a phone browser without it): save the picture
+  /* no file sharing at all (a computer, or a phone browser without it): save the picture. An app's 'saveImage' is
+     not used here: every app that offers it also offers 'share' (handled above), and has its own Save picture button */
   const a = document.createElement('a');
   a.href = URL.createObjectURL(p.ready.blob); a.download = p.ready.file.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   return 'saved';
+}
+
+/** Inside an app: its share sheet gets the link (when the race server holds one) and the picture together.
+    'shared', 'cancelled', 'preparing', or 'failed'. No tap's moment to keep here, so the picture is waited for. */
+async function shareInApp(p) {
+  if (p.url) upload(p).catch(() => {});
+  try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
+  const how = await P.share({ title: p.words.title, text: p.words.head, url: p.url || undefined, image: p.ready?.file });
+  return how === 'shared' || how === 'cancelled' ? how : 'failed';
+}
+
+/** Save a prepared result's picture to the player's photos (an app with 'saveImage'). 'photos' (saved), 'denied'
+    (the player said no to photos), or 'failed'. */
+export async function savePrepared(p) {
+  try { await card(p); } catch { return 'failed'; }
+  const how = await P.saveImage(p.ready.blob, p.ready.file.name);
+  return how === 'saved' ? 'photos' : how === 'denied' ? 'denied' : 'failed';
 }
 
 export { HEADLINES };

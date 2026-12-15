@@ -3,7 +3,7 @@
    the browser code the game used before. Inside an app the same calls go through the bridge (./bridge.js) when the
    app offers the capability. Imports nothing from the game or its screens. */
 import { shell, has, request, notify, on as onEvent } from './bridge.js';
-import { formFactor } from './device.js';
+import { formFactor, racingCursor } from './device.js';
 import { onRemoteSave } from './store.js';
 
 const g = typeof window !== 'undefined' ? window : null;
@@ -22,7 +22,7 @@ function browserPlatform() {
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 
-let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, windowMode = 'windowed', wakeLock = null;
+let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null;
 const toBase64 = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
@@ -65,6 +65,7 @@ const P = {
     const text = JSON.stringify(s);
     if (text === lastState) return false;
     lastState = text; stateSent = true;
+    racingCursor(s.screen === 'race');   // a desktop app hides the mouse pointer while racing
     notify('app.state', s);
     return true;
   },
@@ -164,6 +165,8 @@ const P = {
   /** A second screen the game can move to (Play on TV). */
   display: {
     get external() { return external; },
+    /** Which screen the game shows on now: 'device' or 'external'. */
+    get using() { return displayUsing; },
     use(target) { if (has('externalDisplay')) notify('display.use', { target: target === 'external' ? 'external' : 'device' }); },
   },
   /** The game services instance (Game Center and others), set by the game once it exists. */
@@ -176,7 +179,10 @@ const P = {
 };
 if (shell) {
   onEvent('app.liveAvailable', d => { liveAvailable = d.available === true; });
-  onEvent('display.changed', d => { external = d.external && typeof d.external === 'object' ? d.external : null; });
+  onEvent('display.changed', d => {
+    external = d.external && typeof d.external === 'object' ? d.external : null;
+    displayUsing = external && d.using === 'external' ? 'external' : 'device';
+  });
   onEvent('window.changed', d => { if (d.mode === 'windowed' || d.mode === 'fullscreen') windowMode = d.mode; });
   // the app's safe-area insets (Android cutouts and bars, TV overscan) replace the browser's env(safe-area-inset-*)
   const insets = i => {

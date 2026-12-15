@@ -17,6 +17,8 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
+import P from '../platform/platform.js';
+import { primaryInput } from '../platform/device.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
 const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
@@ -562,10 +564,14 @@ export class Online {
   memberList({ valuation = false, changeRacer = false } = {}) {
     const M = this.menus;
     const el = h('div', { class: 'join-list ol-members' }), rows = new Map();
-    let field = null, debounce = null;
+    let field = null, debounce = null, nameBtn = null;
+    /* on a TV the remote's D-pad passes over your name without opening the on-screen keyboard: a button holds the
+       name, and only confirming it hands the field the keyboard; leaving the field puts the button back */
+    const tv = P.form === 'tv';
+    const showName = () => { if (!nameBtn) return; nameBtn.textContent = field.value || field.placeholder; nameBtn.classList.toggle('empty', !field.value); };
     const nameField = () => {
       if (field) return field;
-      field = h('input', { class: 'ol-name-in', type: 'text', 'data-f': true, 'data-nohover': true, maxlength: 16, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false', 'aria-label': 'Your name' });
+      field = h('input', { class: 'ol-name-in', type: 'text', 'data-f': !tv, 'data-nohover': true, maxlength: 16, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false', 'aria-label': 'Your name' });
       field.value = this.savedName;
       const send = () => { clearTimeout(debounce); debounce = null; const v = field.value; if (v !== this.savedName) this.saveName(v); if (this.room && !this.room.public) this.conn?.send({ t: 'name', name: v }); };
       field.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(send, 400); });
@@ -573,9 +579,20 @@ export class Online {
       // while the field has the keyboard, keys type into it rather than drive the menu; Enter and Escape hand it back, and up and down move on
       field.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); field.blur(); return; }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Tab') return;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Tab') { if (tv) field.blur(); return; }
         e.stopPropagation();
       });
+      /* a Steam Deck and the like: the app's own keyboard over the field, once a controller's confirm button picks it
+         (the D-pad passing over the field moves focus onto it, and that alone must not open a keyboard) */
+      field.addEventListener('click', () => {
+        if (!P.has('textInput') || !M.keyClick || primaryInput() !== 'pad') return;
+        const r = field.getBoundingClientRect();
+        P.textInput({ title: 'Your name', value: field.value, maxLength: 16, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
+      });
+      if (tv) {
+        nameBtn = h('button', { class: 'ol-name-in ol-name-btn', 'data-f': true, 'data-nohover': true, 'aria-label': 'Your name', onclick: () => { nameBtn.replaceWith(field); field.focus(); } });
+        field.addEventListener('blur', () => { if (!field.isConnected) return; showName(); field.replaceWith(nameBtn); if (M.focusEl === nameBtn) nameBtn.focus({ preventScroll: true }); });
+      }
       return field;
     };
     const update = room => {
@@ -598,7 +615,9 @@ export class Online {
         if (me && !room.public) {
           const f = nameField();
           f.placeholder = handleName(m.handle);
-          if (!row.line.contains(f)) row.line.replaceChildren(f);
+          const show = tv && !f.isConnected ? nameBtn : f;   // on a TV, the button unless the field is being typed in
+          showName();
+          if (!row.line.contains(show)) row.line.replaceChildren(show);
         } else row.line.textContent = this.nameOf(m.id, room);
         row.sub.textContent = card ? (racer ? `${racer.name} · ${racer.title}` : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
         row.tags.replaceChildren(...[!room.public && room.host === m.id && h('span', { class: 'ol-tag' }, 'Host'),
@@ -616,6 +635,12 @@ export class Online {
     if (!room) return this.s_online();
     const code = room.code, url = roomUrl(code);
     const share = M.btn('Share link', async () => {
+      if (P.has('share')) {   // inside an app: its own share sheet
+        const how = await P.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url });
+        track('invite', { room: code, how: how === 'shared' ? 'shared' : 'cancelled', members: room.members.length });
+        if (how !== 'shared' && how !== 'cancelled') { label.textContent = 'Try again'; clearTimeout(share.t); share.t = setTimeout(() => { label.textContent = 'Share link'; }, 2000); }
+        return;
+      }
       if (navigator.share) {
         let how = 'shared';
         try { await navigator.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url }); } catch { how = 'cancelled'; }
@@ -643,8 +668,10 @@ export class Online {
     const instead = h('div', { class: 'panel ol-instead' }, h('h3', {}, 'Joining a friend?'),
       h('div', { class: 'ol-instead-btns' }, scanInstead, M.btn('Type their code', () => M.open('onlineJoin'), { cls: 'small' })));
     // the grid: your code and, while you are alone, the way into a friend's room beside it; who is here below
+    // on a TV there is nothing to share from: the code and a larger QR code, for the phones in the room
+    const tv = P.form === 'tv';
     const grid = h('div', { class: 'ol-room' },
-      h('div', { class: 'panel ol-code-card' }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), share)),
+      h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share)),
       instead, members);
     const rules = h('span', { class: 'ol-line' });
     const rulesBtn = M.btn('Change rules', () => M.open('onlineRules'), { cls: 'small' });

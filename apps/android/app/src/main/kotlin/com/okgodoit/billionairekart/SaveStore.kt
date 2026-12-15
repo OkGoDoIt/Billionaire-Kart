@@ -105,7 +105,8 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
     companion object {
         /** Keys the web may mirror (3.4). */
         val KEY = Regex("^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$")
-        const val MAX_KEYS = 64
+        /** One ghost per track and engine class, and the main save: sixteen tracks pass 64. The same in every app. */
+        const val MAX_KEYS = 256
         const val MAX_TOTAL_CHARS = 20L * 1024 * 1024
         private const val SUFFIX = ".json"
 

@@ -1,5 +1,4 @@
 import java.io.File
-import java.time.Instant
 import javax.inject.Inject
 
 plugins {
@@ -90,10 +89,10 @@ dependencies {
     testImplementation("org.json:json:20250517")
 }
 
-/* The bundled copy of the game: tools/build-site.mjs writes the published folder into build/generated/site-assets/site,
-   which becomes an assets source folder (served at https://appassets.androidplatform.net by SiteAssets). It uses
-   --stamp (a copy of the committed tree with version.txt and bundle.json) when build-site.mjs knows that option;
-   until then it copies the working tree and writes version.txt and bundle.json here. Nothing generated is committed. */
+/* The bundled copy of the game: `tools/build-site.mjs <dir> --stamp` copies the committed HEAD (never the working
+   tree) into build/generated/site-assets/site with version.txt and bundle.json, and never copies assets/bliss.jpg. That
+   folder becomes an assets source folder, served at https://appassets.androidplatform.net by SiteAssets. Nothing
+   generated is committed. The copy depends only on HEAD, so the task is up to date while HEAD is unchanged. */
 abstract class BuildSiteTask : DefaultTask() {
     @get:Inject abstract val execOps: ExecOperations
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
@@ -104,22 +103,14 @@ abstract class BuildSiteTask : DefaultTask() {
     fun run() {
         val root = repoRoot.get().asFile
         val site = File(outputDir.get().asFile, "site")
-        val script = File(root, "tools/build-site.mjs")
-        val stamp = script.readText().contains("--stamp")
         execOps.exec {
             workingDir(root)
             // Android Studio's PATH may not include Homebrew's node.
             environment("PATH", "/opt/homebrew/bin:/usr/local/bin:" + (System.getenv("PATH") ?: ""))
-            commandLine(listOf("node", script.path, site.path) + (if (stamp) listOf("--stamp") else emptyList()))
+            commandLine("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp")
         }
-        if (!stamp) {
-            val sha = head.get()
-            File(site, "version.txt").writeText(sha + "\n")
-            File(site, "bundle.json").writeText(
-                "{\"sha\":\"$sha\",\"builtAt\":\"${Instant.now()}\",\"contract\":1}\n")
-        }
-        // The owner's private photo is gitignored but present in working trees: it never ships.
-        File(site, "assets/bliss.jpg").delete()
+        check(!File(site, "assets/bliss.jpg").exists()) { "assets/bliss.jpg must never ship" }
+        check(File(site, "version.txt").readText().trim() == head.get()) { "stamped copy does not match HEAD" }
     }
 }
 
@@ -132,7 +123,6 @@ val buildSite = tasks.register<BuildSiteTask>("buildSite") {
     repoRoot.set(repoRootDir)
     head.set(gitHead)
     outputDir.set(layout.buildDirectory.dir("generated/site-assets"))
-    outputs.upToDateWhen { false } // the working-tree copy has no cheap fingerprint; copying takes seconds
 }
 
 androidComponents {

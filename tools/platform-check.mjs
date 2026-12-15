@@ -23,7 +23,8 @@
        vibrationActuator gets exactly the calls it got before W5 (a recorded sequence);
      - a TV remote (form 'tv', keys as an Android WebView delivers them: key 'Enter' / 'ArrowDown' … with no code)
        starts the game from the title, moves through the main menu, opens and leaves Options, starts a race, and
-       Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one.
+       Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one; a race hint never names
+       a key there: no hint with the remote alone, the controller's button with one connected.
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
        the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
@@ -791,6 +792,24 @@ try {
     ok(w.screen === 'race', 'TV: Center through the menus starts a race');
     ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
     await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    // the race hint: with no controller there is no button to name; with one, a held item names its button
+    const hint = pad => page.evaluate(async pad => {
+      const list = pad ? [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 1 }] : [];
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
+      const k = BK.app.session.race.players[0], seen = new Set();
+      for (let i = 0; i < 100; i++) {   // up to 10 s: a hint rests 6 s after the one before it
+        k.item = 'boost'; k.itemUses = 1; k.rouletteT = 0;
+        const card = document.querySelector('.hint-card');
+        if (card && !card.hidden) { seen.add(card.innerText.replace(/\s+/g, ' ').trim()); if (/Use item/.test(card.innerText)) break; }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      k.item = null;
+      return [...seen];
+    }, pad);
+    const alone = await hint(false), padded = await hint(true);
+    ok(!alone.length, 'TV: no race hint with the remote alone: ' + JSON.stringify(alone));
+    ok(padded.includes('LB Use item') && !padded.some(t => /Space|Enter|Shift|[↑↓←→]/.test(t)), 'TV: with a controller, a held item says its button: ' + JSON.stringify(padded));
+    await page.evaluate(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
     w = await remote('MediaPlayPause', 'Play/Pause');
     ok(w.screen === 'pause', 'TV: Play/Pause pauses the race');
     w = await remote('MediaPlayPause', 'Play/Pause');
@@ -1366,6 +1385,12 @@ try {
       await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
       const race = await page.evaluate(() => ({ touch: !!BK.app.session?.touch, overlay: !!document.querySelector('.tc-zone'), hudTouch: !!document.querySelector('.hud-touch'), assist: BK.app.session?.race.players[0].assist?.steer || 0 }));
       ok(!race.touch && !race.overlay && !race.hudTouch && race.assist === 0, 'W4b TV: a race has no touch overlay and no steering assist: ' + JSON.stringify(race));
+      ok(await page.evaluate(async () => {
+        const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+        A.online.state = 'ready'; A.online.me = { id: 'm1', handle: { title: 0, n: 1234 }, rating: { valuation: 0 } };
+        const t = A.online.s_online().el.textContent;
+        return /A private room\. Share the code\./.test(t) && !/link/i.test(t);
+      }), 'W4b TV: the Online screen speaks of a code, not a link');
       // the friends room: your name is a button the D-pad passes over; only confirming it opens the field; no Share link
       await page.evaluate(() => BK.app.quitToMenu());
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });

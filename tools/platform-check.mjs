@@ -784,6 +784,53 @@ try {
     ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').length === 1 && await page.evaluate(() => !performance.getEntriesByType('resource').some(e => /\/healthz|\/api\//.test(e.name))), 'bundled: never asks a race server, and the room link sent nothing to the app');
     await clean(c, 'bundled online');
   }
+
+  // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
+  //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse
+  //     pointer, as an Android TV's web view reports one. Nothing is pressed first: a key press would count as a keyboard.
+  {
+    const words = page => page.evaluate(async () => {
+      const M = BK.app.menus, text = s => document.querySelector(s)?.textContent.trim();
+      const title = text('.press');
+      M.reset('main'); M.open('howto');
+      const chips = [...document.querySelectorAll('.howto-head .chip')].map(b => b.textContent.trim()), tips = text('.tips li:nth-child(2) b');
+      BK.app.flow = { mode: 'vs', players: 1 }; M.reset('main'); M.open('players');
+      const cards = [...document.querySelectorAll('.pcount')].map(b => !b.disabled), hint = text('.menu-head p');
+      M.open('join', { n: 2 });
+      const join = text('.menu-head p');
+      M.reset('main');
+      return { title, chips: chips.join(', '), tips, cards: cards.join(','), hint, join };
+    });
+    const KEYS = 'Each player presses a driving key or their controller’s confirm button. Shared keyboard: W for Player 1, ↑ for Player 2.';
+    const PADS = 'Each player presses their controller’s confirm button.';
+    const ALONE = 'Connect controllers to race together on one screen.', FOUR = 'Up to four on one screen.';
+    const cases = [
+      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: 'Controller', tips: 'Trick off ramps', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: 'Controller', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: 'Keyboard, Controller', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: 'Touch, Controller', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: 'Touch, Controller', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      // a browser: what it showed before
+      ['browser with touch', null, true, { title: 'Tap to start', chips: 'Touch, Keyboard, Controller', cards: 'true,false,false,false', hint: ALONE, join: KEYS }],
+      ['browser without touch', null, false, { title: 'Press any button', chips: 'Keyboard, Controller', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+    ];
+    for (const [label, shell, phone, want] of cases) {
+      const c = await open({ shell, phone });
+      if (await c.page.$('.install-overlay')) await c.page.evaluate(() => document.querySelector('.install-overlay').remove());
+      const got = await words(c.page);
+      const bad = Object.keys(want).filter(k => got[k] !== want[k]);
+      ok(!bad.length, `words, ${label}: ${bad.length ? bad.map(k => `${k} "${got[k]}" (want "${want[k]}")`).join('; ') : `"${got.title}"; How to play: ${got.chips}; players ${got.cards}`}`);
+      await clean(c, `words, ${label}`);
+    }
+    // a tablet in the app once a keyboard is used: its keys are named, and a second player can join on them
+    {
+      const c = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
+      await c.page.keyboard.press('Shift');
+      const got = await words(c.page);
+      ok(got.chips === 'Touch, Keyboard, Controller' && got.cards === 'true,true,true,true' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; players ${got.cards}`);
+      await clean(c, 'words, tablet with a keyboard');
+    }
+  }
 } catch (e) { fails++; console.error('platform-check: FAIL', e.message); }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

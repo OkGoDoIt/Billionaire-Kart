@@ -162,6 +162,22 @@ final class GoLiveTests: XCTestCase {
         XCTAssertEqual(rig.loader.phase, .bundled)
     }
 
+    /// "Can't reach the online server" asks the player to try again: the link opened again there is checked, the
+    /// network coming back is noticed there, and Online (the page's own request) still needs the menu.
+    func testALinkOpenedAgainFromTheUnreachableScreenIsChecked() {
+        let rig = offlineRig()
+        rig.send("app.state", #"{"screen":"linkUnreachable"}"#)
+        rig.send("nav.goLive", #"{"then":"online"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.loader.networkChanged(satisfied: true)
+        XCTAssertEqual(rig.probes.count, 2)
+        rig.probes[1](false, "not yet")
+        XCTAssertTrue(rig.loader.goLive(link: "http://localhost:5210/?room=BCDF", otherwise: { XCTFail("not to the page") }))
+        rig.probes[2](true, "ok")
+        XCTAssertEqual(rig.loader.phase, .liveLoading)
+        XCTAssertEqual(rig.loader.launchUrl, "http://localhost:5210/?room=BCDF")
+    }
+
     func testLiveDownTellsThePage() {
         let rig = Rig(live: live)
         rig.send("app.state", #"{"screen":"main"}"#)

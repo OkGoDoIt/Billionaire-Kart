@@ -77,6 +77,7 @@ function hold(app, link) {
 /** The link needs the race server, and this is the bundled copy, which has none: say so on the main menu. */
 function unreachable(app) {
   const M = app.menus;
+  if (M.screen?.spec.name === 'linkUnreachable') return;   // the same link again: one screen, so Back still leaves it
   if (M.screen?.spec.name === 'title') M.reset('main');
   M.open('linkUnreachable');
 }

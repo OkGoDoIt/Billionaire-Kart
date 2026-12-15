@@ -54,7 +54,7 @@ class Shell(
     var lastScreen: String? = null
         set(value) {
             field = value
-            if (recheckWaiting && onMenu()) runRecheck() else networkCheck()
+            if (recheckWaiting && mayCheck()) runRecheck() else networkCheck()
         }
 
     private var attempt = 0
@@ -252,7 +252,7 @@ class Shell(
 
     /** The one check the network's return earned: no 1, 5, or 15 min wait, but never off the menu or twice in 10 s. */
     private fun networkCheck() {
-        if (!networkCame || networkTimer != null || phase != Phase.BUNDLED || reprobing || !onMenu()) return
+        if (!networkCame || networkTimer != null || phase != Phase.BUNDLED || reprobing || !mayCheck()) return
         val wait = networkCheckedAt?.let { it + NETWORK_GAP_MS - fx.now() } ?: 0
         if (wait > 0) {
             networkTimer = fx.after(wait) { networkTimer = null; networkCheck() }
@@ -270,9 +270,16 @@ class Shell(
 
     private fun onMenu() = lastScreen == "title" || lastScreen == "main"
 
+    /**
+     * Where a link from outside and the checks for the live game may run: the menu, and "Can't reach the online server".
+     * The page shows that screen only for a link it could not follow, never over a race, its results, or a room, and a
+     * player who opens the link again there is trying again.
+     */
+    fun mayCheck() = onMenu() || lastScreen == "linkUnreachable"
+
     private fun reprobe(why: String, noWait: Boolean = false) {
         if (phase != Phase.BUNDLED || reprobing) return
-        if (!onMenu()) return
+        if (!mayCheck()) return
         if (!noWait) {
             if (fx.now() < reprobeNotBefore) return
             if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
@@ -308,7 +315,7 @@ class Shell(
         recheckTimer = fx.after(delay) {
             recheckTimer = null
             if (gen != attempt || phase != Phase.BUNDLED) return@after
-            if (onMenu()) runRecheck()
+            if (mayCheck()) runRecheck()
             else {
                 recheckWaiting = true
                 fx.log("live check ${rechecksDone + 1} waits for the title or main menu (screen $lastScreen)")

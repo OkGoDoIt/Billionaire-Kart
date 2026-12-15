@@ -293,6 +293,11 @@ final class LoadController {
         return true
     }
 
+    /// Where a link from outside and the checks for the live copy may run: the menu, and "Can't reach the online
+    /// server". The page shows that screen only for a link it could not follow, never over a race, its results, or a
+    /// room, and a player who opens the link again there is trying again.
+    private var bundledMayCheck: Bool { bundledOnMenu || (phase == .bundled && lastScreen == "linkUnreachable") }
+
     /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one check at a time. With
     /// `link` (amendment 11, already checked by `LinkRouter.fromPage`) the live copy loads `/` with it as
     /// `BKShell.launchUrl`, and a check that is already running takes the link on.
@@ -306,12 +311,12 @@ final class LoadController {
         tryLive(GoLive(path: then == "online" ? "/?go=online" : "/", link: nil, otherwise: {}))
     }
 
-    /// A warm room, challenge, or `?go=online` link while the bundled copy is on the title or main menu: probe, then
+    /// A warm room, challenge, or `?go=online` link while the bundled copy is on a screen `bundledMayCheck` allows: probe, then
     /// load live `/` with the link as `BKShell.launchUrl`, as a cold launch with that link would (5.2 step 1, 5.6). Returns false
     /// when the link should go to the current page as `link.open` now; `otherwise` runs when the live copy is not
     /// loaded after all (the probe failed, or the page left the menu while it ran).
     func goLive(link: String, otherwise: @escaping () -> Void) -> Bool {
-        guard bundledOnMenu else { return false }
+        guard bundledMayCheck else { return false }
         BKLog.say("load: warm link on the bundled copy; trying live")
         tryLive(GoLive(path: "/", link: link, otherwise: otherwise))
         return true
@@ -334,7 +339,7 @@ final class LoadController {
                 return target.otherwise()
             }
             self.probeFailures = 0
-            guard self.bundledOnMenu else {
+            guard target.link == nil ? self.bundledOnMenu : self.bundledMayCheck else {
                 BKLog.say("load: live is up but the page left the menu (screen \(self.lastScreen ?? "none")); staying")
                 self.setLiveAvailable(true)
                 return target.otherwise()
@@ -370,7 +375,7 @@ final class LoadController {
     /// Bundled pages only, never mid-race: away from the title and main menu it waits until the page is back there.
     func probeForLive(trigger: String) {
         guard phase == .bundled else { return }
-        guard bundledOnMenu else { triggerWaiting = trigger; return }
+        guard bundledMayCheck else { triggerWaiting = trigger; return }
         let t = now()
         if t < nextTriggerProbe {
             guard networkIsBack else { return }
@@ -422,7 +427,7 @@ final class LoadController {
         let a = attempt
         let w = DispatchWorkItem { [weak self] in
             guard let self, a == self.attempt, self.phase == .bundled else { return }
-            guard self.bundledOnMenu else {
+            guard self.bundledMayCheck else {
                 self.recheckWaiting = true
                 BKLog.say("load: live check \(self.rechecksDone + 1) waits for the title or main menu (screen \(self.lastScreen ?? "none"))")
                 return
@@ -449,7 +454,7 @@ final class LoadController {
     private func screenChanged(_ screen: String) {
         lastScreen = screen
         onScreen?(screen)
-        guard bundledOnMenu else { return }
+        guard bundledMayCheck else { return }
         if recheckWaiting { runRecheck() } else if let t = triggerWaiting { triggerWaiting = nil; probeForLive(trigger: t) }
     }
 

@@ -240,6 +240,19 @@ class ShellTest {
         assertTrue(g.probes.isEmpty())
     }
 
+    /** "Can't reach the online server" asks the player to try again: the network coming back is noticed there, and a link
+     *  opened again there may be checked. Online (the page's own request) still needs the menu. */
+    @Test fun theUnreachableScreenCountsForChecksAndLinksButNotForGoLive() {
+        val f = Fake().apply { net = false }; val s = shell(f)
+        s.start(); s.lastScreen = "linkUnreachable"
+        assertTrue(s.mayCheck()); assertFalse(s.mayGoLive(Origins.BUNDLED))
+        f.net = true; s.onNetwork(true)
+        assertEquals(1, f.probes.size); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        assertEquals("nothing loads by itself", listOf(bundled), f.loads)
+        s.lastScreen = "race"; assertFalse(s.mayCheck())
+    }
+
     @Test fun startPathAndForcedBundle() {
         Fake().let { f -> val s = shell(f, startPath = "/apps/shared/probe.html"); s.start(); f.advance(60_000)
             assertEquals(listOf("$live/apps/shared/probe.html"), f.loads); assertEquals(Shell.Phase.UNWATCHED, s.phase) }

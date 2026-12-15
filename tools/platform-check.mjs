@@ -1171,7 +1171,12 @@ try {
     await link(page, '/?room=BCDF');
     await page.waitForTimeout(400);
     ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink, live game down: a room link shows the unreachable screen and sends nothing');
+    // the same link again: still one such screen, so Back leaves it
+    await link(page, '/?room=BCDF');
+    await page.waitForTimeout(400);
     await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'bundled with liveLink, live game down: after the same link twice, Back leaves the unreachable screen');
     // held through a race: the notice goes once, from the main menu, after the player leaves the results
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: true } }));
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });

@@ -593,12 +593,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
     }
 
-    /** The bundled copy is showing its title or main menu, or has not said where it is yet (amendment 2). */
-    private fun onBundledMenu(): Boolean {
-        if (currentOrigin != Origins.BUNDLED || shell.phase != Shell.Phase.BUNDLED) return false
-        val s = shell.lastScreen
-        return s == null || s == "title" || s == "main"
-    }
+    /** The bundled copy is on a screen a link may try the live game from, or has not said where it is yet (amendment 2). */
+    private fun onBundledMenu(): Boolean = currentOrigin == Origins.BUNDLED && shell.phase == Shell.Phase.BUNDLED &&
+        (shell.lastScreen == null || shell.mayCheck())
 
     // ---- Camera (3.6.9): only for the QR scan on the online join screen -------------------------------------------
 

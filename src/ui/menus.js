@@ -81,6 +81,9 @@ export class Menus {
       if (target && this.screen?.el.contains(target)) this.focus(target, false);
     });
     this.layer.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-f]'); if (t && t !== this.focusEl && e.pointerType === 'mouse' && !t.hasAttribute('data-nohover')) this.focus(t, false); });
+    // inside an app, a touch player feels every choice once as the finger lifts, and a way back (the Back button, or a
+    // button marked data-back) as Back and nothing else; a browser sends nothing (src/platform/haptics.js)
+    this.layer.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && !b.disabled) app.haptics?.ui(b.matches('.back, [data-back]') ? 'uiBack' : 'uiConfirm'); }, true);
     // screens that frame the 3D scene (racer select, podium) re-measure when the layout changes
     app.gfx.resizeHooks.add(() => requestAnimationFrame(() => this.screen?.onLayout?.()));
   }
@@ -101,7 +104,7 @@ export class Menus {
     const cur = this.screen; if (!cur) return;
     if (cur.onBack) { if (cur.onBack() === false) return; }
     const prev = this.stack.pop();
-    this.app.audio?.ui('back'); this.app.haptics?.ui('uiBack');   // (haptics: an app's touch player only)
+    this.app.audio?.ui('back');
     if (prev) this._mount(prev); else this.close();
   }
   close() { if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
@@ -154,7 +157,7 @@ export class Menus {
   handle(action, device) {
     const s = this.screen; if (!s) return false;
     if (s.onAction && s.onAction(action, device) === true) return true;
-    if (action === 'back' || action === 'pause') { this.back(); return true; }
+    if (action === 'back' || action === 'pause') { this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack'); return true; }   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
     if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
     if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
     return false;
@@ -174,13 +177,19 @@ export class Menus {
     if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
     const r = this.focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    // a row marked data-row reads as one line however far apart its buttons are (your card in a friends' room): left and
+    // right stay in it while it has more that way, and up and down stop at it rather than pass between its buttons
+    const here = this.focusEl.closest('[data-row]');
     let best = null, bs = Infinity;
     for (const e of all) {
       if (e === this.focusEl) continue;
       const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
       const along = ex * dx + ey * dy; if (along < 4) continue;
       // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
-      const across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
+      let across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
+      const row = e.closest('[data-row]');
+      if (row && row === here) { if (dx) across -= 1e4; }
+      else if (row && dy) { const w = row.getBoundingClientRect(); if (w.left <= cx && w.right >= cx) across *= 0.25; }
       const score = along + across * 2.4;
       if (score < bs) { bs = score; best = e; }
     }
@@ -210,8 +219,8 @@ export class Menus {
     return false;
   }
   _scrollBy(e, top) { e.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-  btn(label, onClick, { cls = '', def = false, sub = null, icon = null } = {}) {
-    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, onclick: () => { this.app.haptics?.ui('uiConfirm'); onClick(); } }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
+  btn(label, onClick, { cls = '', def = false, sub = null, icon = null, back = false } = {}) {   // back: it only leaves what is open (Back, Cancel, Done)
+    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, 'data-back': back, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
@@ -356,8 +365,8 @@ export class Menus {
   s_quit() {
     const el = h('div', {}, h('div', { class: 'panel narrow' },
       h('h1', {}, 'Quit the game?'),
-      this.btn('Quit', () => P.quit(), { cls: 'go' }),
-      this.btn('Cancel', () => this.back(), { def: true })));
+      this.btn('Quit', () => P.quit(), { cls: 'danger' }),
+      this.btn('Cancel', () => this.back(), { def: true, back: true })));
     return { el };
   }
 
@@ -531,7 +540,7 @@ export class Menus {
         label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
         return;
       }
-      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
+      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
       let how = 'Link copied';
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
@@ -777,7 +786,7 @@ export class Menus {
       bindings[layout][action].splice(slot, 1); persist(); drawRow(action);
       stop('Alternate key removed.');
     }, { cls: 'small' });
-    const cancel = this.btn('Cancel', () => stop('Key unchanged.'), { cls: 'small' });
+    const cancel = this.btn('Cancel', () => stop('Key unchanged.'), { cls: 'small', back: true });
     const prompt = h('div', { class: 'key-prompt', hidden: true }, remove, cancel);
     const capture = (action, slot, button) => {
       clearCapture(); field = { action, slot, button };
@@ -823,7 +832,7 @@ export class Menus {
     const el = h('div', {}, this.header('Keyboard', 'Choose a key to change it. Players 1 and 2 share one keyboard.'),
       h('div', { class: 'panel key-panel' }, h('div', { class: 'seg key-profiles' }, profiles.map(([, b]) => b)), list,
         h('div', { class: 'key-status' }, message, prompt),
-        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small' }))));
+        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small', back: true }))));
     return { el, onClose: clearCapture, onAction: action => {
       if (!field) return false;
       if (action === 'back') { stop('Key unchanged.'); return true; }
@@ -953,7 +962,7 @@ export class Menus {
     const el = h('div', {}, this.header('Controller'),
       h('div', { class: 'panel pad' }, diagram, readout, list, steerRow,
         note,
-        h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go' }))));
+        h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go', back: true }))));
     drawAll(); drawSteer();
     return {
       el,
@@ -1028,7 +1037,7 @@ export class Menus {
       controls,
       h('div', { class: 'panel' }, h('h3', {}, 'Go faster'), h('ul', { class: 'tips' }, tips.map(t => h('li', {}, h('b', {}, t[0]), h('span', {}, t[1]))))),
       installPanel()),
-      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true }), this.btn('Controller buttons', () => this.open('pad')), this.btn('See the items', () => this.open('items'))));
+      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), this.btn('Controller buttons', () => this.open('pad')), this.btn('See the items', () => this.open('items'))));
     return { el };
   }
 

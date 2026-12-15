@@ -249,17 +249,17 @@ Then record the addition in the amendments.
 Other changes that reach the apps:
 
 - **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and commit what it writes. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
-- **The number of tracks:** each app keeps at most 64 save keys, and a ghost takes one per track and engine class. Thirteen tracks use up to 53. With sixteen, a player with every ghost passes the limit and new ghosts are dropped. Raise the limit in all four save stores before then: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
+- **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | **Apps** (`.github/workflows/apps.yml`) | Pull requests, and pushes to `main` or `claude/native-apps`, that touch `apps/`, `src/platform/`, `index.html`, `tools/build-site.mjs`, the achievements, the tracks, or the workflow. Also by hand, once the file is on `main`. | **Desktop:** unit tests, a package, and its self-test on Windows, macOS, and Linux. **Android:** unit tests, debug APK, and minified release build. **iPhone and iPad:** Game Center file check, Simulator build, and unit tests. |
-| **Checks** (`.github/workflows/checks.yml`) | Pull requests to `main` and pushes to `main` | As before, plus the job `app-bridge`: the Game Center file check (blocking for the job), and `pad-scroll-check` and `platform-check` (advisory, because both fail with software rendering). |
+| **Checks** (`.github/workflows/checks.yml`) | Pull requests to `main` and pushes to `main` | As before, plus the job `app-bridge`: the Game Center file check, `pad-scroll-check`, and `platform-check`. Any of them can turn the job red. |
 
 Neither the Apps workflow nor `app-bridge` holds up a deploy of the site. Apps signs nothing and uploads nothing to a store. Its desktop packages and debug APK can be downloaded from the run page for seven days. The Apple TV app is not in CI.
 

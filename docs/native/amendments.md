@@ -168,11 +168,8 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
     `nav.goLive`. There, a player who starts a race within the 3 seconds the check may take can lose it to the live load.
 21. **`platform` and `os` may be `tvos`** (3.1), with `form: 'tv'`, from the Apple TV app. Its insets are 60 points top and
     bottom and 80 at the sides. Android TV keeps 27 and 48. The admin's analytics have no label for `tvos`.
-22. **Which links move the bundled copy to the live one (5.2 step 1, amendment 2) differs.** Every app does it for a room
-    link and `?go=online`. iOS also does it for a challenge link (`/?c=<id>` and `/s/<id>`), at launch too. On Android and
-    desktop a challenge link that finds the bundled copy goes to the page, which hands it back through `nav.goLive`.
-23. **Links while a failed live load is backing off (amendment 3) differ too.** Desktop gives the link to the bundled page
-    without a new check. iOS and Android check again, because a link is the player's own act. The lead has not chosen one rule.
+22. Settled: see 28.
+23. Settled: see 28.
 24. **The live check on iOS and Android refuses redirects.** Desktop follows them.
 25. **`keepAwake` on desktop** is announced and uses `powerSaveBlocker`, as 3.6.8 says.
 26. **When a page keeps crashing (amendment 4)**, each app ends differently. iOS shows "The game didn't load." with Reload.
@@ -183,9 +180,6 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 
 ## The save
 
-- **64 keys (3.4, 3.6.1) is still the limit in every app.** A ghost takes one key per track and engine class, so 13 tracks
-  use up to 53 with the main save, and a debug build adds the probe page's key. Sixteen tracks pass the limit. New ghosts
-  are then refused with only a log line. Raise the limit in all four stores before the sixteenth track.
 - **A damaged save file is kept**, not only treated as absent: iOS renames it, and desktop copies it to `.bad`. Desktop
   writes nothing for a key whose file it could not read.
 - **Apple TV:** the main save is in user defaults, at most 400 KB, and ghosts are in the caches folder, which tvOS may clear.
@@ -194,13 +188,11 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 
 - **iOS:** the build script is `apps/apple/scripts/build-game.sh`, and it first checks the Game Center files. The simulators
   run iOS 27.0: the iOS 27.1 runtime would not create them on this Mac. There are more debug launch arguments than 10.1 lists.
-- **Android:** `configChanges` (10.2) also holds `locale`, `layoutDirection`, `mcc`, `mnc`, `fontWeightAdjustment`,
-  `grammaticalGender`, `colorMode`, and `touchscreen`. Debug builds also take the overrides as intent extras. The version
-  code is the commit count. `bundleRelease` fails without a signing key; `assembleRelease` does not. The TV banner is in
-  `drawable-xhdpi` and `drawable-xxxhdpi`.
+- **Android:** debug builds also take the overrides as intent extras. The version code is the commit count. `bundleRelease`
+  fails without a signing key; `assembleRelease` does not. The TV banner is in `drawable-xhdpi` and `drawable-xxxhdpi`.
 - **Desktop:** a packaged app refuses 16 switches, not three (`BAD_SWITCHES` in `main.js`).
-- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`. `platform-check` and
-  `pad-scroll-check` are advisory there, because both fail with software rendering. No deploy waits for the job.
+- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`, and any of them can turn it red.
+  No deploy waits for the job.
 
 ## Settled from "Known items for the last wave"
 
@@ -218,3 +210,22 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 - Android's "Update needed" screen uses the system font, because Android cannot read the game's WOFF2 files.
 - A link to `/s/<id>.jpg` still opens the Android app (amendment 16).
 - The first iOS launch after an install is slow in the Simulator, and the cause is not known.
+
+## Decided by the lead after the review
+
+28. **Links try the live game first, in every app (5.2, amendments 2 and 3).** A link is the player's own act. A room link,
+    a challenge link (`/?c=<id>` and `/s/<id>`), and `?go=online` always check the live origin first, at launch and while the
+    bundled copy is on `title` or `main`, also during the 1, 5, or 15 minute wait after a failed live load. Only when the
+    check fails does the bundled page get the link. The Apple TV app takes no links.
+29. **The save store keeps at most 256 keys (3.4, 3.6.1; it was 64).** A ghost takes one key per track and engine class, so
+    sixteen tracks alone pass 64, and new ghosts were dropped without a word. Every byte limit stays as it is. All four stores.
+30. **When the network comes back after being gone, the next live check skips the wait (amendment 3),** once, and at most
+    every 10 seconds. It still runs only on `title` or `main`, and loads nothing by itself. Every app.
+31. **Names of counters in `stats` (4.3, `STAT_NAME` in `src/core/save.js`).** A letter, then up to 40 letters, digits, or
+    `_`, then optionally `:` and an id of 1 to 100 letters, digits, `.`, `_`, or `-`: `ach:first_race`, `racer:elon`. A name
+    is at most 120 characters, and its value a positive whole number. A counter with any other name is dropped the next time
+    the save is read. At most 512 unknown counters are kept, `ach:` and `racer:` first.
+
+One case of 28 is open on the page's side: a link that reaches the bundled page during a race is held until the race is over.
+If the live game counts as down by then, the page shows "Can't reach the online server" without asking the app to check,
+because an app that checks and gets no answer may send no event when nothing changed.

@@ -2,13 +2,14 @@
 /* A player with only a controller can read every list: Records, How to play, a race's results, a cup's final
    standings, and the Rich List. A fake gamepad presses the D-pad down until the last row of each list is in view,
    then up until the first row is back, at phone (both ways up), tablet, and desktop sizes. The Rich List's rows come
-   from a stand-in /api/leaderboard, so no server is needed.
+   from a stand-in /api/leaderboard, so no server is needed. Presses go by frames drawn, not by the clock, so a machine
+   without a GPU counts the same presses (BK_SOFTWARE_GL=1 tries that here).
    Usage: node tools/pad-scroll-check.mjs [--root <game folder>] [--shots <dir>]      exits 1 on any failure */
 import http from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('pad-scroll-check');   // two heavy jobs at a time on this machine: see slot.mjs
@@ -61,9 +62,7 @@ const LISTS = [
 ];
 
 const fails = [], log = [];
-let browser;
-try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
-catch { browser = await chromium.launch({ headless: true }); }
+const browser = await launchBrowser();
 for (const size of SIZES) {
   const { name: sizeName, ...ctxOpts } = size;
   const ctx = await browser.newContext({ ...ctxOpts, serviceWorkers: 'block' });
@@ -84,13 +83,17 @@ for (const size of SIZES) {
     const [{ RACERS }, { TRACKS }, { CUPS }] = await Promise.all(['racers', 'tracks', 'cups'].map(n => import(`/src/content/${n}.js`)));
     window.__content = { RACERS, TRACKS, CUPS };
   });
-  // the D-pad: one press is a press and a release, a frame or more each, as a player's thumb would do it
-  const press = async button => {
-    await page.evaluate(b => { const p = window.__pad; p.buttons[b] = { pressed: true, value: 1, touched: true }; p.timestamp++; }, button);
-    await page.waitForTimeout(70);
-    await page.evaluate(b => { const p = window.__pad; p.buttons[b] = { pressed: false, value: 0, touched: false }; p.timestamp++; }, button);
-    await page.waitForTimeout(260);   // the smooth scroll settles
-  };
+  // the D-pad, as a player's thumb would do it: held for 70 ms, or until the game has drawn a frame with it down (the
+  // game reads the controller once a frame); then let go until the game has seen that too and the smooth scroll has
+  // stopped (nothing on the screen moved for three frames)
+  const press = button => page.evaluate(async b => {
+    const p = window.__pad, frame = () => new Promise(r => requestAnimationFrame(r)), wait = ms => new Promise(r => setTimeout(r, ms));
+    const at = () => [...document.querySelectorAll('.menu-screen, .menu-screen *')].reduce((n, e) => n + e.scrollTop, 0);
+    const set = down => { p.buttons[b] = { pressed: down, value: +down, touched: down }; p.timestamp++; };
+    set(true); await Promise.all([frame(), wait(70)]);
+    set(false); await Promise.all([frame(), wait(260)]);
+    for (let was = at(), still = 0, n = 0; still < 3 && n < 200; n++) { await frame(); const now = at(); still = now === was ? still + 1 : 0; was = now; }
+  }, button);
   // fully in view: inside the window and inside every box that clips it
   const inView = sel => page.evaluate(s => {
     const e = document.querySelector(s); if (!e) return null;

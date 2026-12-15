@@ -3,7 +3,7 @@
    or, when that cannot be reached, the copy bundled in the app (served on bkapp://game). The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, Menu, systemPreferences, screen } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,7 +32,7 @@ const FORM = (() => {
   }
   return 'desktop';
 })();
-const CAPS = ['store', 'live', 'liveLink', 'links', 'openExternal', 'quit', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', 'live', 'liveLink', 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -105,6 +105,8 @@ let lastExternal = 0;
 let launchUrl = SMOKE ? null : links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
 let windowCtl = null;
 let smoke = null;
+let wantAwake = false;        // the page asked to keep the display awake (screen.keepAwake, 3.6.8)
+let awakeId = null;           // the powerSaveBlocker holding it
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
@@ -217,7 +219,7 @@ function ready() {
   });
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
-    booted = false; lastScreen = null;
+    booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
     if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
   });
@@ -225,7 +227,9 @@ function ready() {
   let blurredAt = 0;
   win.on('blur', () => { blurredAt = Date.now(); send('app.pause', { reason: 'blur' }); });
   win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(blurredAt ? Date.now() - blurredAt : 0); blurredAt = 0; });
-  win.on('closed', () => { win = null; });
+  win.on('minimize', holdAwake);   // a window nobody can see does not keep the display on
+  win.on('restore', holdAwake);
+  win.on('closed', () => { win = null; holdAwake(); });
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => send('app.pause', { reason: 'suspend' }));
   powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.probeNow(); });
@@ -234,7 +238,7 @@ function ready() {
     const from = senderOrigin(e, 'bk:boot');
     if (!from) { e.returnValue = null; return; }
     // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
-    booted = true; docLaunch = launchUrl; lastScreen = null;
+    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false);
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData(from);
   });
@@ -308,6 +312,7 @@ function onMessage(from, raw) {
       if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
       return;
     case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
+    case 'screen.keepAwake': return keepAwake(args.on === true);
     case 'app.setBackHandling': return;
     case 'store.set': {
       const r = store.set(args);
@@ -330,6 +335,14 @@ function onMessage(from, raw) {
     }
     default: if (id) fail(id, 'unsupported', m.cmd);
   }
+}
+
+/* Keep the display awake while the page asks (a race) and the window is not minimized; a new page starts without it. */
+function keepAwake(on) { wantAwake = !!on; holdAwake(); }
+function holdAwake() {
+  const hold = wantAwake && !!win && !win.isDestroyed() && !win.isMinimized();
+  if (hold && awakeId == null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+  else if (!hold && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
 }
 
 /* The current document's launchUrl reached it: drop it, unless a newer link has replaced it meanwhile (a link that
@@ -412,11 +425,11 @@ function guardNavigation(e) {
 }
 
 /* Allowed origins, main frame only: the camera (video, never audio) only on the join-by-QR screen, clipboard
-   writes, fullscreen, and the screen wake lock the race asks for. Everything else is refused. */
+   writes, and fullscreen. Everything else is refused (the race keeps the display awake through screen.keepAwake). */
 function permissionOk(perm, url, isMainFrame, mediaTypes) {
   if (!isMainFrame || !ALLOWED.has(origin(url))) return false;
   if (perm === 'media') return lastScreen === 'onlineJoin' && mediaTypes.includes('video') && !mediaTypes.includes('audio');
-  return perm === 'clipboard-sanitized-write' || perm === 'fullscreen' || perm === 'screen-wake-lock';
+  return perm === 'clipboard-sanitized-write' || perm === 'fullscreen';
 }
 
 function setPermissions(ses) {

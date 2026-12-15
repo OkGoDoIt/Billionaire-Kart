@@ -35,6 +35,8 @@
   }
 
   if (location.hash.indexOf(MARK) !== 0) return;
+  // inside an app nothing comes in unasked: the game asks first (src/platform/links.js, src/ui/bring.js)
+  if (window.BKShell) return;
   // All or nothing: every entry is read and checked before anything is written, so a damaged or cut-off fragment
   // leaves this address's storage as it was. (The game's own load then checks every field: src/core/save.js.)
   var writes = [], before = [], key, i;

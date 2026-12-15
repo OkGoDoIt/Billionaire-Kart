@@ -272,7 +272,7 @@ export class Menus {
     // Online shows only when the race server answers and speaks this build's protocol (App#checkOnline)
     const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
     const drawOnline = state => {
-      onlineBtn.hidden = state !== 'ok' && state !== 'old';
+      onlineBtn.hidden = state !== 'ok' && state !== 'old' && !A.liveReachable;   // or, in an app's bundled copy, while the live game can be reached
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? 'A new version is ready. Reload.' : 'Friends, strangers, and CPUs';
       onlineBtn.closest('.main-nav')?.classList.toggle('no-online', onlineBtn.hidden);
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);

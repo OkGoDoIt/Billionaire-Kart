@@ -1,5 +1,36 @@
-/* "Bring in your progress?": the confirm screen for progress arriving from a browser by a link (architecture 4.7,
-   screen bringProgress). Filled in by package W3; until then no screen is registered. */
+/* Screens for links that reach the game inside an app (src/platform/links.js; architecture 4.7 and 5.6):
+   - bringProgress, "Bring in your progress?": progress from a browser arrives by a #moved= link. Nothing is written
+     until the player chooses Bring it in, which merges it into this game's save (the better of every record); Not now
+     (or Back) leaves everything as it was.
+   - linkUnreachable: a room or challenge link opened on the copy of the game that has no race server.
+   Built from the menus' own pieces. Registered only inside an app; a browser takes #moved= in src/moved.js as always. */
+import { h } from './menus.js';
+import { importMoved } from '../platform/store.js';
+import P from '../platform/platform.js';
 
-/** Register the bringProgress screen with the menus. */
-export function installBring(menus, app) {}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Register the bringProgress and linkUnreachable screens with the menus. */
+export function installBring(menus, app) {
+  if (!P.native) return;
+  menus.s_bringProgress = ({ packed, records = 0, trophies = 0, races = 0 }) => {
+    const bring = () => {
+      const r = importMoved(app.save, packed);
+      app.audio?.ui?.(r.ok ? 'select' : 'back');
+      menus.back();   // the screen it opened over, drawn again with the progress in it
+    };
+    const el = h('div', {},
+      menus.header('Bring in your progress?', `${plural(records, 'record', 'records')}, ${plural(trophies, 'trophy', 'trophies')}, and ${plural(races, 'race', 'races')} from your browser.`),
+      h('div', { class: 'row bring-row' },
+        menus.btn('Bring it in', bring, { cls: 'big c1', def: true }),
+        menus.btn('Not now', () => menus.back(), { cls: 'big' })));
+    return { el };
+  };
+  menus.s_linkUnreachable = () => {
+    const el = h('div', {}, h('div', { class: 'panel narrow' },
+      h('h1', {}, 'Can’t reach the online server'),
+      h('p', { class: 'turn-sub' }, 'Check your connection and try again.'),
+      menus.btn('Back', () => menus.back(), { def: true })));
+    return { el };
+  };
+}

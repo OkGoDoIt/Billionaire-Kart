@@ -159,8 +159,43 @@ function arrived({ key, value, at, source }) {
 }
 if (active()) on('store.changed', arrived);
 
-/** Bring in progress from a `#moved=` link, after the player confirmed (architecture 4.7). Filled in by package W3;
-    until then it brings in nothing. */
+/** Progress from a browser, carried by a `#moved=` link (architecture 4.7; the format src/moved.js packs).
+    With no game (`importMoved(null, packed)`) it only checks and counts: all or nothing, as src/moved.js reads it, so
+    a damaged or cut-off link is `{ ok: false }`. With the game, after the player confirmed: the main save is merged
+    into the game's own save in memory (the better of every record, this app's settings) and written, which sends it
+    to the app; each time-trial ghost is written only where none is kept here. Counts come from the incoming save:
+    records = best times with a race time, trophies, and races. */
 export function importMoved(game, packed) {
-  return { ok: false, records: 0, trophies: 0, races: 0 };
+  const none = { ok: false, records: 0, trophies: 0, races: 0 };
+  const unpack = globalThis.BKSaveMerge?.unpack, merge = globalThis.BKSaveMerge?.better;
+  if (typeof packed !== 'string' || !packed || typeof unpack !== 'function' || typeof merge !== 'function') return none;
+  const entries = [];
+  try {
+    const came = unpack(packed);
+    if (!isObj(came)) return none;
+    for (const key of Object.keys(came)) {
+      if (key !== KEY && !key.startsWith(KEY + ':')) continue;
+      const value = came[key];
+      if (typeof value !== 'string' || !parse(value)) return none;   // one damaged entry: nothing comes in
+      if (mirrored(key)) entries.push([key, value]);
+    }
+  } catch { return none; }
+  if (!entries.length) return none;
+  const main = entries.find(([k]) => k === KEY), theirs = main ? cleanSave(parse(main[1])) : null;
+  const out = {
+    ok: true,
+    records: theirs ? Object.values(theirs.best).filter(b => b.race > 0).length : 0,
+    trophies: theirs ? Object.keys(theirs.trophies).length : 0,
+    races: theirs ? theirs.stats.races : 0,
+  };
+  if (!game) return out;
+  if (theirs) {
+    game.data = cleanSave(merge(JSON.parse(JSON.stringify(game.data)), theirs));
+    game.write();
+  }
+  for (const [key, value] of entries) {
+    if (key === KEY || parse(get(key))) continue;   // a ghost already here stays
+    put(key, value); mirrorSet(key, value);
+  }
+  return out;
 }

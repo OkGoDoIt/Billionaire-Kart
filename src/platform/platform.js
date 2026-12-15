@@ -22,7 +22,7 @@ function browserPlatform() {
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 
-let lastState = '', stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, windowMode = 'windowed', wakeLock = null;
+let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, windowMode = 'windowed', wakeLock = null;
 const toBase64 = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
@@ -59,7 +59,9 @@ const P = {
 
   /** The screen the player is on ({ screen, mode?, room? }); sent only when it differs from the last one. */
   state(s) {
-    if (!shell || !s || typeof s.screen !== 'string') return false;
+    // the race hands over the same object every frame: nothing new, so no JSON at all (callers never change one they sent)
+    if (!shell || s === lastStateObj || !s || typeof s.screen !== 'string') return false;
+    lastStateObj = s;
     const text = JSON.stringify(s);
     if (text === lastState) return false;
     lastState = text; stateSent = true;

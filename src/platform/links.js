@@ -1,13 +1,134 @@
-/* Links into the game (architecture 5.6): room, challenge, and track links, the online hub, and progress brought
-   from a browser, arriving as an app's launch link or link.open event. Filled in by package W3; until then no link
-   is recognised and nothing is routed, which is the browser's behaviour (the page reads its own address). */
+/* Links into the game inside an app (architecture 5.6): a room link, a friend's challenge (/?c=<id> or /s/<id>), a
+   shared track (/t/<id>/), the online hub (?go=online), and progress brought from a browser (#moved=). They arrive as
+   the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
+   Loaded only inside an app (src/main.js); a browser reads its own address as it always has.
+
+   A link never interrupts a race: one that arrives while a race is on (or a screen is changing) is held, and taken
+   once the race is over and a menu or the results are showing. Imports nothing from the game or its screens: it
+   drives them through the App it is given. */
+import P from './platform.js';
+import { shell } from './bridge.js';
+import { importMoved } from './store.js';
+import { TRACKS } from '../content/tracks.js';
+
+/* The room code's letters, as src/ui/install.js ROOM_RE has them (this layer imports nothing from src/ui/). */
+const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
+const CHALLENGE_RE = /^[A-Za-z0-9]{10,16}$/;
+const MARK = '#moved=';
+/** The origins a link may name: the app's live origin (a local server in a debug build) and the public site. */
+const ORIGINS = new Set([P.liveOrigin, 'https://billionaire-kart.okgodoit.com'].filter(Boolean));
 
 /** What a link asks for ({ room } | { challenge } | { track } | { go: 'online' } | { moved }), or null. */
 export function parseGameLink(url) {
+  let u;
+  try { u = new URL(String(url)); } catch { return null; }
+  if (!ORIGINS.has(u.origin)) return null;
+  const path = u.pathname;
+  if (path === '/' || path === '') {
+    if (u.hash.startsWith(MARK) && u.hash.length > MARK.length) return { moved: u.hash.slice(MARK.length) };
+    const room = (u.searchParams.get('room') || '').trim().toUpperCase();
+    if (ROOM_RE.test(room)) return { room };
+    const c = u.searchParams.get('c') || '';
+    if (CHALLENGE_RE.test(c)) return { challenge: c };
+    if (u.searchParams.get('go') === 'online') return { go: 'online' };
+    return null;
+  }
+  let m = /^\/s\/([^/]+)\/?$/.exec(path);
+  if (m) return CHALLENGE_RE.test(m[1]) ? { challenge: m[1] } : null;
+  m = /^\/t\/([^/]+)\/?$/.exec(path);
+  if (m) return TRACKS.some(t => t.id === m[1]) ? { track: m[1] } : null;   // listed tracks only (never the lab)
   return null;
 }
 
-/** Take the game to what a parsed link asks for. Returns true if it was handled. */
+/** A player's race is on (or a screen is changing): a link waits. Results, menus, and the title take it. */
+function busy(app) {
+  const s = app.session;
+  return !app.menus.visible || (!!s && !app.attract && (!!s.net || s.race?.state !== 'done'));
+}
+/** The results of a local race are showing (its scene is still up). */
+const onResults = app => !!app.session && !app.attract && !app.session.net;
+
+let held = null;   // the interval that looks for the end of the race while a link waits
+function hold(app, link) {
+  app.pendingLink = link;   // the latest link wins
+  if (held) return;
+  held = setInterval(() => {
+    if (busy(app)) return;
+    clearInterval(held); held = null;
+    const next = app.pendingLink; app.pendingLink = null;
+    if (next) routeLink(app, next);
+  }, 400);
+}
+
+/** The link needs the race server, and this is the bundled copy, which has none: say so on the main menu. */
+function unreachable(app) {
+  const M = app.menus;
+  if (M.screen?.spec.name === 'title') M.reset('main');
+  M.open('linkUnreachable');
+}
+
+/** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
+  if (!app || !link || typeof link !== 'object') return false;
+  if (busy(app)) { hold(app, link); return true; }
+  const M = app.menus, bundled = P.mode === 'bundled';
+  if (link.moved) {
+    // checked before anything shows: a damaged or empty link shows nothing; nothing is written before the player says so
+    const peek = importMoved(null, link.moved);
+    if (!peek.ok || !M.s_bringProgress) return false;
+    M.open('bringProgress', { packed: link.moved, ...peek });
+    return true;
+  }
+  // everything else leaves the results of a local race for the menus first, as Main menu does
+  if (onResults(app)) { app.quitToMenu(() => routeLink(app, link)); return true; }
+  if (link.room) {
+    if (bundled) { unreachable(app); return true; }
+    app.openRoomLink(link.room);
+    return true;
+  }
+  if (link.challenge) {
+    if (bundled) { unreachable(app); return true; }
+    // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
+    const u = new URL(location.href);
+    u.searchParams.delete('room'); u.searchParams.set('c', link.challenge);
+    history.replaceState(history.state, '', u);
+    app.challengeAsk = null;
+    M.reset('title');
+    return true;
+  }
+  if (link.track) {
+    app.flow = { mode: 'vs', players: 1, devices: ['any'] };
+    app.save.data.last.track = link.track; app.save.write();
+    M.reset('main'); M.open('racers', { player: 0 });
+    return true;
+  }
+  if (link.go === 'online') {
+    if (bundled) { if (P.liveAvailable) P.goLive('online'); else unreachable(app); return true; }
+    if (M.screen?.spec.name === 'title') M.reset('main');
+    app.goOnline();
+    return true;
+  }
   return false;
+}
+
+let started = false;
+/** Once the title is up (src/main.js): take the launch link, a ?go=online the app loaded this page with, every link
+    that arrived during boot (platform.js keeps them until this listens), and each one after. Once per page. */
+export function startLinks(app) {
+  if (started || !P.native) return;
+  started = true;
+  const take = url => { const link = parseGameLink(url); if (link) routeLink(app, link); };
+  const here = new URL(location.href);
+  if (here.searchParams.get('go') === 'online') {
+    here.searchParams.delete('go');
+    history.replaceState(history.state, '', here.pathname + here.search + here.hash);
+    routeLink(app, { go: 'online' });
+  }
+  if (here.hash.startsWith(MARK)) {   // progress in this page's own address (src/moved.js leaves it to the game in an app)
+    const packed = here.hash.slice(MARK.length);
+    history.replaceState(history.state, '', location.pathname + location.search);
+    routeLink(app, { moved: packed });
+  }
+  if (typeof shell?.launchUrl === 'string' && shell.launchUrl) take(shell.launchUrl);
+  P.on('link', d => take(d.url));
 }

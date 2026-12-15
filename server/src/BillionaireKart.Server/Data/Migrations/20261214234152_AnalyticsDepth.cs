@@ -38,10 +38,11 @@ namespace BillionaireKart.Server.Data.Migrations
                 maxLength: 80,
                 nullable: true);
 
-            // Which country a time zone is in (the tz database's zone.tab, with the older names browsers still report).
-            // Only names this Postgres knows are kept, so a visit's zone can also give its local time.
+            // Which country a time zone is in (the tz database's zone.tab, with the older names browsers still report:
+            // Chrome says Asia/Calcutta for all of India). Every name is kept whether or not this Postgres knows it (a
+            // Linux server's own zone list leaves the older names out); "known" marks the ones it can turn into a local time.
             migrationBuilder.Sql("""
-                CREATE TABLE analytics_zones (tz text PRIMARY KEY, country varchar(2) NOT NULL);
+                CREATE TABLE analytics_zones (tz text PRIMARY KEY, country varchar(2) NOT NULL, known boolean NOT NULL DEFAULT false);
                 INSERT INTO analytics_zones (tz, country)
                 SELECT x.tz, x.country FROM (VALUES
                   ('Africa/Abidjan', 'CI'), ('Africa/Accra', 'GH'), ('Africa/Addis_Ababa', 'ET'), ('Africa/Algiers', 'DZ'), ('Africa/Asmara', 'ER'),
@@ -150,8 +151,8 @@ namespace BillionaireKart.Server.Data.Migrations
                   ('Turkey', 'TR'), ('US/Alaska', 'US'), ('US/Aleutian', 'US'), ('US/Arizona', 'US'), ('US/Central', 'US'),
                   ('US/East-Indiana', 'US'), ('US/Eastern', 'US'), ('US/Hawaii', 'US'), ('US/Indiana-Starke', 'US'), ('US/Michigan', 'US'),
                   ('US/Mountain', 'US'), ('US/Pacific', 'US')
-                ) AS x(tz, country)
-                WHERE EXISTS (SELECT 1 FROM pg_timezone_names n WHERE n.name = x.tz);
+                ) AS x(tz, country);
+                UPDATE analytics_zones z SET known = true WHERE EXISTS (SELECT 1 FROM pg_timezone_names n WHERE n.name = z.tz);
                 """);
 
             // What sent a visit, as 'kind:Name', from the linking site's host or, for the browsers built into apps

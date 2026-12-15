@@ -83,7 +83,7 @@ public sealed class AnalyticsTests(TestApp app)
         var second = Guid.NewGuid();
         var later = new
         {
-            v = new { visitor, visit = second, started = sent - 60_000, landing = "challenge", share = "abc123def456", device = "phone", platform = "ios", browser = "safari", lang = "en-IN", @ref = "https://www.google.co.uk/", tz = "Asia/Calcutta", nth = 2, progress = new { races = 1 }, gpu = "Apple GPU", build = "be27f636e76a1b4d" },
+            v = new { visitor, visit = second, started = sent - 60_000, landing = "challenge", share = "abc123def456", device = "phone", platform = "ios", browser = "safari", lang = "en-IN", @ref = "https://www.google.co.uk/", tz = "Asia/Calcutta", tzo = 330, nth = 2, progress = new { races = 1 }, gpu = "Apple GPU", build = "be27f636e76a1b4d" },
             sent, active = 50, live = true,
             e = new object[]
             {
@@ -106,7 +106,9 @@ public sealed class AnalyticsTests(TestApp app)
         };
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(later, cookie: gamer.Cookie))).StatusCode);
         var back = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == second));
+        // Chrome's name for India's zone is one a Linux Postgres does not know; the country does not depend on that
         Assert.Equal(("IN", "Google", "share", true), (back.Country, back.Source, back.Channel, back.Back));
+        Assert.Equal(527, await Db(db => db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM analytics_zones").SingleAsync()));
         // what sent a visit, from the linking site or the app the page was opened inside
         var sentBy = await Db(db => db.Database.SqlQuery<string>($"""
             SELECT concat_ws(' | ', analytics_referrer('news.ycombinator.com', ''), analytics_referrer('l.facebook.com', ''), analytics_referrer('', 'Mozilla/5.0 Mobile Instagram 410.0'),

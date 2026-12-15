@@ -136,11 +136,14 @@ public sealed partial class Slice
         WHERE h IS NOT NULL GROUP BY 1 ORDER BY 1
         """);
 
-    /// <summary>Visits by the day of the week (k, 1 Monday) and hour (k2) they began, on the visitor's own clock.</summary>
+    /// <summary>Visits by the day of the week (k, 1 Monday) and hour (k2) they began, on the visitor's own clock: by the
+    /// minutes from UTC the game reported, else by its time zone where this Postgres knows the name, else UTC.</summary>
     public Task<List<Cut>> Hours(KartDb db) => Cuts(db, $"""
         SELECT extract(isodow FROM t)::int AS k, extract(hour FROM t)::int AS k2, count(*) AS n
-        FROM (SELECT v.started_at AT TIME ZONE coalesce(z.tz, 'UTC') AS t
-              FROM analytics_visits v LEFT JOIN analytics_zones z ON z.tz = v.context->>'tz' WHERE {VisitWhere}) x
+        FROM (SELECT CASE WHEN analytics_num(v.context->'tzo') BETWEEN -840 AND 840
+                          THEN (v.started_at AT TIME ZONE 'UTC') + make_interval(mins => analytics_num(v.context->'tzo')::int)
+                          ELSE v.started_at AT TIME ZONE coalesce(z.tz, 'UTC') END AS t
+              FROM analytics_visits v LEFT JOIN analytics_zones z ON z.tz = v.context->>'tz' AND z.known WHERE {VisitWhere}) x
         GROUP BY 1, 2
         """);
 

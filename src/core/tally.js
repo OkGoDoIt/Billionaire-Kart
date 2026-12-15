@@ -56,7 +56,7 @@ function describe() {
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
     share: short(q.get('c'), 16), room: short(q.get('room'), 8),
     utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
-    lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64),
+    lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',
     cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),

@@ -28,7 +28,7 @@ A visit is one stretch of play: a page load, or a return to a game left open aft
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
-`context` is everything the game said about the visit, as JSON: the above plus `nth` (this browser's visit number), `first` (when this browser first came), `screen`, `view`, `dpr`, `touch`, `cores`, `mem`, `net`, `tz`, `gpu`, `quality`, `quality_setting`, `music`, `sfx`, `cached` (the game's files came from the device), `share` and `room` (the shared result or room whose link brought the visit), and `progress` (`races`, `wins`, `trophies`, `bests` from the save).
+`context` is everything the game said about the visit, as JSON: the above plus `nth` (this browser's visit number), `first` (when this browser first came), `screen`, `view`, `dpr`, `touch`, `cores`, `mem`, `net`, `tz`, `tzo` (minutes ahead of UTC), `gpu`, `quality`, `quality_setting`, `music`, `sfx`, `cached` (the game's files came from the device), `share` and `room` (the shared result or room whose link brought the visit), and `progress` (`races`, `wins`, `trophies`, `bests` from the save).
 
 Four more columns are worked out by the database as each report arrives, from the fields above:
 

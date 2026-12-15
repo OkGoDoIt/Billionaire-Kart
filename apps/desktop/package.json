@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Billionaire Kart for Windows, macOS, and Linux",
   "private": true,
+  "author": "OkGoDoIt",
   "main": "main.js",
   "desktopName": "billionaire-kart.desktop",
   "type": "commonjs",

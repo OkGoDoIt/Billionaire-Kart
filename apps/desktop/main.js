@@ -166,7 +166,9 @@ function ready() {
   if (SMOKE) {
     smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
     smoke.attach(win);
-    wc.on('console-message', (e, level, message, _line, source) => smoke.onConsole(e.level ?? level, e.message ?? message, e.sourceId ?? source));
+    wc.on('did-finish-load', () => log('smoke: page loaded', wc.getURL()));
+    app.on('child-process-gone', (_e, d) => { log('smoke: child process gone', d.type, d.reason); if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
+    wc.on('console-message', e => smoke.onConsole(e.level, e.message, e.sourceId));
     Menu.setApplicationMenu(null);
   } else {
     windowCtl.place();
@@ -312,11 +314,12 @@ function takeLink(url, source) {
 function smokeReport(line, code) {
   const text = JSON.stringify(line);
   if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
+  try { fs.writeSync(1, text + '\n'); } catch {}
   const dir = app.getPath('userData');
-  process.stdout.write(text + '\n', () => {
-    try { if (path.basename(dir).startsWith('bkart-smoke-')) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-    app.exit(code);
-  });
+  // a stuck GPU or renderer can keep a normal exit from finishing: the result is out, so end it regardless
+  setTimeout(() => process.kill(process.pid, 'SIGKILL'), 5000).unref();
+  try { if (path.basename(dir).startsWith('bkart-smoke-')) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  app.exit(code);
 }
 
 /* ---- system browser, navigation lock, permissions ------------------------------------------------------------- */

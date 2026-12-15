@@ -74,7 +74,10 @@ const [dir] = await packager({
   dir: DESKTOP, out: OUT, overwrite: true, platform, arch, name: NAME, quiet: true,
   tmpdir: join(OUT, '.tmp'),
   asar: true, prune: true, junk: true, ignore,
-  appVersion: pkg.version, buildVersion: String(pkg.buildNumber),
+  appVersion: pkg.version,
+  // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
+  buildVersion: platform === 'win32' ? `${pkg.version}.${pkg.buildNumber}` : String(pkg.buildNumber),
+  appCopyright: `© ${new Date().getUTCFullYear()} ${pkg.author}`,   // DRAFT: the owner names the publisher
   icon: join(DESKTOP, 'icons', 'icon'),        // .icns on macOS, .ico on Windows
   extraResource: [GAME, join(DESKTOP, 'icons', 'icon.png')],
   executableName: platform === 'linux' ? LINUX_EXE : NAME,
@@ -83,7 +86,7 @@ const [dir] = await packager({
   protocols: [{ name: NAME, schemes: ['bkart'] }],
   extendInfo: { NSCameraUsageDescription: 'Scan a friend’s room code.', LSMinimumSystemVersion: '12.0' },
   // Windows version resources
-  win32metadata: { ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
+  win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });
 step('folder', dir);
 

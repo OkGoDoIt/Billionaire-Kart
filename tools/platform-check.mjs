@@ -1330,6 +1330,8 @@ try {
         const I = BK.app.input; I.assign = ['any']; I.touch.active = true; I.rumbleFocused = true;
         return [true, false].map(on => { log.length = 0; BK.app.save.settings.rumble = on; BK.app.haptics.tap(12); I.rumble(0, 1, 1, 150); return log.join(); });
       });
+      const menuBuzz = await c.page.evaluate(() => { const log = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(ms); return true; } }); document.querySelector('.opt[data-adjust]').click(); document.querySelector('.back').click(); return log.length; });
+      ok(menuBuzz === 0, 'a browser phone: menu choices and Back do not buzz, as before');
       ok(buzz[0] === '12,50' && buzz[1] === buzz[0], 'W4b browser, phone: with Vibration off (set while a controller was connected), the touch buzz and the hit buzz go on as before: ' + JSON.stringify(buzz));
       await clean(c, 'W4b browser phone');
     }
@@ -1607,6 +1609,34 @@ try {
       const { page } = c;
       await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      // what one tap on the first visible match of a selector (with this text, if given) is felt as
+      await page.evaluate(() => { window.__clicks = 0; document.addEventListener('click', () => { window.__clicks++; }, true); BK.app.startCup = BK.app.startSingle = () => {}; });
+      const felt = async (selector, text = '') => {
+        const at = await page.evaluate(([s, t]) => {
+          const b = [...BK.app.menus.screen.el.querySelectorAll(s)].find(e => e.offsetParent !== null && !e.disabled && e.textContent.includes(t)); if (!b) return null;
+          b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, posts: window.__posts.length, clicks: window.__clicks };
+        }, [selector, text]);
+        if (!at) return 'not on the screen';
+        await page.touchscreen.tap(at.x, at.y);
+        await page.waitForFunction(n => window.__clicks > n, at.clicks, { timeout: 20000 }).catch(() => {});
+        await page.waitForTimeout(150);
+        return (await posts(page)).slice(at.posts).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();
+      };
+      const on = (screen, params) => page.evaluate(([s, p]) => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], cc: 100, level: 'normal' }; A.menus.reset('main'); if (s !== 'main') A.menus.open(s, p); }, [screen, params || {}]);
+      const choices = {}, backs = {};
+      await on('main'); choices.button = await felt('.btn', 'Options');
+      choices.option = await felt('.opt[data-adjust]', 'Camera shake'); choices.volume = await felt('.volume button');
+      backs.header = await felt('.back');
+      await on('players'); choices.players = await felt('.pcount');
+      choices.racer = await felt('.racer-tile:not(.sel)'); choices.choose = await felt('.racer-card .btn');
+      choices.engine = await felt('.card.cc:not(.sel)'); choices.rivals = await felt('.chip:not(.sel)');
+      await on('cups'); choices.cup = await felt('.card.cup');
+      await on('tracks'); choices.track = await felt('.card.track');
+      await on('quit'); backs.cancel = await felt('.btn', 'Cancel');
+      await on('howto'); backs.done = await felt('.btn', 'Done');
+      ok(Object.values(choices).every(v => v === 'uiConfirm'), 'a touch player feels every choice in the menus once: ' + JSON.stringify(choices));
+      ok(Object.values(backs).every(v => v === 'uiBack'), 'Back, Cancel, and Done are felt as Back and nothing else: ' + JSON.stringify(backs));
+      await on('options');
       const n0 = (await posts(page)).length;
       await page.evaluate(() => { [...document.querySelectorAll('.main-nav .btn')].find(b => b.textContent === 'Options').click(); BK.app.menus.back(); });
       const fx = (await posts(page)).slice(n0).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();

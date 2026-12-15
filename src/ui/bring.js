@@ -32,14 +32,14 @@ export function installBring(menus, app) {
       h('h1', {}, 'Bring in your progress?'),
       h('p', { class: 'turn-sub' }, `${plural(records, 'record', 'records')}, ${plural(trophies, 'trophy', 'trophies')}, and ${plural(races, 'race', 'races')} from your browser.`),
       menus.btn('Bring it in', bring, { def: true, cls: 'go' }),
-      menus.btn('Not now', () => menus.back())));
+      menus.btn('Not now', () => menus.back(), { back: true })));
     return { el };
   };
   menus.s_linkUnreachable = () => {
     const el = h('div', {}, h('div', { class: 'panel narrow' },
       h('h1', {}, 'Can’t reach the online server'),
       h('p', { class: 'turn-sub' }, 'Check your connection and try again.'),
-      menus.btn('Back', () => menus.back(), { def: true })));
+      menus.btn('Back', () => menus.back(), { def: true, back: true })));
     return { el };
   };
 }

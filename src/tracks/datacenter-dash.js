@@ -493,7 +493,11 @@ function canvasTexture(THREE, w, h, draw, { repeat = false } = {}) {
 
 /** The rack fronts: one shared texture, four LED blink frames and one material, so every rack on the
     course (Training Hall 9 and the Cooling Annex alike) bakes into a single mesh and blinks in sync. */
-function rackKit(THREE) {
+/* Built once a visit and kept. Building it again for every race painted the rack front and worked the blink frames out
+   of it pixel by pixel (five 1024 by 410 canvases) when the painted image arrived, partway into every countdown. */
+let RACK_KIT = null;
+function rackKit(THREE) { return RACK_KIT || (RACK_KIT = buildRackKit(THREE)); }
+function buildRackKit(THREE) {
   const RW = 1024, RH = 512, FR = Math.round(RH * 0.8), LEDS = [];
   const rackTex = canvasTexture(THREE, RW, RH, (g) => {
     const r = makeRng(77);

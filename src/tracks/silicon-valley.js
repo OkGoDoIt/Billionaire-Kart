@@ -58,6 +58,8 @@ const STANDS = ['SEATS PAID IN EQUITY', 'INTERN SECTION (UNPAID)', "VC BOX: LET'
 const PLACARDS = ['SHIP IT!', 'IS IT AGI YET?', "MOM, I'M A UNICORN", 'WHERE IS MY EQUITY', 'PIVOT!', '996 OR BUST', 'NO REVENUE, NO PROBLEM', 'I FUNDED THIS'];
 /* The Quad's arcades run along both sides of the road between these checkpoints. */
 const QUAD = [14.72, 16.12];
+// the venture firms' emblems, a 2x2 sheet (generated art, assets/tracks/silicon-valley/prompts.md); see firmDraw
+const EMBLEMS = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'assets/tracks/silicon-valley/vc-emblems.webp' }) : { complete: false, naturalWidth: 0, addEventListener() {} };
 
 export default {
   id: 'silicon-valley',
@@ -1085,10 +1087,11 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
     ['HOCKEY STICK VENTURES', 'UP AND TO THE RIGHT. EVENTUALLY.', '#effbea', '#1d6b2a'],
     ['BURN RATE CAPITAL', 'YOUR MONEY, ON FIRE', '#fff0e6', '#c2410c'],
   ];
-  // the firms' emblems (generated art, assets/tracks/silicon-valley/prompts.md): a 2x2 sheet, drawn into the boards once it loads
-  const emblems = new Image(); let emblemsReady = false;
-  emblems.onload = () => { emblemsReady = true; atlas.paint(); };
-  emblems.src = 'assets/tracks/silicon-valley/vc-emblems.webp';
+  // Fetched once, when the game starts (EMBLEMS, below), so a race finds it loaded and paints the boards with it
+  // straight away. Painting them again when it arrived sent all five sign sheets to the graphics card a second time
+  // at the start of every race: five dropped frames in Safari.
+  const emblems = EMBLEMS; let emblemsReady = emblems.complete && emblems.naturalWidth > 0;
+  if (!emblemsReady) emblems.addEventListener('load', () => { emblemsReady = true; atlas.paint(); }, { once: true });
   const firmDraw = (k, big) => (g, w, h) => {
     const [name, line, bg, ink] = FIRMS[k];
     g.fillStyle = bg; g.fillRect(0, 0, w, h);

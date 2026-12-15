@@ -1,12 +1,15 @@
 package com.okgodoit.billionairekart
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
@@ -47,6 +50,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -80,6 +85,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var bridge: Bridge
     private lateinit var haptics: Haptics
     private lateinit var pads: Pads
+    private lateinit var share: Share
+    private lateinit var cameraAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -99,6 +106,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var stoppedAt = 0L
     private var foreground = false
     private var lastSideEffect = -SIDE_EFFECT_GAP_MS
+    /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
+        Cleared once a page that had it in its snapshot reaches app.ready. */
+    private var launchUrl: String? = null
+    /** The current load has committed (onPageStarted) since the shell last started a load. */
+    private var committed = false
+    /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
+    private var pendingCamera: PermissionRequest? = null
+    private var racing = false
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -111,6 +126,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         splash.setKeepOnScreenCondition { keepSplash }
         super.onCreate(savedInstanceState)
         cfg = ShellConfig.from(intent)
+        cameraAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> cameraAnswered(granted) }
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -143,6 +159,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         haptics = Haptics(this, BuildConfig.DEBUG)
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
+        share = Share(this, BuildConfig.DEBUG)
+        takeLink(intent, warm = false)
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
@@ -180,6 +198,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.webViewClient = Client()
         wv.webChromeClient = Chrome()
         wv.setNetworkAvailable(networkUp)
+        wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (racing) gestureExclusion() }
         root.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         webView = wv
         bridge = Bridge(wv, cfg.allowedOrigins, this)
@@ -215,6 +234,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             pads.stopAll("new page")
             back.isEnabled = false
             keepSplash = false
+            committed = true
+            shell.lastScreen = null // a new page has not said where it is yet
+            denyCamera("new page")
+            screenDefaults()
             Log.i(TAG, "page committed: $url")
             shell.onCommit(currentOrigin)
         }
@@ -261,10 +284,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     private inner class Chrome : WebChromeClient() {
-        override fun onPermissionRequest(request: PermissionRequest) {
-            // Camera on the online join screen arrives with package D2 (3.6.9); every other web permission is denied.
-            Log.i(TAG, "denied web permission ${request.resources.joinToString()} for ${request.origin}")
-            request.deny()
+        override fun onPermissionRequest(request: PermissionRequest) = cameraRequest(request)
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingCamera === request) pendingCamera = null
         }
 
         override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) {
@@ -298,9 +321,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private fun openBrowser(url: Uri): Boolean {
         if (form == "tv" || url.scheme != "https") return false
-        val now = SystemClock.elapsedRealtime()
-        if (!foreground || now - lastSideEffect < SIDE_EFFECT_GAP_MS) return false
-        lastSideEffect = now
+        if (!sideEffectAllowed()) return false
         return try {
             CustomTabsIntent.Builder().build().launchUrl(this, url)
             true
@@ -312,11 +333,24 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
     }
 
+    /** Side effects (browser, share sheet, save picture) only in the foreground and at most one per 2 s in all (3.4). */
+    private fun sideEffectAllowed(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (!foreground || now - lastSideEffect < SIDE_EFFECT_GAP_MS) return false
+        lastSideEffect = now
+        return true
+    }
+
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted")
-        if (form != "tv") caps.put("openExternal")
+        val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted").put("links").put("keepAwake")
+        if (form != "tv") caps.put("openExternal").put("share").put("chrome")
+        if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
+        if (form == "phone" || form == "tablet") {
+            caps.put("orientation")
+            if (!isInMultiWindowMode) caps.put("orientation.lock") // the system holds no lock for a window beside another app
+        }
         if (haptics.available) caps.put("haptics")
         // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
         // through the app only when pads.changed says it can, so announcing this with no pad connected changes nothing.
@@ -335,7 +369,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("liveOrigin", cfg.liveOrigin)
         .put("liveAvailable", shell.liveAvailable)
         .put("bundledBuild", bundledBuild)
-        .put("launchUrl", JSONObject.NULL)
+        .put("launchUrl", launchUrl ?: JSONObject.NULL)
         .put("save", store.snapshotJson())
         .put("insets", insetsCss)
 
@@ -344,6 +378,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
                 shell.onMessage(cmd, origin)
+                if (cmd == "app.ready" && launchUrl != null) {
+                    Log.i(TAG, "link: launchUrl delivered")
+                    launchUrl = null
+                    bridge.installScriptSoon()
+                }
                 // insets can change between the snapshot and the page's first message; hand over the current ones
                 if (cmd == "app.hello") {
                     bridge.event("screen.insets", insetsCss)
@@ -359,6 +398,23 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 }
             }
             "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
+            "screen.orientation" -> orientation(args.opt("lock") as? String ?: return true)
+            "screen.chrome" -> chrome(args.opt("racing") as? Boolean ?: return true)
+            "screen.keepAwake" -> keepAwake(args.opt("on") as? Boolean ?: return true)
+            "share.open", "media.saveImage" -> {
+                if (form == "tv" || (cmd == "media.saveImage" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) return false
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                if (share.busy || !sideEffectAllowed()) {
+                    bridge.error(reply, id, "denied", "not now")
+                    return true
+                }
+                val answer = { o: Share.Outcome ->
+                    if (o.result != null) bridge.reply(reply, id, JSONObject().put("result", o.result))
+                    else bridge.error(reply, id, o.code ?: "failed", o.message)
+                }
+                if (cmd == "share.open") share.open(args, answer) else share.saveImage(args, answer)
+            }
             "store.set" -> storeSet(args)
             "haptic.play" -> {
                 val fx = args.opt("fx") as? String ?: return true
@@ -435,6 +491,148 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         scriptStale = true
     }
 
+    // ---- Links (3.6.3, 5.6) -----------------------------------------------------------------------------------------
+
+    /**
+     * An App Link or a bkart:// link. Cold (the app is starting): it becomes the first page's launchUrl. Warm: the page
+     * gets `link.open`; a page still loading gets it as soon as it says hello; with no page committed yet it rides in
+     * the next page's snapshot. A room or Online link that reaches the bundled copy on its title or main menu first tries
+     * the live game, the only copy that can play online (amendment 2); if the site does not answer, the bundled page
+     * gets the link and says it cannot reach the online server.
+     */
+    private fun takeLink(intent: Intent?, warm: Boolean) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = Links.translate(intent.dataString, cfg.liveOrigin)
+        if (link == null) {
+            Log.i(TAG, "link: ignored ${intent.data?.scheme}://${intent.data?.host} link")
+            return
+        }
+        Log.i(TAG, "link: ${link.url.take(200)} (${link.source}, ${if (warm) "warm" else "cold"})")
+        if (!warm || webView == null) {
+            launchUrl = link.url
+            return
+        }
+        if (Links.wantsLive(link.url) && onBundledMenu()) {
+            val checking = shell.liveForLink({ launchUrl = link.url }, { onBundledMenu() }) { went ->
+                if (went) Log.i(TAG, "link: the live game loads with it") else deliverLink(link)
+            }
+            if (checking) {
+                Log.i(TAG, "link: bundled copy on the menu; checking the live game first")
+                return
+            }
+        }
+        deliverLink(link)
+    }
+
+    private fun deliverLink(link: Links.Link) {
+        if (destroyed || webView == null) return
+        if (bridge.helloSeen || committed) {
+            Log.i(TAG, "link: link.open to the page${if (bridge.helloSeen) "" else " (after its hello)"}")
+            bridge.event("link.open", JSONObject().put("url", link.url).put("source", link.source))
+        } else {
+            Log.i(TAG, "link: for the next page")
+            launchUrl = link.url
+            bridge.installScript()
+        }
+    }
+
+    /** The bundled copy is showing its title or main menu, or has not said where it is yet (amendment 2). */
+    private fun onBundledMenu(): Boolean {
+        if (currentOrigin != Origins.BUNDLED || shell.phase != Shell.Phase.BUNDLED) return false
+        val s = shell.lastScreen
+        return s == null || s == "title" || s == "main"
+    }
+
+    // ---- Camera (3.6.9): only for the QR scan on the online join screen -------------------------------------------
+
+    private fun cameraRequest(request: PermissionRequest) {
+        val origin = Origins.of(request.origin?.toString())
+        val ok = request.resources.toList() == listOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+            origin != null && origin in cfg.allowedOrigins && origin == currentOrigin &&
+            shell.lastScreen == "onlineJoin" && form != "tv" && foreground
+        if (!ok) {
+            Log.i(TAG, "denied web permission ${request.resources.joinToString()} for ${request.origin} (screen ${shell.lastScreen})")
+            request.deny()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            Log.i(TAG, "camera granted to the join screen")
+            request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            return
+        }
+        denyCamera("a newer request")
+        pendingCamera = request
+        Log.i(TAG, "camera: asking the player")
+        cameraAsk.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun cameraAnswered(granted: Boolean) {
+        val r = pendingCamera ?: return
+        pendingCamera = null
+        if (granted && shell.lastScreen == "onlineJoin" && webView != null) {
+            Log.i(TAG, "camera granted to the join screen (the player allowed it)")
+            r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+        } else {
+            Log.i(TAG, "camera denied (${if (granted) "left the join screen" else "the player said no"})")
+            r.deny()
+        }
+    }
+
+    private fun denyCamera(why: String) {
+        val r = pendingCamera ?: return
+        pendingCamera = null
+        Log.i(TAG, "camera request dropped: $why")
+        try { r.deny() } catch (_: Exception) {}
+    }
+
+    // ---- Screen commands (3.6.8) ------------------------------------------------------------------------------------
+
+    /** `screen.orientation`: held sideways for a race on phones and tablets; never on TV, ChromeOS, or beside another app. */
+    private fun orientation(lock: String) {
+        if (form != "phone" && form != "tablet") return
+        val want = if (lock == "landscape" && !isInMultiWindowMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (requestedOrientation != want) {
+            requestedOrientation = want
+            Log.i(TAG, "orientation ${if (want == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) "free" else "landscape"}")
+        }
+    }
+
+    /** `screen.chrome`: bars stay hidden always; while racing the edge Back gesture also keeps off the thumbs' strips. */
+    private fun chrome(on: Boolean) {
+        if (racing == on) return
+        racing = on
+        immersive()
+        gestureExclusion()
+    }
+
+    private fun gestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || form == "tv") return
+        val wv = webView ?: return
+        if (!racing || wv.width == 0) {
+            wv.systemGestureExclusionRects = emptyList()
+            return
+        }
+        // the system honours at most 200 dp of height per edge: the lower part, where the thumbs steer and fire
+        val d = resources.displayMetrics.density
+        val strip = (200 * d).toInt()
+        val top = maxOf(0, wv.height - strip)
+        wv.systemGestureExclusionRects = listOf(Rect(0, top, strip, wv.height), Rect(maxOf(0, wv.width - strip), top, wv.width, wv.height))
+    }
+
+    /** `screen.keepAwake`: the screen stays on while the page asks (a race), on every form. */
+    private fun keepAwake(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** A new page starts with the screen as the menus have it: free to turn, may sleep, no gesture exclusion. */
+    private fun screenDefaults() {
+        orientation("any")
+        keepAwake(false)
+        chrome(false)
+    }
+
     // ---- Load controller effects ------------------------------------------------------------------------------------
 
     private val effects = object : Shell.Effects {
@@ -455,6 +653,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         override fun load(url: String) {
             val wv = webView ?: return
             scriptStale = false
+            committed = false
             bridge.installScript()
             wv.loadUrl(url)
         }
@@ -558,8 +757,16 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         super.onStop()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeLink(intent, warm = true)
+    }
+
     override fun onDestroy() {
         destroyed = true
+        if (::share.isInitialized) share.close()
+        pendingCamera = null
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null

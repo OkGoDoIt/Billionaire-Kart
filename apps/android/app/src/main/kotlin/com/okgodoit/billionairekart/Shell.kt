@@ -52,6 +52,7 @@ class Shell(
     private var reprobeFails = 0
     private var reprobeNotBefore = 0L
     private var reprobing = false
+    private var linkProbing = false
     /** Live loads that failed since the last one that reached app.ready (the probe answered, the page did not). */
     private var liveFails = 0
     /** Times of recent renderer crashes, and whether they have already sent START to the bundled copy once. */
@@ -117,6 +118,36 @@ class Shell(
                 setLiveAvailable(false)
             }
         }
+    }
+
+    /**
+     * A room or Online link reached the bundled copy on its title or main menu (amendment 2): check the live origin,
+     * and if it answers (and [stillOk] still holds), call [beforeLoad] (the caller makes the link the next page's
+     * launchUrl) and load live `/`. Returns false when no check was started (not bundled, a check already running, or
+     * a live load failed and the backoff has not found the site healthy again): the caller gives the link to the
+     * current page. Otherwise [done] runs later with whether the live copy is loading.
+     */
+    fun liveForLink(beforeLoad: () -> Unit, stillOk: () -> Boolean, done: (Boolean) -> Unit): Boolean {
+        if (phase != Phase.BUNDLED || linkProbing) return false
+        if (liveFails > 0 && !liveAvailable) return false
+        linkProbing = true
+        val gen = attempt
+        fx.probe { ok ->
+            linkProbing = false
+            if (gen != attempt || phase != Phase.BUNDLED) return@probe done(false)
+            if (!ok) {
+                setLiveAvailable(false)
+                return@probe done(false)
+            }
+            reprobeFails = 0
+            reprobeNotBefore = 0
+            if (!stillOk()) return@probe done(false)
+            next()
+            beforeLoad()
+            loadLive("/")
+            done(true)
+        }
+        return true
     }
 
     /** The main frame committed a navigation to [origin] (WebViewClient.onPageStarted). */

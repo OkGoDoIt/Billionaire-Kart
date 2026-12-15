@@ -168,6 +168,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         stack.spacing = 20
         stack.translatesAutoresizingMaskIntoConstraints = false
         splash.addSubview(stack)
+        view.bringSubviewToFront(splash)   // above the Play on TV screen, if the game was on the TV
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: splash.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: splash.centerYAnchor),

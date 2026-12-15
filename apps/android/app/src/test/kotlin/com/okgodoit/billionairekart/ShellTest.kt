@@ -30,6 +30,8 @@ class ShellTest {
             return { cancelled[0] = true }
         }
         override fun liveAvailableChanged(available: Boolean) { this.available += available }
+        val stoppedScreen = mutableListOf<Boolean>()
+        override fun stopped(on: Boolean) { stoppedScreen += on }
         override fun log(message: String) {}
         fun advance(ms: Long) {
             val end = t + ms
@@ -117,9 +119,9 @@ class ShellTest {
         assertTrue("short trips away do not probe", f.probes.isEmpty())
         s.onForeground(61_000); f.answer(false)
         assertEquals(emptyList<Boolean>(), f.available)
-        s.onNetwork(true)
+        s.onForeground(61_000)
         assertTrue("backs off after a failed probe", f.probes.isEmpty())
-        f.advance(61_000); s.onNetwork(true); f.answer(true)
+        f.advance(61_000); s.onForeground(61_000); f.answer(true)
         assertEquals(listOf(true), f.available)
         assertEquals(listOf(bundled), f.loads) // nothing reloads by itself
         s.goLive("online"); f.answer(true)
@@ -138,7 +140,7 @@ class ShellTest {
         s.goLive("online"); f.answer(true); s.onCommit(live); f.advance(5_001)
         assertEquals(Shell.Phase.BUNDLED, s.phase)
         assertFalse(s.liveAvailable)
-        s.onNetwork(true); s.onForeground(61_000)
+        s.onForeground(61_000)
         assertTrue("no re-probe inside the first backoff step", f.probes.isEmpty())
         f.advance(59_000)
         assertTrue("nothing before the minute is up", f.probes.isEmpty())
@@ -183,6 +185,61 @@ class ShellTest {
         assertEquals(listOf("$live/", bundled), f.loads) // nothing reloads by itself
     }
 
+    // ---- the network came back: one live check with no wait, at most every 10 s ----
+
+    @Test fun theNetworkComingBackSkipsTheWaitOnce() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onForeground(61_000); f.answer(false) // now a minute's wait
+        s.onNetwork(false); f.advance(1_000)
+        assertTrue(f.probes.isEmpty())
+        s.onNetwork(true)
+        assertEquals("checked at once", 1, f.probes.size); f.answer(false)
+        s.lastScreen = "title"; s.lastScreen = "main"; s.onForeground(61_000); f.advance(50_000)
+        assertTrue("once: the next one waits again", f.probes.isEmpty())
+        // after a live load that failed (a wait of its own)
+        f.advance(400_000); s.onForeground(61_000); f.answer(true)
+        s.goLive("online"); f.answer(true); s.onCommit(live); f.advance(5_001); s.lastScreen = "main"
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        s.onNetwork(false); s.onNetwork(true)
+        assertEquals(1, f.probes.size); f.answer(true)
+        assertTrue(s.liveAvailable)
+        assertEquals(listOf(bundled, "$live/?go=online", bundled), f.loads) // nothing reloads by itself
+    }
+
+    @Test fun aNetworkThatComesAndGoesIsCheckedAtMostEveryTenSeconds() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onNetwork(false); s.onNetwork(true)
+        assertEquals(1, f.probes.size)
+        f.advance(1_000); s.onNetwork(false); s.onNetwork(true); f.answer(false) // it went while the check ran
+        repeat(5) { f.advance(1_000); s.onNetwork(false); s.onNetwork(true) }
+        f.advance(3_999)
+        assertTrue("not inside 10 s", f.probes.isEmpty())
+        f.advance(1)
+        assertEquals("one for all of them", 1, f.probes.size); f.answer(false)
+        f.advance(2_000); s.onNetwork(true); s.onNetwork(false); f.advance(30_000)
+        assertTrue("gone again before its turn: none", f.probes.isEmpty())
+    }
+
+    @Test fun theNetworkCheckWaitsForTheMenu() {
+        val f = Fake().apply { net = false }; val s = shell(f)
+        s.start() // no network: the bundled copy
+        f.net = true; s.onNetwork(true)
+        assertTrue("the page has not said where it is", f.probes.isEmpty())
+        s.lastScreen = "race"; f.advance(60_000)
+        assertTrue("never mid-race", f.probes.isEmpty())
+        s.lastScreen = "main"
+        assertEquals(1, f.probes.size); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        assertEquals(listOf(bundled), f.loads)
+        // never while the live game runs, nor kept for after it
+        val g = Fake(); val l = shell(g)
+        l.start(); g.answer(true); l.onCommit(live); l.onMessage("app.boot", live); l.onMessage("app.ready", live)
+        l.lastScreen = "main"; l.onNetwork(false); l.onNetwork(true)
+        assertTrue(g.probes.isEmpty())
+    }
+
     @Test fun startPathAndForcedBundle() {
         Fake().let { f -> val s = shell(f, startPath = "/apps/shared/probe.html"); s.start(); f.advance(60_000)
             assertEquals(listOf("$live/apps/shared/probe.html"), f.loads); assertEquals(Shell.Phase.UNWATCHED, s.phase) }
@@ -221,12 +278,13 @@ class ShellTest {
         f.advance(5_000)
         assertFalse("the bundled copy crashing too stops the reloads", s.onRendererGone())
         assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertEquals("the screen with Reload, only now", listOf(true), f.stoppedScreen)
         val stoppedLoads = f.loads.size
         f.advance(600_000); s.lastScreen = "title"; s.onNetwork(true); s.goLive("online")
         assertTrue(f.probes.isEmpty())
         assertEquals(stoppedLoads, f.loads.size)
-        assertFalse("a tap does nothing while a page runs", shell(Fake()).restartAfterStop("tap"))
         s.onForeground(5_000) // even a short trip away: back in front, start again
+        assertEquals(listOf(true, false), f.stoppedScreen)
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
         assertEquals("$live/", f.loads.last())
@@ -353,6 +411,28 @@ class ShellTest {
         assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
     }
 
+    @Test fun aRaceStartedDuringTheLiveCheckIsNeverLostToIt() {
+        for (screen in listOf("race", "racerSelect", "results")) {
+            val f = Fake(); val s = bundledByProbe(f); s.lastScreen = "main"
+            var launch: String? = null
+            s.goLive("online") { launch = "$live/?room=BCDF" }
+            f.advance(2_000)
+            s.lastScreen = screen // the player went on while the check ran
+            f.answer(true)
+            assertTrue(screen, f.loads.isEmpty())
+            assertNull(launch)
+            assertEquals(Shell.Phase.BUNDLED, s.phase)
+            assertEquals("the page still learns the site is up", listOf(true), f.available)
+            s.goLive("online") // and without a link
+            f.answer(true)
+            assertTrue(screen, f.loads.isEmpty())
+            s.lastScreen = "main" // back on the menu nothing loads by itself; asking again does
+            assertTrue(f.loads.isEmpty())
+            s.goLive("online"); f.answer(true)
+            assertEquals(listOf("$live/?go=online"), f.loads)
+        }
+    }
+
     @Test fun goLiveWithALinkWhenTheSiteIsDownTellsThePage() {
         val f = Fake(); val s = shell(f)
         s.start(); f.answer(false); s.lastScreen = "main"
@@ -368,7 +448,7 @@ class ShellTest {
         assertEquals(Shell.Phase.BUNDLED, s.phase)
     }
 
-    @Test fun aTapOnTheEmptyScreenAfterACrashStopStartsAgain() {
+    @Test fun reloadOnTheStoppedScreenStartsAgain() {
         val f = Fake(); val s = shell(f)
         fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
         s.start(); liveReady()
@@ -376,10 +456,11 @@ class ShellTest {
         s.onRendererGone() // the bundled copy
         assertFalse(s.onRendererGone())
         assertEquals(Shell.Phase.STOPPED, s.phase)
-        assertTrue(s.restartAfterStop("tap"))
+        assertTrue(s.restartAfterStop("Reload"))
+        assertEquals(listOf(true, false), f.stoppedScreen)
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
-        assertFalse("only from a stop", s.restartAfterStop("tap"))
+        assertFalse("only from a stop", s.restartAfterStop("Reload"))
         assertTrue("the count started over", s.onRendererGone())
     }
 }

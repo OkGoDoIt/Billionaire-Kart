@@ -101,11 +101,13 @@ class SaveStoreTest {
     }
 
     @Test fun keepsTheKeyAndSizeCaps() {
+        assertEquals("the same in every app", 256, SaveStore.MAX_KEYS)
         val s = SaveStore(tmp.root)
         for (i in 0 until SaveStore.MAX_KEYS) assertEquals(SaveStore.Result.Accepted, s.set("$main:k$i", "x", 1, 0))
         assertTrue(s.set("$main:one-more", "x", 1, 0) is SaveStore.Result.Rejected)
         // an existing key can still be rewritten
         assertEquals(SaveStore.Result.Accepted, s.set("$main:k0", "y", 2, 1))
+        assertEquals("all of them come back after a restart", SaveStore.MAX_KEYS, SaveStore(tmp.root).snapshot().size)
 
         val big = SaveStore(tmp.newFolder())
         val chunk = "a".repeat(3 * 1024 * 1024)

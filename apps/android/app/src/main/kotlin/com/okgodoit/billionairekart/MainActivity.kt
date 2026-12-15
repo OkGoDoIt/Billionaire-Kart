@@ -25,10 +25,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
@@ -91,6 +89,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var share: Share
     private lateinit var cameraAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
+    /** Reload, on its screen while the load controller is stopped after repeated crashes (amendment 4). */
+    private var reload: View? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val probes = Executors.newCachedThreadPool()
@@ -300,7 +300,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // No page is committed now: a link that arrives before the next commit waits as launchUrl, not in a queue
             // the next page's start would clear.
             committed = false
-            createWebView() // empty until the controller loads into it; after a crash stop it stays empty (night)
+            createWebView() // empty until the controller loads into it
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
             denyCamera("renderer gone")
             screenDefaults()
@@ -724,6 +724,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             bridge.installScript()
             if (currentOrigin == Origins.BUNDLED) bridge.event("app.liveAvailable", JSONObject().put("available", available))
         }
+        override fun stopped(on: Boolean) = showStopped(on)
         override fun log(message: String) { Log.i(TAG, "load: $message") }
     }
 
@@ -860,31 +861,30 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Input ------------------------------------------------------------------------------------------------------
 
-    /** After a crash stop (amendment 4) the screen is empty: a tap starts the game again. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_UP && ::shell.isInitialized && shell.restartAfterStop("tap")) return true
-        return super.dispatchTouchEvent(ev)
-    }
-
     /**
      * Game controllers never produce system Back (10.2): their keys go straight to the WebView, which feeds the Gamepad
      * API, and a BACK the system made up as a fallback for an unhandled controller button is swallowed. A TV remote's
-     * Back (D-pad or keyboard source) still reaches the OnBackPressedCallback.
+     * Back (D-pad or keyboard source) still reaches the OnBackPressedCallback. While Reload shows, a controller's A
+     * presses it and its other buttons do nothing: handed on unused, B would leave the app as a system Back.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP && event.keyCode in RESTART_KEYS && ::shell.isInitialized &&
-            shell.restartAfterStop("key")) return true
         if (BuildConfig.DEBUG && event.action == KeyEvent.ACTION_DOWN) {
             Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} source 0x${Integer.toHexString(event.source)} flags 0x${Integer.toHexString(event.flags)}")
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK && (event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
         val wv = webView
         if (isPad(event) && wv != null) {
-            wv.dispatchKeyEvent(event)
+            val button = reload
+            if (button == null) wv.dispatchKeyEvent(event)
+            else if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) button.dispatchKeyEvent(asSelect(event))
             return true
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /** The same press as a remote's select key, which the system's own buttons know. */
+    private fun asSelect(e: KeyEvent) = KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_DPAD_CENTER,
+        e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
 
     private fun isPad(event: KeyEvent): Boolean {
         val src = event.source
@@ -964,63 +964,109 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         val name = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(id, 0)).toString()
         } catch (e: Exception) { getString(R.string.update_provider_fallback) }
-        fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(32f).toInt(), dp(32f).toInt(), dp(32f).toInt(), dp(32f).toInt())
-        }
-        col.addView(TextView(this).apply {
-            setText(R.string.update_heading)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        })
         val line = TextView(this).apply {
             text = getString(R.string.update_line, name)
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 17f
             gravity = Gravity.CENTER
-            setPadding(0, dp(12f).toInt(), 0, dp(28f).toInt())
+            setPadding(0, dp(12f), 0, 0)
         }
-        col.addView(line)
+        messageScreen(R.string.update_heading, line, R.string.update_button) { button ->
+            if (!openStoreListing(id)) {
+                // no store and no browser on this device: say where to update instead of a button that does nothing
+                button.visibility = View.GONE
+                line.text = getString(R.string.update_no_store, name)
+            }
+        }
+    }
+
+    /**
+     * After repeated crashes nothing reloads by itself: what happened, and a button that starts the game again, as in
+     * the iPhone app. Only a press that begins and ends on the button counts (the views' own rule), so the finger or key
+     * that was steering when the game died does nothing. The empty WebView below is hidden, so it cannot take the focus.
+     */
+    private fun showStopped(on: Boolean) {
+        reload?.let { root.removeView(it.parent as View) }
+        reload = null
+        webView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        if (on) {
+            keepSplash = false // the crashes may have come before any page
+            reload = messageScreen(R.string.stopped_heading, null, R.string.stopped_button) { shell.restartAfterStop("Reload") }
+        } else webView?.requestFocus()
+    }
+
+    private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
+
+    /** One of the app's own screens over the night background: a heading, at most one line, and one button (returned). */
+    private fun messageScreen(heading: Int, line: TextView?, label: Int, press: (View) -> Unit): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(32f), dp(32f), dp(32f), dp(32f))
+        }
+        col.addView(TextView(this).apply {
+            setText(heading)
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        line?.let { col.addView(it) }
         val button = Button(this).apply {
-            setText(R.string.update_button)
+            setText(label)
             isAllCaps = false
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(INK)
             stateListAnimator = null // the drawable below carries the game's own drop shadow
-            background = gameButton(dp(3f), dp(5f))
-            setPadding(dp(36f).toInt(), dp(14f).toInt(), dp(36f).toInt(), dp(14f + 5f).toInt())
-            setOnClickListener {
-                if (openStoreListing(id)) return@setOnClickListener
-                // no store and no browser on this device: say where to update instead of a button that does nothing
-                visibility = View.GONE
-                line.text = getString(R.string.update_no_store, name)
-            }
+            background = gameButton()
+            setPadding(dp(36f + RING), dp(14f + RING), dp(36f + RING), dp(14f + RING) + dp(PRESS))
+            setOnClickListener(press)
+            // A remote or a keyboard finds it focused. With a controller connected it shows the ring in touch mode too;
+            // on touch alone there is no ring to explain.
+            isFocusedByDefault = true
+            isFocusableInTouchMode = ::pads.isInitialized && pads.connected
         }
-        col.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(28f - RING) })
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         button.requestFocus()
+        return button
     }
 
-    /** The game's button (styles/menu.css .btn): a white face, an ink border, and a hard drop shadow; down when pressed. */
-    private fun gameButton(border: Float, shadow: Float): StateListDrawable {
-        val radius = border * 5
+    /**
+     * The game's button (styles/menu.css .btn): a white face, an ink border, and a hard drop shadow; down when pressed;
+     * the gold ring around it when focused (.btn.focus). [RING] dp on every side are the ring's room, and [PRESS] dp more
+     * below are for the press.
+     */
+    private fun gameButton(): StateListDrawable {
+        val border = dp(3f)
+        val shadow = dp(5f)
+        val room = dp(RING)
+        val radius = border * 5f
         fun face() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFFFFFFF.toInt(), 0xFFE8ECF7.toInt())).apply {
             cornerRadius = radius
-            setStroke(border.toInt(), INK)
+            setStroke(border, INK)
         }
         fun shade() = GradientDrawable().apply { setColor(0x6B000000); cornerRadius = radius }
-        fun layers(shadowTop: Float, faceTop: Float, faceBottom: Float) = LayerDrawable(arrayOf(shade(), face())).apply {
-            setLayerInset(0, 0, shadowTop.toInt(), 0, 0)
-            setLayerInset(1, 0, faceTop.toInt(), 0, faceBottom.toInt())
+        fun ring(on: Boolean) = GradientDrawable().apply {
+            cornerRadius = radius + room * 0.7f
+            if (on) setStroke(dp(3.7f), GOLD)
         }
+        val drop = dp(PRESS)
+        fun layers(y: Int, focused: Boolean) = LayerDrawable(arrayOf(shade(), face(), ring(focused))).apply {
+            setLayerInset(0, room, room + shadow, room, room + drop - shadow)
+            setLayerInset(1, room, room + y, room, room + drop - y)
+            setLayerInset(2, 0, y, 0, drop - y)
+        }
+        val pressed = android.R.attr.state_pressed
+        val focused = android.R.attr.state_focused
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), layers(shadow, shadow * 0.6f, shadow * 0.4f))
-            addState(intArrayOf(), layers(shadow, 0f, shadow))
+            addState(intArrayOf(pressed, focused), layers(drop, true))
+            addState(intArrayOf(pressed), layers(drop, false))
+            addState(intArrayOf(focused), layers(0, true))
+            addState(intArrayOf(), layers(0, false))
         }
     }
 
@@ -1040,12 +1086,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         private const val TAG = "BKShell"
         private const val NIGHT = 0xFF0B1026.toInt()
         private const val INK = 0xFF12142B.toInt()
+        private const val GOLD = 0xFFFFD23C.toInt()
+        /** dp around the app's own button for its focus ring: the ring and the gap inside it. */
+        private const val RING = 6f
+        /** dp the button goes down while pressed. */
+        private const val PRESS = 3f
         private const val PROBE_MS = 3_000L
         private const val SIDE_EFFECT_GAP_MS = 2_000L
         private val SHA = Regex("^[0-9a-f]{7,40}$")
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
-        /** Keys that start again after a crash stop: select on a remote, A on a pad, Enter or Space on a keyboard. */
-        private val RESTART_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE)
     }
 }

@@ -69,7 +69,6 @@ export class RaceSession {
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;
     app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
-    app.input.rumbleOn = () => app.save?.settings.rumble !== false;   // Options: Vibration (controllers; the phone's own is in app.haptics)
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
     const n = this.race.players.length;

@@ -39,11 +39,10 @@ function shapeProblem(d) {
   return '';
 }
 
-/* ---------- the "old copy": cleanSave exactly as it was before unknown data was carried through ----------
-   (with the settings added since, so a known setting is not counted as a difference: rumble, the Vibration option) */
+/* ---------- the "old copy": cleanSave exactly as it was before unknown data was carried through ---------- */
 const OLD = (() => {
   const DEFAULTS = {
-    settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true, rumble: true },
+    settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true },
     last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
     trophies: {}, best: {}, stats: { races: 0, wins: 0, coins: 0, hitsGiven: 0, hitsTaken: 0 }, drivingGuide: {},
   };
@@ -171,13 +170,21 @@ for (const [name, raw] of Object.entries(SHAPES)) {
   ok(({}).polluted === undefined && ({}).race === undefined && ({}).races === undefined && ({}).x === undefined, `${name}: nothing leaks onto every object`);
 }
 
+/* Settings the game has learned since the old copy, with their defaults, in the order cleanSave writes them: a save
+   that does not hold one gets its default, which is the only difference from the old copy's result. */
+const ADDED = { rumble: true };   // Options: Vibration (W5)
+const OLD_NOW = x => {
+  const d = OLD(x), at = Object.keys(d.settings).indexOf('pausePortrait') + 1, e = Object.entries(d.settings);
+  return { ...d, settings: Object.fromEntries([...e.slice(0, at), ...Object.entries(ADDED), ...e.slice(at)]) };
+};
+
 /* ---------- old saves load exactly as before ---------- */
 // Every shape above, and the healthy save below, gives the game the same data the old cleaner gave it; only a save that
 // holds fields the game does not know loads differently, and then only by keeping those fields.
 const HAS_UNKNOWN = new Set(['extra keys everywhere', 'online data without a name']);
 for (const [name, raw] of Object.entries(SHAPES)) {
-  const x = stored(raw), now = cleanSave(x), then = OLD(x);
-  if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD(now)) === canon(then), `${name}: every known field loads as before`);
+  const x = stored(raw), now = cleanSave(x), then = OLD_NOW(x);
+  if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD_NOW(now)) === canon(then), `${name}: every known field loads as before`);
   else ok(canon(now) === canon(then) && JSON.stringify(now) === JSON.stringify(then), `${name}: loads exactly as before`);
 }
 {
@@ -194,7 +201,7 @@ const good = { settings: { music: 0.3, sfx: 0, quality: 'low', shake: false, pad
   best: { 'davos:200': { race: 95.25, lap: 30.5, racer: 'sam' }, 'davos:tt:50': { race: 120.75, lap: 39.5, racer: 'sam' } }, trophies: { 'seed:100': { rank: 2, points: 44, stars: 0 } },
   stats: { races: 40, wins: 9, coins: 812, hitsGiven: 77, hitsTaken: 66 }, drivingGuide: { kb: { drift: { binding: 'Space', uses: 3, shows: 2 } } }, online: { name: 'Pat' } };
 ok(canon(cleanSave(good)) === canon({ ...good, settings: { ...cleanSave(null).settings, ...good.settings } }), 'a healthy save loads unchanged');
-ok(JSON.stringify(cleanSave(good)) === JSON.stringify(OLD(good)), 'a healthy save loads exactly as the old cleaner loaded it');
+ok(JSON.stringify(cleanSave(good)) === JSON.stringify(OLD_NOW(good)), 'a healthy save loads exactly as the old cleaner loaded it (plus the default of each setting added since)');
 
 
 /* ---------- the #moved= import (src/moved.js) ---------- */
@@ -341,6 +348,11 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   ok(m.stats['ach:x'] === 1 && m.stats['racer:y'] === 4 && m.stats.races === 51 && m.best['davos:150'].race === 80 && m.best['davos:100'].race === 91 && m.trophies['seed:150'].rank === 1 && m.settings.music === 0.2,
     'skew, pre-passthrough copy: the merge keeps every stats counter, record, and trophy, and the older copy\'s settings');
   ok(!shapeProblem(m), 'skew, pre-passthrough copy: the merged save is usable');
+  // a known loss: a setting added since (Vibration) is not carried by a pre-passthrough copy, so it comes back as its default
+  const off = { ...NEWER, settings: { ...NEWER.settings, rumble: false } };
+  const back = merge(plays(OLD(off)), off);
+  ok(back.settings.rumble === true && cleanSave(plays(OLD(off))).settings.rumble === true,
+    'skew, pre-passthrough copy (known loss): Vibration turned off comes back on once that copy writes the save');
 }
 {
   // a copy with this change, older than the data: what it writes keeps everything, and so does the merge either way round

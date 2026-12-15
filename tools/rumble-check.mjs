@@ -60,6 +60,7 @@ if (!process.argv.includes('--app')) {
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => gamepads, vibrate: ms => vibrated.push(ms) } });
   const { Input } = await import('../src/core/input.js');
   const { Haptics, nativePadFor, canVibrate } = await import('../src/platform/haptics.js');
+  const { notePad } = await import('../src/platform/device.js');
   const { RaceSession } = await import('../src/game/session.js');
   deliver('pads.changed', { pads: [
     { slot: 0, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true, family: 'xb' },
@@ -79,7 +80,7 @@ if (!process.argv.includes('--app')) {
   const hud = { onKartEvent() {}, feed() {}, talk() {}, countdown() {}, banner() {} };
   const fake = { app, config: {}, tally: null, hudOf: new Map(karts.map(k => [k, hud])), guides: [], autopilots: null, menuOpen: false, routeCues: null, race: { time: 0, order: [], laps: 3, karts }, def: {}, huds: [hud], _hitStop() {}, _slowMo() {} };
   app.session = fake;
-  input.rumbleOn = () => settings.rumble !== false;
+  assert.equal(typeof input.rumbleOn, 'function', 'the Vibration setting reaches the controllers (set once by app.haptics)');
   const ev = (k, type, data) => RaceSession.prototype._onEvent.call(fake, 'kart', { type, data }, k);
   ev(karts[0], 'hit', { kind: 'tumble' });
   ev(karts[1], 'miniTurbo', 3);
@@ -136,6 +137,17 @@ if (!process.argv.includes('--app')) {
   assert.deepEqual(vibrated, [], 'with the app\'s haptics the browser does not buzz as well');
   // the touch controls' tap
   clear(); app.haptics.tap(8); assert.deepEqual(cmds('haptic.play'), [{ fx: 'tap', k: 0.5 }]);
+  // a device effect still playing is stopped with the pads (pause, blur, pagehide, quit), once; finish (one player) does not cut it
+  clear(); input.stopRumble(0); assert.equal(cmds('haptic.stop').length, 0, 'one player\'s stop leaves the device effect');
+  input.stopRumble(); input.stopRumble(); events.dispatchEvent(new Event('blur')); events.dispatchEvent(new Event('focus'));
+  assert.deepEqual(cmds('haptic.stop'), [{}], 'haptic.stop once after an effect, not again while nothing plays');
+  clear(); kev('bump', { v: 5 }); RaceSession.prototype.setPaused.call({ ...solo, paused: false }, true);
+  assert.deepEqual(cmds('haptic.stop'), [{}], 'pausing stops the device effect');
+  // menu moments: only for a player on the touch screen (a phone with nothing else used yet), never after a controller
+  clear(); app.haptics.ui('uiMove'); app.haptics.ui('uiConfirm'); app.haptics.ui('uiBack');
+  assert.deepEqual(cmds('haptic.play').map(a => a.fx), ['uiMove', 'uiConfirm', 'uiBack'], 'menu moments on touch');
+  clear(); notePad(); app.haptics.ui('uiMove'); app.haptics.ui('uiConfirm'); app.haptics.ui('uiBack'); app.haptics.ui('tap');
+  assert.deepEqual(cmds('haptic.play').map(a => a.fx), ['tap'], 'menu moments are not felt when the menus are driven by a controller');
   // rate limit: a burst of 100 moments sends at most 30 in a second
   await wait(1100); clear();
   for (let i = 0; i < 100; i++) kev('bump', { v: 10 });

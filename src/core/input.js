@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
 import { hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop } from '../platform/haptics.js';
+import { padRumble, padStop, hapticStop } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -111,13 +111,15 @@ export const rescueKey = (layout, keyBinds) => layout !== 'kb2' ? 'KeyR' : Objec
 const MENU_KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'confirm', Space: 'confirm', Escape: 'back', Backspace: 'back', KeyP: 'pause' };
 /* Keys that arrive with no physical code: a TV remote's D-pad and Center in an Android WebView (KeyEvent DPAD_UP …
    DPAD_CENTER come through as key 'ArrowUp' … 'Enter', keyCode 38 … 13, code '' when the remote sends no scan code,
-   as the emulator's does), Play/Pause as key 'MediaPlayPause' (179). They count as the keys they name. In a browser
-   only a key with no code at all is read this way; inside an app also a code the game has no use for (a remote's
-   own Select key, a keypad Enter). */
+   as the emulator's does), Play/Pause as key 'MediaPlayPause' (179). They count as the keys they name. Everywhere a
+   key with no code at all is read this way; inside an app on a device with no keyboard (a TV) also a code the menus
+   do not use (a remote's own Select key). Where there is a keyboard, a code is always kept as it is, so a keypad
+   Enter or keypad arrow can still be bound (src/core/keyboard.js). */
 const KEY_FALLBACK = { ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', Enter: 'Enter', Escape: 'Escape', MediaPlayPause: 'MediaPlayPause' };
-export const keyCodeOf = e => (!e.code || (shell && !MENU_KEYS[e.code])) && KEY_FALLBACK[e.key] ? KEY_FALLBACK[e.key] : e.code;
-/* Inside an app, a remote's Play/Pause pauses a race (a browser leaves the media keys to the browser, as before). */
-const menuKey = code => MENU_KEYS[code] || (shell && code === 'MediaPlayPause' ? 'pause' : undefined);
+export const keyCodeOf = e => (!e.code || (shell && !MENU_KEYS[e.code] && !hasKeyboard())) && KEY_FALLBACK[e.key] ? KEY_FALLBACK[e.key] : e.code;
+/* Inside an app, Play/Pause is its own action: it pauses a race and resumes it from the pause screen, and does nothing
+   on any other menu (src/game/app.js onMenu). A browser leaves the media keys to the browser, as before. */
+const menuKey = code => MENU_KEYS[code] || (shell && code === 'MediaPlayPause' ? 'mediaPause' : undefined);
 
 export class Input {
   constructor() {
@@ -345,6 +347,7 @@ export class Input {
     for (const [index, pulse] of this.motorPulses) {
       if (player == null || pulse.player === player) this._endPulse(index);
     }
+    if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
   /** A new impact replaces this pad's previous deadline, independently of other players. */

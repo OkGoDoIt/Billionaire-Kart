@@ -4,7 +4,7 @@
    knows. In a browser none of this sends anything: the phone's navigator.vibrate and the controllers'
    vibrationActuator do exactly what they did before, and the Vibration setting (settings.rumble) silences both. */
 import { shell, has, notify, on } from './bridge.js';
-import { hasTouchScreen } from './device.js';
+import { hasTouchScreen, primaryInput } from './device.js';
 
 const g = typeof window !== 'undefined' ? window : null;
 const clamp01 = v => v > 1 ? 1 : v > 0 ? v : 0;
@@ -19,22 +19,34 @@ function limiter(max = 30, windowMs = 1000) {
 }
 const now = () => (g?.performance ? g.performance.now() : Date.now());
 const hapticSlot = limiter(), padSlot = limiter();
+let hapticSent = false;   // an effect went out since the last haptic.stop
+
+/** Stop the device's own effect, if one may still be playing (pause, blur, pagehide, quit: Input.stopRumble). */
+export function hapticStop() {
+  if (!hapticSent || !has('haptics')) return;
+  hapticSent = false;
+  notify('haptic.stop', {});
+}
 
 /** Is the Vibration setting on? (A save from before it existed has no value: on.) */
 export const rumbleOn = app => app?.save?.settings?.rumble !== false;
 
 /** One per game (app.haptics): turns race and menu moments into named effects for the app. */
 export class Haptics {
-  constructor(app) { this.app = app; }
+  constructor(app) {
+    this.app = app;
+    if (app?.input) app.input.rumbleOn = () => rumbleOn(app);   // controllers follow the Vibration setting too
+  }
 
   /** The app plays named effects on this device. */
   get native() { return has('haptics'); }
 
   /** Send one effect, when the app plays them, Vibration is on, and the rate allows. */
-  play(fx, k, extra) {
+  play(fx, k, hard) {
     if (!has('haptics') || !rumbleOn(this.app) || !hapticSlot(now())) return false;
     const args = { fx, k: round2(k) };
-    if (extra) args.hard = true;
+    if (hard) args.hard = true;   // a hard wall hit: the heavier effect of 6.2
+    hapticSent = true;
     return notify('haptic.play', args);
   }
 
@@ -81,10 +93,12 @@ export class Haptics {
     else if (e.type === 'blueStrike' && e.data?.target?.isPlayer && e.data.target.playerIndex === p && !e.data.target.finished) this.play('warning', 1);
   }
 
-  /** A menu or touch-control moment ('tap', 'uiMove', 'uiConfirm', 'uiBack'). */
+  /** A menu or touch-control moment ('tap', 'uiMove', 'uiConfirm', 'uiBack'). The menu moments are felt only by a
+      player on the touch screen (6.1: never for focus moving on a controller or remote), so callers need not check. */
   ui(kind) {
-    if (kind === 'tap') this.play('tap', 0.5);
-    else if (kind === 'uiMove') this.play('uiMove', 0.3);
+    if (kind === 'tap') { this.play('tap', 0.5); return; }
+    if (primaryInput() !== 'touch') return;
+    if (kind === 'uiMove') this.play('uiMove', 0.3);
     else if (kind === 'uiConfirm') this.play('uiConfirm', 0.5);
     else if (kind === 'uiBack') this.play('uiBack', 0.4);
   }

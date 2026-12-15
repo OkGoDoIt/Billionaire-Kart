@@ -17,12 +17,13 @@
      - without the shared merge (src/moved.js) nothing is mirrored at all;
      - the bundled copy says so in app.hello;
      - haptics (W5): a touch player's scripted race sends haptic.play for the count, go, a hit, a boost, a wall, and the
-       finish, never more than 30 a second, none with Vibration off and none in the title's attract race; controllers
+       finish, never more than 30 a second, none with Vibration off and none in the title's attract race, and pausing
+       sends haptic.stop; controllers
        the app maps (pads.changed) rumble through pad.rumble with the mapped slot and the game's numbers; without an app
        vibrationActuator gets exactly the calls it got before W5 (a recorded sequence);
      - a TV remote (form 'tv', keys as an Android WebView delivers them: key 'Enter' / 'ArrowDown' … with no code)
        starts the game from the title, moves through the main menu, opens and leaves Options, starts a race, and
-       Play/Pause pauses it; the remote joins no one.
+       Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one.
    Usage: node tools/platform-check.mjs [--root dir] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -366,6 +367,11 @@ try {
     await page.evaluate(async () => { BK.app.save.set('rumble', false); const k = BK.app.session.race.players[0]; k.emit('hit', { kind: 'tumble' }); k.emit('bump', { v: 9 }); await new Promise(r => setTimeout(r, 300)); });
     ok((await fx()).length === before, 'haptics: none with Vibration off (settings.rumble false)');
     ok(await page.evaluate(() => JSON.parse(localStorage.getItem('billionaire-kart-v2')).settings.rumble === false), 'haptics: the Vibration setting is saved');
+    // pausing stops a device effect that may still be playing (haptic.stop, once)
+    const n0 = (await posts(page)).length;
+    await page.evaluate(async () => { BK.app.pause(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+    const stops = (await posts(page)).slice(n0).filter(m => m.cmd === 'haptic.stop');
+    ok(stops.length === 1 && JSON.stringify(stops[0].args) === '{}', 'haptics: pausing sends haptic.stop once: ' + JSON.stringify(stops));
     await clean(c, 'haptics');
   }
 
@@ -448,6 +454,8 @@ try {
     await page.waitForTimeout(800);
     let w = await remote('Enter', 'Center');
     ok(w.screen === 'main', 'TV: Center on the title starts the game (main menu)');
+    w = await remote('MediaPlayPause', 'Play/Pause');
+    ok(w.screen === 'main', 'TV: Play/Pause on the main menu does nothing (it never backs out of a menu)');
     const k0 = (await page.evaluate(() => window.__keys))[0];
     ok(k0?.key === 'Enter' && k0.code === '' && k0.keyCode === 13 && k0.trusted, 'TV: the page saw a trusted key Enter, code "", keyCode 13: ' + JSON.stringify(k0));
     const focusSeen = new Set();
@@ -469,6 +477,8 @@ try {
     await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
     w = await remote('MediaPlayPause', 'Play/Pause');
     ok(w.screen === 'pause', 'TV: Play/Pause pauses the race');
+    w = await remote('MediaPlayPause', 'Play/Pause');
+    ok(w.screen === 'race', 'TV: Play/Pause on the pause screen resumes the race');
     // the remote joins no one: two players, the join screen waits for controllers
     await page.evaluate(() => { BK.app.quitToMenu(); });
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });

@@ -224,6 +224,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     for (UIView *v in _web.scrollView.subviews) if ([NSStringFromClass(v.class) isEqual:@"WKContentView"]) [v becomeFirstResponder];
 }
 
+- (void)unfocusWeb {
+    for (UIView *v in [@[ _web ?: [UIView new] ] arrayByAddingObjectsFromArray:_web.scrollView.subviews]) if (v.isFirstResponder) [v resignFirstResponder];
+}
+
 - (void)showSplash:(BOOL)on {
     if (on) { _splash.alpha = 1; _splash.hidden = NO; }
     else if (!_splash.hidden) [UIView animateWithDuration:0.15 animations:^{ self->_splash.alpha = 0; } completion:^(BOOL done) { self->_splash.hidden = YES; }];
@@ -791,7 +795,13 @@ static BOOL FromController(UIPress *p) {
 /// One press going down: YES when the game takes it (it then never reaches WebKit or the system).
 - (BOOL)pressDown:(UIPress *)p {
     if (IsMenu(p)) {
-        if (!_backHandling) { BKSay(@"remote: Menu at the title -> Home screen"); return NO; }
+        if (!_backHandling) {
+            // WebKit's view would keep the press for itself: with it no longer first responder, UIKit hands the press
+            // up to the application, which goes to the Home screen. Focus returns when the app is active again.
+            BKSay(@"remote: Menu at the title -> Home screen");
+            [self unfocusWeb];
+            return NO;
+        }
         if (!FromController(p)) { BKSay(@"remote: Menu -> app.back"); [self send:@"app.back" data:@{}]; }
         return YES;
     }

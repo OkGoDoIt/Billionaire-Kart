@@ -26,3 +26,32 @@ test('the command line: one bkart link, or a valid --room', () => {
   assert.equal(fromArgv(['/app', 'https://evil.example/', '--other'], LIVE), null);
   assert.equal(fromArgv(null, LIVE), null);
 });
+
+test('only room and Online links need the live game', () => {
+  const { wantsLive } = require('../links.js');
+  assert.equal(wantsLive(LIVE + '/?room=BCDF'), true);
+  assert.equal(wantsLive(LIVE + '/?go=online'), true);
+  assert.equal(wantsLive(LIVE + '/?go=title'), false);
+  assert.equal(wantsLive(LIVE + '/s/abc123'), false);
+  assert.equal(wantsLive(LIVE + '/#moved=xyz'), false);
+  assert.equal(wantsLive('not a url'), false);
+});
+
+test('Linux desktop entry: quoted, hidden from menus, handles bkart, written once', () => {
+  const { desktopEntry, installDesktopEntry } = require('../links.js');
+  const text = desktopEntry('/home/deck/Games/Billionaire Kart-linux-x64/billionaire-kart', '/x/icon.png');
+  assert.match(text, /^Exec="\/home\/deck\/Games\/Billionaire Kart-linux-x64\/billionaire-kart" %u$/m);
+  assert.match(text, /^MimeType=x-scheme-handler\/bkart;$/m);
+  assert.match(text, /^NoDisplay=true$/m);
+  assert.match(desktopEntry('/a/$b"c%d'), /^Exec="\/a\/\\\\\$b\\\\"c%%d" %u$/m);
+  const files = new Map(); let writes = 0;
+  const fs = { existsSync: f => files.has(f), readFileSync: f => files.get(f), mkdirSync() {}, writeFileSync: (f, t) => { writes++; files.set(f, t); } };
+  const args = { env: { XDG_DATA_HOME: '/data' }, home: '/home/p', exe: '/opt/bk/billionaire-kart', fs };
+  assert.equal(installDesktopEntry(args), true);
+  assert.equal(installDesktopEntry(args), true);
+  assert.deepEqual([...files.keys()], ['/data/applications/billionaire-kart.desktop']);
+  assert.equal(writes, 1);
+  assert.notEqual(installDesktopEntry({ ...args, exe: 'relative/path' }), true);
+  assert.equal(installDesktopEntry({ ...args, env: {}, fs }), true);
+  assert.ok(files.has('/home/p/.local/share/applications/billionaire-kart.desktop'));
+});

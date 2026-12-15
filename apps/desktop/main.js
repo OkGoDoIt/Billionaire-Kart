@@ -3,23 +3,36 @@
    or, when that cannot be reached, the copy bundled in the app (served on bkapp://game). The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, Menu, systemPreferences } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, Menu, systemPreferences, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
-const { LoadController, probeLive, origin, allowedSender } = require('./load');
+const { LoadController, probeLive, origin, allowedSender, shellUserAgent } = require('./load');
 const links = require('./links');
 const { downloadPath } = require('./downloads');
+const { WindowControl } = require('./window');
+const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
+const { readMessage } = require('./message');
 const pkg = require('./package.json');
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
 const BUNDLED = 'bkapp://game';
 const DEBUG_LIVE_RE = /^http:\/\/localhost:\d{2,5}$/;
-const MAX_MSG = 64 * 1024, MAX_STORE_MSG = 2.5 * 1024 * 1024;
-const CAPS = ['store', 'live', 'links', 'openExternal'];
+
+/* Facts about this machine. A Steam Deck (env SteamDeck=1, or Valve's board on Linux) is a handheld: it starts full
+   screen and offers no window control (3.1, 3.6.7, 9.4). */
+const OS = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platform] || 'linux';
+const FORM = (() => {
+  if (process.env.SteamDeck === '1') return 'handheld';
+  if (process.platform === 'linux') {
+    try { if (fs.readFileSync('/sys/devices/virtual/dmi/id/board_vendor', 'utf8').trim() === 'Valve') return 'handheld'; } catch {}
+  }
+  return 'desktop';
+})();
+const CAPS = ['store', 'live', 'links', 'openExternal', 'quit', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -29,6 +42,22 @@ const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.
 if (!DEV) {
   const bad = ['remote-debugging-port', 'inspect', 'inspect-brk'];
   if (bad.some(s => app.commandLine.hasSwitch(s)) || process.argv.some(a => bad.some(s => a === '--' + s || a.startsWith('--' + s + '=')))) process.exit(1);
+}
+
+/* Smoke mode (smoke.js): honoured in packaged builds too, but it can only force the bundled copy, on a throwaway
+   profile. */
+const SMOKE = smokeOptions(process.argv, process.env);
+if (SMOKE) {
+  // a smoke run always ends with its line, even if the app breaks before the run's own timeout starts (CI must never
+  // hang on it, nor on an error dialog nobody answers)
+  const bail = why => smokeReport({ ok: false, reason: String(why).slice(0, 500), mode: 'bundled' }, 1);
+  process.on('uncaughtException', e => bail('uncaught: ' + (e && e.stack || e)));
+  process.on('unhandledRejection', e => bail('unhandled rejection: ' + (e && e.stack || e)));
+  setTimeout(() => bail(`timeout: the app did not finish within ${Math.round(SMOKE.timeoutMs / 1000) + 10} s`), SMOKE.timeoutMs + 10000);
+  if (SMOKE.softwareGl) for (const [k, v] of SOFTWARE_GL) app.commandLine.appendSwitch(k, v);
+  // never touch the login keychain: on a Mac it can put up a dialog nobody answers (a new ad-hoc signature does)
+  if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
+  app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'bkart-smoke-')));
 }
 
 /* Development overrides (unpackaged only, 10.3 and 11). */
@@ -42,17 +71,18 @@ const liveOrigin = (() => {
 })();
 const ALLOWED = new Set([RELEASE_LIVE, BUNDLED, liveOrigin]);
 const LIVE_ORIGINS = new Set([RELEASE_LIVE, liveOrigin]);
-const forceBundled = !!env.BK_FORCE_BUNDLED && env.BK_FORCE_BUNDLED !== '0';
-const startPath = /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,500}$/.test(env.BK_START_PATH || '') ? env.BK_START_PATH : null;
+const forceBundled = !!SMOKE || (!!env.BK_FORCE_BUNDLED && env.BK_FORCE_BUNDLED !== '0');
+const startPath = SMOKE ? null : /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,500}$/.test(env.BK_START_PATH || '') ? env.BK_START_PATH : null;
 if (env.BK_START_PATH && !startPath) log('BK_START_PATH ignored: it must be a path starting with /');
 const externalDry = env.BK_EXTERNAL_DRY === '1';   // log system-browser opens instead of opening them (automated checks)
-if (DEV && app.commandLine.hasSwitch('user-data-dir')) {
+if (DEV && !SMOKE && app.commandLine.hasSwitch('user-data-dir')) {
   const dir = app.commandLine.getSwitchValue('user-data-dir');
   if (path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
 const GAME = DEV ? path.join(__dirname, 'game') : path.join(process.resourcesPath, 'game');
 const DEV_PROBE = path.join(__dirname, '..', 'shared', 'probe.html');   // the bridge probe, at bkapp://game/__dev/probe.html only when unpackaged
+const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process.resourcesPath, 'icon.png');   // Linux window and desktop entry
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -65,9 +95,12 @@ let booted = false;           // the current document has its BKShell snapshot: 
 let docLaunch = null;         // the launchUrl the current document's snapshot carried
 let lastScreen = null;        // from the current document's app.state
 let lastExternal = 0;
-let launchUrl = links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
+let launchUrl = SMOKE ? null : links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
+let windowCtl = null;
+let smoke = null;
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
+else if (!app.requestSingleInstanceLock()) app.quit();
 else start();
 
 function start() {
@@ -76,7 +109,7 @@ function start() {
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     takeLink(links.fromArgv(argv, liveOrigin), 'scheme');
   });
-  app.on('open-url', (e, url) => { e.preventDefault(); takeLink(links.fromScheme(url, liveOrigin), 'scheme'); });   // macOS; before ready
+  app.on('open-url', (e, url) => { e.preventDefault(); if (!SMOKE) takeLink(links.fromScheme(url, liveOrigin), 'scheme'); });   // macOS; before ready
   app.on('window-all-closed', () => app.quit());
   app.on('web-contents-created', (_e, wc) => {
     wc.on('will-attach-webview', e => e.preventDefault());
@@ -85,18 +118,27 @@ function start() {
       return { action: 'deny' };
     });
   });
-  app.whenReady().then(ready);
+  app.whenReady().then(ready).catch(e => { if (SMOKE) smokeReport({ ok: false, reason: 'start failed: ' + String(e && e.stack || e).slice(0, 480), mode: 'bundled' }, 1); else throw e; });
 }
 
 function ready() {
   if (DEV) log('unpackaged: live', liveOrigin, forceBundled ? '(forced bundled)' : '', startPath ? 'start path ' + startPath : '');
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
-  if (!DEV) app.setAsDefaultProtocolClient(links.SCHEME);
+  // On Linux the system finds the handler through a desktop entry, which a plain folder does not install: the app
+  // writes its own (hidden from menus) next to the user's other applications.
+  if (!DEV && !SMOKE) {
+    if (process.platform === 'linux') {
+      const r = links.installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON });
+      if (r !== true) log('desktop entry not written:', r);
+    }
+    if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
+  }
+  app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
   store = new SaveStore(saveDir({
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
-    userDataOverride: DEV && app.commandLine.hasSwitch('user-data-dir') ? app.getPath('userData') : null,
+    userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
   }), { log });
   log('save folder', store.dir, `(${store.items.size} keys)`);
 
@@ -114,21 +156,33 @@ function ready() {
     log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
     item.once('done', (_d, state) => { saving.delete(file); log('download', state, file); });
   });
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-
   win = new BrowserWindow({
     width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: true, title: 'Billionaire Kart',
+    minWidth: 640, minHeight: 400,
+    ...(process.platform === 'linux' ? { icon: ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
-      backgroundThrottling: true, autoplayPolicy: 'no-user-gesture-required',
+      backgroundThrottling: !SMOKE, autoplayPolicy: 'no-user-gesture-required',
       additionalArguments: ['--bk-origins=' + encodeURIComponent(JSON.stringify([...ALLOWED]))],
     },
   });
   const wc = win.webContents;
   // 10.3 (also Electron's default). It rejects when the first frame is replaced by the first load: nothing to do then.
   wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
-  win.show();   // the background colour is the splash until the page draws its own loading screen
+  windowCtl = new WindowControl({ win, file: path.join(app.getPath('userData'), 'window.json'), form: FORM, send, log, Menu, screen, remember: !SMOKE });
+  if (SMOKE) {
+    smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
+    smoke.attach(win);
+    wc.on('did-finish-load', () => log('smoke: page loaded', wc.getURL()));
+    app.on('child-process-gone', (_e, d) => { log('smoke: child process gone', d.type, d.reason); if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
+    wc.on('console-message', e => smoke.onConsole(e.level, e.message, e.sourceId));
+    Menu.setApplicationMenu(null);
+  } else {
+    windowCtl.place();
+    win.show();   // the background colour is the splash until the page draws its own loading screen
+    windowCtl.start();
+  }
 
   wc.on('will-navigate', guardNavigation);
   wc.on('will-redirect', guardNavigation);
@@ -138,17 +192,20 @@ function ready() {
   wc.on('did-navigate', (_e, url, code) => ctl.onCommit(url, code));
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (isMainFrame && code !== -3) log('load failed', code, desc, url);
+    if (smoke && isMainFrame && code !== -3) smoke.onFailLoad(code, url);
     ctl.onFailLoad(code, url, isMainFrame);
   });
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null;
+    if (smoke) return smoke.onGone(d.reason);
     if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
   });
 
   win.on('blur', () => send('app.pause', { reason: 'blur' }));
-  win.on('focus', () => send('app.resume', { reason: 'blur' }));
+  win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(); });
   win.on('closed', () => { win = null; });
+  app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => send('app.pause', { reason: 'suspend' }));
   powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.probeNow(); });
 
@@ -169,7 +226,8 @@ function ready() {
     liveOrigin, bundledOrigin: BUNDLED, startPath, forceBundled, log,
     isOnline: () => net.isOnline(),
     probe: () => probeLive(net.fetch, liveOrigin),
-    load: url => { if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {}); },
+    // the current document is on its way out: events and links wait for the next one's snapshot
+    load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
     onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
   });
   ctl.start('launch');
@@ -201,21 +259,29 @@ function reply(re, value) { post({ v: 1, re, ok: true, value }); }
 function fail(re, code, message = '') { post({ v: 1, re, ok: false, error: { code, message } }); }
 
 function onMessage(from, raw) {
-  if (typeof raw !== 'string' || raw.length > MAX_STORE_MSG) return logOnce('bk:msg dropped: not a string or too large');
-  let m;
-  try { m = JSON.parse(raw); } catch { return logOnce('bk:msg dropped: not JSON'); }
-  if (!m || typeof m !== 'object' || m.v !== 1 || typeof m.cmd !== 'string') return;
-  const id = Number.isInteger(m.id) && m.id > 0 ? m.id : null;
-  const args = m.args && typeof m.args === 'object' && !Array.isArray(m.args) ? m.args : {};
-  if (m.cmd !== 'store.set' && raw.length > MAX_MSG) return id ? fail(id, 'invalid', 'oversize') : undefined;
+  const r = readMessage(raw);
+  if (r.drop) return logOnce('bk:msg dropped:', r.drop);
+  if (r.error) { log('bk:msg refused:', r.message); return fail(r.id, r.error, r.message); }
+  const { m, id, args } = r;
   switch (m.cmd) {
     case 'app.hello':   // the page has its launchUrl: delivered (a link that came after its snapshot went as link.open)
       if (docLaunch && launchUrl === docLaunch) launchUrl = null;
       docLaunch = null;
+      if (windowCtl) windowCtl.hello();
       return;
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
+      if (smoke && from === BUNDLED) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
       return ctl.onMessage(m.cmd, from);
+    case 'app.quit':
+      log('quit (from the game)');
+      return app.quit();
+    case 'window.get':
+      if (!CAPS.includes('window')) return id ? fail(id, 'unsupported', m.cmd) : undefined;
+      return id ? reply(id, { mode: windowCtl.mode }) : undefined;
+    case 'window.setMode':
+      if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
+      return;
     case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
     case 'app.setBackHandling': return;
     case 'store.set': {
@@ -225,7 +291,7 @@ function onMessage(from, raw) {
       return;
     }
     case 'nav.goLive':
-      if (from === BUNDLED && (lastScreen === 'title' || lastScreen === 'main')) ctl.goLive(args.then === 'online' ? 'online' : 'title');
+      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu);
       return;
     case 'app.openExternal': {
       if (!id) return;
@@ -237,12 +303,41 @@ function onMessage(from, raw) {
 }
 
 /* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
-   snapshot carries it as launchUrl. */
+   snapshot carries it as launchUrl. A room or Online link that reaches the bundled copy on its title or main menu
+   (or before it said where it is) first tries the live game, which is the only one that can play online
+   (amendment 2): if the site answers, the live copy loads with the link as its launchUrl; if not, the bundled page
+   gets the link as before. Never on any other screen, so a race is never thrown away. */
 function takeLink(url, source) {
   if (!url) return;
+  if (links.wantsLive(url) && onBundledMenu(true)) {
+    // asked again after the live check: the player may have left the menu, or another load may have started
+    ctl.liveForLink(() => { launchUrl = url; }, () => onBundledMenu(true)).then(went => {
+      if (went) return log('link', source, '(the live game loads with it)', url.slice(0, 200));
+      log('link', source, booted ? '(to the bundled page)' : '(for the next page)', url.slice(0, 200));
+      if (booted) send('link.open', { url, source });
+      else launchUrl = url;   // a load started meanwhile: the next document's snapshot carries it
+    });
+    return;
+  }
   log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
   if (booted) send('link.open', { url, source });
   else launchUrl = url;
+}
+
+/* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
+function onBundledMenu(orUnknown = false) {
+  return booted && pageOrigin() === BUNDLED && ((orUnknown && lastScreen == null) || lastScreen === 'title' || lastScreen === 'main');
+}
+
+/* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */
+function smokeReport(line, code) {
+  const text = JSON.stringify(line);
+  if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
+  try { fs.writeSync(1, text + '\n'); } catch {}
+  const dir = app.getPath('userData');
+  try { if (path.basename(dir).startsWith('bkart-smoke-')) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  // end at once: the result is out, and a stuck GPU or renderer could keep a normal exit from finishing
+  process.reallyExit(code);
 }
 
 /* ---- system browser, navigation lock, permissions ------------------------------------------------------------- */
@@ -308,7 +403,7 @@ const MIME = {
 };
 
 function serveBundled(req) {
-  const status = (code, why) => { if (code === 404) log('bundled 404', why); return new Response(null, { status: code }); };
+  const status = (code, why) => { if (code === 404) { log('bundled 404', why); if (smoke) smoke.on404(why); } return new Response(null, { status: code }); };
   let u, p;
   try { u = new URL(req.url); p = decodeURIComponent(u.pathname || '/'); } catch { return status(400); }
   if (u.host !== 'game') return status(404, req.url);
@@ -334,16 +429,8 @@ function serveBundled(req) {
   return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), { status: code, headers });
 }
 
-/* ---- facts about this machine and build -------------------------------------------------------------------------- */
+/* ---- the bundled copy's build ------------------------------------------------------------------------------------ */
 
-const OS = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platform] || 'linux';
-const FORM = (() => {
-  if (process.env.SteamDeck === '1') return 'handheld';
-  if (process.platform === 'linux') {
-    try { if (fs.readFileSync('/sys/devices/virtual/dmi/id/board_vendor', 'utf8').trim() === 'Valve') return 'handheld'; } catch {}
-  }
-  return 'desktop';
-})();
 const BUNDLED_BUILD = (() => {
   try { const s = fs.readFileSync(path.join(GAME, 'version.txt'), 'utf8').trim(); return /^[0-9a-f]{7,40}$/.test(s) ? s : ''; } catch { return ''; }
 })();

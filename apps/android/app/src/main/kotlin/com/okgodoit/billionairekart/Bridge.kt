@@ -40,8 +40,8 @@ class Bridge(
     private val main = Handler(Looper.getMainLooper())
     private var script: ScriptHandler? = null
     private var proxy: JavaScriptReplyProxy? = null
-    private var proxyOrigin: String? = null
     private var helloSeen = false
+    private var detached = false
     private val queue = ArrayDeque<String>()
     private val loggedDrops = HashSet<String>()
     private val reinstall = Runnable { installScript() }
@@ -65,7 +65,7 @@ class Bridge(
     /** Re-installs the document-start script now with a fresh snapshot (before every load the shell starts). */
     @SuppressLint("RequiresFeature")
     fun installScript() {
-        if (!supported) return
+        if (!supported || detached) return
         main.removeCallbacks(reinstall)
         script?.remove()
         script = WebViewCompat.addDocumentStartJavaScript(webView, buildScript(host.snapshot()), allowedOrigins)
@@ -73,14 +73,26 @@ class Bridge(
 
     /** Re-installs the script one second from now (after store writes; coalesces bursts). */
     fun installScriptSoon() {
+        if (detached) return
         main.removeCallbacks(reinstall)
         main.postDelayed(reinstall, 1000)
+    }
+
+    /** The WebView is about to be destroyed (renderer gone, activity destroyed): nothing may touch it after this. */
+    @SuppressLint("RequiresFeature")
+    fun detach() {
+        if (detached) return
+        detached = true
+        main.removeCallbacks(reinstall)
+        try { script?.remove() } catch (e: Exception) { Log.w(TAG, "script remove failed: ${e.message}") }
+        script = null
+        proxy = null
+        queue.clear()
     }
 
     /** A new main-frame document: earlier reply channels and queued events belonged to the old page. */
     fun pageStarted() {
         proxy = null
-        proxyOrigin = null
         helloSeen = false
         queue.clear()
     }
@@ -103,6 +115,7 @@ class Bridge(
         private set
 
     private fun send(json: String) {
+        if (detached) return
         val p = proxy
         if (p != null && helloSeen) post(p, json)
         else if (queue.size < QUEUE_MAX) queue.addLast(json)
@@ -114,6 +127,7 @@ class Bridge(
     }
 
     private fun onPostMessage(message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
+        if (detached) return
         val origin = Origins.of(sourceOrigin)
         if (!isMainFrame || origin == null || origin !in allowedOrigins) {
             val key = "${if (isMainFrame) "main" else "subframe"} $origin"
@@ -122,12 +136,17 @@ class Bridge(
         }
         val text = if (message.type == WebMessageCompat.TYPE_STRING) message.data else null
         if (text == null) return drop("non-string message")
-        if (text.length > STORE_MAX) return drop("oversize message")
+        if (text.length > LARGEST_MAX) {
+            // Too big for any command: not worth parsing. A request still gets its answer (3.2); the web layer writes
+            // {"v":1,"id":N,"cmd":…} with id near the start.
+            val id = ID_NEAR_START.find(text.take(64))?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
+            if (id != null) error(replyProxy, id, "invalid", "oversize") else drop("oversize message")
+            return
+        }
         val msg = try { JSONObject(text) } catch (e: Exception) { return drop("not JSON") }
         val cmd = msg.opt("cmd") as? String ?: return drop("no cmd")
         val id = (msg.opt("id") as? Number)?.toLong()?.takeIf { it > 0 }
-        val limit = if (cmd == "store.set") STORE_MAX else MESSAGE_MAX
-        if (text.length > limit) {
+        if (text.length > (LIMITS[cmd] ?: MESSAGE_MAX)) {
             if (id != null) error(replyProxy, id, "invalid", "oversize")
             return
         }
@@ -136,7 +155,7 @@ class Bridge(
             is JSONObject -> a
             else -> { if (id != null) error(replyProxy, id, "invalid", "args must be an object"); return }
         }
-        if (proxy !== replyProxy) { proxy = replyProxy; proxyOrigin = origin }
+        if (proxy !== replyProxy) proxy = replyProxy
         if (cmd == "app.hello" && !helloSeen) {
             helloSeen = true
             while (queue.isNotEmpty()) post(replyProxy, queue.removeFirst())
@@ -188,6 +207,13 @@ class Bridge(
         private const val TAG = "BKBridge"
         const val QUEUE_MAX = 256
         const val MESSAGE_MAX = 64 * 1024
-        const val STORE_MAX = (2.5 * 1024 * 1024).toInt()
+        /** Per-command size limits (3.2); every other message is held to [MESSAGE_MAX]. */
+        val LIMITS = mapOf(
+            "store.set" to (2.5 * 1024 * 1024).toInt(),
+            "share.open" to 4 * 1024 * 1024,
+            "media.saveImage" to 4 * 1024 * 1024,
+        )
+        val LARGEST_MAX = LIMITS.values.max()
+        private val ID_NEAR_START = Regex("\"id\":(\\d{1,15})[,}]")
     }
 }

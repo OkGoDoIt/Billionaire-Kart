@@ -21,6 +21,14 @@ test('a first write needs no base and lands in its own file', () => {
   assert.deepEqual(fs.readdirSync(dir), ['billionaire-kart-v2.json']);   // no temp file left behind
 });
 
+test('a key the shell does not hold takes any base (its native file was lost), and later writes chain on it', () => {
+  const s = new SaveStore(tmp());
+  assert.deepEqual(s.set({ key: MAIN, value: 'from the page', at: 20000, base: 12345 }), { ok: true });
+  assert.equal(s.set({ key: MAIN, value: 'stale', at: 21000, base: 12345 }).ok, false);
+  assert.equal(s.set({ key: MAIN, value: 'next', at: 21000, base: 20000 }).ok, true);
+  assert.deepEqual(s.get(MAIN), { v: 'next', at: 21000 });
+});
+
 test('writes chain on the stamp they last saw; a stale base is refused with the stored value', () => {
   const s = new SaveStore(tmp());
   assert.equal(s.set({ key: MAIN, value: 'one', at: 1000, base: 0 }).ok, true);

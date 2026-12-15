@@ -11,6 +11,7 @@ const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
 const { LoadController, probeLive, origin, allowedSender } = require('./load');
 const links = require('./links');
+const { downloadPath } = require('./downloads');
 const pkg = require('./package.json');
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
@@ -51,7 +52,7 @@ if (DEV && app.commandLine.hasSwitch('user-data-dir')) {
 }
 
 const GAME = DEV ? path.join(__dirname, 'game') : path.join(process.resourcesPath, 'game');
-const DEV_PAGES = path.join(__dirname, 'dev');   // bridge test pages, served at bkapp://game/__dev/ only when unpackaged
+const DEV_PROBE = path.join(__dirname, '..', 'shared', 'probe.html');   // the bridge probe, at bkapp://game/__dev/probe.html only when unpackaged
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -59,8 +60,10 @@ app.commandLine.appendSwitch('force_high_performance_gpu');
 let win = null;
 let store = null;
 let ctl = null;
-let hello = false;            // the current document said app.hello: events may flow
-let lastScreen = null;        // from app.state
+let booted = false;           // the current document has its BKShell snapshot: events and links reach it (the preload
+                              // queues them until the page listens)
+let docLaunch = null;         // the launchUrl the current document's snapshot carried
+let lastScreen = null;        // from the current document's app.state
 let lastExternal = 0;
 let launchUrl = links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
 
@@ -99,9 +102,17 @@ function ready() {
 
   protocol.handle('bkapp', serveBundled);
   setPermissions(session.defaultSession);
+  // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
+  // keeps focus (a dialog would blur it and pause a race).
+  const saving = new Set();
   session.defaultSession.on('will-download', (_e, item) => {
-    log('download', item.getFilename(), item.getMimeType(), item.getTotalBytes() + ' bytes');
-    item.once('done', (_d, state) => log('download', item.getFilename(), state, item.getSavePath() || ''));
+    const dir = app.getPath('downloads');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    const file = downloadPath(dir, item.getFilename(), f => saving.has(f));
+    saving.add(file);
+    item.setSavePath(file);
+    log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
+    item.once('done', (_d, state) => { saving.delete(file); log('download', state, file); });
   });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
 
@@ -115,20 +126,24 @@ function ready() {
     },
   });
   const wc = win.webContents;
-  wc.setVisualZoomLevelLimits(1, 1);
+  // 10.3 (also Electron's default). It rejects when the first frame is replaced by the first load: nothing to do then.
+  wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
   win.show();   // the background colour is the splash until the page draws its own loading screen
 
   wc.on('will-navigate', guardNavigation);
   wc.on('will-redirect', guardNavigation);
-  wc.on('did-navigate', (_e, url, code) => { hello = false; ctl.onCommit(url, code); });
+  // A new document is on its way: links wait for its snapshot. (Prevented navigations fire this too, so only an
+  // allowed one counts; the next bk:boot sets booted again.)
+  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument && navAllowed(d.url)) booted = false; });
+  wc.on('did-navigate', (_e, url, code) => ctl.onCommit(url, code));
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (isMainFrame && code !== -3) log('load failed', code, desc, url);
     ctl.onFailLoad(code, url, isMainFrame);
   });
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
-    hello = false;
-    if (d.reason !== 'clean-exit') ctl.start('renderer ' + d.reason);
+    booted = false; lastScreen = null;
+    if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
   });
 
   win.on('blur', () => send('app.pause', { reason: 'blur' }));
@@ -139,7 +154,11 @@ function ready() {
 
   ipcMain.on('bk:boot', e => {
     const from = senderOrigin(e, 'bk:boot');
-    e.returnValue = from ? bootData(from) : null;
+    if (!from) { e.returnValue = null; return; }
+    // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
+    booted = true; docLaunch = launchUrl; lastScreen = null;
+    if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
+    e.returnValue = bootData(from);
   });
   ipcMain.on('bk:msg', (e, raw) => {
     const from = senderOrigin(e, 'bk:msg');
@@ -177,7 +196,7 @@ function bootData(from) {
 }
 
 function post(obj) { if (win && !win.isDestroyed()) win.webContents.send('bk:msg', JSON.stringify(obj)); }
-function send(ev, data) { if (hello) post({ v: 1, ev, data }); }   // events wait for app.hello (3.5)
+function send(ev, data) { if (booted) post({ v: 1, ev, data }); }   // the preload holds events until the page listens (3.5)
 function reply(re, value) { post({ v: 1, re, ok: true, value }); }
 function fail(re, code, message = '') { post({ v: 1, re, ok: false, error: { code, message } }); }
 
@@ -190,7 +209,10 @@ function onMessage(from, raw) {
   const args = m.args && typeof m.args === 'object' && !Array.isArray(m.args) ? m.args : {};
   if (m.cmd !== 'store.set' && raw.length > MAX_MSG) return id ? fail(id, 'invalid', 'oversize') : undefined;
   switch (m.cmd) {
-    case 'app.hello': hello = true; launchUrl = null; return;
+    case 'app.hello':   // the page has its launchUrl: delivered (a link that came after its snapshot went as link.open)
+      if (docLaunch && launchUrl === docLaunch) launchUrl = null;
+      docLaunch = null;
+      return;
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
       return ctl.onMessage(m.cmd, from);
@@ -214,11 +236,12 @@ function onMessage(from, raw) {
   }
 }
 
-/* A link from the OS: the page routes it (link.open), or the next page load receives it as launchUrl. */
+/* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
+   snapshot carries it as launchUrl. */
 function takeLink(url, source) {
   if (!url) return;
-  log('link', source, url.slice(0, 200));
-  if (hello) send('link.open', { url, source });
+  log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
+  if (booted) send('link.open', { url, source });
   else launchUrl = url;
 }
 
@@ -242,15 +265,18 @@ function openExternal(url, why) {
 
 /* The main frame stays on the game's own origins; any other https page opens in the system browser, and every other
    scheme is dropped. /admin on the live origin is a web page, not the game: system browser. */
+function navAllowed(url) {
+  const o = origin(url);
+  if (!ALLOWED.has(o)) return false;
+  if (!LIVE_ORIGINS.has(o)) return true;
+  try { return !/^\/admin(\/|$)/.test(new URL(url).pathname); } catch { return false; }
+}
+
 function guardNavigation(e) {
-  if (!e.isMainFrame) return;
-  const url = e.url, o = origin(url);
-  let adminPath = false;
-  if (LIVE_ORIGINS.has(o)) { try { adminPath = /^\/admin(\/|$)/.test(new URL(url).pathname); } catch {} }
-  if (ALLOWED.has(o) && !adminPath) return;
+  if (!e.isMainFrame || navAllowed(e.url)) return;
   e.preventDefault();
-  if (/^https:/i.test(url)) openExternal(url, 'navigation');
-  else log('navigation dropped:', scheme(url), o || '');
+  if (/^https:/i.test(e.url)) openExternal(e.url, 'navigation');
+  else log('navigation dropped:', scheme(e.url), origin(e.url) || '');
 }
 
 /* Allowed origins, main frame only: the camera (video, never audio) only on the join-by-QR screen, clipboard
@@ -287,11 +313,10 @@ function serveBundled(req) {
   try { u = new URL(req.url); p = decodeURIComponent(u.pathname || '/'); } catch { return status(400); }
   if (u.host !== 'game') return status(404, req.url);
   if (p.includes('\0') || p.split(/[\\/]/).includes('..')) return status(403);
-  let root = GAME;
-  if (p.startsWith('/__dev/')) { if (!DEV) return status(404, p); root = DEV_PAGES; p = p.slice('/__dev'.length); }
   if (p.endsWith('/')) p += 'index.html';
-  const file = path.join(root, p);
-  if (!file.startsWith(root + path.sep)) return status(403);
+  let file = path.join(GAME, p);
+  if (p === '/__dev/probe.html' && DEV) file = DEV_PROBE;   // the shared probe page on the bundled origin
+  else if (!file.startsWith(GAME + path.sep)) return status(403);
   let st;
   try { st = fs.statSync(file); } catch { return status(404, p); }
   if (!st.isFile()) return status(404, p);

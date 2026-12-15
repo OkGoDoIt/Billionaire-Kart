@@ -104,9 +104,9 @@ test('development start path: no probe, no watchdog; forced bundled uses the pat
   await a.advance(60000);
   assert.equal(a.c.state, 'live');
   assert.equal(probed, 0);
-  const b = rig({ ctl: { startPath: '/__dev/bridge.html', forceBundled: true } });
+  const b = rig({ ctl: { startPath: '/__dev/probe.html', forceBundled: true } });
   await b.c.start();
-  assert.deepEqual(b.loads, ['bundled ' + B + '/__dev/bridge.html']);
+  assert.deepEqual(b.loads, ['bundled ' + B + '/__dev/probe.html']);
 });
 
 test('a crash restarts from the top', async () => {
@@ -115,6 +115,62 @@ test('a crash restarts from the top', async () => {
   r.c.onCommit(LIVE + '/', 200); r.c.onMessage('app.boot', LIVE); r.c.onMessage('app.ready', LIVE);
   await r.c.start('crash');
   assert.deepEqual(r.loads, ['live ' + LIVE + '/', 'live ' + LIVE + '/']);
+});
+
+test('a live page that fails after the player asked for it takes the offer away and backs off', async () => {
+  for (const fail of [
+    c => c.onMessage('app.bootFailed', LIVE),
+    async (c, r) => { await r.advance(5000); },              // committed, never said app.boot
+    c => c.onFailLoad(-105, LIVE + '/?go=online', true),
+  ]) {
+    let probes = 0;
+    const r = rig({ probe: () => { probes++; return true; } });
+    r.c.isOnline = () => false;
+    await r.c.start();                                       // offline at launch: bundled
+    await r.advance(60000);                                  // the site answers: offer Online
+    assert.deepEqual(r.avail, [true]);
+    await r.c.goLive('online');
+    r.c.onCommit(LIVE + '/?go=online', 200);
+    if (fail.length === 1) r.c.onMessage('app.boot', LIVE);
+    await fail(r.c, r);
+    assert.equal(r.c.state, 'bundled');
+    assert.equal(r.c.liveAvailable, false);                  // the next bundled page's snapshot says false
+    assert.deepEqual(r.avail, [true, false]);
+    const before = probes;
+    await r.advance(59000);
+    assert.equal(probes, before);                            // no probe before the backoff
+    await r.advance(1000);
+    assert.equal(probes, before + 1);
+    assert.deepEqual(r.avail, [true, false, true]);          // the site is back: offered again, once
+  }
+});
+
+test('a renderer that keeps crashing: three restarts a minute, then the bundled copy once, then it stops', async () => {
+  const r = rig();
+  await r.c.start();
+  r.c.onCommit(LIVE + '/', 200); r.c.onMessage('app.boot', LIVE); r.c.onMessage('app.ready', LIVE);
+  for (let i = 0; i < 3; i++) { await r.c.onCrash('crashed'); await r.advance(1000); }
+  assert.equal(r.loads.filter(l => l.startsWith('live')).length, 4);
+  await r.c.onCrash('crashed');
+  assert.equal(r.c.state, 'bundled');
+  assert.equal(r.loads.at(-1), 'bundled ' + B + '/');
+  const n = r.loads.length;
+  await r.c.onCrash('crashed');
+  await r.advance(10 * 60000);
+  assert.equal(r.c.state, 'stopped');
+  assert.equal(r.loads.length, n);                           // nothing reloads, no probe runs
+});
+
+test('crashes spread out over time keep restarting from the top', async () => {
+  const r = rig();
+  await r.c.start();
+  for (let i = 0; i < 6; i++) {
+    r.c.onCommit(LIVE + '/', 200); r.c.onMessage('app.boot', LIVE); r.c.onMessage('app.ready', LIVE);
+    await r.advance(30000);
+    await r.c.onCrash('oom');
+  }
+  assert.equal(r.loads.filter(l => l.startsWith('live')).length, 7);
+  assert.equal(r.loads.filter(l => l.startsWith('bundled')).length, 0);
 });
 
 test('IPC senders: the main frame of an allowed origin only', () => {

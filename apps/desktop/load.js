@@ -7,12 +7,16 @@
         app.bootFailed before app.ready -> BUNDLED; app.ready -> LIVE
      5. BUNDLED loads <bundled>/ and is final for this attempt.
    While bundled, the controller probes again (every 60 s, backing off 1, 5, 15 min after failures, and at once on
-   resume) and reports changes; a live load happens again only when the player asks (nav.goLive). The Electron
+   resume) and reports changes; a live load happens again only when the player asks (nav.goLive). A live load that
+   fails takes the offer away (liveAvailable false) and backs off, so a bad live deploy cannot pull the player into
+   the same failing load on every tap. A renderer that crashes restarts at START, at most CRASH_MAX times within
+   CRASH_WINDOW_MS; after that it loads the bundled copy once, and if that keeps crashing too it stops. The Electron
    parts (loading, the probe request, timers) are passed in, so this file runs under plain Node in tests. */
 
 const COMMIT_MS = 8000, BOOT_MS = 5000, PROBE_MS = 3000;
 const REPROBE_OK_MS = 60000, BACKOFF_MS = [60000, 5 * 60000, 15 * 60000];
 const SHA_RE = /^[0-9a-f]{7,40}$/;
+const CRASH_MAX = 3, CRASH_WINDOW_MS = 60000;
 
 /* The probe itself, given a fetch: 200 and a commit SHA, or it is not the game (a captive portal, an error page). */
 async function probeLive(fetch, liveOrigin, ms = PROBE_MS) {
@@ -27,12 +31,14 @@ class LoadController {
   constructor({ liveOrigin, bundledOrigin, startPath = null, forceBundled = false, isOnline = () => true, probe, load,
     log = () => {}, onLiveAvailable = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
     Object.assign(this, { liveOrigin, bundledOrigin, startPath, forceBundled, isOnline, probe, load, log, onLiveAvailable, timers, now });
-    this.state = 'idle';        // idle | probing | loading | committed | booting | live | bundled
+    this.state = 'idle';        // idle | probing | loading | committed | booting | live | bundled | stopped
     this.gen = 0;               // bumps on every START and every shell-started load; stale async results are ignored
     this.watch = false;
     this.liveAvailable = false;
     this.liveFailedAt = 0;
     this.failures = 0;
+    this.crashes = [];          // times of recent renderer crashes
+    this.crashLoop = false;     // the bundled copy has been loaded once because of them
     this._t = null; this._probeT = null;
   }
 
@@ -60,10 +66,17 @@ class LoadController {
     this.watch = watch;
     this.log('load: live', this.liveOrigin + path, watch ? '' : '(watchdog off)');
     this.load(this.liveOrigin + path, 'live');
-    if (watch) this._after(COMMIT_MS, () => this._bundled('no commit in 8 s'));
+    if (watch) this._after(COMMIT_MS, () => this._liveFailed('no commit in 8 s'));
   }
 
-  _bundled(reason) {
+  /* A live load the shell started did not reach app.ready: no Online offer until a later probe says so. */
+  _liveFailed(reason) {
+    this.failures++;
+    this._setAvailable(false);   // before the bundled load, so its snapshot says false
+    this._bundled(reason, this._backoff());
+  }
+
+  _bundled(reason, probeIn = this.liveAvailable ? REPROBE_OK_MS : BACKOFF_MS[0]) {
     this.gen++;
     this._clear();
     if (reason !== 'forced') this.liveFailedAt = this.now();
@@ -72,30 +85,47 @@ class LoadController {
     const path = this.forceBundled && this.startPath ? this.startPath : '/';
     this.log('load: bundled', reason);
     this.load(this.bundledOrigin + path, 'bundled');
-    this._scheduleProbe(this.liveAvailable ? REPROBE_OK_MS : BACKOFF_MS[0]);
+    this._scheduleProbe(probeIn);
+  }
+
+  /* The renderer died (not a clean exit). */
+  onCrash(reason) {
+    const t = this.now();
+    this.crashes = this.crashes.filter(x => t - x < CRASH_WINDOW_MS);
+    this.crashes.push(t);
+    if (this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
+    if (!this.crashLoop) {
+      this.crashLoop = true;
+      this.log('load: the page keeps crashing; loading the bundled copy and staying there');
+      this.gen++; this._clearProbe();
+      return this._bundled('renderer keeps crashing');
+    }
+    this.gen++; this._clear(); this._clearProbe();
+    this.state = 'stopped';
+    this.log('load: the page keeps crashing; not reloading');
   }
 
   /* Main frame committed (Electron did-navigate). */
   onCommit(url, httpCode = 200) {
     if (this.state !== 'loading' || origin(url) !== this.liveOrigin) return;
-    if (this.watch && httpCode >= 500) return this._bundled('HTTP ' + httpCode);
+    if (this.watch && httpCode >= 500) return this._liveFailed('HTTP ' + httpCode);
     if (!this.watch) { this._clear(); this.state = 'live'; return; }
     this.state = 'committed';
-    this._after(BOOT_MS, () => this._bundled('no app.boot within 5 s of commit'));
+    this._after(BOOT_MS, () => this._liveFailed('no app.boot within 5 s of commit'));
   }
 
   /* Main-frame load failure (did-fail-load). -3 is an aborted load (replaced by another): not a failure. */
   onFailLoad(code, url, isMainFrame) {
     if (!isMainFrame || code === -3) return;
-    if (['loading', 'committed', 'booting'].includes(this.state)) this._bundled('load failed ' + code);
+    if (['loading', 'committed', 'booting'].includes(this.state)) this._liveFailed('load failed ' + code);
   }
 
   /* The live page's boot messages, already checked for sender and origin. */
   onMessage(cmd, from) {
     if (from !== this.liveOrigin || !['loading', 'committed', 'booting'].includes(this.state)) return;
     if (cmd === 'app.boot' && this.state === 'committed') { this._clear(); this.state = 'booting'; }
-    else if (cmd === 'app.bootFailed' && this.watch) this._bundled('app.bootFailed');
-    else if (cmd === 'app.ready') { this._clear(); this.state = 'live'; this.log('load: live and ready'); }
+    else if (cmd === 'app.bootFailed' && this.watch) this._liveFailed('app.bootFailed');
+    else if (cmd === 'app.ready') { this._clear(); this.state = 'live'; this.failures = 0; this.log('load: live and ready'); }
   }
 
   /* The player chose Online (or Play) on the bundled copy. */
@@ -156,4 +186,4 @@ function allowedSender(frame, mainFrame, allowed) {
   return o && allowed.has(o) ? o : null;
 }
 
-module.exports = { LoadController, probeLive, origin, allowedSender, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS };
+module.exports = { LoadController, probeLive, origin, allowedSender, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };

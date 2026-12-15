@@ -19,7 +19,10 @@ section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`,
   400 KB there), and time-trial ghosts live in `Library/Caches/save/`, which tvOS may empty when the device is short
   of space (a lost ghost costs a replay, never a record). 64 keys and 20 MB in all.
 - Siri Remote: arrows, Select, and Play/Pause reach the game as the keys an Android TV remote sends. Menu is the
-  game's Back; on the title screen it leaves to the Home screen. Controllers reach the game through the Gamepad API.
+  game's Back; on the title screen it leaves to the Home screen (the app asks for that itself, with another private
+  call, because WebKit's view would otherwise keep the press). Controllers reach the game through the Gamepad API.
+  Swipes on the touch surface do nothing yet: menus move with clicks on the edges of the clickpad.
+- No text entry: a focused text field (the online name) opens no keyboard on a TV yet.
 - Full screen at 1920x1080, sound without a press, the screen kept awake during a race, a race paused when the app
   is interrupted, and recovery when the game's web process dies (three restarts a minute, then a stop until the app
   comes back to the foreground).

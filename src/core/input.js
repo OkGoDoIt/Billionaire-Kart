@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
 import { hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop, hapticStop } from '../platform/haptics.js';
+import { padRumble, padStop, hapticStop, nativePadFor } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -40,12 +40,19 @@ export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard
    confirm/back entries; sanitizePadBindings ignores them. */
 const BUTTON_NAMES_XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Guide', 'Touchpad'];
 const BUTTON_NAMES_PS = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS', 'Touchpad'];
-/** Which naming family a pad uses, from its Gamepad id: PlayStation pads get
-    the shapes, everything else gets Xbox-style letters (Switch Pro included). */
-export const padFamily = id => /dualsense|dualshock|playstation|sony|\b054c\b|^wireless controller$/i.test(id || '') ? 'ps' : 'xb';
+/* A Nintendo pad prints its face buttons the other way round: B at the bottom, A on the right, Y on the left, X on top. */
+const BUTTON_NAMES_NIN = ['B', 'A', 'Y', 'X', ...BUTTON_NAMES_XB.slice(4)];
+/** Which naming family a pad uses: inside an app, the app's word for that pad (pads.changed: 'xb', 'ps', or 'nin')
+    when it has one; otherwise from its Gamepad id: PlayStation pads get the shapes, everything else gets Xbox-style
+    letters (in a browser, Switch Pro included). `index` is the Gamepad's index, to find the app's pad. */
+export const padFamily = (id, index) => {
+  const app = Number.isInteger(index) ? nativePadFor(index, id)?.family : null;
+  if (app === 'xb' || app === 'ps' || app === 'nin') return app;
+  return /dualsense|dualshock|playstation|sony|\b054c\b|^wireless controller$/i.test(id || '') ? 'ps' : 'xb';
+};
 /** The one friendly name for a button — never a raw index, never two naming
     systems at once. */
-export const buttonName = (n, family = 'xb') => (family === 'ps' ? BUTTON_NAMES_PS : BUTTON_NAMES_XB)[n] || 'Button';
+export const buttonName = (n, family = 'xb') => (family === 'ps' ? BUTTON_NAMES_PS : family === 'nin' ? BUTTON_NAMES_NIN : BUTTON_NAMES_XB)[n] || 'Button';
 export const PAD_ACTIONS = [
   { id: 'accelerate', label: 'Accelerate', group: 'race' },
   { id: 'brake', label: 'Brake / reverse', group: 'race' },
@@ -353,9 +360,12 @@ export class Input {
   /** A new impact replaces this pad's previous deadline, independently of other players. */
   rumble(player, strong = 0.5, weak = 0.5, ms = 150) {
     if (!this.rumbleFocused || globalThis.document?.hidden) return;
-    if (this.rumbleOn?.() === false) return;   // Options: Vibration off (settings.rumble)
+    // Options: Vibration off (settings.rumble) silences the controllers, and inside an app the device too; a browser's
+    // phone buzz stays as it always was (its row shows only while a controller that rumbles is connected)
+    const off = this.rumbleOn?.() === false;
+    if (off && shell) return;
     const dev = this.assign[player];
-    const ids = dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
+    const ids = off ? [] : dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
     for (const index of ids) {
       const gp = navigator.getGamepads?.()[index];
       // a pad the app knows rumbles through the app (iPhone, iPad, Android); every other pad as before

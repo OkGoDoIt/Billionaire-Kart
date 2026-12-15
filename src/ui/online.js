@@ -436,7 +436,7 @@ export class Online {
             M.btn('Change name', () => M.open('onlineName'), { cls: 'small' })),
           this.notice && h('p', { class: 'ol-line ol-notice' }, this.notice),
           h('div', { class: 'ol-modes' },
-            M.btn('Race with Friends', () => this.create(), { cls: 'big c4', def: true, sub: 'A private room. Send them the link.' }),
+            M.btn('Race with Friends', () => this.create(), { cls: 'big c4', def: true, sub: P.form === 'tv' ? 'A private room. Share the code.' : 'A private room. Send them the link.' }),
             M.btn('Find a Race', () => this.find(), { cls: 'big c1', sub: 'Strangers, CPUs, and your valuation on the line.' })),
           h('div', { class: 'row' }, M.btn('Join with a code', () => M.open('onlineJoin'), { cls: 'small' }), M.btn('Rich List', () => M.open('onlineBoard'), { cls: 'small' }))].filter(Boolean));
       }

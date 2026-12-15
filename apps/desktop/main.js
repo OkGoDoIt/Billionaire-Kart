@@ -38,9 +38,16 @@ const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
-/* A packaged app never runs with a debugger port or Node inspector open (no fuse blocks the Chromium switch). */
+/* A packaged app never runs with a debugger port, pipe, or Node inspector open (no fuse blocks the Chromium
+   switches), nor with Chromium switches that change whom it trusts: certificate checks, where a host name points,
+   a proxy, the web security and sandbox, another profile, or V8 flags. Any program could start the real app with them
+   and read its cookie or hand the bridge to a page of its own. (The smoke switches are the app's own, not these.) */
+const BAD_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk',
+  'ignore-certificate-errors', 'ignore-certificate-errors-spki-list', 'allow-insecure-localhost',
+  'unsafely-treat-insecure-origin-as-secure', 'host-resolver-rules', 'host-rules', 'proxy-server', 'proxy-pac-url',
+  'disable-web-security', 'no-sandbox', 'user-data-dir', 'js-flags'];
 if (!DEV) {
-  const bad = ['remote-debugging-port', 'inspect', 'inspect-brk'];
+  const bad = BAD_SWITCHES;
   if (bad.some(s => app.commandLine.hasSwitch(s)) || process.argv.some(a => bad.some(s => a === '--' + s || a.startsWith('--' + s + '=')))) process.exit(1);
 }
 

@@ -2,7 +2,8 @@
 # Assemble the game copy the app ships (apps/apple/build/Game), run by Xcode before every build of the app.
 # `tools/build-site.mjs --stamp` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
 # and writes version.txt and bundle.json.
-# Debug builds also get the shell's own test pages under /__debug/ (never in Release).
+# Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
+# /apps/shared/probe.html (never in Release).
 set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"   # Xcode's PATH has no Homebrew node
 
@@ -19,5 +20,8 @@ rm -f "$OUT/assets/bliss.jpg"
 if [ "${CONFIGURATION:-Debug}" = "Debug" ]; then
   mkdir -p "$OUT/__debug"
   cp "$APPLE/iOS/DebugPages/"*.html "$OUT/__debug/"
+  # the shared bridge probe page, at the same path as on the local server, so it also runs on the bundled origin
+  mkdir -p "$OUT/apps/shared"
+  git -C "$REPO" show HEAD:apps/shared/probe.html > "$OUT/apps/shared/probe.html"
 fi
 echo "build-game: $(cat "$OUT/version.txt") into $OUT (${CONFIGURATION:-Debug})"

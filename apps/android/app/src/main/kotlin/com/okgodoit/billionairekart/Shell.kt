@@ -96,9 +96,10 @@ class Shell(
     fun onRendererGone(): Boolean {
         val t = fx.now()
         while (crashes.isNotEmpty() && t - crashes.first() >= CRASH_WINDOW_MS) crashes.removeAt(0)
-        if (crashes.isEmpty()) crashBundled = false // a quiet minute: a later run of crashes gets its bundled try again
         crashes.addLast(t)
-        if (crashes.size <= CRASH_MAX) {
+        // Once the bundled copy has had its try, any later crash stops, however long the bundled copy held
+        // (amendment 4, as iOS CrashLimit): only the foreground or a relaunch starts again.
+        if (!crashBundled && crashes.size <= CRASH_MAX) {
             fx.log("renderer gone (${crashes.size} in a minute): start again")
             start()
             return true

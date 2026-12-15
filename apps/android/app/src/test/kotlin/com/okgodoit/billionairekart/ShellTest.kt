@@ -242,13 +242,19 @@ class ShellTest {
             assertTrue(s.onRendererGone()); liveReady()
         }
         assertEquals(List(11) { "$live/" }, f.loads)
-        // a later burst still gets its bundled try, after a quiet minute
+        // a burst ends on the bundled copy, once
         f.advance(61_000)
         repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
         assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
-        f.advance(120_000)
-        repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
-        assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
+        // however long the bundled copy then holds, its next crash stops (amendment 4, as iOS CrashLimit)
+        f.advance(600_000)
+        val loads = f.loads.size
+        assertFalse(s.onRendererGone())
+        assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertEquals(loads, f.loads.size)
+        s.onForeground(1_000)
+        liveReady()
+        assertTrue("back in front: the count and the bundled try start over", s.onRendererGone())
     }
 
     // ---- amendment 2: a room or Online link on the bundled copy's menu tries the live game first ----

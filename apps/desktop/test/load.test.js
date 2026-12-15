@@ -264,19 +264,34 @@ test('amendment 4: after the crash loop stops, coming back to the foreground giv
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
 });
 
-test('amendments 2 and 3 together: after a live load failed, links stay on the bundled page until the backoff probe says yes', async () => {
-  const r = rig();
+test('amendments 2 and 3 together: a link is the player\'s own act, so it checks the live game during the backoff too', async () => {
+  let probes = 0, answer = true;
+  const r = rig({ probe: () => { probes++; return answer; } });
   await r.c.start();
   r.c.onCommit(LIVE + '/', 200);
-  await r.advance(5000);                                     // the live page never said app.boot: bundled
+  await r.advance(5000);                                     // the live page never said app.boot: bundled, backing off
   assert.equal(r.c.state, 'bundled');
-  const n = r.loads.length;
-  assert.equal(await r.c.liveForLink(() => assert.fail('no live load during the backoff')), false);
+  assert.equal(r.c.liveAvailable, false);
+  answer = false;
+  await r.advance(30000);
+  const n = r.loads.length, p = probes;
+  assert.equal(await r.c.liveForLink(() => assert.fail('the site does not answer: no live load')), false);
+  assert.equal(probes, p + 1);                               // it was checked
   assert.equal(r.loads.length, n);
-  await r.advance(60000);                                    // the backoff probe answers
-  assert.equal(r.c.liveAvailable, true);
-  assert.equal(await r.c.liveForLink(), true);
+  await r.advance(29000);
+  assert.equal(probes, p + 1);
+  await r.advance(1000);
+  assert.equal(probes, p + 2);                               // the failed link check did not move the app's own check
+  answer = true;                                             // now in the 5 minute wait, and the site is back
+  let handed = 0;
+  assert.equal(await r.c.liveForLink(() => { handed++; }), true);
+  assert.equal(handed, 1);
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+  r.c.onCommit(LIVE + '/', 502);                             // fails again: the bundled copy once, not a loop
+  assert.equal(r.c.state, 'bundled');
+  assert.equal(r.loads.length, n + 2);
+  await r.advance(60000);
+  assert.equal(r.loads.length, n + 2);
 });
 
 test('amendment 2: a player who leaves the title or main menu while the live check runs keeps the bundled page', async () => {

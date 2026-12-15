@@ -11,8 +11,8 @@
    changes; a live load happens again only when the player asks (nav.goLive), or when a room or
    Online link arrives on the title or main menu (liveForLink, amendment 2). A live load that fails takes the offer
    away (liveAvailable false) and checks again after 1, then 5, then 15 minutes; that count resets only when a live
-   page reaches app.ready (amendment 3), so a bad live deploy cannot pull the player into the same failing load on
-   every tap. A renderer that crashes restarts at START, at most CRASH_MAX times within CRASH_WINDOW_MS; after that
+   page reaches app.ready (amendment 3). A link does not wait for it: it is the player's own act, so it
+   always checks. A renderer that crashes restarts at START, at most CRASH_MAX times within CRASH_WINDOW_MS; after that
    it loads the bundled copy once, and if that keeps crashing too it stops until the app comes back to the
    foreground (amendment 4). The Electron
    parts (loading, the probe request, timers) are passed in, so this file runs under plain Node in tests. */
@@ -99,17 +99,16 @@ class LoadController {
      beforeLoad() runs just before the live load starts (the caller hands the link to that load). stillOk() is asked
      again after the probe: the player may have left the title or main menu while it ran, and then the link goes to
      the bundled page (amendment 2: never on any other screen). Resolves true if the live game is loading, false if
-     the link should go to the bundled page. While a failed live load is backing off (amendment 3) it does not try:
-     links must not reload a broken live game again and again. */
+     the link should go to the bundled page. A link is the player's own act, so it is checked even while a failed live
+     load is backing off (amendment 3); a check that fails leaves that wait as it was. */
   async liveForLink(beforeLoad = () => {}, stillOk = () => true) {
     if (this.state !== 'bundled') return false;
-    // a live load failed and the backoff has not found the site healthy again: the link stays on this page
-    if (this.failures > 0 && !this.liveAvailable) return false;
     const g = this.gen;
     const ok = await this.probe();
     if (g !== this.gen || this.state !== 'bundled') return false;
-    this._probed(ok);
-    if (!ok || !stillOk()) return false;
+    if (!ok) { this._setAvailable(false); return false; }
+    this._probed(true);
+    if (!stillOk()) return false;
     this._clearProbe();
     beforeLoad();
     this._live('/', true);

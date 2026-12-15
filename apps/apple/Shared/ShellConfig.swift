@@ -25,6 +25,8 @@ struct ShellConfig {
     var logHaptics = false
     /// Debug: a pretend controller of this family ("xb", "ps", "nin", "other") in the pad slot table; rumble is logged.
     var pretendPad: String?
+    /// Debug: show the Play on TV phone screen at launch, with no display attached, to look at it.
+    var showTVScreen = false
     #endif
     var isDebug = false
 
@@ -66,6 +68,7 @@ struct ShellConfig {
         c.scriptPath = arg("-BKScript")
         if let f = arg("-BKFakeHaptics") { c.logHaptics = ["YES", "yes", "1", "true"].contains(f) }
         if let f = arg("-BKFakePad"), ["xb", "ps", "nin", "other"].contains(f) { c.pretendPad = f }
+        if let f = arg("-BKShowTVScreen") { c.showTVScreen = ["YES", "yes", "1", "true"].contains(f) }
         #endif
         return c
     }

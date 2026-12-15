@@ -29,6 +29,9 @@ final class LoadController {
     /// From NWPathMonitor; nil until the first answer.
     private(set) var networkSatisfied: Bool?
 
+    /// The live check (`probe`); the tests put a stand-in here.
+    var probeLive: (String, @escaping (Bool, String) -> Void) -> Void = LoadController.probe
+
     var onStart: (() -> Void)?
     var onCommit: (() -> Void)?
     /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
@@ -67,10 +70,18 @@ final class LoadController {
             if let s = a.string("screen", max: 60) { self?.screenChanged(s) }
         }
         bridge.onNotice("app.setBackHandling") { _ in }   // Android only; accepted and ignored here
-        bridge.addCaps(["live"])
+        bridge.addCaps(["live", "liveLink"])
         bridge.onNotice("nav.goLive", cap: "live") { [weak self] a in
-            guard let then = a.string("then", max: 10), then == "title" || then == "online" else { return }
-            self?.goLive(then: then)
+            guard let self, let then = a.string("then", max: 10), then == "title" || then == "online" else { return }
+            // Amendment 11: a game link the bundled page could not follow, checked as a link from outside.
+            var link: String?
+            if a["url"] != nil {
+                guard let s = a.string("url", max: 60_000), let ok = LinkRouter(liveOrigin: self.config.liveOrigin).fromPage(s) else {
+                    return BKLog.say("load: nav.goLive with a url that is not a game link, ignored")
+                }
+                link = ok
+            }
+            self.goLive(then: then, link: link)
         }
         bridge.onHello = { [weak self] in
             guard let self, self.phase != .liveLoading else { return }
@@ -109,7 +120,7 @@ final class LoadController {
         if networkSatisfied == false { return toBundled("no network") }
         phase = .probing
         let a = attempt
-        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+        probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt, self.phase == .probing else { return }
             if ok { self.loadLive(path: "/") } else { self.toBundled("probe failed: \(why)") }
         }
@@ -248,42 +259,51 @@ final class LoadController {
         return true
     }
 
-    /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one at a time.
-    func goLive(then: String) {
+    /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one at a time. With `link`
+    /// (amendment 11, already checked by `LinkRouter.fromPage`) the live copy loads `/` with it as `BKShell.launchUrl`.
+    func goLive(then: String, link: String? = nil) {
         guard bundledOnMenu, !goLiveInFlight else {
             BKLog.say("load: nav.goLive \(then) ignored (\(phase.rawValue), screen \(lastScreen ?? "none"))")
             return
         }
-        BKLog.say("load: nav.goLive \(then)")
-        tryLive(path: then == "online" ? "/?go=online" : "/", link: nil, ifDown: {})
+        BKLog.say("load: nav.goLive \(then)\(link == nil ? "" : " with a link")")
+        if let link { return tryLive(path: "/", link: link, otherwise: {}) }
+        tryLive(path: then == "online" ? "/?go=online" : "/", link: nil, otherwise: {})
     }
 
     /// A warm room or `?go=online` link while the bundled copy is on the title or main menu: probe, then load live
     /// `/` with the link as `BKShell.launchUrl`, as a cold launch with that link would (5.2 step 1, 5.6). Returns false
-    /// when the link should go to the current page as `link.open` now; `ifDown` runs when the probe fails.
-    func goLive(link: String, ifDown: @escaping () -> Void) -> Bool {
+    /// when the link should go to the current page as `link.open` now; `otherwise` runs when the live copy is not
+    /// loaded after all (the probe failed, or the page left the menu while it ran).
+    func goLive(link: String, otherwise: @escaping () -> Void) -> Bool {
         guard bundledOnMenu, !goLiveInFlight else { return false }
         BKLog.say("load: warm link on the bundled copy; trying live")
-        tryLive(path: "/", link: link, ifDown: ifDown)
+        tryLive(path: "/", link: link, otherwise: otherwise)
         return true
     }
 
-    private func tryLive(path: String, link: String?, ifDown: @escaping () -> Void) {
+    /// Probe, then load the live copy, only if the bundled page is still on the title or main menu when the answer
+    /// comes (the probe can take 3 s, and the player may have started a race meanwhile: never reload mid-race, 5.2).
+    private func tryLive(path: String, link: String?, otherwise: @escaping () -> Void) {
         goLiveInFlight = true
         let a = attempt
-        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+        probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt else { return }
             self.goLiveInFlight = false
             guard self.phase == .bundled else { return }
-            if ok {
-                self.probeFailures = 0
-                if let link { self.launchUrl = link }
-                self.loadLive(path: path)
-            } else {
+            guard ok else {
                 BKLog.say("load: live probe failed (\(why))")
                 self.setLiveAvailable(false)
-                ifDown()
+                return otherwise()
             }
+            self.probeFailures = 0
+            guard self.bundledOnMenu else {
+                BKLog.say("load: live is up but the page left the menu (screen \(self.lastScreen ?? "none")); staying")
+                self.setLiveAvailable(true)
+                return otherwise()
+            }
+            if let link { self.launchUrl = link }
+            self.loadLive(path: path)
         }
     }
 
@@ -305,7 +325,7 @@ final class LoadController {
     func probeForLive(trigger: String) {
         guard bundledOnMenu, Date() >= nextTriggerProbe else { return }
         let a = attempt
-        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+        probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt, self.phase == .bundled else { return }
             BKLog.say("load: probe (\(trigger)) \(ok ? "ok" : "failed: \(why)")")
             if ok {
@@ -353,7 +373,7 @@ final class LoadController {
         recheckWaiting = false
         rechecksDone += 1
         let a = attempt
-        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+        probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt, self.phase == .bundled else { return }
             BKLog.say("load: live check \(self.rechecksDone) after a failed live load: \(ok ? "ok" : "failed: \(why)")")
             self.setLiveAvailable(ok)

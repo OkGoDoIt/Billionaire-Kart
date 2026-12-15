@@ -154,10 +154,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func receiveLink(_ url: URL, warm: Bool) {
         guard let (link, source) = links.translate(url) else {
-            BKLog.say("link: ignored \(url.scheme ?? "?")://\(url.host ?? "") link")
+            BKLog.say("link: ignored \(LinkRouter.describe(url))")
             return
         }
-        BKLog.say("link: \(url.absoluteString.prefix(200)) -> \(link.prefix(200)) (\(source), \(warm ? "warm" : "cold"))")
+        BKLog.say("link: \(LinkRouter.describe(url)) (\(source), \(warm ? "warm" : "cold"))")
         guard warm && started else {
             loader.launchUrl = link
             return
@@ -168,7 +168,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         // A room or ?go=online link while the bundled copy is up: try the live copy first, as a cold launch would
         // (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
-        if LinkRouter.needsLive(link), loader.goLive(link: link, ifDown: toPage) { return }
+        if LinkRouter.needsLive(link), loader.goLive(link: link, otherwise: toPage) { return }
         toPage()
     }
 

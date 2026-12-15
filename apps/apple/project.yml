@@ -78,6 +78,7 @@ targets:
       - path: Shared/Haptics.swift
       - path: Shared/Pads.swift
       - path: Shared/CrashLimit.swift
+      - path: Shared/LoadController.swift
       - path: Shared/ExternalDisplay.swift
       - path: Shared/Services.swift
       - path: Shared/GameCenterIds.swift

@@ -1,0 +1,139 @@
+import XCTest
+
+/// Amendment 11 (`nav.goLive {then, url?}`, capability `liveLink`) and the rule that the live copy never replaces a
+/// page that is not on the title or main menu (5.2), checked before and after the probe.
+final class GoLiveTests: XCTestCase {
+    private let live = "http://localhost:5210"
+
+    func testPageLinksPassOnlyTheChecksOfALinkFromOutside() {
+        let r = LinkRouter(liveOrigin: live)
+        XCTAssertEqual(r.fromPage("http://localhost:5210/?room=BCDF"), "http://localhost:5210/?room=BCDF")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/?c=abcdef123456"), "http://localhost:5210/?c=abcdef123456")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/s/abcdef123456"), "http://localhost:5210/s/abcdef123456")
+        XCTAssertEqual(r.fromPage("http://localhost:5210/t/silicon-valley/"), "http://localhost:5210/t/silicon-valley/")
+        // the production origin maps to the app's live origin, as a universal link does
+        XCTAssertEqual(r.fromPage("https://billionaire-kart.okgodoit.com/?room=BCDF"), "http://localhost:5210/?room=BCDF")
+        for bad in ["https://example.com/?room=BCDF", "http://localhost:5211/?room=BCDF", "bkapp://game/?room=BCDF",
+                    "http://localhost:5210/admin", "http://localhost:5210/s/abc/../../admin", "http://localhost:5210/src/main.js",
+                    "http://localhost:5210/t/x/y/", "javascript:alert(1)", "http://user@localhost:5210/?room=BCDF",
+                    "http://localhost:5210/" + String(repeating: "x", count: 70_000), "not a url"] {
+            XCTAssertNil(r.fromPage(bad), bad)
+        }
+        let release = LinkRouter(liveOrigin: ShellConfig.releaseLiveOrigin)
+        XCTAssertEqual(release.fromPage("https://billionaire-kart.okgodoit.com/?c=abcdef123456"),
+                       "https://billionaire-kart.okgodoit.com/?c=abcdef123456")
+        XCTAssertNil(release.fromPage("http://localhost:5210/?room=BCDF"))   // a debug origin is not a release link
+    }
+
+    func testOutsideLinksNeedAGamePath() {
+        let r = LinkRouter(liveOrigin: live)
+        XCTAssertNotNil(r.translate(URL(string: "bkart://open/?room=BCDF")!))
+        XCTAssertNil(r.translate(URL(string: "bkart://open/admin")!))
+        XCTAssertNil(r.translate(URL(string: "https://billionaire-kart.okgodoit.com/assets/x.png")!))
+    }
+
+    func testTheLogNamesNoQueryValuesAndNoFragment() {
+        let d = LinkRouter.describe(URL(string: "bkart://open/?room=BCDF#moved=SECRETSAVE")!)
+        XCTAssertFalse(d.contains("BCDF"))
+        XCTAssertFalse(d.contains("SECRETSAVE"))
+        XCTAssertTrue(d.contains("[room]"))
+    }
+
+    // MARK: the guard
+
+    private final class Rig {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }, bundledOrigin: ShellConfig.bundledOrigin)
+        let loader: LoadController
+        var probes: [(Bool, String) -> Void] = []
+
+        init(live: String) {
+            var c = ShellConfig()
+            c.liveOrigin = live
+            c.forceBundled = true   // start() goes straight to the bundled copy (no web view: nothing really loads)
+            loader = LoadController(config: c, bridge: bridge)
+            loader.probeLive = { [unowned self] _, done in self.probes.append(done) }
+            loader.start(reason: "test")
+        }
+
+        func send(_ cmd: String, _ args: String) {
+            bridge.handle(#"{"v":1,"cmd":"\#(cmd)","args":\#(args)}"#, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+    }
+
+    func testTheCapabilityIsAnnounced() {
+        let rig = Rig(live: live)
+        XCTAssertTrue(rig.bridge.caps.contains("live"))
+        XCTAssertTrue(rig.bridge.caps.contains("liveLink"))
+    }
+
+    func testALinkFromTheMainMenuLoadsLiveWithItAsTheLaunchLink() {
+        let rig = Rig(live: live)
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.send("nav.goLive", #"{"then":"online","url":"http://localhost:5210/?c=abcdef123456"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.probes[0](true, "ok")
+        XCTAssertEqual(rig.loader.phase, .liveLoading)
+        XCTAssertEqual(rig.loader.launchUrl, "http://localhost:5210/?c=abcdef123456")
+    }
+
+    func testABadLinkIsIgnored() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.send("nav.goLive", #"{"then":"online","url":"https://example.com/?room=BCDF"}"#)
+        rig.send("nav.goLive", #"{"then":"online","url":42}"#)
+        XCTAssertEqual(rig.probes.count, 0)
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        XCTAssertNil(rig.loader.launchUrl)
+    }
+
+    func testNeverFromARaceOrAnotherScreen() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"race"}"#)
+        rig.send("nav.goLive", #"{"then":"online","url":"http://localhost:5210/?room=BCDF"}"#)
+        rig.send("nav.goLive", #"{"then":"online"}"#)
+        XCTAssertEqual(rig.probes.count, 0)
+        XCTAssertEqual(rig.loader.phase, .bundled)
+    }
+
+    func testOneAtATime() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"title"}"#)
+        rig.send("nav.goLive", #"{"then":"online"}"#)
+        rig.send("nav.goLive", #"{"then":"online"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
+    }
+
+    func testThePageLeftTheMenuWhileTheProbeRan() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.send("nav.goLive", #"{"then":"online","url":"http://localhost:5210/?room=BCDF"}"#)
+        rig.send("app.state", #"{"screen":"racers"}"#)   // the player picked Quick Race meanwhile
+        rig.probes[0](true, "ok")
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        XCTAssertNil(rig.loader.launchUrl)
+        XCTAssertTrue(rig.loader.liveAvailable)          // Online can still be offered on the menu
+    }
+
+    func testAWarmLinkGoesToThePageWhenItLeftTheMenu() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        var toPage = 0
+        XCTAssertTrue(rig.loader.goLive(link: "http://localhost:5210/?room=BCDF", otherwise: { toPage += 1 }))
+        rig.send("app.state", #"{"screen":"race"}"#)
+        rig.probes[0](true, "ok")
+        XCTAssertEqual(toPage, 1)
+        XCTAssertEqual(rig.loader.phase, .bundled)
+    }
+
+    func testLiveDownTellsThePage() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.probes = []
+        rig.send("nav.goLive", #"{"then":"online","url":"http://localhost:5210/?room=BCDF"}"#)
+        rig.probes[0](false, "timeout")
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        XCTAssertFalse(rig.loader.liveAvailable)
+        XCTAssertNil(rig.loader.launchUrl)
+    }
+}

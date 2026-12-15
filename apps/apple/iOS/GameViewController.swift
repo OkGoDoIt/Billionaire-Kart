@@ -134,6 +134,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             receiveLink(url, warm: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.receiveLink(url, warm: true) }
         }
+        if config.selfTest == "late-fade" { runLateFadeTest() }
         #endif
         loader.start(reason: "launch")
     }
@@ -187,14 +188,21 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #endif
     }
 
+    /// The splash is meant to be up. A fade that was still running when it came up again must not hide it.
+    private var splashUp = true
+
     private func showSplash(_ on: Bool) {
+        splashUp = on
         stoppedView?.removeFromSuperview()
         stoppedView = nil
         if on {
+            splash.layer.removeAllAnimations()
             splash.alpha = 1
             splash.isHidden = false
         } else if !splash.isHidden {
-            UIView.animate(withDuration: 0.15, animations: { self.splash.alpha = 0 }) { _ in self.splash.isHidden = true }
+            UIView.animate(withDuration: 0.15, animations: { self.splash.alpha = 0 }) { _ in
+                if self.splashUp { BKLog.say("splash: up again before its fade ended, staying") } else { self.splash.isHidden = true }
+            }
         }
     }
 
@@ -306,6 +314,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         #if DEBUG
         // Debug builds only, never announced: lets the shell's own test pages write to the log.
+        // debug.network {on}: the network went away or came back (the Simulator has only the Mac's own).
+        bridge.onNotice("debug.network") { [weak self] a in
+            guard let on = a.bool("on") else { return }
+            BKLog.say("debug: network \(on ? "back" : "gone")")
+            self?.loader.networkChanged(satisfied: on)
+        }
         bridge.onNotice("debug.log") { a in BKLog.say("page: \(a.string("text", max: 8000) ?? "?")") }
         #endif
     }
@@ -331,6 +345,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             BKLog.say("store.set: invalid \(why), dropped")
         case .overLimit(let why):
             BKLog.say("store.set: over the \(why) limit, dropped \(key)")
+        case .unreadable:
+            BKLog.say("store.set: \(key) could not be read at launch, dropped")
         }
     }
 
@@ -635,6 +651,22 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: debug self-test
 
     #if DEBUG
+    /// `-BKSelfTest late-fade`: 8 s in, the stopped screen comes up 50 ms after the splash began to fade; it must stay.
+    private func runLateFadeTest() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.showSplash(true)
+            self?.showSplash(false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                self?.showSplash(true)
+                self?.showStopped()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    guard let self else { return }
+                    BKLog.say("selftest: a second later the stopped screen is \(self.splash.isHidden ? "HIDDEN" : "up") (alpha \(self.splash.alpha))")
+                }
+            }
+        }
+    }
+
     /// `-BKSelfTest foreign-origin`: a page on an origin the bridge does not serve posts to it; the shell must drop
     /// both messages and the page must not get BKShell.
     private func runForeignOriginTest() {

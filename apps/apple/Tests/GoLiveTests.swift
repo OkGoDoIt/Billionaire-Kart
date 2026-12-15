@@ -45,6 +45,9 @@ final class GoLiveTests: XCTestCase {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true }, bundledOrigin: ShellConfig.bundledOrigin)
         let loader: LoadController
         var probes: [(Bool, String) -> Void] = []
+        /// The loader's clock, moved by hand, and what it put off until later.
+        var time = Date(timeIntervalSince1970: 1_000_000)
+        var put: [(TimeInterval, () -> Void)] = []
 
         init(live: String, bundled: Bool = true, launchLink: String? = nil) {
             var c = ShellConfig()
@@ -54,6 +57,8 @@ final class GoLiveTests: XCTestCase {
             c.startMode = bundled ? .bundled : .live
             loader = LoadController(config: c, bridge: bridge)
             loader.probeLive = { [unowned self] _, done in self.probes.append(done) }
+            loader.now = { [unowned self] in self.time }
+            loader.later = { [unowned self] s, fn in self.put.append((s, fn)) }
             loader.launchUrl = launchLink
             loader.start(reason: "test")
         }
@@ -105,6 +110,34 @@ final class GoLiveTests: XCTestCase {
         rig.send("nav.goLive", #"{"then":"online"}"#)
         rig.send("nav.goLive", #"{"then":"online"}"#)
         XCTAssertEqual(rig.probes.count, 1)
+    }
+
+    func testANewerLinkTakesOverTheCheckThatIsRunning() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.send("nav.goLive", #"{"then":"online"}"#)                                                // Online pressed
+        rig.send("nav.goLive", #"{"then":"title","url":"http://localhost:5210/?room=BCDF"}"#)        // then a link
+        rig.send("nav.goLive", #"{"then":"title","url":"http://localhost:5210/?c=abcdef123456"}"#)   // and a newer one
+        rig.send("nav.goLive", #"{"then":"online"}"#)                                                // never replaces a link
+        XCTAssertEqual(rig.probes.count, 1)                                                         // still one check
+        rig.probes[0](true, "ok")
+        XCTAssertEqual(rig.loader.phase, .liveLoading)
+        XCTAssertEqual(rig.loader.launchUrl, "http://localhost:5210/?c=abcdef123456")
+    }
+
+    func testANewerWarmLinkTakesOverAndOnlyItGoesBackToThePage() {
+        let rig = Rig(live: live)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        var back: [String] = []
+        XCTAssertTrue(rig.loader.goLive(link: live + "/?room=BCDF", otherwise: { back.append("old") }))
+        XCTAssertTrue(rig.loader.goLive(link: live + "/?room=GHJK", otherwise: { back.append("new") }))
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.probes[0](false, "timeout")
+        XCTAssertEqual(back, ["new"])
+        XCTAssertEqual(rig.loader.phase, .bundled)
+        // the check is over: the next one starts its own
+        rig.send("nav.goLive", #"{"then":"online"}"#)
+        XCTAssertEqual(rig.probes.count, 2)
     }
 
     func testThePageLeftTheMenuWhileTheProbeRan() {
@@ -191,6 +224,64 @@ final class GoLiveTests: XCTestCase {
         XCTAssertEqual(rig.probes.count, 1)
         rig.send("app.state", #"{"screen":"title"}"#)
         XCTAssertEqual(rig.probes.count, 1)
+    }
+
+    /// Offline at launch: the first check fails, so the next one waits a minute.
+    private func offlineRig() -> Rig {
+        let rig = Rig(live: live)
+        rig.loader.networkChanged(satisfied: false)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        rig.send("app.ready", "{}")
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.probes[0](false, "offline")
+        return rig
+    }
+
+    func testTheNetworkComingBackSkipsTheWaitOnce() {
+        let rig = offlineRig()
+        rig.time += 5
+        rig.loader.cameToForeground(after: 120)
+        XCTAssertEqual(rig.probes.count, 1)              // the wait holds for other triggers
+        rig.loader.networkChanged(satisfied: true)
+        XCTAssertEqual(rig.probes.count, 2)
+        rig.probes[1](false, "captive portal")
+        rig.time += 15
+        rig.loader.networkChanged(satisfied: true)       // still there, not back again
+        rig.loader.cameToForeground(after: 120)
+        XCTAssertEqual(rig.probes.count, 2)              // once: the wait holds again
+        rig.loader.networkChanged(satisfied: false)
+        rig.loader.networkChanged(satisfied: true)
+        XCTAssertEqual(rig.probes.count, 3)
+        rig.probes[2](true, "ok")
+        XCTAssertTrue(rig.loader.liveAvailable)
+        XCTAssertEqual(rig.loader.phase, .bundled)       // nothing loads by itself
+    }
+
+    func testAFlappingNetworkIsCheckedAtMostEveryTenSeconds() {
+        let rig = offlineRig()
+        rig.loader.networkChanged(satisfied: true)
+        rig.probes[1](false, "timeout")
+        for _ in 0..<3 {
+            rig.time += 1
+            rig.loader.networkChanged(satisfied: false)
+            rig.loader.networkChanged(satisfied: true)
+        }
+        XCTAssertEqual(rig.probes.count, 2)
+        XCTAssertEqual(rig.put.map(\.0), [9, 8, 7])      // all due at the same moment, ten seconds after the first
+        rig.time += 7
+        for p in rig.put { p.1() }
+        XCTAssertEqual(rig.probes.count, 3)              // one check for all of them
+    }
+
+    func testTheNetworkComingBackDuringARaceSkipsTheWaitOnTheMenu() {
+        let rig = offlineRig()
+        rig.send("app.state", #"{"screen":"race"}"#)
+        rig.loader.networkChanged(satisfied: true)
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.send("app.state", #"{"screen":"results"}"#)
+        XCTAssertEqual(rig.probes.count, 1)
+        rig.send("app.state", #"{"screen":"main"}"#)
+        XCTAssertEqual(rig.probes.count, 2)
     }
 
     func testAServerErrorPageOnTheLivePageStartsOver() {

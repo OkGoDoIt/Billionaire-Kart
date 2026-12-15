@@ -6,9 +6,14 @@ import Foundation
 ///
 /// - Writes are compare-and-set: `base` must equal the stored `at`, or be 0 with the key absent.
 /// - Files hold `{"at":<ms>,"v":"<string>"}`, named after the key with `:` replaced by `~`, plus `.json`, written as
-///   temp file, fsync, rename. A file that cannot be read or does not parse counts as absent, and is renamed aside
-///   (`.<name>.unreadable-<ms>`) so a later write cannot destroy it.
-/// - Caps: 64 keys, 20 MB of values in total; a write that would pass either is dropped.
+///   temp file, fsync, rename.
+/// - A file that was read but does not parse counts as absent, and is renamed aside (`.<name>.unreadable-<ms>`) so a
+///   later write cannot destroy it.
+/// - A file, or the folder, that cannot be read (after a few short waits) stays where it is, and that key (for the
+///   folder, every key) takes no writes this session: a failed read must never pass for an empty save. The next launch
+///   reads it again. The desktop app does the same.
+/// - Caps: 256 keys (a ghost takes one per track and engine class), 20 MB of values in total; a write that would pass
+///   either is dropped.
 /// - Everything is called on one thread (the main thread in the app); disk writes run in order on a private queue.
 final class SaveStore {
     struct Entry: Equatable {
@@ -20,10 +25,11 @@ final class SaveStore {
         case written
         case conflict(Entry)      // refused: the shell's own value, to send back as store.changed {source:'conflict'}
         case invalid(String)      // bad key or stamp
-        case overLimit(String)    // would pass 64 keys or 20 MB
+        case overLimit(String)    // would pass 256 keys or 20 MB
+        case unreadable           // the key's file (or the folder) is there but could not be read: no writes this session
     }
 
-    static let maxKeys = 64
+    static let maxKeys = 256
     static let maxBytes = 20 * 1024 * 1024
     static let mainKey = "billionaire-kart-v2"
     private static let keyRegex = try! NSRegularExpression(pattern: "^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?\\z")
@@ -31,6 +37,9 @@ final class SaveStore {
     let directory: URL
     private(set) var entries: [String: Entry] = [:]
     private(set) var totalBytes = 0
+    /// Keys whose file could not be read, and whether the folder itself could not be: no writes to them this session.
+    private(set) var unreadable: Set<String> = []
+    private(set) var allUnreadable = false
     private let io = DispatchQueue(label: "com.okgodoit.billionairekart.save")
 
     /// `Application Support/save/` (backed up with the device; not in UserDefaults).
@@ -41,7 +50,6 @@ final class SaveStore {
 
     init(directory: URL = SaveStore.defaultDirectory()) {
         self.directory = directory
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         load()
     }
 
@@ -67,6 +75,7 @@ final class SaveStore {
     func set(key: String, value: String, at: Int64, base: Int64) -> SetResult {
         guard SaveStore.isValidKey(key) else { return .invalid("key") }
         guard at > 0, base >= 0 else { return .invalid("stamp") }
+        if allUnreadable || unreadable.contains(key) { return .unreadable }
         let old = entries[key]
         if let old, old.at != base { return .conflict(old) }
         let size = value.utf8.count
@@ -94,48 +103,67 @@ final class SaveStore {
 
     // MARK: disk
 
+    /// Waits before a failed read is tried again (a file can be held for a moment).
+    private static let retryWaits: [TimeInterval] = [0.01, 0.05, 0.2]
+
     private func load() {
-        entries = [:]
-        totalBytes = 0
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let names: [String]
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            names = try SaveStore.retrying(directory.lastPathComponent + "/") {
+                try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            }
+        } catch {
+            allUnreadable = true
+            BKLog.say("save: the save folder cannot be read (\(SaveStore.describe(error))); nothing is written this session")
+            return
+        }
+        var waits = SaveStore.retryWaits   // spent once: many unreadable files must not hold up the launch
         for name in names.sorted() {
-            guard let key = SaveStore.key(forFileName: name), entries.count < SaveStore.maxKeys else { continue }
+            guard let key = SaveStore.key(forFileName: name) else { continue }
             let url = directory.appendingPathComponent(name)
-            guard let entry = SaveStore.read(url) else {
+            let data: Data
+            do {
+                data = try SaveStore.retrying(name, waits: waits) { try Data(contentsOf: url) }
+            } catch {
+                waits = []
+                unreadable.insert(key)
+                BKLog.say("save: \(name) cannot be read (\(SaveStore.describe(error))); left in place, and it takes no writes this session")
+                continue
+            }
+            guard let entry = SaveStore.decode(data) else {
                 // Counts as absent (3.6.1), so the next write replaces it whatever its base says: keep the file aside
                 // first, so that write never destroys what may be the only copy of the player's progress.
+                BKLog.say("save: \(name) does not parse (\(data.count) bytes)")
                 setAside(url)
                 continue
             }
+            guard entries.count < SaveStore.maxKeys else { continue }
             entries[key] = entry
             totalBytes += entry.v.utf8.count
         }
         BKLog.say("save: loaded \(entries.count) keys, \(totalBytes) bytes from \(directory.lastPathComponent)/")
     }
 
-    /// The file's entry, or nil if it cannot be read (tried twice: a read can fail for a moment) or does not parse.
-    private static func read(_ url: URL) -> Entry? {
-        var data: Data?
-        for attempt in 1...2 {
-            do {
-                data = try Data(contentsOf: url)
-                break
-            } catch {
-                let e = error as NSError
-                let posix = (e.userInfo[NSUnderlyingErrorKey] as? NSError).map { " errno \($0.code)" } ?? ""
-                BKLog.say("save: \(url.lastPathComponent) could not be read (\(e.domain) \(e.code)\(posix)), try \(attempt)")
+    /// `fn()`, tried again after each of `waits` while it throws.
+    private static func retrying<T>(_ what: String, waits: [TimeInterval] = retryWaits, _ fn: () throws -> T) throws -> T {
+        for (i, wait) in waits.enumerated() {
+            do { return try fn() } catch {
+                BKLog.say("save: \(what) could not be read (\(describe(error))), try \(i + 1)")
+                Thread.sleep(forTimeInterval: wait)
             }
         }
-        guard let data else { return nil }
-        guard let entry = decode(data) else {
-            BKLog.say("save: \(url.lastPathComponent) does not parse (\(data.count) bytes)")
-            return nil
-        }
-        return entry
+        return try fn()
     }
 
-    /// Renames an unreadable save file to `.<name>.unreadable-<ms>`: hidden from `load()` (a leading dot is never a
-    /// key), kept for recovery.
+    private static func describe(_ error: Error) -> String {
+        let e = error as NSError
+        let posix = (e.userInfo[NSUnderlyingErrorKey] as? NSError).map { " errno \($0.code)" } ?? ""
+        return "\(e.domain) \(e.code)\(posix)"
+    }
+
+    /// Renames a save file that does not parse to `.<name>.unreadable-<ms>`: hidden from `load()` (a leading
+    /// dot is never a key), kept for recovery.
     private func setAside(_ url: URL) {
         let ms = Int64(Date().timeIntervalSince1970 * 1000)
         let aside = directory.appendingPathComponent(".\(url.lastPathComponent).unreadable-\(ms)")

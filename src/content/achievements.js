@@ -30,7 +30,7 @@ export const ACHIEVEMENTS = [
   { id: 'perfectly_legal', src: 'race', points: 15, name: 'Perfectly Legal', line: 'Steal a rival’s item with Insider Trading.' },
   { id: 'too_big_to_fail', src: 'race', points: 20, name: 'Too Big to Fail', line: 'Flatten a rival with a Government Bailout.' },
   { id: 'spin_doctor', src: 'race', points: 30, name: 'Spin Doctor', line: 'Spin three rivals with one PR Blitz.' },
-  { id: 'hypergrowth', src: 'race', points: 30, name: 'Hypergrowth', line: 'Pass seven rivals in one race.' },
+  { id: 'hypergrowth', src: 'race', points: 30, name: 'Hypergrowth', line: 'Make seven overtakes in one race.' },
   { id: 'cloud_native', src: 'race', points: 25, name: 'Cloud Native', line: 'Spend ten seconds in the air in one race.' },
   { id: 'strategic_review', src: 'race', points: 10, name: 'Strategic Review', line: 'Get fished out three times in one race.' },
   { id: 'long_term_thinking', src: 'race', points: 5, name: 'Long-Term Thinking', line: 'Finish dead last. Call it a long-term bet.' },

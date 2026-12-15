@@ -1,15 +1,15 @@
 # Billionaire Kart for iPhone and iPad
 
-A Swift app that shows the web game in a WKWebView. It carries a stamped copy of the game and loads the live one for Online.
+A Swift app that shows the web game in a WKWebView. It always runs the game from the device: the stamped copy it came with, or a newer one it downloaded.
 
 - `project.yml`: the XcodeGen project. The `.xcodeproj` is generated and ignored by git.
 - `Shared/`: the bridge, save, loading, links, haptics, controllers, Game Center, and Play on TV
 - `iOS/`: the app's screens, Info.plist, icons, privacy manifest, and Game Center file
 - `Tests/`: unit tests
-- `scripts/`: `build-game.sh` makes the bundled copy; `gamekit.mjs` writes the Game Center files
+- `scripts/`: `build-game.sh` makes the shipped copy; `gamekit.mjs` writes the Game Center files
 - `TV/`: the personal Apple TV app, with [its own README](TV/README.md)
 
-Run `npm ci` at the repository root once, and commit first: the bundled copy is built from `HEAD`. Then, in this folder:
+Run `npm ci` at the repository root once, and commit first: the shipped copy is built from `HEAD`. Then, in this folder:
 
 ```sh
 # 1. Generate the Xcode project

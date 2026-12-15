@@ -44,7 +44,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     private var crashLoop = false
 
     fun start(reason: String = "launch") {
-        val v = if (crashLoop) versions.shipped else versions.pick()
+        val v = if (crashLoop || startPath.isNotEmpty()) versions.shipped else versions.pick()
         versions.loading(v)
         phase = Phase.LOADING
         lastScreen = null

@@ -218,3 +218,29 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 - Android's "Update needed" screen uses the system font, because Android cannot read the game's WOFF2 files.
 - A link to `/s/<id>.jpg` still opens the Android app (amendment 16).
 - The first iOS launch after an install is slow in the Simulator, and the cause is not known.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Offline play and game updates
+
+Written on 15 December 2026. The owner asked that an installed app play everything but online races without a connection, that
+updates reach it without a new app, and that they work offline too. The owner then added that everyone in an online race
+must run the same version. [offline-updates.md](offline-updates.md) is the design, and it wins over everything above and
+over `architecture.md` wherever they differ.
+
+28. **Online no longer loads the website.** Every app runs the game from the device, always. This replaces D2a to D2f, and
+    sections 5.1, 5.2, and 5.7. `BKStartMode`, the live check, the watchdog for live pages, and every rule about moving between
+    the live and bundled copies are gone (amendments 2, 3, 11, and points 19, 20, 22, 23, 24, and the first item of "Left open").
+29. **Plan B (D2h) is what was built,** with two differences: the player's token travels as a WebSocket subprotocol,
+    and the copy on the device keeps itself current.
+30. **Allowed origins (3.4)** are now the app's own origin and nothing else. Any web page, the game's site included, opens
+    in the system browser.
+31. **Bridge.** Added: capability `updates`, request `update.get`, event `update.progress`, notice `update.use`, and the
+    optional field `BKShell.player`. New apps no longer announce `live` or `liveLink`, send `app.liveAvailable`, or accept
+    `nav.goLive`. `mode` is always `bundled`. Builds from before this still load the site with `mode: 'live'`, and the page still
+    supports that.
+32. **Crash recovery (amendment 4)** ends with the copy the app shipped with. A downloaded version that fails before
+    `app.ready` does not count as a crash: it is dropped.
+33. **The Apple TV app** shares `apps/apple/Shared/GameVersions.swift` with the iPhone app, so it now holds some Swift.
+34. **Play analytics** (`src/core/tally.js`) now run in every app's copy, as they did on the live page. The iPhone app used to
+    send them only from Online. The privacy manifest already describes them.

@@ -63,7 +63,7 @@ final class LoadController {
     // MARK: loading
 
     func start(reason: String, shippedOnly: Bool = false) {
-        let v = shippedOnly ? versions.shipped : versions.pick()
+        let v = shippedOnly || config.startPath != nil ? versions.shipped : versions.pick()
         versions.loading(v)
         phase = .loading
         startedAt = Date()

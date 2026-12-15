@@ -15,13 +15,14 @@ Each app is a small hand-written shell around the same web game. The shell shows
 
 The Apple TV app uses private API. It can never go to the App Store or TestFlight. [Its README](../apps/apple/TV/README.md) covers it.
 
-The idea in one paragraph: online play always runs the live web code from `https://billionaire-kart.okgodoit.com`, so every platform races on the same code. Every app also carries a copy of the game, stamped with the commit it was built from, for playing without a connection. Android and the desktop app start live and fall back to the bundled copy. The iPhone, iPad, and Apple TV apps start on the bundled copy and load the live one for Online. Both copies share one save, which the app holds. The page and the app talk only through one contract, `window.BKShell`. The web half is `src/platform/`, and it does nothing in a normal browser.
+The idea in one paragraph: every app carries a complete copy of the game, stamped with the commit it was built from, and always runs the game from the device. With a connection it quietly downloads the files that changed on `https://billionaire-kart.okgodoit.com`, checks them, and uses the new version from the next launch, online or offline. Only online play talks to the server. Everyone in a race must have the same race code, so a copy that has fallen behind updates on the way into Online. All versions share one save, which the app holds. [native/offline-updates.md](native/offline-updates.md) has the rules. The page and the app talk only through one contract, `window.BKShell`. The web half is `src/platform/`, and it does nothing in a normal browser.
 
 The design record is in [docs/native/](native/). When its files disagree, this order wins:
 
-1. [amendments.md](native/amendments.md), with later parts over earlier ones
-2. [lead-decisions.md](native/lead-decisions.md)
-3. [architecture.md](native/architecture.md), the full specification
+1. [offline-updates.md](native/offline-updates.md), for where the game comes from and how it updates
+2. [amendments.md](native/amendments.md), with later parts over earlier ones
+3. [lead-decisions.md](native/lead-decisions.md)
+4. [architecture.md](native/architecture.md), the full specification
 
 `docs/native/research/` is background. The record is not edited to match the code. Differences go in the amendments.
 
@@ -33,7 +34,7 @@ The design record is in [docs/native/](native/). When its files disagree, this o
 - **Commit before you build an app.** The bundled copy comes from the committed `HEAD` (`tools/build-site.mjs --stamp`), never from the working tree. An uncommitted web change is not in the app.
 - At most two heavy jobs may run on this Mac at once. Put `node tools/with-slot.mjs` in front of every build, as below. The repository's own tools (`tools/*-check.mjs`, `npm test`) take a slot themselves. While a simulator, emulator, or app window is running the game, hold a slot for it: `node tools/with-slot.mjs sleep 1500` in another shell, and stop it when you are done.
 
-Debug switches work only in development builds: an Xcode Debug build, an Android debug APK, or an unpackaged desktop run. Release builds ignore them. A local live address must look like `http://localhost:5210`. The server it points at is described under "Testing a web change inside the apps".
+Debug switches work only in development builds: an Xcode Debug build, an Android debug APK, or an unpackaged desktop run. Release builds ignore them. A local server's address must look like `http://localhost:5210`. The server it points at is described under "Testing a web change inside the apps".
 
 ### iPhone and iPad
 
@@ -72,10 +73,10 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 
 | Launch argument | What it does |
 |---|---|
-| `-BKLiveURL http://localhost:5210` | Uses a local server as the live game |
-| `-BKStartMode live` | Starts on the live copy (the shipped default is `bundled`) |
-| `-BKForceBundled YES` | Stays on the bundled copy |
-| `-BKStartPath /apps/shared/probe.html` | Opens that page, with the load timeouts off |
+| `-BKLiveURL http://localhost:5210` | Uses a local server, for online play and for updates |
+| `-BKGameDir "$PWD/../.."` | Runs the game from that folder on the Mac, here the working tree, so an edit shows on reload |
+| `-BKGameUpdates NO` | Does not look for a newer version of the game |
+| `-BKStartPath /apps/shared/probe.html` | Opens that page in place of the game |
 | `-BKTestLink "bkart://open/?room=BCDF"` | Delivers a link at launch, and again 5 seconds later |
 | `-BKScript <file>` | Runs a JavaScript file from the Mac in each page after it loads |
 | `-BKFakeHaptics YES` | Offers haptics in the Simulator and logs each effect |
@@ -106,7 +107,7 @@ cd apps/android
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 
-# JVM unit tests and a debug APK that uses a local server as the live game
+# JVM unit tests and a debug APK that uses a local server
 node ../../tools/with-slot.mjs ./gradlew :app:testDebugUnitTest :app:assembleDebug -PbkLiveUrl=http://localhost:5210
 
 # Release APK: minified and linted, and unsigned unless a key is set
@@ -129,9 +130,10 @@ Use `adb reverse`, not `10.0.2.2`: the app and the game accept only `localhost` 
 
 | Gradle property | Intent extra for `am start` | What it does |
 |---|---|---|
-| `-PbkLiveUrl=http://localhost:5210` | `--es bkLiveUrl http://localhost:5210` | Uses a local server as the live game |
-| `-PbkForceBundled=true` | `--ez bkForceBundled true` | Stays on the bundled copy |
-| `-PbkStartPath=/apps/shared/probe.html` | `--es bkStartPath /apps/shared/probe.html` | Opens that page, with the load timeouts off |
+| `-PbkLiveUrl=http://localhost:5210` | `--es bkLiveUrl http://localhost:5210` | Uses a local server, for online play and for updates |
+| (none) | `--es bkGameFrom http://localhost:5210` | Runs the game's files from that server, so an edit shows on reload |
+| `-PbkGameUpdates=false` | `--ez bkGameUpdates false` | Does not look for a newer version of the game. The property works in release builds too |
+| `-PbkStartPath=/apps/shared/probe.html` | `--es bkStartPath /apps/shared/probe.html` | Opens that page in place of the game |
 | (none) | `--ei bkMinWebView 999` | Shows the "Update needed" screen |
 
 The extras change a debug APK without a rebuild. Force-stop the app first, so that it starts fresh.
@@ -162,9 +164,10 @@ An unpackaged run without `--user-data-dir` uses the same save folder as an inst
 
 | Setting | What it does |
 |---|---|
-| `BK_LIVE_URL=http://localhost:5210` | Uses a local server as the live game |
-| `BK_FORCE_BUNDLED=1` | Stays on the bundled copy |
-| `BK_START_PATH=/apps/shared/probe.html` | Opens that page, with the load timeouts off |
+| `BK_LIVE_URL=http://localhost:5210` | Uses a local server, for online play and for updates |
+| `BK_GAME_DIR=<folder>` | Runs the game from that folder, such as the working tree, so an edit shows on reload |
+| `BK_GAME_UPDATES=0` | Does not look for a newer version of the game. When packaging, it makes a package that never does |
+| `BK_START_PATH=/__dev/probe.html` | Opens the bridge probe page in place of the game |
 | `BK_EXTERNAL_DRY=1` | Logs links to the system browser instead of opening them |
 | `SteamDeck=1` | Behaves as on a Steam Deck: full screen, and no window options. Packages read this one too. |
 
@@ -176,18 +179,17 @@ node ../../tools/with-slot.mjs "out/Billionaire Kart-darwin-arm64/Billionaire Ka
   --smoke="$PWD/out/smoke.json"
 ```
 
-The self-test boots the bundled copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. After an aborted launch, macOS may ask to reopen windows, and the self-test then times out. Adding `-ApplePersistenceIgnoreState YES` avoids that.
+The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. After an aborted launch, macOS may ask to reopen windows, and the self-test then times out. Adding `-ApplePersistenceIgnoreState YES` avoids that.
 
 Packages go to `apps/desktop/out/`. A new module that the app loads must be added to `APP_FILES` in `scripts/package.mjs`, or the package will not contain it.
 
 ## Testing a web change inside the apps
 
-The live copy is the quick way. A local server serves the working tree as it is, so a reload shows an uncommitted edit. It needs Postgres and the .NET 10 SDK. The ports are 5210, and 5212 for a second server. The game offers Online on those; the server's own default, 5105, is not on its list. Port 5211 belongs to `tools/net-bot.mjs`. Check that a port is free with `lsof -iTCP:5210 -sTCP:LISTEN`.
+Run the app straight from the working tree: `-BKGameDir` on iOS and Apple TV, `BK_GAME_DIR` on the desktop, and `bkGameFrom` on Android, which needs the server below. A reload then shows an uncommitted edit, and the app does not look for updates to it. Online play and updates need a local server. It needs Postgres and the .NET 10 SDK. The ports are 5210, and 5212 for a second server. The game offers Online on those; the server's own default, 5105, is not on its list. Port 5211 belongs to `tools/net-bot.mjs`. Check that a port is free with `lsof -iTCP:5210 -sTCP:LISTEN`.
 
 ```sh
 W=$(git rev-parse --show-toplevel)
 createdb billionaire_kart_native                 # once; use billionaire_kart_native2 for port 5212
-git rev-parse HEAD > "$W/version.txt"            # the apps ask for this file to see whether the live game is up; ignored by git
 node tools/with-slot.mjs dotnet build server -v q -nologo
 ASPNETCORE_ENVIRONMENT=Development \
 ConnectionStrings__Kart="Host=localhost;Database=billionaire_kart_native" \
@@ -196,13 +198,23 @@ dotnet "$W/server/src/BillionaireKart.Server/bin/Debug/net10.0/BillionaireKart.S
   --contentRoot "$W/server/src/BillionaireKart.Server" --urls http://localhost:5210
 ```
 
-Then check `http://localhost:5210/healthz` and `http://localhost:5210/version.txt`, and start an app with its local live address. Without `version.txt` the apps take the server for down and stay on the bundled copy.
+Then check `http://localhost:5210/healthz`, and start an app with its local address. The working tree has no `race.txt`, so the server accepts every copy of the game, and no `bundle.json`, so there is nothing to update to.
 
-1. **Live copy:** start the app with the local address. On iOS add `-BKStartMode live`.
-2. **Bundled copy:** commit, rebuild the app, and force the bundled copy.
-3. **No connection:** point the app at `http://localhost:5299`, where nothing listens. It must reach the title on the bundled copy, with no Online button and the save intact.
-4. **Connection back:** start the server while the app is on the bundled copy, leave the app for a little over a minute, and return to the main menu. Online appears, and choosing it loads the live copy.
-5. **The bridge itself:** open `/apps/shared/probe.html` with the start-path switch. It lists what the app offers, runs its checks, and has a button for every command. It is served by the local server and is never published.
+1. **A web change:** run the app from the working tree, as above.
+2. **The shipped copy:** commit, rebuild the app, and start it without those switches.
+3. **No connection:** point the app at `http://localhost:5299`, where nothing listens. Everything but Online must work, with the save intact.
+4. **The bridge itself:** open the probe page with the start-path switch. It lists what the app offers, runs its checks, and has a button for every command. It is never published.
+
+### Trying an update
+
+`tools/site-variants.mjs` makes deploys to practice with, from the committed `HEAD`:
+
+```sh
+node tools/site-variants.mjs /tmp/bk-sites a=same b=race@10 c=words@20 broken=broken@30
+ln -sfn /tmp/bk-sites/a /tmp/bk-sites/current        # the site "serves" this one
+```
+
+Start the server with `Kart__StaticRoot=/tmp/bk-sites/current` and build the app from the same commit. To deploy, point the link at another folder. The server takes the new race version within two seconds. The app looks three seconds after its title is up, and its log lines about this start with `versions:` and `load:`. `b` changes the race code and the words on the title, `c` only the words, and `broken` does not start. `node tools/version-check.mjs` runs the browser side of all this by itself.
 
 ### Online play across apps
 
@@ -221,10 +233,11 @@ The rules:
 - **The page decides from `caps` and `form`**, never from `platform` or `os`. Those are for wording and analytics.
 - **Capabilities are read once per page load.** If something can arrive later, such as a controller, announce the capability always and send an event when it changes.
 - **An old app with a new page:** the capability is missing, so the page must do what it did before, or hide the control.
-- **A new app with an old page:** the page may never send the new command and ignores events it does not know. The app must work without an answer.
+- **A new app with an old page:** rare now that a page comes from the app's own copy or a newer one. The page may never send the new command and ignores events it does not know. The app must work without an answer.
 - **Unknown commands:** the app answers a request with `unsupported` and drops a notice. A request over its size limit is answered `invalid`.
 - **Check everything in the app:** allowed origin, main frame only, types, ranges, and sizes.
-- **Deploy the web side first.** No app may reach players before the live site has the web code it depends on.
+- **Deploy the server and the site first.** No app may reach players before the live server accepts its requests.
+- **A page that needs a newer app** than the ones in use raises `CONTRACT` in `tools/build-site.mjs`. Older apps then leave that version alone and say "Update needed" when the player goes online. Avoid it: a capability is almost always enough.
 
 Where each side lives:
 
@@ -254,7 +267,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres and the .NET SDK. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
@@ -279,7 +292,8 @@ To do:
 - [ ] Owner: confirm the app id, the name, and the scheme. They cannot change after the first release.
 - [ ] Owner: decide the store content: the real logo pins, the Apple Park track, and the real people.
 - [ ] Owner: approve the new wording. Every new string is a draft, including the achievement names and the permission prompts.
-- [ ] Merge to `main` and let the site deploy before any app goes out. Until the live site has `src/platform/`, a release app tries it, gets no answer, and falls back to the bundled copy.
+- [ ] Merge to `main` and let the server and the site deploy before any app goes out. Until then a release app plays everything offline and shows no Online button.
+- [ ] Owner: decide for each store whether the app may update its own game. The setting is `BK_GAME_UPDATES` (iOS), `bkGameUpdates` (Android), and `BK_GAME_UPDATES` (desktop); see "A build that may not update itself" in [offline-updates.md](native/offline-updates.md).
 - [ ] A privacy policy page and a support page. They are not built. Neither is a way to delete a player's online data.
 - [ ] Optional: a 1024-pixel icon master. Every app icon is enlarged from `assets/icons/icon-512.png`.
 
@@ -333,13 +347,13 @@ To do:
 - [ ] Add the Developer ID signing and notarization step to `scripts/package.mjs`. Today it signs ad hoc, for this Mac only. Sign with `entitlements.mac.plist` as it is, without the extra entitlement the ad hoc build adds.
 - [ ] Owner: decide where downloads live, the publisher name (now "OkGoDoIt"), and whether to sign the Windows app. It is unsigned.
 - [ ] Linux: a plain folder does not start where the system blocks Chromium's sandbox, as Ubuntu 24.04 and later do. A `.deb` or an AppImage with an AppArmor profile is needed. Never ship `--no-sandbox`.
-- [ ] There is no update notice, so a new Electron version reaches players only as a new download.
+- [ ] The game updates itself, but the app around it does not: a new Electron version reaches players only as a new download.
 
 ### Steam
 
 - [ ] Owner: a Steamworks account ($100) and a store page.
 - [ ] No Steam code exists. The contract keeps names for it.
-- [ ] Decide the Steam Deck build after testing the sandbox there: native Linux, bundled copy only, or the Windows app under Proton.
+- [ ] Decide the Steam Deck build after testing the sandbox there: native Linux, or the Windows app under Proton.
 
 ### Apple TV
 
@@ -351,7 +365,7 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
 - Motion on a second launch, tilt steering, and flick to trick
-- The time from launch to title, live against bundled. It decides `BKStartMode`. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
+- The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done
 - Leaving Messages in the share sheet, then sharing again

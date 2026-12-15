@@ -446,7 +446,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 /// Every launch, every recovery after a crash, and every change of version.
 - (void)startReason:(NSString *)reason shippedOnly:(BOOL)shippedOnly {
-    BKGameVersion *v = shippedOnly ? _versions.shipped : [_versions pick];
+    BKGameVersion *v = shippedOnly || _startPath ? _versions.shipped : [_versions pick];
     [_versions loading:v];
     _phase = BKPhaseLoading;
     _startedAt = [NSDate date];

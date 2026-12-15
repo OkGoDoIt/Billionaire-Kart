@@ -14,12 +14,29 @@ Every hook in the simulation is behind `race.net` (null offline). With `race.net
 
 ## Transport
 
-One WebSocket per device: `wss://<host>/ws`. The player is identified by the `bk_player` cookie (see HTTP below).
+One WebSocket per device: `wss://<host>/ws`. The player is identified by the `bk_player` cookie (see HTTP below). A native app's page runs on the app's own origin, where that cookie is never sent: it offers the subprotocols `bk` and `bk.<token>` instead, and the server answers `bk`.
 
 - **Text frames** are JSON objects with a `t` field. Reliable and ordered.
 - **Binary frames** are kart snapshots. The server reads only the fixed header and relays the frame unchanged to every other device in the room.
 - Size limits: text 4 KB, binary 256 bytes. The server drops the connection on a larger frame or on more than 400 frames a second.
 - `PROTO = 1`. The client sends it in `hello`; a server that does not support it answers `{t:"old"}` and the client must reload itself to update.
+- `hello` also names the client's **race version**, and the server admits only the one the site serves ("One version per race" below).
+
+### One version per race
+
+Everyone in a race must run the same version of the code that decides it: tracks, physics, items, kart stats, AI, and netcode. The design, with every case, is in [native/offline-updates.md](native/offline-updates.md).
+
+- The **race version** is 14 hex digits, a fingerprint of those files. The site publishes its own in `race.txt`, and the server reads it from there every two seconds. A page works out its own from the files it has loaded (`src/core/version.js`). A change to menus, pictures, or sound does not change it.
+- The server compares for equality with what the site serves **now**, so a rollback moves everyone back. While the site names no version, nothing is compared. A client that names none does not match a site that does.
+- → `{t:"hello", proto, build, race}`. If `race` is not the site's, the answer is ← `{t:"old", race: <the site's>}` and the server closes the socket. One exception: a player with a kart in a race that is still running may come back on the version that race began on.
+- → `create`, `join`, or `find` from a connection that has fallen behind since its `hello` gets ← `{t:"old", race}` too. The socket stays open.
+- **A race is never interrupted.** When the site's version changes, rooms in **lobby**, **track**, or **results** are told at once, and a room in **race** when it reaches **results**: every member on another version gets ← `{t:"old", race}`, and the socket stays open.
+- A member who has been told keeps their seat, host powers, racer, and pick, but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
+- A member who comes back during a race with another version than it began on watches: `connected` stays false for them, and a stand-in keeps their kart.
+
+On `old` the client gets the site's version and carries on to what it was doing, with no tap. An installed app downloads the files that changed and loads them. A web page reloads at `/?go=online`, `find`, or `create`, with `&room=CODE` if it was in a room or on its way to one. It shows results for five seconds first. Told again about the version it has just loaded, it stops and says so, so it never loops.
+
+Pages from before race versions also answer `old` by reloading, and are then current.
 
 ### Binary snapshot
 
@@ -45,11 +62,11 @@ A race has `startAt` (server ms). Simulation step `n` happens at `startAt + n * 
 
 ## HTTP
 
-All under `/api`, JSON, same origin.
+All under `/api`, JSON, same origin. The pages of the native apps may also call them, from exactly two origins: `bkapp://game` and `https://appassets.androidplatform.net`. They send no cookie; the player's token goes in the header `X-BK-Player`.
 
 | Route | Does |
 |---|---|
-| `POST /api/session` | Creates the guest player if there is no valid cookie and sets `bk_player` (HttpOnly, Secure, SameSite=Lax, 400 days). Returns `{ id, handle: {title, number}, rating: {valuation, races} }`. |
+| `POST /api/session` | Creates the guest player if there is no valid cookie and sets `bk_player` (HttpOnly, Secure, SameSite=Lax, 400 days). Returns `{ id, handle: {title, number}, rating: {valuation, races} }`. For an app's origin it sets no cookie and adds `token`, the same value. |
 | `POST /api/handle` `{title}` | Sets the handle's title index (0 to 199). The number is assigned by the server and never changes. |
 | `GET /api/leaderboard?board=all\|week&limit=50` | `{ rows: [{rank, handle, valuation, current, races, me}], me: {rank, valuation} }`. On the week board `valuation` is the gain over the last 7 days; `current` is always the valuation itself (for the tier name). |
 | `POST /api/handoff` `{code}` | Safari, opened from a room link, leaves the room code for the installed game. 204; 400 if it is not a room code; 404 if no such room is open (then say nothing about the installed game). Replaces any earlier code for this device and expires after HandoffMinutes. |
@@ -57,7 +74,7 @@ All under `/api`, JSON, same origin.
 | `DELETE /api/handoff` | Forgets this device's code (the player chose to race in Safari). 204. |
 | `POST /api/app` | The installed game, on every launch and return to the foreground, says it is open. No body, no cookie needed. Records this device, and with a player cookie sets that player's `AppSeenAt` (written at most every 10 minutes). 204. |
 | `GET /api/app` | The phone's browser asks whether the installed game has been opened by this player (cookie) or on this device within AppSeenDays. `{ app: true\|false }`. A room link then says to open the game rather than install it. |
-| `GET /healthz` | `{ ok, sha, protocol, minProtocol, rooms, players }`. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
+| `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, rooms, players }`. `race` is the race version the site serves, or null. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
 
 The handoff exists because on iPhone a link always opens in Safari, never in the Home Screen game, and the two keep separate cookies. So the handoff routes take no player cookie: "the same device" means the same network address (an IPv6 address by its /64) and the same hardware and OS version from the User-Agent (`iPhone 18_6`, `iPad 18_6`, `Android 14 Pixel 8`; anything else is a hash of the whole UA), which Safari and the installed game share. Codes wait in memory only and are lost on restart. `/api/app` uses the same device key; since iOS 17.2, adding the game to the Home Screen copies Safari's cookies into it, so the player cookie also ties the two, across networks and restarts.
 
@@ -69,8 +86,8 @@ Client to server is marked →, server to client ←.
 
 ### Connecting
 
-- → `{t:"hello", proto, build}` first message.
-- ← `{t:"welcome", you: playerId, now}` or `{t:"old"}`.
+- → `{t:"hello", proto, build, race}` first message.
+- ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
 

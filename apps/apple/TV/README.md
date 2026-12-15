@@ -6,15 +6,15 @@ guideline 2.5.1). It is for the owner's own Apple TV, installed from Xcode. Neve
 `SKIP_INSTALL`, so an archive holds no app), never upload it, and never add it to a CI upload lane.
 
 It runs the same web game as the iPhone app, through the same bridge contract (`docs/native/architecture.md`
-section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `live`, `keepAwake`, and `insets`.
+section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `updates`, `keepAwake`, and `insets`.
 
 ## What it does
 
-- Serves the stamped bundled copy of the game at `bkapp://game/` (the same `../scripts/build-game.sh` output as the
-  iPhone app) and always starts there. Once the title is up it checks `<live origin>/version.txt`; when that answers,
-  the main menu shows Online, and choosing it loads the live game. A live load that does not boot in time goes back to
-  the bundled copy, once, and the live copy is checked again 1, 5, and 15 minutes later.
-- One save across both copies, with compare-and-set. tvOS keeps almost nothing an app writes: the main save lives in
+- Always runs the game from the device, at `bkapp://game/`: the same `../scripts/build-game.sh` copy as the iPhone app, or
+  a newer one it downloaded ([offline-updates.md](../../../docs/native/offline-updates.md)). The versions are the iPhone
+  app's own file, `../Shared/GameVersions.swift`. Downloads live in `Library/Caches/game/`, which tvOS may empty; the app
+  then plays the copy it came with and fetches them again.
+- One save across all versions, with compare-and-set. tvOS keeps almost nothing an app writes: the main save lives in
   the app's user defaults (the only local storage tvOS does not purge; Apple documents 500 KB, this app keeps at most
   400 KB there, as UTF-8 data), and time-trial ghosts live in `Library/Caches/save/`, which tvOS may empty when the device is short
   of space (a lost ghost costs a replay, never a record). 64 keys and 20 MB in all.
@@ -46,8 +46,8 @@ On the owner's Apple TV: pair it with Xcode (Window > Devices and Simulators), o
 Apple TV, and Run. Signing is automatic with team R73F7TNT65. A free or personal provisioning profile expires; run
 from Xcode again when it does.
 
-Debug builds only (compiled out of Release): `-BKLiveURL http://localhost:<port>` uses a local game server as the
-live copy; `-BKStartPath <path>` opens that page at launch (`-BKStartLive YES` on the live origin); `-BKScript <file>`
+Debug builds only (compiled out of Release): `-BKLiveURL http://localhost:<port>` uses a local game server
+for online play and updates; `-BKGameDir <folder>` runs the game from a folder on the Mac; `-BKStartPath <path>` opens that page at launch; `-BKScript <file>`
 runs a JavaScript file in every page after it loads; `-BKCmd <file>` polls a command file for remote presses
 (`remote select`, `remote menu`, `key Enter`, `js …`, `wait <ms>`).
 

@@ -27,7 +27,7 @@ class LoadController {
   _watch(ms, why) { this._clear(); if (this.versions.running.downloaded) this._t = this.timers.setTimeout(() => this._bootFailed(why), ms); }
 
   start(reason = 'launch') {
-    const v = this.crashLoop ? this.versions.shipped : this.versions.pick();
+    const v = this.crashLoop || this.startPath ? this.versions.shipped : this.versions.pick();
     this.versions.loading(v);
     this.state = 'loading'; this.screen = null;
     this.log(`load: ${reason}: ${v.downloaded ? 'downloaded' : 'shipped'} version ${v.sha.slice(0, 7)}`);

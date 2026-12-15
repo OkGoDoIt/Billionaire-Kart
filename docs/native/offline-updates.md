@@ -22,13 +22,14 @@ The owner asked for two things:
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
   a menu, a picture, or a sound does not touch it. The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
-  seats. The room waits for them for a short while.
+  seats. The room waits for them for a short while. Everyone is moved to the version the site serves, so public
+  matchmaking stays in one piece.
 
 ## Why updating first, and not streaming the website
 
 Measured on `main`, 80 merges over 31 days: 73 changed game files. The files to download, compressed as the site sends
 them, were 46 KB at the median, 224 KB at the 90th percentile, and 2.1 MB at most. Loading the website as a page costs
-about 1.4 MB of code before any art. An update is smaller in almost every case, and what it fetches then works offline.
+about 1.6 MB before any track's art. An update is smaller in almost every case, and what it fetches then works offline.
 So no app streams the game, and the live-page switching is gone.
 
 ## The race version
@@ -95,9 +96,9 @@ only changed may lag: the old one stands in, and the rest is fetched later. Code
 `app.bootFailed`, a renderer crash before `app.ready`, or either limit drops the version and loads the one before it.
 Leaving the app stops the clock. The shipped copy has no clock: nothing is left to fall back to.
 
-**Off switch, per build:** `BKGameUpdates` in the iOS and tvOS `Info.plist` (build setting `BK_GAME_UPDATES`),
-`-PbkGameUpdates=false` on Android, and `BK_GAME_UPDATES=0` when packaging the desktop app. Off means the app runs its
-shipped copy only and deletes any download.
+**Off switch, per build:** `BK_GAME_UPDATES=NO` for the iPhone, iPad, and Apple TV apps, where the updater is then not
+compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Off means the
+app runs its shipped copy only, deletes any download, and does not announce `updates`.
 
 ## Bridge
 
@@ -144,23 +145,67 @@ Then both carry on to what was asked for, with no extra tap.
 | 7c | A page that has just moved is told again | It does not move a second time by itself. It shows 7a | `version-check` |
 | 8a | An old open tab, or a copy from the service worker | Told, then a reload. The worker is network-first, so the reload is current | `version-check` |
 | 8b | Pages from before this change send no version | Told. They already answer `old` with a reload, after which they are current. They land on the title | `VersionTests` |
-| 9 | A build with updates off | Offline unaffected. Online says "Update needed" once the site's race version moves on. See below | unit tests |
+| 9 | A build with updates off | Offline unaffected. Online says "Update needed" once the site's race version moves on. See below | `platform-check`, symbol check in the report |
 | 10a | The version changes again between races | 1a to 1c again. Each race records the version it began with | `VersionTests` |
 | 10b | Several players on one device | One connection and one copy of the game, so one version. Nothing to do | none needed |
 
 ## A build that may not update itself
 
-If a store forbids downloaded game code, a change to race code on the site locks that build out of online races until its
-next release. About 80% of deploys change race code, so this would happen within a day. The options:
+The first App Store version may ship without automatic updates, as an edition of its own with other names and fewer
+tracks. The build setting leaves the updater out of the iPhone and iPad app altogether: no updater code, no `updates`
+capability, and none of their text in the binary. The app then runs the copy it shipped with, and everything offline is
+unaffected.
 
-1. **Release in step.** Hold race changes on the site until the store build is out. No new code, but it ties every track
-   and balance fix to store review.
-2. **Keep old versions alive.** Let the server host rooms for older versions. That splits matchmaking, which the owner's
-   "one pool" rules out, and it leaves those players mostly racing CPUs.
-3. **Stream Online from the website.** The app loads the site for Online only. Everyone stays in one pool, but the app
-   still runs downloaded code, so a rule that forbids updates may forbid this too.
-4. **Tell the player to get the new app.** Honest, but a dead end for days at a time.
+Online is another matter. About 80% of deploys change race code, so such a build falls behind the site within a day, and
+the owner's rule is that everyone in a race runs the same version. What is built today is the safe default: the server
+turns the old version away, and the app says "Update needed". The options:
 
-Recommended: keep updates on wherever the store allows them. If one does not, use option 3 in that build alone, and only
-after checking that the same rule allows it. Until then option 4 is what is built, because it is the safe default and
-needs nothing from the store.
+1. **Say so, and stop there** (built). Honest, but a dead end for days at a time.
+2. **Release in step.** Hold race changes on the site until the store build is out. No code, but every track and balance
+   fix waits for store review.
+3. **Let only equal versions meet.** Rooms take the version of whoever opens them, and nobody changes version. Small,
+   but a store player could race only other store players and CPUs.
+4. **Rooms that run the store version** (recommended, not built). The site keeps the race files of the version the
+   current store build carries. A room with a store player runs on that version, and everyone who can change version
+   loads it first. All other rooms use the current version.
+
+Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple
+has never reviewed.
+
+### Option 4 in detail
+
+It holds, with one condition: **an edition must not differ in the files that decide a race.** If the store edition changed
+`src/content/racers.js` or left out track modules, its race version would never match any site version. Every browser that
+joined a store player would then have to load the edition itself, altered names included. So what makes an edition
+different (names, pictures, which tracks and racers are listed) has to live in files outside the race version, for
+example an `edition.js` that the lists are filtered through. Then a store build and the site at the same commit have the
+same race version.
+
+- **On the site.** A deploy also publishes each kept version under `/v/<race version>/`: that version's complete copy with
+  its own `bundle.json`. Files that did not change are hard links, so a kept version costs a few megabytes on disk. The
+  owner, or the release script, names the versions to keep. A short list in `/admin` fits, because a version must stay as
+  long as its store build is in use.
+- **A browser** told `{t:"old", race, at:"/v/<race>/"}` opens that folder with `?go=online&room=CODE`, plays, and returns to
+  `/` when it leaves Online. The origin is the same, so the save, the player, and the service worker carry on. It
+  costs one page load, about 1.6 MB when nothing is cached and far less when most files are unchanged.
+- **An updating app** does what it does for a rollback (`asked`), with the folder's `bundle.json`. Most files are on the
+  device already. It goes back to the current version through its normal check.
+- **In a friends' room** the room takes the store version when a store player joins, between races only, with the
+  same wait as for a deploy. It goes back when the last store player has left.
+- **In public matchmaking** a store player is placed first in an open room that already runs their version. Otherwise they
+  open one. Others are sent to a waiting store player only when no current room has company, so most players never
+  change version, and a store player is not left alone while anyone is looking for a race.
+- **How many versions.** The one in the store and the one before it, because people update over days. Beyond that the
+  answer is "Update needed", which by then is true and can be acted on.
+- **Two store versions in one room** cannot be solved by loading files, because neither device can change. The second
+  player is told that the room runs another version.
+- **Racers and tracks the edition lacks.** The store build names what it has in its `hello`. The room offers only what every
+  member has: tracks on the ballot, racers in the picker, and CPU racers. A racer whose name differs is the same
+  id on the wire, so each device shows its own name for it.
+
+**What it needs from today's design, and has:** the server compares versions in one place per room (`Room.Present`) and
+already pins a race to the version it began on. `{t:"old"}` already names the version to move to. The apps already take
+any version the site names, older ones included, and files are found by content. **Rough size:** about a third of this
+change. The server part is the largest (a version per room, matchmaking, and the shared content lists, perhaps 200 lines
+and their tests). The site builder, the deploy scripts, the page, and each app's updater need a few dozen lines each.
+Splitting the edition's content out of the race files comes first, and it belongs to the edition work.

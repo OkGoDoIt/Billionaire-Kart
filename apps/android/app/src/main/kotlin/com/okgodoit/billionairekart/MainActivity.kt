@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var currentOrigin: String? = null
     private var insetsCss = JSONObject().put("t", 0).put("r", 0).put("b", 0).put("l", 0)
     private var networkUp = true
+    /** There is a network, whether or not Android could confirm that it reaches the internet. */
+    private var connected = true
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var stoppedAt = 0L
     private var foreground = false
@@ -167,7 +169,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         serviceWorkerClient()
         shell = Shell(versions, cfg.startPath, effects)
         networkUp = watchNetwork()
-        shell.onNetwork(networkUp)
+        shell.onNetwork(connected)
         haptics = Haptics(this, BuildConfig.DEBUG)
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
@@ -693,21 +695,27 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 val up = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                main.post { versions.metered = metered; setNetwork(up) }
+                val there = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                main.post { versions.metered = metered; setNetwork(up, there) }
             }
-            override fun onLost(network: Network) { main.post { setNetwork(false) } }
+            override fun onLost(network: Network) { main.post { setNetwork(false, false) } }
         }
         cm.registerDefaultNetworkCallback(cb)
         networkCallback = cb
         val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        connected = caps != null
         return caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
-    private fun setNetwork(up: Boolean) {
-        if (destroyed || up == networkUp) return
+    private fun setNetwork(up: Boolean, there: Boolean) {
+        if (destroyed) return
+        if (there != connected) {
+            connected = there
+            shell.onNetwork(there)
+        }
+        if (up == networkUp) return
         networkUp = up
         webView?.setNetworkAvailable(up)
-        shell.onNetwork(up)
     }
 
     // ---- Lifecycle --------------------------------------------------------------------------------------------------

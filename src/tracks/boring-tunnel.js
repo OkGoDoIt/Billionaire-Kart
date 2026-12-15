@@ -377,6 +377,7 @@ export default {
     const tape = atPos(6.77, -8.65), start = track.sAtCp(6.33), finish = track.sAtCp(6.76);
     const statusSigns = ['SNAIL LEADS', 'PHOTO FINISH', 'SNAIL WINS'].map(line =>
       signTex(line, { w: 1050, h: 220, bg: '#163d41', fg: '#c4ff97' }));
+    view.own(...statusSigns);   // the board shows one a lap: only that one is on it when the race is torn down
     const raceBoard = T.departuresBoard(signTex('SPEED TRIAL', { w: 1050, h: 220, bg: '#20313b', fg: '#ffce51' }), statusSigns[0]);
     stationProp(raceBoard, 6.89, 0, .88, Math.PI, 4.25);
     const resultFace = raceBoard.children.at(-1).material;

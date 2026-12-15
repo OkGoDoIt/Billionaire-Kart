@@ -40,17 +40,20 @@ function install(src, st) {
   });
 }
 
-function release(tex, minPx) {
-  const src = tex.source, c = src.data;
+/* `texs`: every texture that shows one picture (a texture and its clones share a Source, and one copy on the
+   graphics card). The card's copy goes only when all of them are disposed, so they are handled together. */
+function release(texs, minPx) {
+  const src = texs[0].source, c = src.data;
+  const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
   const known = states.get(src);
   if (known?.released) return;
-  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { if (!tex.isRenderTargetTexture) tex.dispose(); return; }
+  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return; }
   const st = known || { canvas: c, w: c.width, h: c.height, bmp: null, released: false };
   if (known) { st.w = c.width; st.h = c.height; }
   createImageBitmap(c).then(bmp => {
-    if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); return; }
+    if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); free(); return; }
     st.bmp?.close?.(); st.bmp = bmp;
-    tex.dispose();                       // free the GPU copy first, so nothing reads the image while it shrinks
+    free();                              // free the GPU copy first, so nothing reads the image while it shrinks
     st.canvas.width = 1; st.canvas.height = 1;
     st.released = true;
     if (!known) { states.set(src, st); install(src, st); }
@@ -59,5 +62,9 @@ function release(tex, minPx) {
 
 /** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand. */
 export function releaseCanvases(root, minPx = 32768) {
-  try { for (const t of textures(root)) release(t, minPx); } catch { /* memory housekeeping must never break a race */ }
+  try {
+    const pictures = new Map();   // Source -> the textures that show it
+    for (const t of textures(root)) { const list = pictures.get(t.source); if (list) list.push(t); else pictures.set(t.source, [t]); }
+    for (const texs of pictures.values()) release(texs, minPx);
+  } catch { /* memory housekeeping must never break a race */ }
 }

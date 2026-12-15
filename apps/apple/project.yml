@@ -71,6 +71,8 @@ targets:
       - path: Shared/Haptics.swift
       - path: Shared/Pads.swift
       - path: Shared/CrashLimit.swift
+      - path: Shared/ExternalDisplay.swift
+      - path: iOS/TVSceneDelegate.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

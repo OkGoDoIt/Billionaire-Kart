@@ -17,6 +17,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
     private var pads: Pads!
+    /// Play on TV (3.6.14); nil where the system has no external display scenes.
+    private var display: ExternalDisplay?
 
     private var webView: WKWebView!
     private let splash = UIView()
@@ -90,6 +92,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         loader.onStart = { [weak self] in self?.showSplash(true) }
         loader.onCommit = { [weak self] in self?.showSplash(false) }
         registerCommands()
+        display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
+        display?.onChange = { [weak self] in self?.displayMoved() }
+        if #available(iOS 26.0, *) { setNeedsUpdateProperties() }
+        #if DEBUG
+        if config.showTVScreen { display?.showRemoteForDebug() }
+        #endif
         BKLog.say("shell: \(os) \(form), version \(shellVersion) (\(shellBuild)), bundled build \(bundledBuild.prefix(12)), caps \(bridge.caps.joined(separator: ","))")
 
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -292,7 +300,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = webView
-            if let r = a.object("anchor"), let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
+            if display?.isUsingExternal == true {   // the game is on the TV: the sheet comes from the phone screen
+                pop.sourceView = view
+                pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            } else if let r = a.object("anchor"), let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
                 pop.sourceRect = CGRect(x: x, y: y, width: max(1, w), height: max(1, h))
             } else {
                 pop.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
@@ -334,24 +345,49 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        if locked, let scene = view.window?.windowScene {
+        if locked && !onTV, let scene = view.window?.windowScene {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
                 BKLog.say("orientation: landscape request refused (\(error.localizedDescription))")
             }
         }
     }
 
+    /// While the game is on the TV the phone holds only the Play on TV screen, which works either way up.
+    private var onTV: Bool { display?.isUsingExternal == true }
+
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         if isPad { return .all }
-        return orientationLocked ? .landscape : .allButUpsideDown
+        return orientationLocked && !onTV ? .landscape : .allButUpsideDown
     }
 
     @available(iOS 26.0, *)
-    override var prefersInterfaceOrientationLocked: Bool { orientationLocked }
+    override var prefersInterfaceOrientationLocked: Bool { orientationLocked && !onTV }
 
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { racing }
-    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { racing ? .all : [] }
+    override var prefersHomeIndicatorAutoHidden: Bool { racing && !onTV }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { racing && !onTV ? .all : [] }
+
+    /// iOS 27: UIKit tracks what this reads and calls it again when a display comes or goes.
+    @available(iOS 26.0, *)
+    override func updateProperties() {
+        super.updateProperties()
+        if #available(iOS 27.0, *) { display?.readAvailability() }
+    }
+
+    /// The game moved to the TV or back: orientation and system chrome follow (back on the phone, a race's landscape
+    /// lock applies again).
+    private func displayMoved() {
+        if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        guard !isPad else { return }
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if orientationLocked && !onTV, let scene = view.window?.windowScene {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
+                BKLog.say("orientation: landscape request refused (\(error.localizedDescription))")
+            }
+        }
+    }
 
     // MARK: navigation (3.4 navigation lock, 5.2 watchdog)
 
@@ -406,6 +442,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.pageChanged()
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
+        display?.pageChanged()
         loader.didCommit(navigation)
     }
 

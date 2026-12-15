@@ -451,7 +451,26 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
         display?.pageChanged()
+        resetScreenState(reason: "page changed")
         loader.didCommit(navigation)
+    }
+
+    /// What a page set with screen.orientation, screen.chrome, and screen.keepAwake belongs to that page: a new page
+    /// (a reload mid-race, a crash restart) starts unlocked, with the menus' chrome and the idle timer on. The game
+    /// itself sends these only when a race starts and ends, never at boot.
+    private func resetScreenState(reason: String) {
+        if keepAwake || UIApplication.shared.isIdleTimerDisabled {
+            keepAwake = false
+            UIApplication.shared.isIdleTimerDisabled = false
+            BKLog.say("keepAwake: idle timer enabled (\(reason))")
+        }
+        if racing {
+            racing = false
+            BKLog.say("chrome: menus (\(reason))")
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+            setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        }
+        setOrientation(locked: false)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -487,6 +506,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         haptics?.stop(reason: "page ended")
         pads.stopAll(reason: "page ended")
+        // the reload commits a new page and resets this too; after repeated crashes nothing reloads
+        resetScreenState(reason: "page ended")
         loader.webContentCrashed()
     }
 

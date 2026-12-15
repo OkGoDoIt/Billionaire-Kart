@@ -18,7 +18,7 @@ import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
 import P from '../platform/platform.js';
-import { primaryInput } from '../platform/device.js';
+import { primaryInput, handheldWord } from '../platform/device.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
 const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
@@ -86,7 +86,8 @@ export class Online {
     this.pill = null; this.banner = null;
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
-    const canScan = !!(navigator.mediaDevices?.getUserMedia && window.isSecureContext);
+    // (never on a TV: its app gives the game no camera)
+    const canScan = !!(navigator.mediaDevices?.getUserMedia && window.isSecureContext) && P.form !== 'tv';
     this.hasCamera = !canScan ? Promise.resolve(false) : matchMedia('(pointer: coarse)').matches ? Promise.resolve(true)
       : navigator.mediaDevices.enumerateDevices().then(d => d.some(x => x.kind === 'videoinput')).catch(() => false);
   }
@@ -638,7 +639,7 @@ export class Online {
     const code = room.code, url = roomUrl(code);
     const share = M.btn('Share link', async () => {
       if (P.has('share')) {   // inside an app: its own share sheet
-        const how = await P.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url });
+        const how = await P.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url, anchor: share });
         track('invite', { room: code, how: how === 'shared' ? 'shared' : 'cancelled', members: room.members.length });
         if (how !== 'shared' && how !== 'cancelled') { label.textContent = 'Try again'; clearTimeout(share.t); share.t = setTimeout(() => { label.textContent = 'Share link'; }, 2000); }
         return;
@@ -695,7 +696,9 @@ export class Online {
         foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, 'Waiting for the host to start.'));
         hostShown = amHost; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
       }
-      if (M.focusEl?.disabled || (M.focusEl && (!M.focusEl.isConnected || M.focusEl.offsetParent === null) && M.focusEl !== big)) M.focus(M.screen?.el.querySelector('[data-f]:not(.back):not(:disabled)'), false);
+      // (never while the player types their name: on a TV the field stands in for the name button, which is off the page)
+      const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);
+      if (!typing && (M.focusEl?.disabled || (M.focusEl && (!M.focusEl.isConnected || M.focusEl.offsetParent === null) && M.focusEl !== big))) M.focus(M.screen?.el.querySelector('[data-f]:not(.back):not(:disabled)'), false);
       // a cup that just ended: its final standings over the room, until the player is done with them
       const cs = r.cupState, cup = CUP_BY_ID[r.rules.cup], key = cs && Array.isArray(cs.tracks) && r.last && `${code}:${cs.tracks.join()}:${r.last.trackId}`;
       if (key && cup && (cs.index >= cs.tracks.length - 1 || cs.ended) && this.standingsSeen !== key) {
@@ -937,7 +940,7 @@ export class Online {
     const leave = M.btn('Leave race', () => this.leaveRace(), { cls: 'danger', sub: room?.public ? 'Leaving counts as last place.' : null });
     const el = h('div', { class: 'screen-pause' }, h('div', { class: 'panel narrow' + (turn ? ' turn' : lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), M.btn('Resume', () => A.resume(), { def: true })]   // a controller dropped out (#353): the race goes on
-        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, 'Turn your phone sideways'), M.btn('Resume anyway', () => A.resume(), { def: true })]
+        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, `Turn your ${handheldWord()} sideways`), M.btn('Resume anyway', () => A.resume(), { def: true })]
         : [h('h1', {}, def?.name || 'Online'), driving && h('p', { class: 'turn-sub' }, 'Your kart is on autopilot.'), M.btn('Resume', () => A.resume(), { def: true })],
       A.canRescue() && M.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       M.btn('Options', () => M.open('options')), leave));

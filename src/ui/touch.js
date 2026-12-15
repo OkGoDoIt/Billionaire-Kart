@@ -155,7 +155,11 @@ export class TouchControls {
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);
   }
-  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; } }
+  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) this._let(); }
+  /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
+  setAway(away) { this.root.classList.toggle('away', !!away); if (away) this._let(); }
+  /** Let go of everything the thumbs were holding. */
+  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; }
   dispose() { this.setVisible(false); this.root.remove(); }
 }
 /** What the player is holding, for words like "flick your phone": a tablet once its short side is tablet-sized. */

@@ -261,6 +261,7 @@ export class App {
     if (this.save.settings.pausePortrait === false) return false;   // the Options switch: never pause for portrait
     if (this._turnOk) return false;                                 // resumed upright: sticks until the phone has been sideways and back
     if (this._nonTouchPlayer()) return false;                       // a controller or keyboard player is not holding the screen to steer
+    if (P.has('orientation.lock')) return false;                    // an app that holds the screen sideways itself (an upright frame is only its turn)
     return this.gfx.width <= this.gfx.height;
   }
   /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone

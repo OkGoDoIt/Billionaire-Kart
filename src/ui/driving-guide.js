@@ -2,7 +2,8 @@ import { describePadBind, padFamily } from '../core/input.js';
 import { keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
-import { formFactor } from '../platform/device.js';
+import { hasKeyboard } from '../platform/device.js';
+import P from '../platform/platform.js';
 
 // Each pane learns its own controls. Successful uses retire a lesson sooner;
 // the exposure limit also gives players who choose not to drift some peace.
@@ -22,18 +23,19 @@ export class DrivingGuide {
     let family = '';
     if (device.startsWith('pad')) {
       const pad = navigator.getGamepads?.()[+device.slice(3)];
-      if (pad?.connected) family = padFamily(pad.id);
+      if (pad?.connected) family = padFamily(pad.id, pad.index);
       else if (assigned === 'any') device = 'kb';
       else return null;
     }
-    // inside an app on a TV the remote counts as the solo keyboard, but a TV has no keys to name: the hint names a
-    // connected controller, or there is no hint
-    if (device === 'kb' && formFactor() === 'tv') {
+    // the thumbs' controls, unless the game is on a TV (Play on TV), where nobody steers by the glass
+    if (this.touch && device === 'kb' && !i.kbUsed && P.display.using !== 'external') device = 'touch';
+    // inside an app with no keyboard (a TV's remote sends arrow keys; a phone or tablet nobody typed on): never key
+    // names. The first connected controller's, or no hint at all.
+    if (device === 'kb' && !hasKeyboard()) {
       const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.connected);
-      if (!pad) return null;
-      device = 'pad' + pad.index; family = padFamily(pad.id);
+      if (!pad || assigned !== 'any') return null;
+      family = padFamily(pad.id, pad.index);
     }
-    if (this.touch && device === 'kb' && !i.kbUsed) device = 'touch';
     if (device === 'touch') return { profile: 'touch', touch: true, gas: 'Hold right', steer: i.tilt.enabled ? 'Tilt' : 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: `Flick your ${handheldWord()}` };
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);

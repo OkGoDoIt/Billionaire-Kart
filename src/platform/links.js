@@ -8,13 +8,16 @@
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
-import { importMoved } from './store.js';
+import { importMoved, movedChanges } from './store.js';
 import { TRACKS } from '../content/tracks.js';
+import { RACERS } from '../content/racers.js';
 
 /* The room code's letters, as src/ui/install.js ROOM_RE has them (this layer imports nothing from src/ui/). */
 const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 const CHALLENGE_RE = /^[A-Za-z0-9]{10,16}$/;
 const MARK = '#moved=';
+/** The ids a #moved= link may name: listed tracks (its ghosts) and racers (its racer counts). */
+const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 /** The origins a link may name: the app's live origin (a local server in a debug build) and the public site. */
 const ORIGINS = new Set([P.liveOrigin, 'https://billionaire-kart.okgodoit.com'].filter(Boolean));
 
@@ -78,6 +81,23 @@ function unreachable(app) {
   M.open('linkUnreachable');
 }
 
+/** A room or challenge link on the bundled copy: when the app can load the live game with it (amendment 11), go back to
+    the main menu and ask for that, once; the app takes it only from the title or the main menu. If the live game turns
+    out to be gone (the app says so), or the app cannot take a link, say the server cannot be reached. */
+function viaLive(app, link) {
+  if (!P.liveAvailable || !P.has('liveLink')) { unreachable(app); return; }
+  const M = app.menus;
+  if (M.screen?.spec.name !== 'main' || M.stack.length) M.reset('main');
+  const url = new URL(link.room ? `/?room=${link.room}` : `/?c=${link.challenge}`, P.liveOrigin).href;
+  P.goLive('title', url);
+  let timer = 0;
+  const stop = P.on('liveAvailable', () => {
+    stop(); clearTimeout(timer);
+    if (!P.liveAvailable && M.screen?.spec.name === 'main' && !M.stack.length) unreachable(app);
+  });
+  timer = setTimeout(stop, 20000);
+}
+
 /** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
   if (!app || !link || typeof link !== 'object') return false;
@@ -86,19 +106,20 @@ export function routeLink(app, link) {
   const M = app.menus, bundled = P.mode === 'bundled';
   if (link.moved) {
     // checked before anything shows: a damaged or empty link shows nothing; nothing is written before the player says so
-    const peek = importMoved(null, link.moved);
+    const peek = importMoved(null, link.moved, KNOWN);
     if (!peek.ok || !M.s_bringProgress) return false;
-    if (!peek.records && !peek.trophies && !peek.races && !peek.ghosts) return false;   // nothing to bring: no question
+    if (!peek.records && !peek.trophies && !peek.races) return false;   // nothing the question could name (a ghost comes only with its record)
+    if (!movedChanges(app.save, link.moved, KNOWN)) return false;     // all of it is in this save already: no question
     M.open('bringProgress', { packed: link.moved, ...peek });
     return true;
   }
   if (link.room) {
-    if (bundled) { unreachable(app); return true; }
+    if (bundled) { viaLive(app, link); return true; }
     app.openRoomLink(link.room);
     return true;
   }
   if (link.challenge) {
-    if (bundled) { unreachable(app); return true; }
+    if (bundled) { viaLive(app, link); return true; }
     // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
     const u = new URL(location.href);
     u.searchParams.delete('room'); u.searchParams.set('c', link.challenge);

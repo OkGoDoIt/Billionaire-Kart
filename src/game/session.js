@@ -16,6 +16,7 @@ import { GhostRecorder } from '../core/ghost.js';
 import { makeRng } from '../core/util.js';
 import { RouteCues } from './route-cues.js';
 import { RaceTally } from './race-tally.js';
+import P from '../platform/platform.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
    making pausing pay: it holds to STAND_IN_PACE of the class's top speed and leaves the player's item alone.
@@ -98,6 +99,10 @@ export class RaceSession {
       if (config.mode !== 'timetrial') this.race.players[0].assist = { steer: 1 };
       // a phone screen is small and the thumbs cover its corners: sit the camera further back so there is more road in view
       for (const c of this.view.cams) c.pullBack = 1.24;
+      // while the game is on a TV (Play on TV) nobody steers by the phone's glass: no controls drawn there, and the HUD
+      // without the room for thumbs; both come back with the game
+      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); this.huds[0].root.classList.toggle('hud-touch', !a); };
+      this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
     this.guides = app.save && !config.auto ? this.huds.map(h => new DrivingGuide(h, app.input, app.save, this.touch)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
@@ -336,5 +341,5 @@ export class RaceSession {
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
+  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
 }

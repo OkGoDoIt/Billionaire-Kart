@@ -1,0 +1,193 @@
+package com.okgodoit.billionairekart
+
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+
+/**
+ * The Android side of the bridge contract, version 1 (architecture section 3).
+ *
+ * - `window.BKShell` is defined by a document-start script (WebViewCompat.addDocumentStartJavaScript) that returns at
+ *   once unless it runs in the top frame of an allowed origin. It carries a snapshot (the save, liveAvailable, insets)
+ *   and is re-installed before every load the shell starts, after store writes (debounced 1 s), and when
+ *   liveAvailable changes, so a load the page starts itself also sees current values.
+ * - Transport: WebViewCompat.addWebMessageListener("BKNative", exact origin rules). Messages are taken only from the
+ *   main frame of an allowed origin. Never addJavascriptInterface.
+ * - Shell → page: through the JavaScriptReplyProxy of the page's most recent message. Events wait in a native queue
+ *   (max 256) until the page's `app.hello`.
+ */
+class Bridge(
+    private val webView: WebView,
+    private val allowedOrigins: Set<String>,
+    private val host: Host,
+) {
+    interface Host {
+        /** The fields of `BKShell` other than v, mode, post and listen, as of now. */
+        fun snapshot(): JSONObject
+        /** A notice (id == null) or a request from the main frame of [origin]. Return true when handled. */
+        fun onCommand(cmd: String, args: JSONObject, id: Long?, origin: String): Boolean
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var script: ScriptHandler? = null
+    private var proxy: JavaScriptReplyProxy? = null
+    private var proxyOrigin: String? = null
+    private var helloSeen = false
+    private val queue = ArrayDeque<String>()
+    private val loggedDrops = HashSet<String>()
+    private val reinstall = Runnable { installScript() }
+
+    val supported: Boolean =
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
+    @SuppressLint("RequiresFeature")
+    fun attach() {
+        if (!supported) {
+            Log.e(TAG, "this WebView lacks DOCUMENT_START_SCRIPT or WEB_MESSAGE_LISTENER; no bridge")
+            return
+        }
+        WebViewCompat.addWebMessageListener(webView, "BKNative", allowedOrigins) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+            onPostMessage(message, sourceOrigin, isMainFrame, replyProxy)
+        }
+        installScript()
+    }
+
+    /** Re-installs the document-start script now with a fresh snapshot (before every load the shell starts). */
+    @SuppressLint("RequiresFeature")
+    fun installScript() {
+        if (!supported) return
+        main.removeCallbacks(reinstall)
+        script?.remove()
+        script = WebViewCompat.addDocumentStartJavaScript(webView, buildScript(host.snapshot()), allowedOrigins)
+    }
+
+    /** Re-installs the script one second from now (after store writes; coalesces bursts). */
+    fun installScriptSoon() {
+        main.removeCallbacks(reinstall)
+        main.postDelayed(reinstall, 1000)
+    }
+
+    /** A new main-frame document: earlier reply channels and queued events belonged to the old page. */
+    fun pageStarted() {
+        proxy = null
+        proxyOrigin = null
+        helloSeen = false
+        queue.clear()
+    }
+
+    fun event(name: String, data: JSONObject = JSONObject()) {
+        send(JSONObject().put("v", 1).put("ev", name).put("data", data).toString())
+    }
+
+    fun reply(proxyFor: JavaScriptReplyProxy, id: Long, value: JSONObject) {
+        post(proxyFor, JSONObject().put("v", 1).put("re", id).put("ok", true).put("value", value).toString())
+    }
+
+    fun error(proxyFor: JavaScriptReplyProxy, id: Long, code: String, message: String) {
+        post(proxyFor, JSONObject().put("v", 1).put("re", id).put("ok", false)
+            .put("error", JSONObject().put("code", code).put("message", message)).toString())
+    }
+
+    /** The reply channel of the request being handled (valid during [Host.onCommand]). */
+    var current: JavaScriptReplyProxy? = null
+        private set
+
+    private fun send(json: String) {
+        val p = proxy
+        if (p != null && helloSeen) post(p, json)
+        else if (queue.size < QUEUE_MAX) queue.addLast(json)
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun post(p: JavaScriptReplyProxy, json: String) {
+        try { p.postMessage(json) } catch (e: Exception) { Log.w(TAG, "post failed: ${e.message}") }
+    }
+
+    private fun onPostMessage(message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
+        val origin = Origins.of(sourceOrigin)
+        if (!isMainFrame || origin == null || origin !in allowedOrigins) {
+            val key = "${if (isMainFrame) "main" else "subframe"} $origin"
+            if (loggedDrops.add(key)) Log.w(TAG, "dropped a message from $key (only the main frame of an allowed origin may talk)")
+            return
+        }
+        val text = if (message.type == WebMessageCompat.TYPE_STRING) message.data else null
+        if (text == null) return drop("non-string message")
+        if (text.length > STORE_MAX) return drop("oversize message")
+        val msg = try { JSONObject(text) } catch (e: Exception) { return drop("not JSON") }
+        val cmd = msg.opt("cmd") as? String ?: return drop("no cmd")
+        val id = (msg.opt("id") as? Number)?.toLong()?.takeIf { it > 0 }
+        val limit = if (cmd == "store.set") STORE_MAX else MESSAGE_MAX
+        if (text.length > limit) {
+            if (id != null) error(replyProxy, id, "invalid", "oversize")
+            return
+        }
+        val args = when (val a = msg.opt("args")) {
+            null, JSONObject.NULL -> JSONObject()
+            is JSONObject -> a
+            else -> { if (id != null) error(replyProxy, id, "invalid", "args must be an object"); return }
+        }
+        if (proxy !== replyProxy) { proxy = replyProxy; proxyOrigin = origin }
+        if (cmd == "app.hello" && !helloSeen) {
+            helloSeen = true
+            while (queue.isNotEmpty()) post(replyProxy, queue.removeFirst())
+        }
+        current = replyProxy
+        val handled = try { host.onCommand(cmd, args, id, origin) } catch (e: Exception) {
+            Log.e(TAG, "$cmd failed", e)
+            if (id != null) error(replyProxy, id, "failed", e.message ?: "error")
+            true
+        } finally { current = null }
+        if (!handled && id != null) error(replyProxy, id, "unsupported", cmd)
+    }
+
+    private fun drop(why: String) {
+        if (loggedDrops.add(why)) Log.w(TAG, "dropped: $why")
+    }
+
+    /** The document-start script. Its first lines return unless this is the top frame of an allowed origin. */
+    private fun buildScript(snapshot: JSONObject): String {
+        val allowed = org.json.JSONArray(allowedOrigins.toList()).toString()
+        return """
+(function () {
+  if (window !== window.top) return;
+  if ($allowed.indexOf(location.origin) < 0) return;
+  var nat = window.BKNative;
+  if (!nat || window.BKShell) return;
+  var s = $snapshot;
+  var fn = null, q = [];
+  function give(m) {
+    if (fn) { try { fn(m); } catch (e) { setTimeout(function () { throw e; }); } }
+    else if (q.length < 256) q.push(m);
+  }
+  nat.onmessage = function (e) { give(typeof e.data === 'string' ? e.data : String(e.data)); };
+  var bundled = location.origin === ${JSONObject.quote(Origins.BUNDLED)};
+  window.BKShell = {
+    v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
+    shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps,
+    mode: bundled ? 'bundled' : 'live',
+    liveOrigin: s.liveOrigin, liveAvailable: bundled ? !!s.liveAvailable : false,
+    bundledBuild: s.bundledBuild, launchUrl: s.launchUrl, save: s.save, insets: s.insets,
+    post: function (m) { nat.postMessage(String(m)); },
+    listen: function (f) { fn = f; while (q.length) give(q.shift()); }
+  };
+})();
+""".trimIndent()
+    }
+
+    companion object {
+        private const val TAG = "BKBridge"
+        const val QUEUE_MAX = 256
+        const val MESSAGE_MAX = 64 * 1024
+        const val STORE_MAX = (2.5 * 1024 * 1024).toInt()
+    }
+}

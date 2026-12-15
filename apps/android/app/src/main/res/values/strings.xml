@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Billionaire Kart</string>
+    <!-- DRAFT for the owner: shown only when the phone's Android System WebView is too old to run the game. -->
+    <string name="update_heading">Update needed</string>
+    <string name="update_line">Billionaire Kart needs a newer version of Android System WebView.</string>
+    <string name="update_button">Update</string>
+</resources>

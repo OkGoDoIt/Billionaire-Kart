@@ -1,0 +1,147 @@
+package com.okgodoit.billionairekart
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The load controller always lands somewhere playable and never loops (architecture 5.2). */
+class ShellTest {
+    private val live = "http://localhost:5210"
+    private val bundled = Origins.BUNDLED + "/"
+
+    private class Fake : Shell.Effects {
+        var t = 0L
+        var net = true
+        val loads = mutableListOf<String>()
+        val probes = mutableListOf<(Boolean) -> Unit>()
+        val timers = mutableListOf<Triple<Long, () -> Unit, BooleanArray>>()
+        var stopped = 0
+        val available = mutableListOf<Boolean>()
+        override fun now() = t
+        override fun networkUp() = net
+        override fun probe(done: (Boolean) -> Unit) { probes += done }
+        override fun load(url: String) { loads += url }
+        override fun stopLoading() { stopped++ }
+        override fun after(ms: Long, fn: () -> Unit): () -> Unit {
+            val cancelled = BooleanArray(1)
+            timers += Triple(t + ms, fn, cancelled)
+            return { cancelled[0] = true }
+        }
+        override fun liveAvailableChanged(available: Boolean) { this.available += available }
+        override fun log(message: String) {}
+        fun advance(ms: Long) {
+            val end = t + ms
+            while (true) {
+                val due = timers.filter { !it.third[0] && it.first <= end }.minByOrNull { it.first } ?: break
+                timers.remove(due); t = due.first; due.second()
+            }
+            t = end
+        }
+        fun answer(ok: Boolean) = probes.removeAt(0)(ok)
+    }
+
+    private fun shell(f: Fake, force: Boolean = false, startPath: String = "", checkNetwork: Boolean = true) =
+        Shell(live, force, startPath, checkNetwork, f)
+
+    @Test fun reachableLiveThatReportsReadyStaysLive() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true)
+        assertEquals(listOf("$live/"), f.loads)
+        s.onCommit(live); f.advance(1000)
+        s.onMessage("app.boot", live); f.advance(30_000) // a slow boot is fine while nothing fails
+        s.onMessage("app.ready", live)
+        f.advance(120_000)
+        assertEquals(Shell.Phase.LIVE, s.phase)
+        assertEquals(listOf("$live/"), f.loads)
+    }
+
+    @Test fun deadPortFallsBackOnceWithoutLoading() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false)
+        assertEquals(listOf(bundled), f.loads)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        f.advance(600_000)
+        assertEquals(listOf(bundled), f.loads) // final: no retry loop
+    }
+
+    @Test fun noNetworkGoesStraightToTheBundle() {
+        val f = Fake().apply { net = false }; val s = shell(f)
+        s.start()
+        assertTrue(f.probes.isEmpty())
+        assertEquals(listOf(bundled), f.loads)
+    }
+
+    @Test fun eachWatchdogFallsBack() {
+        // no commit within 8 s
+        Fake().let { f -> val s = shell(f); s.start(); f.answer(true); f.advance(8_001)
+            assertEquals(listOf("$live/", bundled), f.loads); assertEquals(1, f.stopped) }
+        // committed but no app.boot within 5 s (a captive portal or the wrong page)
+        Fake().let { f -> val s = shell(f); s.start(); f.answer(true); f.advance(2_000); s.onCommit(live); f.advance(5_001)
+            assertEquals(listOf("$live/", bundled), f.loads) }
+        // the page's own loader gave up before app.ready
+        Fake().let { f -> val s = shell(f); s.start(); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live)
+            s.onMessage("app.bootFailed", live); assertEquals(listOf("$live/", bundled), f.loads) }
+        // main-frame error
+        Fake().let { f -> val s = shell(f); s.start(); f.answer(true); s.onMainFrameError(live, "-6 refused")
+            assertEquals(listOf("$live/", bundled), f.loads) }
+    }
+
+    @Test fun bundledPageMessagesDoNotCountAsLive() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live)
+        s.onMessage("app.boot", Origins.BUNDLED)
+        f.advance(5_001)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        s.onMessage("app.ready", Origins.BUNDLED); s.onMessage("app.bootFailed", Origins.BUNDLED)
+        s.onMainFrameError(Origins.BUNDLED, "x"); f.advance(60_000)
+        assertEquals(listOf("$live/", bundled), f.loads)
+    }
+
+    @Test fun afterReadyNothingSwapsTheLivePage() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
+        s.onMessage("app.bootFailed", live); s.onMainFrameError(live, "late"); s.onNetwork(true); s.onForeground(120_000)
+        assertEquals(listOf("$live/"), f.loads)
+    }
+
+    @Test fun backToLiveOnlyWhenThePageAsks() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false)
+        s.lastScreen = "race"
+        s.onForeground(120_000)
+        assertTrue("never probes mid-race", f.probes.isEmpty())
+        s.lastScreen = "title"
+        s.onForeground(30_000)
+        assertTrue("short trips away do not probe", f.probes.isEmpty())
+        s.onForeground(61_000); f.answer(false)
+        assertEquals(emptyList<Boolean>(), f.available)
+        s.onNetwork(true)
+        assertTrue("backs off after a failed probe", f.probes.isEmpty())
+        f.advance(61_000); s.onNetwork(true); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        assertEquals(listOf(bundled), f.loads) // nothing reloads by itself
+        s.goLive("online"); f.answer(true)
+        assertEquals(listOf(bundled, "$live/?go=online"), f.loads)
+        f.advance(8_001) // the live load stalls: back to the bundle, once
+        assertEquals(listOf(bundled, "$live/?go=online", bundled), f.loads)
+    }
+
+    @Test fun startPathAndForcedBundle() {
+        Fake().let { f -> val s = shell(f, startPath = "/apps/shared/probe.html"); s.start(); f.advance(60_000)
+            assertEquals(listOf("$live/apps/shared/probe.html"), f.loads); assertEquals(Shell.Phase.UNWATCHED, s.phase) }
+        Fake().let { f -> val s = shell(f, force = true); s.start(); assertTrue(f.probes.isEmpty())
+            assertEquals(listOf(bundled), f.loads) }
+        Fake().let { f -> val s = shell(f, force = true, startPath = "/__debug/bridge.html"); s.start()
+            assertEquals(listOf(Origins.BUNDLED + "/__debug/bridge.html"), f.loads) }
+    }
+
+    @Test fun crashRestartBeginsAgain() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
+        s.start() // renderer gone
+        assertEquals(1, f.probes.size)
+        f.answer(true)
+        assertEquals(listOf("$live/", "$live/"), f.loads)
+        assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
+    }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+/* Debug builds only (served at https://appassets.androidplatform.net/__debug/bridge.html). The first script of the
+   page: it records what window.BKShell held before any other page script ran. */
+window.__boot = window.BKShell ? {
+  has: true, mode: BKShell.mode, form: BKShell.form, caps: BKShell.caps, save: JSON.parse(JSON.stringify(BKShell.save)),
+  liveOrigin: BKShell.liveOrigin, liveAvailable: BKShell.liveAvailable, bundledBuild: BKShell.bundledBuild, insets: BKShell.insets,
+} : { has: false };
+window.__events = [];
+if (window.BKShell) {
+  BKShell.listen(s => { __events.push(JSON.parse(s)); window.__render && __render(); });
+  BKShell.post(JSON.stringify({ v: 1, cmd: 'app.boot', args: { step: 0 } }));
+}
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bridge test</title>
+<style>
+  body { margin: 0; padding: 24px; background: #0b1026; color: #fff; font: 15px/1.35 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; } pre { white-space: pre-wrap; word-break: break-all; background: #12142b; padding: 8px; border-radius: 8px; margin: 6px 0; }
+  .ok { color: #2ee6a6; } .bad { color: #ff3b4e; } iframe { width: 100%; height: 40px; border: 1px solid #333; }
+</style>
+</head>
+<body>
+<h1>Bridge test (debug build)</h1>
+<pre id="out"></pre>
+<iframe id="sub" src="frame.html"></iframe>
+<pre id="log"></pre>
+<script>
+let id = 0;
+const waiting = new Map();
+const T = window.T = {
+  post(cmd, args = {}) { BKShell.post(JSON.stringify({ v: 1, cmd, args })); },
+  req(cmd, args = {}) {
+    const n = ++id;
+    return new Promise(res => { waiting.set(n, res); BKShell.post(JSON.stringify({ v: 1, id: n, cmd, args })); setTimeout(() => res({ ok: false, error: { code: 'failed', message: 'timeout' } }), 10000); });
+  },
+  set(key, value, at, base) { T.post('store.set', { key, value, at, base }); },
+  state(screen) { T.post('app.state', { screen }); T.post('app.setBackHandling', { on: screen !== 'title' }); },
+  raw(s) { BKShell.post(s); },
+};
+if (window.BKShell) BKShell.listen(s => {
+  const m = JSON.parse(s);
+  __events.push(m);
+  if (m.re && waiting.has(m.re)) { waiting.get(m.re)(m); waiting.delete(m.re); }
+  __render();
+});
+window.__frame = null;
+addEventListener('message', e => { if (e.data && e.data.frame) { __frame = e.data; __render(); } });
+window.__render = () => {
+  document.getElementById('out').textContent = JSON.stringify({ boot: __boot, frame: __frame }, null, 1);
+  document.getElementById('log').textContent = __events.map(e => JSON.stringify(e)).join('\n');
+};
+if (window.BKShell) {
+  T.post('app.hello', { contract: 1, web: '', mode: BKShell.mode });
+  T.state('title');
+  T.post('app.ready', {});
+}
+__render();
+</script>
+</body>
+</html>

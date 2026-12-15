@@ -1,0 +1,94 @@
+package com.okgodoit.billionairekart
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** The native save guards data: compare-and-set, survives a restart, never trusts a torn file, keeps its caps. */
+class SaveStoreTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val main = "billionaire-kart-v2"
+    private val ghost = "billionaire-kart-v2:ghost:silicon-valley:150"
+
+    @Test fun firstWriteNeedsBaseZeroAndChains() {
+        val s = SaveStore(tmp.root)
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "{\"a\":1}", 1000, 0))
+        // the page's next write carries the previous stamp as its base
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "{\"a\":2}", 2000, 1000))
+        assertEquals(SaveStore.Entry("{\"a\":2}", 2000), s.get(main))
+    }
+
+    @Test fun staleWriteIsRefusedWithTheStoredValue() {
+        val s = SaveStore(tmp.root)
+        s.set(main, "newer", 5000, 0)
+        // a page that believes the key is absent (base 0), or saw an older stamp, must not overwrite
+        val r1 = s.set(main, "older", 6000, 0)
+        assertEquals(SaveStore.Result.Conflict(SaveStore.Entry("newer", 5000)), r1)
+        val r2 = s.set(main, "older", 7000, 4000)
+        assertEquals(SaveStore.Result.Conflict(SaveStore.Entry("newer", 5000)), r2)
+        assertEquals("newer", s.get(main)!!.v)
+        // after merging, the page writes again with base = the stored stamp
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "merged", 8000, 5000))
+        assertEquals("merged", s.get(main)!!.v)
+    }
+
+    @Test fun survivesARestartAndKeepsUnicode() {
+        val value = "{\"name\":\"Zoë \\\"Rocket\\\" 🚀\",\"line\":\"a\\u2028b\"}"
+        SaveStore(tmp.root).apply {
+            set(main, value, 1234, 0)
+            set(ghost, "{\"time\":61.2}", 99, 0)
+        }
+        val again = SaveStore(tmp.root)
+        assertEquals(SaveStore.Entry(value, 1234), again.get(main))
+        assertEquals(SaveStore.Entry("{\"time\":61.2}", 99), again.get(ghost))
+        assertTrue(File(tmp.root, "billionaire-kart-v2~ghost~silicon-valley~150.json").exists())
+        val snap = again.snapshotJson()
+        assertEquals(value, snap.getJSONObject(main).getString("v"))
+        assertEquals(1234L, snap.getJSONObject(main).getLong("at"))
+    }
+
+    @Test fun unreadableFileCountsAsAbsent() {
+        File(tmp.root, "billionaire-kart-v2.json").writeText("{\"at\":12,\"v\":\"half")
+        File(tmp.root, "billionaire-kart-v2~ghost~x.json").writeText("{\"at\":12,\"v\":null}")
+        File(tmp.root, "not-ours.json").writeText("{\"at\":1,\"v\":\"x\"}")
+        val s = SaveStore(tmp.root)
+        assertNull(s.get(main))
+        assertTrue(s.snapshot().isEmpty())
+        // absent, so a first write with base 0 is taken and replaces the torn file
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "ok", 50, 0))
+        assertEquals("ok", SaveStore(tmp.root).get(main)!!.v)
+    }
+
+    @Test fun refusesKeysOutsideThePattern() {
+        val s = SaveStore(tmp.root)
+        for (bad in listOf("other", "billionaire-kart-v2:", "billionaire-kart-v2:../x", "billionaire-kart-v2:a/b", "bk-store-at", "billionaire-kart-tally")) {
+            assertTrue(bad, s.set(bad, "x", 1, 0) is SaveStore.Result.Rejected)
+        }
+        assertEquals(0, tmp.root.listFiles()!!.size)
+    }
+
+    @Test fun keepsTheKeyAndSizeCaps() {
+        val s = SaveStore(tmp.root)
+        for (i in 0 until SaveStore.MAX_KEYS) assertEquals(SaveStore.Result.Accepted, s.set("$main:k$i", "x", 1, 0))
+        assertTrue(s.set("$main:one-more", "x", 1, 0) is SaveStore.Result.Rejected)
+        // an existing key can still be rewritten
+        assertEquals(SaveStore.Result.Accepted, s.set("$main:k0", "y", 2, 1))
+
+        val big = SaveStore(tmp.newFolder())
+        val chunk = "a".repeat(3 * 1024 * 1024)
+        for (i in 0 until 6) assertEquals(SaveStore.Result.Accepted, big.set("$main:g$i", chunk, 1, 0))
+        assertTrue(big.set("$main:g6", chunk, 1, 0) is SaveStore.Result.Rejected) // 21 MB > 20 MB
+        assertNull(big.get("$main:g6"))
+    }
+
+    @Test fun fileNamesMapBackToKeys() {
+        assertEquals(ghost, SaveStore.keyOf("billionaire-kart-v2~ghost~silicon-valley~150.json"))
+        assertEquals(main, SaveStore.keyOf("billionaire-kart-v2.json"))
+        assertNull(SaveStore.keyOf("billionaire-kart-v2.json.new"))
+    }
+}

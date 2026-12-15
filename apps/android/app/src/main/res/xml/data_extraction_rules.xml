@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the save folder (filesDir/save/, one file per save key) goes to the cloud backup and to device
+     transfer. Nothing else of ours needs to. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="save/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="save/" />
+    </device-transfer>
+</data-extraction-rules>

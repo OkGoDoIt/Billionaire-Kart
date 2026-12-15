@@ -22,12 +22,14 @@ const MAX_KEPT = 400;        // events kept for one visit while they cannot be s
 const MAX_PROPS = 3500;      // characters of one event's details
 const MAX_ERRORS = 10;       // script errors recorded per visit
 const MAX_REFUSALS = 3;      // a batch the server keeps failing on is dropped after this many tries
+const AWAY_MS = 30 * 60000;  // back after this long off screen is a new visit (the usual rule for a session)
 
 let on = false;              // recording at all (false: no server here, or it said to stop)
 let ctx = null;              // this visit: ids and what the device is (sent with every batch)
 let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits' unsent events: [{ v, e, a, key }]
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, errors = 0, saveTimer = 0;
+let hiddenAt = 0, failures = 0, leaving = null;   // leaving: what the game says it was doing when it left the screen
 
 const now = () => Date.now();
 const short = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -51,12 +53,15 @@ function describe() {
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
   return {
     landing, ref: short(ref, 300),
+    // the shared result or the room whose link brought this visit: who sent it is worked out from these
+    share: short(q.get('c'), 16), room: short(q.get('room'), 8),
     utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
-    lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64),
+    lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',
     cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),
     webdriver: navigator.webdriver === true || undefined,
+    cached: !!navigator.serviceWorker?.controller || undefined,   // the game's files came from this device, not the network
   };
 }
 
@@ -80,13 +85,43 @@ function start() {
   on = true; lastTick = lastSend = now();
   setInterval(tick, TICK_MS);
   // the page going away is the last chance to send; whatever does not make it is kept for the next visit
-  const leave = () => { clock(); save(); flush(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else lastTick = now(); });
+  const leave = () => {
+    clock();
+    if (!hiddenAt) { hiddenAt = now(); let doing; try { doing = leaving?.(); } catch { /* goes without */ } track('away', doing); }
+    save(); flush();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return leave();
+    const gone = hiddenAt ? now() - hiddenAt : 0;
+    hiddenAt = 0; lastTick = now();
+    if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
+  });
   addEventListener('pagehide', leave);
-  addEventListener('error', e => fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  addEventListener('error', e => {
+    if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error
+    fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
+  }, true);
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
   // which build this is: only the live site publishes its commit
   if (location.host === SERVER_HOSTS[0]) fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+}
+
+/** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
+    earlier visit's) and a new one begins, so a game left open for days counts as a visit each time it is played. */
+function renew() {
+  const key = `${KEY}:${ctx.visit}`;
+  if (queue.length) { const job = { v: ctx, e: queue, a: Math.round(active) }; store(key, job); older.push({ ...job, key }); } else store(key, null);
+  const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + 1;
+  store(KEY, { visitor: ctx.visitor, first: ctx.first, visits });
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: visits, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined };
+  queue = []; seq = 0; active = 0; errors = 0; failures = 0;
+}
+
+/** A picture, sound, or script the page asked for and did not get. */
+function missing(el) {
+  if (failures++ >= MAX_ERRORS) return;
+  const src = String(el.src || el.href || el.currentSrc || '');
+  if (src) track('load_fail', { tag: String(el.tagName || '').toLowerCase(), src: src.replace(location.origin, '').slice(0, 160), online: navigator.onLine });
 }
 
 function fault(message, error, where) {
@@ -164,6 +199,9 @@ export function track(name, props) {
     saveSoon();
   } catch { /* never the game's problem */ }
 }
+
+/** Let the game say what it was doing whenever it leaves the screen (`fn` returns the `away` event's details). */
+export function whenLeaving(fn) { leaving = fn; }
 
 /** Add to what is known about this visit (the installed app or a browser tab, the picture quality, the save's progress). */
 export function context(more) {

@@ -15,8 +15,13 @@ namespace BillionaireKart.Server.Pages.Admin;
 /// span before it. The address holds the whole state, so any view can be bookmarked or sent:
 /// <c>?days=30&amp;track=davos&amp;device=phone&amp;by=racer&amp;sort=quit</c>. Days are UTC, as in the rest of the admin.
 /// </summary>
-public sealed class AnalyticsModel(KartDb db) : PageModel
+public sealed partial class AnalyticsModel(KartDb db) : PageModel
 {
+    /// <summary>The page's sections. Each looks at the same slice; the address's <c>view</c> says which is open.</summary>
+    public static readonly (string Key, string Label)[] Views =
+        [("", "Overview"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("health", "Health")];
+    public string View { get; private set; } = "";
+
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
     /// <summary>A track needs this many races before its quit rate is called out, and this is the rate that is.</summary>
     public const int EnoughRaces = 20;
@@ -56,8 +61,9 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
 
-    void ReadState(int days, string? by, string? sort)
+    void ReadState(int days, string? by, string? sort, string? view)
     {
+        View = Views.Any(v => v.Key == view) ? view! : "";
         Days = Ranges.Any(r => r.Days == days) ? days : 30;
         foreach (var d in Dimension.All)
             if (Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= 80 } value) Filters[d.Key] = value;
@@ -73,11 +79,12 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
         Slice = new Slice(from, now, Filters);
     }
 
-    public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null)
+    public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null, string? view = null)
     {
-        ReadState(days, by, sort);
+        ReadState(days, by, sort, view);
         var span = Step * (Days == 1 ? 24 : Days == 365 ? 52 : Days);
         var before = Slice.Over(Slice.From - span, Slice.To - span);   // the same span, one span earlier, cut off at the same time of day
+        Earlier = before;
 
         var lately = DateTimeOffset.UtcNow.AddSeconds(-150);   // the game says it is still open once a minute while it is on screen
         PlayingNow = await db.AnalyticsVisits.CountAsync(v => !v.Automated && v.LastSeenAt > lately);
@@ -85,6 +92,11 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
         Before = await before.Totals(db);
         Series = await Slice.Series(db, Step);
         SeriesBefore = await before.Series(db, Step);
+        if (View.Length > 0)
+        {
+            if (!Empty) await (View switch { "arriving" => LoadArriving(), "returning" => LoadReturning(), "sharing" => LoadSharing(), "racing" => LoadRacing(), "online" => LoadOnline(), _ => LoadHealth() });
+            return;
+        }
         if (!Slice.HasRaceFilter) Funnel = await Slice.Funnel(db);   // narrowed to certain races, every visit has raced: the steps say nothing
 
         if (Filters.TryGetValue("track", out var track))
@@ -123,7 +135,7 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
 
     /// <summary>The steps from opening the game to racing, with the share of visits lost before each next one.</summary>
     public (string Label, int N)[] Steps => Funnel is not { } f ? [] :
-        [("Opened the game", f.Visits), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
+        [("Opened the game", f.Visits), ("Saw it load", f.Loaded), ("Reached the main menu", f.Menu), ("Started a race", f.Started), ("Finished a race", f.Finished), ("Finished two or more", f.Twice)];
     public double Lost(int step) => Steps[step - 1].N > 0 ? 1 - (double)Steps[step].N / Steps[step - 1].N : 0;
     public int WorstStep => Steps.Length == 0 ? 0 : Enumerable.Range(1, Steps.Length - 1).MaxBy(Lost);
 
@@ -140,9 +152,10 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
             if (Lost(w) >= 0.15)
                 Findings.Add(new(true, w switch
                 {
-                    1 => $"The biggest loss is at the door: {Fmt.Rate(Lost(w))} of visits leave before the main menu.",
-                    2 => $"The biggest loss is at the menu: {Fmt.Rate(Lost(w))} of visits that reach it never start a race.",
-                    3 => $"The biggest loss is mid-race: {Fmt.Rate(Lost(w))} of visits that start a race never finish one.",
+                    1 => $"The biggest loss is while it loads: {Fmt.Rate(Lost(w))} of visits leave before the game appears.",
+                    2 => $"The biggest loss is at the title screen: {Fmt.Rate(Lost(w))} of visits that see it never reach the main menu.",
+                    3 => $"The biggest loss is at the menu: {Fmt.Rate(Lost(w))} of visits that reach it never start a race.",
+                    4 => $"The biggest loss is mid-race: {Fmt.Rate(Lost(w))} of visits that start a race never finish one.",
                     _ => $"The biggest loss is after one race: {Fmt.Rate(Lost(w))} of visits that finish a race stop there.",
                 }));
         }
@@ -193,14 +206,19 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
     public string Spark(Func<Bucket, double> figure) => string.Join(',', Series.Select(b => figure(b).ToString("0.###", CultureInfo.InvariantCulture)));
 
     /// <summary>This page's address with one thing changed: a filter added or removed, another range, another cut, another order.</summary>
-    public string Link(int? days = null, (string Key, string Value)? add = null, string? remove = null, string? by = null, string? sort = null, bool clear = false)
+    public string Link(int? days = null, (string Key, string Value)? add = null, string? remove = null, string? by = null, string? sort = null, bool clear = false, string? view = null)
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", (days ?? Days).ToString(CultureInfo.InvariantCulture)) };
+        if ((view ?? View) is { Length: > 0 } section) q.Add(new("view", section));
         if (!clear) foreach (var (k, v) in Filters.OrderBy(f => f.Key)) if (k != remove && k != add?.Key) q.Add(new(k, v));
         if (add is { } a) q.Add(new(a.Key, a.Value));
-        var cut = by ?? By.Key;
-        if (cut != add?.Key) q.Add(new("by", cut));
-        if ((sort ?? (by == null ? Sort : "")) is { Length: > 0 } order) q.Add(new("sort", order));
+        // the cut and its order belong to the overview's table; the other sections' addresses stay short
+        if ((view ?? View).Length == 0 || by != null)
+        {
+            var cut = by ?? By.Key;
+            if (cut != add?.Key) q.Add(new("by", cut));
+            if ((sort ?? (by == null ? Sort : "")) is { Length: > 0 } order) q.Add(new("sort", order));
+        }
         return "/admin/analytics" + QueryString.Create(q);
     }
 
@@ -212,12 +230,12 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
         Response.ContentType = "text/csv; charset=utf-8";
         Response.Headers.ContentDisposition = $"attachment; filename=\"billionaire-kart-events-{days}d-{DateTimeOffset.UtcNow:yyyyMMdd}.csv\"";
         await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(false));
-        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build");
+        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,channel,source,returning");
         var rows = from e in db.AnalyticsEvents.AsNoTracking()
                    join v in db.AnalyticsVisits.AsNoTracking() on e.VisitId equals v.Id
                    where e.At >= since
                    orderby e.At, e.Id
-                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build };
+                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build, v.Country, v.Channel, v.Source, v.Back };
         await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(HttpContext.RequestAborted))
         {
             await writer.WriteLineAsync(string.Join(',', new[]
@@ -225,6 +243,7 @@ public sealed class AnalyticsModel(KartDb db) : PageModel
                 r.At.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture), r.VisitId.ToString(), r.VisitorId.ToString(), r.PlayerId?.ToString() ?? "",
                 r.Seq.ToString(CultureInfo.InvariantCulture), r.Name, r.Props, r.Automated ? "true" : "false", r.Standalone ? "true" : "false",
                 r.Device ?? "", r.Platform ?? "", r.Browser ?? "", r.Language ?? "", r.Landing ?? "", r.ReferrerHost ?? "", r.UtmSource ?? "", r.Build ?? "",
+                r.Country ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false",
             }.Select(Csv)));
         }
         await writer.FlushAsync();

@@ -89,6 +89,10 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("automated");
 
+                    b.Property<bool>("Back")
+                        .HasColumnType("boolean")
+                        .HasColumnName("back");
+
                     b.Property<string>("Browser")
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)")
@@ -99,10 +103,20 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("build");
 
+                    b.Property<string>("Channel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("channel");
+
                     b.Property<string>("Context")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("context");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country");
 
                     b.Property<string>("Device")
                         .HasMaxLength(16)
@@ -145,6 +159,11 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("referrer_host");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("source");
 
                     b.Property<bool>("Standalone")
                         .HasColumnType("boolean")

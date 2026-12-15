@@ -1,0 +1,105 @@
+@model AnalyticsModel
+@using System.Globalization
+@using BillionaireKart.Server.Analytics
+@{
+  var a = Model.Active; var b = Model.ActiveBefore; string range = Model.RangeName;
+  double? sticky = AnalyticsModel.Part(a.B, a.N), stickyBefore = AnalyticsModel.Part(b.B, b.N);
+  int people = Math.Max(1, Model.DaysPlayed.Sum()), returns = Math.Max(1, Model.Gaps.Sum()), visits = Math.Max(1, Model.RacesPerVisit.Sum());
+  int busiest = 1; foreach (int n in Model.Hours) { busiest = Math.Max(busiest, n); }
+  string When(int seconds) => seconds < 60 ? $"{seconds} seconds" : seconds == 60 ? "1 minute" : $"{seconds / 60} minutes";
+  // a cell's tint is its share: one hue, deeper for more
+  string Tint(double share, double full, double deepest = 62) => $"background:color-mix(in srgb, var(--accent) {Math.Clamp(share / full * deepest, 0, deepest).ToString("0", CultureInfo.InvariantCulture)}%, var(--panel))";
+}
+<div class="stats">
+  <partial name="_Stat" model='Model.Tile("People, last 30 days", AnalyticsModel.Num(a.N), a.N, b.N)' />
+  <partial name="_Stat" model='Model.Tile("People, last 7 days", AnalyticsModel.Num(a.A), a.A, b.A)' />
+  <partial name="_Stat" model='Model.Tile("People on an average day", Fmt.One(a.B), a.B, b.B, note: $"{AnalyticsModel.Num(a.E)} so far today")' />
+  <partial name="_Stat" model='Model.Tile("A day’s share of the month", Fmt.Rate(sticky), sticky, stickyBefore, points: true, note: "Games usually see 8 to 20%")' />
+  <partial name="_Stat" model='Model.Tile("Play time in a day", a.C is double day ? Fmt.Duration(day) : "—", a.C, b.C, note: a.F is double mean ? $"Typical player. The average is {Fmt.Duration(mean)}" : null)' />
+  <partial name="_Stat" model='Model.Tile("Visits in a day", Fmt.One(a.D), a.D, b.D, note: "By a player, on a day they play")' />
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <div class="card-head"><h2>Who played each @Model.GrowthUnit</h2><span class="sub">@(Model.Days == 1 ? "The last 7 days" : "New, still playing, and back again")</span></div>
+    <bk-stack height="240"><script type="application/json">@Html.Raw(Model.GrowthJson())</script></bk-stack>
+  </div>
+  <div class="card">
+    <h2>How often people come back</h2>
+    <span class="sub">The people of the last @range, by how many different days they have played.</span>
+    <partial name="_Bars" model='new BarList(Model.DaysPlayed.Select((n, i) => new BarRow(AnalyticsModel.DaysPlayedLabels[i], n, Fmt.Count(n), Fmt.Percent(n, people), Quiet: i == 0)).ToList())' />
+  </div>
+</div>
+
+<div class="card section" id="cohorts">
+  <div class="card-head"><h2>Do new people come back?</h2><span class="sub">The share who played again on that day after their first. Strong web games keep 10 to 15% on day 1.</span></div>
+  @if (Model.Cohorts.Count == 0) { <p class="empty">Nobody new in the last @range.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot cohort">
+        <thead><tr><th>First played</th><th class="num">New people</th>@foreach (int d in AnalyticsModel.CohortDays) { <th class="num">Day @d</th> }</tr></thead>
+        <tbody>
+          <tr class="all">
+            <td>Everyone</td><td class="num">@Fmt.Count(Model.Cohorts.Sum(c => c.Size))</td>
+            @foreach (int d in AnalyticsModel.CohortDays)
+            {
+              var t = Model.CohortTotal(d);
+              if (t.Due == 0) { <td class="num cell wait" data-tip="Day @d|Nobody is that far along yet">·</td> }
+              else { <td class="num cell" style="@Tint((double)t.Came / t.Due, 0.4)" data-tip="Day @d|@Fmt.Count(t.Came) of @Fmt.Count(t.Due) played">@Fmt.Percent(t.Came, t.Due)</td> }
+            }
+          </tr>
+          @foreach (var c in Model.Cohorts)
+          {
+            string name = (Model.CohortUnit == "day" ? "" : "From ") + c.At.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
+            <tr>
+              <td class="nowrap">@name</td><td class="num">@Fmt.Count(c.Size)</td>
+              @foreach (int d in AnalyticsModel.CohortDays)
+              {
+                var t = c.Days.GetValueOrDefault(d);
+                if (t.Due == 0) { <td class="num cell wait" data-tip="@name, day @d|Not that far along yet">·</td> }
+                else { <td class="num cell" style="@Tint((double)t.Came / t.Due, 0.4)" data-tip="@name, day @d|@Fmt.Count(t.Came) of @Fmt.Count(t.Due) played">@Fmt.Percent(t.Came, t.Due)</td> }
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="card section">
+  <div class="card-head"><h2>When people play</h2><span class="sub">Visits by the hour they began, on each visitor’s own clock.</span></div>
+  <div class="scroll plain">
+    <div class="heat" role="img" aria-label="Visits by day of the week and hour of the day">
+      <span></span>@for (int h = 0; h < 24; h++) { <span class="hour">@(h % 3 == 0 ? (h == 0 ? "12a" : h < 12 ? h + "a" : h == 12 ? "12p" : (h - 12) + "p") : "")</span> }
+      @for (int d = 0; d < 7; d++)
+      {
+        <span class="day">@AnalyticsModel.Weekdays[d]</span>
+        @for (int h = 0; h < 24; h++)
+        {
+          int n = Model.Hours[d, h];
+          <i style="@(n > 0 ? Tint(n + busiest * 0.12, busiest * 1.12, 100) : "")" data-tip="@AnalyticsModel.Weekdays[d], @(h == 0 ? "12 a.m." : h < 12 ? h + " a.m." : h == 12 ? "12 p.m." : (h - 12) + " p.m.")|@Fmt.Count(n) @(n == 1 ? "visit" : "visits")"></i>
+        }
+      }
+    </div>
+  </div>
+</div>
+
+<div class="grid cols-3 section">
+  <div class="card">
+    <h2>How long visits last</h2>
+    <span class="sub">The share of visits that lasted at least this long.</span>
+    <partial name="_Bars" model='new BarList(Model.Staying.Select(s => new BarRow(When(int.Parse(s.K)), s.N, Fmt.Rate(AnalyticsModel.Part(s.N, s.A)), AnalyticsModel.Num(s.N))).ToList(), Top: Model.Staying.Count > 0 ? Model.Staying[0].A : null)' />
+  </div>
+  <div class="card">
+    <h2>Races in a visit</h2>
+    <span class="sub">Visits, by how many races they started.</span>
+    <partial name="_Bars" model='new BarList(Model.RacesPerVisit.Select((n, i) => new BarRow(AnalyticsModel.RacesLabels[i], n, Fmt.Count(n), Fmt.Percent(n, visits), Quiet: i == 0)).ToList())' />
+  </div>
+  <div class="card">
+    <h2>Time between visits</h2>
+    <span class="sub">Return visits, by how long since the one before.</span>
+    <partial name="_Bars" model='new BarList(Model.Gaps.Select((n, i) => new BarRow(AnalyticsModel.GapLabels[i], n, Fmt.Count(n), Fmt.Percent(n, returns))).ToList())' />
+  </div>
+</div>

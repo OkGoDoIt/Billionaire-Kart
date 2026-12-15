@@ -168,7 +168,7 @@ export class Gfx {
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
-    this.time = 0; this.scale = 1; this._ft = 16; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
+    this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
     // lights (configured by setSky)
@@ -408,6 +408,9 @@ export class Gfx {
   }
 
   /** Dynamic resolution: trade pixels for frame rate when the GPU is struggling. */
+  /** The page's own work this frame, in ms, from the top of the frame callback to its end (App.run). */
+  worked(ms) { this._work += (Math.min(ms, 50) - this._work) * 0.05; }
+
   _autoScale(dt) {
     if (this.fixedScale || dt <= 0) return;
     // One long frame (a tab coming back, a stall in the browser) says nothing about the GPU, so it counts for no more than a 20 fps frame would.
@@ -418,16 +421,23 @@ export class Gfx {
     this._raisedAgo += dt;
     this._scaleCooldown -= dt;
     if (this._scaleCooldown > 0) return;
-    // already at the smallest picture and still slow: tell the app, which steps down a quality tier when quality is automatic
-    if (this._ft > 24 && this.scale <= 0.56) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
+    /* Whose time is it? When the page's own work (the simulation, and handing the frame's draw calls to the
+       browser) is what makes a frame late, the graphics card is not the one behind, and a smaller picture buys
+       nothing: the game only gets blurry. Then the picture keeps its size, or gets it back, and the next lever is
+       the quality tier, which sheds draw calls. Half the frame time is the line because frames come in whole
+       screen refreshes: work that just misses one refresh waits for the next, and is then just over half. */
+    const ownWork = this._work > this._ft * 0.5;
+    // Out of room and still slow: tell the app, which steps down a quality tier when quality is automatic. Out of room
+    // is the smallest picture when the card is behind, and the full one when the page is (a shrunk one is given back first).
+    if (this._ft > 24 && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
     this._slowT = 0;
     // a 60 Hz screen never shows a frame faster than 16.7 ms, so "fast enough" means keeping up with the display, not beating 14.5 ms
     const keepingUp = Math.max(14.5, this._vsync * 1.08);
-    if (this._ft > 21 && this.scale > 0.55) {
+    if (this._ft > 21 && this.scale > 0.55 && !ownWork) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
       this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;
-    } else if (this._ft < keepingUp && this.scale < 1) {
+    } else if ((this._ft < keepingUp || ownWork) && this.scale < 1) {
       this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;
       if (this._bounces && this._ft < keepingUp * 0.9) this._bounces--;
     }

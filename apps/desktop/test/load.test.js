@@ -369,8 +369,8 @@ test('amendment 11: nav.goLive with a link loads the live copy at / with the lin
   assert.equal(onMenuScreen('title'), true);
   assert.equal(onMenuScreen('main'), true);
   for (const s of [null, undefined, 'racers', 'race', 'results', 'onlineJoin', 'linkUnreachable']) assert.equal(onMenuScreen(s), false, String(s));
-  assert.equal(onMenuScreen(null, true), true);
-  assert.equal(onMenuScreen('race', true), false);
+  for (const s of ['title', 'main', null, 'linkUnreachable']) assert.equal(onMenuScreen(s, true), true, String(s));
+  for (const s of ['racers', 'race', 'results', 'onlineJoin']) assert.equal(onMenuScreen(s, true), false, s);
 
   const r = rig();
   r.setProbe(false);
@@ -472,6 +472,31 @@ test('background checks run only on the title or main menu; one that falls due e
   r.c.onScreen();                             // nothing waits any more
   await r.advance(0);
   assert.equal(probes, 1);
+});
+
+test('a link that failed, then the network back: the same link again joins without pressing Back first', async () => {
+  const { onMenuScreen } = require('../load.js');
+  let probes = 0, online = false, screen = 'title';
+  const menu = () => onMenuScreen(screen, true);             // as main.js asks it
+  const r = rig({ probe: () => { probes++; return online; }, ctl: { onMenu: menu } });
+  r.c.isOnline = () => online;
+  await r.c.start();                                         // offline at launch: bundled
+  assert.equal(menu(), true);
+  assert.equal(await r.c.liveForLink(() => assert.fail('no live load while offline'), menu), false);
+  screen = 'linkUnreachable'; r.c.onScreen();                // the page says it cannot reach the server
+  // the link again at once, before the app has noticed the network: checked all the same
+  assert.equal(menu(), true);
+  assert.equal(await r.c.liveForLink(() => assert.fail('still offline'), menu), false);
+  assert.equal(probes, 2);
+  online = true; r.c.onNetwork(true);
+  await r.advance(0);
+  assert.equal(probes, 3);                                   // the app's own check runs on this screen too
+  assert.deepEqual(r.avail, [true]);
+  assert.equal(r.loads.length, 1);                           // and nothing loads by itself
+  let handed = 0;
+  assert.equal(await r.c.liveForLink(() => { handed++; }, menu), true);
+  assert.equal(handed, 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
 });
 
 test('amendment 4: when the app stops reloading, it says so once, and the player can reload', async () => {

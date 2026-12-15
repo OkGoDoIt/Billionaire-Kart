@@ -376,9 +376,9 @@ function launchDelivered() {
 }
 
 /* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
-   snapshot carries it as launchUrl. A room or Online link that reaches the bundled copy on its title or main menu
-   (or before it said where it is) first tries the live game, which is the only one that can play online
-   (amendment 2): if the site answers, the live copy loads with the link as its launchUrl; if not, the bundled page
+   snapshot carries it as launchUrl. A room or Online link that reaches the bundled copy on its title or main menu, on
+   "Can't reach the online server", or before it said where it is first tries the live game, which is the only one that
+   can play online (amendment 2): if the site answers, the live copy loads with the link as its launchUrl; if not, the bundled page
    gets the link as before. Never on any other screen, so a race is never thrown away. */
 function takeLink(url, source) {
   if (!url) return;
@@ -397,9 +397,9 @@ function takeLink(url, source) {
   else launchUrl = url;
 }
 
-/* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
-function onBundledMenu(orUnknown = false) {
-  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, orUnknown);
+/* The bundled copy is showing its title or main menu (forLink: or another screen onMenuScreen allows a link on). */
+function onBundledMenu(forLink = false) {
+  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, forLink);
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */

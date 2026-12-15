@@ -8,11 +8,11 @@
      5. BUNDLED loads <bundled>/ and is final for this attempt.
    While bundled, the controller probes again (every 60 s, backing off 1, 5, 15 min after failures, and at once on
    resume, when the network comes back, and when the app returns to the front after 60 s or more away) and reports
-   changes. These checks run only on the title or main menu; one that falls due elsewhere waits until the page is back
-   there. A live load happens again only when the player asks (nav.goLive), or when a room or
-   Online link arrives on the title or main menu (liveForLink, amendment 2). A live load that fails takes the offer
-   away (liveAvailable false) and checks again after 1, then 5, then 15 minutes; that count resets only when a live
-   page reaches app.ready (amendment 3). A link does not wait for it: it is the player's own act, so it
+   changes. These checks run only on the title, the main menu, or "Can't reach the online server" (onMenuScreen); one
+   that falls due elsewhere waits until the page is back on one of them. A live load happens again only when the player
+   asks (nav.goLive), or when a room or Online link arrives on one of those screens (liveForLink, amendment 2).
+   A live load that fails takes the offer away (liveAvailable false) and checks again after 1, then 5, then 15 minutes;
+   that count resets only when a live page reaches app.ready (amendment 3). A link does not wait for it: it is the player's own act, so it
    always checks. A renderer that crashes restarts at START, at most CRASH_MAX times within CRASH_WINDOW_MS; after that
    it loads the bundled copy once, and if that keeps crashing too it stops until the app comes back to the
    foreground (amendment 4). The Electron
@@ -50,7 +50,7 @@ class LoadController {
     this.crashLoop = false;     // the bundled copy has been loaded once because of them
     this._t = null; this._probeT = null;
     this.online = null;         // the OS's network state when last asked
-    this.probeDue = false;      // a background check fell due away from the title and main menu
+    this.probeDue = false;      // a background check fell due on a screen where none may run
     this.checkedAt = -Infinity; // when the last background check ran
   }
 
@@ -102,10 +102,10 @@ class LoadController {
     this._scheduleProbe(probeIn);
   }
 
-  /* A room or Online link reached the bundled page on its title or main menu: try the live game first.
+  /* A room or Online link reached the bundled page on a screen that onMenuScreen allows: try the live game first.
      beforeLoad() runs just before the live load starts (the caller hands the link to that load). stillOk() is asked
-     again after the probe: the player may have left the title or main menu while it ran, and then the link goes to
-     the bundled page (amendment 2: never on any other screen). Resolves true if the live game is loading, false if
+     again after the probe: the player may have left that screen while it ran, and then the link goes to the bundled
+     page (amendment 2). Resolves true if the live game is loading, false if
      the link should go to the bundled page. A link is the player's own act, so it is checked even while a failed live
      load is backing off (amendment 3); a check that fails leaves that wait as it was. */
   async liveForLink(beforeLoad = () => {}, stillOk = () => true) {
@@ -140,7 +140,7 @@ class LoadController {
     if (this.online && was === false && this.state === 'bundled') this._scheduleProbe(Math.max(0, this.checkedAt + NETWORK_MS - this.now()));
   }
 
-  /* The page reported its screen: a check that waited for the title or main menu runs now. */
+  /* The page reported its screen: a check that waited for one onMenuScreen allows runs now. */
   onScreen() { if (this.probeDue && this.state === 'bundled' && this.onMenu()) this._scheduleProbe(0); }
 
   /* The renderer died (not a clean exit). */
@@ -241,10 +241,12 @@ class LoadController {
   }
 }
 
-/* The page's last reported screen is its title or main menu (for a link from outside, also none reported yet): the
-   only places the app may swap the bundled copy for the live one (5.2, amendments 2 and 11). */
-function onMenuScreen(screen, orUnknown = false) {
-  return (orUnknown && screen == null) || screen === 'title' || screen === 'main';
+/* The page's last reported screen is its title or main menu: the only places the app may swap the bundled copy for the
+   live one (5.2, amendments 2 and 11). A link from outside and the background checks (forLink) also count a page that
+   has reported no screen yet, and "Can't reach the online server": the page shows that only for a link it could not
+   follow, never over a race, its results, or a room, and a player who opens the link again there is trying again. */
+function onMenuScreen(screen, forLink = false) {
+  return screen === 'title' || screen === 'main' || (forLink && (screen == null || screen === 'linkUnreachable'));
 }
 
 /* scheme://host[:port] of a URL. Node's URL gives "null" as the origin of a custom scheme such as bkapp://game,

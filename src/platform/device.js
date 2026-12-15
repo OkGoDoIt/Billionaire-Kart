@@ -64,3 +64,19 @@ export function handheldWord() {
   if (shell) { const f = formFactor(); if (f === 'phone' || f === 'tablet') return f; }
   return g ? browserHandheld() : 'phone';
 }
+
+/* The mouse pointer while racing, in a desktop app (or a Steam Deck's): hidden 2.5 s after the race starts or the mouse
+   last moved, and back the moment it moves or a menu opens (styles/main.css html.cursor-idle). A browser tab keeps
+   its pointer as it always has. */
+let racingNow = false, idleTimer = 0;
+const cursorApp = () => !!shell && g?.document && (formFactor() === 'desktop' || formFactor() === 'handheld');
+const showCursor = () => { clearTimeout(idleTimer); g.document.documentElement.classList.remove('cursor-idle'); };
+const armCursor = () => { showCursor(); if (racingNow) idleTimer = setTimeout(() => g.document.documentElement.classList.add('cursor-idle'), 2500); };
+if (cursorApp()) g.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || !e.pointerType) armCursor(); }, { capture: true, passive: true });
+
+/** The race is on screen with no menu over it (true), or a menu is up (false). Called with every app.state. */
+export function racingCursor(on) {
+  if (!cursorApp()) return;
+  racingNow = !!on;
+  armCursor();
+}

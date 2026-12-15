@@ -68,7 +68,7 @@
 .main-nav .btn { width: 100%; }
 /* the fourth mode, Online, wears the logo's fourth color; sideways, the four modes stand two by two so the menu still fits a phone on its side */
 .btn.c4 { background: linear-gradient(180deg, #8dffd6, #2ee6a6); }
-.btn[hidden] { display: none; }
+.btn[hidden], .opt[hidden] { display: none; }
 @media (orientation: landscape) {
   .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; width: calc(var(--u) * 74); }   /* down the first column, then the second: Down from Grand Prix is still Quick Race */
   .main-nav .row { grid-column: 1 / -1; grid-row: 3; }
@@ -441,6 +441,9 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
 .panel.results .res-rank { font-size: calc(var(--u) * 2.5); }
 .panel.results .foot { flex-wrap: nowrap; margin-top: calc(var(--u) * 1.1); gap: calc(var(--u) * 1.2); }
 .panel.results .foot .btn { font-size: calc(var(--u) * 2.05); padding: calc(var(--u) * 0.9) calc(var(--u) * 1.8) calc(var(--u) * 0.6); white-space: nowrap; }
+/* five exits (an app's Save picture beside Share): the same row, a step smaller, so every label fits on one line */
+.panel.results .foot.five { gap: calc(var(--u) * 0.8); }
+.panel.results .foot.five .btn { font-size: calc(var(--u) * 1.75); padding-left: calc(var(--u) * 1.05); padding-right: calc(var(--u) * 1.05); }
 /* the one final screen (#243): the podium head on the results panel — the track name stacks
    under the place headline instead of sitting beside it, and the trophy shrinks a step so
    the taller head still leaves room for all eight rows */
@@ -478,6 +481,9 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
   .panel.cupres .res-table.final .res-row img { width: calc(var(--u) * 2.9); height: calc(var(--u) * 2.9); }
   .panel.cupres .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 0.8); margin-top: calc(var(--u) * 1); }
   .panel.cupres .foot .btn { min-width: 0; font-size: calc(var(--u) * 1.8); padding: calc(var(--u) * 0.9) calc(var(--u) * 1.2); }
+  /* an app's Save picture: still two rows, each label on one line */
+  .panel.cupres .foot.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .panel.cupres .foot.five .btn { white-space: nowrap; font-size: calc(var(--u) * 1.55); padding-left: calc(var(--u) * 0.5); padding-right: calc(var(--u) * 0.5); }
 }
 
 .join-slot small { display: block; font-size: 0.72em; font-weight: 500; opacity: 0.8; margin-top: 0.2em; }

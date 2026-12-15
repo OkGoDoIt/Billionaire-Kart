@@ -3,7 +3,7 @@
    the browser code the game used before. Inside an app the same calls go through the bridge (./bridge.js) when the
    app offers the capability. Imports nothing from the game or its screens. */
 import { shell, has, request, notify, on as onEvent } from './bridge.js';
-import { formFactor } from './device.js';
+import { formFactor, racingCursor } from './device.js';
 import { onRemoteSave } from './store.js';
 
 const g = typeof window !== 'undefined' ? window : null;
@@ -65,6 +65,7 @@ const P = {
     const text = JSON.stringify(s);
     if (text === lastState) return false;
     lastState = text; stateSent = true;
+    racingCursor(s.screen === 'race');   // a desktop app hides the mouse pointer while racing
     notify('app.state', s);
     return true;
   },

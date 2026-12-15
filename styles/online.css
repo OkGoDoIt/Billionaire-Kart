@@ -290,3 +290,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-name-in:focus, .ol-name-in.focus { border-bottom-color: var(--gold); background: rgba(255,210,60,0.16); outline: calc(var(--u) * 0.45) solid var(--gold); outline-offset: calc(var(--u) * 0.2); }
 .ol-who b:has(.ol-name-in) { display: flex; align-items: center; gap: 0.3em; overflow: visible; }
 .ol-who b:has(.ol-name-in) .ol-you-mark { flex: none; }
+/* a TV: your name as a button the D-pad can pass over (confirming it opens the field), and the room's QR code larger,
+   for the phones across the room (src/ui/online.js) */
+.ol-name-btn { display: block; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-name-btn.empty { color: rgba(255,255,255,0.6); font-weight: 600; }
+.ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }

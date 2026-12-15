@@ -174,12 +174,17 @@ export function padStop(slot) {
 /** Can this player feel vibration from the game (for the Vibration option)? The app's haptics, a connected controller
     that can rumble (in the browser or through the app), or a touch device's own vibration. */
 export function canVibrate(input) {
-  if (has('haptics')) return true;
+  if (has('haptics') || padCanRumble()) return true;
+  return !!g?.navigator?.vibrate && (input?.touch?.active || hasTouchScreen());
+}
+
+/** Is a connected controller able to rumble right now (in the browser's own way or through the app)? */
+export function padCanRumble() {
   const gps = g?.navigator?.getGamepads ? g.navigator.getGamepads() : [];
   for (let i = 0; i < Math.min(4, gps.length); i++) {
     const gp = gps[i]; if (!gp?.connected) continue;
     if (gp.vibrationActuator?.playEffect) return true;
     if (has('padRumble') && nativePadFor(i, gp.id)?.rumble) return true;
   }
-  return !!g?.navigator?.vibrate && (input?.touch?.active || hasTouchScreen());
+  return false;
 }

@@ -22,8 +22,7 @@ function fromScheme(raw, liveOrigin) {
 /* The paths the game reads a link from (the page's parseGameLink): /, /s/<id>, and /t/<id>/. */
 function knownPath(p) { return p === '/' || /^\/[st]\/[^/]+\/?$/.test(p); }
 
-/* A link the page hands back with nav.goLive {url} (amendment 11): one it was given (link.open or launchUrl) and
-   could not follow on the bundled copy. It is checked exactly as a link from outside: on the live origin or the
+/* A link the page hands to update.use {url}: where the new version of the game should carry on. It is checked exactly as a link from outside: on the live origin or the
    public site, a path the game knows, and then rebuilt on the live origin. Returns that URL, or null. */
 function fromPage(raw, liveOrigin) {
   if (typeof raw !== 'string' || raw.length > MAX_LINK) return null;
@@ -43,16 +42,6 @@ function fromArgv(argv, liveOrigin) {
     if (ROOM_RE.test(code)) return liveOrigin + '/?room=' + code;
   }
   return null;
-}
-
-/* A link only the live game can serve: a room (?room=) or straight to Online (?go=online), read exactly as the page
-   reads it (src/platform/links.js parseGameLink): only on the path /, the room code trimmed and upper-cased. */
-function wantsLive(url) {
-  let u;
-  try { u = new URL(url); } catch { return false; }
-  if (u.pathname !== '/' && u.pathname !== '') return false;
-  if (u.hash.startsWith('#moved=') && u.hash.length > 7) return false;   // progress from a browser: the page reads that first
-  return ROOM_RE.test((u.searchParams.get('room') || '').trim().toUpperCase()) || u.searchParams.get('go') === 'online';
 }
 
 /* Linux: the system finds a bkart:// handler through a desktop entry (MimeType=x-scheme-handler/bkart), and a plain
@@ -78,4 +67,4 @@ function installDesktopEntry({ env = {}, home, exe, icon, fs = require('node:fs'
   } catch (e) { return String(e && e.message || e); }
 }
 
-module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, fromPage, knownPath, wantsLive, desktopEntry, installDesktopEntry, DESKTOP_FILE };
+module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, fromPage, knownPath, desktopEntry, installDesktopEntry, DESKTOP_FILE };

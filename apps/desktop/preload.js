@@ -12,7 +12,6 @@ const { contextBridge, ipcRenderer } = require('electron');
   const boot = ipcRenderer.sendSync('bk:boot');
   if (!boot || typeof boot !== 'object') return;
 
-  const mode = location.origin === boot.bundledOrigin ? 'bundled' : 'live';
   let listener = null;
   const queue = [];
   ipcRenderer.on('bk:msg', (_e, s) => {
@@ -24,7 +23,7 @@ const { contextBridge, ipcRenderer } = require('electron');
   contextBridge.exposeInMainWorld('BKShell', {
     v: 1, platform: boot.platform, os: boot.os, form: boot.form, store: boot.store,
     shellVersion: boot.shellVersion, shellBuild: boot.shellBuild, caps: boot.caps,
-    mode, liveOrigin: boot.liveOrigin, liveAvailable: mode === 'bundled' ? !!boot.liveAvailable : false,
+    mode: 'bundled', liveOrigin: boot.liveOrigin, player: boot.player || null,
     bundledBuild: boot.bundledBuild, launchUrl: boot.launchUrl || null, save: boot.save || {},
     post(msg) { ipcRenderer.send('bk:msg', String(msg)); },
     listen(fn) {

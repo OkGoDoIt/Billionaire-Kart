@@ -59,7 +59,7 @@ try {
     const page = await ctx.newPage();
     page.loads = 0; page.who = name;
     page.on('pageerror', e => ok(false, `${name}: page error ${e.message}`));
-    page.on('framenavigated', f => { if (f === page.mainFrame() && !/about:blank/.test(f.url())) page.loads++; });
+    page.on('load', () => { page.loads++; });
     return page;
   };
   const screen = (p, name, ms = 60000) => p.waitForFunction(n => window.BK?.app?.menus?.screen?.spec.name === n, name, { timeout: ms }).then(() => true, () => false);

@@ -40,11 +40,13 @@ if (!platform || !ARCHES[platform].includes(arch)) {
   process.exit(2);
 }
 const skipGame = process.argv.includes('--skip-game');
+/* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
+const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
 
 /* The files of the app itself (inside app.asar). Everything else in this folder (tests, scripts, the game copy,
    node_modules: the app has no runtime dependencies) stays out. */
 const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js',
-  '/window.js', '/smoke.js', '/message.js']);
+  '/window.js', '/smoke.js', '/message.js', '/versions.js']);
 const ignore = p => !(p === '' || APP_FILES.has(p));
 
 /* Security fuses (10.3). Cookie encryption is off on Linux: gaming mode on a Steam Deck has no keyring. */
@@ -78,6 +80,10 @@ const [dir] = await packager({
   dir: DESKTOP, out: OUT, overwrite: true, platform, arch, name: NAME, quiet: true,
   tmpdir: join(OUT, '.tmp'),
   asar: true, prune: true, junk: true, ignore,
+  afterCopy: [({ buildPath }) => {
+    const file = join(buildPath, 'package.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates }, null, 2));
+  }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
   buildVersion: platform === 'win32' ? `${pkg.version}.${pkg.buildNumber}` : String(pkg.buildNumber),
@@ -100,7 +106,7 @@ const [dir] = await packager({
   // Windows version resources
   win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });
-step('folder', dir);
+step('folder', dir, gameUpdates ? '' : '(never updates its game)');
 
 // 3. fuses on the Electron binary
 const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);

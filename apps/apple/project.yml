@@ -64,6 +64,9 @@ targets:
       - path: Tests
       - path: Shared/SaveStore.swift
       - path: Shared/Log.swift
+      - path: Shared/LinkRouter.swift
+      - path: Shared/ShellConfig.swift
+      - path: Shared/BundleSchemeHandler.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

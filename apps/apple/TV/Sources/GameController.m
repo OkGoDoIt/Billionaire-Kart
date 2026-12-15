@@ -32,6 +32,7 @@ static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 +
 
 typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseBundled, BKPhaseLiveLoading, BKPhaseLive, BKPhaseDebug };
 
+static BOOL IsRemote(GCController *c);
 static UIColor *Night(void) { return [UIColor colorWithRed:0x0b / 255.0 green:0x10 / 255.0 blue:0x26 / 255.0 alpha:1]; }
 
 static NSString *JSON(id obj) {
@@ -174,6 +175,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) { [weakSelf networkIs:nw_path_get_status(path) == nw_path_status_satisfied]; });
     nw_path_monitor_start(_monitor);
 
+    for (GCController *c in GCController.controllers) BKSay(@"controller: %@ (%@)%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
+    [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+        GCController *c = n.object;
+        BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
+    }];
     [self startReason:@"launch"];
 #if DEBUG
     if (_cmdPath) [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(pollCommands) userInfo:nil repeats:YES];
@@ -749,10 +755,14 @@ static BOOL IsMenu(UIPress *p) {
 
 /// A controller also drives tvOS menus with presses; the game already reads it through the Gamepad API, so a press
 /// that a connected controller is making right now is not sent again as a key.
+static BOOL IsRemote(GCController *c) {
+    // the Siri Remote (and the Simulator's stand-in for it) is never a controller the game reads
+    return !c.extendedGamepad || [c.productCategory containsString:@"Remote"] || c.isSnapshot;
+}
 static BOOL FromController(UIPress *p) {
     for (GCController *c in GCController.controllers) {
         GCExtendedGamepad *g = c.extendedGamepad;
-        if (!g) continue;   // the Siri Remote is a micro gamepad only
+        if (IsRemote(c)) continue;
         GCControllerDirectionPad *d = g.dpad, *s = g.leftThumbstick;
         switch (p.type) {
             case UIPressTypeUpArrow: if (d.up.pressed || s.yAxis.value > 0.5) return YES; break;
@@ -799,7 +809,7 @@ static BOOL FromController(UIPress *p) {
         }
         NSString *key = KeyFor(p);
         if (!key) { [rest addObject:p]; continue; }
-        if (down && FromController(p)) continue;
+        if (down && FromController(p)) { BKSay(@"remote: press %ld skipped (a controller is pressing it)", (long)p.type); continue; }
         [self key:down ? @"keydown" : @"keyup" key:key];
     }
     return rest;

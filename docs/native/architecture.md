@@ -1185,7 +1185,12 @@ W = Windows, M = macOS, L = Linux, D = Steam Deck.
 
 - iOS 27: the game view controller calls `registerSceneAccessory(.externalNonInteractive(sceneConfiguration:))` and keeps
   the `UISceneAccessoryRegistration`; iOS 17-26: handle the `windowExternalDisplayNonInteractive` role in
-  `application(_:configurationForConnecting:options:)`. `TVSceneDelegate` owns the external window.
+  `application(_:configurationForConnecting:options:)`. `TVSceneDelegate` only forwards the scene's connect, change, and
+  disconnect; `ExternalDisplay` (`Shared/ExternalDisplay.swift`) creates, holds, and releases the external window (A4).
+  Before iOS 27 the scene connects on every attach and gets no window until Play on TV (Apple: before 27 an app opts out
+  "by declining to provide content"), so the system should keep mirroring; check on a real iPhone on iOS 26 or earlier
+  before a store build, and if the TV goes black, offer Play on TV only on iOS 27 (drop the Info.plist role and the
+  AppDelegate branch, announce the cap only under `#available(iOS 27)`).
 - When a display is available, Options shows a row "Play on TV" with one button "Play on TV" (built like the existing
   Options rows, not a `cycle()` row; only with cap `externalDisplay`, `display.changed.external` non-null, and at least
   one controller connected). It is not in the main menu's small-button row, which has no spare width in short
@@ -1196,6 +1201,10 @@ W = Windows, M = macOS, L = Linux, D = Steam Deck.
   {target:'device'}`). `app.back` is delivered on iOS for this button even though `setBackHandling` is Android's. Disconnect moves it back and pauses.
 - Pads paired to the phone drive the race through the Gamepad API (open question: does WebKit deliver pad input when
   the web view is not in the key window? Probe first in Simulator with I/O → External Displays and a Mac-connected pad).
+  Status (A4, 15 Dec 2026): **not answered.** In the Simulator the web view is first responder in the TV window on both
+  paths, but no pad press could be made headlessly (WebKit lists a pad only after a press). Answer it on a real iPhone
+  with a pad and a TV or HDMI adapter before release; if input stops, forward pads natively (reserved `padInput`) or
+  keep the row hidden.
 - Strings (DRAFT): "Play on TV", "Playing on the TV", "Pause", "Play here".
 
 ### 9.3 Built now: the tvOS probe (one sitting)

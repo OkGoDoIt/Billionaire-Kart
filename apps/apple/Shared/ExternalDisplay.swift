@@ -63,6 +63,9 @@ final class ExternalDisplay {
     private var registration: AnyObject?
     private var lastAvailable: Bool?
     private var screenObservers: [NSObjectProtocol] = []
+    /// iOS 27: gives up on Play on TV when the system has not connected the scene a few seconds after the switch-on.
+    private var switchOnTimeout: DispatchWorkItem?
+    static let switchOnSeconds = 5.0
 
     /// The player's view of the phone while the game is on the TV: the host re-reads orientations from this.
     var isUsingExternal: Bool { report.usingExternal }
@@ -194,16 +197,26 @@ final class ExternalDisplay {
         if wasOnTV {
             BKLog.say("display: the TV went away while the game was on it")
             moveToPhone()
-            // The game pauses a race on any app.pause; app.resume brings the sound back only, the race waits.
+            // The game pauses a race on any app.pause; app.resume brings the sound back only, the race waits. In the
+            // background (or locked) only the pause: the scene's own resume follows when the player comes back.
             bridge?.send(event: "app.pause", data: ["reason": "overlay"])
-            bridge?.send(event: "app.resume", data: ["reason": "overlay"])
+            let phone = host?.view.window?.windowScene?.activationState
+            BKLog.say("display: the phone's scene is \(phone.map { "\($0.rawValue)" } ?? "gone") (0 = active), app \(UIApplication.shared.applicationState.rawValue)")
+            if phone == .foregroundActive {
+                bridge?.send(event: "app.resume", data: ["reason": "overlay"])
+            }
         }
-        tvWindow = nil
+        releaseTVWindow()
         var stillAvailable = false
         if #available(iOS 27.0, *), let reg = registration as? UISceneAccessoryRegistration {
-            // Switching the accessory off (Play here) ends the scene, but the display is still there.
-            stillAvailable = reg.isAvailable && !wasOnTV
+            // The scene can end with the display still there (Play here switched the accessory off, the app went to
+            // the background, the system took the scene back): the display stays reported. When it was unplugged,
+            // isAvailable may still read true for a moment; readAvailability clears it once it reads false.
+            stillAvailable = reg.isAvailable
             reg.isEnabled = false
+            cancelSwitchOnTimeout()
+            lastAvailable = nil
+            DispatchQueue.main.async { [weak self] in self?.readAvailability() }
         }
         wantsExternal = false
         if !stillAvailable { report.external = nil }
@@ -222,6 +235,11 @@ final class ExternalDisplay {
                 wantsExternal = true
                 reg.isEnabled = true
                 BKLog.say("display: switching the scene accessory on")
+                // If the system never connects the scene, the tap must not move the game later, unasked.
+                cancelSwitchOnTimeout()
+                let timeout = DispatchWorkItem { [weak self] in self?.switchOnTimedOut() }
+                switchOnTimeout = timeout
+                DispatchQueue.main.asyncAfter(deadline: .now() + ExternalDisplay.switchOnSeconds, execute: timeout)
             }
         } else {
             guard report.usingExternal || wantsExternal else { return }
@@ -233,6 +251,7 @@ final class ExternalDisplay {
 
     private func moveToTV() {
         wantsExternal = false
+        cancelSwitchOnTimeout()
         guard let s = scene, let webView, let host else { return }
         let window = tvWindow ?? UIWindow(windowScene: s)
         window.backgroundColor = PlayingOnTVView.night
@@ -258,8 +277,9 @@ final class ExternalDisplay {
             webView.frame = host.view.bounds
             host.view.insertSubview(webView, at: 0)
         }
-        tvWindow?.isHidden = true
-        tvWindow?.rootViewController = nil
+        // No window of ours stays on the external scene: before iOS 27 the scene stays connected, and a scene the app
+        // gives no content to is mirrored by the system.
+        releaseTVWindow()
         let wasOnTV = report.usingExternal
         report.usingExternal = false
         wantsExternal = false
@@ -268,7 +288,31 @@ final class ExternalDisplay {
         onChange?()
     }
 
+    private func releaseTVWindow() {
+        guard let w = tvWindow else { return }
+        w.isHidden = true
+        w.rootViewController = nil
+        w.windowScene = nil
+        tvWindow = nil
+        BKLog.say("display: TV window released (windows left on the external scene: \(scene?.windows.count ?? 0))")
+    }
+
+    private func cancelSwitchOnTimeout() {
+        switchOnTimeout?.cancel()
+        switchOnTimeout = nil
+    }
+
+    /// iOS 27: Play on TV was pressed, but no scene came. The accessory goes off again and the game stays here.
+    private func switchOnTimedOut() {
+        switchOnTimeout = nil
+        guard wantsExternal, scene == nil else { return }
+        BKLog.say("display: no external scene \(ExternalDisplay.switchOnSeconds) s after the switch-on, staying on the phone")
+        wantsExternal = false
+        switchAccessoryOff()
+    }
+
     private func switchAccessoryOff() {
+        cancelSwitchOnTimeout()
         if #available(iOS 27.0, *), let reg = registration as? UISceneAccessoryRegistration, reg.isEnabled {
             reg.isEnabled = false
             BKLog.say("display: scene accessory switched off")

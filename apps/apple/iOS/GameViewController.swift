@@ -213,7 +213,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         services = Services.attach(to: bridge, host: self, fake: false)
         #endif
 
-        bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
+        // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
+        bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
 
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
@@ -252,8 +253,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #endif
     }
 
+    /// 2.5 MiB of the page's characters (src/platform/bridge.js, Android, desktop) in UTF-8 bytes at worst.
+    static let storeSetMaxBytes = 3 * 2_621_440
+
     private func storeSet(_ a: [String: Any]) {
-        guard let key = a.string("key", max: 200), let value = a.string("value", max: 2_500_000),
+        guard let key = a.string("key", max: 200), let value = a.string("value", max: GameViewController.storeSetMaxBytes),
               let at = a.number("at"), let base = a.number("base"), at > 0, at < 9.0e15, base >= 0, base < 9.0e15,
               at == at.rounded(), base == base.rounded() else {
             BKLog.say("store.set: invalid arguments, dropped")

@@ -31,9 +31,9 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     static let messageName = "bk"
     static let defaultMaxBytes = 64 * 1024
-    /// The largest any command allows (share.open and media.saveImage, amendment 5). A message over this is not parsed
-    /// at all; a request is still answered from its leading id.
-    static let parseLimit = 4 * 1024 * 1024 + 4096
+    /// The largest any command allows (store.set: 2.5 MiB of the page's characters, up to 3 UTF-8 bytes each). A
+    /// message over this is not parsed at all; a request is still answered from its leading id.
+    static let parseLimit = 3 * 2_621_440 + 4096
 
     weak var webView: WKWebView?
     let isAllowedOrigin: (String) -> Bool

@@ -1,26 +1,43 @@
 #!/usr/bin/env node
-/* Copy exactly what the live game needs into one folder for GitHub Pages: the page, the service worker and its
-   startup list, the manifest, the code, the styles, three.js, the art and audio, and the app association file
-   (.well-known). Docs, tools, and the PR screenshots (hundreds of megabytes) stay in the repository and off the site.
+/* Copy exactly what the live game needs into one folder: the page, the service worker and its startup list, the
+   manifest, the code, the styles, three.js, the art and audio, and the app association file (.well-known). Docs, tools,
+   and the PR screenshots (hundreds of megabytes) stay in the repository and off the site.
    assets/bliss.jpg (a private reference photo, gitignored but present in working trees) is never copied.
 
-   Usage: node tools/build-site.mjs [out] [--stamp]   (default out: _site)
+   Usage: node tools/build-site.mjs [out] [--stamp | --commit <sha> --time <unix seconds>]   (default out: _site)
 
-   --stamp builds the copy the native apps carry inside them: it copies from the committed HEAD (git archive), never
-   from the working tree, so uncommitted edits and ignored files cannot ship, and it writes version.txt (the HEAD
-   commit, as ops/deploy.sh writes on the server) and bundle.json {"sha","builtAt","contract"}. */
-import { cp, rm, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+   A copy that names its commit also gets what the apps and the online server go by (docs/native/offline-updates.md):
+     version.txt   the commit
+     race.txt      the race version: a fingerprint of the code that decides a race (src/core/version.js)
+     bundle.json   {"v":1,"sha","at","contract","race","files":{"<path>":["<sha256>",<bytes>]}}: every file an app runs
+   and each file that decides a race gets one last line that records its own hash when it runs.
+
+   --stamp copies from the committed HEAD (git archive), never from the working tree, so uncommitted edits and ignored
+   files cannot ship. The apps and CI use it. --commit and --time name the commit of a tree that is already an exact
+   export of it (ops/deploy.sh). */
+import { cp, rm, mkdir, mkdtemp, writeFile, readFile, readdir, appendFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, resolve, relative, dirname, basename, sep } from 'node:path';
+import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { raceFingerprint } from '../src/core/version.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = process.argv.slice(2);
-const bad = args.find(a => a.startsWith('-') && a !== '--stamp');
-if (bad) { console.error(`build-site: unknown option ${bad} (usage: node tools/build-site.mjs [out] [--stamp])`); process.exit(2); }
-const STAMP = args.includes('--stamp');
-const OUT = resolve(args.find(a => !a.startsWith('--')) || join(ROOT, '_site'));
+const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp | --commit <sha> --time <unix seconds>])`); process.exit(2); };
+let STAMP = false, sha = null, at = 0, out = null;
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (a === '--stamp') STAMP = true;
+  else if (a === '--commit') sha = process.argv[++i];
+  else if (a === '--time') at = Number(process.argv[++i]);
+  else if (a.startsWith('-')) usage(`unknown option ${a}`);
+  else out = a;
+}
+if (STAMP && sha) usage('--stamp names the commit itself');
+if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a full commit and --time its time');
+const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
@@ -28,11 +45,53 @@ const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */
 const NEVER = ['assets/bliss.jpg'];
 
-const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+/* The code that decides a race: these files and everything they import. The tracks bring their scenery modules along,
+   which is more than needed; a file too many costs an update, a file too few an unfair race. */
+const RACE_ROOTS = ['src/race/race.js', 'src/net/netrace.js', 'src/net/conn.js', 'src/content/tracks.js', 'src/content/racers.js', 'src/content/cups.js'];
+/* They set a race up, but most of what they import only draws it: counted without their imports. */
+const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
+/* Every script in these folders must be covered, so a new file cannot be missed. */
+const RACE_DIRS = ['src/race', 'src/track', 'src/tracks', 'src/net'];
+/* On the site, but nothing an app runs: link pages, the service worker, and the association file. */
+const NOT_IN_APP = p => p === 'sw.js' || p.startsWith('t/') || p.startsWith('.well-known/');
 
-let from = ROOT, scratch = null, sha = null;
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+
+/** Every file under a folder of the built copy, as paths from its root with forward slashes, sorted. */
+async function list(dir = '') {
+  const found = [];
+  for (const e of await readdir(join(OUT, dir), { withFileTypes: true })) {
+    const p = posix.join(dir, e.name);
+    if (e.isDirectory()) found.push(...await list(p)); else found.push(p);
+  }
+  return found.sort();
+}
+
+/** The files that decide a race, from their real imports in the built copy. */
+function raceFiles() {
+  const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(readFileSync(join(OUT, 'index.html'), 'utf8'))[1]).imports;
+  const target = (from, spec) => {
+    if (spec.startsWith('.')) return posix.normalize(posix.join(posix.dirname(from), spec));
+    const key = Object.keys(map).filter(k => (k.endsWith('/') ? spec.startsWith(k) : spec === k)).sort((a, b) => b.length - a.length)[0];
+    if (!key) throw new Error(`${from} imports "${spec}", which the import map does not know`);
+    return posix.normalize(map[key] + spec.slice(key.length));
+  };
+  const IMPORT = /(?:^|[;\n])\s*(?:import|export)\b[^'"();]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[;\n])\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  const seen = new Set(RACE_ALONE), todo = [...RACE_ROOTS];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const m of readFileSync(join(OUT, f), 'utf8').matchAll(IMPORT)) todo.push(target(f, m[1] || m[2] || m[3]));
+  }
+  return [...seen].sort();
+}
+
+let from = ROOT, scratch = null;
 if (STAMP) {
   sha = git('rev-parse', 'HEAD');
+  at = Number(git('show', '-s', '--format=%ct', 'HEAD'));
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));
   from = join(scratch, 'tree');
   await mkdir(from);
@@ -46,16 +105,31 @@ const keep = src => {
   return !name.endsWith('.md') && name !== '.DS_Store' && !NEVER.includes(rel.toLowerCase());
 };
 
+let race = '';
 try {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   for (const f of FILES) await cp(join(from, f), join(OUT, f));
   for (const d of DIRS) await cp(join(from, d), join(OUT, d), { recursive: true, filter: keep });
-  if (STAMP) {
+  // worked out for every build, so a race file that nothing covers stops the first one that has it
+  const deciding = raceFiles();
+  const missed = (await list()).filter(p => p.endsWith('.js') && RACE_DIRS.some(d => p.startsWith(d + '/')) && !deciding.includes(p));
+  if (missed.length) throw new Error(`not covered by the race version: ${missed.join(', ')} (see RACE_ROOTS in tools/build-site.mjs)`);
+  if (sha) {
+    const hashes = {};
+    for (const p of deciding) {
+      hashes[p] = sha256(await readFile(join(OUT, p))).slice(0, 12);
+      await appendFile(join(OUT, p), `\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${hashes[p]}";\n`);
+    }
+    race = raceFingerprint(hashes);
     await writeFile(join(OUT, 'version.txt'), sha + '\n');
-    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ sha, builtAt: new Date().toISOString(), contract: CONTRACT }) + '\n');
+    const files = {};
+    for (const p of await list()) if (!NOT_IN_APP(p)) { const data = await readFile(join(OUT, p)); files[p] = [sha256(data), data.length]; }
+    await writeFile(join(OUT, 'race.txt'), race + '\n');
+    await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, files }) + '\n');
   }
+  if (existsSync(join(OUT, 'assets', 'bliss.jpg'))) throw new Error('the private photo was copied');
 } finally {
   if (scratch) await rm(scratch, { recursive: true, force: true });
 }
-console.log('build-site: wrote', OUT + (STAMP ? ` (stamped ${sha})` : ''));
+console.log('build-site: wrote', OUT + (sha ? ` (${sha}, race version ${race})` : ''));

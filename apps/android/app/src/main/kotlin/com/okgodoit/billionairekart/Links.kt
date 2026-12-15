@@ -43,6 +43,26 @@ object Links {
         return Link(liveOrigin + p + rest, source)
     }
 
+    /**
+     * `nav.goLive {url}` (amendment 11): a game link the page was handed (link.open or launchUrl) and could not follow on
+     * the bundled copy. Checked exactly as a link from outside: it must be on the live origin or the production origin,
+     * and pass [translate]'s rules for an App Link with the same path, query, and fragment. Returns it on [liveOrigin],
+     * or null.
+     */
+    fun liveLink(raw: String?, liveOrigin: String): String? {
+        if (raw == null) return null
+        val rest = when {
+            sameOrigin(raw, liveOrigin) -> raw.substring(liveOrigin.length)
+            sameOrigin(raw, Origins.RELEASE_LIVE) -> raw.substring(Origins.RELEASE_LIVE.length)
+            else -> return null
+        }
+        return translate(Origins.RELEASE_LIVE + rest, liveOrigin)?.url
+    }
+
+    /** [raw] starts with exactly [origin], followed by its path, query, fragment, or nothing. */
+    private fun sameOrigin(raw: String, origin: String): Boolean =
+        raw.startsWith(origin) && (raw.length == origin.length || raw[origin.length] in "/?#")
+
     /** Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY (a relaunch from Recents hands back the task's first intent). */
     const val LAUNCHED_FROM_HISTORY = 0x00100000
 

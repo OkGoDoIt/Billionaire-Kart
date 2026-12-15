@@ -11,7 +11,9 @@ package com.okgodoit.billionairekart
  * BUNDLED is final for the attempt. From BUNDLED the shell only re-probes (foreground after 60 s away, network back)
  * and tells the page `app.liveAvailable`; it switches to live only when the page asks (`nav.goLive`).
  * A live load that fails after the probe passed (a bad deploy that still answers version.txt) clears liveAvailable and
- * holds re-probes off for 1, 5, then 15 min, so the bundled page does not offer Online straight back into the failure.
+ * checks the live origin again 1, 5, and 15 min later (amendment 3), only while the bundled page is on the title or main
+ * menu: a check that falls due elsewhere waits for the page to get back there. The other triggers are held off for the
+ * same steps, so the bundled page does not offer Online straight back into the failure. app.ready resets the schedule.
  * A renderer crash restarts at START, at most three times a minute; then the bundled copy once; then nothing reloads
  * until the app comes back to the foreground or is launched again (amendment 4).
  */
@@ -44,8 +46,12 @@ class Shell(
         private set
     var liveFailedAt = 0L
         private set
-    /** Last `app.state.screen` the page reported. */
+    /** Last `app.state.screen` the page reported. A timed live check that waited for the menu runs when it gets there. */
     var lastScreen: String? = null
+        set(value) {
+            field = value
+            if (recheckWaiting && onMenu()) runRecheck()
+        }
 
     private var attempt = 0
     private var timer: (() -> Unit)? = null
@@ -58,6 +64,10 @@ class Shell(
     /** Times of recent renderer crashes, and whether they have already sent START to the bundled copy once. */
     private val crashes = ArrayDeque<Long>()
     private var crashBundled = false
+    /** Amendment 3: timed live checks after a failed live load (at most three), and one due while off the menu. */
+    private var rechecksDone = 0
+    private var recheckTimer: (() -> Unit)? = null
+    private var recheckWaiting = false
 
     /** Cold launch, or the restart after a renderer crash. */
     fun start() {
@@ -86,9 +96,10 @@ class Shell(
     fun onRendererGone(): Boolean {
         val t = fx.now()
         while (crashes.isNotEmpty() && t - crashes.first() >= CRASH_WINDOW_MS) crashes.removeAt(0)
-        if (crashes.isEmpty()) crashBundled = false // a quiet minute: a later run of crashes gets its bundled try again
         crashes.addLast(t)
-        if (crashes.size <= CRASH_MAX) {
+        // Once the bundled copy has had its try, any later crash stops, however long the bundled copy held
+        // (amendment 4, as iOS CrashLimit): only the foreground or a relaunch starts again.
+        if (!crashBundled && crashes.size <= CRASH_MAX) {
             fx.log("renderer gone (${crashes.size} in a minute): start again")
             start()
             return true
@@ -105,15 +116,23 @@ class Shell(
         return false
     }
 
-    /** `nav.goLive {then}` from a bundled page on the title or main menu. */
-    fun goLive(then: String) {
+    /** The guard on `nav.goLive` (3.6.2, amendment 11): only from the bundled page, on its title or main menu. */
+    fun mayGoLive(origin: String?): Boolean = origin == Origins.BUNDLED && phase == Phase.BUNDLED && onMenu()
+
+    /**
+     * `nav.goLive {then, url?}` from a bundled page on the title or main menu. With a link (amendment 11, already
+     * checked by the caller), [beforeLoad] makes it the live page's launchUrl and the live copy loads `/`, as for a link
+     * at a cold start (5.6). If the live origin does not answer, the page hears `app.liveAvailable {available:false}`.
+     */
+    fun goLive(then: String, beforeLoad: (() -> Unit)? = null) {
         if (phase != Phase.BUNDLED) return
         val gen = attempt
         fx.probe { ok ->
             if (gen != attempt || phase != Phase.BUNDLED) return@probe
             if (ok) {
                 next()
-                loadLive(if (then == "online") "/?go=online" else "/")
+                beforeLoad?.invoke()
+                loadLive(if (beforeLoad == null && then == "online") "/?go=online" else "/")
             } else {
                 setLiveAvailable(false)
             }
@@ -182,6 +201,7 @@ class Shell(
                 cancelTimer()
                 phase = Phase.LIVE
                 liveFails = 0
+                cancelRechecks()
                 fx.log("live")
             }
         }
@@ -189,13 +209,21 @@ class Shell(
 
     /** The app came back to the foreground after [awayMs] in the background. After a crash stop: START, counts cleared. */
     fun onForeground(awayMs: Long) {
-        if (phase == Phase.STOPPED) {
-            crashes.clear()
-            crashBundled = false
-            fx.log("foreground after repeated crashes: start again")
-            return start()
-        }
+        if (restartAfterStop("foreground")) return
         if (awayMs >= AWAY_MS) reprobe("foreground")
+    }
+
+    /**
+     * After a crash stop the screen is empty: the player tapping it (or pressing a button) is the same as coming back
+     * to the foreground. Returns false when the shell was not stopped.
+     */
+    fun restartAfterStop(why: String): Boolean {
+        if (phase != Phase.STOPPED) return false
+        crashes.clear()
+        crashBundled = false
+        fx.log("$why after repeated crashes: start again")
+        start()
+        return true
     }
 
     /** The OS network changed. */
@@ -203,9 +231,11 @@ class Shell(
         if (up) reprobe("network back")
     }
 
+    private fun onMenu() = lastScreen == "title" || lastScreen == "main"
+
     private fun reprobe(why: String) {
         if (phase != Phase.BUNDLED || reprobing) return
-        if (lastScreen != "title" && lastScreen != "main") return
+        if (!onMenu()) return
         if (fx.now() < reprobeNotBefore) return
         if (liveFails > 0 && fx.now() < liveFailedAt + BACKOFF_MS[minOf(liveFails - 1, BACKOFF_MS.size - 1)]) return
         reprobing = true
@@ -223,6 +253,45 @@ class Shell(
             fx.log("re-probe ($why): ${if (ok) "live reachable" else "still unreachable"}")
             setLiveAvailable(ok)
         }
+    }
+
+    /** The next of the 1, 5, 15 min checks after a failed live load (amendment 3); none after the third. */
+    private fun scheduleRecheck() {
+        recheckTimer?.invoke()
+        recheckTimer = null
+        recheckWaiting = false
+        if (rechecksDone >= BACKOFF_MS.size) return
+        val delay = BACKOFF_MS[rechecksDone]
+        val gen = attempt
+        fx.log("live check ${rechecksDone + 1} in ${delay / 1000} s")
+        recheckTimer = fx.after(delay) {
+            recheckTimer = null
+            if (gen != attempt || phase != Phase.BUNDLED) return@after
+            if (onMenu()) runRecheck()
+            else {
+                recheckWaiting = true
+                fx.log("live check ${rechecksDone + 1} waits for the title or main menu (screen $lastScreen)")
+            }
+        }
+    }
+
+    private fun runRecheck() {
+        recheckWaiting = false
+        rechecksDone++
+        val gen = attempt
+        fx.probe { ok ->
+            if (gen != attempt || phase != Phase.BUNDLED) return@probe
+            fx.log("live check $rechecksDone after a failed live load: ${if (ok) "live reachable" else "still unreachable"}")
+            setLiveAvailable(ok)
+            if (!ok) scheduleRecheck()
+        }
+    }
+
+    private fun cancelRechecks() {
+        recheckTimer?.invoke()
+        recheckTimer = null
+        recheckWaiting = false
+        rechecksDone = 0
     }
 
     private fun setLiveAvailable(available: Boolean) {
@@ -255,6 +324,7 @@ class Shell(
         if (afterLive) {
             liveFails++
             liveAvailable = false // no page to tell: the page being replaced is the failed live one
+            scheduleRecheck()
         }
         fx.log("bundled: $why")
         fx.load(Origins.BUNDLED + "/")

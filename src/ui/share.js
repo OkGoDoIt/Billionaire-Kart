@@ -223,8 +223,8 @@ function upload(p) {
 /** Share a prepared result. Call it straight from the tap. Returns 'shared', 'cancelled', 'copied' (the link is on the
     clipboard), 'saved' (the picture was downloaded), 'preparing' (the picture is not drawn yet: tap again in a
     moment), 'again' (the browser wants a fresh tap), or 'failed'. */
-export async function sharePrepared(p) {
-  if (P.has('share')) return shareInApp(p);
+export async function sharePrepared(p, anchor) {
+  if (P.has('share')) return shareInApp(p, anchor);
   if (p.url) {
     upload(p).catch(() => {});
     if (navigator.share) {
@@ -252,10 +252,10 @@ export async function sharePrepared(p) {
 
 /** Inside an app: its share sheet gets the link (when the race server holds one) and the picture together.
     'shared', 'cancelled', 'preparing', or 'failed'. No tap's moment to keep here, so the picture is waited for. */
-async function shareInApp(p) {
+async function shareInApp(p, anchor) {
   if (p.url) upload(p).catch(() => {});
   try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
-  const how = await P.share({ title: p.words.title, text: p.words.head, url: p.url || undefined, image: p.ready?.file });
+  const how = await P.share({ title: p.words.title, text: p.words.head, url: p.url || undefined, image: p.ready?.file, anchor });
   return how === 'shared' || how === 'cancelled' ? how : 'failed';
 }
 

@@ -3,15 +3,15 @@
    or, when that cannot be reached, the copy bundled in the app (served on bkapp://game). The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, Menu, systemPreferences, screen } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
-const { LoadController, probeLive, origin, allowedSender, shellUserAgent } = require('./load');
+const { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent } = require('./load');
 const links = require('./links');
-const { downloadPath } = require('./downloads');
+const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
 const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
@@ -32,15 +32,22 @@ const FORM = (() => {
   }
   return 'desktop';
 })();
-const CAPS = ['store', 'live', 'links', 'openExternal', 'quit', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', 'live', 'liveLink', 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
-/* A packaged app never runs with a debugger port or Node inspector open (no fuse blocks the Chromium switch). */
+/* A packaged app never runs with a debugger port, pipe, or Node inspector open (no fuse blocks the Chromium
+   switches), nor with Chromium switches that change whom it trusts: certificate checks, where a host name points,
+   a proxy, the web security and sandbox, another profile, or V8 flags. Any program could start the real app with them
+   and read its cookie or hand the bridge to a page of its own. (The smoke switches are the app's own, not these.) */
+const BAD_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk',
+  'ignore-certificate-errors', 'ignore-certificate-errors-spki-list', 'allow-insecure-localhost',
+  'unsafely-treat-insecure-origin-as-secure', 'host-resolver-rules', 'host-rules', 'proxy-server', 'proxy-pac-url',
+  'disable-web-security', 'no-sandbox', 'user-data-dir', 'js-flags'];
 if (!DEV) {
-  const bad = ['remote-debugging-port', 'inspect', 'inspect-brk'];
+  const bad = BAD_SWITCHES;
   if (bad.some(s => app.commandLine.hasSwitch(s)) || process.argv.some(a => bad.some(s => a === '--' + s || a.startsWith('--' + s + '=')))) process.exit(1);
 }
 
@@ -98,6 +105,8 @@ let lastExternal = 0;
 let launchUrl = SMOKE ? null : links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
 let windowCtl = null;
 let smoke = null;
+let wantAwake = false;        // the page asked to keep the display awake (screen.keepAwake, 3.6.8)
+let awakeId = null;           // the powerSaveBlocker holding it
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
@@ -145,12 +154,18 @@ function ready() {
   protocol.handle('bkapp', serveBundled);
   setPermissions(session.defaultSession);
   // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
-  // keeps focus (a dialog would blur it and pause a race).
+  // keeps focus (a dialog would blur it and pause a race). Only that picture, from the game's own window.
   const saving = new Set();
-  session.defaultSession.on('will-download', (_e, item) => {
+  let lastPicture = 0;
+  session.defaultSession.on('will-download', (_e, item, from) => {
+    const r = from && win && !win.isDestroyed() && from === win.webContents
+      ? checkPicture({ url: item.getURL(), mime: item.getMimeType(), total: item.getTotalBytes(), name: item.getFilename(), origins: ALLOWED, last: lastPicture })
+      : { ok: false, why: 'not from the game window' };
+    if (!r.ok) { item.cancel(); return logOnce('download refused:', r.why); }
+    lastPicture = Date.now();
     const dir = app.getPath('downloads');
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-    const file = downloadPath(dir, item.getFilename(), f => saving.has(f));
+    const file = downloadPath(dir, r.name, f => saving.has(f));
     saving.add(file);
     item.setSavePath(file);
     log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
@@ -186,6 +201,13 @@ function ready() {
 
   wc.on('will-navigate', guardNavigation);
   wc.on('will-redirect', guardNavigation);
+  // the game has no frames of its own: a frame inside the page stays on the game's origins (no other page shows
+  // inside the window, and none of them can start a download)
+  wc.on('will-frame-navigate', e => {
+    if (e.isMainFrame || ALLOWED.has(origin(e.url))) return;
+    e.preventDefault();
+    logOnce('frame navigation dropped:', scheme(e.url), origin(e.url) || '');
+  });
   // A new document is on its way: links wait for its snapshot. (Prevented navigations fire this too, so only an
   // allowed one counts; the next bk:boot sets booted again.)
   wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument && navAllowed(d.url)) booted = false; });
@@ -197,14 +219,21 @@ function ready() {
   });
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
-    booted = false; lastScreen = null;
+    booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
     if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
   });
 
-  win.on('blur', () => send('app.pause', { reason: 'blur' }));
-  win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(); });
-  win.on('closed', () => { win = null; });
+  let blurredAt = 0;
+  win.on('blur', () => { blurredAt = Date.now(); send('app.pause', { reason: 'blur' }); });
+  win.on('focus', () => {
+    send('app.resume', { reason: 'blur' });
+    ctl.onForeground(blurredAt ? Date.now() - blurredAt : 0); blurredAt = 0;
+    if (stoppedAsk && ctl.state !== 'stopped') stoppedAsk.abort();   // it reloaded on its own: the question is answered
+  });
+  win.on('minimize', holdAwake);   // a window nobody can see does not keep the display on
+  win.on('restore', holdAwake);
+  win.on('closed', () => { win = null; holdAwake(); });
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => send('app.pause', { reason: 'suspend' }));
   powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.probeNow(); });
@@ -213,7 +242,7 @@ function ready() {
     const from = senderOrigin(e, 'bk:boot');
     if (!from) { e.returnValue = null; return; }
     // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
-    booted = true; docLaunch = launchUrl; lastScreen = null;
+    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false);
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData(from);
   });
@@ -229,8 +258,11 @@ function ready() {
     // the current document is on its way out: events and links wait for the next one's snapshot
     load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
     onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
+    onStopped: askAfterCrashes,
   });
   ctl.start('launch');
+  // Electron has no event for the network coming back: ask the OS every 5 s (cheap; acts only while bundled)
+  if (!SMOKE) setInterval(() => ctl.onNetwork(net.isOnline()), 5000);
 }
 
 /* ---- bridge -------------------------------------------------------------------------------------------------- */
@@ -264,13 +296,15 @@ function onMessage(from, raw) {
   if (r.error) { log('bk:msg refused:', r.message); return fail(r.id, r.error, r.message); }
   const { m, id, args } = r;
   switch (m.cmd) {
-    case 'app.hello':   // the page has its launchUrl: delivered (a link that came after its snapshot went as link.open)
-      if (docLaunch && launchUrl === docLaunch) launchUrl = null;
-      docLaunch = null;
+    case 'app.hello':
+      // The page has its launchUrl. A live load the shell is still watching can yet fall back to the bundled copy,
+      // which must get the link too, so there it counts as delivered only at app.ready (as on iOS and Android).
+      if (!ctl.watchingLive()) launchDelivered();
       if (windowCtl) windowCtl.hello();
       return;
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
+      if (m.cmd === 'app.ready') launchDelivered();
       if (smoke && from === BUNDLED) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
       return ctl.onMessage(m.cmd, from);
     case 'app.quit':
@@ -283,6 +317,7 @@ function onMessage(from, raw) {
       if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
       return;
     case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
+    case 'screen.keepAwake': return keepAwake(args.on === true);
     case 'app.setBackHandling': return;
     case 'store.set': {
       const r = store.set(args);
@@ -290,9 +325,14 @@ function onMessage(from, raw) {
       else if (!r.ok) log('store.set dropped:', r.error, typeof args.key === 'string' ? args.key.slice(0, 140) : '');
       return;
     }
-    case 'nav.goLive':
-      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu);
+    case 'nav.goLive': {
+      // url (amendment 11, cap liveLink): a link the bundled page could not follow, checked as a link from outside;
+      // the live copy loads with it as its launchUrl
+      const url = args.url == null ? null : links.fromPage(args.url, liveOrigin);
+      if (args.url != null && !url) return logOnce('nav.goLive dropped: not a game link');
+      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu, url && (() => { launchUrl = url; }));
       return;
+    }
     case 'app.openExternal': {
       if (!id) return;
       const r = openExternal(args.url, 'app.openExternal');
@@ -300,6 +340,38 @@ function onMessage(from, raw) {
     }
     default: if (id) fail(id, 'unsupported', m.cmd);
   }
+}
+
+/* The page kept crashing and the app stopped reloading it (amendment 4): the window would be empty, so the player is
+   asked, in the system's own dialog (there is no page to draw one), whether to reload or quit. DRAFT strings. */
+let stoppedAsk = null;
+function askAfterCrashes() {
+  if (!win || win.isDestroyed() || stoppedAsk) return;
+  const ask = stoppedAsk = new AbortController();
+  log('the game stopped: asking Reload or Quit');
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Reload', 'Quit'],
+    defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
+    stoppedAsk = null;
+    // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
+    // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Reload), so 1 is always a real press.
+    if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
+    if (!ask.signal.aborted) ctl.reload();
+  }, () => { stoppedAsk = null; });
+}
+
+/* Keep the display awake while the page asks (a race) and the window is not minimized; a new page starts without it. */
+function keepAwake(on) { wantAwake = !!on; holdAwake(); }
+function holdAwake() {
+  const hold = wantAwake && !!win && !win.isDestroyed() && !win.isMinimized();
+  if (hold && awakeId == null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+  else if (!hold && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
+}
+
+/* The current document's launchUrl reached it: drop it, unless a newer link has replaced it meanwhile (a link that
+   came after its snapshot went to it as link.open). */
+function launchDelivered() {
+  if (docLaunch && launchUrl === docLaunch) launchUrl = null;
+  docLaunch = null;
 }
 
 /* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
@@ -326,7 +398,7 @@ function takeLink(url, source) {
 
 /* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
 function onBundledMenu(orUnknown = false) {
-  return booted && pageOrigin() === BUNDLED && ((orUnknown && lastScreen == null) || lastScreen === 'title' || lastScreen === 'main');
+  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, orUnknown);
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */
@@ -375,11 +447,11 @@ function guardNavigation(e) {
 }
 
 /* Allowed origins, main frame only: the camera (video, never audio) only on the join-by-QR screen, clipboard
-   writes, fullscreen, and the screen wake lock the race asks for. Everything else is refused. */
+   writes, and fullscreen. Everything else is refused (the race keeps the display awake through screen.keepAwake). */
 function permissionOk(perm, url, isMainFrame, mediaTypes) {
   if (!isMainFrame || !ALLOWED.has(origin(url))) return false;
   if (perm === 'media') return lastScreen === 'onlineJoin' && mediaTypes.includes('video') && !mediaTypes.includes('audio');
-  return perm === 'clipboard-sanitized-write' || perm === 'fullscreen' || perm === 'screen-wake-lock';
+  return perm === 'clipboard-sanitized-write' || perm === 'fullscreen';
 }
 
 function setPermissions(ses) {

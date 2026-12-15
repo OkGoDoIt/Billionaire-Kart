@@ -7,6 +7,11 @@
 import { h } from './menus.js';
 import { importMoved } from '../platform/store.js';
 import P from '../platform/platform.js';
+import { TRACKS } from '../content/tracks.js';
+import { RACERS } from '../content/racers.js';
+
+/** The ids a #moved= link may name (as src/platform/links.js has them): listed tracks and racers. */
+const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -15,7 +20,7 @@ export function installBring(menus, app) {
   if (!P.native) return;
   menus.s_bringProgress = ({ packed, records = 0, trophies = 0, races = 0 }) => {
     const bring = () => {
-      importMoved(app.save, packed);
+      importMoved(app.save, packed, KNOWN);
       app.services?.saveCheck();   // what the brought-in progress has earned
       // the screen it opened over, drawn again with the progress in it (as Back does, but without Back's sound: the
       // press already sounded as every button's does)

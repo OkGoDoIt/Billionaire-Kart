@@ -110,14 +110,17 @@ const P = {
       else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
     } catch { /* unsupported or denied */ }
   },
-  /** Share a link or a picture (image: a Blob or File). 'shared' | 'cancelled' | 'copied' | 'unavailable'.
+  /** Share a link or a picture (image: a Blob or File; anchor: the button pressed). 'shared' | 'cancelled' | 'copied' | 'unavailable'.
       The game's Share buttons (ui/share.js sharePrepared, the menus, the online room) each keep their own browser
       path, which differ from the plain fallback below in its words and its last resort: they call P.share only when
       P.has('share'). The fallback is for a caller with no browser path of its own. */
-  async share({ title, text, url, image } = {}) {
+  async share({ title, text, url, image, anchor } = {}) {
     if (has('share')) {
       const args = {};
       if (title) args.title = String(title); if (text) args.text = String(text); if (url) args.url = String(url);
+      // the button pressed (an Element), for the iPad's popover to point at
+      const box = anchor?.getBoundingClientRect?.();
+      if (box && box.width > 0) args.anchor = { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
       const r = await request('share.open', args);
       return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
@@ -158,8 +161,14 @@ const P = {
     },
     setMode(m) { if (has('window') && (m === 'windowed' || m === 'fullscreen')) { windowMode = m; notify('window.setMode', { mode: m }); } },
   },
-  /** From the bundled copy: load the live game ('title') or go straight online ('online'). */
-  goLive(then = 'title') { if (has('live')) notify('nav.goLive', { then: then === 'online' ? 'online' : 'title' }); },
+  /** From the bundled copy: load the live game ('title') or go straight online ('online'). `url`: a game link (a room
+      or a challenge) the live game should open, sent only to an app that takes one ('liveLink', amendment 11). */
+  goLive(then = 'title', url = null) {
+    if (!has('live')) return;
+    const args = { then: then === 'online' ? 'online' : 'title' };
+    if (url && has('liveLink')) args.url = String(url);
+    notify('nav.goLive', args);
+  },
   /** The app's own on-screen keyboard over a text field (Steam Deck). */
   textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
   /** A second screen the game can move to (Play on TV). */

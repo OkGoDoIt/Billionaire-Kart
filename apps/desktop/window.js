@@ -65,20 +65,24 @@ function keyAction(input, platform, form = 'desktop') {
   return null;
 }
 
-/* The macOS application menu: the app menu (About, Hide, Quit) and the standard Window menu with full screen.
-   Nothing else: the game is the whole interface. Labels are DRAFT strings for the owner. */
+/* The macOS application menu: the app menu (About, Hide, Hide Others, Show All, Quit) and the standard Window menu
+   with Close Window (Cmd+W; with one window it quits) and full screen. Nothing else: the game is the whole
+   interface. Labels are DRAFT strings for the owner. */
 function macMenuTemplate(name, fullscreen) {
   return [
     { label: name, submenu: [
       { role: 'about', label: `About ${name}` },
       { type: 'separator' },
       { role: 'hide', label: `Hide ${name}` },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
       { type: 'separator' },
       { role: 'quit', label: `Quit ${name}` },
     ] },
     { role: 'windowMenu', submenu: [
       { role: 'minimize' },
       { role: 'zoom' },
+      { role: 'close' },
       { type: 'separator' },
       { role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
       { type: 'separator' },

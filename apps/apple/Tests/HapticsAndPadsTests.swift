@@ -111,7 +111,7 @@ final class HapticsAndPadsTests: XCTestCase {
         XCTAssertNil(BridgeHost.leadingId(#"{"v":1,"cmd":"haptic.play","args":{"id":5}}"#))   // not a request's id
         XCTAssertNil(BridgeHost.leadingId(#"xx{"v":1,"id":9,"cmd":"x"}"#))
         XCTAssertEqual(BridgeHost.leadingId(#"{"v":1,"id":123456789012345}"#), 123456789012345)
-        XCTAssertEqual(BridgeHost.parseLimit, 4 * 1024 * 1024 + 4096)
+        XCTAssertGreaterThanOrEqual(BridgeHost.parseLimit, 3 * 2_621_440)   // a store.set of 2.5 MiB characters, 3 bytes each at worst
     }
 
     /// Core Haptics accepts every pattern the table makes, and the controller's one-event rumble (no hardware needed

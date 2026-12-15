@@ -12,6 +12,8 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -26,6 +28,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
@@ -105,6 +108,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var stoppedAt = 0L
     private var foreground = false
+    /** The page has been sent app.pause {inactive} (onPause, or the window lost focus to the shade or a dialog) and
+        not yet the matching app.resume: each pair is sent once, whichever of the two causes comes first. */
+    private var inactivePaused = false
+    /** Between onStart and onStop (the activity can be seen). */
+    private var started = false
+    /** The renderer died while the activity was stopped: the load controller hears of it in onStart, so nothing
+        probes or loads in the background where the player cannot see it. */
+    private var rendererGoneWhileStopped = false
     private var lastSideEffect = -SIDE_EFFECT_GAP_MS
     /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
         Cleared once a page that had it in its snapshot reaches app.ready. */
@@ -280,6 +291,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             haptics.stop("renderer gone")
             pads.stopAll("renderer gone")
             back.isEnabled = false
+            // a link still waiting for the dead page's hello rides in the next page's snapshot instead
+            bridge.queuedLink()?.let { launchUrl = it; Log.i(TAG, "link: for the next page (renderer gone before hello)") }
             bridge.detach()
             root.removeView(view)
             view.destroy()
@@ -291,6 +304,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
             denyCamera("renderer gone")
             screenDefaults()
+            if (!started) {
+                // In the background (the system takes a hidden renderer back under memory pressure): the new, empty
+                // WebView stays paused like the old one was, and the reload waits until the player comes back.
+                webView?.onPause()
+                rendererGoneWhileStopped = true
+                Log.i(TAG, "renderer gone in the background: reload when the app comes back")
+                return true
+            }
             shell.onRendererGone()
             return true
         }
@@ -357,7 +378,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted").put("links").put("keepAwake")
+        val caps = JSONArray().put("store").put("live").put("liveLink").put("insets").put("motionGranted").put("links").put("keepAwake")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
@@ -418,7 +439,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (form == "tv" || (cmd == "media.saveImage" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) return false
                 val reply = bridge.current ?: return true
                 if (id == null) return true
-                if (share.busy || !sideEffectAllowed()) {
+                // a sheet already open: present but not right now (3.2, as iOS); background or the 2 s gap: denied (3.4)
+                if (share.busy) {
+                    bridge.error(reply, id, "unavailable", "busy")
+                    return true
+                }
+                if (!sideEffectAllowed()) {
                     bridge.error(reply, id, "denied", "not now")
                     return true
                 }
@@ -449,8 +475,20 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "nav.goLive" -> {
                 val then = args.optString("then", "title")
-                if (origin == Origins.BUNDLED && (shell.lastScreen == "title" || shell.lastScreen == "main")) shell.goLive(then)
-                else Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
+                if (!shell.mayGoLive(origin)) {
+                    Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
+                    return true
+                }
+                // amendment 11: a link the bundled page could not follow goes along, checked like a link from outside
+                if (args.has("url")) {
+                    val link = Links.liveLink(args.opt("url") as? String, cfg.liveOrigin)
+                    if (link == null) {
+                        Log.w(TAG, "nav.goLive ignored: not a game link")
+                        return true
+                    }
+                    Log.i(TAG, "link: nav.goLive with ${link.take(200)}")
+                    shell.goLive(then) { launchUrl = link }
+                } else shell.goLive(then)
             }
             "app.openExternal" -> {
                 if (form == "tv") return false
@@ -472,9 +510,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun storeSet(args: JSONObject) {
         val key = args.opt("key") as? String
         val value = args.opt("value") as? String
-        val at = (args.opt("at") as? Number)?.toLong()
-        val base = (args.opt("base") as? Number)?.toLong()
-        if (key == null || value == null || at == null || base == null || at < 0 || base < 0) {
+        val at = SaveStore.stamp(args.opt("at"))
+        val base = SaveStore.stamp(args.opt("base"), allowZero = true)
+        if (key == null || value == null || at == null || base == null) {
             Log.w(TAG, "store.set dropped: bad args")
             return
         }
@@ -742,8 +780,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStart() {
         super.onStart()
+        started = true
         val wv = webView ?: return
         wv.onResume()
+        if (rendererGoneWhileStopped) {
+            rendererGoneWhileStopped = false
+            // the empty WebView loads now; if the crash budget is spent, onForeground below starts again (amendment 4)
+            if (shell.onRendererGone()) return
+        }
         if (stoppedAt > 0) {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
             shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop
@@ -753,20 +797,37 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onResume() {
         super.onResume()
         foreground = true
-        if (webView != null) bridge.event("app.resume", JSONObject().put("reason", "inactive"))
+        // back from a pause; with the shade or a dialog still over the window, the resume waits for its focus
+        if (hasWindowFocus()) resumeInactive()
     }
 
     override fun onPause() {
         foreground = false
-        if (webView != null) {
-            haptics.stop("pause")
-            pads.stopAll("pause")
-        }
-        if (webView != null) bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+        pauseInactive()
         super.onPause()
     }
 
+    /**
+     * app.pause {inactive}: the player is not looking at the game. onPause covers leaving the app; on Android 10+ the
+     * notification shade, a system dialog, or another app's window taking focus beside ours only takes the window's
+     * focus, so that counts too (the page pauses a local race on every reason).
+     */
+    private fun pauseInactive() {
+        if (webView == null || inactivePaused) return
+        inactivePaused = true
+        haptics.stop("pause")
+        pads.stopAll("pause")
+        bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+    }
+
+    private fun resumeInactive() {
+        if (webView == null || !inactivePaused) return
+        inactivePaused = false
+        bridge.event("app.resume", JSONObject().put("reason", "inactive"))
+    }
+
     override fun onStop() {
+        started = false
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
@@ -799,12 +860,20 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Input ------------------------------------------------------------------------------------------------------
 
+    /** After a crash stop (amendment 4) the screen is empty: a tap starts the game again. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_UP && ::shell.isInitialized && shell.restartAfterStop("tap")) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
     /**
      * Game controllers never produce system Back (10.2): their keys go straight to the WebView, which feeds the Gamepad
      * API, and a BACK the system made up as a fallback for an unhandled controller button is swallowed. A TV remote's
      * Back (D-pad or keyboard source) still reaches the OnBackPressedCallback.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode in RESTART_KEYS && ::shell.isInitialized &&
+            shell.restartAfterStop("key")) return true
         if (BuildConfig.DEBUG && event.action == KeyEvent.ACTION_DOWN) {
             Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} source 0x${Integer.toHexString(event.source)} flags 0x${Integer.toHexString(event.flags)}")
         }
@@ -833,7 +902,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) immersive()
+        if (hasFocus) {
+            immersive()
+            if (foreground) resumeInactive()
+        } else if (foreground) {
+            pauseInactive()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -903,51 +977,75 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         })
-        col.addView(TextView(this).apply {
+        val line = TextView(this).apply {
             text = getString(R.string.update_line, name)
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 17f
             gravity = Gravity.CENTER
             setPadding(0, dp(12f).toInt(), 0, dp(28f).toInt())
-        })
-        col.addView(Button(this).apply {
+        }
+        col.addView(line)
+        val button = Button(this).apply {
             setText(R.string.update_button)
             isAllCaps = false
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(INK)
-            background = GradientDrawable().apply {
-                setColor(MINT)
-                cornerRadius = dp(999f)
-                setStroke(dp(3f).toInt(), INK)
-            }
-            setPadding(dp(36f).toInt(), dp(12f).toInt(), dp(36f).toInt(), dp(12f).toInt())
-            setOnClickListener { openStoreListing(id) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        col.getChildAt(2).requestFocus()
-    }
-
-    private fun openStoreListing(id: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
-        } catch (e: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
-            } catch (e2: ActivityNotFoundException) {
-                Log.w(TAG, "no store or browser to update WebView")
+            stateListAnimator = null // the drawable below carries the game's own drop shadow
+            background = gameButton(dp(3f), dp(5f))
+            setPadding(dp(36f).toInt(), dp(14f).toInt(), dp(36f).toInt(), dp(14f + 5f).toInt())
+            setOnClickListener {
+                if (openStoreListing(id)) return@setOnClickListener
+                // no store and no browser on this device: say where to update instead of a button that does nothing
+                visibility = View.GONE
+                line.text = getString(R.string.update_no_store, name)
             }
         }
+        col.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        button.requestFocus()
+    }
+
+    /** The game's button (styles/menu.css .btn): a white face, an ink border, and a hard drop shadow; down when pressed. */
+    private fun gameButton(border: Float, shadow: Float): StateListDrawable {
+        val radius = border * 5
+        fun face() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFFFFFFF.toInt(), 0xFFE8ECF7.toInt())).apply {
+            cornerRadius = radius
+            setStroke(border.toInt(), INK)
+        }
+        fun shade() = GradientDrawable().apply { setColor(0x6B000000); cornerRadius = radius }
+        fun layers(shadowTop: Float, faceTop: Float, faceBottom: Float) = LayerDrawable(arrayOf(shade(), face())).apply {
+            setLayerInset(0, 0, shadowTop.toInt(), 0, 0)
+            setLayerInset(1, 0, faceTop.toInt(), 0, faceBottom.toInt())
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), layers(shadow, shadow * 0.6f, shadow * 0.4f))
+            addState(intArrayOf(), layers(shadow, 0f, shadow))
+        }
+    }
+
+    /** Opens the provider's store page; false when this device has neither a store nor a browser. */
+    private fun openStoreListing(id: String): Boolean {
+        for (url in listOf("market://details?id=$id", "https://play.google.com/store/apps/details?id=$id")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                return true
+            } catch (e: ActivityNotFoundException) { /* try the next */ }
+        }
+        Log.w(TAG, "no store or browser to update WebView")
+        return false
     }
 
     companion object {
         private const val TAG = "BKShell"
         private const val NIGHT = 0xFF0B1026.toInt()
-        private const val MINT = 0xFF2EE6A6.toInt()
         private const val INK = 0xFF12142B.toInt()
         private const val PROBE_MS = 3_000L
         private const val SIDE_EFFECT_GAP_MS = 2_000L
         private val SHA = Regex("^[0-9a-f]{7,40}$")
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
+        /** Keys that start again after a crash stop: select on a remote, A on a pad, Enter or Space on a keyboard. */
+        private val RESTART_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE)
     }
 }

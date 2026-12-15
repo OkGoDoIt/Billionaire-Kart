@@ -74,7 +74,7 @@ function recordBadges(records) {
 
 export class Menus {
   constructor(app) {
-    this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
+    this.app = app; this.layer = h('div', { class: 'menu-layer' + (P.form === 'tv' ? ' tv' : '') }); app.ui.appendChild(this.layer);
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');
@@ -89,14 +89,19 @@ export class Menus {
 
   /* ---------- screen plumbing ---------- */
   open(name, params = {}, { replace = false } = {}) {
-    if (this.screen && !replace) this.stack.push(this.screen.spec);
+    if (this.screen && !replace) {
+      // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
+      const spec = this.screen.spec, at = [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
+      if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
+      this.stack.push(spec);
+    }
     this._mount({ name, params });
   }
   back() {
     const cur = this.screen; if (!cur) return;
     if (cur.onBack) { if (cur.onBack() === false) return; }
     const prev = this.stack.pop();
-    this.app.audio?.ui('back');
+    this.app.audio?.ui('back'); this.app.haptics?.ui('uiBack');   // (haptics: an app's touch player only)
     if (prev) this._mount(prev); else this.close();
   }
   close() { if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
@@ -119,7 +124,9 @@ export class Menus {
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
     this._scrollHint(def);
-    const first = def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
+    const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    delete spec.focusAt;
+    const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them
@@ -172,7 +179,8 @@ export class Menus {
       if (e === this.focusEl) continue;
       const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
       const along = ex * dx + ey * dy; if (along < 4) continue;
-      const across = Math.abs(ex * dy) + Math.abs(ey * dx);
+      // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
+      const across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
       const score = along + across * 2.4;
       if (score < bs) { bs = score; best = e; }
     }
@@ -203,7 +211,7 @@ export class Menus {
   }
   _scrollBy(e, top) { e.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   btn(label, onClick, { cls = '', def = false, sub = null, icon = null } = {}) {
-    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
+    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, onclick: () => { this.app.haptics?.ui('uiConfirm'); onClick(); } }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
@@ -217,19 +225,19 @@ export class Menus {
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: 'Picture saved', photos: P.os === 'ios' || P.os === 'ipados' ? 'Saved to Photos' : 'Picture saved', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: P.os === 'ios' || P.os === 'ipados' ? 'Saved to Photos' : 'Picture saved', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
     const button = (word, act) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-        const how = p ? await act(p) : failed ? 'failed' : 'preparing';
+        const how = p ? await act(p, b) : failed ? 'failed' : 'preparing';
         track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = word; }, how === 'preparing' ? 1200 : 2600); }
       });
       b.classList.add('share');
       return b;
     };
-    const out = [button('Share', q => mod.sharePrepared(q))];
+    const out = [button('Share', (q, el) => mod.sharePrepared(q, el))];
     // inside an app that can put a picture in the player's photos, the card can go there too
     if (P.has('saveImage')) out.push(button('Save picture', q => mod.savePrepared(q)));
     return out;
@@ -291,8 +299,10 @@ export class Menus {
     const A = this.app;
     const start = mode => { A.flow = { mode, players: 1 }; this.open('players'); };
     const row = h('div', { class: 'row' }, this.btn('How to play', () => this.open('howto'), { cls: 'small' }), this.btn('Options', () => this.open('options'), { cls: 'small' }), this.btn('Records', () => this.open('records'), { cls: 'small' }));
-    // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here; a browser tab and a phone have their own way out
-    if (P.has('quit')) row.appendChild(this.btn('Quit', () => P.quit(), { cls: 'small' }));
+    // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here, after asking; a browser tab and a phone
+    // have their own way out. Four small buttons go two by two on an upright window (styles/portrait.css).
+    const quits = P.has('quit');
+    if (quits) { row.appendChild(this.btn('Quit', () => this.open('quit'), { cls: 'small' })); row.classList.add('four'); }
     /* install guidance (src/ui/install.js): a persistent Get the app button in the row, present only where
        installing is actually possible (the sheet itself opens on the title, once per visit); it redraws if the
        browser hands us its install prompt while the menu is up */
@@ -310,10 +320,11 @@ export class Menus {
     const drawOnline = state => {
       onlineBtn.hidden = state !== 'ok' && state !== 'old' && !A.liveReachable;   // or, in an app's bundled copy, while the live game can be reached
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? 'A new version is ready. Reload.' : 'Friends, strangers, and CPUs';
-      onlineBtn.closest('.main-nav')?.classList.toggle('no-online', onlineBtn.hidden);
+      const nav = onlineBtn.closest('.main-nav');
+      nav?.classList.toggle('no-online', onlineBtn.hidden);
+      nav?.querySelector('.btn.c2').toggleAttribute('data-wide', onlineBtn.hidden);   // Quick Race spans the row then (styles/menu.css)
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
-    drawOnline(A.onlineState);
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
     const onState = state => { if (onlineBtn.isConnected) drawOnline(state); };
     A.onOnlineState = onState;
@@ -326,9 +337,28 @@ export class Menus {
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
         row));
+    drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
-    return { el, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    /* with Quit at the end of the small row, sideways from a mode stays among the modes (a pad's Right from Time Trial
+       would otherwise land on Quit) */
+    const sideways = a => {
+      if (!quits || (a !== 'left' && a !== 'right') || !this.focusEl?.classList.contains('big')) return false;
+      const r = this.focusEl.getBoundingClientRect(), dir = a === 'right' ? 1 : -1;
+      const next = [...el.querySelectorAll('.main-nav .btn.big')].filter(b => b !== this.focusEl && b.offsetParent !== null).map(b => ({ b, q: b.getBoundingClientRect() }))
+        .filter(({ q }) => Math.abs(q.top - r.top) < r.height / 2 && (q.left - r.left) * dir > 4).sort((x, y) => Math.abs(x.q.left - r.left) - Math.abs(y.q.left - r.left))[0];
+      if (next) this.focus(next.b);
+      return true;
+    };
+    return { el, onAction: sideways, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+  }
+  /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
+  s_quit() {
+    const el = h('div', {}, h('div', { class: 'panel narrow' },
+      h('h1', {}, 'Quit the game?'),
+      this.btn('Quit', () => P.quit(), { cls: 'go' }),
+      this.btn('Cancel', () => this.back(), { def: true })));
+    return { el };
   }
 
   /* ---------- how many players, and who holds what ---------- */
@@ -367,7 +397,7 @@ export class Menus {
       const keys = d => {
         const k = A.input.keyBinds[d];
         if (k) return `${keyName(k.left[0])} / ${keyName(k.right[0])} steer · ${keyName(k.gas[0])} go · ${keyName(k.drift[0])} drift · ${keyName(k.item[0])} item`;
-        const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id), key = a => describePadBind(A.input.padBinds, a, family);
+        const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
         return `${key('accelerate')} go · ${key('drift')} drift · ${key('item')} item`;
       };
       list.replaceChildren(...Array.from({ length: n }, (_, i) => h('div', { class: 'join-slot' + (joined[i] ? ' in' : ''), style: `--pc:${PLAYER_COLORS[i]}` }, h('b', {}, `P${i + 1}`), h('span', {}, joined[i] ? [DEVICE_LABEL[joined[i]] || joined[i], h('small', {}, keys(joined[i]))] : i === joined.length ? 'Press a button to join' : 'Waiting'))));
@@ -496,12 +526,12 @@ export class Menus {
       const { trackShareUrl } = await import('./share.js');
       const url = trackShareUrl(t.id);
       if (P.has('share')) {   // inside an app: its own share sheet
-        const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url });
+        const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
         if (how === 'shared' || how === 'cancelled') return;
         label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
         return;
       }
-      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
+      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
       let how = 'Link copied';
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
@@ -520,7 +550,7 @@ export class Menus {
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
     const el = h('div', {}, h('div', { class: 'panel narrow' + (turn ? ' turn' : lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { def: true })]
-        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, 'Turn your phone sideways'), h('p', { class: 'turn-sub' }, 'The race is paused.'), this.btn('Resume anyway', () => A.resume(), { def: true })] : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
+        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, `Turn your ${handheldWord()} sideways`), h('p', { class: 'turn-sub' }, 'The race is paused.'), this.btn('Resume anyway', () => A.resume(), { def: true })] : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       this.btn('Restart race', () => A.restartRace()), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
@@ -884,7 +914,7 @@ export class Menus {
         if (!capturing) readout.textContent = idlePrompt;
       }
       displayPad = shown?.index ?? null;
-      setFamily(padFamily(shown?.id), changedPad);
+      setFamily(padFamily(shown?.id, shown?.index), changedPad);
       const pressed = active.get(displayPad) || [];
       if (hold) {
         const down = active.get(hold.pad);
@@ -950,7 +980,7 @@ export class Menus {
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
-    const B = this.app.input.padBinds, gp0 = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected), D = a => describePadBind(B, a, padFamily(gp0?.id)), withTrig = (a, idx, word) => this.app.input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
+    const B = this.app.input.padBinds, gp0 = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected), D = a => describePadBind(B, a, padFamily(gp0?.id, gp0?.index)), withTrig = (a, idx, word) => this.app.input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
     const padRows = [['Steer', this.app.input.padSteer === 'dpad' ? 'D-pad' : this.app.input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad'],
       ['Accelerate', withTrig('accelerate', 7, 'right trigger')], ['Drift and hop', D('drift')], ['Use item', D('item')],
       ['Brake and reverse', withTrig('brake', 6, 'left trigger')], ['Look behind', D('rear')], ['Rescue', D('rescue')], ['Pause', D('pause')]];

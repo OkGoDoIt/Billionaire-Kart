@@ -5,7 +5,9 @@
 # Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
 # /apps/shared/probe.html (never in Release).
 set -euo pipefail
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"   # Xcode's PATH has no Homebrew node
+# Xcode's own PATH has no Homebrew node, so Homebrew comes last: a node already on PATH (setup-node in CI, a version
+# manager on a Mac) is the one that runs, as in the Android build.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 APPLE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$APPLE/../.." && pwd)"
@@ -13,6 +15,12 @@ OUT="$APPLE/build/Game"
 BUILD_SITE="$REPO/tools/build-site.mjs"
 
 # The Game Center configuration must match the game's achievements and tracks, or Game Center never hears of a new one.
+# The check imports the game's tracks, which import three from the root packages: a fresh clone needs `npm ci` at the
+# repository root before its first iOS build.
+if [ ! -d "$REPO/node_modules/three" ]; then
+  echo "error: run npm ci in $REPO first (the Game Center check reads the game's tracks, which need the three package)"
+  exit 1
+fi
 node "$APPLE/scripts/gamekit.mjs" --check
 
 node "$BUILD_SITE" "$OUT" --stamp

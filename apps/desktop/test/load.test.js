@@ -332,3 +332,89 @@ test('amendment 6: the user agent carries the app token once, with the device, a
   assert.equal(ua.split('BillionaireKart/').length, 2);
   assert.ok(shellUserAgent(chrome.replace(' BillionaireKart/1.0.0', ''), 'Billionaire Kart', '1.0.0', 'linux', 'handheld').endsWith('Safari/537.36 BillionaireKart/1.0.0 (linux; handheld)'));
 });
+
+test('a watched live load holds its launch link until app.ready: it can still fall back to the bundled copy', async () => {
+  const { c } = rig();
+  await c.start();
+  assert.equal(c.watchingLive(), true);
+  c.onCommit(LIVE + '/', 200);
+  c.onMessage('app.boot', LIVE);
+  assert.equal(c.watchingLive(), true);   // app.hello now must not drop the link
+  c.onMessage('app.bootFailed', LIVE);    // the 20 s silence after hello
+  assert.equal(c.state, 'bundled');
+  assert.equal(c.watchingLive(), false);  // the bundled page's hello delivers it
+  const r = rig({ ctl: { startPath: '/apps/shared/probe.html' } });
+  await r.c.start();
+  assert.equal(r.c.watchingLive(), false); // an unwatched load cannot fall back: hello delivers
+});
+
+test('amendment 11: nav.goLive with a link loads the live copy at / with the link, under the same guard', async () => {
+  const { onMenuScreen } = require('../load.js');
+  // the guard: only the title or main menu (a link from outside also before any screen was reported)
+  assert.equal(onMenuScreen('title'), true);
+  assert.equal(onMenuScreen('main'), true);
+  for (const s of [null, undefined, 'racers', 'race', 'results', 'onlineJoin', 'linkUnreachable']) assert.equal(onMenuScreen(s), false, String(s));
+  assert.equal(onMenuScreen(null, true), true);
+  assert.equal(onMenuScreen('race', true), false);
+
+  const r = rig();
+  r.setProbe(false);
+  await r.c.start();                                         // site down: bundled
+  let handed = 0;
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 0);                                   // the site does not answer: no link handed over, no load
+  assert.equal(r.loads.at(-1), 'bundled ' + B + '/');
+  r.setProbe(true);
+  await r.c.goLive('online', () => false, () => { handed++; });
+  assert.equal(handed, 0);                                   // the player left the menu while the check ran
+  assert.equal(r.c.state, 'bundled');
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');       // at /, never ?go=online: the link says where to go
+  assert.equal(r.c.watchingLive(), true);                    // the link stays until this load is ready
+  await r.c.goLive('online', () => true, () => { handed++; });
+  assert.equal(handed, 1);                                   // not from a live load
+});
+
+test('bundled: the network coming back, or the app back in front after a minute away, checks at once', async () => {
+  let probes = 0, answer = false;
+  const r = rig({ probe: () => { probes++; return answer; } });
+  await r.c.start();                          // site down at launch: bundled, next check in 1 min
+  r.c.onNetwork(true);
+  await r.advance(0);
+  assert.equal(probes, 1);                    // online all along: no extra check
+  r.c.onNetwork(false); r.c.onNetwork(false);
+  answer = true;
+  r.c.onNetwork(true);                        // the network is back
+  await r.advance(0);
+  assert.equal(probes, 2);
+  assert.deepEqual(r.avail, [true]);          // Online is offered without waiting for the backoff
+  r.c.onForeground(59000);
+  await r.advance(0);
+  assert.equal(probes, 2);                    // away less than a minute: nothing
+  r.c.onForeground(60000);
+  await r.advance(0);
+  assert.equal(probes, 3);
+  // on a live page neither does anything
+  const l = rig();
+  await l.c.start(); l.c.onCommit(LIVE + '/', 200); l.c.onMessage('app.boot', LIVE); l.c.onMessage('app.ready', LIVE);
+  l.c.onNetwork(false); l.c.onNetwork(true); l.c.onForeground(600000);
+  await l.advance(120000);
+  assert.deepEqual(l.loads, ['live ' + LIVE + '/']);
+});
+
+test('amendment 4: when the app stops reloading, it says so once, and the player can reload', async () => {
+  let stopped = 0;
+  const r = rig({ ctl: { onStopped: () => { stopped++; } } });
+  await r.c.start();
+  for (let i = 0; i < 5; i++) { r.c.onCrash('crashed'); await r.advance(100); }
+  assert.equal(r.c.state, 'stopped');
+  assert.equal(stopped, 1);
+  const n = r.loads.length;
+  r.c.reload();
+  await r.advance(100);
+  assert.equal(r.loads.length, n + 1);       // START again: the probe answered, the live copy loads
+  assert.notEqual(r.c.state, 'stopped');
+  r.c.reload();                              // not stopped: nothing
+  assert.equal(r.loads.length, n + 1);
+});

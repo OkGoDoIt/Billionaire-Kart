@@ -65,8 +65,8 @@ struct ServiceLedger {
     mutating func reset() { self = ServiceLedger() }
 }
 
-/// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title, the access point
-/// only on the title and main menu, achievements, Time Trial scores, and Game Center's own screens.
+/// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title or main menu
+/// (lead decision), the access point only there too, achievements, Time Trial scores, and Game Center's own screens.
 /// Debug builds with `-BKFakeGameCenter YES` stand in a signed-in player that never reaches Game Center: every unlock,
 /// progress step, score, and screen is written to the log instead (the Simulator has no signed-in account). The stand-in
 /// and everything it logs are compiled only into Debug builds.
@@ -84,7 +84,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private(set) var alias: String?
     /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
     private var playerID: String?
-    /// Game Center's sign-in screen, waiting for the title.
+    /// Game Center's sign-in screen, waiting for the title or main menu.
     private var signInScreen: UIViewController?
     private var screen: String?
     private var accessPointOn = false
@@ -146,8 +146,8 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private func authenticated(_ vc: UIViewController?, _ error: Error?) {
         if let vc {
             signInScreen = vc
-            BKLog.say("services: Game Center has a sign-in screen; it waits for the title")
-            presentSignInIfOnTitle()
+            BKLog.say("services: Game Center has a sign-in screen; it waits for the title or main menu")
+            presentSignInIfOnMenu()
             return
         }
         let player = GKLocalPlayer.local
@@ -199,11 +199,13 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         bridge?.send(event: "services.changed", data: data)
     }
 
-    private func presentSignInIfOnTitle() {
-        guard let vc = signInScreen, screen == "title", let host, host.presentedViewController == nil,
-              UIApplication.shared.applicationState == .active, overlaysAllowed() else { return }
+    private func presentSignInIfOnMenu() {
+        // the title or the main menu only: never over a race or any other screen, never while the game is on the TV
+        guard let vc = signInScreen, Services.accessPointScreens.contains(screen ?? ""), let host,
+              host.presentedViewController == nil, UIApplication.shared.applicationState == .active, overlaysAllowed()
+        else { return }
         signInScreen = nil
-        BKLog.say("services: showing Game Center's sign-in screen on the title")
+        BKLog.say("services: showing Game Center's sign-in screen on \(screen ?? "?")")
         host.present(vc, animated: true)
     }
 
@@ -213,13 +215,13 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     func screenChanged(_ s: String?) {
         screen = s
         updateAccessPoint()
-        presentSignInIfOnTitle()
+        presentSignInIfOnMenu()
     }
 
     /// The app came back to the front, or the game moved between the phone and the TV.
     func refresh() {
         updateAccessPoint()
-        presentSignInIfOnTitle()
+        presentSignInIfOnMenu()
     }
 
     private func updateAccessPoint() {

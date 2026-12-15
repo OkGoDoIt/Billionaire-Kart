@@ -2,8 +2,8 @@
 /* The web side of the native apps (src/platform/), checked against a fake app. Each case loads the real game in
    Chromium; where a case has an app, a stand-in window.BKShell is injected before any page script runs (as the
    iPhone, Android, and desktop apps do) that records every message the page posts and keeps its own copy of the save
-   with the apps' compare-and-set rule: a write lands only if its `base` is the app's current stamp for the key (or 0
-   for a key it does not have); otherwise the app answers with its own copy as a 'store.changed' conflict.
+   with the apps' compare-and-set rule: a write lands if its `base` is the app's current stamp for the key, or if the
+   app does not have the key at all; otherwise the app answers with its own copy as a 'store.changed' conflict.
    It checks:
      - without an app nothing changes: no BKShell, no messages, no extra storage, the get-the-app sheet still offered;
      - with one: app.boot (first), app.hello, app.ready; no get-the-app sheet or button; app.state and
@@ -23,7 +23,8 @@
        vibrationActuator gets exactly the calls it got before W5 (a recorded sequence);
      - a TV remote (form 'tv', keys as an Android WebView delivers them: key 'Enter' / 'ArrowDown' … with no code)
        starts the game from the title, moves through the main menu, opens and leaves Options, starts a race, and
-       Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one.
+       Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one; a race hint never names
+       a key there: no hint with the remote alone, the controller's button with one connected.
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
        the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
@@ -107,8 +108,8 @@ function fakeShell(cfg) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
         const a = m.args, cur = kept[a.key];
-        if (cur ? a.base === cur.at : a.base === 0) kept[a.key] = { v: a.value, at: a.at };
-        else if (cur) deliver({ v: 1, ev: 'store.changed', data: { key: a.key, value: cur.v, at: cur.at, source: 'conflict' } });
+        if (!cur || a.base === cur.at) kept[a.key] = { v: a.value, at: a.at };
+        else deliver({ v: 1, ev: 'store.changed', data: { key: a.key, value: cur.v, at: cur.at, source: 'conflict' } });
       } else if (Number.isInteger(m.id)) {
         // a request the case set an answer for (window.__replies, or cfg.replies): { ok: true, value } or { ok: false, error }
         const r = (window.__replies || cfg.replies || {})[m.cmd];
@@ -622,6 +623,16 @@ try {
     await clean(c, 'full storage, older copy');
   }
 
+  // 7b. the page holds a stamp for a key the app has lost: its next write lands whatever its base, and the stamps agree
+  {
+    const c = await open({ shell: { save: { [KEY]: { v: save({ stats: { races: 3 } }), at: 1000 } }, native: {} } });
+    const { page } = c;
+    await page.evaluate(() => { BK.app.save.data.stats.races = 9; BK.app.save.write(); });
+    await page.waitForTimeout(300);
+    const w = sets(await posts(page), KEY).pop(), n = await native(page, KEY), st = await stamps(page);
+    ok(w?.args.base > 0 && n?.data.stats.races === 9 && n.at === w.args.at && st[KEY] === n.at, 'the app lost a key this page has a stamp for: the next write lands and the stamps agree: base ' + w?.args.base);
+    await clean(c, 'lost key');
+  }
   // 8. no shared merge loaded: nothing mirrored, rather than a merge that drops records
   {
     const N = { [KEY]: { v: save({ stats: { races: 7 } }), at: 1000 } };
@@ -791,6 +802,24 @@ try {
     ok(w.screen === 'race', 'TV: Center through the menus starts a race');
     ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
     await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    // the race hint: with no controller there is no button to name; with one, a held item names its button
+    const hint = pad => page.evaluate(async pad => {
+      const list = pad ? [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 1 }] : [];
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
+      const k = BK.app.session.race.players[0], seen = new Set();
+      for (let i = 0; i < 100; i++) {   // up to 10 s: a hint rests 6 s after the one before it
+        k.item = 'boost'; k.itemUses = 1; k.rouletteT = 0;
+        const card = document.querySelector('.hint-card');
+        if (card && !card.hidden) { seen.add(card.innerText.replace(/\s+/g, ' ').trim()); if (/Use item/.test(card.innerText)) break; }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      k.item = null;
+      return [...seen];
+    }, pad);
+    const alone = await hint(false), padded = await hint(true);
+    ok(!alone.length, 'TV: no race hint with the remote alone: ' + JSON.stringify(alone));
+    ok(padded.includes('LB Use item') && !padded.some(t => /Space|Enter|Shift|[↑↓←→]/.test(t)), 'TV: with a controller, a held item says its button: ' + JSON.stringify(padded));
+    await page.evaluate(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
     w = await remote('MediaPlayPause', 'Play/Pause');
     ok(w.screen === 'pause', 'TV: Play/Pause pauses the race');
     w = await remote('MediaPlayPause', 'Play/Pause');
@@ -854,8 +883,9 @@ try {
   // 15. progress from a browser: "Bring in your progress?"
   const pack = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const GHOST2 = KEY + ':ghost:mars-colony:100';
-  const theirs = { [KEY]: save({ stats: { races: 12, wins: 3 }, best: { 'davos:100': { race: 70, racer: 'sam' }, 'mars-colony:100': { race: 80, racer: 'sam' }, 'capitol-hill:100': { lap: 20 } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.05 } }),
-    [GHOST]: save({ racer: 'sam', time: 99, step: 0.1, d: [] }), [GHOST2]: save({ racer: 'sam', time: 81, step: 0.1, d: [] }), 'other-key': 'ignored' };
+  const RUN = [0, 0, 0, 0, 1, 0, 1, 0.1];   // two samples of a ghost's run (src/core/ghost.js)
+  const theirs = { [KEY]: save({ stats: { races: 12, wins: 3 }, best: { 'davos:100': { race: 70, racer: 'sam' }, 'mars-colony:100': { race: 80, racer: 'sam' }, 'capitol-hill:100': { lap: 20 }, 'davos:tt:100': { race: 99, racer: 'sam' }, 'mars-colony:tt:100': { race: 81, racer: 'sam' } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.05 } }),
+    [GHOST]: save({ racer: 'sam', time: 99, step: 0.1, d: RUN }), [GHOST2]: save({ racer: 'sam', time: 81, step: 0.1, d: RUN }), 'other-key': 'ignored' };
   const mine = { [KEY]: { v: save({ stats: { races: 3 }, best: { 'davos:100': { race: 60, racer: 'elon' } }, settings: { music: 0.7 } }), at: 1000 }, [GHOST]: { v: save({ racer: 'elon', time: 61, step: 0.1, d: [] }), at: 1100 } };
   {
     const c = await open({ shell: { save: mine, native: mine }, phone: true });
@@ -864,7 +894,7 @@ try {
     await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
-    ok(/Bring in your progress\?/.test(text || '') && /2 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
+    ok(/Bring in your progress\?/.test(text || '') && /4 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 3 && BK.app.menus.focusEl?.textContent === 'Bring it in'), 'moved link: nothing merged before the player chooses; Bring it in has focus');
     const before = sets(await posts(page), KEY).length;
     await page.evaluate(() => { const a = BK.app.audio; window.__sounds = []; if (a?.ui) { const real = a.ui.bind(a); a.ui = n => { window.__sounds.push(n); return real(n); }; } });
@@ -882,7 +912,33 @@ try {
     ok((await stored(page, GHOST))?.time === 61 && (await stored(page, GHOST2))?.time === 81 && (await native(page, GHOST2))?.data.time === 81 && (await native(page, GHOST))?.data.time === 61,
       'Bring it in: a ghost already kept stays (61 s), a new one comes in (Mars, 81 s) and goes to the app');
     ok(await page.evaluate(() => localStorage.getItem('other-key') === null), 'Bring it in: keys that are not the game\'s are ignored');
+    // the same link again: everything in it is here already, so nothing is asked
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
+    await page.waitForTimeout(600);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'the same moved link again: its progress is in this save already, so nothing is asked');
     await clean(c, 'bring it in');
+  }
+  {
+    // a crafted link: made-up keys, a ghost faster than its own record, number-like counters, and unlocks
+    const junk = { [KEY]: save({ stats: { races: 5, 'ach:wins_25': 1, 'racer:elon': 3, 'racer:nobody': 9, ...Object.fromEntries(Array.from({ length: 512 }, (_, i) => [String(i), 1])) }, best: { 'davos:tt:150': { race: 90 }, 'davos:tt:200': { race: 90 } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3, fake: 'x' } } }),
+      [KEY + ':ghost:davos:150']: save({ racer: 'sam', time: 1, step: 0.1, d: RUN }), [KEY + ':ghost:davos:200']: save({ racer: 'sam', time: 90, step: 0.1, d: RUN }),
+      [KEY + ':ghost:mars-colony:150']: save({ racer: 'sam', time: 95, step: 0.1, d: 'x' }) };
+    for (let i = 0; i < 63; i++) junk[KEY + ':junk' + i] = save({ time: 1 });
+    const c = await open({ shell: { save: mine, native: mine } });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(junk));
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
+    const before = (await posts(page)).length;
+    await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Bring it in').click());
+    await page.waitForTimeout(600);
+    const r = await page.evaluate(k => ({ keys: Object.keys(localStorage).filter(x => x.startsWith(k + ':')).sort(), stats: BK.app.save.data.stats, trophy: BK.app.save.data.trophies['seed:100'] }), KEY);
+    const sent = [...new Set((await posts(page)).slice(before).filter(m => m.cmd === 'store.set').map(m => m.args.key))].sort();
+    ok(r.keys.join() === [GHOST, KEY + ':ghost:davos:200'].sort().join() && sent.join() === [KEY, KEY + ':ghost:davos:200'].join(),
+      'a crafted moved link: no made-up keys, no ghost faster than its record, no damaged ghost; only a real ghost is stored and sent: ' + r.keys.join() + ' / ' + sent.join());
+    ok(r.stats.races === 5 && r.stats['racer:elon'] === 3 && !('racer:nobody' in r.stats) && !('0' in r.stats) && !('ach:wins_25' in r.stats) && JSON.stringify(Object.keys(r.trophy).sort()) === '["points","rank","stars"]',
+      'a crafted moved link: counters and racer counts for real racers come in; no unlocks, number-like counters, or unknown trophy fields: ' + JSON.stringify(r.stats).slice(0, 200));
+    await clean(c, 'crafted moved link');
   }
   {
     const c = await open({ shell: { save: mine, native: mine, launchUrl: '/#moved=' + pack(theirs) }, first: ['title', 'bringProgress'] });
@@ -913,7 +969,7 @@ try {
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
-    ok(/2 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
+    ok(/4 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
     await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
     await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.stringify(BK.app.save.data));
@@ -1085,6 +1141,69 @@ try {
     await clean(c, 'bundled online');
   }
 
+  // 17b. the bundled copy hands a room or challenge link to the live game (amendment 11: nav.goLive with url, 'liveLink')
+  {
+    const LL = ['store', 'live', 'links', 'liveLink'];
+    const goes = async page => (await posts(page)).filter(m => m.cmd === 'nav.goLive');
+    const screenBefore = async (page, m) => (await posts(page)).filter(x => x.cmd === 'app.state' && x.t <= m.t).pop()?.args.screen;
+    const c = await open({ shell: { mode: 'bundled', caps: LL, liveAvailable: true } });
+    const { page } = c;
+    await toMain(page);
+    await link(page, '/?room=BCDF');
+    await page.waitForTimeout(400);
+    let g = await goes(page);
+    ok(g.length === 1 && g[0].args.then === 'title' && g[0].args.url === base.replace(/\/$/, '') + '/?room=BCDF' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'),
+      'bundled with liveLink: a room link sends nav.goLive {then:"title", url} once, from the main menu: ' + JSON.stringify(g.map(m => m.args)));
+    // from Options: back to the main menu first, then the notice with the challenge link
+    await page.evaluate(() => BK.app.menus.open('options'));
+    await link(page, '/s/AbCdEf123456');
+    await page.waitForTimeout(400);
+    g = await goes(page);
+    ok(g.length === 2 && g[1].args.url === base.replace(/\/$/, '') + '/?c=AbCdEf123456' && await screenBefore(page, g[1]) === 'main' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.menus.stack.length),
+      'bundled with liveLink: a challenge link from Options returns to the main menu, then sends the notice: ' + JSON.stringify(g[1]?.args));
+    // the app finds the live game gone after all
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: false } }));
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink: when the app then says the live game is down, the "Can\'t reach the online server" screen');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    // now the live game is down: a room link says so and sends nothing
+    await link(page, '/?room=BCDF');
+    await page.waitForTimeout(400);
+    ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink, live game down: a room link shows the unreachable screen and sends nothing');
+    await page.keyboard.press('Enter');
+    // held through a race: the notice goes once, from the main menu, after the player leaves the results
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: true } }));
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
+    await racing(page);
+    await link(page, '/?room=WXZB');
+    await page.waitForTimeout(600);
+    ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.pendingLink?.room === 'WXZB'), 'bundled with liveLink: a room link during a race waits, nothing sent');
+    await finish(page);
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 240000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    ok((await goes(page)).length === 2, 'bundled with liveLink: the results stay up, nothing sent');
+    await page.evaluate(() => [...document.querySelectorAll('.screen-results .btn')].find(b => b.textContent.includes('Main menu')).click());
+    await page.waitForTimeout(1500);
+    g = await goes(page);
+    ok(g.length === 3 && g[2].args.url === base.replace(/\/$/, '') + '/?room=WXZB' && await screenBefore(page, g[2]) === 'main' && await page.evaluate(() => !BK.app.pendingLink),
+      'bundled with liveLink: the held room link goes once, from the main menu, after the results: ' + JSON.stringify(g.slice(2).map(m => m.args)));
+    await clean(c, 'bundled live link');
+  }
+  {
+    // the live game is reachable, but the app cannot take a link: the unreachable screen, and no url ever sent
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'live', 'links'], liveAvailable: true } });
+    const { page } = c;
+    await toMain(page);
+    await link(page, '/?room=BCDF');
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable') && !(await posts(page)).some(m => m.cmd === 'nav.goLive'), 'bundled without liveLink: a room link shows the unreachable screen and sends no nav.goLive');
+    await page.evaluate(() => BK.app.goOnline());
+    await page.waitForTimeout(300);
+    ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').every(m => !('url' in m.args)), 'bundled without liveLink: nav.goLive never carries a url');
+    await clean(c, 'bundled no live link');
+  }
+
   // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
   //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse
   //     pointer, as an Android TV's web view reports one. Nothing is pressed first: a key press would count as a keyboard.
@@ -1205,6 +1324,13 @@ try {
       await c.page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); });
       const rows = await rowsOf(c.page);
       ok(!rows.includes('Vibration') && rows.includes('Tilt to steer') && rows.includes('Automatic accelerate') && rows.includes('Pause in portrait'), 'W4b browser, phone: Options as before (touch rows, no Vibration): ' + rows.join(', '));
+      // Vibration turned off while a controller was connected (the row is gone with it): the phone still buzzes as before
+      const buzz = await c.page.evaluate(() => {
+        const log = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(ms); return true; } });
+        const I = BK.app.input; I.assign = ['any']; I.touch.active = true; I.rumbleFocused = true;
+        return [true, false].map(on => { log.length = 0; BK.app.save.settings.rumble = on; BK.app.haptics.tap(12); I.rumble(0, 1, 1, 150); return log.join(); });
+      });
+      ok(buzz[0] === '12,50' && buzz[1] === buzz[0], 'W4b browser, phone: with Vibration off (set while a controller was connected), the touch buzz and the hit buzz go on as before: ' + JSON.stringify(buzz));
       await clean(c, 'W4b browser phone');
     }
     // a desktop app with quit and window: Quit last in the row and app.quit; Full screen follows window.changed and sends window.setMode
@@ -1233,10 +1359,19 @@ try {
       await page.waitForTimeout(2800); const pausedLater = await idle();
       ok(!early && later && !moved && again && !paused && !pausedLater, `W4b desktop app: the pointer hides 2.5 s into a race, comes back on a move, hides again, and stays while paused (${[early, later, moved, again, paused, pausedLater]})`);
       await page.evaluate(() => BK.app.quitToMenu()); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
+      // a pad's Right from Time Trial stays among the modes (never onto Quit, at the end of the small row)
+      await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn.big')].find(b => b.querySelector('.btn-label').textContent === 'Time Trial'), false); M.handle('right'); });
+      ok(await page.evaluate(() => BK.app.menus.focusEl?.querySelector('.btn-label')?.textContent === 'Time Trial'), 'W4b desktop app: Right from Time Trial goes nowhere (not onto Quit)');
       const n1 = (await posts(page)).length;
+      await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .row .btn')].find(b => b.textContent === 'Quit'), false); M.handle('confirm'); });
+      const asked = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, text: document.querySelector('.screen-quit')?.innerText.replace(/\s+/g, ' ').trim(), focus: BK.app.menus.focusEl?.textContent }));
+      ok(asked.screen === 'quit' && /Quit the game\?/.test(asked.text || '') && asked.focus === 'Cancel' && !(await posts(page)).slice(n1).some(m => m.cmd === 'app.quit'), 'W4b desktop app: Quit asks first, with Cancel focused, and sends nothing yet: ' + JSON.stringify(asked));
+      await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && BK.app.menus.focusEl?.textContent === 'Quit') && !(await posts(page)).slice(n1).some(m => m.cmd === 'app.quit'), 'W4b desktop app: Cancel goes back to the main menu, focus on Quit, nothing sent');
       await page.evaluate(() => [...document.querySelectorAll('.main-nav .row .btn')].find(b => b.textContent === 'Quit').click());
+      await page.evaluate(() => [...document.querySelectorAll('.screen-quit .btn')].find(b => b.textContent === 'Quit').click());
       const quit = (await posts(page)).slice(n1).filter(m => m.cmd === 'app.quit');
-      ok(quit.length === 1 && !('id' in quit[0]) && JSON.stringify(quit[0].args) === '{}', 'W4b desktop app: Quit sends app.quit {} (a notice)');
+      ok(quit.length === 1 && !('id' in quit[0]) && JSON.stringify(quit[0].args) === '{}', 'W4b desktop app: Quit, then Quit on the question, sends app.quit {} (a notice)');
       await clean(c, 'W4b desktop app');
     }
     // a phone app with every capability: no Quit, no Full screen or Keyboard or Pause in portrait; Vibration (the app's
@@ -1366,6 +1501,12 @@ try {
       await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
       const race = await page.evaluate(() => ({ touch: !!BK.app.session?.touch, overlay: !!document.querySelector('.tc-zone'), hudTouch: !!document.querySelector('.hud-touch'), assist: BK.app.session?.race.players[0].assist?.steer || 0 }));
       ok(!race.touch && !race.overlay && !race.hudTouch && race.assist === 0, 'W4b TV: a race has no touch overlay and no steering assist: ' + JSON.stringify(race));
+      ok(await page.evaluate(async () => {
+        const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+        A.online.state = 'ready'; A.online.me = { id: 'm1', handle: { title: 0, n: 1234 }, rating: { valuation: 0 } };
+        const t = A.online.s_online().el.textContent;
+        return /A private room\. Share the code\./.test(t) && !/link/i.test(t);
+      }), 'W4b TV: the Online screen speaks of a code, not a link');
       // the friends room: your name is a button the D-pad passes over; only confirming it opens the field; no Share link
       await page.evaluate(() => BK.app.quitToMenu());
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
@@ -1381,7 +1522,148 @@ try {
       await page.keyboard.press('Enter'); await page.waitForTimeout(100);
       const back = await page.evaluate(() => ({ btn: !!document.querySelector('.ol-name-btn'), active: document.activeElement?.className }));
       ok(focusName && opened && back.btn && /ol-name-btn/.test(back.active || ''), 'W4b TV room: focus on the name does not open the field; confirming does; Enter hands it back to the button: ' + JSON.stringify(back));
+      // typing a name while the room updates (the name's own echo does that): the field keeps the keyboard
+      await page.evaluate(() => document.querySelector('.ol-name-btn').click());
+      await page.keyboard.press('KeyQ'); await page.waitForTimeout(600);
+      await page.evaluate(() => BK.app.menus.screen.onRoom({ ...BK.app.online.room }));
+      await page.keyboard.press('KeyZ'); await page.waitForTimeout(100);
+      const typing = await page.evaluate(() => ({ tag: document.activeElement?.tagName, value: document.querySelector('input.ol-name-in')?.value }));
+      ok(typing.tag === 'INPUT' && /qz$/i.test(typing.value || ''), 'TV room: a room update while typing a name leaves the field focused, and later letters go in: ' + JSON.stringify(typing));
+      ok(await page.evaluate(async () => (await BK.app.online.hasCamera) === false), 'TV room: no camera, so no Scan buttons');
       await clean(c, 'W4b TV');
+    }
+  }
+  // 20. the review's fixes: the TV race hint, the game on a TV (Play on TV), typing is not a keyboard, the app's own
+  //     landscape, and the pause card's device word
+  {
+    const XPAD = { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    const hint = page => page.evaluate(() => { const c = document.querySelector('.hud .hint-card'); return c && !c.hidden ? c.textContent : ''; });
+    const startRace = async page => {
+      await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
+      await page.waitForFunction(() => BK.app.session && !BK.app.attract && ['countdown', 'racing'].includes(BK.app.session.phase), null, { timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(1200);
+    };
+    // a TV with only its remote (arrow keys, as an Android TV delivers them): no key names in the race hint
+    {
+      const c = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'live', 'links'] } });
+      const { page } = c;
+      await toMain(page);
+      await page.keyboard.press('ArrowUp');
+      await startRace(page);
+      const none = await hint(page);
+      await page.evaluate(() => BK.app.quitToMenu());
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(p => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [p] }), XPAD);
+      await startRace(page);
+      const pad = await hint(page);
+      ok(none === '' && /^A Go/.test(pad) && !/[↑←→]/.test(none + pad), 'TV: the race hint never names keys: nothing with the remote alone, the controller\'s buttons with one connected: ' + JSON.stringify([none, pad]));
+      await clean(c, 'TV hint');
+    }
+    // a phone app playing on a TV (Play on TV): no touch controls or touch hints there; they come back with the game
+    {
+      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'externalDisplay'] } });
+      const { page } = c;
+      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'external' } }));
+      await page.evaluate(p => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [p] }), XPAD);
+      await startRace(page);
+      const away = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
+      const awayHint = await hint(page);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { width: 1920, height: 1080 }, using: 'device' } }));
+      await page.waitForTimeout(300);
+      const back = await page.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.tc')).display, hudTouch: document.querySelector('.hud').classList.contains('hud-touch') }));
+      ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch,
+        'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
+      await clean(c, 'Play on TV touch');
+    }
+    // a Switch pad the app names 'nin': the printed names; the same pad in a browser keeps the Xbox-style ones
+    for (const app of [true, false]) {
+      const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
+      const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await c.page.waitForTimeout(100); }
+      const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
+      ok(names === (app ? 'BAYX' : 'ABXY'), `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
+      await clean(c, 'Switch pad names');
+    }
+    // menu haptics for a touch player, and the share sheet's anchor
+    {
+      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'haptics', 'share'], replies: { 'share.open': { ok: true, value: { result: 'shared' } } } } });
+      const { page } = c;
+      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      const n0 = (await posts(page)).length;
+      await page.evaluate(() => { [...document.querySelectorAll('.main-nav .btn')].find(b => b.textContent === 'Options').click(); BK.app.menus.back(); });
+      const fx = (await posts(page)).slice(n0).filter(m => m.cmd === 'haptic.play').map(m => m.args.fx).join();
+      ok(fx === 'uiConfirm,uiBack', 'a touch player feels a button press and Back: ' + fx);
+      const box = await page.evaluate(async () => { const P = (await import('/src/platform/platform.js')).default, b = document.querySelector('.main-nav .btn'), r = b.getBoundingClientRect(); await P.share({ title: 'x', anchor: b }); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; });
+      const sent = (await posts(page)).filter(m => m.cmd === 'share.open').pop();
+      ok(JSON.stringify(sent?.args.anchor) === JSON.stringify(box), 'share.open carries the pressed button as its anchor: ' + JSON.stringify(sent?.args.anchor));
+      await clean(c, 'menu haptics and anchor');
+    }
+    // keys typed into a text field (a phone's on-screen keyboard) are not a keyboard; a key outside one is
+    {
+      const c = await open({ phone: true, shell: { form: 'phone' } });
+      const { page } = c;
+      await page.evaluate(() => { const i = document.createElement('input'); i.id = 'typing'; document.body.appendChild(i); i.focus(); });
+      await page.keyboard.press('KeyA');
+      const typed = await page.evaluate(async () => (await import('/src/platform/device.js')).hasKeyboard());
+      await page.evaluate(() => { document.getElementById('typing').remove(); document.body.focus(); });
+      await page.keyboard.press('KeyA');
+      const pressed = await page.evaluate(async () => (await import('/src/platform/device.js')).hasKeyboard());
+      ok(!typed && pressed, `a phone app: typing into a field does not count as a keyboard (${typed}); a key outside one does (${pressed})`);
+      await clean(c, 'typing is not a keyboard');
+    }
+    // an app that holds the screen sideways: an upright frame during its turn never pauses the race
+    {
+      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'orientation', 'orientation.lock'] } });
+      const { page } = c;
+      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await startRace(page);
+      await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(600);
+      await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(600);
+      ok(await page.evaluate(() => !BK.app.session.paused && !BK.app.menus.visible && !document.body.classList.contains('must-turn')), 'orientation.lock: an upright frame while the app turns the screen does not pause the race');
+      await clean(c, 'app landscape');
+    }
+    // Back from a screen puts the focus on the button that opened it (a browser with the keyboard, as every input)
+    {
+      const c = await open({});
+      const { page } = c;
+      await toMain(page);
+      const back = [];
+      for (const label of ['Options', 'Records', 'How to play']) {
+        await page.evaluate(l => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn')].find(b => b.textContent === l), false); }, label);
+        await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+        await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+        back.push(await page.evaluate(() => BK.app.menus.screen?.spec.name + ':' + BK.app.menus.focusEl?.textContent));
+      }
+      ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
+      await clean(c, 'focus after Back');
+    }
+    // no Online: Quick Race spans the second row, and Down and Up still reach it from every button above and below
+    for (const [label, opts] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }]]) {
+      const c = await open(opts);
+      await toMain(c.page);
+      const walk = await c.page.evaluate(() => {
+        const M = BK.app.menus, name = e => e?.querySelector('.btn-label')?.textContent, at = l => [...document.querySelectorAll('.main-nav .btn')].find(b => name(b) === l);
+        const go = (from, dir) => { M.focus(at(from), false); M.handle(dir); return name(M.focusEl); };
+        return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), go('Quick Race', 'up'), go('Quick Race', 'down')];
+      });
+      ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
+      await clean(c, 'menu walk');
+    }
+    // a tablet app without the lock (iPad), held upright: the pause card names the tablet
+    {
+      const c = await open({ phone: true, shell: { form: 'tablet', os: 'ipados', caps: ['store', 'live', 'links', 'orientation'] } });
+      const { page } = c;
+      await page.waitForTimeout(600); await page.touchscreen.tap(400, 200);
+      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await startRace(page);
+      await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(800);
+      const t = await page.evaluate(() => document.querySelector('.screen-pause')?.innerText.replace(/\s+/g, ' ').trim() || '');
+      ok(/Turn your tablet sideways/i.test(t), 'a tablet held upright: the pause card says "Turn your tablet sideways": ' + t);
+      await clean(c, 'tablet pause word');
     }
   }
   await servicesCases();

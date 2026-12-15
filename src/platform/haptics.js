@@ -104,9 +104,10 @@ export class Haptics {
   }
 
   /** A touch control was pressed: the app's tap effect where it has one, else the browser's own vibration of ms
-      (as before), and nothing when Vibration is off. */
+      (as before). Inside an app nothing when Vibration is off; a browser buzzes as it always did (its Vibration row
+      is about controllers, and shows only while one that rumbles is connected). */
   tap(ms) {
-    if (!rumbleOn(this.app)) return;
+    if (shell && !rumbleOn(this.app)) return;
     if (has('haptics')) { this.ui('tap'); return; }
     if (g?.navigator?.vibrate) { try { g.navigator.vibrate(ms); } catch { /* not allowed here */ } }
   }

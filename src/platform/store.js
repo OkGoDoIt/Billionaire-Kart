@@ -9,6 +9,7 @@
    In a browser, or in an app without 'store', nothing here does anything. */
 import { shell, has, notify, on } from './bridge.js';
 import { cleanSave } from '../core/save.js';
+import { GHOST_SAMPLES } from '../core/ghost.js';
 
 const KEY = 'billionaire-kart-v2';
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;   // the keys an app accepts (3.4)
@@ -159,44 +160,82 @@ function arrived({ key, value, at, source }) {
 }
 if (active()) on('store.changed', arrived);
 
-/** Progress from a browser, carried by a `#moved=` link (architecture 4.7; the format src/moved.js packs).
-    With no game (`importMoved(null, packed)`) it only checks and counts: all or nothing, as src/moved.js reads it, so
-    a damaged or cut-off link is `{ ok: false }`. With the game, after the player confirmed: the main save is merged
-    into the game's own save in memory (the better of every record, this app's settings) and written, which sends it
-    to the app; each time-trial ghost is written only where none is kept here. Counts come from the incoming save:
-    records = best times with a race time, trophies, races, and time-trial ghosts. */
-export function importMoved(game, packed) {
-  const none = { ok: false, records: 0, trophies: 0, races: 0, ghosts: 0 };
-  const unpack = globalThis.BKSaveMerge?.unpack, merge = globalThis.BKSaveMerge?.better;
-  if (typeof packed !== 'string' || !packed || typeof unpack !== 'function' || typeof merge !== 'function') return none;
+/* What a #moved= link may bring: the main save, and time-trial ghosts for listed tracks under their own keys. */
+const GHOST_KEY = /^billionaire-kart-v2:ghost:([a-z0-9-]{1,60}):(50|100|150|200)$/;
+/** A ghost as src/core/ghost.js saves it: { racer, step, time, d: [x, y, z, yaw, …] }, at most GHOST_SAMPLES samples. */
+const isGhost = g => isObj(g) && Number.isFinite(g.time) && g.time > 0 && Number.isFinite(g.step) && g.step > 0
+  && Array.isArray(g.d) && g.d.length >= 8 && g.d.length % 4 === 0 && g.d.length <= 4 * GHOST_SAMPLES && g.d.every(Number.isFinite)
+  && (g.racer === undefined || (typeof g.racer === 'string' && g.racer.length <= 120));
+
+/** Read a #moved= link: all or nothing, as src/moved.js reads it. Only what a browser's own play earns comes in: best
+    times, trophies (without fields this version does not know), the five counters, and racer counts for known racers
+    (never achievement unlocks: they are earned again from the records, architecture 7.1), plus ghosts for listed
+    tracks that are no faster than the link's own best for that track and class. `known` = { tracks, racers } (ids). */
+function readMoved(packed, known) {
+  const unpack = globalThis.BKSaveMerge?.unpack;
+  if (typeof packed !== 'string' || !packed || typeof unpack !== 'function') return null;
   const entries = [];
   try {
     const came = unpack(packed);
-    if (!isObj(came)) return none;
+    if (!isObj(came)) return null;
     for (const key of Object.keys(came)) {
       if (key !== KEY && !key.startsWith(KEY + ':')) continue;
       const value = came[key];
-      if (typeof value !== 'string' || !parse(value)) return none;   // one damaged entry: nothing comes in
-      if (mirrored(key)) entries.push([key, value]);
+      if (typeof value !== 'string' || !parse(value)) return null;   // one damaged entry: nothing comes in
+      entries.push([key, value]);
     }
-  } catch { return none; }
-  if (!entries.length) return none;
-  const main = entries.find(([k]) => k === KEY), theirs = main ? cleanSave(parse(main[1])) : null;
+  } catch { return null; }
+  const main = entries.find(([k]) => k === KEY);
+  let theirs = null;
+  if (main) {
+    theirs = cleanSave(parse(main[1]));
+    const counters = Object.keys(cleanSave(null).stats), racers = known.racers || [];
+    theirs.stats = Object.fromEntries(Object.entries(theirs.stats).filter(([k]) => counters.includes(k) || (k.startsWith('racer:') && racers.includes(k.slice(6)))));
+    theirs.trophies = Object.fromEntries(Object.entries(theirs.trophies).map(([k, t]) => [k, { rank: t.rank, points: t.points, stars: t.stars }]));
+  }
+  const tracks = known.tracks || [], ghosts = [];
+  for (const [key, value] of entries) {
+    const m = GHOST_KEY.exec(key), g = m && parse(value), best = m && theirs?.best[`${m[1]}:tt:${m[2]}`]?.race;
+    if (m && tracks.includes(m[1]) && isGhost(g) && best > 0 && g.time >= best) ghosts.push([key, value]);
+  }
+  return { theirs, ghosts };
+}
+/** The main save with the link's progress merged in (a copy; the game's own is not changed). */
+const mergedWith = (game, theirs) => cleanSave(globalThis.BKSaveMerge.better(JSON.parse(JSON.stringify(game.data)), JSON.parse(JSON.stringify(theirs))));
+
+/** Progress from a browser, carried by a `#moved=` link (architecture 4.7; the format src/moved.js packs).
+    With no game (`importMoved(null, packed, known)`) it only checks and counts: a damaged or cut-off link is
+    `{ ok: false }`. With the game, after the player confirmed: the main save is merged into the game's own save in
+    memory (the better of every record, this app's settings) and written, which sends it to the app; each time-trial
+    ghost is written only where none is kept here. Counts come from the incoming save: records = best times with a race
+    time, trophies, races, and time-trial ghosts. */
+export function importMoved(game, packed, known = {}) {
+  const none = { ok: false, records: 0, trophies: 0, races: 0, ghosts: 0 };
+  if (typeof globalThis.BKSaveMerge?.better !== 'function') return none;
+  const read = readMoved(packed, known);
+  if (!read || (!read.theirs && !read.ghosts.length)) return none;
+  const { theirs, ghosts } = read;
   const out = {
     ok: true,
     records: theirs ? Object.values(theirs.best).filter(b => b.race > 0).length : 0,
     trophies: theirs ? Object.keys(theirs.trophies).length : 0,
     races: theirs ? theirs.stats.races : 0,
-    ghosts: entries.length - (main ? 1 : 0),
+    ghosts: ghosts.length,
   };
   if (!game) return out;
-  if (theirs) {
-    game.data = cleanSave(merge(JSON.parse(JSON.stringify(game.data)), theirs));
-    game.write();
-  }
-  for (const [key, value] of entries) {
-    if (key === KEY || parse(get(key))) continue;   // a ghost already here stays
+  if (theirs) { game.data = mergedWith(game, theirs); game.write(); }
+  for (const [key, value] of ghosts) {
+    if (parse(get(key))) continue;   // a ghost already here stays
     put(key, value); mirrorSet(key, value);
   }
   return out;
+}
+
+/** Would bringing in this link change anything in the game's save (a better record, a ghost this copy lacks)? */
+export function movedChanges(game, packed, known = {}) {
+  if (!game || typeof globalThis.BKSaveMerge?.better !== 'function') return false;
+  const read = readMoved(packed, known);
+  if (!read) return false;
+  if (read.ghosts.some(([key]) => !parse(get(key)))) return true;
+  return !!read.theirs && canonical(mergedWith(game, read.theirs)) !== canonical(game.data);
 }

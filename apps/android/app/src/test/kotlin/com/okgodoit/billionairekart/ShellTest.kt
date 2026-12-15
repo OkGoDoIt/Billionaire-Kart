@@ -2,6 +2,7 @@ package com.okgodoit.billionairekart
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,19 +140,47 @@ class ShellTest {
         assertFalse(s.liveAvailable)
         s.onNetwork(true); s.onForeground(61_000)
         assertTrue("no re-probe inside the first backoff step", f.probes.isEmpty())
-        f.advance(60_000); s.onForeground(61_000); f.answer(true)
+        f.advance(59_000)
+        assertTrue("nothing before the minute is up", f.probes.isEmpty())
+        f.advance(1_000) // amendment 3: the app checks again by itself, no foreground or network event
+        assertEquals(1, f.probes.size); f.answer(true)
         assertTrue("offered again after 1 min", s.liveAvailable)
-        // it fails the same way again: the wait grows to 5 min
+        // it fails the same way again: the next check is 5 min later
         s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.bootFailed", live)
         assertFalse(s.liveAvailable)
         f.advance(120_000); s.onForeground(61_000)
         assertTrue("still backing off at 2 min", f.probes.isEmpty())
-        f.advance(181_000); s.onForeground(61_000); f.answer(true)
+        f.advance(180_000)
+        assertEquals("checked at 5 min", 1, f.probes.size); f.answer(true)
         assertTrue(s.liveAvailable)
         // a live load that reaches app.ready clears the record
         s.goLive("title"); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
         assertEquals(Shell.Phase.LIVE, s.phase)
         assertEquals(listOf(bundled, "$live/?go=online", bundled, "$live/", bundled, "$live/"), f.loads)
+        f.advance(3_600_000)
+        assertTrue("no timed checks once live", f.probes.isEmpty())
+    }
+
+    @Test fun timedLiveChecksRunOnlyOnTheMenuAndStopAfterThree() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live); f.advance(Shell.BOOT_MS) // a live page that never booted
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        s.lastScreen = "race"
+        f.advance(60_000)
+        assertTrue("never mid-race", f.probes.isEmpty())
+        s.lastScreen = "results"
+        assertTrue(f.probes.isEmpty())
+        s.lastScreen = "main" // the check that fell due mid-race runs on the way back to the menu
+        assertEquals(1, f.probes.size); f.answer(false)
+        assertFalse(s.liveAvailable)
+        f.advance(299_000); assertTrue(f.probes.isEmpty())
+        f.advance(1_000); assertEquals("second check at 5 min", 1, f.probes.size); f.answer(false)
+        f.advance(899_000); assertTrue(f.probes.isEmpty())
+        f.advance(1_000); assertEquals("third check at 15 min", 1, f.probes.size); f.answer(false)
+        f.advance(3_600_000)
+        assertTrue("no fourth timed check", f.probes.isEmpty())
+        s.lastScreen = "title"; assertTrue(f.probes.isEmpty())
+        assertEquals(listOf("$live/", bundled), f.loads) // nothing reloads by itself
     }
 
     @Test fun startPathAndForcedBundle() {
@@ -196,6 +225,7 @@ class ShellTest {
         f.advance(600_000); s.lastScreen = "title"; s.onNetwork(true); s.goLive("online")
         assertTrue(f.probes.isEmpty())
         assertEquals(stoppedLoads, f.loads.size)
+        assertFalse("a tap does nothing while a page runs", shell(Fake()).restartAfterStop("tap"))
         s.onForeground(5_000) // even a short trip away: back in front, start again
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
@@ -214,13 +244,19 @@ class ShellTest {
             assertTrue(s.onRendererGone()); liveReady()
         }
         assertEquals(List(11) { "$live/" }, f.loads)
-        // a later burst still gets its bundled try, after a quiet minute
+        // a burst ends on the bundled copy, once
         f.advance(61_000)
         repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
         assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
-        f.advance(120_000)
-        repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
-        assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
+        // however long the bundled copy then holds, its next crash stops (amendment 4, as iOS CrashLimit)
+        f.advance(600_000)
+        val loads = f.loads.size
+        assertFalse(s.onRendererGone())
+        assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertEquals(loads, f.loads.size)
+        s.onForeground(1_000)
+        liveReady()
+        assertTrue("back in front: the count and the bundled try start over", s.onRendererGone())
     }
 
     // ---- amendment 2: a room or Online link on the bundled copy's menu tries the live game first ----
@@ -285,5 +321,65 @@ class ShellTest {
         b.onCommit(live); g.advance(Shell.BOOT_MS)
         assertEquals(Shell.Phase.BUNDLED, b.phase)
         assertFalse(b.liveAvailable)
+    }
+
+    // ---- amendment 11: nav.goLive can carry a link ----
+
+    @Test fun goLiveIsAllowedOnlyFromTheBundledMenu() {
+        val f = Fake(); val s = bundledByProbe(f)
+        assertTrue("before the page says where it is: not yet", !s.mayGoLive(Origins.BUNDLED))
+        s.lastScreen = "main"; assertTrue(s.mayGoLive(Origins.BUNDLED))
+        s.lastScreen = "title"; assertTrue(s.mayGoLive(Origins.BUNDLED))
+        assertFalse("not from a live page", s.mayGoLive(live))
+        assertFalse(s.mayGoLive(null))
+        for (screen in listOf("race", "results", "pause", "onlineHub", "racerSelect")) {
+            s.lastScreen = screen; assertFalse(screen, s.mayGoLive(Origins.BUNDLED))
+        }
+        // and never once the live copy is showing
+        val g = Fake(); val l = shell(g)
+        l.start(); g.answer(true); l.onCommit(live); l.onMessage("app.boot", live); l.onMessage("app.ready", live)
+        l.lastScreen = "main"
+        assertFalse(l.mayGoLive(Origins.BUNDLED))
+    }
+
+    @Test fun goLiveWithALinkLoadsLiveWithItAsLaunchUrl() {
+        val f = Fake(); val s = bundledByProbe(f); s.lastScreen = "main"
+        var launch: String? = null
+        s.goLive("online") { launch = "$live/?room=BCDF" }
+        assertNull("nothing before the live origin answers", launch)
+        f.answer(true)
+        assertEquals("$live/?room=BCDF", launch)
+        assertEquals(listOf("$live/"), f.loads) // the page routes the link after its title, as at a cold start
+        assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
+    }
+
+    @Test fun goLiveWithALinkWhenTheSiteIsDownTellsThePage() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onNetwork(true); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        f.loads.clear()
+        var launch: String? = null
+        s.goLive("title") { launch = "x" }
+        f.answer(false)
+        assertNull(launch)
+        assertTrue(f.loads.isEmpty())
+        assertEquals(listOf(true, false), f.available)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+    }
+
+    @Test fun aTapOnTheEmptyScreenAfterACrashStopStartsAgain() {
+        val f = Fake(); val s = shell(f)
+        fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
+        s.start(); liveReady()
+        repeat(3) { s.onRendererGone(); liveReady() }
+        s.onRendererGone() // the bundled copy
+        assertFalse(s.onRendererGone())
+        assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertTrue(s.restartAfterStop("tap"))
+        assertEquals(Shell.Phase.PROBING, s.phase)
+        liveReady()
+        assertFalse("only from a stop", s.restartAfterStop("tap"))
+        assertTrue("the count started over", s.onRendererGone())
     }
 }

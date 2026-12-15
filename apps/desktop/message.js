@@ -1,7 +1,9 @@
 'use strict';
 /* One message from the page (contract 3.2, amendment 5): parse it and hold it to its command's size limit. A request
    (it has an id) that is too large is answered `invalid`, never dropped in silence; a notice that is too large is
-   dropped, and so is anything past 16 MB, which only a hostile page could send. Plain Node, unit-tested. */
+   dropped. Past 16 MB, which only a page bypassing the bridge could send, nothing is parsed: the id is read from the
+   head, where the bridge always writes it ({"v":1,"id":<n>,...), and the request is answered; anything else is
+   dropped. Plain Node, unit-tested. */
 
 const KB = 1024, MB = 1024 * KB;
 const LIMIT = { 'store.set': 2.5 * MB, 'share.open': 4 * MB, 'media.saveImage': 4 * MB };
@@ -13,7 +15,10 @@ const limitFor = cmd => LIMIT[cmd] || DEFAULT_LIMIT;
 function readMessage(raw) {
   if (typeof raw !== 'string') return { drop: 'not a string' };
   let m;
-  if (raw.length > PARSE_MAX) return { drop: 'too large to read' };
+  if (raw.length > PARSE_MAX) {
+    const head = /^\{"v":1,"id":([1-9]\d{0,14}),/.exec(raw.slice(0, 40));
+    return head ? { id: +head[1], error: 'invalid', message: 'oversize' } : { drop: 'too large to read' };
+  }
   try { m = JSON.parse(raw); } catch { return { drop: 'not JSON' }; }
   if (!m || typeof m !== 'object' || m.v !== 1 || typeof m.cmd !== 'string') return { drop: 'not a v1 message' };
   const id = Number.isInteger(m.id) && m.id > 0 ? m.id : null;

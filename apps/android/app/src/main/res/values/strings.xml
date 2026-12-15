@@ -7,4 +7,6 @@
     <string name="update_line">Billionaire Kart needs a newer version of %1$s.</string>
     <string name="update_provider_fallback" translatable="false">Android System WebView</string>
     <string name="update_button">Update</string>
+    <!-- DRAFT: replaces the button when the device has no store and no browser to open. -->
+    <string name="update_no_store">Update %1$s in this device’s app store.</string>
 </resources>

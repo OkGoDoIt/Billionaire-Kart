@@ -7,7 +7,8 @@
         app.bootFailed before app.ready -> BUNDLED; app.ready -> LIVE
      5. BUNDLED loads <bundled>/ and is final for this attempt.
    While bundled, the controller probes again (every 60 s, backing off 1, 5, 15 min after failures, and at once on
-   resume) and reports changes; a live load happens again only when the player asks (nav.goLive), or when a room or
+   resume, when the network comes back, and when the app returns to the front after 60 s or more away) and reports
+   changes; a live load happens again only when the player asks (nav.goLive), or when a room or
    Online link arrives on the title or main menu (liveForLink, amendment 2). A live load that fails takes the offer
    away (liveAvailable false) and checks again after 1, then 5, then 15 minutes; that count resets only when a live
    page reaches app.ready (amendment 3), so a bad live deploy cannot pull the player into the same failing load on
@@ -20,6 +21,7 @@ const COMMIT_MS = 8000, BOOT_MS = 5000, PROBE_MS = 3000;
 const REPROBE_OK_MS = 60000, BACKOFF_MS = [60000, 5 * 60000, 15 * 60000];
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 const CRASH_MAX = 3, CRASH_WINDOW_MS = 60000;
+const AWAY_MS = 60000;
 
 /* The probe itself, given a fetch: 200 and a commit SHA, or it is not the game (a captive portal, an error page). */
 async function probeLive(fetch, liveOrigin, ms = PROBE_MS) {
@@ -32,8 +34,8 @@ async function probeLive(fetch, liveOrigin, ms = PROBE_MS) {
 
 class LoadController {
   constructor({ liveOrigin, bundledOrigin, startPath = null, forceBundled = false, isOnline = () => true, probe, load,
-    log = () => {}, onLiveAvailable = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
-    Object.assign(this, { liveOrigin, bundledOrigin, startPath, forceBundled, isOnline, probe, load, log, onLiveAvailable, timers, now });
+    log = () => {}, onLiveAvailable = () => {}, onStopped = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
+    Object.assign(this, { liveOrigin, bundledOrigin, startPath, forceBundled, isOnline, probe, load, log, onLiveAvailable, onStopped, timers, now });
     this.state = 'idle';        // idle | probing | loading | committed | booting | live | bundled | stopped
     this.gen = 0;               // bumps on every START and every shell-started load; stale async results are ignored
     this.watch = false;
@@ -114,11 +116,21 @@ class LoadController {
     return true;
   }
 
-  /* The app is in front again: a page that stopped after crashing gets one more go. */
-  onForeground() {
-    if (this.state !== 'stopped') return;
-    this.crashes = []; this.crashLoop = false;
-    this.start('foreground after crashes');
+  /* The app is in front again (awayMs: how long it was not): a page that stopped after crashing gets one more go,
+     and after 60 s or more away the bundled copy checks the live game at once (5.2). */
+  onForeground(awayMs = 0) {
+    if (this.state === 'stopped') {
+      this.crashes = []; this.crashLoop = false;
+      return this.start('foreground after crashes');
+    }
+    if (awayMs >= AWAY_MS) this.probeNow();
+  }
+
+  /* The OS's network state, polled: when it comes back, the bundled copy checks the live game at once (5.2). */
+  onNetwork(online) {
+    const was = this.online;
+    this.online = !!online;
+    if (this.online && was === false) this.probeNow();
   }
 
   /* The renderer died (not a clean exit). */
@@ -136,7 +148,11 @@ class LoadController {
     this.gen++; this._clear(); this._clearProbe();
     this.state = 'stopped';
     this.log('load: the page keeps crashing; not reloading');
+    this.onStopped();   // the window is empty now: the player is told, and can reload or quit
   }
+
+  /* The player asked to reload a page that stopped after crashing (the same as coming back to the front). */
+  reload() { if (this.state === 'stopped') this.onForeground(); }
 
   /* Main frame committed (Electron did-navigate). */
   onCommit(url, httpCode = 200) {
@@ -161,8 +177,13 @@ class LoadController {
     else if (cmd === 'app.ready') { this._clear(); this.state = 'live'; this.failures = 0; this.log('load: live and ready'); }
   }
 
-  /* The player chose Online (or Play) on the bundled copy. stillOk() is asked again after the probe, as above. */
-  async goLive(then, stillOk = () => true) {
+  /* A live load the shell started and still watches: it can yet fall back to the bundled copy (until app.ready). */
+  watchingLive() { return this.watch && ['loading', 'committed', 'booting'].includes(this.state); }
+
+  /* The player chose Online (or Play) on the bundled copy, or followed a link only the live game can serve
+     (amendment 11: beforeLoad hands that link to the live load as its launchUrl, and the live copy loads at /).
+     stillOk() is asked again after the probe, as above. */
+  async goLive(then, stillOk = () => true, beforeLoad = null) {
     if (this.state !== 'bundled') return;
     const g = this.gen;
     this._clearProbe();
@@ -171,10 +192,11 @@ class LoadController {
     this._probed(ok);
     if (!ok || !stillOk()) return;
     this._clearProbe();
-    this._live(then === 'online' ? '/?go=online' : '/', true);
+    if (beforeLoad) beforeLoad();
+    this._live(!beforeLoad && then === 'online' ? '/?go=online' : '/', true);
   }
 
-  /* Resume from sleep, network back: probe now if bundled. */
+  /* Resume from sleep, network back, back in front: probe now if bundled. Only this one probe skips the backoff. */
   probeNow() { if (this.state === 'bundled') this._scheduleProbe(0); }
 
   /* Waits 1, 5, then 15 minutes, by the number of failed checks in a row (a failed live load counts as one). */
@@ -207,6 +229,12 @@ class LoadController {
   }
 }
 
+/* The page's last reported screen is its title or main menu (for a link from outside, also none reported yet): the
+   only places the app may swap the bundled copy for the live one (5.2, amendments 2 and 11). */
+function onMenuScreen(screen, orUnknown = false) {
+  return (orUnknown && screen == null) || screen === 'title' || screen === 'main';
+}
+
 /* scheme://host[:port] of a URL. Node's URL gives "null" as the origin of a custom scheme such as bkapp://game,
    which Chromium (where bkapp is registered as standard) calls bkapp://game, so build it from the parts. */
 function origin(url) {
@@ -235,4 +263,4 @@ function shellUserAgent(fallback, appName, version, os, form) {
   return ua + ` BillionaireKart/${version} (${os}; ${form})`;
 }
 
-module.exports = { LoadController, probeLive, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };
+module.exports = { LoadController, probeLive, onMenuScreen, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS, AWAY_MS };

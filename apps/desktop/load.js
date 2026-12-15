@@ -161,6 +161,9 @@ class LoadController {
     else if (cmd === 'app.ready') { this._clear(); this.state = 'live'; this.failures = 0; this.log('load: live and ready'); }
   }
 
+  /* A live load the shell started and still watches: it can yet fall back to the bundled copy (until app.ready). */
+  watchingLive() { return this.watch && ['loading', 'committed', 'booting'].includes(this.state); }
+
   /* The player chose Online (or Play) on the bundled copy. stillOk() is asked again after the probe, as above. */
   async goLive(then, stillOk = () => true) {
     if (this.state !== 'bundled') return;

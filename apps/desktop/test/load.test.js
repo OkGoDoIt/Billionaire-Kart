@@ -332,3 +332,18 @@ test('amendment 6: the user agent carries the app token once, with the device, a
   assert.equal(ua.split('BillionaireKart/').length, 2);
   assert.ok(shellUserAgent(chrome.replace(' BillionaireKart/1.0.0', ''), 'Billionaire Kart', '1.0.0', 'linux', 'handheld').endsWith('Safari/537.36 BillionaireKart/1.0.0 (linux; handheld)'));
 });
+
+test('a watched live load holds its launch link until app.ready: it can still fall back to the bundled copy', async () => {
+  const { c } = rig();
+  await c.start();
+  assert.equal(c.watchingLive(), true);
+  c.onCommit(LIVE + '/', 200);
+  c.onMessage('app.boot', LIVE);
+  assert.equal(c.watchingLive(), true);   // app.hello now must not drop the link
+  c.onMessage('app.bootFailed', LIVE);    // the 20 s silence after hello
+  assert.equal(c.state, 'bundled');
+  assert.equal(c.watchingLive(), false);  // the bundled page's hello delivers it
+  const r = rig({ ctl: { startPath: '/apps/shared/probe.html' } });
+  await r.c.start();
+  assert.equal(r.c.watchingLive(), false); // an unwatched load cannot fall back: hello delivers
+});

@@ -264,13 +264,15 @@ function onMessage(from, raw) {
   if (r.error) { log('bk:msg refused:', r.message); return fail(r.id, r.error, r.message); }
   const { m, id, args } = r;
   switch (m.cmd) {
-    case 'app.hello':   // the page has its launchUrl: delivered (a link that came after its snapshot went as link.open)
-      if (docLaunch && launchUrl === docLaunch) launchUrl = null;
-      docLaunch = null;
+    case 'app.hello':
+      // The page has its launchUrl. A live load the shell is still watching can yet fall back to the bundled copy,
+      // which must get the link too, so there it counts as delivered only at app.ready (as on iOS and Android).
+      if (!ctl.watchingLive()) launchDelivered();
       if (windowCtl) windowCtl.hello();
       return;
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
+      if (m.cmd === 'app.ready') launchDelivered();
       if (smoke && from === BUNDLED) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
       return ctl.onMessage(m.cmd, from);
     case 'app.quit':
@@ -300,6 +302,13 @@ function onMessage(from, raw) {
     }
     default: if (id) fail(id, 'unsupported', m.cmd);
   }
+}
+
+/* The current document's launchUrl reached it: drop it, unless a newer link has replaced it meanwhile (a link that
+   came after its snapshot went to it as link.open). */
+function launchDelivered() {
+  if (docLaunch && launchUrl === docLaunch) launchUrl = null;
+  docLaunch = null;
 }
 
 /* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's

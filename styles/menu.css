@@ -224,7 +224,8 @@
   .screen-pause .panel.narrow:is(:has(> .btn:nth-of-type(6)), :has(> .turn-sub)) > h1 { margin-bottom: 0; }
   .screen-pause .panel.narrow:is(:has(> .btn:nth-of-type(6)), :has(> .turn-sub)) > .turn-sub { margin-bottom: calc(var(--u) * 0.4) !important; }
 }
-.screen-results, .screen-cupResults { justify-content: center; background: linear-gradient(90deg, rgba(11,13,32,0.2), rgba(11,13,32,0.55)); align-items: flex-end; }
+/* safe center: a table taller than the screen (four players' results on a phone) starts at its top, where it can be scrolled to */
+.screen-results, .screen-cupResults { justify-content: center; justify-content: safe center; background: linear-gradient(90deg, rgba(11,13,32,0.2), rgba(11,13,32,0.55)); align-items: flex-end; }
 .screen-cupResults { background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.35)); }
 .panel.results, .panel.cupres { width: min(100%, calc(var(--u) * 70)); margin: auto 0; padding: calc(var(--u) * 1.8) calc(var(--u) * 2.4); }
 .panel.results h1, .panel.cupres h1 { font-size: calc(var(--u) * 3.6); }

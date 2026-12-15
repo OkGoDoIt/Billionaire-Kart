@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+/* A player with only a controller can read every list: Records, How to play, a race's results, a cup's final
+   standings, and the Rich List. A fake gamepad presses the D-pad down until the last row of each list is in view,
+   then up until the first row is back, at phone (both ways up), tablet, and desktop sizes. The Rich List's rows come
+   from a stand-in /api/leaderboard, so no server is needed.
+   Usage: node tools/pad-scroll-check.mjs [--root <game folder>] [--shots <dir>]      exits 1 on any failure */
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { takeSlot } from './slot.mjs';
+
+await takeSlot('pad-scroll-check');   // two heavy jobs at a time on this machine: see slot.mjs
+
+const args = process.argv.slice(2), opt = {};
+for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
+const ROOT = resolve(opt.root || join(dirname(fileURLToPath(import.meta.url)), '..'));
+if (opt.shots) await mkdir(opt.shots, { recursive: true });
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
+const server = http.createServer(async (req, res) => {
+  try {
+    let p = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+    if (p.endsWith('/') || p === ROOT) p = join(p, 'index.html');
+    const data = await readFile(p);
+    res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
+  } catch { res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+const SIZES = [
+  { name: 'phone', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true },
+  { name: 'small-phone', viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true },
+  { name: 'phone-upright', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: 'tablet', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true },
+  { name: 'desktop', viewport: { width: 1280, height: 720 } },
+];
+const BOARD = { rows: Array.from({ length: 50 }, (_, i) => ({ rank: i + 1, handle: { title: i % 7, n: 1000 + i }, valuation: 5e9 - i * 7e7, me: false })), me: null };
+
+// open each list; first and last are the rows that must come into view
+const LISTS = [
+  { name: 'records', open: "BK.app.menus.open('records')", first: '.records tbody tr:first-child', last: '.records tbody tr:last-child' },
+  { name: 'howto', open: "BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.howto .tips li:last-child' },
+  { name: 'howtoPad', open: "BK.app.input.lastDevice = 'pad0'; BK.app.menus.open('howto')", first: '.howto .panel h3', last: '.howto .tips li:last-child' },
+  { name: 'results', open: `(() => { const { RACERS, TRACKS } = window.__content;
+      const results = RACERS.slice(0, 8).map((racer, i) => ({ racer, rank: i + 1, time: 95 + i * 1.7, bestLap: 30.5 + i / 3, isPlayer: i === 2, playerIndex: i === 2 ? 0 : -1, estimated: false, kart: { lapTimes: [31, 32, 32] }, stats: { drifts: 9, boosts: 4, topSpeed: 30, coins: 7, overtakes: 3 } }));
+      BK.app.menus.open('results', { results, gp: null, track: TRACKS[0], records: null, best: 3 }); })()`, first: '.res-table .res-row:first-child', last: '.panel.results .foot' },
+  { name: 'gpResults4', open: `(() => { const { RACERS, TRACKS } = window.__content, racers = RACERS.slice(0, 8);
+      const results = racers.map((racer, i) => ({ racer, rank: i + 1, time: 95 + i * 1.7, bestLap: 30.5 + i / 3, points: 15 - i, isPlayer: i % 2 === 0, playerIndex: i % 2 === 0 ? i / 2 : -1, estimated: false, kart: { lapTimes: [31, 32, 32] }, stats: { hitsGiven: 2, hitsTaken: 1, drifts: 9, boosts: 4, topSpeed: 30, coins: 7, overtakes: 3 } }));
+      const totals = Object.fromEntries(racers.map((r, i) => [r.id, 40 - i * 4]));
+      BK.app.menus.open('results', { results, gp: { totals, index: 1, count: 4, last: false }, track: TRACKS[0], records: { newBestRace: true, newBestLap: true, players: 4, raceBy: 0, lapBy: 2 }, best: null }); })()`, first: '.panel.results h1', last: '.panel.results .foot' },
+  { name: 'cupResults', open: `(() => { const { RACERS, CUPS } = window.__content;
+      const standings = RACERS.slice(0, 8).map((racer, i) => ({ racer, points: 60 - i * 6, isPlayer: i === 1 }));
+      BK.app.menus.open('cupResults', { cup: CUPS[0], standings, playerRanks: [2], stars: 0 }); })()`, first: '.res-table .res-row:first-child', last: '.panel.cupres .foot' },
+  { name: 'richList', open: "(async () => { const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css; A.menus.open('onlineBoard'); })()", first: '.ol-board .res-row:first-child', last: '.ol-board .res-row:last-child' },
+];
+
+const fails = [], log = [];
+let browser;
+try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
+catch { browser = await chromium.launch({ headless: true }); }
+for (const size of SIZES) {
+  const { name: sizeName, ...ctxOpts } = size;
+  const ctx = await browser.newContext({ ...ctxOpts, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons };
+    window.__pad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad, null, null, null] });
+  });
+  await ctx.route('**/api/leaderboard*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BOARD) }));
+  await ctx.route('**/api/me*', r => r.fulfill({ status: 404, body: '' }));
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base + '?intro=0', { waitUntil: 'load' });
+  await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
+  if (await page.$('.install-overlay')) { await page.click('.install-play'); await page.waitForTimeout(300); }
+  await page.evaluate(async () => {
+    const [{ RACERS }, { TRACKS }, { CUPS }] = await Promise.all(['racers', 'tracks', 'cups'].map(n => import(`/src/content/${n}.js`)));
+    window.__content = { RACERS, TRACKS, CUPS };
+  });
+  // the D-pad: one press is a press and a release, a frame or more each, as a player's thumb would do it
+  const press = async button => {
+    await page.evaluate(b => { const p = window.__pad; p.buttons[b] = { pressed: true, value: 1, touched: true }; p.timestamp++; }, button);
+    await page.waitForTimeout(70);
+    await page.evaluate(b => { const p = window.__pad; p.buttons[b] = { pressed: false, value: 0, touched: false }; p.timestamp++; }, button);
+    await page.waitForTimeout(260);   // the smooth scroll settles
+  };
+  // fully in view: inside the window and inside every box that clips it
+  const inView = sel => page.evaluate(s => {
+    const e = document.querySelector(s); if (!e) return null;
+    const r = e.getBoundingClientRect();
+    if (r.top < -1 || r.bottom > innerHeight + 1) return false;
+    for (let a = e.parentElement; a; a = a.parentElement) {
+      if (!/auto|scroll|hidden/.test(getComputedStyle(a).overflowY)) continue;
+      const q = a.getBoundingClientRect(); if (r.top < q.top - 1 || r.bottom > q.bottom + 1) return false;
+    }
+    return true;
+  }, sel);
+  for (const L of LISTS) {
+    const label = `${sizeName} ${L.name}`;
+    try {
+      await page.evaluate(`BK.app.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['zuck'], cc: 100, level: 'normal' }; BK.app.menus.reset('main'); ${L.open}`);
+      await page.waitForSelector(L.last, { state: 'attached', timeout: 15000 });
+      await page.waitForTimeout(900);
+      // start from the top of the screen, as a player who just opened it and pressed up to the first thing
+      for (let i = 0; i < 12 && !(await inView(L.first)); i++) await press(12);
+      if (!(await inView(L.first))) {
+        if (opt.shots) await page.screenshot({ path: join(opt.shots, `${sizeName}-${L.name}-start.png`) });
+        fails.push(`${label}: the first row is not in view at the start ${JSON.stringify(await page.evaluate(s => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return [r.top, r.bottom, innerHeight, getComputedStyle(e).transform, getComputedStyle(e).opacity]; }, L.first))}`); continue; }
+      let downs = 0;
+      while (!(await inView(L.last)) && downs < 40) { await press(13); downs++; }
+      if (opt.shots) await page.screenshot({ path: join(opt.shots, `${sizeName}-${L.name}-end.png`) });
+      if (!(await inView(L.last))) { fails.push(`${label}: the last row never came into view (${downs} presses down)`); continue; }
+      let ups = 0;
+      while (!(await inView(L.first)) && ups < 40) { await press(12); ups++; }
+      if (!(await inView(L.first))) { fails.push(`${label}: the first row never came back (${ups} presses up)`); continue; }
+      log.push(`${label}: last row in view after ${downs} down, first row back after ${ups} up`);
+    } catch (e) { fails.push(`${label}: ${e.message.split('\n')[0]}`); }
+  }
+  if (errors.length) fails.push(`${sizeName}: page errors: ${[...new Set(errors)].join(' | ')}`);
+  await ctx.close();
+}
+await browser.close(); server.close();
+console.log(log.join('\n'));
+if (fails.length) console.log('FAILED:\n' + fails.join('\n'));
+else console.log('pad-scroll-check: ok');
+process.exit(fails.length ? 1 : 0);

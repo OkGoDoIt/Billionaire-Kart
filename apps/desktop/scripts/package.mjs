@@ -88,7 +88,15 @@ const [dir] = await packager({
   // macOS
   appBundleId: 'com.okgodoit.billionairekart', appCategoryType: 'public.app-category.racing-games',
   protocols: [{ name: NAME, schemes: ['bkart'] }],
-  extendInfo: { NSCameraUsageDescription: 'Scan a friend’s room code.', LSMinimumSystemVersion: '12.0' },
+  // Electron's Info.plist asks for more than the game uses, in generic words a player would see if macOS ever asked:
+  // each says what is true for this game (DRAFT strings for the owner). The microphone is always refused (main.js).
+  extendInfo: {
+    NSCameraUsageDescription: 'Scan a friend’s room code.', LSMinimumSystemVersion: '12.0',
+    NSMicrophoneUsageDescription: 'Billionaire Kart doesn’t use the microphone.',
+    NSAudioCaptureUsageDescription: 'Billionaire Kart doesn’t record sound.',
+    NSBluetoothAlwaysUsageDescription: 'Use your Bluetooth controller.',
+    NSBluetoothPeripheralUsageDescription: 'Use your Bluetooth controller.',
+  },
   // Windows version resources
   win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });

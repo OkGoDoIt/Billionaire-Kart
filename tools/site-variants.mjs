@@ -3,8 +3,8 @@
    for trying updates in the real apps.
 
    As a tool: node tools/site-variants.mjs <folder> <name>=<kind>[@<minutes>] …
-     kind: same (nothing changed), race (the race code changed), words (only the title's words), broken (the game no
-     longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
+     kind: same (nothing changed), race (the race code changed), words (only the title's words), broken (the race code
+     changed, and the game no longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -16,11 +16,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const edit = (file, from, to) => ({ file, change: text => { if (!text.includes(from)) throw new Error(`${file} no longer holds "${from}"`); return text.replace(from, to); } });
 /* Same length on purpose: a cache that went by name and size alone would show the old file. */
 const WORDS = edit('src/ui/menus.js', 'Eight egos. One trophy.', 'Eight egos. TWO trophy.');
+const RACE = { file: 'src/race/kart.js', change: text => text + '\n// another version of the race\n' };
 const KINDS = {
   same: [],
   words: [WORDS],
-  race: [WORDS, { file: 'src/race/kart.js', change: text => text + '\n// another version of the race\n' }],
-  broken: [WORDS, edit('src/game/app.js', 'export class App {', 'export class App { {')],
+  race: [WORDS, RACE],
+  broken: [RACE, edit('src/game/app.js', 'export class App {', 'export class App { {')],
 };
 
 /** Returns deploy(name, kind, minutes): publishes into `out`/`name` and returns { dir, sha, race }. */

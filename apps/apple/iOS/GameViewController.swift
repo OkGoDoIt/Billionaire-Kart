@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import Network
 import Photos
+import LinkPresentation
 
 /// The one screen: a full-screen WKWebView running the game, a native splash until the first page commits, and the
 /// phone capabilities of the bridge (architecture 3.6.1-3.6.9, 10.1).
@@ -294,16 +295,20 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     private func share(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         var items: [Any] = []
-        if let text = a.string("text", max: 4000), !text.isEmpty { items.append(text) }
-        if let u = a.string("url", max: 4000) {
-            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
-            items.append(url)
-        }
+        let text = a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 }
+        // The picture goes first and names the sheet's header, so the player sees the poster they are sharing (with
+        // the text first, iOS previews a plain text glyph).
         if let img = a.object("image") {
             guard let (data, _) = GameViewController.decodeImage(img), let image = UIImage(data: data) else {
                 return reply(.failure(.invalid("image")))
             }
-            items.append(image)
+            let title = text ?? a.string("title", max: 400) ?? ""
+            items.append(SharedPicture(image: image, title: title))
+        }
+        if let text { items.append(text) }
+        if let u = a.string("url", max: 4000) {
+            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
+            items.append(url)
         }
         if items.isEmpty, let title = a.string("title", max: 400), !title.isEmpty { items.append(title) }
         guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
@@ -599,4 +604,28 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         webView.loadHTMLString(html, baseURL: URL(string: "https://example.invalid/"))
     }
     #endif
+}
+
+/// A picture for the share sheet whose header shows it, titled with the share's text (LPLinkMetadata).
+private final class SharedPicture: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let title: String
+
+    init(image: UIImage, title: String) {
+        self.image = image
+        self.title = title
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { image }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { image }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let m = LPLinkMetadata()
+        m.title = title
+        m.imageProvider = NSItemProvider(object: image)
+        m.iconProvider = NSItemProvider(object: image)
+        return m
+    }
 }

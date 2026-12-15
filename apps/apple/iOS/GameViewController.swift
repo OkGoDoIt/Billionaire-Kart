@@ -28,6 +28,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let pathMonitor = NWPathMonitor()
     private var started = false
     private var bundledBuild = ""
+    private var gameRoot = Bundle.main.bundleURL.appendingPathComponent("Game")
     private var racing = false
     private var orientationLocked = false
     private var keepAwake = false
@@ -46,7 +47,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = GameViewController.night
-        let gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
+        gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
             ?? Bundle.main.bundleURL.appendingPathComponent("Game")
         bundledBuild = (try? String(contentsOf: gameRoot.appendingPathComponent("version.txt"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -93,6 +94,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
         loader.webView = webView
         loader.onStart = { [weak self] in self?.showSplash(true) }
+        loader.onStopped = { [weak self] in self?.showStopped() }
         loader.onCommit = { [weak self] in self?.showSplash(false) }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
@@ -136,7 +138,57 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         loader.start(reason: "launch")
     }
 
+    /// Shown on the splash after repeated crashes, when nothing reloads by itself: the words and the button of the
+    /// game's own boot failure (index.html .boot-fail).
+    private var stoppedView: UIView?
+
+    private func showStopped() {
+        stoppedView?.removeFromSuperview()
+        GameFonts.register(from: gameRoot.appendingPathComponent("assets/fonts"))
+        let line = UILabel()
+        line.text = "The game didn't load."
+        line.font = GameFonts.body(22)
+        line.textColor = .white
+        line.textAlignment = .center
+        line.numberOfLines = 0
+        line.accessibilityTraits = .header
+        let button = UIButton(type: .custom)
+        button.setTitle("Reload", for: .normal)
+        button.titleLabel?.font = GameFonts.display(26)
+        button.setTitleColor(PlayingOnTVView.ink, for: .normal)
+        button.backgroundColor = UIColor(red: 0x2e / 255.0, green: 0xe6 / 255.0, blue: 0xa6 / 255.0, alpha: 1)
+        button.layer.borderWidth = 4
+        button.layer.borderColor = PlayingOnTVView.ink.cgColor
+        button.layer.cornerRadius = 30
+        button.contentEdgeInsets = UIEdgeInsets(top: 13, left: 40, bottom: 9, right: 40)   // Luckiest Guy sits high
+        button.addAction(UIAction { [weak self] _ in self?.loader.reloadAfterStop() }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [line, button])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 20
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        splash.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: splash.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: splash.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: splash.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
+        ])
+        stoppedView = stack
+        #if DEBUG
+        // -BKSelfTest reload-tap: press Reload from native code after 8 s (no finger in the Simulator).
+        if config.selfTest == "reload-tap" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak button] in
+                BKLog.say("selftest: pressing Reload")
+                button?.sendActions(for: .touchUpInside)
+            }
+        }
+        #endif
+    }
+
     private func showSplash(_ on: Bool) {
+        stoppedView?.removeFromSuperview()
+        stoppedView = nil
         if on {
             splash.alpha = 1
             splash.isHidden = false

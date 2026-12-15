@@ -33,6 +33,8 @@ final class LoadController {
     var probeLive: (String, @escaping (Bool, String) -> Void) -> Void = LoadController.probe
 
     var onStart: (() -> Void)?
+    /// Nothing will load by itself any more (repeated crashes): the splash offers Reload.
+    var onStopped: (() -> Void)?
     var onCommit: (() -> Void)?
     /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
     var onScreen: ((String?) -> Void)?
@@ -221,7 +223,8 @@ final class LoadController {
             watched = nil
             phase = .idle
             onStart?()   // the splash covers the dead page
-            BKLog.say("load: stopped after crashes; next start when the app comes back to the foreground")
+            onStopped?()
+            BKLog.say("load: stopped after crashes; next start on Reload or when the app comes back to the foreground")
         }
     }
 
@@ -321,6 +324,13 @@ final class LoadController {
         let was = networkSatisfied
         networkSatisfied = satisfied
         if satisfied && was == false { probeForLive(trigger: "network back") }
+    }
+
+    /// The player pressed Reload on the stopped screen: the crash limit starts over, as after a return to the front.
+    func reloadAfterStop() {
+        guard crashLimit.stopped else { return }
+        crashLimit.reset()
+        start(reason: "Reload after repeated crashes")
     }
 
     func cameToForeground(after away: TimeInterval) {

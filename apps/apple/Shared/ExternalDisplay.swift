@@ -568,6 +568,7 @@ final class GameButton: UIControl {
 enum GameFonts {
     private static var done = false
     private(set) static var displayName: String?
+    private(set) static var bodyName: String?
 
     static func register(from root: URL) {
         guard !done else { return }
@@ -587,12 +588,21 @@ enum GameFonts {
                     BKLog.say("fonts: \(file) not registered (\(error?.takeRetainedValue().localizedDescription ?? "?"))")
                 }
             }
-            if file.hasPrefix("luckiest"), let d = descs.first,
-               let name = CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) as? String {
-                displayName = name
+            if let d = descs.first, let name = CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) as? String {
+                if file.hasPrefix("luckiest") { displayName = name } else { bodyName = name }
             }
         }
         BKLog.say("fonts: display font \(displayName.flatMap { UIFont(name: $0, size: 12) != nil ? $0 : nil } ?? "missing, using the system font")")
+    }
+
+    /// Fredoka at semibold (the game's body text), or the system's rounded face when the file could not be read.
+    static func body(_ size: CGFloat) -> UIFont {
+        if let n = bodyName, let f = UIFont(name: n, size: size) {
+            let d = f.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
+            return UIFont(descriptor: d, size: size)
+        }
+        let base = UIFont.systemFont(ofSize: size, weight: .semibold)
+        return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
     }
 
     /// Luckiest Guy, or the system's heaviest rounded face when the file could not be read.

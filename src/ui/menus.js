@@ -531,7 +531,7 @@ export class Menus {
         label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
         return;
       }
-      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
+      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
       let how = 'Link copied';
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();

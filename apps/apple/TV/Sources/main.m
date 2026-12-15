@@ -4,6 +4,7 @@
 // The game itself is the same web game the iPhone app runs; everything is in GameController.m.
 #import <UIKit/UIKit.h>
 #import "GameController.h"
+#import "Log.h"
 
 @interface BKAppDelegate : UIResponder <UIApplicationDelegate>
 @end
@@ -41,18 +42,21 @@
     self.window.rootViewController = _game;
     [self.window makeKeyAndVisible];
 }
-- (void)sceneWillResignActive:(UIScene *)scene { [_game lifecycleIsPause:YES reason:@"inactive"]; }
+- (void)sceneDidDisconnect:(UIScene *)scene { BKSay(@"scene: disconnected"); }
+- (void)sceneWillResignActive:(UIScene *)scene { BKSay(@"scene: will resign active"); [_game lifecycleIsPause:YES reason:@"inactive"]; }
 - (void)sceneDidEnterBackground:(UIScene *)scene {
+    BKSay(@"scene: in the background");
     _backgroundedAt = [NSDate date];
     [_game lifecycleIsPause:YES reason:@"background"];
 }
 - (void)sceneWillEnterForeground:(UIScene *)scene {
     NSTimeInterval away = _backgroundedAt ? -[_backgroundedAt timeIntervalSinceNow] : 0;
     _backgroundedAt = nil;
+    BKSay(@"scene: coming to the foreground (away %.0f s)", away);
     [_game lifecycleIsPause:NO reason:@"background"];
     [_game cameToForegroundAfter:away];
 }
-- (void)sceneDidBecomeActive:(UIScene *)scene { [_game lifecycleIsPause:NO reason:@"inactive"]; }
+- (void)sceneDidBecomeActive:(UIScene *)scene { BKSay(@"scene: active"); [_game lifecycleIsPause:NO reason:@"inactive"]; }
 @end
 
 int main(int argc, char *argv[]) {

@@ -3,7 +3,8 @@
 //
 // Where it lives on an Apple TV, which keeps almost nothing an app writes:
 // - The main save and every other key that is not a ghost: in the app's user defaults, the only local storage tvOS
-//   promises not to purge (Apple documents 500 KB for it). These keys share a budget of 400 KB of values.
+//   promises not to purge (Apple documents 500 KB for it). These keys share a budget of 400 KB of values,
+//   stored as UTF-8 data so that the file is no larger than the count.
 // - Time-trial ghosts (keys containing ":ghost:"): one file each in Library/Caches/save/, which tvOS may empty while
 //   the app is not running when the device is short of space. A lost ghost costs a replay, never a record: the best
 //   times are in the main save, and the page writes a ghost back from its own copy when it still has one.
@@ -18,7 +19,7 @@
 typedef NS_ENUM(NSInteger, BKSetResult) {
     BKSetWritten,
     BKSetConflict,    // refused: `*mine` is the app's own value, sent back as store.changed {source:'conflict'}
-    BKSetInvalid,     // bad key or stamp
+    BKSetInvalid,     // bad key, stamp, or value
     BKSetOverLimit,   // would pass 64 keys, 20 MB, or the 400 KB kept in user defaults
 };
 

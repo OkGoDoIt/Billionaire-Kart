@@ -3,7 +3,7 @@
 
 static const NSUInteger kMaxKeys = 64;
 static const NSUInteger kMaxBytes = 20 * 1024 * 1024;
-static const NSUInteger kMaxKeptBytes = 400 * 1024;   // values held in user defaults
+static const NSUInteger kMaxKeptBytes = 400 * 1024;   // values held in user defaults, as UTF-8 data
 static NSString *const kPrefix = @"save:";            // user defaults key = prefix + save key
 
 @implementation BKSaveEntry
@@ -31,6 +31,7 @@ static NSString *FileName(NSString *key) { return [[key stringByReplacingOccurre
 static BKSaveEntry *Decode(id obj) {
     if (![obj isKindOfClass:NSDictionary.class]) return nil;
     id v = obj[@"v"], at = obj[@"at"];
+    if ([v isKindOfClass:NSData.class]) v = [[NSString alloc] initWithData:v encoding:NSUTF8StringEncoding];   // as user defaults hold it
     if (![v isKindOfClass:NSString.class] || ![at isKindOfClass:NSNumber.class]) return nil;
     double d = [at doubleValue];
     if (!isfinite(d) || d <= 0 || d >= 9.0e15) return nil;
@@ -80,20 +81,22 @@ static BKSaveEntry *Decode(id obj) {
              conflict:(BKSaveEntry **)mine why:(NSString **)why {
     if (![BKSaveStore isValidKey:key]) { if (why) *why = @"key"; return BKSetInvalid; }
     if (at <= 0 || base < 0) { if (why) *why = @"stamp"; return BKSetInvalid; }
+    NSData *utf8 = [value dataUsingEncoding:NSUTF8StringEncoding];
+    if (!utf8) { if (why) *why = @"value (not valid Unicode)"; return BKSetInvalid; }
     BKSaveEntry *old = _entries[key];
     if (old && old.at != base) { if (mine) *mine = old; return BKSetConflict; }
     BOOL ghost = [BKSaveStore isGhostKey:key];
-    NSUInteger size = [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding], oldSize = [old.v lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+    NSUInteger size = utf8.length, oldSize = [old.v lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
     if (!old && _entries.count >= kMaxKeys) { if (why) *why = @"64 keys"; return BKSetOverLimit; }
     if ([self bytesKept:YES] + [self bytesKept:NO] - oldSize + size > kMaxBytes) { if (why) *why = @"20 MB"; return BKSetOverLimit; }
     if (!ghost && [self bytesKept:YES] - oldSize + size > kMaxKeptBytes) { if (why) *why = @"400 KB kept"; return BKSetOverLimit; }
     BKSaveEntry *e = [[BKSaveEntry alloc] initWithAt:at v:value];
     _entries[key] = e;
-    NSDictionary *rec = @{ @"at": @(at), @"v": value };
     if (!ghost) {
-        [_defaults setObject:rec forKey:[kPrefix stringByAppendingString:key]];
+        // data, not a string: a property list stores a string with any accented letter as UTF-16, twice the size counted here
+        [_defaults setObject:@{ @"at": @(at), @"v": utf8 } forKey:[kPrefix stringByAppendingString:key]];
     } else {
-        NSData *data = [NSJSONSerialization dataWithJSONObject:rec options:NSJSONWritingSortedKeys error:nil];
+        NSData *data = [NSJSONSerialization dataWithJSONObject:@{ @"at": @(at), @"v": value } options:NSJSONWritingSortedKeys error:nil];
         NSURL *file = [_folder URLByAppendingPathComponent:FileName(key)];
         dispatch_async(_io, ^{
             NSError *err;

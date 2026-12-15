@@ -6,7 +6,7 @@ guideline 2.5.1). It is for the owner's own Apple TV, installed from Xcode. Neve
 `SKIP_INSTALL`, so an archive holds no app), never upload it, and never add it to a CI upload lane.
 
 It runs the same web game as the iPhone app, through the same bridge contract (`docs/native/architecture.md`
-section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `live`, and `keepAwake`.
+section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `live`, `keepAwake`, and `insets`.
 
 ## What it does
 
@@ -16,12 +16,15 @@ section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`,
   the bundled copy, once, and the live copy is checked again 1, 5, and 15 minutes later.
 - One save across both copies, with compare-and-set. tvOS keeps almost nothing an app writes: the main save lives in
   the app's user defaults (the only local storage tvOS does not purge; Apple documents 500 KB, this app keeps at most
-  400 KB there), and time-trial ghosts live in `Library/Caches/save/`, which tvOS may empty when the device is short
+  400 KB there, as UTF-8 data), and time-trial ghosts live in `Library/Caches/save/`, which tvOS may empty when the device is short
   of space (a lost ghost costs a replay, never a record). 64 keys and 20 MB in all.
 - Siri Remote: arrows, Select, and Play/Pause reach the game as the keys an Android TV remote sends. Menu is the
   game's Back; on the title screen it leaves to the Home screen (the app asks for that itself, with another private
   call, because WebKit's view would otherwise keep the press). Controllers reach the game through the Gamepad API.
-  Swipes on the touch surface do nothing yet: menus move with clicks on the edges of the clickpad.
+  Swipes on the touch surface do nothing yet: menus move with clicks on the edges of the clickpad, and keep moving
+  while an edge is held.
+- The picture fills the screen; menus and race displays stay inside tvOS's safe area (60 points top and bottom, 80 at
+  the sides).
 - No text entry: a focused text field (the online name) opens no keyboard on a TV yet.
 - Full screen at 1920x1080, sound without a press, the screen kept awake during a race, a race paused when the app
   is interrupted, and recovery when the game's web process dies (three restarts a minute, then a stop until the app

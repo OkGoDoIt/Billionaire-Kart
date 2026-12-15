@@ -7,12 +7,13 @@
 //   bundled title is up and tells the page app.liveAvailable; loads the live copy only when the page asks
 //   (nav.goLive), watched: no commit in 8 s, no app.boot 5 s after commit, a failed load, or app.bootFailed sends it
 //   back to the bundled copy, once, so it never loops (5.2, amendment 3);
-// - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, live, keepAwake),
-//   answers only the main frame of an allowed origin (3.4);
+// - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, live, keepAwake,
+//   insets), answers only the main frame of an allowed origin (3.4);
 // - keeps the one save with compare-and-set (3.6.1, SaveStore.h says where);
 // - turns Siri Remote presses into the keys the game reads from a TV remote (src/core/input.js): arrows, Enter,
-//   MediaPlayPause, with no key code, as an Android TV remote arrives; Menu is the game's Back (app.back) while the
-//   game has a use for it, and at the title it leaves to the Home screen as tvOS expects;
+//   MediaPlayPause, with no key code, as an Android TV remote arrives, repeating while a direction is held; Menu is
+//   the game's Back (app.back) while the game has a use for it, and at the title it leaves to the Home screen as tvOS
+//   expects;
 // - keeps the web view first responder so controllers reach the Gamepad API (no native controller bridge);
 // - recovers when the web content process dies, at most three reloads a minute, then a stop (amendment 4).
 #import "GameController.h"
@@ -28,6 +29,7 @@
 static NSString *const kReleaseLiveOrigin = @"https://billionaire-kart.okgodoit.com";
 static NSString *const kBundledOrigin = @"bkapp://game";
 static const NSTimeInterval kProbeTimeout = 3, kCommitTimeout = 8, kBootTimeout = 5;
+static const NSTimeInterval kRepeatDelay = 0.38, kRepeatEvery = 0.12;   // a held direction, as src/core/input.js repeats a controller's
 static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 + 4096;
 
 typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseBundled, BKPhaseLiveLoading, BKPhaseLive, BKPhaseDebug };
@@ -102,6 +104,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     // the page and the remote
     BOOL _backHandling, _keepAwake;
     NSMutableSet<UIPress *> *_ours;         // presses the game took when they went down (their end is ours too)
+    NSString *_heldKey;                     // the arrow held down now, and the timer that repeats it
+    NSTimer *_heldTimer;
 #if DEBUG
     NSString *_cmdPath, *_scriptPath;
     NSDate *_cmdStamp;
@@ -129,9 +133,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
-    _caps = @[ @"store", @"live", @"keepAwake" ];
+    _caps = @[ @"store", @"live", @"keepAwake", @"insets" ];
 
-    if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded on this Apple TV."]; return; }
+    if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
     Class WV = NSClassFromString(@"WKWebView"), CFG = NSClassFromString(@"WKWebViewConfiguration");
     // WebKit's delegate protocols are not all registered at run time; add the ones that are, as the probe did.
     for (NSString *p in @[ @"WKScriptMessageHandler", @"WKNavigationDelegate", @"WKUIDelegate", @"WKURLSchemeHandler" ]) {
@@ -148,7 +152,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [[cfg userContentController] addScriptMessageHandler:self name:@"bk"];
 
     _web = [[WV alloc] initWithFrame:self.view.bounds configuration:cfg];
-    if (!_web) { [self fail:@"The game view could not be made on this Apple TV."]; return; }
+    if (!_web) { [self fail:@"WKWebView could not be made"]; return; }
     _web.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _web.opaque = NO;
     _web.backgroundColor = Night();
@@ -189,10 +193,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 #endif
 }
 
+/// The app cannot run the game at all: one line for the player, the reason in the log.
 - (void)fail:(NSString *)why {
     BKSay(@"FAIL: %@", why);
     UILabel *l = [[UILabel alloc] initWithFrame:self.view.bounds];
-    l.text = why; l.textColor = UIColor.whiteColor; l.textAlignment = NSTextAlignmentCenter;
+    l.text = @"Billionaire Kart can\u2019t start on this version of tvOS.";
+    l.font = [UIFont systemFontOfSize:48 weight:UIFontWeightSemibold];
+    l.textColor = UIColor.whiteColor; l.textAlignment = NSTextAlignmentCenter;
     [self.view addSubview:l];
 }
 
@@ -238,7 +245,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *f = @{ @"v": @1, @"platform": @"tvos", @"os": @"tvos", @"form": @"tv", @"store": _debug ? @"dev" : @"direct",
                          @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps,
                          @"liveOrigin": _liveOrigin, @"liveAvailable": @(_liveAvailable), @"bundledBuild": _bundledBuild,
-                         @"launchUrl": NSNull.null, @"save": [_store snapshot] };
+                         @"launchUrl": NSNull.null, @"save": [_store snapshot],
+                         // tvOS's safe area, in points, which are CSS px here: content stays inside it, the picture fills the screen
+                         @"insets": @{ @"t": @60, @"r": @80, @"b": @60, @"l": @80 } };
     NSString *fields = JSON(f) ?: @"{}", *allowed = JSON([self allowedOrigins]) ?: @"[]", *bundled = JSON(@[ kBundledOrigin ]);
     return [NSString stringWithFormat:@
         "(function () {\n"
@@ -259,7 +268,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         "    v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,\n"
         "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(),\n"
         "    mode: mode, liveOrigin: f.liveOrigin, liveAvailable: mode === 'bundled' ? !!f.liveAvailable : false,\n"
-        "    bundledBuild: f.bundledBuild, launchUrl: null, save: f.save || {},\n"
+        "    bundledBuild: f.bundledBuild, launchUrl: null, save: f.save || {}, insets: f.insets,\n"
         "    post: function (msg) { h.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg)); },\n"
         "    listen: function (fn) { sink = fn; var q = queue; queue = []; for (var i = 0; i < q.length; i++) deliver(q[i]); }\n"
         "  };\n"
@@ -310,13 +319,15 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         if (m) [self reply:@([[head substringWithRange:[m rangeAtIndex:1]] longLongValue]) code:@"invalid" message:@"size"];
         return;
     }
-    NSDictionary *obj = [NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    NSData *utf8 = [body dataUsingEncoding:NSUTF8StringEncoding];   // nil for a string with half a surrogate pair
+    NSDictionary *obj = utf8 ? [NSJSONSerialization JSONObjectWithData:utf8 options:0 error:nil] : nil;
     NSString *cmd = [obj isKindOfClass:NSDictionary.class] ? obj[@"cmd"] : nil;
     if (![cmd isKindOfClass:NSString.class]) { BKSay(@"bridge: dropped an unreadable message (%lu bytes)", (unsigned long)size); return; }
     NSNumber *rid = nil;
     if (obj[@"id"]) {
+        if (!IsNumber(obj[@"id"])) { BKSay(@"bridge: dropped a message whose id is not a number"); return; }
         double d = [obj[@"id"] doubleValue];
-        if (!IsNumber(obj[@"id"]) || d != floor(d) || d <= 0 || d >= 9.0e15) return;
+        if (d != floor(d) || d <= 0 || d >= 9.0e15) return;
         rid = @((long long)d);
     }
     if (![obj[@"v"] isEqual:@1]) return [self reply:rid code:@"invalid" message:@"v"];
@@ -611,11 +622,23 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         if (e) return finish(NO, e.localizedDescription);
         NSInteger status = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         NSString *body = [[[NSString alloc] initWithData:data ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        BOOL sha = [body rangeOfString:@"^[0-9a-f]{7,40}\\z" options:NSRegularExpressionSearch].location != NSNotFound;
+        BOOL sha = body != nil && [body rangeOfString:@"^[0-9a-f]{7,40}\\z" options:NSRegularExpressionSearch].location != NSNotFound;
         finish(status == 200 && sha, status == 200 ? (sha ? @"ok" : @"body is not a version") : [NSString stringWithFormat:@"HTTP %ld", (long)status]);
     }];
     [task resume];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kProbeTimeout + 0.2) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [task cancel]; finish(NO, @"timeout"); });
+}
+
+/// The page the app knew is gone (a new document, or its process died): nothing it asked for holds any more.
+- (void)forgetPage {
+    _helloSeen = NO;              // events wait for the next page's hello; those for the page that left are void
+    [_pending removeAllObjects];
+    _lastScreen = nil;
+    _backHandling = NO;           // Menu leaves to the Home screen until a page has a use for it
+    if (_keepAwake) BKSay(@"keepAwake: idle timer enabled (the page is gone)");
+    _keepAwake = NO;
+    UIApplication.sharedApplication.idleTimerDisabled = NO;
+    [self stopRepeat];
 }
 
 #pragma mark - navigation (3.4 navigation lock, 5.2 watchdog)
@@ -648,10 +671,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 }
 
 - (void)webView:(id)wv didCommitNavigation:(id)nav {
-    _helloSeen = NO;              // a new document: events wait for its hello; those for the page that left are void
-    [_pending removeAllObjects];
-    _lastScreen = nil;
-    _backHandling = NO;
+    [self forgetPage];
     [self showSplash:NO];
     if (nav != _watched) return;
     _committed = YES;
@@ -686,6 +706,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [_crashes addObject:now];
     [_crashes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDate *d, id b) { return [now timeIntervalSinceDate:d] < 60; }]];
     BKSay(@"load: web content process ended (%lu in a minute)", (unsigned long)_crashes.count);
+    [self forgetPage];
     if (_bundledAfterCrashes || _stopped) {
         _stopped = YES;
         _attempt++;
@@ -707,6 +728,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 #pragma mark - lifecycle
 
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason {
+    if (pause) [self stopRepeat];
     [self send:pause ? @"app.pause" : @"app.resume" data:@{ @"reason": reason }];
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
@@ -781,14 +803,30 @@ static BOOL FromController(UIPress *p) {
     return NO;
 }
 
-- (void)key:(NSString *)type key:(NSString *)key {
+- (void)key:(NSString *)type key:(NSString *)key repeat:(BOOL)again {
     static NSDictionary *codes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ codes = @{ @"ArrowUp": @38, @"ArrowDown": @40, @"ArrowLeft": @37, @"ArrowRight": @39, @"Enter": @13, @"MediaPlayPause": @179 }; });
-    [_web callAsyncJavaScript:@"var e = new KeyboardEvent(t, { key: k, code: '', keyCode: c, which: c, bubbles: true, cancelable: true });"
+    [_web callAsyncJavaScript:@"var e = new KeyboardEvent(t, { key: k, code: '', keyCode: c, which: c, repeat: r, bubbles: true, cancelable: true });"
                                "(document.activeElement || document.body || window).dispatchEvent(e);"
-                    arguments:@{ @"t": type, @"k": key, @"c": codes[key] ?: @0 } inFrame:nil
+                    arguments:@{ @"t": type, @"k": key, @"c": codes[key] ?: @0, @"r": @(again) } inFrame:nil
                inContentWorld:[NSClassFromString(@"WKContentWorld") pageWorld] completionHandler:^(id r, NSError *e) {}];
+}
+
+/// A direction held down keeps moving, as a held controller direction does in the game's menus.
+- (void)startRepeat:(NSString *)key {
+    [self stopRepeat];
+    if (![key hasPrefix:@"Arrow"]) return;
+    _heldKey = key;
+    __weak typeof(self) weakSelf = self;
+    _heldTimer = [[NSTimer alloc] initWithFireDate:[NSDate dateWithTimeIntervalSinceNow:kRepeatDelay] interval:kRepeatEvery repeats:YES
+                                             block:^(NSTimer *t) { [weakSelf key:@"keydown" key:key repeat:YES]; }];
+    [NSRunLoop.mainRunLoop addTimer:_heldTimer forMode:NSRunLoopCommonModes];
+}
+- (void)stopRepeat {
+    [_heldTimer invalidate];
+    _heldTimer = nil;
+    _heldKey = nil;
 }
 
 /// One press going down: YES when the game takes it (it then never reaches WebKit or the system).
@@ -810,7 +848,7 @@ static BOOL FromController(UIPress *p) {
     NSString *key = KeyFor(p);
     if (!key) return NO;
     if (FromController(p)) BKSay(@"remote: press %ld skipped (a controller is pressing it)", (long)p.type);
-    else [self key:@"keydown" key:key];
+    else { [self key:@"keydown" key:key repeat:NO]; [self startRepeat:key]; }
     return YES;
 }
 
@@ -829,7 +867,8 @@ static BOOL FromController(UIPress *p) {
             if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
             [_ours removeObject:p];
             NSString *key = IsMenu(p) ? nil : KeyFor(p);
-            if (key) [self key:@"keyup" key:key];
+            if (key && [key isEqual:_heldKey]) [self stopRepeat];
+            if (key) [self key:@"keyup" key:key repeat:NO];
         } else {
             all = NO;
         }

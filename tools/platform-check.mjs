@@ -830,6 +830,26 @@ try {
       ok(got.chips === 'Touch, Keyboard, Controller' && got.cards === 'true,true,true,true' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; players ${got.cards}`);
       await clean(c, 'words, tablet with a keyboard');
     }
+    // a tablet in the app that reaches the players screen by touch, then presses a key there: the cards open at once,
+    // and the join screen, opened by touch, gains the keyboard sentence on its own first key press
+    {
+      const c = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
+      const cards = () => c.page.evaluate(() => [...document.querySelectorAll('.pcount')].map(b => !b.disabled).join(','));
+      await c.page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1 }; BK.app.menus.reset('main'); BK.app.menus.open('players'); });
+      const before = await cards();
+      await c.page.keyboard.press('Shift');
+      const after = await cards(), hint = await c.page.evaluate(() => document.querySelector('.menu-head p')?.textContent.trim());
+      ok(before === 'true,false,false,false' && after === 'true,true,true,true' && hint === FOUR, `words, app tablet, key pressed on the players screen: ${before} → ${after}; "${hint}"`);
+      await clean(c, 'words, key on the players screen');
+      const d = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
+      const join = () => d.page.evaluate(() => document.querySelector('.menu-head p')?.textContent.trim());
+      await d.page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 2 }; BK.app.menus.reset('main'); BK.app.menus.open('join', { n: 2 }); });
+      const j1 = await join();
+      await d.page.keyboard.press('Shift');
+      const j2 = await join();
+      ok(j1 === PADS && j2 === KEYS, `words, app tablet, key pressed on the join screen: "${j1}" → "${j2}"`);
+      await clean(d, 'words, key on the join screen');
+    }
   }
 } catch (e) { fails++; console.error('platform-check: FAIL', e.message); }
 await browser.close(); server.close();

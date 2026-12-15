@@ -180,7 +180,10 @@ export class Menus {
   }
   /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
      a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
-     screen itself scrolls where there is nothing left to move to, or where the move would jump more than a screenful. */
+     screen itself scrolls where there is nothing left to move to, or where the move would jump more than a screenful.
+     Down scrolls only a list below the focus. Up scrolls any list read down from, on purpose: these lists sit below
+     the controls that open them (the Records and Rich List chips), so Up reads back to the first row before the focus
+     leaves, and a list is never left scrolled where no press could bring it back. Back (B) leaves at once. */
   _scrollFor(dy, from, best) {
     const sc = this.screen.el, more = e => dy > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0;
     const step = e => this._scrollBy(e, dy * Math.max(40, Math.round(e.clientHeight * 0.6)));
@@ -340,8 +343,11 @@ export class Menus {
     const prevPads = A.input.onPads;
     const onPads = () => { prevPads?.(); refresh(); };
     A.input.onPads = onPads;
+    // in an app a keyboard counts from its first key press: open the cards then, before the press itself moves the focus
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); refresh(); };
+    addEventListener('keydown', onKey, true);
     refresh();
-    return { el, onClose: () => { if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
+    return { el, onClose: () => { removeEventListener('keydown', onKey, true); if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
   }
 
   s_join({ n }) {
@@ -358,10 +364,13 @@ export class Menus {
     };
     draw();
     // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
-    const how = hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
-    const el = h('div', {}, this.header('Join the race', how), list);
+    const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
+    const head = this.header('Join the race', how()), el = h('div', {}, head, list);
+    // the keyboard sentence appears with the first key press, as on the players screen
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); head.querySelector('p').textContent = how(); };
+    addEventListener('keydown', onKey, true);
     return {
-      el, onAction: (a, dev) => {
+      el, onClose: () => removeEventListener('keydown', onKey, true), onAction: (a, dev) => {
         if (a === 'back') return false;
         if (a !== 'confirm' && a !== 'pause') return true;
         if (dev === 'kb') return true;
@@ -920,9 +929,7 @@ export class Menus {
     ];
     const types = touch ? [['touch', 'Touch']] : [];
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
-    if (!hasKeyboard()) { /* no keys to name */ }
-    else if (shared) types.push(['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']);
-    else types.push(['kb', 'Keyboard']);
+    if (hasKeyboard()) types.push(...(shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]));
     types.push(['pad', 'Controller']);
     let kind = this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
     const half = (who, ...lines) => h('div', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)));

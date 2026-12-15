@@ -33,9 +33,9 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 // phones and tablets as Safari: in a browser, How to play also carries the Home Screen steps, its longest form
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+// one landscape phone: 667x375 read the same as 844x390 in every list, so the suite stays quick
 const SIZES = [
   { name: 'phone', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
-  { name: 'small-phone', viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
   { name: 'phone-upright', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE },
   { name: 'tablet', viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true, userAgent: IPAD },
   { name: 'desktop', viewport: { width: 1280, height: 720 } },

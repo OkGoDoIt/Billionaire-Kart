@@ -74,7 +74,7 @@ function recordBadges(records) {
 
 export class Menus {
   constructor(app) {
-    this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
+    this.app = app; this.layer = h('div', { class: 'menu-layer' + (P.form === 'tv' ? ' tv' : '') }); app.ui.appendChild(this.layer);
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');

@@ -51,4 +51,9 @@ live copy; `-BKStartPath <path>` opens that page at launch (`-BKStartLive YES` o
 runs a JavaScript file in every page after it loads; `-BKCmd <file>` polls a command file for remote presses
 (`remote select`, `remote menu`, `key Enter`, `js …`, `wait <ms>`).
 
+To relaunch in the Simulator, terminate the app, wait two seconds, then launch it. `simctl launch
+--terminate-running-process` sometimes lands on the Home screen: tvOS goes Home when the front app is killed, and when
+the new launch gets in first, that step runs after it and covers the app. The app's log says when its scene leaves
+(`scene: will resign active`, `scene: in the background`).
+
 The icon and top shelf images are made from the web icon and the title logo by `scripts/make-art.mjs`.

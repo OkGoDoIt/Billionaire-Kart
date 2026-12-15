@@ -348,6 +348,7 @@ let stoppedAsk = null;
 function askAfterCrashes() {
   if (!win || win.isDestroyed() || stoppedAsk) return;
   const ask = stoppedAsk = new AbortController();
+  log('the game stopped: asking Reload or Quit');
   dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Reload', 'Quit'],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;

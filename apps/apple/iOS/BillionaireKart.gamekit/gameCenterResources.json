@@ -213,8 +213,8 @@
       ],
       "bk.ach.hypergrowth": [
         {
-          "afterEarnedDescription": "Pass seven rivals in one race.",
-          "beforeEarnedDescription": "Pass seven rivals in one race.",
+          "afterEarnedDescription": "Make seven overtakes in one race.",
+          "beforeEarnedDescription": "Make seven overtakes in one race.",
           "localID": "bk.ach.hypergrowth-en-US",
           "locale": "en-US",
           "name": "Hypergrowth"

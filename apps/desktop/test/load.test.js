@@ -26,7 +26,7 @@ function rig(opts = {}) {
   const c = new LoadController({ liveOrigin: LIVE, bundledOrigin: B, timers: clock, now: () => t,
     probe: async () => (typeof probeAnswer === 'function' ? probeAnswer() : probeAnswer),
     load: (url, mode) => loads.push(mode + ' ' + url), onLiveAvailable: ok => avail.push(ok), ...opts.ctl });
-  return { c, loads, avail, advance, setProbe: v => { probeAnswer = v; } };
+  return { c, loads, avail, advance, now: () => t, setProbe: v => { probeAnswer = v; } };
 }
 
 test('probe OK, page boots and gets ready: live, and nothing else happens', async () => {
@@ -264,19 +264,34 @@ test('amendment 4: after the crash loop stops, coming back to the foreground giv
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
 });
 
-test('amendments 2 and 3 together: after a live load failed, links stay on the bundled page until the backoff probe says yes', async () => {
-  const r = rig();
+test('amendments 2 and 3 together: a link is the player\'s own act, so it checks the live game during the backoff too', async () => {
+  let probes = 0, answer = true;
+  const r = rig({ probe: () => { probes++; return answer; } });
   await r.c.start();
   r.c.onCommit(LIVE + '/', 200);
-  await r.advance(5000);                                     // the live page never said app.boot: bundled
+  await r.advance(5000);                                     // the live page never said app.boot: bundled, backing off
   assert.equal(r.c.state, 'bundled');
-  const n = r.loads.length;
-  assert.equal(await r.c.liveForLink(() => assert.fail('no live load during the backoff')), false);
+  assert.equal(r.c.liveAvailable, false);
+  answer = false;
+  await r.advance(30000);
+  const n = r.loads.length, p = probes;
+  assert.equal(await r.c.liveForLink(() => assert.fail('the site does not answer: no live load')), false);
+  assert.equal(probes, p + 1);                               // it was checked
   assert.equal(r.loads.length, n);
-  await r.advance(60000);                                    // the backoff probe answers
-  assert.equal(r.c.liveAvailable, true);
-  assert.equal(await r.c.liveForLink(), true);
+  await r.advance(29000);
+  assert.equal(probes, p + 1);
+  await r.advance(1000);
+  assert.equal(probes, p + 2);                               // the failed link check did not move the app's own check
+  answer = true;                                             // now in the 5 minute wait, and the site is back
+  let handed = 0;
+  assert.equal(await r.c.liveForLink(() => { handed++; }), true);
+  assert.equal(handed, 1);
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+  r.c.onCommit(LIVE + '/', 502);                             // fails again: the bundled copy once, not a loop
+  assert.equal(r.c.state, 'bundled');
+  assert.equal(r.loads.length, n + 2);
+  await r.advance(60000);
+  assert.equal(r.loads.length, n + 2);
 });
 
 test('amendment 2: a player who leaves the title or main menu while the live check runs keeps the bundled page', async () => {
@@ -354,8 +369,8 @@ test('amendment 11: nav.goLive with a link loads the live copy at / with the lin
   assert.equal(onMenuScreen('title'), true);
   assert.equal(onMenuScreen('main'), true);
   for (const s of [null, undefined, 'racers', 'race', 'results', 'onlineJoin', 'linkUnreachable']) assert.equal(onMenuScreen(s), false, String(s));
-  assert.equal(onMenuScreen(null, true), true);
-  assert.equal(onMenuScreen('race', true), false);
+  for (const s of ['title', 'main', null, 'linkUnreachable']) assert.equal(onMenuScreen(s, true), true, String(s));
+  for (const s of ['racers', 'race', 'results', 'onlineJoin']) assert.equal(onMenuScreen(s, true), false, s);
 
   const r = rig();
   r.setProbe(false);
@@ -401,6 +416,87 @@ test('bundled: the network coming back, or the app back in front after a minute 
   l.c.onNetwork(false); l.c.onNetwork(true); l.c.onForeground(600000);
   await l.advance(120000);
   assert.deepEqual(l.loads, ['live ' + LIVE + '/']);
+});
+
+test('an app started without a network sees it come back, even before the first poll', async () => {
+  let probes = 0;
+  const r = rig({ probe: () => { probes++; return true; } });
+  r.c.isOnline = () => false;
+  await r.c.start();                          // offline at launch: bundled, no check made
+  assert.equal(probes, 0);
+  await r.advance(5000);
+  r.c.onNetwork(true);                        // the first poll already finds it back
+  await r.advance(0);
+  assert.equal(probes, 1);
+  assert.deepEqual(r.avail, [true]);
+  assert.equal(r.loads.length, 1);            // nothing loads by itself
+});
+
+test('a returning network skips the wait once, and at most every 10 seconds', async () => {
+  const at = [];
+  const r = rig({ probe: () => { at.push(r.now()); return false; } });
+  r.c.isOnline = () => false;
+  await r.c.start();
+  const flap = () => { r.c.onNetwork(false); r.c.onNetwork(true); };
+  flap();
+  await r.advance(0);
+  assert.deepEqual(at, [0]);
+  for (let i = 0; i < 4; i++) { await r.advance(1000); flap(); }   // a network that comes and goes
+  await r.advance(5999);
+  assert.deepEqual(at, [0]);
+  await r.advance(1);
+  assert.deepEqual(at, [0, 10000]);           // one check for all of them, 10 s after the last
+  await r.advance(5 * 60000 - 1);
+  assert.equal(at.length, 2);                 // only that check skipped the wait: the backoff goes on
+  await r.advance(1);
+  assert.equal(at.length, 3);
+});
+
+test('background checks run only on the title or main menu; one that falls due elsewhere waits for it', async () => {
+  let probes = 0, onMenu = true;
+  const r = rig({ probe: () => { probes++; return true; }, ctl: { onMenu: () => onMenu } });
+  r.c.isOnline = () => false;
+  await r.c.start();
+  onMenu = false;                             // in a race
+  r.c.onNetwork(true);
+  await r.advance(20 * 60000);
+  r.c.onScreen();                             // results: still not the menu
+  await r.advance(0);
+  assert.equal(probes, 0);
+  onMenu = true;
+  r.c.onScreen();                             // back on the main menu
+  await r.advance(0);
+  assert.equal(probes, 1);
+  assert.deepEqual(r.avail, [true]);
+  assert.equal(r.loads.length, 1);
+  r.c.onScreen();                             // nothing waits any more
+  await r.advance(0);
+  assert.equal(probes, 1);
+});
+
+test('a link that failed, then the network back: the same link again joins without pressing Back first', async () => {
+  const { onMenuScreen } = require('../load.js');
+  let probes = 0, online = false, screen = 'title';
+  const menu = () => onMenuScreen(screen, true);             // as main.js asks it
+  const r = rig({ probe: () => { probes++; return online; }, ctl: { onMenu: menu } });
+  r.c.isOnline = () => online;
+  await r.c.start();                                         // offline at launch: bundled
+  assert.equal(menu(), true);
+  assert.equal(await r.c.liveForLink(() => assert.fail('no live load while offline'), menu), false);
+  screen = 'linkUnreachable'; r.c.onScreen();                // the page says it cannot reach the server
+  // the link again at once, before the app has noticed the network: checked all the same
+  assert.equal(menu(), true);
+  assert.equal(await r.c.liveForLink(() => assert.fail('still offline'), menu), false);
+  assert.equal(probes, 2);
+  online = true; r.c.onNetwork(true);
+  await r.advance(0);
+  assert.equal(probes, 3);                                   // the app's own check runs on this screen too
+  assert.deepEqual(r.avail, [true]);
+  assert.equal(r.loads.length, 1);                           // and nothing loads by itself
+  let handed = 0;
+  assert.equal(await r.c.liveForLink(() => { handed++; }, menu), true);
+  assert.equal(handed, 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
 });
 
 test('amendment 4: when the app stops reloading, it says so once, and the player can reload', async () => {

@@ -66,11 +66,13 @@ test('keys, values, and stamps outside the contract are refused', () => {
   assert.deepEqual(s.snapshot(), {});
 });
 
-test('at most 64 keys and 20 MB in total', () => {
-  const s = new SaveStore(tmp());
+test('at most 256 keys and 20 MB in total', () => {
+  const dir = tmp(), s = new SaveStore(dir);
+  assert.equal(MAX_KEYS, 256);   // sixteen tracks with a ghost in every engine class already pass 64
   for (let i = 0; i < MAX_KEYS; i++) assert.equal(s.set({ key: `billionaire-kart-v2:k${i}`, value: 'x', at: 1, base: 0 }).ok, true);
   assert.equal(s.set({ key: 'billionaire-kart-v2:one-more', value: 'x', at: 1, base: 0 }).error, 'keys');
   assert.equal(s.set({ key: 'billionaire-kart-v2:k0', value: 'y', at: 2, base: 1 }).ok, true);   // replacing is fine
+  assert.equal(Object.keys(new SaveStore(dir).snapshot()).length, MAX_KEYS);   // and the next start reads them all
   const big = new SaveStore(tmp()), mb = 'x'.repeat(2.4 * 1024 * 1024);
   let i = 0;
   while (big.set({ key: `billionaire-kart-v2:g${i}`, value: mb, at: 1, base: 0 }).ok) i++;

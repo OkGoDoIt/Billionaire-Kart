@@ -254,6 +254,7 @@ function ready() {
   ctl = new LoadController({
     liveOrigin, bundledOrigin: BUNDLED, startPath, forceBundled, log,
     isOnline: () => net.isOnline(),
+    onMenu: () => onBundledMenu(true),
     probe: () => probeLive(net.fetch, liveOrigin),
     // the current document is on its way out: events and links wait for the next one's snapshot
     load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
@@ -316,7 +317,7 @@ function onMessage(from, raw) {
     case 'window.setMode':
       if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
       return;
-    case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
+    case 'app.state': if (typeof args.screen === 'string') { lastScreen = args.screen.slice(0, 40); ctl.onScreen(); } return;
     case 'screen.keepAwake': return keepAwake(args.on === true);
     case 'app.setBackHandling': return;
     case 'store.set': {
@@ -375,9 +376,9 @@ function launchDelivered() {
 }
 
 /* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
-   snapshot carries it as launchUrl. A room or Online link that reaches the bundled copy on its title or main menu
-   (or before it said where it is) first tries the live game, which is the only one that can play online
-   (amendment 2): if the site answers, the live copy loads with the link as its launchUrl; if not, the bundled page
+   snapshot carries it as launchUrl. A room or Online link that reaches the bundled copy on its title or main menu, on
+   "Can't reach the online server", or before it said where it is first tries the live game, which is the only one that
+   can play online (amendment 2): if the site answers, the live copy loads with the link as its launchUrl; if not, the bundled page
    gets the link as before. Never on any other screen, so a race is never thrown away. */
 function takeLink(url, source) {
   if (!url) return;
@@ -396,9 +397,9 @@ function takeLink(url, source) {
   else launchUrl = url;
 }
 
-/* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
-function onBundledMenu(orUnknown = false) {
-  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, orUnknown);
+/* The bundled copy is showing its title or main menu (forLink: or another screen onMenuScreen allows a link on). */
+function onBundledMenu(forLink = false) {
+  return booted && pageOrigin() === BUNDLED && onMenuScreen(lastScreen, forLink);
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */

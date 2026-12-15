@@ -26,7 +26,7 @@ function retry(fn, again) {
 }
 
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;
-const MAX_KEYS = 64;
+const MAX_KEYS = 256;   // a ghost takes one key per track and engine class, beside the main save
 const MAX_TOTAL = 20 * 1024 * 1024;   // bytes of stored values, all keys together
 
 const fileOf = key => key.replace(/:/g, '~') + '.json';

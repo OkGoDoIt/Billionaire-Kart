@@ -188,11 +188,21 @@ final class LoadController {
         if phase == .liveLoading { toBundled("provisional failure \(e.code)") }
     }
 
-    /// Main-frame HTTP status of a watched live load; returns false to cancel the response.
+    /// Main-frame HTTP status; returns false to cancel the response. A watched live load that gets a server error
+    /// falls back to the bundled copy. Later, a load the live page started itself (its own location.reload() during a
+    /// deploy or an outage) would show the server's error page, which an app with no address bar or reload button
+    /// cannot leave: it starts over instead, which checks the live copy and falls back to the bundled one.
     func allowMainFrameResponse(status: Int) -> Bool {
-        guard phase == .liveLoading, !committed, status >= 500 else { return true }
-        DispatchQueue.main.async { self.toBundled("HTTP \(status)") }
-        return false
+        guard status >= 500 else { return true }
+        if phase == .liveLoading, !committed {
+            DispatchQueue.main.async { self.toBundled("HTTP \(status)") }
+            return false
+        }
+        if phase == .live {
+            DispatchQueue.main.async { self.start(reason: "live page answered HTTP \(status)") }
+            return false
+        }
+        return true
     }
 
     func webContentCrashed() {

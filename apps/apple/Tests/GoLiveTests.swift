@@ -46,10 +46,11 @@ final class GoLiveTests: XCTestCase {
         let loader: LoadController
         var probes: [(Bool, String) -> Void] = []
 
-        init(live: String) {
+        init(live: String, bundled: Bool = true) {
             var c = ShellConfig()
             c.liveOrigin = live
-            c.forceBundled = true   // start() goes straight to the bundled copy (no web view: nothing really loads)
+            c.startMode = bundled ? .bundled : .live
+            c.forceBundled = bundled   // start() goes straight to the bundled copy (no web view: nothing really loads)
             loader = LoadController(config: c, bridge: bridge)
             loader.probeLive = { [unowned self] _, done in self.probes.append(done) }
             loader.start(reason: "test")
@@ -135,5 +136,22 @@ final class GoLiveTests: XCTestCase {
         XCTAssertEqual(rig.loader.phase, .bundled)
         XCTAssertFalse(rig.loader.liveAvailable)
         XCTAssertNil(rig.loader.launchUrl)
+    }
+
+    func testAServerErrorPageOnTheLivePageStartsOver() {
+        let rig = Rig(live: live, bundled: false)
+        rig.probes[0](true, "ok")
+        XCTAssertEqual(rig.loader.phase, .liveLoading)
+        rig.send("app.ready", "{}")
+        XCTAssertEqual(rig.loader.phase, .live)
+        XCTAssertTrue(rig.loader.allowMainFrameResponse(status: 404))   // the game's own pages, as they are
+        XCTAssertFalse(rig.loader.allowMainFrameResponse(status: 502))  // a deploy or an outage: start over
+        let started = expectation(description: "start")
+        DispatchQueue.main.async {
+            XCTAssertEqual(rig.loader.phase, .probing)
+            XCTAssertEqual(rig.probes.count, 2)
+            started.fulfill()
+        }
+        wait(for: [started], timeout: 2)
     }
 }

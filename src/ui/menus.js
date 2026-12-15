@@ -647,7 +647,7 @@ export class Menus {
       vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
-      // five with an app's Save picture; three on a TV, which has no Share
+      // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
       h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
     return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }

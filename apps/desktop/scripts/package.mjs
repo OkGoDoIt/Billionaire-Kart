@@ -91,7 +91,7 @@ step('folder', dir);
 const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);
 await flipFuses(binary, fuses);
 const wire = await getCurrentFuseWire(binary);
-step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${v}`).join(' '));
+step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
 // 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID (10.3)
 if (platform === 'darwin' && process.platform === 'darwin') {

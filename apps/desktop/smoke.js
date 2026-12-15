@@ -37,6 +37,8 @@ const PAGE_CHECK = `(async () => {
   if (!r) return { error: 'no renderer on window.BK' };
   const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
   const renderer = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  const t1 = performance.now();   // the title is drawn; its loading screen fades out next
+  while (document.getElementById('boot') && performance.now() - t1 < 10000) await new Promise(res => setTimeout(res, 100));
   const before = r.info.render.frame;
   const t0 = performance.now();
   while (r.info.render.frame <= before && performance.now() - t0 < 10000) await new Promise(res => requestAnimationFrame(res));

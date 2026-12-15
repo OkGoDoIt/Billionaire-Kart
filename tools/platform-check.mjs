@@ -87,7 +87,7 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, first = ['title'] } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -110,7 +110,7 @@ async function open({ shell = null, local = {}, query = '', phone = false, fill 
   if (shell) await ctx.addInitScript(fakeShell, shell);
   if (noMerge) await ctx.addInitScript(() => Object.defineProperty(window, 'BKSaveMerge', { configurable: true, get: () => undefined, set: () => {} }));
   await page.goto(base + query, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
+  await page.waitForFunction(names => names.includes(window.BK?.app?.menus?.screen?.spec.name), first, { timeout: 120000 });
   return { ctx, page, errors };
 }
 const posts = page => page.evaluate(() => window.__posts || []);
@@ -364,7 +364,7 @@ try {
     await clean(c, 'links');
   }
   {
-    const c = await open({ shell: {}, query: '?go=online' });
+    const c = await open({ shell: {}, query: '?go=online', first: ['title', 'main', 'online'] });
     await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 }).catch(() => {});
     const g = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, under: BK.app.menus.stack.map(s => s.name).join(), search: location.search }));
     ok(g.screen === 'online' && g.under === 'main' && g.search === '', '?go=online (the live copy an app loaded for Online): the online hub over the main menu, address tidied: ' + JSON.stringify(g));
@@ -407,7 +407,7 @@ try {
     await clean(c, 'bring it in');
   }
   {
-    const c = await open({ shell: { save: mine, native: mine, launchUrl: '/#moved=' + pack(theirs) } });
+    const c = await open({ shell: { save: mine, native: mine, launchUrl: '/#moved=' + pack(theirs) }, first: ['title', 'bringProgress'] });
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'bringProgress' && BK.app.menus.stack.map(s => s.name).join() === 'title'), 'launch link (moved): the confirm screen over the title');
@@ -431,7 +431,7 @@ try {
   }
   {
     // zero counts, a link sent while the game boots, and no silent import of this page's own #moved= in an app
-    const c = await open({ shell: { early: [{ ev: 'link.open', data: { url: '/#moved=' + pack({ [KEY]: save({ settings: { music: 0.1 } }) }), source: 'scheme' } }] } });
+    const c = await open({ shell: { early: [{ ev: 'link.open', data: { url: '/#moved=' + pack({ [KEY]: save({ settings: { music: 0.1 } }) }), source: 'scheme' } }] }, first: ['title', 'bringProgress'] });
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
@@ -439,7 +439,7 @@ try {
     await clean(c, 'early link');
   }
   {
-    const c = await open({ shell: {}, query: '#moved=' + pack(theirs) });
+    const c = await open({ shell: {}, query: '#moved=' + pack(theirs), first: ['title', 'bringProgress'] });
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 0 && BK.app.menus.screen?.spec.name === 'bringProgress' && location.hash === ''), 'in an app, a page opened with #moved= asks first (src/moved.js takes nothing in silently)');

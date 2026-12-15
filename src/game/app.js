@@ -11,7 +11,7 @@ import { Wipe } from '../ui/wipe.js';
 import { Showroom } from '../render/showroom.js';
 import { RaceSession, MAX_FRAME_TIME } from './session.js';
 import { AudioEngine } from '../audio/audio.js';
-import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
+import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
@@ -319,11 +319,12 @@ export class App {
   }
 
   /* ---------- title and attract race ---------- */
-  toTitle() { this._attract(); this.menus.reset('title'); this.audio?.music?.('menu'); }
-  _attract() {
+  /** grid: the racers on it, or any eight. */
+  toTitle(grid) { this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); }
+  _attract(grid) {
     this._clearScene();
-    const id = TRACKS[Math.floor(this.rng() * TRACKS.length)].id;
-    this.session = new RaceSession(this, { trackId: id, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
+    const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
+    this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
   }
   onRaceDone(session, results) {
@@ -406,7 +407,35 @@ export class App {
     const g = this.gp;
     this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, `${g.cup.name} · Race ${g.index + 1} of ${g.tracks.length}`);
   }
+  /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
+      and start the race when it is in, unless the player has moved on to something else. */
+  async _awaitTrack(config, cupLine) {
+    const from = this.menus.screen, waiting = this._waitingFor = config, still = () => this._waitingFor === waiting && this.menus.screen === from;
+    const slow = setTimeout(() => still() && this._note('Loading the track…'), 250);
+    const ok = await loadTrack(config.trackId).then(() => true, () => false);
+    clearTimeout(slow);
+    if (this._waitingFor === waiting) { this._waitingFor = null; this._note(null); }
+    if (this.menus.screen !== from || this._waitingFor) return;
+    if (ok) return this._race(config, cupLine);
+    this._note('The track didn’t load. Check your connection, then try again.');
+    setTimeout(() => { if (!this._waitingFor) this._note(null); }, 5000);
+  }
+  /** One line on the menu screen that is up: under its heading, or at the top of a screen without one. null puts back what was there. */
+  _note(text) {
+    const was = this.note; this.note = null;
+    if (was) { if (was.line == null) was.el.remove(); else if (was.el.textContent === was.text) was.el.textContent = was.line; was.el.classList.remove('noted'); }
+    const screen = this.menus.screen?.el;
+    if (!text || !screen) return;
+    const head = screen.querySelector('.menu-head h1'), line = head && head.parentElement.querySelector('p');
+    const p = line || el(head ? 'p' : 'div', head ? '' : 'menu-note');
+    this.note = { el: p, text, line: line ? line.textContent : null };
+    p.setAttribute('role', 'status'); p.classList.add('noted'); p.textContent = text;
+    if (!line) (head ? head.parentElement : screen).appendChild(p);
+  }
+
   _race(config, cupLine = '') {
+    if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
+    this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this._turnOk = false;
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(() => {

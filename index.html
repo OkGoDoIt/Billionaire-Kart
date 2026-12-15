@@ -23,7 +23,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="icon" href="assets/icons/icon-48.png" sizes="48x48">
 <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
 <link rel="preload" href="assets/fonts/luckiestguy-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -74,10 +74,19 @@
 <script src="offline-shell.js"></script>
 <script>
 /* The game's files import one another five levels deep, and a browser only learns of a level once the one above it has
-   arrived: four extra round trips for a phone. Ask for the whole startup list at once instead. */
-if (typeof SHELL !== 'undefined') for (const path of SHELL) if (path.endsWith('.js')) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path }));
+   arrived: four extra round trips for a phone. Ask for the whole startup list at once instead. The title needs one
+   track of the thirteen, picked here; main.js asks for the others' files (BKBoot.more) once the title is up. */
+const STARTUP = (() => {
+  const all = typeof SHELL !== 'undefined' ? SHELL : [], ids = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
+  const track = new URLSearchParams(location.search).get('track') || ids[Math.floor(Math.random() * ids.length)];
+  const later = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
+  const ask = list => { for (const path of list) if (path.endsWith('.js')) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path })); };
+  const files = all.filter(p => !later(p));
+  ask(files);
+  return { track, files, more: () => ask(all.filter(later)) };
+})();
 /* Loading screen progress. The first three lights follow the download of the startup files (the same list the
-   service worker keeps for offline play); main.js lights the fourth when the faces are ready and the fifth once the
+   service worker keeps for offline play); main.js lights the fourth when the title's drivers and track are in and the fifth once the
    title's track is built, then calls BKBoot.done() after the title has drawn. The portraits are the racer-select
    art, so the racer screen later finds them cached. */
 window.BKBoot = (() => {
@@ -86,7 +95,7 @@ window.BKBoot = (() => {
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
   let shown = 0, lit = 1, over = false, lift = null;
-  const ready = new Promise(res => { lift = res; });   // the title is up
+  const ready = new Promise(res => { lift = res; });   // the title is up, and what it did without has come in behind it
   /* How often this screen (or this browser, just now) hands out frames: the shortest gap between frames while the
      game is still loading and nothing is being drawn. An iPhone in Low Power Mode hands out 30 a second however
      light the work. The renderer has to know (Gfx.beat): a game held to 30 took itself for one that could not
@@ -116,16 +125,16 @@ window.BKBoot = (() => {
   }
   const step = n => { news(); lit = Math.max(lit, Math.min(5, n)); lights.forEach((l, i) => l.classList.toggle('on', i < lit)); root.setAttribute('aria-valuenow', lit); };
   try {
-    const want = new Set((typeof SHELL !== 'undefined' ? SHELL : []).filter(p => /\.(js|css|woff2)$/.test(p)).map(p => new URL(p, location.href).href));
+    const want = new Set(STARTUP.files.filter(p => /\.(js|css|woff2)$/.test(p)).map(p => new URL(p, location.href).href));
     const got = new Set(), total = want.size;
     const count = list => { if (list.length) news(); for (const e of list) if (want.has(e.name)) got.add(e.name); if (total) step(1 + Math.floor(got.size / total * 2.999)); };
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
   function fail() { if (over) return; clearInterval(watch); root.classList.add('failed'); }
   return {
-    step,
-    done() {
-      if (over) return; over = true; clearInterval(watch); step(5); lift();
+    step, track: STARTUP.track, more: STARTUP.more,
+    done(rest) {
+      if (over) return; over = true; clearInterval(watch); step(5); lift(rest);
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);
     },
     fail, ready,
@@ -141,7 +150,7 @@ window.BKBoot = (() => {
 <script type="module" src="src/main.js" onerror="BKBoot.fail()"></script>
 <script>
 // Offline support on the live site. Left off on localhost so development never sees a stale file. It waits for the
-// title: it fetches every startup file for the offline copy, which would compete with the game's own first load.
+// title and the tracks behind it: it fetches every file for the offline copy, which would compete with the game's own first load.
 if ('serviceWorker' in navigator) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const gameScope = new URL('./', location.href).href;

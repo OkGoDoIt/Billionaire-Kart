@@ -1,0 +1,66 @@
+/* What the player is holding, for the words and controls the game shows (architecture 4.4). In a browser every
+   answer is today's rule; inside an app the app says what the device is (BKShell.form), and keyboards and touch
+   screens count once they have been used, so a TV remote or a Steam Deck never gets touch controls or key hints. */
+import { shell } from './bridge.js';
+
+const g = typeof window !== 'undefined' ? window : null;
+const FORMS = ['phone', 'tablet', 'tv', 'desktop', 'handheld'];
+let usedKeyboard = false, usedTouch = false, last = null;   // last: 'touch' | 'pad' | 'keyboard' | 'mouse'
+
+// listened for in a browser too (passive, nothing else happens), so primaryInput() follows the player everywhere
+if (g && typeof g.addEventListener === 'function') {
+  g.addEventListener('keydown', e => { if (e.isTrusted) { usedKeyboard = true; last = 'keyboard'; } }, { capture: true, passive: true });
+  g.addEventListener('touchstart', e => { if (e.isTrusted) { usedTouch = true; last = 'touch'; } }, { capture: true, passive: true });
+  g.addEventListener('pointerdown', e => { if (e.isTrusted && e.pointerType === 'mouse') last = 'mouse'; }, { capture: true, passive: true });
+}
+
+/** A controller was used (the input code calls this; there is no DOM event for pad buttons). */
+export function notePad() { last = 'pad'; }
+
+/** Today's touch rule (src/ui/touch.js isTouchDevice), for a browser. */
+const browserTouch = () => !!g && (g.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in g);
+/** Today's word rule (src/ui/touch.js handheldWord), for a browser. */
+const browserHandheld = () => Math.min(g.screen?.width || g.innerWidth, g.screen?.height || g.innerHeight) >= 600 ? 'tablet' : 'phone';
+
+/** 'phone' | 'tablet' | 'tv' | 'desktop' | 'handheld': the app's word, or in a browser a guess from the pointer and
+    the screen's short side (the tally's rule). */
+export function formFactor() {
+  if (shell && FORMS.includes(shell.form)) return shell.form;
+  if (!g) return 'desktop';
+  try {
+    if (!g.matchMedia('(pointer: coarse)').matches) return 'desktop';
+    return Math.min(g.screen.width, g.screen.height) < 600 ? 'phone' : 'tablet';
+  } catch { return 'desktop'; }
+}
+
+/** Does this player have a keyboard to read key names from? */
+export function hasKeyboard() {
+  if (!shell) return true;
+  const f = formFactor();
+  if (f === 'desktop') return true;
+  if (f === 'tv') return false;
+  return usedKeyboard;
+}
+
+/** Is there a touch screen to put the on-screen controls on? */
+export function hasTouchScreen() {
+  if (!shell) return browserTouch();
+  const f = formFactor();
+  if (f === 'phone' || f === 'tablet') return true;
+  if (f === 'tv') return false;
+  return usedTouch;
+}
+
+/** What the player is driving the menus with, for words like "Tap to start": 'touch' | 'pad' | 'keyboard'. */
+export function primaryInput() {
+  const f = formFactor();
+  if (hasTouchScreen() && (last === 'touch' || (last === null && (f === 'phone' || f === 'tablet')))) return 'touch';
+  if (last === 'pad' || (last === null && (f === 'tv' || f === 'handheld'))) return 'pad';
+  return 'keyboard';
+}
+
+/** "phone" or "tablet", for words like "flick your phone". */
+export function handheldWord() {
+  if (shell) { const f = formFactor(); if (f === 'phone' || f === 'tablet') return f; }
+  return g ? browserHandheld() : 'phone';
+}

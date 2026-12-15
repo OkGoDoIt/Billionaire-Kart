@@ -217,9 +217,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # cache the root packages (three, playwright) for the step below
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # gamekit.mjs reads the game's tracks, which import three, so the root packages must be installed. No browsers
+      # are downloaded (playwright's browsers come only from `npx playwright install`; --ignore-scripts makes it sure).
+      - name: Game content dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
 
       - name: Tools
         env:

@@ -16,7 +16,8 @@ package com.okgodoit.billionairekart
  * same steps, so the bundled page does not offer Online straight back into the failure. app.ready resets the schedule.
  * The network coming back after being gone earns one check with no wait, at most every 10 s; off the menu it waits for it.
  * A renderer crash restarts at START, at most three times a minute; then the bundled copy once; then nothing reloads
- * until the app comes back to the foreground or is launched again (amendment 4).
+ * until the app comes back to the foreground, is launched again, or the player presses Reload on the screen that says so
+ * (amendment 4).
  */
 class Shell(
     private val liveOrigin: String,
@@ -36,6 +37,8 @@ class Shell(
         /** Run [fn] after [ms] on the main thread; the returned function cancels it. */
         fun after(ms: Long, fn: () -> Unit): () -> Unit
         fun liveAvailableChanged(available: Boolean)
+        /** Repeated crashes: nothing loads by itself any more, show the screen with Reload (true); starting again (false). */
+        fun stopped(on: Boolean)
         fun log(message: String)
     }
 
@@ -118,7 +121,8 @@ class Shell(
         }
         next()
         phase = Phase.STOPPED
-        fx.log("renderer keeps crashing: not reloading until the app comes back to the foreground")
+        fx.log("renderer keeps crashing: not reloading until Reload or the app comes back to the foreground")
+        fx.stopped(true)
         return false
     }
 
@@ -225,14 +229,15 @@ class Shell(
     }
 
     /**
-     * After a crash stop the screen is empty: the player tapping it (or pressing a button) is the same as coming back
-     * to the foreground. Returns false when the shell was not stopped.
+     * Reload pressed on the stopped screen, the same as coming back to the foreground. Returns false when the shell was
+     * not stopped.
      */
     fun restartAfterStop(why: String): Boolean {
         if (phase != Phase.STOPPED) return false
         crashes.clear()
         crashBundled = false
         fx.log("$why after repeated crashes: start again")
+        fx.stopped(false)
         start()
         return true
     }

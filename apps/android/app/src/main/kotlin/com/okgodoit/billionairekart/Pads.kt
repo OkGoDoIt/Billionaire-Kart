@@ -101,6 +101,9 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         slots.clear()
     }
 
+    /** A controller is connected. */
+    val connected: Boolean get() = slots.taken().isNotEmpty()
+
     /** A connected controller can rumble right now. */
     fun anyRumble(): Boolean = slots.taken().any { (_, id) -> canRumble(input?.getInputDevice(id)) }
 

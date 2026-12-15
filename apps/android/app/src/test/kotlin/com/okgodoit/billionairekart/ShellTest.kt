@@ -30,6 +30,8 @@ class ShellTest {
             return { cancelled[0] = true }
         }
         override fun liveAvailableChanged(available: Boolean) { this.available += available }
+        val stoppedScreen = mutableListOf<Boolean>()
+        override fun stopped(on: Boolean) { stoppedScreen += on }
         override fun log(message: String) {}
         fun advance(ms: Long) {
             val end = t + ms
@@ -276,12 +278,13 @@ class ShellTest {
         f.advance(5_000)
         assertFalse("the bundled copy crashing too stops the reloads", s.onRendererGone())
         assertEquals(Shell.Phase.STOPPED, s.phase)
+        assertEquals("the screen with Reload, only now", listOf(true), f.stoppedScreen)
         val stoppedLoads = f.loads.size
         f.advance(600_000); s.lastScreen = "title"; s.onNetwork(true); s.goLive("online")
         assertTrue(f.probes.isEmpty())
         assertEquals(stoppedLoads, f.loads.size)
-        assertFalse("a tap does nothing while a page runs", shell(Fake()).restartAfterStop("tap"))
         s.onForeground(5_000) // even a short trip away: back in front, start again
+        assertEquals(listOf(true, false), f.stoppedScreen)
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
         assertEquals("$live/", f.loads.last())
@@ -445,7 +448,7 @@ class ShellTest {
         assertEquals(Shell.Phase.BUNDLED, s.phase)
     }
 
-    @Test fun aTapOnTheEmptyScreenAfterACrashStopStartsAgain() {
+    @Test fun reloadOnTheStoppedScreenStartsAgain() {
         val f = Fake(); val s = shell(f)
         fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
         s.start(); liveReady()
@@ -453,10 +456,11 @@ class ShellTest {
         s.onRendererGone() // the bundled copy
         assertFalse(s.onRendererGone())
         assertEquals(Shell.Phase.STOPPED, s.phase)
-        assertTrue(s.restartAfterStop("tap"))
+        assertTrue(s.restartAfterStop("Reload"))
+        assertEquals(listOf(true, false), f.stoppedScreen)
         assertEquals(Shell.Phase.PROBING, s.phase)
         liveReady()
-        assertFalse("only from a stop", s.restartAfterStop("tap"))
+        assertFalse("only from a stop", s.restartAfterStop("Reload"))
         assertTrue("the count started over", s.onRendererGone())
     }
 }

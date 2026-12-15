@@ -4,6 +4,7 @@
    timeout, it prints the reason and exits 1. CI runs the real packaged app this way on Windows and Linux.
 
      <app> --smoke [--smoke=<absolute path>.json] [--smoke-timeout=<seconds>]
+       (with a path, the line is also written there, and the captured window next to it as <path>.png)
      env BK_SOFTWARE_GL=1   software rendering (SwiftShader) for machines without a GPU
 
    It is honoured in packaged builds on purpose (the review's one exception, 10.3): it can only force the bundled
@@ -88,6 +89,7 @@ class Smoke {
       const img = await wc.capturePage();
       const size = img.getSize();
       if (!hasPicture(img.toBitmap())) return this.fail(`the window is blank (${size.width}x${size.height})`);
+      if (this.opts.out) { try { require('node:fs').writeFileSync(this.opts.out.replace(/\.json$/i, '.png'), img.toPNG()); } catch { /* the line still says it all */ } }
       if (this.errors.length) return this.fail(this.errors[0]);
       this.finish({ ok: true, renderer: r.renderer, webgl2: r.webgl2, frames: r.frames, size: `${size.width}x${size.height}`, readyMs: this.readyAt - this.t0 });
     } catch (e) { this.fail('check failed: ' + (e && e.message || e)); }

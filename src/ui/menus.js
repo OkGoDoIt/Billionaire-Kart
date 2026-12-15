@@ -14,6 +14,7 @@ import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track } from '../core/tally.js';
+import P from '../platform/platform.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -110,6 +111,7 @@ export class Menus {
   }
   _doMount(spec) {
     if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
+    P.state({ screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up (nothing in a browser)
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);

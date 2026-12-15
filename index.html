@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>window.BKShell&&BKShell.post('{"v":1,"cmd":"app.boot","args":{"step":0}}')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0b1026">
@@ -82,7 +83,9 @@ window.BKBoot = (() => {
   const grid = root.querySelector('.boot-grid');
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
-  let shown = 0, lit = 1, over = false;
+  let shown = 0, lit = 1, over = false, told = false;
+  // inside one of the game's apps (src/platform/): the app watches these two to know the page loaded or failed
+  const tell = msg => { try { window.BKShell?.post(JSON.stringify(Object.assign({ v: 1, args: {} }, msg))); } catch {} };
   /* A load that goes quiet (a held connection, a captive portal) fails after 20 s of silence, not of slowness:
      every finished download and every step counts as news, so a slow link keeps waiting. A late tick means the page
      itself was busy or put away, which is not silence either. */
@@ -92,7 +95,7 @@ window.BKBoot = (() => {
     const now = performance.now();
     if (now - tick > 3000) heard = now;
     tick = now;
-    if (now - heard > 20000) fail();
+    if (now - heard > 20000) fail('silence');
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) news(); });
   for (const [id, color] of racers) {
@@ -110,22 +113,26 @@ window.BKBoot = (() => {
     const count = list => { if (list.length) news(); for (const e of list) if (want.has(e.name)) got.add(e.name); if (total) step(1 + Math.floor(got.size / total * 2.999)); };
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
-  function fail() { if (over) return; clearInterval(watch); root.classList.add('failed'); }
+  function fail(reason) {
+    if (over) return; clearInterval(watch); root.classList.add('failed');
+    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module' } }); }
+  }
   return {
     step,
     done() {
-      if (over) return; over = true; clearInterval(watch); step(5);
+      if (over) return; over = true; clearInterval(watch); step(5); tell({ cmd: 'app.ready' });
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);
     },
     fail,
   };
 })();
 </script>
-<script type="module" src="src/main.js" onerror="BKBoot.fail()"></script>
+<script type="module" src="src/main.js" onerror="BKBoot.fail('module')"></script>
 <script>
-// Offline support on the live site. Left off on localhost so development never sees a stale file.
+// Offline support on the live site. Left off on localhost so development never sees a stale file, and in an app's
+// bundled copy, which is already on the device.
 if ('serviceWorker' in navigator) {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || window.BKShell?.mode === 'bundled';
   const gameScope = new URL('./', location.href).href;
   if (local) navigator.serviceWorker.getRegistration(gameScope).then(r => {
     if (r?.scope === gameScope) return r.unregister();

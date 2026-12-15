@@ -21,9 +21,11 @@
    whose game was installed before; POST /api/handoff, docs/online-protocol.md).
 
    The get-the-app sheet opens by itself in a phone browser, once per visit and for every room link,
-   and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it. */
+   and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it, and neither
+   does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
 import { track, SERVER_HOSTS } from '../core/tally.js';
+import P from '../platform/platform.js';
 
 const STORE_KEY = 'bk-install';
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -124,7 +126,7 @@ const forced = () => new URLSearchParams(location.search).get('install');   // ?
 const launchedStandalone = navigator.standalone === true
   || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches;
 export function installContext() {
-  const f = forced();
+  const f = P.native ? null : forced();
   if (f) {
     return {
       standalone: f === 'standalone', platform: f === 'ios' ? 'ios' : f === 'standalone' ? 'ios' : 'android',
@@ -141,7 +143,9 @@ export function installContext() {
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'
     : /CriOS|Chrome\/|SamsungBrowser/.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'other';
-  return { standalone, platform: ios ? 'ios' : android ? 'android' : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
+  const c = { standalone, platform: ios ? 'ios' : android ? 'android' : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
+  // in one of the game's apps: the installed game, with nothing to offer (room links reach the app itself)
+  return P.native ? { ...c, standalone: true, app: P.os } : c;
 }
 
 /** What we can offer this player, if anything:
@@ -151,6 +155,7 @@ export function installContext() {
     'inapp'  advice to open the page in a real browser
     null     nothing useful to say (desktop without a prompt, already installed…) */
 export function installOffer() {
+  if (P.native) return null;   // in an app: nothing to offer, so no sheet, button, or panel anywhere
   const c = installContext();
   if (c.standalone || store.read().installed) return null;
   if (c.forced) return c.forced === 'prompt' ? 'prompt' : c.forced === 'ios' ? 'ios' : c.forced === 'inapp' ? 'inapp' : 'menu';

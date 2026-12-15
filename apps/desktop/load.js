@@ -94,9 +94,12 @@ class LoadController {
 
   /* A room or Online link reached the bundled page on its title or main menu: try the live game first.
      beforeLoad() runs just before the live load starts (the caller hands the link to that load). Resolves true if
-     the live game is loading, false if the link should go to the bundled page. */
+     the live game is loading, false if the link should go to the bundled page. While a failed live load is backing
+     off (amendment 3) it does not try: links must not reload a broken live game again and again. */
   async liveForLink(beforeLoad = () => {}) {
     if (this.state !== 'bundled') return false;
+    // a live load failed and the backoff has not found the site healthy again: the link stays on this page
+    if (this.failures > 0 && !this.liveAvailable) return false;
     const g = this.gen;
     const ok = await this.probe();
     if (g !== this.gen || this.state !== 'bundled') return false;

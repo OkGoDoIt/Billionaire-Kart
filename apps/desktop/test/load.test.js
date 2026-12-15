@@ -263,3 +263,18 @@ test('amendment 4: after the crash loop stops, coming back to the foreground giv
   await r.c.onCrash('crashed');                              // a fresh budget of restarts
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
 });
+
+test('amendments 2 and 3 together: after a live load failed, links stay on the bundled page until the backoff probe says yes', async () => {
+  const r = rig();
+  await r.c.start();
+  r.c.onCommit(LIVE + '/', 200);
+  await r.advance(5000);                                     // the live page never said app.boot: bundled
+  assert.equal(r.c.state, 'bundled');
+  const n = r.loads.length;
+  assert.equal(await r.c.liveForLink(() => assert.fail('no live load during the backoff')), false);
+  assert.equal(r.loads.length, n);
+  await r.advance(60000);                                    // the backoff probe answers
+  assert.equal(r.c.liveAvailable, true);
+  assert.equal(await r.c.liveForLink(), true);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+});

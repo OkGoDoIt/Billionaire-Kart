@@ -12,7 +12,7 @@
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as W from '../models/props-wework-memorial.js';
-import { canvasTex, fitText } from '../render/textures.js';
+import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
 import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas + static baker (draw calls, #237 step 5)
 
 /* ---------- centreline, built row by row from the design doc's table ----------
@@ -290,7 +290,7 @@ function decorate(ctx) {
   function signMat(lines, opts = {}) {
     const draw = signDraw(lines, opts);
     const tex = canvasTex(opts.w || 1024, opts.h || 256, draw, { repeat: false });
-    if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
+    whenFontsArrive(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
     return new THREE.MeshBasicMaterial({ map: tex });
   }
   function sign(lines, wM, hM, opts = {}) {

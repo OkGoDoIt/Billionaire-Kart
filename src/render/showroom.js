@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildKart } from '../models/kart.js';
 import { Particles } from './particles.js';
+import { releaseCanvases } from './canvasmem.js';
 import { damp } from '../core/util.js';
 
 export class Showroom {
@@ -17,7 +18,7 @@ export class Showroom {
     this.camPos = new THREE.Vector3(0, 2.2, 9); this.camWant = this.camPos.clone(); this.look = new THREE.Vector3(0, 0.9, 0); this.lookWant = this.look.clone();
     // what to frame (a box in the world) and where on screen to put it (a rectangle the menu leaves free)
     this.subject = { y: 1.2, w: 5, h: 3 }; this.stage = { cx: 0.5, cy: 0.5, w: 1, h: 1 }; this.stageNow = null;
-    gfx.setViews([{ camera: this.camera, rect: [0, 0, 1, 1], focus: this.focus, onBeforeRender: () => this.fx.setViewport(gfx.renderer.domElement.height, this.camera.fov) }]);
+    gfx.setViews([{ camera: this.camera, rect: [0, 0, 1, 1], focus: this.focus, onBeforeRender: () => this.fx.setViewport(gfx.renderHeight, this.camera.fov) }]);
   }
 
   _plinth(x, z, h = 0.25, r = 2.1, color = 0x2a3160) {
@@ -50,11 +51,16 @@ export class Showroom {
   /** Show or hide the karts and their plinths. A screen that leaves them no room hides them; the studio backdrop stays. */
   setShown(on) { this.shown = on; for (const s of this.slots) s.group.visible = on; }
 
+  /** Take the turntables away: their karts are kept for later (see _rig), the plinths are freed. */
+  _clear() {
+    for (const s of this.slots) { if (s.rig) s.holder.remove(s.rig.root); this.root.remove(s.group); s.group.traverse(o => o.geometry?.dispose()); }
+    this.slots = [];
+  }
+
   /** Show these racers on turntables (one per local player). */
   setRacers(racers, { spin = true } = {}) {
     const offsetX = 0;
-    for (const s of this.slots) this.root.remove(s.group);
-    this.slots = [];
+    this._clear();
     const n = racers.length, gap = n > 2 ? 3.6 : 4.6;
     racers.forEach((racer, i) => {
       const x = offsetX + (i - (n - 1) / 2) * gap;
@@ -69,22 +75,36 @@ export class Showroom {
   setRacer(i, racer) {
     const s = this.slots[i]; if (!s || s.racer === racer) return;
     if (s.rig) s.holder.remove(s.rig.root);
-    s.racer = racer; s.rig = racer ? buildKart(racer) : null;
-    if (s.rig) { s.holder.add(s.rig.root); s.pop = 0; s.sway = 0; }
+    s.racer = racer; s.rig = racer ? this._rig(racer) : null;
+    if (s.rig) { s.sway = 0; this._arrive(s); }
+  }
+  /** A kart for the turntable. Each racer's is built once and kept while the showroom is open: browsing back to a
+      racer shows the same one again, and nothing already sent to the graphics card is thrown away and rebuilt. */
+  _rig(racer) {
+    const made = this.rigs.get(racer.id) || this.rigs.set(racer.id, []).get(racer.id);
+    let rig = made.find(r => !r.root.parent);
+    if (!rig) made.push(rig = buildKart(racer));
+    return rig;
+  }
+  /** Put a slot's kart on its turntable once its shaders are ready, so a kind of kart not seen yet does not hold a
+      frame up while they compile; it pops in when they are, which is at once for anything seen before. */
+  _arrive(s) {
+    const rig = s.rig;
+    rig.root.visible = false; s.holder.add(rig.root); s.pop = 0;
+    this.gfx.ready(rig.root).then(() => { if (s.rig === rig) { rig.root.visible = true; s.pop = 0; } });
   }
 
   /** Podium for the top three of a cup. */
   setPodium(top3) {
-    for (const s of this.slots) this.root.remove(s.group);
-    this.slots = [];
+    this._clear();
     const spots = [[0, 0, 1.5, 0xffd23c], [-4.2, 0.4, 1.0, 0xdfe7f2], [4.2, 0.6, 0.65, 0xf0a25a]];
     top3.forEach((racer, i) => {
       const [x, z, h, color] = spots[i];
       const group = this._plinth(x, z, h, 2.0, 0x2a3160);
       group.children[1].material = group.children[1].material.clone(); group.children[1].material.emissive.setHex(color);
       const holder = new THREE.Group(); holder.position.y = h; group.add(holder);
-      const rig = buildKart(racer); holder.add(rig.root);
-      this.slots.push({ group, holder, racer, rig, spin: false, angle: 0.5 - i * 0.5 + (i === 2 ? 0.3 : 0), pop: 0, podium: i });
+      const s = { group, holder, racer, rig: this._rig(racer), spin: false, angle: 0.5 - i * 0.5 + (i === 2 ? 0.3 : 0), pop: 0, podium: i };
+      this.slots.push(s); this._arrive(s);
     });
     this.subject = { y: 2.0, w: 13.5, h: 5.4 }; this.podium = true;
     this.setShown(this.shown !== false);
@@ -116,5 +136,11 @@ export class Showroom {
     this.camera.lookAt(this.look); this.focus.copy(this.look);
   }
 
-  dispose() { this.gfx.scene.remove(this.root); this.gfx.setViews([]); }
+  dispose() {
+    this.gfx.scene.remove(this.root); this.gfx.setViews([]);
+    // three.js frees nothing by itself: give back every mesh and texture, on the turntables and put away
+    const all = new THREE.Group(); all.add(this.root); for (const made of this.rigs.values()) for (const rig of made) if (!rig.root.parent) all.add(rig.root);
+    all.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.geometry?.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });
+    releaseCanvases(all);
+  }
 }

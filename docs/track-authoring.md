@@ -166,6 +166,26 @@ These come from the research notes; treat them as requirements.
 - Lap length 950–1,400 m (about 32–48 s at 150cc). Road width 15–20 m. Tightest inner-edge radius no less than 8 m.
 - Item rows: 3–5 per lap, the first one 100–200 m after the start. Coins: 20–35, placed on the good racing line and on risky lines. Boost pads: 3–5.
 
+## Staying smooth
+
+A race must never wait on the graphics card, and must give back what it took. Everything a track puts on screen is drawn once behind the loading wipe (`RaceView.prewarm`), so its shaders, textures, and meshes are ready before the lights, and everything under `ctx.group` is freed when the race is torn down. What a track does in between is where stalls and leaks come from:
+
+- **Image files:** load them with `loadTexture(url)` from `src/render/textures.js`, never `THREE.TextureLoader`. It decodes off the page's own thread. An `<img>` texture costs 15 to 50 ms on that thread the first time it is drawn.
+- **Repainting a canvas mid-race** (a sign that changes with the lap, a ticker): draw on the canvas and set `texture.needsUpdate = true` as usual. While a race runs, the upload waits its turn, about one 2048-pixel sheet a frame (`src/render/uploads.js`), so a repainted sign appears a frame or two later.
+- **A sign in an atlas that changes mid-race:** pass `true` as the last argument of `atlas.add(w, h, draw, true)` and call `atlas.repaint()` when it changes. That redraws only those panels and sends only their pages. `atlas.paint()` redraws every page; mid-race that is one page a frame, and on an iPhone each page is a visible hitch.
+- **Signs painted before the fonts arrive:** use `whenFontsArrive(repaint)` from `textures.js`, not `document.fonts.ready`. It repaints only if a font was still loading.
+- **Nothing new mid-race:** do not build meshes, materials, or textures in an `anim` callback. Build them in `decorate`, hide them (`visible = false`), and show them when their moment comes. A hidden object is still drawn once behind the wipe.
+- **Textures you swap in and out** (frames of a blinking panel, a second horizon): only the one on the material when the race ends is found and freed. Name the others with `ctx.view.own(...textures)`.
+- **Free what you bake:** a render target you create (a baked sky, a mirror) needs its own `dispose()`; hang it on an object under `ctx.group` as `userData.dispose`, or pass it to `ctx.view.own()`.
+- **Bake it again if the card forgets it:** a phone short of memory can take the graphics context away mid-race and hand back an empty one. Textures and meshes come back by themselves; a picture you drew on the card (that baked sky) does not. Add a function to `ctx.gfx.restoreHooks` that bakes it again, and remove it in your `dispose`. Bliss Hills's sky is the example.
+
+Check with these two, and read "Before you open a pull request" in `CONTRIBUTING.md` for what they must print:
+
+```bash
+node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4" --births --headless --idle 50 --warm 0 --secs done
+node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4&laps=1" --headless --idle 50 --warm 0 --races 4
+```
+
 ## Checking your work
 
 Run all of these and look at the pictures yourself. Do not report done until each passes.

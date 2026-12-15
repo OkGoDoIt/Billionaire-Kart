@@ -6,6 +6,7 @@
    fast S-bend through the solar field back home. */
 import { clamp, fbm, ridged, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
+import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as M from '../models/props-mars-colony.js';
@@ -292,11 +293,11 @@ function dress(ctx) {
     const [line1, line2] = postage[pickupStamp];
     K.fitText(g, line1, w / 2, h * 0.635, w * 0.94, 105, K.FONT, INK, { lines: 1 });
     K.fitText(g, line2, w / 2, h * 0.862, w * 0.94, 105, K.FONT, INK, { lines: 1 });
-  });
+  }, true);
   atlas.place(parcelTag, tagCenter, depotYaw, 9.84, 6.88);
   // painted posters (generated art, tools/gen-posters.mjs): one 2x2 atlas image, one mesh for all of them
   const posters = (() => {
-    const tex = new THREE.TextureLoader().load('assets/posters/mars-colony.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const tex = loadTexture('assets/posters/mars-colony.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const q = new K.Quads();
     return {
       place(k, c, yaw, w, h) { const u0 = (k % 2) / 2, v1 = 1 - Math.floor(k / 2) / 2; q.panel(c, yaw, w, h, [u0 + 0.002, v1 - 0.498, u0 + 0.498, v1 - 0.002]); },
@@ -631,7 +632,7 @@ function dress(ctx) {
     if (mode !== rst.mode) { rst.mode = mode; if (mode === 'final') rst.tF = 0; }
     // the boards follow the lap; each canvas is redrawn only when what it says changes
     const nextStamp = mode === 'final' ? 2 : mode === 'lit' ? 1 : 0;
-    if (nextStamp !== pickupStamp) { pickupStamp = nextStamp; atlas.paint(); }
+    if (nextStamp !== pickupStamp) { pickupStamp = nextStamp; atlas.repaint(); }
     const cd = mode === 'vent' ? 0 : 1;
     if (cd !== rst.cd) { rst.cd = cd; setCountdown(cd); }
     const days = rst.boomed ? 0 : mode === 'vent' ? 2 : 3;
@@ -918,7 +919,7 @@ function dress(ctx) {
       return dead => { K.board(dead ? 'TREES: 0' : 'TREES: 31', dead ? { bg: '#6b4a2a', fg: '#ffffff', size: 160, sub: 'TERRAFORMING: PAUSED', subFg: '#ffd23c', subScale: 0.6, lines: 1 } : { bg: '#1d7a3a', fg: '#ffffff', size: 160, sub: 'TARGET: ONE PLANET', subFg: '#c8f5b0', subScale: 0.6, lines: 1 })(g, 1024, 472); tex.needsUpdate = true; };
     })();
     treeBoard(false);
-    if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => treeBoard(rst.boomed));
+    whenFontsArrive(() => treeBoard(rst.boomed));
     sign(22.5, -1, 12.5, K.board('PLEASE DO NOT BREATHE THE TREES', { bg: CREAM, fg: '#1d7a3a', size: 130, border: '#1d7a3a' }), 14, 6, 6.5, { turn: 0.45 });
     // once the rocket has gone up, the dust gets in and the leaves brown off over a few seconds
     const brown = new THREE.Color(0x8a5a2a), greens = leafy.map(m => m.color.clone());

@@ -83,6 +83,7 @@ const SHELL = [
   'src/render/splitgeometry.js',
   'src/render/splitlayout.js',
   'src/render/textures.js',
+  'src/render/uploads.js',
   'src/track/track.js',
   'src/track/trackmesh.js',
   'src/tracks/_lab.js',

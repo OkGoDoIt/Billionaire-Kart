@@ -3,6 +3,7 @@
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
+import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import * as P from '../models/props.js';
 import * as S from '../models/props-silicon-valley.js';
 
@@ -425,7 +426,7 @@ export default {
 function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, local, sign, board, legs, anim, view }) {
   const { FONT, SANS, fitText, strike } = S;
   const M4 = new THREE.Matrix4(), plasticDark = new THREE.MeshStandardMaterial({ color: 0x3a414c, roughness: 0.5, metalness: 0.3 });
-  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (document.fonts?.ready) document.fonts.ready.then(() => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }); return t; };
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; whenFontsArrive(() => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }); return t; };
   const facing = (p, x, z) => Math.atan2(x - p.x, z - p.z);
 
   // ---- lap-by-lap (#121): signs with a canvas of their own, redrawn only when the lap changes ----
@@ -439,7 +440,7 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
     const s = { mat, redraw() { draw(c.getContext('2d'), cw, ch); tex.needsUpdate = true; } };
     s.redraw();
-    if (document.fonts?.ready) document.fonts.ready.then(() => s.redraw());
+    whenFontsArrive(() => s.redraw());
     return s;
   };
   /** A flat panel (w by h) in a dynSign's material, centred at [x, y, z], facing yaw. */
@@ -982,7 +983,7 @@ function campus({ faceTraffic, clearView, THREE, track, group, sc, rng, atlas, b
   {
     const cx = -208, cz = -108, K = 1.45, ch = S.chapel(), cy = track.terrainHeight(cx, cz) - 0.3;   // hero scale: ~49 m wide, 40 m to the finial
     sc.place(ch, cx, cz, { yaw: 0, y: cy, scale: K }); bake.add(ch);
-    const mo = ch.userData.mosaic, tex = new THREE.TextureLoader().load('assets/tracks/silicon-valley/chapel-mosaic.webp');
+    const mo = ch.userData.mosaic, tex = loadTexture('assets/tracks/silicon-valley/chapel-mosaic.webp');
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mosaic = new THREE.Mesh(new THREE.PlaneGeometry(mo.w * K, mo.h * K), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.35, metalness: 0.25 }));
     mosaic.position.set(cx, cy + mo.y * K, cz + 0.12 * K); group.add(mosaic);

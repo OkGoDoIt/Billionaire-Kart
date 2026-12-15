@@ -18,6 +18,7 @@ import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as M from '../models/props-davos.js';
 import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas, baker, text fitting
+import { whenFontsArrive } from '../render/textures.js';
 
 // The ribbon gates on the climb mark three optional racing lines. A clean
 // transfer between alternating edges earns the speed for the summit bend.
@@ -791,6 +792,6 @@ function dynSign(THREE, cw, ch, draw) {
   let lap = 1, last = false;
   const s = { mat, redraw(l = lap, f = last) { lap = l; last = f; draw(c.getContext('2d'), cw, ch, lap, last); tex.needsUpdate = true; } };
   s.redraw();
-  if (document.fonts?.ready) document.fonts.ready.then(() => s.redraw());
+  whenFontsArrive(() => s.redraw());
   return s;
 }

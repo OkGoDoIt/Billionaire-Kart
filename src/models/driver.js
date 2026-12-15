@@ -8,15 +8,14 @@ import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, plastic, glow
 import { shell } from './kart-geo.js';
 import { FACES } from '../content/faces.js';
 import { buildHair } from './hair.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, loadTexture } from '../render/textures.js';
 
 const PI = Math.PI;
 const V3 = THREE.Vector3;
-const texLoader = new THREE.TextureLoader();
 const faceCache = new Map();
 function faceTexture(url) {
   if (!faceCache.has(url)) {
-    const t = texLoader.load(url);
+    const t = loadTexture(url);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     faceCache.set(url, t);
   }
@@ -678,5 +677,5 @@ export function buildDriver(racer, { scale = 1, faceId = racer.id, look = racer.
 
 /** Preload every face texture (resolves when they are decoded). */
 export function preloadFaces() {
-  return Promise.all(Object.values(FACES).map(f => new Promise(res => { const t = texLoader.load(f.img, () => res(), undefined, () => res()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; faceCache.set(f.img, t); })));
+  return Promise.all(Object.values(FACES).map(f => new Promise(res => { const t = loadTexture(f.img, () => res(), () => res()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; faceCache.set(f.img, t); })));
 }

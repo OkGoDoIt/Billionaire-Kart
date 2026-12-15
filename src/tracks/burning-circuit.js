@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
+import { loadTexture } from '../render/textures.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as B from '../models/props-burning-circuit.js';
@@ -229,7 +230,7 @@ export default {
     };
     // painted posters (generated art, tools/gen-posters.mjs): one 2x2 atlas image, one mesh for all of them
     const posters = (() => {
-      const tex = new THREE.TextureLoader().load('assets/posters/burning-circuit.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const tex = loadTexture('assets/posters/burning-circuit.webp'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       const q = new B.Quads();
       return {
         place(k, c, yaw, w, h) { const u0 = (k % 2) / 2, v1 = 1 - Math.floor(k / 2) / 2; q.panel(c, yaw, w, h, [u0 + 0.002, v1 - 0.498, u0 + 0.498, v1 - 0.002]); },

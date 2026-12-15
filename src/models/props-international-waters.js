@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, capsule, plastic, glow, paint, MAT } from './build.js';
-import { canvasTex, fitText } from '../render/textures.js';
+import { canvasTex, fitText, loadTexture, whenFontsArrive } from '../render/textures.js';
+import { later } from '../render/uploads.js';
 
 const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
 const CREAM = 0xf3ead2, NAVY = 0x10222e;
@@ -642,7 +643,7 @@ export function hopYacht({ L = 74, B = 12, D = 10.5, name = 'YACHT', boot = 0xc8
 let salonTexCache = null;
 /** The generated salon interior (assets/tracks/international-waters/salon.webp), tiling along the windows. */
 function salonTex() {
-  if (!salonTexCache) { salonTexCache = new THREE.TextureLoader().load('assets/tracks/international-waters/salon.webp'); salonTexCache.colorSpace = THREE.SRGBColorSpace; salonTexCache.wrapS = THREE.RepeatWrapping; salonTexCache.anisotropy = 8; }
+  if (!salonTexCache) { salonTexCache = loadTexture('assets/tracks/international-waters/salon.webp'); salonTexCache.colorSpace = THREE.SRGBColorSpace; salonTexCache.wrapS = THREE.RepeatWrapping; salonTexCache.anisotropy = 8; }
   return salonTexCache;
 }
 
@@ -880,11 +881,12 @@ export function makeAtlas(group, S = 2048, { emissive = 0.25, cutout = false } =
       const fx = Math.sin(yaw) * gap, fz = Math.cos(yaw) * gap;
       api.place(r, [c[0] + fx, c[1], c[2] + fz], yaw, w, h); api.place(r, [c[0] - fx, c[1], c[2] - fz], yaw + Math.PI, w, h);
     },
-    paint() { for (const p of pages) { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; } },
+    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(), p.mat); m.matrixAutoUpdate = false; group.add(m); }
-      if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => api.paint());
+      whenFontsArrive(() => api.paint());
     },
   };
   return api;
@@ -941,7 +943,7 @@ export function registryDesk() {
   paper.position.set(0, 2.85, 2.77); root.add(paper);
   let current = 0;
   const repaint = () => { const c = texture.image; draw(current)(c.getContext('2d'), c.width, c.height); texture.needsUpdate = true; };
-  document.fonts?.ready.then(repaint);
+  whenFontsArrive(repaint);
   return { root, update(time, lap) {
     const phase = (time % 2.7) / 2.7;
     handle.position.y = 4.8 + 3.15 * Math.min(1, Math.abs(phase - 0.5) * 6) ** 1.5;

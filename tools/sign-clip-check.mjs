@@ -9,6 +9,9 @@
    front of a sign does not, since it does not cut into it). Points where the sign's picture is transparent are skipped,
    and so are a small sign model's own parts (a receipt's curl, a board's frame). A sign is flagged when two or more points are
    buried (one alone is usually the post the sign stands on).
+   Something travelling past is not what a sign is sunk in (a bulge running down a pipe, a drone, a train): the scene is
+   looked at twice, a little apart, and whatever has moved more than half a metre in between is left out. Without that
+   the result depends on the moment the track is looked at.
    For each flagged sign it saves a crop of the sign's own picture, so the report says which sign it is.
    Usage: node tools/sign-clip-check.mjs [--track id[,id]] [--out dir] [--depth 0.45] [--min 2] [--shots]      exits 1 if anything is flagged */
 import http from 'node:http';
@@ -34,10 +37,30 @@ let browser;
 try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
 catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] }); }
 
+/* Runs in the page once the track is built, a little before scan(): where every mesh (and every instance) is now. */
+const place = () => {
+  const scene = BK.gfx.scene, was = window.__clipWas = new Map();
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    const e = o.matrixWorld.elements, a = o.isInstancedMesh ? o.instanceMatrix.array : null, inst = [];
+    if (a) for (let k = 0; k < o.count; k++) inst.push(a[k * 16 + 12], a[k * 16 + 13], a[k * 16 + 14]);
+    was.set(o, { at: [e[12], e[13], e[14]], inst });
+  });
+};
+
 /* Runs in the page once the track is built. Returns the flagged signs. */
 const scan = ([DEPTH, MIN]) => {
   const { THREE, gfx } = window.BK, tr = BK.race.track, scene = gfx.scene;
   scene.updateMatrixWorld(true);
+  // has this mesh (or its instance k) travelled since place()? Turning or pulsing on the spot does not count.
+  const was = window.__clipWas, FAR = 0.5;
+  const travelled = (o, k) => {
+    const w = was?.get(o); if (!w) return false;
+    if (k == null) { const e = o.matrixWorld.elements; return Math.hypot(e[12] - w.at[0], e[13] - w.at[1], e[14] - w.at[2]) > FAR; }
+    const a = o.instanceMatrix.array, i = k * 16 + 12, j = k * 3;
+    return j + 2 < w.inst.length && Math.hypot(a[i] - w.inst[j], a[i + 1] - w.inst[j + 1], a[i + 2] - w.inst[j + 2]) > FAR;
+  };
   const V = (a, i) => [a.getX(i), a.getY(i), a.getZ(i)];
   const tf = (m, p) => { const v = new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(m); return [v.x, v.y, v.z]; };
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -84,12 +107,12 @@ const scan = ([DEPTH, MIN]) => {
   };
   const karts = new Set(); (BK.race.players || []).forEach(p => { for (const v of Object.values(p)) if (v && v.isObject3D) v.traverse(c => karts.add(c)); });
   scene.traverse(o => {
-    if (!o.isMesh || !o.visible || signMeshes.has(o) || karts.has(o) || o.isSkinnedMesh) return;
+    if (!o.isMesh || !o.visible || signMeshes.has(o) || karts.has(o) || o.isSkinnedMesh || travelled(o)) return;
     if (mats(o).every(m => !m || m.visible === false || (m.transparent && m.opacity < 0.6) || m.colorWrite === false)) return;
     let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) return;
     const g = o.geometry, pos = g.attributes.position; if (!pos) return;
     const idx = g.index, n = idx ? idx.count : pos.count, m0 = mats(o)[0], owner = names.push(`${o.name || o.parent?.name || o.geometry.type} (${m0?.name || (m0?.color ? '#' + m0.color.getHexString() : '?')})`) - 1; objs[owner] = o;
-    const mats4 = o.isInstancedMesh ? Array.from({ length: o.count }, (_, k) => { const m = new THREE.Matrix4(); o.getMatrixAt(k, m); return m.premultiply(o.matrixWorld); }) : [o.matrixWorld];
+    const mats4 = o.isInstancedMesh ? Array.from({ length: o.count }, (_, k) => { if (travelled(o, k)) return null; const m = new THREE.Matrix4(); o.getMatrixAt(k, m); return m.premultiply(o.matrixWorld); }).filter(Boolean) : [o.matrixWorld];
     for (const wm of mats4) {
       const P = []; for (let i = 0; i < pos.count; i++) P.push(tf(wm, V(pos, i)));
       for (let t = 0; t + 2 < n; t += 3) { const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2; addTri(P[i0], P[i1], P[i2], owner); }
@@ -147,7 +170,8 @@ try {
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
     try {
       await page.goto(base + `?track=${id}&r=larrysergey&intro=0&seed=3&q=high`, { waitUntil: 'load' });
-      await page.waitForFunction('window.BK && BK.race', null, { timeout: 120000 }); await page.waitForTimeout(1500);
+      await page.waitForFunction('!!(window.BK && BK.race)', null, { timeout: 120000 }); await page.waitForTimeout(1100);
+      await page.evaluate(place); await page.waitForTimeout(400);
     } catch (e) { console.log(`\n== ${id}: did not load (${e.message.split('\n')[0]})${errs.length ? ' ERR ' + errs[0] : ''}`); total++; await page.close(); continue; }
     const res = await page.evaluate(scan, [DEPTH, MIN]);
     console.log(`\n== ${id}: ${res.signs} signs against ${res.tris} triangles, ${res.flagged.length} flagged${errs.length ? ' ERR ' + errs[0] : ''}`);

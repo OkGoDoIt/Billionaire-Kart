@@ -6,6 +6,7 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { fbm, smoothstep, clamp } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
+import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import * as P from '../models/props.js';
 import * as B from '../models/props-bliss-hills.js';
 import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas, baker, text fitting
@@ -226,9 +227,12 @@ export default {
     // the wallpaper's sky, continued over the whole dome so it has no edge, and the far hills that show over the right shoulder
     {
       const small = (ctx.gfx.q?.pixels || 2e6) < 1.2e6 || matchMedia('(pointer: coarse)').matches, exposure = ctx.gfx.renderer.toneMappingExposure, eye = [VIEW.x, VIEW.eye, VIEW.z];
-      const dome = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small });
-      ctx.gfx.sky.setDome(dome);
-      const keeper = new THREE.Object3D(); keeper.userData.dispose = dome.dispose; ctx.group.add(keeper);
+      const sky = ctx.gfx.sky, bake = () => { const d = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small }); sky.setDome(d); return d; };
+      let dome = bake();
+      // the sky is a picture drawn on the graphics card: if the browser takes the card's memory away, draw it again
+      const again = () => { dome.dispose(); dome = bake(); };
+      ctx.gfx.restoreHooks?.add(again);
+      const keeper = new THREE.Object3D(); keeper.userData.dispose = () => { dome.dispose(); ctx.gfx.restoreHooks?.delete(again); }; ctx.group.add(keeper);
       // Keep the eastern sky clear from the road as well. Taper each end of the distant ridge
       // below the horizon, since a moving kart can see outside the original picture.
       const points = [[1220, 625], [1320, 558], [1460, 523], ...FAR_HILLS, [2250, 514], [2360, 563], [2470, 625]];
@@ -479,7 +483,7 @@ export default {
 function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, board, anim, view }) {
   const { FONT, SANS, fitText } = S;
   const facing = (p, x, z) => Math.atan2(x - p.x, z - p.z);
-  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.redraw = () => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }; if (document.fonts?.ready) document.fonts.ready.then(t.redraw); return t; };
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.redraw = () => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }; whenFontsArrive(t.redraw); return t; };
   const legs = (p, w, top, color = 0x3a414c) => { for (const u of [-w * 0.32, w * 0.32]) { const q = S.post(top, 0.3, color); const [x, , z] = local(p, u, -0.4, 0); sc.place(q, x, z, { y: p.y - 0.3 }); bake.add(q, false); } };
   const spot = (cp, side, off) => { const p = sc.beside(cp, side, off); if (!free(p.x, p.z) || p.x > 100) console.warn('bliss-hills: gag spot not free', cp, side, off); return p; };
   const XP = '"Trebuchet MS", "Arial Black", Arial, sans-serif';
@@ -529,7 +533,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
 
   // Alternate targets across the climb, angled toward the approach so the art has a silhouette at speed.
   const iconMaterials = ['folder', 'document'].map(name => {
-    const map = new THREE.TextureLoader().load(`assets/tracks/bliss-hills/icon-${name}.webp`);
+    const map = loadTexture(`assets/tracks/bliss-hills/icon-${name}.webp`);
     map.colorSpace = THREE.SRGBColorSpace;
     return new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.22 });
   });
@@ -796,7 +800,7 @@ function giantZune({ THREE, track, sc, bake, anim }) {
   };
   draw();
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  if (document.fonts?.ready) document.fonts.ready.then(() => { draw(); tex.needsUpdate = true; });
+  whenFontsArrive(() => { draw(); tex.needsUpdate = true; });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   screen.position.set(0, s.y, s.z); tilt.add(screen);
   // the search never ends: a block slides along the bar, the way a busy bar did in 2006

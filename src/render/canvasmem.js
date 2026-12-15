@@ -3,8 +3,10 @@
    their signs and surfaces onto canvases, and several props keep those textures in module caches, so without help
    every track visited in a session stays alive: a four-race cup passes the cap and later textures come up blank.
 
-   releaseCanvases(root) runs when a race is torn down. Each large canvas texture under `root` gets a bitmap copy,
-   its GPU copy is freed, and the canvas shrinks to 1x1. A bitmap is not canvas memory. If anything reads the
+   releaseCanvases(root) runs when a race is torn down. Every texture under `root` gives up its copy on the graphics
+   card (three.js never frees one by itself, so each race used to leave about thirty behind, its backdrop among
+   them); one that is used again is simply sent again. Each large canvas texture also gets a bitmap copy and the
+   canvas shrinks to 1x1. A bitmap is not canvas memory. If anything reads the
    texture's image again (a cached texture reused by a later race, or the renderer re-uploading after a lost
    context) the canvas grows back and the bitmap is drawn onto it first, so nothing is ever blank. */
 const KEYS = ['map', 'emissiveMap', 'alphaMap', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'lightMap', 'displacementMap', 'specularMap', 'gradientMap'];
@@ -38,24 +40,31 @@ function install(src, st) {
   });
 }
 
-function release(tex, minPx) {
-  const src = tex.source, c = src.data;
+/* `texs`: every texture that shows one picture (a texture and its clones share a Source, and one copy on the
+   graphics card). The card's copy goes only when all of them are disposed, so they are handled together. */
+function release(texs, minPx) {
+  const src = texs[0].source, c = src.data;
+  const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
   const known = states.get(src);
   if (known?.released) return;
-  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) return;
+  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return; }
   const st = known || { canvas: c, w: c.width, h: c.height, bmp: null, released: false };
   if (known) { st.w = c.width; st.h = c.height; }
   createImageBitmap(c).then(bmp => {
-    if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); return; }
+    if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); free(); return; }
     st.bmp?.close?.(); st.bmp = bmp;
-    tex.dispose();                       // free the GPU copy first, so nothing reads the image while it shrinks
+    free();                              // free the GPU copy first, so nothing reads the image while it shrinks
     st.canvas.width = 1; st.canvas.height = 1;
     st.released = true;
     if (!known) { states.set(src, st); install(src, st); }
   }).catch(() => { /* leave the canvas as it was */ });
 }
 
-/** Free the canvas memory behind every large canvas texture under `root`; they come back on demand. */
+/** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand. */
 export function releaseCanvases(root, minPx = 32768) {
-  try { for (const t of textures(root)) release(t, minPx); } catch { /* memory housekeeping must never break a race */ }
+  try {
+    const pictures = new Map();   // Source -> the textures that show it
+    for (const t of textures(root)) { const list = pictures.get(t.source); if (list) list.push(t); else pictures.set(t.source, [t]); }
+    for (const texs of pictures.values()) release(texs, minPx);
+  } catch { /* memory housekeeping must never break a race */ }
 }

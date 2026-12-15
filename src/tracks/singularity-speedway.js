@@ -13,6 +13,8 @@
    and a road sign at the hairpin that points into the void with total confidence. */
 import { makeBaker } from '../models/props-crypto-cove.js';
 import { Scenery, partsOf } from '../render/scenery.js';
+import { loadTexture, whenFontsArrive } from '../render/textures.js';
+import { later } from '../render/uploads.js';
 import * as P from '../models/props.js';
 import * as S from '../models/props-singularity-speedway.js';
 import { EDGE } from '../track/track.js';
@@ -342,7 +344,7 @@ function decorate(ctx) {
         fitText(g, title, W / 2, 150, W - 120, 190, FONT, fg, { lines: 1 });
         fitText(g, sb, W / 2, 300, W - 140, 80, SANS, fg, { lines: 1 });
         g.fillStyle = fg; g.save(); g.translate(arrow < 0 ? 110 : W - 110, 360); g.scale(arrow, 1); g.beginPath(); g.moveTo(-40, -26); g.lineTo(10, -26); g.lineTo(10, -50); g.lineTo(52, 0); g.lineTo(10, 50); g.lineTo(10, 26); g.lineTo(-40, 26); g.closePath(); g.fill(); g.restore();
-      });
+      }, typeof sub === 'function');
       atlas.place(r, [c.x, c.y, c.z], yaw, w, w * 420 / 1200); backer(fixed, [c.x, c.y, c.z], yaw, w, w * 420 / 1200);
     };
     lane(FORK.lat - 1.2, -hr, 'ALIGNED', () => lapFx.review ? '(NOW UNDER SAFETY REVIEW)' : '(SLOWER. SAFER. PROBABLY.)', '#ffffff', '#12142b', -1);
@@ -452,8 +454,9 @@ function decorate(ctx) {
 
     // red alert: the sky preset the final lap eases into
     const ALERT = { zenith: 0x14030a, horizon: 0xc21736, ground: 0x3d0a18, sun: 0xff7a5c, cloud: 0x9c3044, cloudShade: 0x38101f, cloudCover: 0.7, fog: 0x8c1f36, fogNear: 160, fogFar: 900, sunLight: 0xff8a66, sunIntensity: 2.2, hemiSky: 0xff9a80, hemiGround: 0x38182a, panoTint: [0.95, 0.5, 0.45] };
-    const alertPano = new THREE.TextureLoader().load('assets/backdrops/singularity-speedway-alert.webp');
+    const alertPano = loadTexture('assets/backdrops/singularity-speedway-alert.webp');
     alertPano.colorSpace = THREE.SRGBColorSpace; alertPano.wrapS = alertPano.wrapT = THREE.ClampToEdgeWrapping; alertPano.anisotropy = 4;
+    view.own(alertPano);   // it and the usual horizon take turns on the sky
     let boardKey = '', alert = 0, growth = 0.16, conv = 0, flipped = false;
     anim.push((dt, time) => {
       const lap = view.showLap || 1, laps = view.race?.laps ?? 3, fin = !!view.finalLap || lap >= laps;
@@ -472,7 +475,7 @@ function decorate(ctx) {
         if (lead && (best > 0 || (view.showProgress || 0) > 0.02)) {   // in a one-lap dev race the flag falls at the grid: wait for a real leader
           flipped = true;
           const par = LEADER_PARODY[lead.racer?.id] || 'THE LEADER';
-          lapFx.names = [par, par, par, par, par]; lapFx.conv = 'NOW CONVERTING: YOU'; lapFx.review = true; atlas.paint();
+          lapFx.names = [par, par, par, par, par]; lapFx.conv = 'NOW CONVERTING: YOU'; lapFx.review = true; atlas.repaint();
         }
       }
       alert += ((fin ? 1 : 0) - alert) * Math.min(1, dt * 0.45);
@@ -735,13 +738,17 @@ function makeAtlas(THREE, group, S = 2048) {
     const r = { p, x: p.x, y: p.y, w, h }; p.x += w + 2; p.row = Math.max(p.row, h); return r;
   };
   const api = {
-    add(w, h, draw) { const r = alloc(w, h); r.draw = draw; r.p.items.push(r); return r; },
+    /** live: this panel's picture changes during a race (it reads a variable); repaint() redraws only those. */
+    add(w, h, draw, live = false) { const r = alloc(w, h); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
     place(r, c, yaw, w, h) { r.p.q.panel(c, yaw, w, h, [r.x / S, 1 - (r.y + r.h) / S, (r.x + r.w) / S, 1 - r.y / S]); },
-    paint() { for (const p of pages) { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; } },
+    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
+    repaint() { for (const p of pages) if (p.items.some(r => r.live)) later(() => { for (const r of p.items) if (r.live) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); p.g.clearRect(0, 0, r.w, r.h); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(THREE), p.mat); m.matrixAutoUpdate = false; group.add(m); }
-      if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => api.paint());
+      whenFontsArrive(() => api.paint());
     },
   };
   return api;
@@ -1005,7 +1012,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
       fitText(g, 'PAPERCLIP MAXIMIZER INC.', w / 2, h / 2 + 10, w - 120, 200, FONT, '#ffd23c', { lines: 1 });
     });
     atlas.place(title, W(0, 39.5, zf), F.yaw, 140, 17.2);
-    const conv = atlas.add(1600, 150, (g, w, h) => signDraw(lapFx.conv, { bg: '#ffd23c', fg: '#12142b', size: 120, lines: 1, border: '#12142b' })(g, w, h));
+    const conv = atlas.add(1600, 150, (g, w, h) => signDraw(lapFx.conv, { bg: '#ffd23c', fg: '#12142b', size: 120, lines: 1, border: '#12142b' })(g, w, h), true);
     // The counter and the conversion band sit right of the hall's middle, toward the road, which passes the factory
     // with it at the left edge of the screen; the band no wider than the counter (at 116 m wide and centred, it ran off
     // the screen and under the road's rail before it read: #397).
@@ -1085,7 +1092,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
         g.fillStyle = '#7a6bff'; g.fillRect(0, h - 120, w, 120);
         fitText(g, '#1', w / 2, 150, w - 30, 250, FONT, '#e8a800', { lines: 1 });
         fitText(g, lapFx.names[k], w / 2, h - 58, w - 30, 74, SANS, '#ffffff', { lines: 1 });
-      });
+      }, true);
       atlas.place(r, W((k - 2) * 7.4, 4.5, 3.52), yaw, 6.4, 8.4);
     }
     const title = atlas.add(1400, 300, g => {
@@ -1121,7 +1128,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
     let cur = -1;
     let curMood = '';
     anim.push((dt, time) => { const L = LINES[lapFx.mood] || LINES.happy, k = Math.floor(time / 3.2) % L.length; if (k !== cur || lapFx.mood !== curMood) { cur = k; curMood = lapFx.mood; draw(L[k]); } });
-    if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => { if (cur >= 0) draw((LINES[lapFx.mood] || LINES.happy)[cur]); });
+    whenFontsArrive(() => { if (cur >= 0) draw((LINES[lapFx.mood] || LINES.happy)[cur]); });
   }
 
   /* --- the neon chicane: a CAPTCHA over the road --- */

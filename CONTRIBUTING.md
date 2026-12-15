@@ -56,13 +56,16 @@ node tools/budget.mjs                       # every track
 node tools/budget.mjs --track crypto-cove   # one track
 ```
 
-If you added a material, an effect, an item, or anything a race creates or first shows after the start, also check that nothing is compiled mid-race:
+If you added a material, an effect, an item, a texture, or anything a race creates, repaints, or first shows after the start, also check that the race stays smooth and gives back what it takes:
 
 ```bash
-node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4" --births --headless --idle 50 --warm 0 --secs 75
+node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4" --births --headless --idle 50 --warm 0 --secs done
+node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4&laps=1" --headless --idle 50 --warm 0 --races 4
 ```
 
-It must print `shader programs made after the first two frames: 0`. A shader compiled during a race freezes that frame, for a tenth of a second or more the first time a player's machine meets it. `RaceView.prewarm()` draws the whole scene once behind the loading wipe so that never happens; anything built later (a new item model, a new effect mesh, a material a kart switches to) has to be added to what it draws. To time a race, run the same tool without `--births` and `--headless`, with `--cold`, on an idle machine: it lists every long frame with what the frame was doing.
+The first must print `shader programs made after a race's first two frames: 0`, and its `texture uploads after the warm-up` line should show nothing over a few milliseconds. A shader compiled during a race freezes that frame, for a tenth of a second or more the first time a player's machine meets it; an image or a big canvas sent to the graphics card mid-race does the same on a phone. The second runs four races back to back and prints what the page still holds two seconds into each, after collecting garbage: textures, geometries, and heap must not climb from race to race (three.js never frees a texture or a mesh by itself). `docs/track-authoring.md` has the rules that keep both true ("Staying smooth").
+
+To time a race, run the tool in a visible window on an idle machine with `--cold` (a first-ever run), and again with `--cpu 6` (a slower processor) or `--mobile`: it lists every long frame with what the frame was doing. `--flow` walks the whole game, menus to results. It says so when the machine was busy or something else was using the graphics card; those numbers do not count.
 
 ### Draw-call budget
 

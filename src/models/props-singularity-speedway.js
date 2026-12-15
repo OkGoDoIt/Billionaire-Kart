@@ -6,7 +6,7 @@
    import time; canvas textures are only made when a builder runs. */
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, torus, cone, capsule, lathe, tube, glow, plastic, MAT } from './build.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, loadTexture } from '../render/textures.js';
 import { makeRng, fbm } from '../core/util.js';
 
 const hex = c => '#' + new THREE.Color(c).getHexString();
@@ -14,7 +14,7 @@ const hex = c => '#' + new THREE.Color(c).getHexString();
 /** Generated art for this track (prompts in assets/tracks/singularity-speedway/prompts.md), loaded as image textures. */
 const ART = 'assets/tracks/singularity-speedway/', rackTex = {};
 function artTex(file, wrap) {
-  const t = new THREE.TextureLoader().load(ART + file);
+  const t = loadTexture(ART + file);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = wrap; t.anisotropy = 8;
   return t;
 }

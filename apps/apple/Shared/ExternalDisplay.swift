@@ -598,7 +598,9 @@ enum GameFonts {
     /// Fredoka at semibold (the game's body text), or the system's rounded face when the file could not be read.
     static func body(_ size: CGFloat) -> UIFont {
         if let n = bodyName, let f = UIFont(name: n, size: size) {
-            let d = f.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
+            // a variable font that starts at its lightest: ask for its 'wght' axis at 600, as the page's CSS does
+            let wght = 0x7767_6874
+            let d = f.fontDescriptor.addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wght: 600]])
             return UIFont(descriptor: d, size: size)
         }
         let base = UIFont.systemFont(ofSize: size, weight: .semibold)

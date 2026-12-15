@@ -112,10 +112,12 @@ export class App {
       // Clamped both ways. The frame clock can step backwards (a GPU process restart, a tab frozen and restored, and the
       // very first frame, whose timestamp can predate `last`); a negative step would put the simulation in debt (#103).
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
+      const began = performance.now();
       this.inputs = this.input.poll(dt);
       if (this.session) this.session.frame(dt);
       else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
+      this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);

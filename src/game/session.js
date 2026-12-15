@@ -224,7 +224,7 @@ export class RaceSession {
     if (this.net) return this._frameOnline(dt);
     const frameTime = dt;
     const { race, view, app } = this;
-    if (this.paused) { this.carry = null; app.gfx.render(0); return; }
+    if (this.paused) { this.carry = null; app.gfx.still(); return; }
     if (this.phase === 'intro') {
       // in split screen the countdown waits for the screen to finish dividing, and the HUDs fade in as it lands
       if (view.intro.done && !view.splitting) { this.phase = 'countdown'; for (const c of view.cams) c.snap(); for (const h of this.huds) { h.setVisible(true); if (this.huds.length > 1) h.root.classList.add('hud-enter'); } this.board?.setVisible(true); this.board?.root.classList.add('hud-enter'); this.touch?.setVisible(true); app.onCountdown?.(); app.audio?.event('countdownStart', this.def); }

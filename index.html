@@ -74,6 +74,9 @@
 </div>
 <script src="offline-shell.js"></script>
 <script>
+/* The game's files import one another five levels deep, and a browser only learns of a level once the one above it has
+   arrived: four extra round trips for a phone. Ask for the whole startup list at once instead. */
+if (typeof SHELL !== 'undefined') for (const path of SHELL) if (path.endsWith('.js')) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path }));
 /* Loading screen progress. The first three lights follow the download of the startup files (the same list the
    service worker keeps for offline play); main.js lights the fourth when the faces are ready and the fifth once the
    title's track is built, then calls BKBoot.done() after the title has drawn. The portraits are the racer-select
@@ -83,9 +86,10 @@ window.BKBoot = (() => {
   const grid = root.querySelector('.boot-grid');
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
-  let shown = 0, lit = 1, over = false, told = false;
+  let shown = 0, lit = 1, over = false, told = false, lift = null;
   // inside one of the game's apps (src/platform/): the app watches these two to know the page loaded or failed
   const tell = msg => { try { window.BKShell?.post(JSON.stringify(Object.assign({ v: 1, args: {} }, msg))); } catch {} };
+  const ready = new Promise(res => { lift = res; });   // the title is up
   /* How often this screen (or this browser, just now) hands out frames: the shortest gap between frames while the
      game is still loading and nothing is being drawn. An iPhone in Low Power Mode hands out 30 a second however
      light the work. The renderer has to know (Gfx.beat): a game held to 30 took itself for one that could not
@@ -127,10 +131,10 @@ window.BKBoot = (() => {
   return {
     step,
     done() {
-      if (over) return; over = true; clearInterval(watch); step(5); tell({ cmd: 'app.ready' });
+      if (over) return; over = true; clearInterval(watch); step(5); lift(); tell({ cmd: 'app.ready' });
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);
     },
-    fail,
+    fail, ready,
     /** Milliseconds between frames on this screen, or 0 if too few came to say. Waits for eight frames if they
         have not come yet (a quarter of a second at 30 a second), but never more than 400 ms. Then stops listening. */
     cadence() {
@@ -143,14 +147,15 @@ window.BKBoot = (() => {
 <script type="module" src="src/main.js" onerror="BKBoot.fail('module')"></script>
 <script>
 // Offline support on the live site. Left off on localhost so development never sees a stale file, and in an app's
-// bundled copy, which is already on the device.
+// bundled copy, which is already on the device. It waits for the title: it fetches every startup file for the offline
+// copy, which would compete with the game's own first load.
 if ('serviceWorker' in navigator) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || window.BKShell?.mode === 'bundled';
   const gameScope = new URL('./', location.href).href;
   if (local) navigator.serviceWorker.getRegistration(gameScope).then(r => {
     if (r?.scope === gameScope) return r.unregister();
   }).catch(() => {});
-  else navigator.serviceWorker.register(new URL('sw.js', gameScope)).catch(() => {});
+  else BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
 }
 </script>
 </body>

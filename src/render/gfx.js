@@ -157,7 +157,7 @@ export class Gfx {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;   // what three.js 0.187 uses for the soft type too (it swaps it in at the first shadow pass, after shaders may have been compiled for the other)
     renderer.info.autoReset = false;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
     this.scene = new THREE.Scene();
@@ -273,6 +273,47 @@ export class Gfx {
 
   setViews(views) { this.views = views; this.grade.uniforms.uSingle.value = views.length === 1 ? 1 : 0; }
 
+  /**
+   * Draw the whole scene once, off screen: every object, shown or hidden, in view or not, shadows included.
+   * Afterwards every shader is compiled and every texture and mesh is on the graphics card. Left alone, each of
+   * those waits for the first frame its object appears in and holds that frame up while it is made: a tenth of
+   * a second or more for one new shader, the first time a player's machine meets it. Call it while the screen is
+   * covered, after the scene is built. `only` limits the drawing to one object and its children, for a look the
+   * scene takes on later (it still compiles against the whole scene's lights and fog).
+   */
+  prewarm(only = null) {
+    const camera = this.views[0]?.camera; if (!camera) return;
+    const r = this.renderer, rt = this.composer.readBuffer, undo = [], WARM = 31, layers = camera.layers.mask;
+    this.scene.traverse(o => {
+      if (!o.visible) { o.visible = true; undo.push(() => { o.visible = false; }); }
+      if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); }
+      const g = o.geometry;
+      // three.js works out bounds the first time it draws a thing and keeps them; here that is too early for anything placed later
+      if (o.boundingSphere === null) undo.push(() => { o.boundingSphere = null; });
+      if (g && g.boundingSphere === null) undo.push(() => { g.boundingSphere = null; });
+      // an empty batch (particles before the first puff, a pickup row with none showing) would be skipped: lend it something to draw
+      if (g && g.drawRange.count === 0) { g.setDrawRange(0, 3); undo.push(() => g.setDrawRange(0, 0)); }
+      if (o.isInstancedMesh && o.count === 0) { o.count = 1; undo.push(() => { o.count = 0; }); }
+      // three.js draws shadows with one shared material and picks its shader by what was drawn just before, so which
+      // shadow shaders exist depends on the order things happen to be drawn in. Have each caster ask for its own here.
+      if (o.castShadow && !Object.hasOwn(o, 'onBeforeShadow')) { o.onBeforeShadow = freshShadowShader; undo.push(() => { delete o.onBeforeShadow; }); }
+    });
+    if (only) {
+      for (const o of [this.sun, this.hemi]) { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); }
+      only.traverse(o => { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); });
+      camera.layers.set(WARM);
+    }
+    // The race is drawn into this buffer, and a shader is compiled for where it draws. One pixel is enough.
+    rt.viewport.set(0, 0, 1, 1); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true;
+    r.setRenderTarget(rt);
+    r.compile(this.scene, camera);   // hands every shader to the compiler at once, so they build side by side...
+    r.render(this.scene, camera);    // ...then draws with each, which waits only for the ones still building
+    r.setRenderTarget(null);
+    rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+    camera.layers.mask = layers;
+    for (const f of undo) f();
+  }
+
   render(dt, frameTime = dt) {
     if (this.fitStage() || this.resizePending) {
       this.resizePending = false;
@@ -292,7 +333,8 @@ export class Gfx {
   /** Dynamic resolution: trade pixels for frame rate when the GPU is struggling. */
   _autoScale(dt) {
     if (this.fixedScale || dt <= 0) return;
-    const ms = dt * 1000;
+    // One long frame (a tab coming back, a stall in the browser) says nothing about the GPU, so it counts for no more than a 20 fps frame would.
+    const ms = Math.min(dt * 1000, 50);
     this._ft += (ms - this._ft) * 0.05;
     // the display's own frame interval (16.7 ms at 60 Hz, 8.3 at 120): the fastest recent frame, drifting up slowly so a hitch is forgotten
     this._vsync = Math.max(6, Math.min(ms, this._vsync + 0.01));
@@ -315,6 +357,7 @@ export class Gfx {
   }
 }
 
+const freshShadowShader = (renderer, object, camera, shadowCamera, geometry, depthMaterial) => { depthMaterial.needsUpdate = true; };
 const _shift = new THREE.Color();
 const _t = new THREE.Vector3(), _z = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4();

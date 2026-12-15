@@ -162,10 +162,12 @@ export class Sky {
     const scene = new THREE.Scene();
     const m = new THREE.Mesh(this.mesh.geometry, this.mesh.material);
     m.scale.setScalar(50); scene.add(m);
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    // one generator for the life of the renderer: a new one compiles its three shaders again, and weather that
+    // shifts over a race re-bakes mid-race
+    let pmrem = _pmrem.get(renderer); if (!pmrem) _pmrem.set(renderer, pmrem = new THREE.PMREMGenerator(renderer));
     const rt = pmrem.fromScene(scene, 0.035, 0.1, 200);
-    pmrem.dispose();
     return rt.texture;
   }
 }
+const _pmrem = new WeakMap();
 const _v = new THREE.Vector3();

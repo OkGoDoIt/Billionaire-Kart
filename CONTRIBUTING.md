@@ -56,6 +56,14 @@ node tools/budget.mjs                       # every track
 node tools/budget.mjs --track crypto-cove   # one track
 ```
 
+If you added a material, an effect, an item, or anything a race creates or first shows after the start, also check that nothing is compiled mid-race:
+
+```bash
+node tools/frame-gaps.mjs --url "?track=<id>&r=elon&auto=1&intro=0&seed=4" --births --headless --idle 50 --warm 0 --secs 75
+```
+
+It must print `shader programs made after the first two frames: 0`. A shader compiled during a race freezes that frame, for a tenth of a second or more the first time a player's machine meets it. `RaceView.prewarm()` draws the whole scene once behind the loading wipe so that never happens; anything built later (a new item model, a new effect mesh, a material a kart switches to) has to be added to what it draws. To time a race, run the same tool without `--births` and `--headless`, with `--cold`, on an idle machine: it lists every long frame with what the frame was doing.
+
 ### Draw-call budget
 
 Phones are the slowest screens we ship to, and the renderer's cost is mostly draw calls, not triangles. `tools/budget.mjs` loads each track at Medium quality (what a phone gets), parks the player's kart at the start line and at 20, 40, 60, and 80 percent of the lap, lets the race camera settle, and reads one whole frame (shadow pass included). A track is flagged, and the tool exits 1, when any of those five views goes over:

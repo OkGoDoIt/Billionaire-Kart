@@ -1616,6 +1616,18 @@ try {
       ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
       await clean(c, 'focus after Back');
     }
+    // no Online: Quick Race spans the second row, and Down and Up still reach it from every button above and below
+    for (const [label, opts] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }]]) {
+      const c = await open(opts);
+      await toMain(c.page);
+      const walk = await c.page.evaluate(() => {
+        const M = BK.app.menus, name = e => e?.querySelector('.btn-label')?.textContent, at = l => [...document.querySelectorAll('.main-nav .btn')].find(b => name(b) === l);
+        const go = (from, dir) => { M.focus(at(from), false); M.handle(dir); return name(M.focusEl); };
+        return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), go('Quick Race', 'up'), go('Quick Race', 'down')];
+      });
+      ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
+      await clean(c, 'menu walk');
+    }
     // a tablet app without the lock (iPad), held upright: the pause card names the tablet
     {
       const c = await open({ phone: true, shell: { form: 'tablet', os: 'ipados', caps: ['store', 'live', 'links', 'orientation'] } });

@@ -179,7 +179,8 @@ export class Menus {
       if (e === this.focusEl) continue;
       const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
       const along = ex * dx + ey * dy; if (along < 4) continue;
-      const across = Math.abs(ex * dy) + Math.abs(ey * dx);
+      // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
+      const across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
       const score = along + across * 2.4;
       if (score < bs) { bs = score; best = e; }
     }
@@ -319,10 +320,11 @@ export class Menus {
     const drawOnline = state => {
       onlineBtn.hidden = state !== 'ok' && state !== 'old' && !A.liveReachable;   // or, in an app's bundled copy, while the live game can be reached
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? 'A new version is ready. Reload.' : 'Friends, strangers, and CPUs';
-      onlineBtn.closest('.main-nav')?.classList.toggle('no-online', onlineBtn.hidden);
+      const nav = onlineBtn.closest('.main-nav');
+      nav?.classList.toggle('no-online', onlineBtn.hidden);
+      nav?.querySelector('.btn.c2').toggleAttribute('data-wide', onlineBtn.hidden);   // Quick Race spans the row then (styles/menu.css)
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
-    drawOnline(A.onlineState);
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
     const onState = state => { if (onlineBtn.isConnected) drawOnline(state); };
     A.onOnlineState = onState;
@@ -335,6 +337,7 @@ export class Menus {
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
         row));
+    drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
     /* with Quit at the end of the small row, sideways from a mode stays among the modes (a pad's Right from Time Trial

@@ -220,7 +220,7 @@ async function servicesCases() {
     ok(st.length === 1 && Number.isInteger(st[0].id), 'W6 boot: services.status asked once, as a request');
     // a reload: the app's copy is the one it started with (without the unlocks); this origin's copy has them
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
+    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });   // window.BK: the game has not set it yet when 'load' fires
     await page.waitForTimeout(1500);
     d = await page.evaluate(() => BK.app.save.data);
     u = await unlocks(page);

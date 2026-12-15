@@ -40,10 +40,12 @@
      - P.state does no JSON work when handed the object it was handed last;
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
        window.setMode; Vibration only where it does something (a browser: only a controller that rumbles) and Off
-       silences the device and the controllers; Play on TV only with a TV and a controller (display.use); Share sends
+       silences the device and the controllers (an app tablet without 'haptics' gets none for its own vibration); Play
+       on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
        share.open with the link and the picture (shared, cancelled, failed); Save picture sends media.saveImage
-       ("Saved to Photos", "Not saved"); a TV has no touch controls, assist, touch rows, or Share, and its room name is
-       a button; a desktop app hides the pointer while racing.
+       ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
+       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus; a
+       desktop app hides the pointer while racing.
    Usage: node tools/platform-check.mjs [--root dir] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -978,6 +980,11 @@ try {
       await clickRow(page, 'Play on TV');
       const use = (await posts(page)).slice(n1).filter(m => m.cmd === 'display.use');
       ok(use.length === 1 && use[0].args.target === 'external' && !('id' in use[0]), 'W4b phone app: Play on TV sends display.use {target:"external"}');
+      // the app moved the game to the TV: the row goes (it would do nothing there), and comes back with Play here
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'external' } })); await page.waitForTimeout(100);
+      const onTv = !(await rowsOf(page)).includes('Play on TV') && await page.evaluate(async () => (await import('/src/platform/platform.js')).default.display.using);
+      await page.evaluate(() => window.__deliver({ v: 1, ev: 'display.changed', data: { external: { w: 1920, h: 1080, hz: 60 }, using: 'device' } })); await page.waitForTimeout(100);
+      ok(onTv === 'external' && (await rowsOf(page)).includes('Play on TV'), 'W4b phone app: while the game shows on the TV (P.display.using external) there is no Play on TV; back on the phone it returns: ' + onTv);
       await page.evaluate(() => window.__plug(false)); await page.waitForTimeout(150);
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: no controller, no Play on TV');
       await page.evaluate(() => { window.__plug(true); window.__deliver({ v: 1, ev: 'display.changed', data: { external: null, using: 'device' } }); }); await page.waitForTimeout(150);
@@ -1006,6 +1013,45 @@ try {
       ok(saved === 'Saved to Photos' && denied === 'Not saved' && saves.length === 2 && saves[0].args.mime === 'image/jpeg' && saves[0].args.base64.length > 10000 && /\.jpg$/.test(saves[0].args.name),
         `W4b phone app: Save picture sends media.saveImage and says "${saved}", then "${denied}" when Photos is refused`);
       await clean(c, 'W4b phone app');
+    }
+    // an Android tablet app with no vibrator (no 'haptics'): navigator.vibrate is there, but no Vibration row without a
+    // controller; Save picture says Picture saved (the picture goes to the gallery, not Photos)
+    {
+      const c = await open({ phone: true, shell: { form: 'tablet', platform: 'android', os: 'android', caps: ['store', 'live', 'links', 'share', 'saveImage', 'padRumble'], replies: { 'media.saveImage': { ok: true, value: { result: 'saved' } } } }, init: pads, initArg: 0 });
+      const { page } = c;
+      await options(page);
+      const vib = await page.evaluate(() => typeof navigator.vibrate === 'function');
+      ok(vib && !(await rowsOf(page)).includes('Vibration'), 'W4b Android tablet app without haptics: no Vibration row though navigator.vibrate exists: ' + (await rowsOf(page)).join(', '));
+      await page.evaluate(() => window.__plug(true)); await page.waitForTimeout(150);
+      ok((await rowsOf(page)).includes('Vibration'), 'W4b Android tablet app: a controller that can rumble brings the Vibration row');
+      await results(page); await page.waitForTimeout(1500);
+      const saved = await tap(page, 2);
+      ok(saved === 'Picture saved', `W4b Android tablet app: Save picture says "${saved}"`);
+      await clean(c, 'W4b Android tablet');
+    }
+    // a handheld app that offers its own keyboard (Steam Deck, prepared): the D-pad passing over your name opens nothing;
+    // the controller's confirm on the field asks for the keyboard
+    {
+      const c = await open({ shell: { form: 'handheld', platform: 'desktop', os: 'linux', caps: ['store', 'live', 'links', 'quit', 'textInput'], replies: { 'ui.textInput': { ok: true, value: {} } } } });
+      const { page } = c;
+      await toMain(page);
+      await page.evaluate(async () => {
+        const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+        A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
+        A.menus.open('onlineRoom');
+      });
+      await page.waitForTimeout(200);
+      const asked = async () => (await posts(page)).filter(m => m.cmd === 'ui.textInput');
+      const passed = await page.evaluate(() => { const f = document.querySelector('input.ol-name-in'); BK.app.menus.focus(f, false); return document.activeElement === f; });
+      await page.waitForTimeout(100);
+      const onFocus = (await asked()).length;
+      // the controller's confirm, as a real press arrives: the pad is the last input (input.js notePad), then the menu's confirm
+      await page.evaluate(async () => { (await import('/src/platform/device.js')).notePad(); BK.app.menus.handle('confirm', 'pad0'); });
+      await page.waitForTimeout(100);
+      const ti = await asked();
+      ok(passed && onFocus === 0 && ti.length === 1 && ti[0].args.title === 'Your name' && ti[0].args.maxLength === 16 && ti[0].args.rect?.w > 0,
+        'W4b handheld app: focus on the name field asks for no keyboard; the controller\'s confirm sends ui.textInput: ' + JSON.stringify({ passed, onFocus, args: ti[0]?.args }));
+      await clean(c, 'W4b handheld');
     }
     // an app with share but no race server (the bundled copy, offline): Share hands over the picture alone
     {

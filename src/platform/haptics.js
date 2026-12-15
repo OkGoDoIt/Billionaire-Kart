@@ -172,9 +172,11 @@ export function padStop(slot) {
 }
 
 /** Can this player feel vibration from the game (for the Vibration option)? The app's haptics, a connected controller
-    that can rumble (in the browser or through the app), or a touch device's own vibration. */
+    that can rumble (in the browser or through the app), or, in a browser, a touch device's own vibration. */
 export function canVibrate(input) {
   if (has('haptics') || padCanRumble()) return true;
+  // inside an app, its 'haptics' is the device's own vibration: a tablet with no vibrator still has navigator.vibrate
+  if (shell) return false;
   return !!g?.navigator?.vibrate && (input?.touch?.active || hasTouchScreen());
 }
 

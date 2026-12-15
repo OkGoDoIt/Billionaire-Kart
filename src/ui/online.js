@@ -582,9 +582,10 @@ export class Online {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Tab') { if (tv) field.blur(); return; }
         e.stopPropagation();
       });
-      // a Steam Deck and the like: the app's own keyboard over the field, when a controller brought the focus here
-      field.addEventListener('focus', () => {
-        if (!P.has('textInput') || primaryInput() !== 'pad') return;
+      /* a Steam Deck and the like: the app's own keyboard over the field, once a controller's confirm button picks it
+         (the D-pad passing over the field moves focus onto it, and that alone must not open a keyboard) */
+      field.addEventListener('click', () => {
+        if (!P.has('textInput') || !M.keyClick || primaryInput() !== 'pad') return;
         const r = field.getBoundingClientRect();
         P.textInput({ title: 'Your name', value: field.value, maxLength: 16, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
       });

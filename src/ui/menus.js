@@ -217,7 +217,7 @@ export class Menus {
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: 'Picture saved', photos: 'Saved to Photos', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const SAY = { copied: 'Link copied', saved: 'Picture saved', photos: P.os === 'ios' || P.os === 'ipados' ? 'Saved to Photos' : 'Picture saved', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
     const button = (word, act) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
@@ -647,7 +647,8 @@ export class Menus {
       vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
-      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
+      // five with an app's Save picture; three on a TV, which has no Share
+      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
     return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }
 
@@ -683,10 +684,10 @@ export class Menus {
     };
     /* rows that come and go with what is connected while Options is open: Vibration (6.1: only where it does something
        now; in a browser, only for a controller that can rumble) and Play on TV (an app with a TV attached, and a
-       controller to play with, since the phone becomes the TV's remote) */
+       controller to play with, since the phone becomes the TV's remote; not once the game is on the TV already) */
     const vibShown = () => P.native ? canVibrate(A.input) : padCanRumble();
     const vibRow = cycle('Vibration', 'rumble', onoff);
-    const tvShown = () => P.has('externalDisplay') && !!P.display.external && A.input.pads().length > 0;
+    const tvShown = () => P.has('externalDisplay') && !!P.display.external && P.display.using !== 'external' && A.input.pads().length > 0;
     const tvRow = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.display.use('external'); } }, h('span', {}, 'Play on TV'));
     const live = () => {
       vibRow.hidden = !vibShown(); tvRow.hidden = !tvShown();

@@ -242,8 +242,8 @@ export async function sharePrepared(p) {
     try { await navigator.share(data); return 'shared'; }
     catch (e) { if (e?.name === 'AbortError') return 'cancelled'; if (e?.name === 'NotAllowedError') return 'again'; }
   }
-  // no file sharing at all (a computer, or a phone browser without it): save the picture
-  if (P.has('saveImage')) return savePrepared(p);
+  /* no file sharing at all (a computer, or a phone browser without it): save the picture. An app's 'saveImage' is
+     not used here: every app that offers it also offers 'share' (handled above), and has its own Save picture button */
   const a = document.createElement('a');
   a.href = URL.createObjectURL(p.ready.blob); a.download = p.ready.file.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);

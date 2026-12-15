@@ -288,6 +288,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             haptics.stop("renderer gone")
             pads.stopAll("renderer gone")
             back.isEnabled = false
+            // a link still waiting for the dead page's hello rides in the next page's snapshot instead
+            bridge.queuedLink()?.let { launchUrl = it; Log.i(TAG, "link: for the next page (renderer gone before hello)") }
             bridge.detach()
             root.removeView(view)
             view.destroy()

@@ -44,7 +44,8 @@ class Bridge(
     var helloSeen = false
         private set
     private var detached = false
-    private val queue = ArrayDeque<String>()
+    /** Messages waiting for the page's hello: (event name or null, JSON). */
+    private val queue = ArrayDeque<Pair<String?, String>>()
     private val loggedDrops = HashSet<String>()
     private val reinstall = Runnable { installScript() }
 
@@ -92,15 +93,24 @@ class Bridge(
         queue.clear()
     }
 
-    /** A new main-frame document: earlier reply channels and queued events belonged to the old page. */
+    /**
+     * A new main-frame document: earlier reply channels and queued events belonged to the old page, except a link the
+     * old page never took (it had not said hello): that waits for the new page, as on iOS (a watched live load that
+     * falls back to the bundled copy, or moved.js replacing the page, must not lose it).
+     */
     fun pageStarted() {
         proxy = null
         helloSeen = false
-        queue.clear()
+        queue.retainAll { it.first == LINK_OPEN }
+    }
+
+    /** The URL of the newest link still waiting for a hello, or null (the WebView is going away: see detach). */
+    fun queuedLink(): String? = queue.lastOrNull { it.first == LINK_OPEN }?.let {
+        try { JSONObject(it.second).getJSONObject("data").optString("url").ifEmpty { null } } catch (e: Exception) { null }
     }
 
     fun event(name: String, data: JSONObject = JSONObject()) {
-        send(JSONObject().put("v", 1).put("ev", name).put("data", data).toString())
+        send(JSONObject().put("v", 1).put("ev", name).put("data", data).toString(), name)
     }
 
     fun reply(proxyFor: JavaScriptReplyProxy, id: Long, value: JSONObject) {
@@ -116,11 +126,11 @@ class Bridge(
     var current: JavaScriptReplyProxy? = null
         private set
 
-    private fun send(json: String) {
+    private fun send(json: String, ev: String? = null) {
         if (detached) return
         val p = proxy
         if (p != null && helloSeen) post(p, json)
-        else if (queue.size < QUEUE_MAX) queue.addLast(json)
+        else if (queue.size < QUEUE_MAX) queue.addLast(ev to json)
     }
 
     @SuppressLint("RequiresFeature")
@@ -160,7 +170,7 @@ class Bridge(
         if (proxy !== replyProxy) proxy = replyProxy
         if (cmd == "app.hello" && !helloSeen) {
             helloSeen = true
-            while (queue.isNotEmpty()) post(replyProxy, queue.removeFirst())
+            while (queue.isNotEmpty()) post(replyProxy, queue.removeFirst().second)
         }
         current = replyProxy
         val handled = try { host.onCommand(cmd, args, id, origin) } catch (e: Exception) {
@@ -208,6 +218,7 @@ class Bridge(
     companion object {
         private const val TAG = "BKBridge"
         const val QUEUE_MAX = 256
+        private const val LINK_OPEN = "link.open"
         const val MESSAGE_MAX = 64 * 1024
         /** Per-command size limits (3.2); every other message is held to [MESSAGE_MAX]. */
         val LIMITS = mapOf(

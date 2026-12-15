@@ -37,6 +37,9 @@ public sealed record KartSettings
     public int ShareKeepDays { get; init; }
     public int SharesPerHour { get; init; }
     public int ShareMaxKilobytes { get; init; }
+    public int AnalyticsKeepDays { get; init; }
+    public int AnalyticsEventsPerVisit { get; init; }
+    public int AnalyticsBatchesPerAddress { get; init; }
 
     public double CpuMu(CpuLevel level) => level switch
     {
@@ -101,6 +104,10 @@ public sealed record SettingDef(
         new("ShareKeepDays", "Sharing", "Share link lifetime", "A shared result's link and picture are kept this long. Older links open the game's home.", SettingKind.Integer, "60", 1, 3650, Unit: "days"),
         new("SharesPerHour", "Sharing", "Shares per player per hour", "More shares than this from one player in an hour are refused.", SettingKind.Integer, "30", 1, 10000),
         new("ShareMaxKilobytes", "Sharing", "Largest share picture", "Bigger pictures are refused. The game sends about 120 KB.", SettingKind.Integer, "400", 50, 5000, Unit: "KB"),
+
+        new("AnalyticsKeepDays", "Analytics", "Analytics lifetime", "Visits and their events are kept this long after the visit was last seen.", SettingKind.Integer, "730", 1, 3650, Unit: "days"),
+        new("AnalyticsEventsPerVisit", "Analytics", "Events per visit", "Events past this many in one visit are not stored. A long visit sends a few hundred.", SettingKind.Integer, "5000", 100, 100000),
+        new("AnalyticsBatchesPerAddress", "Analytics", "Reports per address in 10 minutes", "More reports than this from one network address are refused. One game sends about 10.", SettingKind.Integer, "1200", 10, 100000),
 
         new("Tracks", "Content", "Tracks", "Track ids, separated by commas. Used for random picks and public offers.", SettingKind.List, string.Join(", ", AllTracks)),
         new("Cups", "Content", "Cups", "One cup per line: the cup id, a colon, and its four track ids.", SettingKind.Map,
@@ -223,6 +230,9 @@ public sealed record SettingDef(
             ShareKeepDays = I("ShareKeepDays"),
             SharesPerHour = I("SharesPerHour"),
             ShareMaxKilobytes = I("ShareMaxKilobytes"),
+            AnalyticsKeepDays = I("AnalyticsKeepDays"),
+            AnalyticsEventsPerVisit = I("AnalyticsEventsPerVisit"),
+            AnalyticsBatchesPerAddress = I("AnalyticsBatchesPerAddress"),
             TrackMinRaceSeconds = ParseMap(S("TrackMinRaceSeconds"), out _)
                 .ToDictionary(kv => kv.Key, kv => double.Parse(kv.Value[0], Inv)),
         };

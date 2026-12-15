@@ -1,0 +1,73 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  var o = Model.Online; var ob = Model.OnlineBefore; string range = Model.RangeName;
+  double? Of(double? part, double? whole) => AnalyticsModel.Part(part, whole);
+  double? lost = Of(o.B, (o.A ?? 0) + (o.B ?? 0)), lostBefore = Of(ob.B, (ob.A ?? 0) + (ob.B ?? 0));
+  string RoomName(Cut r) => (r.K == "public" ? "Public room" : "Private room") + (r.K2 switch { "create" => ", created", "join" => ", joined", _ => "" });
+  var raced = Model.OnlineAndReturning.FirstOrDefault(r => r.K == "1"); var never = Model.OnlineAndReturning.FirstOrDefault(r => r.K == "0");
+  int races = Math.Max(1, Model.Humans.Sum(h => h.Count)), drops = Math.Max(1, Model.Drops.Sum(d => d.Count));
+  void Who(string id)
+  {
+    if (Model.PairPlayers.TryGetValue(id, out var p)) { <a href="/admin/players?number=@p.HandleNumber">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a> }
+    else { <span class="sub">A player no longer on record</span> }
+  }
+}
+<div class="stats">
+  <partial name="_Stat" model='Model.Tile("Opened online play", Fmt.Rate(Of(o.N, o.G)), Of(o.N, o.G), Of(ob.N, ob.G), points: true, note: $"{AnalyticsModel.Num(o.N)} of {AnalyticsModel.Num(o.G)} people")' />
+  <partial name="_Stat" model='Model.Tile("Raced online", AnalyticsModel.Num(o.E), o.E, ob.E, note: "People")' />
+  <partial name="_Stat" model='Model.Tile("Online races", AnalyticsModel.Num(o.D), o.D, ob.D, note: $"{Fmt.Count(Model.RatedRaces)} rated races on record")' />
+  <partial name="_Stat" model='Model.Tile("Rooms entered", AnalyticsModel.Num(o.C), o.C, ob.C)' />
+  <partial name="_Stat" model='Model.Tile("Connections lost", Fmt.Rate(lost), lost, lostBefore, points: true, lowerIsBetter: true, note: $"{AnalyticsModel.Num(o.B)} of {AnalyticsModel.Num((o.A ?? 0) + (o.B ?? 0))}")' />
+  <partial name="_Stat" model='Model.Tile("Time to connect", AnalyticsModel.MsText(o.F), o.F, ob.F, lowerIsBetter: true)' />
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Rooms</h2>
+    <span class="sub">Each time a player got into a room. A private room is joined by its code or link.</span>
+    <partial name="_Bars" model='new BarList(Model.Rooms.Select(r => new BarRow(RoomName(r), r.N, AnalyticsModel.Num(r.N), Fmt.People((int)(r.A ?? 0)))).ToList(), "Nobody entered a room in the last " + range + ".")' />
+  </div>
+  <div class="card">
+    <h2>People in a race</h2>
+    <span class="sub">Online races, by how many people were in them.</span>
+    <partial name="_Bars" model='new BarList(Model.Humans.Select(h => new BarRow(h.K == "1" ? "1 person, with the computer" : h.K + " people", h.N, AnalyticsModel.Num(h.N), Fmt.Percent(h.Count, races), Quiet: h.K == "1")).ToList(), "No online races in the last " + range + ".")' />
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-head"><h2>Who races whom</h2><span class="sub">The pairs of players who raced each other most.</span></div>
+  @if (Model.Pairs.Count == 0) { <p class="empty">No two players have been recorded racing each other in the last @range. This is recorded from this version of the game on.</p> }
+  else
+  {
+    double top = Math.Max(1, Model.Pairs.Max(p => p.N));
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Player</th><th>And</th><th>Races together</th><th>Last raced</th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.Pairs)
+        {
+          <tr>
+            <td class="name">@{ Who(p.K); }</td><td class="name">@{ Who(p.K2); }</td>
+            <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(p.N, top)"></span></span><span class="num">@AnalyticsModel.Num(p.N)</span></div></td>
+            <td class="nowrap">@(p.T is { } last ? Fmt.When(last) : "")</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Does racing online bring people back?</h2>
+    <span class="sub">Of people who first came over a day ago, the share who played on more than one day.</span>
+    <partial name="_Bars" model='new BarList(new[] { ("Have raced online", raced), ("Never have", never) }.Where(x => x.Item2 != null).Select(x => new BarRow(x.Item1, x.Item2!.A ?? 0, Fmt.Rate(x.Item2.A), "of " + AnalyticsModel.Num(x.Item2.N), Quiet: x.Item1 != "Have raced online")).ToList(), "Nobody in the last " + range + " first came over a day ago.", Top: 1)' />
+  </div>
+  <div class="card">
+    <h2>Lost connections</h2>
+    <span class="sub">What the player was doing when the connection dropped or was refused.</span>
+    <partial name="_Bars" model='new BarList(Model.Drops.Select(d => new BarRow(d.K switch { "racing" => "In a race", "room" => "In a room", _ => "In the menus" }, d.N, AnalyticsModel.Num(d.N), Fmt.Percent(d.Count, drops))).ToList(), "No connection was lost in the last " + range + ".")' />
+  </div>
+</div>

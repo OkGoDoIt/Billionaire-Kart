@@ -1,6 +1,7 @@
 # Billionaire Kart server
 
-Rooms, the shared clock, kart ownership, finishing order, ratings, and the admin for online play.
+Rooms, the shared clock, kart ownership, finishing order, ratings, shared results, the game's own analytics
+(`docs/analytics.md`), and the admin.
 The wire contract is `docs/online-protocol.md`. ASP.NET Core (.NET 10) with Postgres; rooms live in memory.
 
 ## Run locally

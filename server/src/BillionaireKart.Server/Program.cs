@@ -73,6 +73,7 @@ builder.Services.AddSingleton<AdminAuth>();
 builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
+builder.Services.AddSingleton<TallyLimit>();
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain
 // plus closing sockets, and stays under systemd's TimeoutStopSec=30.
@@ -144,6 +145,7 @@ app.MapGet("/healthz", (RoomManager rooms, IConfiguration c) =>
     Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
+TallyApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.MapRazorPages();
 

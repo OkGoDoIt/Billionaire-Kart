@@ -1,0 +1,281 @@
+@page "/admin/analytics"
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  ViewData["Title"] = "Analytics";
+  ViewData["Wide"] = true;
+  ViewData["Charts"] = true;
+  var now = Model.Now; var before = Model.Before;
+  string range = Model.RangeName;
+
+  // a figure beside the same figure for the span before
+  void Delta(double? a, double? b, bool points = false)
+  {
+    if (Fmt.Delta(a, b, points) is { } d) { <span class="delta @d.Kind" title="Against the @range before">@d.Text</span> }
+  }
+  void Picture(Dimension dim, string value, string cls)
+  {
+    if (dim.Picture != null && value.Length > 0 && (dim.Key == "track" ? Names.IsTrack(value) : Names.IsRacer(value)))
+    {
+      <img class="@cls" src="/assets/@dim.Picture/@(value).webp" alt="" loading="lazy">
+    }
+  }
+  // a short list of one dimension's values, biggest first; each row narrows the page to that value
+  BarList Bars(Dimension dim, List<Figures> rows, int max = 6)
+  {
+    bool races = dim.OfRace;
+    int sum = Math.Max(1, rows.Sum(r => races ? r.Races : r.Visits));
+    return new BarList(rows.OrderByDescending(r => races ? r.Races : r.Visits).Take(max).Select(r =>
+    {
+      int n = races ? r.Races : r.Visits;
+      return new BarRow(dim.NameOf(r.Value), n, Fmt.Count(n), Fmt.Percent(n, sum), Model.Link(add: (dim.Key, r.Value)));
+    }).ToList());
+  }
+}
+<div class="page-head">
+  <div>
+    <h1>Analytics</h1>
+    <p>
+      @if (Model.PlayingNow > 0) { <span class="chip live">@Model.PlayingNow playing now</span> }
+      The last @range, beside the @range before.
+    </p>
+  </div>
+  <nav class="seg" aria-label="Time range">
+    @foreach (var r in AnalyticsModel.Ranges) { <a href="@Model.Link(days: r.Days)" class="@(r.Days == Model.Days ? "on" : "")" aria-current="@(r.Days == Model.Days ? "true" : null)">@r.Label</a> }
+  </nav>
+</div>
+<nav class="views" aria-label="Sections">
+  @foreach (var v in AnalyticsModel.Views) { <a href="@Model.Link(view: v.Key)" class="@(v.Key == Model.View ? "on" : "")" aria-current="@(v.Key == Model.View ? "page" : null)">@v.Label</a> }
+</nav>
+
+@if (Model.Filters.Count > 0)
+{
+  <div class="filters" aria-label="Looking at only">
+    <span class="sub">Only</span>
+    @foreach (var (key, value) in Model.Filters.OrderBy(f => f.Key))
+    {
+      var dim = Dimension.ByKey[key];
+      <span class="filter-chip"><small>@dim.Label</small>@dim.NameOf(value)<a href="@Model.Link(remove: key)" aria-label="Stop filtering by @dim.Label">✕</a></span>
+    }
+    @if (Model.Filters.Count > 1) { <a href="@Model.Link(clear: true)">Show everything</a> }
+  </div>
+}
+
+@if (Model.Empty)
+{
+  <div class="card empty-state">
+    <h2>@(Model.Filters.Count > 0 ? "Nothing matches" : "Nobody has played yet")</h2>
+    <p>@(Model.Filters.Count > 0 ? $"No visits in the last {range} fit all of these. Remove one, or look further back." : $"No visits in the last {range}.")</p>
+  </div>
+}
+else if (Model.View.Length > 0)
+{
+  <partial name="@("_Analytics" + char.ToUpperInvariant(Model.View[0]) + Model.View[1..])" model="Model" />
+}
+else
+{
+  <div class="grid cols-hero">
+    <div class="card">
+      @if (Model.Track is { } heroTrack && Names.IsTrack(heroTrack)) { <img class="hero-art" src="/assets/tracks/@(heroTrack).webp" alt=""> }
+      <div class="hero-figure">@Fmt.Count(now.People)</div>
+      <p class="hero-line">@(now.People == 1 ? "person" : "people") played@(Model.Track is { } onTrack ? " " + Names.Track(onTrack) : "") in the last @range @{ Delta(now.People, before.People); }</p>
+      @if (Model.Findings.Count > 0)
+      {
+        <ul class="findings">
+          @foreach (var f in Model.Findings)
+          {
+            <li class="@(f.Watch ? "watch" : "")"><span class="ico" aria-hidden="true">@(f.Watch ? "!" : "✓")</span><span>@if (f.Link != null && f.Text.StartsWith(' ')) { <a href="@f.Link">@f.LinkText</a>@f.Text } else { @f.Text @if (f.Link != null) { <a href="@f.Link">@f.LinkText</a> } }</span></li>
+          }
+        </ul>
+      }
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>People each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
+      <bk-trend height="250"><script type="application/json">@Html.Raw(Model.TrendJson(b => b.People, "People"))</script></bk-trend>
+    </div>
+  </div>
+
+  <div class="stats section">
+    <partial name="_Stat" model='Model.Tile("Visits", Fmt.Count(now.Visits), now.Visits, before.Visits, spark: Model.Spark(b => b.Visits))' />
+    <partial name="_Stat" model='Model.Tile("Races started", Fmt.Count(now.Races), now.Races, before.Races, spark: Model.Spark(b => b.Races))' />
+    <partial name="_Stat" model='Model.Tile("Races finished", Fmt.Rate(now.FinishRate), now.FinishRate, before.FinishRate, points: true, spark: Model.Spark(b => b.Races > 0 ? (double)b.Finished / b.Races : 0))' />
+    <partial name="_Stat" model='Model.Tile("Time per visit", Fmt.Duration(now.MedianSeconds), now.MedianSeconds, before.MedianSeconds, spark: Model.Spark(b => b.MedianSeconds))' />
+    <partial name="_Stat" model='Model.Tile("Visits by returning people", Fmt.Rate(now.BackRate), now.BackRate, before.BackRate, points: true, spark: Model.Spark(b => b.Visits > 0 ? (double)b.BackVisits / b.Visits : 0))' />
+  </div>
+
+  @if (Model.Track != null)
+  {
+    int topGaveUp = Math.Max(1, Model.GaveUp.Max()), peak = Array.IndexOf(Model.GaveUp, Model.GaveUp.Max()), gaveUp = Model.GaveUp.Sum(), topPlace = Math.Max(1, Model.Places.Max());
+    <div class="grid cols-2 section">
+      <div class="card">
+        <h2>Where races were given up</h2>
+        @if (gaveUp == 0) { <p class="empty">No race here was quit or restarted in the last @range.</p> }
+        else
+        {
+          <span class="sub">@Fmt.Races(gaveUp) quit or restarted, by how far round the player was. The tallest stretch is marked.</span>
+          <div class="hist" role="img" aria-label="Races given up, by how far through the race">
+            @for (int i = 0; i < Model.GaveUp.Length; i++) { <i class="@(i == peak ? "peak" : "")" style="height:@Fmt.Width(Model.GaveUp[i], topGaveUp)" title="@Fmt.Races(Model.GaveUp[i]) given up here"></i> }
+          </div>
+          <div class="hist-axis" style="grid-template-columns:repeat(@Model.Laps, 1fr)">@for (int lap = 1; lap <= Model.Laps; lap++) { <span>Lap @lap</span> }</div>
+        }
+      </div>
+      <div class="card">
+        <h2>Where players finished</h2>
+        @if (now.Placed == 0) { <p class="empty">No finished race here yet.</p> }
+        else
+        {
+          <span class="sub">Won @Fmt.Rate(now.WinRate) of @Fmt.Races(now.Placed). Average place @Fmt.One(now.Place).</span>
+          <div class="bars-list">
+            @for (int i = 0; i < 8; i++)
+            {
+              <div class="bar-row"><span class="name">@Fmt.Ordinal(i + 1)</span><span class="track"><span class="fill @(i > 0 ? "quiet" : "")" style="width:@Fmt.Width(Model.Places[i], topPlace)"></span></span><span class="figure">@Fmt.Count(Model.Places[i])</span></div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (Model.Funnel != null)
+  {
+    var steps = Model.Steps; int worst = Model.WorstStep;
+    <div class="grid cols-2 section">
+      <div class="card">
+        <h2>From opening the game to racing</h2>
+        <span class="sub">How many visits reach each step.</span>
+        <div class="steps">
+          @for (int i = 0; i < steps.Length; i++)
+          {
+            if (i > 0) { <div class="step-loss @(i == worst && Model.Lost(i) >= 0.15 ? "worst" : "")"><span></span><span>@Fmt.Rate(Model.Lost(i)) go no further</span></div> }
+            <div class="step"><span>@steps[i].Label</span><span><span class="fill" style="width:@Fmt.Width(steps[i].N, steps[0].N)"></span></span><span class="figure">@Fmt.Count(steps[i].N)</span></div>
+          }
+        </div>
+      </div>
+      <div class="card">
+        <h2>Who is playing</h2>
+        <span class="sub">Visits. Click a row to see only those.</span>
+        @foreach (var (dim, rows) in Model.Glance)
+        {
+          <h3 class="in-card">@(dim.Key == "device" ? "Played on" : dim.Label)</h3>
+          <partial name="_Bars" model='Bars(dim, rows, dim.Key == "device" ? 3 : 5)' />
+        }
+      </div>
+    </div>
+  }
+
+  @if (Model.Track == null)
+  {
+    <h2 class="section-title">Tracks</h2>
+    @if (Model.Tracks.Count == 0) { <p class="empty">No races in the last @range.</p> }
+    else
+    {
+      <div class="track-cards">
+        @foreach (var t in Model.Tracks)
+        {
+          bool watch = Model.Watch(t);
+          <a class="track-card" href="@Model.Link(add: ("track", t.Value))">
+            <div class="art">
+              @if (Names.IsTrack(t.Value)) { <img src="/assets/tracks/@(t.Value).webp" alt="" loading="lazy"> }
+              @if (watch) { <span class="chip watch">! @Fmt.Rate(t.QuitRate) quit</span> }
+            </div>
+            <div class="body">
+              <h3>@(t.Value.Length == 0 ? "Not recorded" : Names.Track(t.Value))</h3>
+              <div class="nums"><span><b>@Fmt.Count(t.Races)</b> @(t.Races == 1 ? "race" : "races")</span><span>@(t.Place is double p ? "average place " + Fmt.One(p) : "")</span></div>
+              <div class="rate"><div class="meter @(watch ? "watch" : "")"><i style="width:@Fmt.Width(t.Finished, t.Races)"></i></div><span>@Fmt.Rate(t.FinishRate) finished</span></div>
+            </div>
+          </a>
+        }
+      </div>
+    }
+  }
+
+  <div class="card section" id="breakdown">
+    <div class="card-head"><h2>Break it down</h2><span class="sub">Click a row to see only that.</span></div>
+    <nav class="tabs" aria-label="Break down by">
+      @foreach (var d in Model.Open) { <a href="@Model.Link(by: d.Key)#breakdown" class="@(d == Model.By ? "on" : "")" aria-current="@(d == Model.By ? "true" : null)">@d.Label</a> }
+    </nav>
+    @if (Model.Breakdown.Count == 0) { <p class="empty">Nothing recorded for this.</p> }
+    else
+    {
+      int top = Math.Max(1, Model.Breakdown.Max(r => r.Races));
+      string order = Model.Sort.Length > 0 ? Model.Sort : Model.By.OfRace ? "races" : "visits";
+      <div class="scroll plain">
+        <table class="pivot">
+          <thead><tr>
+            <th>@Model.By.Label</th>
+            <th class="@(order == "races" ? "on" : "")"><a href="@Model.Link(sort: "")#breakdown">Races started</a></th>
+            <th class="num @(order == "people" ? "on" : "")"><a href="@Model.Link(sort: "people")#breakdown">People</a></th>
+            <th class="num @(order == "visits" ? "on" : "")"><a href="@Model.Link(sort: "visits")#breakdown">Visits</a></th>
+            <th class="num @(order == "finished" ? "on" : "")"><a href="@Model.Link(sort: "finished")#breakdown">Finished</a></th>
+            <th class="num @(order == "quit" ? "on" : "")"><a href="@Model.Link(sort: "quit")#breakdown">Quit</a></th>
+            <th class="num @(order == "place" ? "on" : "")"><a href="@Model.Link(sort: "place")#breakdown">Average place</a></th>
+            <th class="num @(order == "time" ? "on" : "")"><a href="@Model.Link(sort: "time")#breakdown">Time per visit</a></th>
+            <th class="num @(order == "fps" ? "on" : "")"><a href="@Model.Link(sort: "fps")#breakdown">Frames a second</a></th>
+          </tr></thead>
+          <tbody>
+          @foreach (var r in Model.Breakdown.Take(40))
+          {
+            <tr>
+              <td class="name"><a href="@Model.Link(add: (Model.By.Key, r.Value))">@{ Picture(Model.By, r.Value, Model.By.Key == "track" ? "thumb" : "face"); }@Model.By.NameOf(r.Value)</a></td>
+              <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(r.Races, top)"></span></span><span class="num">@Fmt.Count(r.Races)</span></div></td>
+              <td class="num">@Fmt.Count(r.People)</td>
+              <td class="num">@Fmt.Count(r.Visits)</td>
+              <td class="num">@Fmt.Rate(r.FinishRate)</td>
+              <td class="num @(Model.Watch(r) ? "watch" : "")">@Fmt.Rate(r.QuitRate)</td>
+              <td class="num">@Fmt.One(r.Place)</td>
+              <td class="num">@Fmt.Duration(r.MedianSeconds)</td>
+              <td class="num">@(r.Fps is double fps ? fps.ToString("0") : "—")</td>
+            </tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  <div class="card section" id="errors">
+    <h2>Errors</h2>
+    @if (Model.Errors.Count == 0) { <p class="empty">No script errors in the last @range.</p> }
+    else
+    {
+      <span class="sub">Script errors players ran into.</span>
+      <div class="scroll plain">
+        <table class="pivot">
+          <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">Visits</th><th>Last</th></tr></thead>
+          <tbody>
+          @foreach (var e in Model.Errors)
+          {
+            <tr><td>@e.Message</td><td class="mono">@e.Where</td><td class="num">@Fmt.Count(e.Times)</td><td class="num">@Fmt.Count(e.Visits)</td><td class="nowrap">@Fmt.When(e.Last)</td></tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  <div class="card section">
+    <h2>Latest visits</h2>
+    <span class="sub">Open one to see everything it did, in order.</span>
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Last seen</th><th>On</th><th>Arrived by</th><th class="num">Time in the game</th><th class="num">Races</th><th>Raced</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Latest)
+        {
+          var v = row.Visit;
+          <tr>
+            <td class="nowrap"><a href="/admin/analytics/visit?id=@v.Id">@Fmt.When(v.LastSeenAt)</a></td>
+            <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone) { <span class="tag">Installed</span> }</td>
+            <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span> }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
+            <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>
+            <td class="num">@Fmt.Count(row.Races)</td>
+            <td class="raced">@foreach (var id in row.Tracks) { if (Names.IsTrack(id)) { <img class="thumb small" src="/assets/tracks/@(id).webp" alt="@Names.Track(id)" title="@Names.Track(id)" loading="lazy"> } }</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+<p class="export"><a href="/admin/analytics?handler=export&amp;days=@Model.Days">Download every event from the last @range (CSV)</a></p>

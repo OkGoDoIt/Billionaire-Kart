@@ -77,7 +77,8 @@ const leaderboardLocalizations = Object.fromEntries(TRACKS.map(t => [leaderboard
   formatterSuffixSingular: null,
   localID: `${leaderboardId(boardId(t.id))}-${LOCALE}`,
   locale: LOCALE,
-  name: t.name,
+  // what a player sees: the board holds only this class and mode, so the name says so (wording DRAFT for the owner)
+  name: `${t.name} · ${LEADERBOARD_CC}cc Time Trial`,
 }]]));
 
 const gamekit = JSON.stringify({

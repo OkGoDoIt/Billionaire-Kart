@@ -5,7 +5,9 @@
 # Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
 # /apps/shared/probe.html (never in Release).
 set -euo pipefail
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"   # Xcode's PATH has no Homebrew node
+# Xcode's own PATH has no Homebrew node, so Homebrew comes last: a node already on PATH (setup-node in CI, a version
+# manager on a Mac) is the one that runs, as in the Android build.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 APPLE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$APPLE/../.." && pwd)"

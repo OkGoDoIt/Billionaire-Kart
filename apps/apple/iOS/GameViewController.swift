@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import Network
 import Photos
+import LinkPresentation
 
 /// The one screen: a full-screen WKWebView running the game, a native splash until the first page commits, and the
 /// phone capabilities of the bridge (architecture 3.6.1-3.6.9, 10.1).
@@ -27,6 +28,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let pathMonitor = NWPathMonitor()
     private var started = false
     private var bundledBuild = ""
+    private var gameRoot = Bundle.main.bundleURL.appendingPathComponent("Game")
     private var racing = false
     private var orientationLocked = false
     private var keepAwake = false
@@ -45,7 +47,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = GameViewController.night
-        let gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
+        gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
             ?? Bundle.main.bundleURL.appendingPathComponent("Game")
         bundledBuild = (try? String(contentsOf: gameRoot.appendingPathComponent("version.txt"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -92,12 +94,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
         loader.webView = webView
         loader.onStart = { [weak self] in self?.showSplash(true) }
+        loader.onStopped = { [weak self] in self?.showStopped() }
         loader.onCommit = { [weak self] in self?.showSplash(false) }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
         display?.onChange = { [weak self] in self?.displayMoved() }
         services.overlaysAllowed = { [weak self] in self?.onTV != true }
-        loader.onScreen = { [weak self] screen in self?.services.screenChanged(screen) }
+        loader.onScreen = { [weak self] screen in
+            self?.services.screenChanged(screen)
+            self?.display?.screenChanged(screen)
+        }
         if #available(iOS 26.0, *) { setNeedsUpdateProperties() }
         #if DEBUG
         if config.showTVScreen { display?.showRemoteForDebug() }
@@ -132,7 +138,58 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         loader.start(reason: "launch")
     }
 
+    /// Shown on the splash after repeated crashes, when nothing reloads by itself: the words and the button of the
+    /// game's own boot failure (index.html .boot-fail).
+    private var stoppedView: UIView?
+
+    private func showStopped() {
+        stoppedView?.removeFromSuperview()
+        GameFonts.register(from: gameRoot.appendingPathComponent("assets/fonts"))
+        let line = UILabel()
+        line.text = "The game didn't load."
+        line.font = GameFonts.body(22)
+        line.textColor = .white
+        line.textAlignment = .center
+        line.numberOfLines = 0
+        line.accessibilityTraits = .header
+        let button = UIButton(type: .custom)
+        button.setTitle("Reload", for: .normal)
+        button.titleLabel?.font = GameFonts.display(26)
+        button.setTitleColor(PlayingOnTVView.ink, for: .normal)
+        button.backgroundColor = UIColor(red: 0x2e / 255.0, green: 0xe6 / 255.0, blue: 0xa6 / 255.0, alpha: 1)
+        button.layer.borderWidth = 4
+        button.layer.borderColor = PlayingOnTVView.ink.cgColor
+        button.layer.cornerRadius = 30
+        button.contentEdgeInsets = UIEdgeInsets(top: 13, left: 40, bottom: 9, right: 40)   // Luckiest Guy sits high
+        button.addAction(UIAction { [weak self] _ in self?.loader.reloadAfterStop() }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [line, button])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 20
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        splash.addSubview(stack)
+        view.bringSubviewToFront(splash)   // above the Play on TV screen, if the game was on the TV
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: splash.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: splash.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: splash.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
+        ])
+        stoppedView = stack
+        #if DEBUG
+        // -BKSelfTest reload-tap: press Reload from native code after 8 s (no finger in the Simulator).
+        if config.selfTest == "reload-tap" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak button] in
+                BKLog.say("selftest: pressing Reload")
+                button?.sendActions(for: .touchUpInside)
+            }
+        }
+        #endif
+    }
+
     private func showSplash(_ on: Bool) {
+        stoppedView?.removeFromSuperview()
+        stoppedView = nil
         if on {
             splash.alpha = 1
             splash.isHidden = false
@@ -154,10 +211,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func receiveLink(_ url: URL, warm: Bool) {
         guard let (link, source) = links.translate(url) else {
-            BKLog.say("link: ignored \(url.scheme ?? "?")://\(url.host ?? "") link")
+            BKLog.say("link: ignored \(LinkRouter.describe(url))")
             return
         }
-        BKLog.say("link: \(url.absoluteString.prefix(200)) -> \(link.prefix(200)) (\(source), \(warm ? "warm" : "cold"))")
+        BKLog.say("link: \(LinkRouter.describe(url)) (\(source), \(warm ? "warm" : "cold"))")
         guard warm && started else {
             loader.launchUrl = link
             return
@@ -166,9 +223,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             BKLog.say("link: link.open queued for the page")
             self?.bridge.send(event: "link.open", data: ["url": link, "source": source])
         }
-        // A room or ?go=online link while the bundled copy is up: try the live copy first, as a cold launch would
-        // (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
-        if LinkRouter.needsLive(link), loader.goLive(link: link, ifDown: toPage) { return }
+        // A room, challenge, or ?go=online link while the bundled copy is up: try the live copy first, as a cold
+        // launch would (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
+        if LinkRouter.needsLive(link), loader.goLive(link: link, otherwise: toPage) { return }
         toPage()
     }
 
@@ -213,7 +270,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         services = Services.attach(to: bridge, host: self, fake: false)
         #endif
 
-        bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
+        // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
+        bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
 
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
@@ -252,8 +310,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #endif
     }
 
+    /// 2.5 MiB of the page's characters (src/platform/bridge.js, Android, desktop) in UTF-8 bytes at worst.
+    static let storeSetMaxBytes = 3 * 2_621_440
+
     private func storeSet(_ a: [String: Any]) {
-        guard let key = a.string("key", max: 200), let value = a.string("value", max: 2_500_000),
+        guard let key = a.string("key", max: 200), let value = a.string("value", max: GameViewController.storeSetMaxBytes),
               let at = a.number("at"), let base = a.number("base"), at > 0, at < 9.0e15, base >= 0, base < 9.0e15,
               at == at.rounded(), base == base.rounded() else {
             BKLog.say("store.set: invalid arguments, dropped")
@@ -287,16 +348,20 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     private func share(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         var items: [Any] = []
-        if let text = a.string("text", max: 4000), !text.isEmpty { items.append(text) }
-        if let u = a.string("url", max: 4000) {
-            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
-            items.append(url)
-        }
+        let text = a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 }
+        // The picture goes first and names the sheet's header, so the player sees the poster they are sharing (with
+        // the text first, iOS previews a plain text glyph).
         if let img = a.object("image") {
             guard let (data, _) = GameViewController.decodeImage(img), let image = UIImage(data: data) else {
                 return reply(.failure(.invalid("image")))
             }
-            items.append(image)
+            let title = text ?? a.string("title", max: 400) ?? ""
+            items.append(SharedPicture(image: image, title: title))
+        }
+        if let text { items.append(text) }
+        if let u = a.string("url", max: 4000) {
+            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
+            items.append(url)
         }
         if items.isEmpty, let title = a.string("title", max: 400), !title.isEmpty { items.append(title) }
         guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
@@ -316,8 +381,21 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 pop.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
             }
         }
-        sheet.completionWithItemsHandler = { _, completed, _, _ in
-            reply(.success(["result": completed ? "shared" : "cancelled"]))
+        // UIKit calls this again when the player backs out of a target's own screen (Messages, Mail) and the sheet
+        // stays up for another pick: answer when something was shared or the sheet itself is gone, once.
+        var answered = false
+        sheet.completionWithItemsHandler = { [weak sheet] activity, completed, _, _ in
+            let finish = { (result: String) in
+                guard !answered else { return }
+                answered = true
+                reply(.success(["result": result]))
+            }
+            if completed { return finish("shared") }
+            if activity == nil { return finish("cancelled") }
+            // a target's screen was cancelled: if that also took the sheet away, the player is done
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                if sheet?.presentingViewController == nil { finish("cancelled") }
+            }
         }
         present(sheet, animated: true)
     }
@@ -451,7 +529,26 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
         display?.pageChanged()
+        resetScreenState(reason: "page changed")
         loader.didCommit(navigation)
+    }
+
+    /// What a page set with screen.orientation, screen.chrome, and screen.keepAwake belongs to that page: a new page
+    /// (a reload mid-race, a crash restart) starts unlocked, with the menus' chrome and the idle timer on. The game
+    /// itself sends these only when a race starts and ends, never at boot.
+    private func resetScreenState(reason: String) {
+        if keepAwake || UIApplication.shared.isIdleTimerDisabled {
+            keepAwake = false
+            UIApplication.shared.isIdleTimerDisabled = false
+            BKLog.say("keepAwake: idle timer enabled (\(reason))")
+        }
+        if racing {
+            racing = false
+            BKLog.say("chrome: menus (\(reason))")
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+            setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        }
+        setOrientation(locked: false)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -487,6 +584,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         haptics?.stop(reason: "page ended")
         pads.stopAll(reason: "page ended")
+        // the reload commits a new page and resets this too; after repeated crashes nothing reloads
+        resetScreenState(reason: "page ended")
         loader.webContentCrashed()
     }
 
@@ -558,4 +657,28 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         webView.loadHTMLString(html, baseURL: URL(string: "https://example.invalid/"))
     }
     #endif
+}
+
+/// A picture for the share sheet whose header shows it, titled with the share's text (LPLinkMetadata).
+private final class SharedPicture: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let title: String
+
+    init(image: UIImage, title: String) {
+        self.image = image
+        self.title = title
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { image }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { image }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let m = LPLinkMetadata()
+        m.title = title
+        m.imageProvider = NSItemProvider(object: image)
+        m.iconProvider = NSItemProvider(object: image)
+        return m
+    }
 }

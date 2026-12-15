@@ -6,7 +6,8 @@ import Foundation
 ///
 /// - Writes are compare-and-set: `base` must equal the stored `at`, or be 0 with the key absent.
 /// - Files hold `{"at":<ms>,"v":"<string>"}`, named after the key with `:` replaced by `~`, plus `.json`, written as
-///   temp file, fsync, rename. A file that does not parse counts as absent.
+///   temp file, fsync, rename. A file that cannot be read or does not parse counts as absent, and is renamed aside
+///   (`.<name>.unreadable-<ms>`) so a later write cannot destroy it.
 /// - Caps: 64 keys, 20 MB of values in total; a write that would pass either is dropped.
 /// - Everything is called on one thread (the main thread in the app); disk writes run in order on a private queue.
 final class SaveStore {
@@ -100,14 +101,49 @@ final class SaveStore {
         for name in names.sorted() {
             guard let key = SaveStore.key(forFileName: name), entries.count < SaveStore.maxKeys else { continue }
             let url = directory.appendingPathComponent(name)
-            guard let data = try? Data(contentsOf: url), let entry = SaveStore.decode(data) else {
-                BKLog.say("save: \(name) does not parse; treated as absent")
+            guard let entry = SaveStore.read(url) else {
+                // Counts as absent (3.6.1), so the next write replaces it whatever its base says: keep the file aside
+                // first, so that write never destroys what may be the only copy of the player's progress.
+                setAside(url)
                 continue
             }
             entries[key] = entry
             totalBytes += entry.v.utf8.count
         }
         BKLog.say("save: loaded \(entries.count) keys, \(totalBytes) bytes from \(directory.lastPathComponent)/")
+    }
+
+    /// The file's entry, or nil if it cannot be read (tried twice: a read can fail for a moment) or does not parse.
+    private static func read(_ url: URL) -> Entry? {
+        var data: Data?
+        for attempt in 1...2 {
+            do {
+                data = try Data(contentsOf: url)
+                break
+            } catch {
+                let e = error as NSError
+                let posix = (e.userInfo[NSUnderlyingErrorKey] as? NSError).map { " errno \($0.code)" } ?? ""
+                BKLog.say("save: \(url.lastPathComponent) could not be read (\(e.domain) \(e.code)\(posix)), try \(attempt)")
+            }
+        }
+        guard let data else { return nil }
+        guard let entry = decode(data) else {
+            BKLog.say("save: \(url.lastPathComponent) does not parse (\(data.count) bytes)")
+            return nil
+        }
+        return entry
+    }
+
+    /// Renames an unreadable save file to `.<name>.unreadable-<ms>`: hidden from `load()` (a leading dot is never a
+    /// key), kept for recovery.
+    private func setAside(_ url: URL) {
+        let ms = Int64(Date().timeIntervalSince1970 * 1000)
+        let aside = directory.appendingPathComponent(".\(url.lastPathComponent).unreadable-\(ms)")
+        if rename(url.path, aside.path) == 0 {
+            BKLog.say("save: \(url.lastPathComponent) kept aside as \(aside.lastPathComponent); treated as absent")
+        } else {
+            BKLog.say("save: \(url.lastPathComponent) could not be kept aside (errno \(errno)); treated as absent")
+        }
     }
 
     static func encode(_ e: Entry) -> Data {

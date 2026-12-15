@@ -29,4 +29,13 @@ final class ExternalDisplayTests: XCTestCase {
         XCTAssertNil(DisplayReport.target(["target": 1]))
         XCTAssertNil(DisplayReport.target([:]))
     }
+
+    func testThePhoneButtonSaysWhatBackDoesOnEachScreen() {
+        XCTAssertEqual(PlayingOnTVView.backLabel(screen: "race"), "Pause")
+        XCTAssertEqual(PlayingOnTVView.backLabel(screen: "pause"), "Resume")
+        XCTAssertEqual(PlayingOnTVView.backLabel(screen: "main"), "Back")
+        XCTAssertEqual(PlayingOnTVView.backLabel(screen: "racers"), "Back")
+        XCTAssertNil(PlayingOnTVView.backLabel(screen: "title"))
+        XCTAssertNil(PlayingOnTVView.backLabel(screen: nil))
+    }
 }

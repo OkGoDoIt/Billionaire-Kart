@@ -14,6 +14,8 @@ final class LoadController {
     static let commitTimeout: TimeInterval = 8
     static let bootTimeout: TimeInterval = 5
     static let backoff: [TimeInterval] = [60, 300, 900]
+    /// The network coming back skips the wait above once, and never sooner than this after the last time it did.
+    static let networkSkipGap: TimeInterval = 10
 
     let config: ShellConfig
     let bridge: BridgeHost
@@ -31,6 +33,11 @@ final class LoadController {
 
     /// The live check (`probe`); the tests put a stand-in here.
     var probeLive: (String, @escaping (Bool, String) -> Void) -> Void = LoadController.probe
+    /// The clock and the timer behind the waits between checks; the tests put their own here.
+    var now: () -> Date = { Date() }
+    var later: (TimeInterval, @escaping () -> Void) -> Void = { seconds, fn in
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: fn)
+    }
 
     var onStart: (() -> Void)?
     /// Nothing will load by itself any more (repeated crashes): the splash offers Reload.
@@ -47,11 +54,21 @@ final class LoadController {
     private var startedAt = Date()
     private var probeFailures = 0
     private var nextTriggerProbe = Date.distantPast
+    /// The network came back after being gone: the next check does not wait for `nextTriggerProbe`.
+    private var networkIsBack = false
+    private var nextNetworkSkip = Date.distantPast
     private var bundledProbeDone = false
     /// Amendment 4: reloads after crashes, the bundled copy once, then a stop until the app is back in the foreground.
     private var crashLimit = CrashLimit()
-    /// A nav.goLive (or a warm link going live) is probing.
-    private var goLiveInFlight = false
+    /// What to load when the check of a nav.goLive (or of a warm link going live) answers; nil while none runs. A link
+    /// that arrives meanwhile takes its place: the player's last tap is the one that counts.
+    private struct GoLive {
+        let path: String
+        let link: String?
+        /// Runs when the live copy is not loaded after all.
+        let otherwise: () -> Void
+    }
+    private var goingLive: GoLive?
     /// Amendment 3: after a live load failed although its probe passed, the live copy is checked again 1, 5, and 15
     /// minutes later; the count starts over when a live page says app.ready.
     private var recheck: DispatchWorkItem?
@@ -107,7 +124,7 @@ final class LoadController {
         // Every attempt starts from a fresh probe: the bundled page re-probes after app.ready.
         liveAvailable = false
         bundledProbeDone = false
-        goLiveInFlight = false
+        goingLive = nil
         cancelRechecks()
         onStart?()
         BKLog.say("load: start (\(reason)); start mode \(config.startMode.rawValue), live origin \(config.liveOrigin)")
@@ -276,16 +293,17 @@ final class LoadController {
         return true
     }
 
-    /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one at a time. With `link`
-    /// (amendment 11, already checked by `LinkRouter.fromPage`) the live copy loads `/` with it as `BKShell.launchUrl`.
+    /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one check at a time. With
+    /// `link` (amendment 11, already checked by `LinkRouter.fromPage`) the live copy loads `/` with it as
+    /// `BKShell.launchUrl`, and a check that is already running takes the link on.
     func goLive(then: String, link: String? = nil) {
-        guard bundledOnMenu, !goLiveInFlight else {
+        guard bundledOnMenu, goingLive == nil || link != nil else {
             BKLog.say("load: nav.goLive \(then) ignored (\(phase.rawValue), screen \(lastScreen ?? "none"))")
             return
         }
         BKLog.say("load: nav.goLive \(then)\(link == nil ? "" : " with a link")")
-        if let link { return tryLive(path: "/", link: link, otherwise: {}) }
-        tryLive(path: then == "online" ? "/?go=online" : "/", link: nil, otherwise: {})
+        if let link { return tryLive(GoLive(path: "/", link: link, otherwise: {})) }
+        tryLive(GoLive(path: then == "online" ? "/?go=online" : "/", link: nil, otherwise: {}))
     }
 
     /// A warm room, challenge, or `?go=online` link while the bundled copy is on the title or main menu: probe, then
@@ -293,41 +311,45 @@ final class LoadController {
     /// when the link should go to the current page as `link.open` now; `otherwise` runs when the live copy is not
     /// loaded after all (the probe failed, or the page left the menu while it ran).
     func goLive(link: String, otherwise: @escaping () -> Void) -> Bool {
-        guard bundledOnMenu, !goLiveInFlight else { return false }
+        guard bundledOnMenu else { return false }
         BKLog.say("load: warm link on the bundled copy; trying live")
-        tryLive(path: "/", link: link, otherwise: otherwise)
+        tryLive(GoLive(path: "/", link: link, otherwise: otherwise))
         return true
     }
 
     /// Probe, then load the live copy, only if the bundled page is still on the title or main menu when the answer
     /// comes (the probe can take 3 s, and the player may have started a race meanwhile: never reload mid-race, 5.2).
-    private func tryLive(path: String, link: String?, otherwise: @escaping () -> Void) {
-        goLiveInFlight = true
+    private func tryLive(_ target: GoLive) {
+        let checking = goingLive != nil
+        goingLive = target
+        if checking { return BKLog.say("load: a check is running; it takes the newer link") }
         let a = attempt
         probeLive(config.liveOrigin) { [weak self] ok, why in
-            guard let self, a == self.attempt else { return }
-            self.goLiveInFlight = false
+            guard let self, a == self.attempt, let target = self.goingLive else { return }
+            self.goingLive = nil
             guard self.phase == .bundled else { return }
             guard ok else {
                 BKLog.say("load: live probe failed (\(why))")
                 self.setLiveAvailable(false)
-                return otherwise()
+                return target.otherwise()
             }
             self.probeFailures = 0
             guard self.bundledOnMenu else {
                 BKLog.say("load: live is up but the page left the menu (screen \(self.lastScreen ?? "none")); staying")
                 self.setLiveAvailable(true)
-                return otherwise()
+                return target.otherwise()
             }
-            if let link { self.launchUrl = link }
-            self.loadLive(path: path)
+            if let link = target.link { self.launchUrl = link }
+            self.loadLive(path: target.path)
         }
     }
 
     func networkChanged(satisfied: Bool) {
         let was = networkSatisfied
         networkSatisfied = satisfied
-        if satisfied && was == false { probeForLive(trigger: "network back") }
+        networkIsBack = satisfied && (networkIsBack || was == false)
+        guard satisfied && was == false else { return }
+        probeForLive(trigger: "network back")
     }
 
     /// The player pressed Reload on the stopped screen: the crash limit starts over, as after a return to the front.
@@ -349,12 +371,24 @@ final class LoadController {
     func probeForLive(trigger: String) {
         guard phase == .bundled else { return }
         guard bundledOnMenu else { triggerWaiting = trigger; return }
-        guard Date() >= nextTriggerProbe else { return }
+        let t = now()
+        if t < nextTriggerProbe {
+            guard networkIsBack else { return }
+            let gap = nextNetworkSkip.timeIntervalSince(t)
+            if gap > 0 {   // the network is flapping: check once, when the gap is over
+                return later(gap) { [weak self] in
+                    guard let self, self.networkIsBack else { return }
+                    self.probeForLive(trigger: trigger)
+                }
+            }
+            nextNetworkSkip = t.addingTimeInterval(LoadController.networkSkipGap)
+        }
         runProbe(trigger: trigger)
     }
 
     private func runProbe(trigger: String) {
         triggerWaiting = nil
+        networkIsBack = false
         let a = attempt
         probeLive(config.liveOrigin) { [weak self] ok, why in
             guard let self, a == self.attempt, self.phase == .bundled else { return }
@@ -363,7 +397,7 @@ final class LoadController {
                 self.probeFailures = 0
                 self.nextTriggerProbe = .distantPast
             } else {
-                self.nextTriggerProbe = Date().addingTimeInterval(LoadController.backoff[min(self.probeFailures, 2)])
+                self.nextTriggerProbe = self.now().addingTimeInterval(LoadController.backoff[min(self.probeFailures, 2)])
                 self.probeFailures += 1
             }
             self.setLiveAvailable(ok)

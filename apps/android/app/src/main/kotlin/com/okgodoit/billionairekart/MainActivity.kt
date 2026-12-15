@@ -375,7 +375,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("live").put("insets").put("motionGranted").put("links").put("keepAwake")
+        val caps = JSONArray().put("store").put("live").put("liveLink").put("insets").put("motionGranted").put("links").put("keepAwake")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
@@ -467,8 +467,20 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "nav.goLive" -> {
                 val then = args.optString("then", "title")
-                if (origin == Origins.BUNDLED && (shell.lastScreen == "title" || shell.lastScreen == "main")) shell.goLive(then)
-                else Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
+                if (!shell.mayGoLive(origin)) {
+                    Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
+                    return true
+                }
+                // amendment 11: a link the bundled page could not follow goes along, checked like a link from outside
+                if (args.has("url")) {
+                    val link = Links.liveLink(args.opt("url") as? String, cfg.liveOrigin)
+                    if (link == null) {
+                        Log.w(TAG, "nav.goLive ignored: not a game link")
+                        return true
+                    }
+                    Log.i(TAG, "link: nav.goLive with ${link.take(200)}")
+                    shell.goLive(then) { launchUrl = link }
+                } else shell.goLive(then)
             }
             "app.openExternal" -> {
                 if (form == "tv") return false

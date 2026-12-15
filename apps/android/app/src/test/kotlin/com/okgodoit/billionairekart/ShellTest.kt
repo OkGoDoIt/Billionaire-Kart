@@ -2,6 +2,7 @@ package com.okgodoit.billionairekart
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -319,5 +320,50 @@ class ShellTest {
         b.onCommit(live); g.advance(Shell.BOOT_MS)
         assertEquals(Shell.Phase.BUNDLED, b.phase)
         assertFalse(b.liveAvailable)
+    }
+
+    // ---- amendment 11: nav.goLive can carry a link ----
+
+    @Test fun goLiveIsAllowedOnlyFromTheBundledMenu() {
+        val f = Fake(); val s = bundledByProbe(f)
+        assertTrue("before the page says where it is: not yet", !s.mayGoLive(Origins.BUNDLED))
+        s.lastScreen = "main"; assertTrue(s.mayGoLive(Origins.BUNDLED))
+        s.lastScreen = "title"; assertTrue(s.mayGoLive(Origins.BUNDLED))
+        assertFalse("not from a live page", s.mayGoLive(live))
+        assertFalse(s.mayGoLive(null))
+        for (screen in listOf("race", "results", "pause", "onlineHub", "racerSelect")) {
+            s.lastScreen = screen; assertFalse(screen, s.mayGoLive(Origins.BUNDLED))
+        }
+        // and never once the live copy is showing
+        val g = Fake(); val l = shell(g)
+        l.start(); g.answer(true); l.onCommit(live); l.onMessage("app.boot", live); l.onMessage("app.ready", live)
+        l.lastScreen = "main"
+        assertFalse(l.mayGoLive(Origins.BUNDLED))
+    }
+
+    @Test fun goLiveWithALinkLoadsLiveWithItAsLaunchUrl() {
+        val f = Fake(); val s = bundledByProbe(f); s.lastScreen = "main"
+        var launch: String? = null
+        s.goLive("online") { launch = "$live/?room=BCDF" }
+        assertNull("nothing before the live origin answers", launch)
+        f.answer(true)
+        assertEquals("$live/?room=BCDF", launch)
+        assertEquals(listOf("$live/"), f.loads) // the page routes the link after its title, as at a cold start
+        assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
+    }
+
+    @Test fun goLiveWithALinkWhenTheSiteIsDownTellsThePage() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(false); s.lastScreen = "main"
+        s.onNetwork(true); f.answer(true)
+        assertEquals(listOf(true), f.available)
+        f.loads.clear()
+        var launch: String? = null
+        s.goLive("title") { launch = "x" }
+        f.answer(false)
+        assertNull(launch)
+        assertTrue(f.loads.isEmpty())
+        assertEquals(listOf(true, false), f.available)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
     }
 }

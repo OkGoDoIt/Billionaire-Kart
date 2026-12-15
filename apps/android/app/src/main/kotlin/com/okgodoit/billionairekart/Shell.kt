@@ -116,15 +116,23 @@ class Shell(
         return false
     }
 
-    /** `nav.goLive {then}` from a bundled page on the title or main menu. */
-    fun goLive(then: String) {
+    /** The guard on `nav.goLive` (3.6.2, amendment 11): only from the bundled page, on its title or main menu. */
+    fun mayGoLive(origin: String?): Boolean = origin == Origins.BUNDLED && phase == Phase.BUNDLED && onMenu()
+
+    /**
+     * `nav.goLive {then, url?}` from a bundled page on the title or main menu. With a link (amendment 11, already
+     * checked by the caller), [beforeLoad] makes it the live page's launchUrl and the live copy loads `/`, as for a link
+     * at a cold start (5.6). If the live origin does not answer, the page hears `app.liveAvailable {available:false}`.
+     */
+    fun goLive(then: String, beforeLoad: (() -> Unit)? = null) {
         if (phase != Phase.BUNDLED) return
         val gen = attempt
         fx.probe { ok ->
             if (gen != attempt || phase != Phase.BUNDLED) return@probe
             if (ok) {
                 next()
-                loadLive(if (then == "online") "/?go=online" else "/")
+                beforeLoad?.invoke()
+                loadLive(if (beforeLoad == null && then == "online") "/?go=online" else "/")
             } else {
                 setLiveAvailable(false)
             }

@@ -490,9 +490,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun storeSet(args: JSONObject) {
         val key = args.opt("key") as? String
         val value = args.opt("value") as? String
-        val at = (args.opt("at") as? Number)?.toLong()
-        val base = (args.opt("base") as? Number)?.toLong()
-        if (key == null || value == null || at == null || base == null || at < 0 || base < 0) {
+        val at = SaveStore.stamp(args.opt("at"))
+        val base = SaveStore.stamp(args.opt("base"), allowZero = true)
+        if (key == null || value == null || at == null || base == null) {
             Log.w(TAG, "store.set dropped: bad args")
             return
         }

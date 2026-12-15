@@ -119,4 +119,39 @@ class SaveStoreTest {
         assertEquals(main, SaveStore.keyOf("billionaire-kart-v2.json"))
         assertNull(SaveStore.keyOf("billionaire-kart-v2.json.new"))
     }
+
+    /** The table every shell's store tests share (save-store review): stamps and keys the three stores treat alike. */
+    @Test fun stampAndKeyRulesMatchTheOtherShells() {
+        // at: a whole number of ms, above 0, below 9e15
+        assertNull("at 0", SaveStore.stamp(0))
+        assertNull("fractional at", SaveStore.stamp(1.5))
+        assertNull("negative at", SaveStore.stamp(-1))
+        assertNull("at 9e15", SaveStore.stamp(9e15))
+        assertNull("NaN", SaveStore.stamp(Double.NaN))
+        assertNull("a string", SaveStore.stamp("1000"))
+        assertEquals(1_765_000_000_000L, SaveStore.stamp(1_765_000_000_000L))
+        assertEquals(1000L, SaveStore.stamp(1000.0)) // 1e3 in JSON
+        // base: the same, except that 0 means "absent"
+        assertEquals(0L, SaveStore.stamp(0, allowZero = true))
+        assertNull("negative base", SaveStore.stamp(-5, allowZero = true))
+        assertNull("fractional base", SaveStore.stamp(0.5, allowZero = true))
+        // a key ending in a newline is not a key
+        val s = SaveStore(tmp.root)
+        assertTrue(s.set("$main\n", "x", 1000, 0) is SaveStore.Result.Rejected)
+        assertTrue(s.set("$main:ghost\n", "x", 1000, 0) is SaveStore.Result.Rejected)
+        // an absent key with a non-zero base is written, and the next write chains on it
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "a", 2000, 1500))
+        assertEquals(SaveStore.Result.Accepted, s.set(main, "b", 3000, 2000))
+        assertEquals(SaveStore.Entry("b", 3000), SaveStore(tmp.root).get(main))
+    }
+
+    @Test fun filesWithABadStampCountAsAbsent() {
+        File(tmp.root, "billionaire-kart-v2.json").writeText("{\"at\":0,\"v\":\"zero\"}")
+        File(tmp.root, "billionaire-kart-v2~a.json").writeText("{\"at\":12.5,\"v\":\"half\"}")
+        File(tmp.root, "billionaire-kart-v2~b.json").writeText("{\"at\":-3,\"v\":\"neg\"}")
+        File(tmp.root, "billionaire-kart-v2~c.json").writeText("{\"at\":9000000000000000,\"v\":\"far\"}")
+        File(tmp.root, "billionaire-kart-v2~d.json").writeText("{\"at\":77,\"v\":\"ok\"}")
+        val s = SaveStore(tmp.root)
+        assertEquals(mapOf("$main:d" to SaveStore.Entry("ok", 77)), s.snapshot())
+    }
 }

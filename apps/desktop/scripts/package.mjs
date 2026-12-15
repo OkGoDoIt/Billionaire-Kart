@@ -108,9 +108,11 @@ await flipFuses(binary, fuses);
 const wire = await getCurrentFuseWire(binary);
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
-// 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID (10.3)
+// 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and
+//    notarization (10.3). Signed with the hardened runtime and its entitlements already, so what runs here is what a
+//    notarized build runs: without allow-jit it would crash, without the camera entitlement the QR scan would fail.
 if (platform === 'darwin' && process.platform === 'darwin') {
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', binary], { stdio: 'inherit' });
+  execFileSync('codesign', ['--force', '--deep', '--options', 'runtime', '--entitlements', join(DESKTOP, 'entitlements.mac.plist'), '--sign', '-', binary], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', binary], { stdio: 'inherit' });
   step('signed ad hoc (not for distribution)');
 }

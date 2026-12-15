@@ -81,6 +81,23 @@ function unreachable(app) {
   M.open('linkUnreachable');
 }
 
+/** A room or challenge link on the bundled copy: when the app can load the live game with it (amendment 11), go back to
+    the main menu and ask for that, once; the app takes it only from the title or the main menu. If the live game turns
+    out to be gone (the app says so), or the app cannot take a link, say the server cannot be reached. */
+function viaLive(app, link) {
+  if (!P.liveAvailable || !P.has('liveLink')) { unreachable(app); return; }
+  const M = app.menus;
+  if (M.screen?.spec.name !== 'main' || M.stack.length) M.reset('main');
+  const url = new URL(link.room ? `/?room=${link.room}` : `/?c=${link.challenge}`, P.liveOrigin).href;
+  P.goLive('title', url);
+  let timer = 0;
+  const stop = P.on('liveAvailable', () => {
+    stop(); clearTimeout(timer);
+    if (!P.liveAvailable && M.screen?.spec.name === 'main' && !M.stack.length) unreachable(app);
+  });
+  timer = setTimeout(stop, 20000);
+}
+
 /** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
   if (!app || !link || typeof link !== 'object') return false;
@@ -97,12 +114,12 @@ export function routeLink(app, link) {
     return true;
   }
   if (link.room) {
-    if (bundled) { unreachable(app); return true; }
+    if (bundled) { viaLive(app, link); return true; }
     app.openRoomLink(link.room);
     return true;
   }
   if (link.challenge) {
-    if (bundled) { unreachable(app); return true; }
+    if (bundled) { viaLive(app, link); return true; }
     // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
     const u = new URL(location.href);
     u.searchParams.delete('room'); u.searchParams.set('c', link.challenge);

@@ -68,6 +68,16 @@ export class App {
     // menus work either way up; a race on a touch screen needs the phone on its side
     this.gfx.resizeHooks.add(() => this._onTurn());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
+    // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
+    // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
+    // the system Back button is Escape
+    P.on('pause', () => { if (this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
+    P.on('resume', () => this.audio?.resumeIfAllowed?.());
+    P.on('back', () => this.onMenu('back', 'kb'));
+    if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
+    // the bundled copy has no race server; it shows Online while the app says the live game can be reached (goOnline)
+    this.liveReachable = P.mode === 'bundled' && P.liveAvailable;
+    P.on('liveAvailable', () => { this.liveReachable = P.mode === 'bundled' && P.liveAvailable; this.onOnlineState?.(this.onlineState); });
     this.applySettings(true);
     this._motionStart();
     this.checkOnline();
@@ -108,9 +118,10 @@ export class App {
   }
 
   /** A room link arrived (or was left for the installed game): on the title it waits for the tap; mid-race it is
-      dropped; anywhere else in the menus it opens the room. */
+      dropped in a browser and, inside an app, kept until the player is back in the menus (src/platform/links.js);
+      anywhere else in the menus it opens the room. */
   openRoomLink(room) {
-    if (this.session && !this.attract) return;
+    if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
     if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
     this.goOnline({ room });
@@ -136,7 +147,7 @@ export class App {
 
   onMenu(action, device) {
     if (action === 'mute') { this.audio?.toggleMute?.(); return; }
-    if (action === 'fullscreen') { this.fullscreen(!document.fullscreenElement); return; }
+    if (action === 'fullscreen') { this.fullscreen(!P.fullscreen.isOn()); return; }
     if (handleInstallAction(action)) return true;
     if (action === 'mediaPause') {   // a remote's Play/Pause (inside an app): pauses a race and resumes it, never leaves a menu
       const s = this.session, onPause = !!s?.paused && !this.menus.stack.length && ['pause', 'onlinePause'].includes(this.menus.screen?.spec.name);
@@ -244,12 +255,7 @@ export class App {
   }
 
   /** Enter or leave full screen. Must be called from a user gesture. */
-  fullscreen(on) {
-    try {
-      if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
-      else if (!on && document.fullscreenElement) document.exitFullscreen?.();
-    } catch { /* not supported here */ }
-  }
+  fullscreen(on) { P.fullscreen.set(on); }   // the browser's Fullscreen API, or the app's window where it has one
   /** True while a touch-driven race is on, the phone is upright, and the player has not chosen to race upright anyway. */
   mustTurn() {
     if (!this.session?.touch || this.attract || this.session.race.state === 'done') return false;
@@ -263,7 +269,7 @@ export class App {
       driven the menus, or a real key press are the honest signals. */
   _nonTouchPlayer() { return this.input.lastDevice.startsWith('pad') || this.input.pads().length > 0 || this.input.kbUsed; }
   /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
-  _lockLandscape(on) { try { if (on) screen.orientation?.lock?.('landscape')?.catch(() => {}); else screen.orientation?.unlock?.(); } catch { /* not supported here */ } }
+  _lockLandscape(on) { P.orientation(on ? 'landscape' : 'any'); P.chrome(on); }   // inside an app: its own lock, and the system's bars out of the way
   _onTurn() {
     if (this.gfx.width > this.gfx.height) this._turnOk = false;   // sideways again: the upright prompt re-arms
     const turn = this.mustTurn();
@@ -322,9 +328,7 @@ export class App {
   }
 
   /** Keep the screen awake while racing (phones dim otherwise, especially with tilt steering). */
-  async _wake(on) {
-    try { if (on && !this.wakeLock && navigator.wakeLock) { this.wakeLock = await navigator.wakeLock.request('screen'); this.wakeLock.addEventListener('release', () => { this.wakeLock = null; }); } else if (!on && this.wakeLock) { await this.wakeLock.release(); this.wakeLock = null; } } catch { /* unsupported or denied */ }
-  }
+  _wake(on) { return P.keepAwake(on); }   // the browser's wake lock, or the app's (which, unlike the browser's, is never let go by itself)
 
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
@@ -360,6 +364,7 @@ export class App {
     if (this._onlineBusy) return this._onlineAsk;
     clearTimeout(this._onlineRetry);
     const ask = async () => {
+      if (P.mode === 'bundled') return 'none';   // the app's bundled copy has no race server (it goes live for Online: goOnline)
       if (!ONLINE_HOSTS.includes(location.host)) return 'none';   // a plain file server or the old address: no race server to ask
       try {
         const r = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
@@ -384,6 +389,7 @@ export class App {
     });
   }
   async goOnline(opts) {
+    if (P.mode === 'bundled') { P.goLive('online'); return; }   // the app loads the live game, which opens the online hub
     if (this.onlineState === 'old') { try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return; }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
     catch { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = 'Can’t reach the online server.'; return; }
@@ -454,7 +460,7 @@ export class App {
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */
   restartCup() { const g = this.gp; if (g) this.startCup(g.cup, g.grid); }
   backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); }); }
-  backToTracks() { this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
+  backToTracks() { if (P.native) this._wake(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
   quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
 
   /* ---------- pause ---------- */
@@ -492,6 +498,7 @@ export class App {
     }
     for (const h of session.huds) h.setVisible(false);
     session.touch?.setVisible(false); this._lockLandscape(false); document.body.classList.remove('must-turn');
+    if (P.native) this._wake(false);   // an app's keep-awake holds until told (a browser's lock lasts while the results show, as it always has)
     // a single race gets the cup's finish framing on the one results screen (#243)
     if (!gp && cfg.mode === 'race') this._raceFinish({ results, track: def, records });
     else this.menus.reset('results', { results, gp, track: def, records, trialCc: cfg.mode === 'timetrial' ? cfg.cc : null, trialBest: session.trialBest });

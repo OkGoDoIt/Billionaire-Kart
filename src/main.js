@@ -13,6 +13,7 @@ import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, TRACK_BY_ID, registerTrack } from './content/tracks.js';
 import { track } from './core/tally.js';
+import P from './platform/platform.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -31,6 +32,12 @@ await document.fonts.load('600 20px "Fredoka"').catch(() => {});
 await preloadFaces();
 boot.step(4);
 const q = new URLSearchParams(location.search);
+// inside an app there is no address bar to leave the development race loop by: only the apps' own smoke test (auto=1)
+// may start it, and a shared track page's forward (/t/<id>/ → ?track=) goes to the title instead
+if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k => q.has(k))) {
+  for (const k of ['track', 'r', 'fly', 'auto']) q.delete(k);
+  history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+}
 const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });
 const gfx = app.gfx;
 window.BK = { app, gfx, THREE, RACERS };
@@ -99,6 +106,8 @@ if (q.get('view') === 'kart') {
   app.toTitle();
   boot.step(5);
   app.run();
+  // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
+  if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

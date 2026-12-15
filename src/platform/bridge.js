@@ -22,6 +22,10 @@ const SLOW = new Set(['share.open', 'media.saveImage', 'services.show', 'ui.text
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }
 const handlers = new Map();         // event name -> Set of functions
+/* Links the app sends while the game is still booting, before anything listens for them (src/platform/links.js
+   starts once the title is up): kept, and handed in order to the first listener (contract amendment 10). */
+const kept = new Map([['link.open', []]]);
+const KEPT_MAX = 32;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const err = (code, message) => ({ ok: false, error: { code, message } });
@@ -62,6 +66,8 @@ export function request(cmd, args = {}, { timeout } = {}) {
 export function on(ev, fn) {
   if (!handlers.has(ev)) handlers.set(ev, new Set());
   handlers.get(ev).add(fn);
+  const early = kept.get(ev);
+  if (early?.length) for (const data of early.splice(0)) { try { fn(data); } catch (e) { setTimeout(() => { throw e; }); } }
   return () => handlers.get(ev)?.delete(fn);
 }
 
@@ -80,6 +86,7 @@ function receive(text) {
   }
   if (typeof m.ev !== 'string') return;
   const data = isObj(m.data) ? m.data : {};
+  if (!handlers.get(m.ev)?.size && kept.has(m.ev)) { const q = kept.get(m.ev); if (q.length < KEPT_MAX) q.push(data); return; }
   for (const fn of [...(handlers.get(m.ev) || [])]) { try { fn(data); } catch (e) { setTimeout(() => { throw e; }); } }
 }
 

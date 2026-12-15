@@ -12,6 +12,8 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -975,47 +977,68 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         })
-        col.addView(TextView(this).apply {
+        val line = TextView(this).apply {
             text = getString(R.string.update_line, name)
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 17f
             gravity = Gravity.CENTER
             setPadding(0, dp(12f).toInt(), 0, dp(28f).toInt())
-        })
-        col.addView(Button(this).apply {
+        }
+        col.addView(line)
+        val button = Button(this).apply {
             setText(R.string.update_button)
             isAllCaps = false
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(INK)
-            background = GradientDrawable().apply {
-                setColor(MINT)
-                cornerRadius = dp(999f)
-                setStroke(dp(3f).toInt(), INK)
-            }
-            setPadding(dp(36f).toInt(), dp(12f).toInt(), dp(36f).toInt(), dp(12f).toInt())
-            setOnClickListener { openStoreListing(id) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        col.getChildAt(2).requestFocus()
-    }
-
-    private fun openStoreListing(id: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
-        } catch (e: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
-            } catch (e2: ActivityNotFoundException) {
-                Log.w(TAG, "no store or browser to update WebView")
+            stateListAnimator = null // the drawable below carries the game's own drop shadow
+            background = gameButton(dp(3f), dp(5f))
+            setPadding(dp(36f).toInt(), dp(14f).toInt(), dp(36f).toInt(), dp(14f + 5f).toInt())
+            setOnClickListener {
+                if (openStoreListing(id)) return@setOnClickListener
+                // no store and no browser on this device: say where to update instead of a button that does nothing
+                visibility = View.GONE
+                line.text = getString(R.string.update_no_store, name)
             }
         }
+        col.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        button.requestFocus()
+    }
+
+    /** The game's button (styles/menu.css .btn): a white face, an ink border, and a hard drop shadow; down when pressed. */
+    private fun gameButton(border: Float, shadow: Float): StateListDrawable {
+        val radius = border * 5
+        fun face() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFFFFFFF.toInt(), 0xFFE8ECF7.toInt())).apply {
+            cornerRadius = radius
+            setStroke(border.toInt(), INK)
+        }
+        fun shade() = GradientDrawable().apply { setColor(0x6B000000); cornerRadius = radius }
+        fun layers(shadowTop: Float, faceTop: Float, faceBottom: Float) = LayerDrawable(arrayOf(shade(), face())).apply {
+            setLayerInset(0, 0, shadowTop.toInt(), 0, 0)
+            setLayerInset(1, 0, faceTop.toInt(), 0, faceBottom.toInt())
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), layers(shadow, shadow * 0.6f, shadow * 0.4f))
+            addState(intArrayOf(), layers(shadow, 0f, shadow))
+        }
+    }
+
+    /** Opens the provider's store page; false when this device has neither a store nor a browser. */
+    private fun openStoreListing(id: String): Boolean {
+        for (url in listOf("market://details?id=$id", "https://play.google.com/store/apps/details?id=$id")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                return true
+            } catch (e: ActivityNotFoundException) { /* try the next */ }
+        }
+        Log.w(TAG, "no store or browser to update WebView")
+        return false
     }
 
     companion object {
         private const val TAG = "BKShell"
         private const val NIGHT = 0xFF0B1026.toInt()
-        private const val MINT = 0xFF2EE6A6.toInt()
         private const val INK = 0xFF12142B.toInt()
         private const val PROBE_MS = 3_000L
         private const val SIDE_EFFECT_GAP_MS = 2_000L

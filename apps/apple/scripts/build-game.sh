@@ -12,6 +12,9 @@ REPO="$(cd "$APPLE/../.." && pwd)"
 OUT="$APPLE/build/Game"
 BUILD_SITE="$REPO/tools/build-site.mjs"
 
+# The Game Center configuration must match the game's achievements and tracks, or Game Center never hears of a new one.
+node "$APPLE/scripts/gamekit.mjs" --check
+
 node "$BUILD_SITE" "$OUT" --stamp
 
 # The owner's private reference photo must never ship, whatever build-site does.

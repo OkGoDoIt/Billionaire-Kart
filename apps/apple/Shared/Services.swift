@@ -68,17 +68,22 @@ struct ServiceLedger {
 /// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title, the access point
 /// only on the title and main menu, achievements, Time Trial scores, and Game Center's own screens.
 /// Debug builds with `-BKFakeGameCenter YES` stand in a signed-in player that never reaches Game Center: every unlock,
-/// progress step, score, and screen is written to the log instead (the Simulator has no signed-in account).
+/// progress step, score, and screen is written to the log instead (the Simulator has no signed-in account). The stand-in
+/// and everything it logs are compiled only into Debug builds.
 final class Services: NSObject, GKGameCenterControllerDelegate {
     static let caps = ["services", "services.achievements", "services.leaderboards"]
     static let accessPointScreens: Set<String> = ["title", "main"]
 
     private weak var bridge: BridgeHost?
     private weak var host: UIViewController?
+    #if DEBUG
     private let fake: Bool
+    #endif
     private var ledger = ServiceLedger()
     private(set) var signedIn = false
     private(set) var alias: String?
+    /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
+    private var playerID: String?
     /// Game Center's sign-in screen, waiting for the title.
     private var signInScreen: UIViewController?
     private var screen: String?
@@ -90,7 +95,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private init(bridge: BridgeHost, host: UIViewController, fake: Bool) {
         self.bridge = bridge
         self.host = host
+        #if DEBUG
         self.fake = fake
+        #endif
     }
 
     /// Announces `services` with achievements and leaderboards, registers its commands, and starts signing in.
@@ -126,7 +133,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         #if DEBUG
         if fake {
             BKLog.say("services: stand-in player signed in (debug; nothing reaches Game Center)")
-            setSignedIn(true, alias: "Debug Player")
+            setSignedIn(true, alias: "Debug Player", player: "debug")
             return
         }
         #endif
@@ -148,15 +155,23 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             signInScreen = nil
             let why = (error as NSError?).map { "\($0.domain) \($0.code)" } ?? "no error"
             BKLog.say("services: not signed in to Game Center (\(why))")
-            setSignedIn(false, alias: nil)
+            setSignedIn(false, alias: nil, player: nil)
             return
         }
         signInScreen = nil
+        let id = player.gamePlayerID
+        if signedIn, playerID != id {
+            // Another player signed in while the app was away: sign the last one out first, so nothing more is reported
+            // for them and the page sends this player everything the save has earned.
+            BKLog.say("services: a different Game Center player signed in")
+            setSignedIn(false, alias: nil, player: nil)
+        }
         BKLog.say("services: signed in to Game Center")
         // Read what Game Center already holds first, so nothing earned before shows its banner again.
         GKAchievement.loadAchievements { [weak self] list, error in
             DispatchQueue.main.async {
-                guard let self else { return }
+                // a later callback for another player has started its own read
+                guard let self, GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == id else { return }
                 var percents: [String: Double] = [:]
                 for a in list ?? [] where a.identifier.hasPrefix("bk.ach.") {
                     percents[String(a.identifier.dropFirst("bk.ach.".count))] = a.percentComplete
@@ -165,16 +180,18 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
                 self.ledger.reset()
                 self.ledger.seed(percents)
                 BKLog.say("services: \(percents.values.filter { $0 >= 100 }.count) achievements already earned")
-                self.setSignedIn(true, alias: GKLocalPlayer.local.displayName)
+                self.setSignedIn(true, alias: GKLocalPlayer.local.displayName, player: id)
             }
         }
     }
 
-    private func setSignedIn(_ on: Bool, alias: String?) {
+    /// `player` is Game Center's id for the player; a change of player while signed in must go through signed out first.
+    private func setSignedIn(_ on: Bool, alias: String?, player: String?) {
         let changed = on != signedIn || (on && alias != self.alias)
         if !on { ledger.reset() }
         signedIn = on
         self.alias = on ? alias : nil
+        playerID = on ? player : nil
         updateAccessPoint()
         guard changed else { return }
         var data: [String: Any] = ["signedIn": on]
@@ -209,8 +226,10 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         let on = signedIn && overlaysAllowed() && Services.accessPointScreens.contains(screen ?? "")
         guard on != accessPointOn else { return }
         accessPointOn = on
-        BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))\(fake ? " [stand-in, not drawn]" : "")")
-        if fake { return }
+        #if DEBUG
+        if fake { return BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none")) [stand-in, not drawn]") }
+        #endif
+        BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))")
         if on { GKAccessPoint.shared.location = .topLeading }
         GKAccessPoint.shared.isActive = on
     }
@@ -228,7 +247,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             #endif
             return
         }
+        #if DEBUG
         if fake { return BKLog.say("services: unlock \(gid) [stand-in, not sent]") }
+        #endif
         let ach = GKAchievement(identifier: gid)
         ach.percentComplete = 100
         ach.showsCompletionBanner = true
@@ -248,7 +269,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             return BKLog.say("services: achievement.progress with bad arguments, dropped")
         }
         guard signedIn, ledger.shouldProgress(id, percent) else { return }
+        #if DEBUG
         if fake { return BKLog.say("services: progress \(gid) \(Int(percent))% [stand-in, not sent]") }
+        #endif
         let ach = GKAchievement(identifier: gid)
         ach.percentComplete = percent
         ach.showsCompletionBanner = false
@@ -268,7 +291,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             return BKLog.say("services: score for \(lid) not sent (not better than \(ledger.best[board] ?? 0))")
         }
         let what = "\(lid) \(score) hundredths (\(Int(value)) ms)"
+        #if DEBUG
         if fake { return BKLog.say("services: submit \(what) [stand-in, not sent]") }
+        #endif
         BKLog.say("services: submit \(what)")
         GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { error in
             if let error { BKLog.say("services: submit \(lid) failed (\((error as NSError).code))") }
@@ -289,10 +314,12 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         guard let host, host.presentedViewController == nil, UIApplication.shared.applicationState == .active else {
             return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
         }
+        #if DEBUG
         if fake {
             BKLog.say("services: show \(view)\(lid.map { " \($0)" } ?? "") [stand-in, nothing shown]")
             return reply(.success([:]))
         }
+        #endif
         let vc: GKGameCenterViewController
         switch view {
         case "achievements": vc = GKGameCenterViewController(state: .achievements)

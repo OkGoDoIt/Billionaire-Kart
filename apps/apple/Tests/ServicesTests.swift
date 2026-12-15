@@ -15,6 +15,21 @@ final class ServicesTests: XCTestCase {
         XCTAssertTrue(GameCenterIds.progress.isSubset(of: Set(GameCenterIds.achievements)))
     }
 
+    func testEveryKnownIdMapsToADistinctGameCenterId() {
+        let ach = GameCenterIds.achievements.compactMap(ServiceIds.achievement)
+        let boards = GameCenterIds.boardFloorMs.keys.compactMap(ServiceIds.leaderboard)
+        XCTAssertEqual(ach.count, GameCenterIds.achievements.count)
+        XCTAssertEqual(boards.count, GameCenterIds.boardFloorMs.count)
+        XCTAssertEqual(Set(ach + boards).count, ach.count + boards.count)
+        for id in ach + boards {   // Game Center ids: letters, digits, '.', '_', '-'; at most 100 characters
+            XCTAssertTrue(id.hasPrefix("bk."), id)
+            XCTAssertLessThanOrEqual(id.count, 100, id)
+            XCTAssertNotNil(id.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression), id)
+        }
+        XCTAssertTrue(boards.allSatisfy { $0.hasPrefix("bk.tt150_") })
+        XCTAssertTrue(GameCenterIds.boardFloorMs.values.allSatisfy { $0 > 0 && $0 < GameCenterIds.boardMaxMs })
+    }
+
     func testLeaderboardIdsAndScores() {
         XCTAssertEqual(GameCenterIds.boardFloorMs.count, 13)
         XCTAssertEqual(ServiceIds.leaderboard("tt150_apple-park"), "bk.tt150_apple-park")

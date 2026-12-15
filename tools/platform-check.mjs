@@ -261,6 +261,9 @@ async function servicesCases() {
     await page.evaluate(() => BK.app.services.challengeBeaten());
     await page.waitForTimeout(300);
     ok((await svcPosts(page)).length === n && (await page.evaluate(() => BK.app.save.data.stats['ach:challenge_beaten'])) > 0, 'W6 signed out again: a new unlock is recorded and not sent');
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Other' } }));
+    await page.waitForTimeout(300);
+    ok(sameSet((await unlocks(page)).slice(PREP_EARNED.length), [...PREP_EARNED, 'challenge_beaten']), 'W6 signed in again (another player, perhaps): every recorded unlock sent again, once');
     await clean(c, 'W6 signed out');
   }
 

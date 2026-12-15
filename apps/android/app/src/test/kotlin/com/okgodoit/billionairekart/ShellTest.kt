@@ -353,6 +353,28 @@ class ShellTest {
         assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
     }
 
+    @Test fun aRaceStartedDuringTheLiveCheckIsNeverLostToIt() {
+        for (screen in listOf("race", "racerSelect", "results")) {
+            val f = Fake(); val s = bundledByProbe(f); s.lastScreen = "main"
+            var launch: String? = null
+            s.goLive("online") { launch = "$live/?room=BCDF" }
+            f.advance(2_000)
+            s.lastScreen = screen // the player went on while the check ran
+            f.answer(true)
+            assertTrue(screen, f.loads.isEmpty())
+            assertNull(launch)
+            assertEquals(Shell.Phase.BUNDLED, s.phase)
+            assertEquals("the page still learns the site is up", listOf(true), f.available)
+            s.goLive("online") // and without a link
+            f.answer(true)
+            assertTrue(screen, f.loads.isEmpty())
+            s.lastScreen = "main" // back on the menu nothing loads by itself; asking again does
+            assertTrue(f.loads.isEmpty())
+            s.goLive("online"); f.answer(true)
+            assertEquals(listOf("$live/?go=online"), f.loads)
+        }
+    }
+
     @Test fun goLiveWithALinkWhenTheSiteIsDownTellsThePage() {
         val f = Fake(); val s = shell(f)
         s.start(); f.answer(false); s.lastScreen = "main"

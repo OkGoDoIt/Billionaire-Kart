@@ -123,19 +123,24 @@ class Shell(
      * `nav.goLive {then, url?}` from a bundled page on the title or main menu. With a link (amendment 11, already
      * checked by the caller), [beforeLoad] makes it the live page's launchUrl and the live copy loads `/`, as for a link
      * at a cold start (5.6). If the live origin does not answer, the page hears `app.liveAvailable {available:false}`.
+     * The check may take 3 s. When the player has left the menu meanwhile (started a race), nothing loads: the page only
+     * hears that the live game is there.
      */
     fun goLive(then: String, beforeLoad: (() -> Unit)? = null) {
         if (phase != Phase.BUNDLED) return
         val gen = attempt
         fx.probe { ok ->
             if (gen != attempt || phase != Phase.BUNDLED) return@probe
-            if (ok) {
-                next()
-                beforeLoad?.invoke()
-                loadLive(if (beforeLoad == null && then == "online") "/?go=online" else "/")
-            } else {
-                setLiveAvailable(false)
+            if (!ok) return@probe setLiveAvailable(false)
+            reprobeFails = 0
+            reprobeNotBefore = 0
+            if (!onMenu()) {
+                fx.log("live is up, but the page left the menu (screen $lastScreen): staying")
+                return@probe setLiveAvailable(true)
             }
+            next()
+            beforeLoad?.invoke()
+            loadLive(if (beforeLoad == null && then == "online") "/?go=online" else "/")
         }
     }
 

@@ -108,6 +108,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The page has been sent app.pause {inactive} (onPause, or the window lost focus to the shade or a dialog) and
         not yet the matching app.resume: each pair is sent once, whichever of the two causes comes first. */
     private var inactivePaused = false
+    /** Between onStart and onStop (the activity can be seen). */
+    private var started = false
+    /** The renderer died while the activity was stopped: the load controller hears of it in onStart, so nothing
+        probes or loads in the background where the player cannot see it. */
+    private var rendererGoneWhileStopped = false
     private var lastSideEffect = -SIDE_EFFECT_GAP_MS
     /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
         Cleared once a page that had it in its snapshot reaches app.ready. */
@@ -294,6 +299,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
             denyCamera("renderer gone")
             screenDefaults()
+            if (!started) {
+                // In the background (the system takes a hidden renderer back under memory pressure): the new, empty
+                // WebView stays paused like the old one was, and the reload waits until the player comes back.
+                webView?.onPause()
+                rendererGoneWhileStopped = true
+                Log.i(TAG, "renderer gone in the background: reload when the app comes back")
+                return true
+            }
             shell.onRendererGone()
             return true
         }
@@ -745,8 +758,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStart() {
         super.onStart()
+        started = true
         val wv = webView ?: return
         wv.onResume()
+        if (rendererGoneWhileStopped) {
+            rendererGoneWhileStopped = false
+            // the empty WebView loads now; if the crash budget is spent, onForeground below starts again (amendment 4)
+            if (shell.onRendererGone()) return
+        }
         if (stoppedAt > 0) {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
             shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop
@@ -786,6 +805,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     override fun onStop() {
+        started = false
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide

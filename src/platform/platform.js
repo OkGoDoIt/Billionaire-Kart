@@ -44,7 +44,7 @@ const P = {
   version: shell ? (shell.shellVersion ?? null) : null,
   liveOrigin: shell?.liveOrigin || g?.location?.origin || '',
   has,
-  get liveAvailable() { return P.mode === 'bundled' && liveAvailable; },
+  get liveAvailable() { return P.mode === 'bundled' && has('live') && liveAvailable; },
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'liveAvailable', 'insets', 'window', 'display',
       'pads', 'services', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
@@ -107,7 +107,10 @@ const P = {
       else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
     } catch { /* unsupported or denied */ }
   },
-  /** Share a link or a picture (image: a Blob or File). 'shared' | 'cancelled' | 'copied' | 'unavailable'. */
+  /** Share a link or a picture (image: a Blob or File). 'shared' | 'cancelled' | 'copied' | 'unavailable'.
+      The game's Share buttons (ui/share.js sharePrepared, the menus, the online room) each keep their own browser
+      path, which differ from the plain fallback below in its words and its last resort: they call P.share only when
+      P.has('share'). The fallback is for a caller with no browser path of its own. */
   async share({ title, text, url, image } = {}) {
     if (has('share')) {
       const args = {};
@@ -153,7 +156,7 @@ const P = {
     setMode(m) { if (has('window') && (m === 'windowed' || m === 'fullscreen')) { windowMode = m; notify('window.setMode', { mode: m }); } },
   },
   /** From the bundled copy: load the live game ('title') or go straight online ('online'). */
-  goLive(then = 'title') { if (shell) notify('nav.goLive', { then: then === 'online' ? 'online' : 'title' }); },
+  goLive(then = 'title') { if (has('live')) notify('nav.goLive', { then: then === 'online' ? 'online' : 'title' }); },
   /** The app's own on-screen keyboard over a text field (Steam Deck). */
   textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
   /** A second screen the game can move to (Play on TV). */

@@ -108,7 +108,8 @@ async function checks() {
   if (has('store')) await storeChecks();
 }
 
-/* The save's compare-and-set, on a key of its own (billionaire-kart-v2:probe; the game never reads it):
+/* The save's compare-and-set, on a key of its own (billionaire-kart-v2:probe; the game never reads it, and its
+   store.js leaves any key ending ':probe' out of the save it mirrors, so the key stays harmless in the app's store):
    a write on the right base lands; a write on a stale base is refused and answered with the app's copy. */
 async function storeChecks() {
   const key = 'billionaire-kart-v2:probe', known = shell.save?.[key];
@@ -164,11 +165,22 @@ const COMMANDS = [
   ['Keep awake on', 'keepAwake', 'N', 'screen.keepAwake', { on: true }],
   ['Keep awake off', 'keepAwake', 'N', 'screen.keepAwake', { on: false }],
   ['Haptic tap', 'haptics', 'N', 'haptic.play', { fx: 'tap', k: 1 }],
+  ['Haptic go', 'haptics', 'N', 'haptic.play', { fx: 'go', k: 1 }],
+  ['Haptic turbo', 'haptics', 'N', 'haptic.play', { fx: 'turbo', k: 1 }],
+  ['Haptic wall', 'haptics', 'N', 'haptic.play', { fx: 'wall', k: 1 }],
+  ['Haptic hit', 'haptics', 'N', 'haptic.play', { fx: 'hit', k: 1 }],
+  ['Haptic finish', 'haptics', 'N', 'haptic.play', { fx: 'finish', k: 1 }],
   ['Haptic stop', 'haptics', 'N', 'haptic.stop', {}],
   ['Rumble pad 0', 'padRumble', 'N', 'pad.rumble', { slot: 0, strong: 1, weak: 0.5, ms: 400 }],
   ['Stop pads', 'padRumble', 'N', 'pad.stop', {}],
   ['services.status', 'services', 'R', 'services.status', {}],
   ['Show dashboard', 'services', 'R', 'services.show', { view: 'dashboard' }],
+  ['Show achievements', 'services', 'R', 'services.show', { view: 'achievements' }],
+  ['Show leaderboard', 'services', 'R', 'services.show', { view: 'leaderboard', board: 'tt150_silicon-valley' }],
+  ['Unlock first_race', 'services.achievements', 'N', 'achievement.unlock', { id: 'first_race' }],
+  ['first_race 50%', 'services.achievements', 'N', 'achievement.progress', { id: 'first_race', percent: 50 }],
+  ['Submit 60.000 s', 'services.leaderboards', 'N', 'leaderboard.submit', { board: 'tt150_silicon-valley', value: 60000 }],
+  ['Sign in', 'services.signin', 'N', 'services.signIn', {}],
   ['Text input', 'textInput', 'R', 'ui.textInput', { title: 'Name', value: 'Probe', maxLength: 16, rect: { x: 20, y: 20, w: 200, h: 40 } }],
   ['Use the TV', 'externalDisplay', 'N', 'display.use', { target: 'external' }],
   ['Use the device', 'externalDisplay', 'N', 'display.use', { target: 'device' }],

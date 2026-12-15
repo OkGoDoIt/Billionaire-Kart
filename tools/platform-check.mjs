@@ -10,7 +10,11 @@
        app.setBackHandling on every screen change (and 'race' while a race is on screen); the app's insets applied;
      - the save: the app's copy taken when this origin has none; this origin's copy offered with base 0, refused,
        merged, and written again on the app's stamp; two different copies merged (best of each record, the newer
-       side's settings); ghosts keep the faster run; every later write carries the stamp it was based on;
+       side's settings); ghosts keep the faster run; every later write carries the stamp it was based on; the probe
+       page's test key stays out of the game's storage;
+     - a full browser storage: the game still runs on the app's save, takes no stamp it could not store, and its next
+       write is refused and merged, so the app's records survive it;
+     - without the shared merge (src/moved.js) nothing is mirrored at all;
      - the bundled copy says so in app.hello.
    Usage: node tools/platform-check.mjs [--root dir] */
 import http from 'node:http';
@@ -71,7 +75,7 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -82,7 +86,16 @@ async function open({ shell = null, local = {}, query = '', phone = false } = {}
   page.on('console', m => { if (m.type() === 'error' && !/favicon\.ico$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
+  // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)
+  if (fill) await page.evaluate(async () => {
+    // this origin's save as the game itself last wrote it (cleaned), so a same-size write of it still fits
+    const { cleanSave } = await import('/src/core/save.js'), k = 'billionaire-kart-v2', v = localStorage.getItem(k);
+    if (v) localStorage.setItem(k, JSON.stringify(cleanSave(JSON.parse(v))));
+    let i = 0;
+    for (let size = 1 << 20; size >= 1;) { try { localStorage.setItem('fill:' + i++, 'x'.repeat(size)); } catch { size = Math.floor(size / 2); } }
+  });
   if (shell) await ctx.addInitScript(fakeShell, shell);
+  if (noMerge) await ctx.addInitScript(() => Object.defineProperty(window, 'BKSaveMerge', { configurable: true, get: () => undefined, set: () => {} }));
   await page.goto(base + query, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
   return { ctx, page, errors };
@@ -168,7 +181,8 @@ try {
 
   // 3. reconcile: only the app has the save (a fresh origin, a ghost too)
   {
-    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2 }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 } };
+    const N = { [KEY]: { v: save({ stats: { races: 7, wins: 2 }, best: { 'davos:100': { race: 80, racer: 'sam' } } }), at: 1000 }, [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 },
+      [KEY + ':probe']: { v: save({ probe: 3 }), at: 1200 } };
     const c = await open({ shell: { save: N } });
     const { page } = c;
     const races = await page.evaluate(() => BK.app.save.data.stats.races);
@@ -176,6 +190,7 @@ try {
     ok(races === 7 && l?.stats.races === 7 && l.best['davos:100'].race === 80, 'reconcile, only in the app: the game reads the app\'s save');
     ok(gl?.time === 61, 'reconcile, only in the app: a ghost comes too');
     ok(st[KEY] === 1000 && st[GHOST] === 1100, 'reconcile, only in the app: the app\'s stamps are kept');
+    ok(await stored(page, KEY + ':probe') === null && !(KEY + ':probe' in st), 'reconcile: the probe page\'s test key is left in the app');
     ok(!(await posts(page)).some(m => m.cmd === 'store.set'), 'reconcile, only in the app: nothing is written back');
     // later writes carry the stamp they were based on, and chain
     await page.evaluate(() => BK.app.save.set('music', 0.33));
@@ -244,7 +259,57 @@ try {
     await clean(c, 'same save');
   }
 
-  // 7. the bundled copy
+  // 7. a full storage: the app's save is the one the game runs on, and the first write merges instead of replacing it
+  {
+    const N = { [KEY]: { v: save({ stats: { races: 12, wins: 5 }, best: { 'davos:100': { race: 44, racer: 'sam' } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.9 } }), at: 1000 },
+      [GHOST]: { v: save({ racer: 'sam', time: 61, step: 0.1, d: [] }), at: 1100 } };
+    const c = await open({ fill: true, shell: { save: N } });
+    const { page } = c;
+    const d = await page.evaluate(() => BK.app.save.data);
+    const full = await stored(page, KEY) === null && await stored(page, GHOST) === null;
+    ok(full, 'full storage: the app\'s copies did not fit in this origin\'s storage (the case is real)');
+    ok(d.stats.races === 12 && d.best['davos:100']?.race === 44 && d.trophies['seed:100']?.rank === 1, 'full storage: the game still runs on the app\'s save' + (d.stats.races === 12 ? '' : ' ' + JSON.stringify(d.stats)));
+    await page.evaluate(() => BK.app.save.set('music', 0.33));
+    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 10000 }).catch(() => {});
+    const w = sets(await posts(page), KEY), n = await native(page, KEY);
+    ok(w[0]?.args.base !== 1000, 'full storage: the app\'s stamp was not taken without its copy (first write on base ' + w[0]?.args.base + ')');
+    ok(n?.data.stats.races === 12 && n.data.best['davos:100']?.race === 44 && n.data.trophies['seed:100']?.rank === 1 && n.data.settings.music === 0.33,
+      'full storage: after the first write the app keeps its records and has the new setting: ' + JSON.stringify(n?.data.stats) + ' music ' + n?.data.settings?.music);
+    await page.evaluate(() => BK.app.save.setGhost('davos', 100, { racer: 'elon', time: 65, step: 0.1, d: [] }));
+    await page.waitForTimeout(300);
+    ok((await native(page, GHOST))?.data.time === 61, 'full storage: a slower ghost does not replace the app\'s faster one');
+    await clean(c, 'full storage');
+  }
+  {
+    // an older, smaller copy here, a newer bigger one in the app, each with a record the other lacks: the merge does not
+    // fit here, a same-size write of the old copy would
+    const N = { [KEY]: { v: save({ stats: { races: 12 }, best: { 'davos:100': { race: 44 }, 'mars-colony:100': { race: 60 }, 'capitol-hill:100': { race: 58 } }, trophies: { 'seed:100': { rank: 1, points: 40, stars: 3 } }, settings: { music: 0.9 } }), at: 1700000000500 } };
+    const c = await open({ fill: true, local: { [KEY]: save({ stats: { races: 2 }, best: { 'davos:150': { race: 30 } }, settings: { music: 0.25 } }), 'bk-store-at': save({ [KEY]: 1700000000000 }) }, shell: { save: N } });
+    const { page } = c;
+    const d = await page.evaluate(() => BK.app.save.data);
+    ok((await stored(page, KEY))?.stats.races === 2, 'full storage, older copy here: the merge did not fit in this origin\'s storage (the case is real)');
+    ok(d.stats.races === 12 && d.best['mars-colony:100']?.race === 60 && d.best['davos:150']?.race === 30 && d.trophies['seed:100']?.rank === 1, 'full storage, older copy here: the game runs on the merge, not the old copy');
+    await page.evaluate(() => BK.app.save.set('music', 0.33));
+    await page.waitForFunction(k => { const e = window.__native[k]; return e && JSON.parse(e.v).settings?.music === 0.33; }, KEY, { timeout: 10000 }).catch(() => {});
+    const n = await native(page, KEY);
+    ok(n?.data.stats.races === 12 && n.data.best['mars-colony:100']?.race === 60 && n.data.best['capitol-hill:100']?.race === 58 && n.data.best['davos:150']?.race === 30 && n.data.trophies['seed:100']?.rank === 1 && n.data.settings.music === 0.33,
+      'full storage, older copy here: after the first write the app keeps its records and has the new setting: ' + JSON.stringify(n?.data.stats) + ' ' + Object.keys(n?.data.best || {}).join(','));
+    await clean(c, 'full storage, older copy');
+  }
+
+  // 8. no shared merge loaded: nothing mirrored, rather than a merge that drops records
+  {
+    const N = { [KEY]: { v: save({ stats: { races: 7 } }), at: 1000 } };
+    const c = await open({ noMerge: true, local: { [KEY]: save({ stats: { races: 2 } }) }, shell: { save: N } });
+    const { page } = c;
+    await page.evaluate(() => BK.app.save.set('music', 0.5));
+    await page.waitForTimeout(300);
+    ok(!sets(await posts(page), KEY).length && !(await page.evaluate(() => localStorage.getItem('bk-store-at'))) && (await native(page, KEY))?.data.stats.races === 7,
+      'no shared merge: no store.set, no stamps, the app\'s copy untouched');
+    await clean(c, 'no merge');
+  }
+
+  // 9. the bundled copy
   {
     const c = await open({ shell: { mode: 'bundled', platform: 'android', os: 'android', form: 'tablet', caps: [] } });
     const list = await posts(c.page), hello = list.find(m => m.cmd === 'app.hello');

@@ -12,8 +12,18 @@ import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, TRACK_BY_ID, registerTrack } from './content/tracks.js';
+import { track } from './core/tally.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
+/** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
+function loadTimes() {
+  try {
+    const n = performance.getEntriesByType('navigation')[0];
+    if (!n) return {};
+    const files = performance.getEntriesByType('resource');
+    return { first_byte: Math.round(n.responseStart), page_ready: Math.round(n.domContentLoadedEventEnd), files: files.length, kb: Math.round(files.reduce((a, f) => a + (f.transferSize || 0), n.transferSize || 0) / 1024) };
+  } catch { return {}; }
+}
 boot.step(3);                                                   // the code has arrived
 addEventListener('error', () => boot.fail(), { once: true });   // anything thrown before the title still says so
 await document.fonts.load('40px "Luckiest Guy"').catch(() => {});
@@ -90,5 +100,5 @@ if (q.get('view') === 'kart') {
   boot.step(5);
   app.run();
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => boot.done()));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

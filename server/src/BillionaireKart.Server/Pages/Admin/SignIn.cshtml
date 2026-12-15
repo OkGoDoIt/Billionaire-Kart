@@ -4,8 +4,12 @@
 <section class="signin">
   <h1>Billionaire Kart admin</h1>
   <form method="post">
-    <label for="token">Admin token</label>
+    @* There is one admin and one secret. The fixed name is here so a password manager files the secret under it
+       and offers it back with a touch or a glance. *@
+    <input class="visually-hidden" name="username" type="text" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+    <label for="token">Password</label>
     <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
     @if (Model.Error != null) { <p class="error">@Model.Error</p> }
     <button type="submit">Sign in</button>
   </form>

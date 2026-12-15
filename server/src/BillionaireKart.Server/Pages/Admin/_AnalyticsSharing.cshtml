@@ -1,0 +1,78 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  var s = Model.Shares; var sb = Model.SharesBefore; var v = Model.Invites; var vb = Model.InvitesBefore; var app = Model.Installs; string range = Model.RangeName;
+  double? rate = AnalyticsModel.Part(s.B, s.N), rateBefore = AnalyticsModel.Part(sb.B, sb.N);
+  double arrived = (s.C ?? 0) + (v.B ?? 0), arrivedBefore = (sb.C ?? 0) + (vb.B ?? 0);
+  double fresh = (s.D ?? 0) + (v.C ?? 0), freshBefore = (sb.D ?? 0) + (vb.C ?? 0);
+  double? spread = Model.Spread(s, v, Model.Now), spreadBefore = Model.Spread(sb, vb, Model.Before);
+  void Steps((string Label, double? N)[] steps)
+  {
+    double top = Math.Max(1, steps.Max(x => x.N ?? 0));
+    <div class="steps">
+      @foreach (var step in steps)
+      {
+        <div class="step"><span>@step.Label</span><span><span class="fill" style="width:@Fmt.Width(step.N ?? 0, top)"></span></span><span class="figure">@AnalyticsModel.Num(step.N ?? 0)</span></div>
+      }
+    </div>
+  }
+}
+<div class="stats">
+  <partial name="_Stat" model='Model.Tile("Results shared", AnalyticsModel.Num(s.H), s.H, sb.H)' />
+  <partial name="_Stat" model='Model.Tile("Players who share", Fmt.Rate(rate), rate, rateBefore, points: true, note: $"Of {AnalyticsModel.Num(s.N)} who finished a race")' />
+  <partial name="_Stat" model='Model.Tile("Room links sent", AnalyticsModel.Num(v.H), v.H, vb.H)' />
+  <partial name="_Stat" model='Model.Tile("Visits from those links", AnalyticsModel.Num(arrived), arrived, arrivedBefore)' />
+  <partial name="_Stat" model='Model.Tile("New people from links", AnalyticsModel.Num(fresh), fresh, freshBefore)' />
+  <partial name="_Stat" model='Model.Tile("New players per player", spread is double k ? k.ToString("0.00") : "—", spread, spreadBefore, note: "Above 1, the game grows by itself")' />
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>A shared result, from tap to new player</h2>
+    <span class="sub">People, in the last @range.</span>
+    @{ Steps([("Finished a race", s.N), ("Tapped Share", s.A), ("Sent or copied it", s.B), ("Visits that opened one", s.C), ("New people among them", s.D), ("Who then raced", s.E)]); }
+  </div>
+  <div class="card">
+    <h2>A room link, from tap to new player</h2>
+    <span class="sub">People, in the last @range.</span>
+    @{ Steps([("Were in a private room", v.N), ("Sent its link", v.A), ("Visits that opened one", v.B), ("New people among them", v.C), ("Who got into a room", v.D), ("Who raced", v.E)]); }
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-head"><h2>Shared results</h2><span class="sub">Made in the last @range, most opened first. <a href="/admin/shares">See the cards</a></span></div>
+  @if (Model.TopShares.Count == 0) { <p class="empty">No result was shared in the last @range.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Shared</th><th>What it says</th><th>Made</th><th class="num">Visits it brought</th><th class="num">New people</th><th class="num">Who raced</th></tr></thead>
+        <tbody>
+        @foreach (var t in Model.TopShares)
+        {
+          <tr>
+            <td class="name"><a href="/s/@t.K">@if (Names.IsTrack(t.K3)) { <img class="thumb" src="/assets/tracks/@(t.K3).webp" alt="" loading="lazy"> }@(Names.IsTrack(t.K3) ? Names.Track(t.K3) : AnalyticsModel.Title(t.K3))</a></td>
+            <td>@t.K2</td>
+            <td class="nowrap">@(t.T is { } made ? Fmt.When(made) : "")</td>
+            <td class="num">@AnalyticsModel.Num(t.N)</td><td class="num">@AnalyticsModel.Num(t.A)</td><td class="num">@AnalyticsModel.Num(t.B)</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Who shares</h2>
+    <span class="sub">The share of finished races followed by a tap on Share, by the place taken.</span>
+    <partial name="_Bars" model='new BarList(Model.SharesByPlace.Select(p => new BarRow(Fmt.Ordinal(int.Parse(p.K)), AnalyticsModel.Part(p.A, p.N) ?? 0, Fmt.Rate(AnalyticsModel.Part(p.A, p.N)), "of " + AnalyticsModel.Num(p.N))).ToList(), "No finished races in the last " + range + ".")' />
+  </div>
+  <div class="card">
+    <h2>Getting the app</h2>
+    <span class="sub">@Fmt.Rate(AnalyticsModel.Part(app.A, app.N)) of visits were in the installed game.</span>
+    @{ Steps([("Opened Get the App", app.B), ("Accepted the prompt", app.C), ("Installs reported", app.D)]); }
+    <p class="sub more">An iPhone adds the game from Safari’s own Share menu and reports nothing, so installs there show up only as visits in the installed game.</p>
+  </div>
+</div>

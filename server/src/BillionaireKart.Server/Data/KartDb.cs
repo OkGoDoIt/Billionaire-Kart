@@ -85,6 +85,61 @@ public sealed class Share
     public byte[] Image { get; set; } = [];
 }
 
+/// <summary>One opening of the game (a page load), as the game's own analytics describe it (Web/Tally.cs, docs/analytics.md).</summary>
+public sealed class AnalyticsVisit
+{
+    /// <summary>Made by the game, so its events can name the visit before the server has heard of it.</summary>
+    public Guid Id { get; set; }
+    /// <summary>The browser (or installed game) this came from: a random id it keeps in its own storage.</summary>
+    public Guid VisitorId { get; set; }
+    /// <summary>The online player, when the browser carries a player cookie. Not a foreign key: analytics never block on it.</summary>
+    public Guid? PlayerId { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset LastSeenAt { get; set; }
+    /// <summary>Seconds the game was on screen.</summary>
+    public int ActiveSeconds { get; set; }
+    /// <summary>Events stored for this visit.</summary>
+    public int Events { get; set; }
+    /// <summary>A test browser or a crawler; left out of the admin's figures.</summary>
+    public bool Automated { get; set; }
+    /// <summary>The installed (Home Screen) game.</summary>
+    public bool Standalone { get; set; }
+    public string? Build { get; set; }
+    public string? Platform { get; set; }
+    public string? Browser { get; set; }
+    public string? Device { get; set; }
+    public string? Language { get; set; }
+    public string? Landing { get; set; }
+    public string? Referrer { get; set; }
+    public string? ReferrerHost { get; set; }
+    public string? UtmSource { get; set; }
+    public string? UtmMedium { get; set; }
+    public string? UtmCampaign { get; set; }
+    public string? UserAgent { get; set; }
+    /// <summary>Worked out from the fields above by the database's own functions as each report arrives (Web/Tally.cs):
+    /// the country the visit's time zone is in, the site or app that sent it, the kind of arrival, and whether this
+    /// browser had played before.</summary>
+    public string? Country { get; set; }
+    public string? Source { get; set; }
+    public string? Channel { get; set; }
+    public bool Back { get; set; }
+    /// <summary>Everything the game said about the visit, as sent (screen, GPU, settings, progress, and the fields above).</summary>
+    public string Context { get; set; } = "{}";
+}
+
+/// <summary>One thing that happened in a visit. The name says what; the details are an open JSON object.</summary>
+public sealed class AnalyticsEvent
+{
+    public long Id { get; set; }
+    public Guid VisitId { get; set; }
+    public Guid VisitorId { get; set; }
+    /// <summary>The event's number within its visit, from the game: a batch sent twice is stored once.</summary>
+    public int Seq { get; set; }
+    public DateTimeOffset At { get; set; }
+    public string Name { get; set; } = "";
+    public string Props { get; set; } = "{}";
+}
+
 public sealed class SettingRow
 {
     public string Key { get; set; } = "";
@@ -99,6 +154,8 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<RaceResult> RaceResults => Set<RaceResult>();
     public DbSet<SettingRow> Settings => Set<SettingRow>();
     public DbSet<Share> Shares => Set<Share>();
+    public DbSet<AnalyticsVisit> AnalyticsVisits => Set<AnalyticsVisit>();
+    public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -134,6 +191,39 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasOne<Player>().WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => new { x.PlayerId, x.CreatedAt });
+        });
+        b.Entity<AnalyticsVisit>(e =>
+        {
+            e.ToTable("analytics_visits");
+            e.Property(x => x.Build).HasMaxLength(64);
+            e.Property(x => x.Platform).HasMaxLength(16);
+            e.Property(x => x.Browser).HasMaxLength(24);
+            e.Property(x => x.Device).HasMaxLength(16);
+            e.Property(x => x.Language).HasMaxLength(16);
+            e.Property(x => x.Landing).HasMaxLength(16);
+            e.Property(x => x.Referrer).HasMaxLength(300);
+            e.Property(x => x.ReferrerHost).HasMaxLength(120);
+            e.Property(x => x.UtmSource).HasMaxLength(80);
+            e.Property(x => x.UtmMedium).HasMaxLength(80);
+            e.Property(x => x.UtmCampaign).HasMaxLength(80);
+            e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.Source).HasMaxLength(80);
+            e.Property(x => x.Channel).HasMaxLength(16);
+            e.Property(x => x.Context).HasColumnType("jsonb");
+            e.HasIndex(x => x.StartedAt);
+            e.HasIndex(x => x.LastSeenAt);
+            e.HasIndex(x => new { x.VisitorId, x.StartedAt });
+        });
+        b.Entity<AnalyticsEvent>(e =>
+        {
+            e.ToTable("analytics_events");
+            e.Property(x => x.Name).HasMaxLength(48);
+            e.Property(x => x.Props).HasColumnType("jsonb");
+            e.HasOne<AnalyticsVisit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.VisitId, x.Seq }).IsUnique();
+            e.HasIndex(x => new { x.Name, x.At });
+            e.HasIndex(x => x.At);
         });
         b.Entity<SettingRow>(e =>
         {

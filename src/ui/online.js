@@ -592,7 +592,8 @@ export class Online {
         const answer = await P.textInput({ title: 'Your name', value: field.value, maxLength: field.maxLength, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
         // a keyboard over the whole screen (Apple TV) hands the name back; one over the field has typed it already
         if (!answer.ok || typeof answer.value.value !== 'string') return;
-        field.value = answer.value.value.slice(0, field.maxLength); showName(); send();
+        field.value = answer.value.value;   // (the field makes it one line)
+        field.value = field.value.slice(0, field.maxLength); showName(); send();
       };
       field.addEventListener('click', () => { if (P.has('textInput') && M.keyClick && primaryInput() === 'pad') ask(field); });
       if (tv) {

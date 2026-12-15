@@ -154,6 +154,7 @@ export class Gfx {
     this.fitStage = watchViewport(this.stage);
     this.fitStage();
     this.qualityName = quality; this.q = QUALITY[quality];
+    this.built = this.q;   // the tier the canvas, the buffers, and the shadows are set up for: see applyQuality
     const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -182,9 +183,11 @@ export class Gfx {
 
   _buildComposer() {
     const r = this.renderer, q = this.q;
-    if (this.composer) { this.composer.dispose(); this.bloom?.dispose(); }
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
+    /* A change of tier changes how many samples the buffers have and whether bloom runs. The passes stay: building
+       them again threw their seven shaders away and compiled them again. */
+    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom; return; }
     const composer = this.composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
@@ -194,11 +197,35 @@ export class Gfx {
     this.output = new OutputPass(); composer.addPass(this.output);
   }
 
-  applyQuality(name) {
+  /** Real shadows on or off for what is drawn next. Off whatever the tier while `contactOnly` is set (a race for
+      three or four: one shadow pass per pane is too much, the karts get contact shadows instead). It gives every
+      lit material a different shader, so it is for when a scene is being built, never mid-race. */
+  setShadows(on) { on = on && !this.contactOnly; this.sun.castShadow = on; this.renderer.shadowMap.enabled = on; this.sun.shadow.intensity = 1; this.renderer.shadowMap.autoUpdate = true; }
+  /** Are shadows being drawn? Not while they are only switched off in effect (applyQuality, live). */
+  get shadowsOn() { return this.sun.castShadow && this.sun.shadow.intensity > 0; }
+
+  /** Change tier. `live`: the game lowering its own quality while a race runs, on a device that is already behind.
+      Done in full, that froze the picture: 300 ms from High to Medium and 2.5 seconds from Medium to Low on Apple
+      Park with the processor slowed 6x. Three things in a tier make the graphics card build shaders again, so a
+      live step leaves them for the next race (settle), which is built behind the wipe:
+      - shadows off gives every lit material a second shader. Live, they are switched off in effect instead:
+        nothing more is drawn into the shadow map and its strength is zero;
+      - fewer samples in the buffers makes the driver rebuild every shader's pipeline for the new buffer;
+      - a smaller canvas waits for the card. Live, the canvas stays and the race is drawn smaller into the same
+        buffers, the way dynamic resolution does it (resize).
+      What a live step does change is what costs the most: the number of pixels, bloom, and the shadow pass. */
+  applyQuality(name, { live = false } = {}) {
+    const had = this.q.shadow > 0;
     this.qualityName = name; this.q = QUALITY[name];
     const q = this.q, r = this.renderer;
-    r.shadowMap.enabled = q.shadow > 0;
-    this.sun.castShadow = q.shadow > 0;
+    if (live) {
+      if (had && !q.shadow && r.shadowMap.enabled) { this.sun.shadow.intensity = 0; r.shadowMap.autoUpdate = false; }
+      if (!q.bloom) this.bloom.enabled = false;
+      this.resize();
+      return;
+    }
+    this.built = q;
+    this.setShadows(q.shadow > 0);
     if (q.shadow) {
       this.sun.shadow.mapSize.set(q.shadow, q.shadow);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
@@ -210,10 +237,14 @@ export class Gfx {
     this.width = 0; this.renderWidth = 0; this.resize();
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
+  /** Finish a tier change that was made live. For when the screen is covered: a race is about to be built. */
+  settle() { if (this.built !== this.q) this.applyQuality(this.qualityName); }
 
   resize() {
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
-    const pr = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio, Math.max(1, Math.sqrt(this.q.pixels / (w * h))));
+    const fit = q => Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
+    // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
+    const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr);
     const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;
     if (windowChanged) {
       this.width = w; this.height = h; this.pixelRatio = pr;
@@ -222,7 +253,7 @@ export class Gfx {
     /* Dynamic resolution shrinks only the buffers the race is drawn into; the last pass stretches the picture
        back over the canvas. Resizing the canvas itself waits for the graphics card to catch up, which is a
        stall of its own at exactly the moment the card is behind. */
-    const rw = Math.max(2, Math.round(this.canvas.width * this.scale)), rh = Math.max(2, Math.round(this.canvas.height * this.scale));
+    const rw = Math.max(2, Math.round(this.canvas.width * this.scale * shrink)), rh = Math.max(2, Math.round(this.canvas.height * this.scale * shrink));
     if (rw !== this.renderWidth || rh !== this.renderHeight) { this.renderWidth = rw; this.renderHeight = rh; this.composer.setSize(rw, rh); }
     if (windowChanged) for (const hook of this.resizeHooks || []) hook();
   }

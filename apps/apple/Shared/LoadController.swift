@@ -14,9 +14,6 @@ final class LoadController {
     static let commitTimeout: TimeInterval = 8
     static let bootTimeout: TimeInterval = 5
     static let backoff: [TimeInterval] = [60, 300, 900]
-    /// Web content crashes within two minutes that send START to the bundled copy, and that stop reloading altogether.
-    static let crashesToBundled = 3
-    static let crashesToStop = 5
 
     let config: ShellConfig
     let bridge: BridgeHost
@@ -44,11 +41,16 @@ final class LoadController {
     private var probeFailures = 0
     private var nextTriggerProbe = Date.distantPast
     private var bundledProbeDone = false
-    private var crashes: [Date] = []
-    /// Too many crashes in a row: nothing reloads until the app next comes to the foreground.
-    private var stoppedAfterCrashes = false
+    /// Amendment 4: reloads after crashes, the bundled copy once, then a stop until the app is back in the foreground.
+    private var crashLimit = CrashLimit()
     /// A nav.goLive (or a warm link going live) is probing.
     private var goLiveInFlight = false
+    /// Amendment 3: after a live load failed although its probe passed, the live copy is checked again 1, 5, and 15
+    /// minutes later; the count starts over when a live page says app.ready.
+    private var recheck: DispatchWorkItem?
+    private var rechecksDone = 0
+    /// A check fell due while the page was not on the title or main menu; it runs when the page gets there.
+    private var recheckWaiting = false
 
     init(config: ShellConfig, bridge: BridgeHost) {
         self.config = config
@@ -60,7 +62,7 @@ final class LoadController {
         }
         bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
         bridge.onNotice("app.state") { [weak self] a in
-            if let s = a.string("screen", max: 60) { self?.lastScreen = s }
+            if let s = a.string("screen", max: 60) { self?.screenChanged(s) }
         }
         bridge.onNotice("app.setBackHandling") { _ in }   // Android only; accepted and ignored here
         bridge.addCaps(["live"])
@@ -78,7 +80,8 @@ final class LoadController {
 
     // MARK: START
 
-    func start(reason: String) {
+    /// `bundledAfterCrashes`: the crash limit says the bundled copy, once (amendment 4).
+    func start(reason: String, bundledAfterCrashes: Bool = false) {
         attempt += 1
         cancelTimer()
         watched = nil
@@ -88,7 +91,7 @@ final class LoadController {
         liveAvailable = false
         bundledProbeDone = false
         goLiveInFlight = false
-        stoppedAfterCrashes = false
+        cancelRechecks()
         onStart?()
         BKLog.say("load: start (\(reason)); start mode \(config.startMode.rawValue), live origin \(config.liveOrigin)")
         if let path = config.startPath {
@@ -99,7 +102,7 @@ final class LoadController {
             return
         }
         if config.forceBundled { return toBundled("forced bundled") }
-        if crashes.count >= LoadController.crashesToBundled { return toBundled("\(crashes.count) crashes in two minutes") }
+        if bundledAfterCrashes { return toBundled("\(crashLimit.recent.count) crashes in a minute") }
         if config.startMode == .bundled && !LinkRouter.needsLive(launchUrl) { return toBundled("start mode bundled") }
         if networkSatisfied == false { return toBundled("no network") }
         phase = .probing
@@ -126,7 +129,15 @@ final class LoadController {
     private func toBundled(_ reason: String) {
         guard phase != .bundled else { return }   // BUNDLED is final for this attempt
         cancelTimer()
+        let liveFailed = phase == .liveLoading
         phase = .bundled
+        if liveFailed {
+            // The probe said yes but the live copy did not load: the bundled page starts with liveAvailable false,
+            // and the live copy is checked again on the 1, 5, 15 minute schedule (not at once).
+            liveAvailable = false
+            bundledProbeDone = true
+            scheduleRecheck()
+        }
         BKLog.say("load: BUNDLED (\(reason)) at \(elapsed)")
         load(ShellConfig.bundledOrigin + "/")
     }
@@ -171,21 +182,23 @@ final class LoadController {
     }
 
     func webContentCrashed() {
-        let now = Date()
-        crashes = crashes.filter { now.timeIntervalSince($0) < 120 } + [now]
-        BKLog.say("load: web content process ended (\(crashes.count) in two minutes)")
-        if crashes.count >= LoadController.crashesToStop {
-            // Even the bundled copy keeps crashing (memory pressure, a bad bundle): stop instead of reloading forever.
+        let step = crashLimit.crashed(at: Date())
+        BKLog.say("load: web content process ended (\(crashLimit.recent.count) in a minute)")
+        switch step {
+        case .reload:
+            start(reason: "web content crash")
+        case .bundled:
+            start(reason: "web content crash", bundledAfterCrashes: true)
+        case .stop:
+            // Even the bundled copy crashed (memory pressure, a bad bundle): stop instead of reloading forever.
             attempt += 1
             cancelTimer()
+            cancelRechecks()
             watched = nil
             phase = .idle
-            stoppedAfterCrashes = true
             onStart?()   // the splash covers the dead page
-            BKLog.say("load: stopped after \(crashes.count) crashes; next start when the app comes back to the foreground")
-            return
+            BKLog.say("load: stopped after crashes; next start when the app comes back to the foreground")
         }
-        start(reason: "web content crash")
     }
 
     // MARK: page messages
@@ -207,6 +220,9 @@ final class LoadController {
         if phase == .liveLoading {
             cancelTimer()
             phase = .live
+            cancelRechecks()
+            probeFailures = 0
+            nextTriggerProbe = .distantPast
             launchUrlDelivered()
         } else if phase == .bundled, config.startMode == .bundled, !bundledProbeDone {
             bundledProbeDone = true
@@ -275,10 +291,10 @@ final class LoadController {
     }
 
     func cameToForeground(after away: TimeInterval) {
-        if stoppedAfterCrashes {
-            crashes = []
-            return start(reason: "foreground after repeated crashes")
-        }
+        // Back in the foreground: the crash limit starts over (amendment 4).
+        let wasStopped = crashLimit.stopped
+        crashLimit.reset()
+        if wasStopped { return start(reason: "foreground after repeated crashes") }
         if away >= 60 { probeForLive(trigger: "foreground after \(Int(away)) s") }
     }
 
@@ -305,6 +321,53 @@ final class LoadController {
         liveAvailable = v
         if phase == .bundled { bridge.send(event: "app.liveAvailable", data: ["available": v]) }
         bridge.rebuildScripts()
+    }
+
+    /// Amendment 3's schedule: one check 1, 5, and 15 minutes apart after a failed live load, only while the bundled
+    /// page is on the title or main menu. A check that falls due elsewhere (mid-race) waits until the page is back on
+    /// the title or main menu, and keeps its place in the schedule.
+    private func scheduleRecheck() {
+        recheck?.cancel()
+        recheckWaiting = false
+        guard rechecksDone < LoadController.backoff.count else { return }
+        let delay = LoadController.backoff[rechecksDone]
+        let a = attempt
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, a == self.attempt, self.phase == .bundled else { return }
+            guard self.bundledOnMenu else {
+                self.recheckWaiting = true
+                BKLog.say("load: live check \(self.rechecksDone + 1) waits for the title or main menu (screen \(self.lastScreen ?? "none"))")
+                return
+            }
+            self.runRecheck()
+        }
+        recheck = w
+        BKLog.say("load: live check \(rechecksDone + 1) in \(Int(delay)) s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+    }
+
+    private func runRecheck() {
+        recheckWaiting = false
+        rechecksDone += 1
+        let a = attempt
+        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+            guard let self, a == self.attempt, self.phase == .bundled else { return }
+            BKLog.say("load: live check \(self.rechecksDone) after a failed live load: \(ok ? "ok" : "failed: \(why)")")
+            self.setLiveAvailable(ok)
+            if !ok { self.scheduleRecheck() }
+        }
+    }
+
+    private func screenChanged(_ screen: String) {
+        lastScreen = screen
+        if recheckWaiting && bundledOnMenu { runRecheck() }
+    }
+
+    private func cancelRechecks() {
+        recheck?.cancel()
+        recheck = nil
+        rechecksDone = 0
+        recheckWaiting = false
     }
 
     // MARK: timers and the probe

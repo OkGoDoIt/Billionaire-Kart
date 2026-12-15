@@ -31,6 +31,9 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     static let messageName = "bk"
     static let defaultMaxBytes = 64 * 1024
+    /// The largest any command allows (share.open and media.saveImage, amendment 5). A message over this is not parsed
+    /// at all; a request is still answered from its leading id.
+    static let parseLimit = 4 * 1024 * 1024 + 4096
 
     weak var webView: WKWebView?
     let isAllowedOrigin: (String) -> Bool
@@ -210,8 +213,18 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     /// Parses and dispatches one message; `answer` is called exactly once (nil for notices and dropped messages).
     func handle(_ body: String, origin: String, answer: @escaping (String?) -> Void) {
         let size = body.utf8.count
-        guard size <= 4 * 1024 * 1024 + 1024,
-              let data = body.data(using: .utf8),
+        if size > BridgeHost.parseLimit {
+            // Amendment 5: a request over its limit is answered `invalid`, never dropped in silence. The web layer
+            // writes "v" and "id" first, so the id is read from the start of the text.
+            BKLog.say("bridge: a \(size)-byte message is over every limit")
+            if let id = BridgeHost.leadingId(body) {
+                answer(BridgeHost.json(["v": 1, "re": id, "ok": false, "error": ["code": "invalid", "message": "size"]]))
+            } else {
+                answer(nil)
+            }
+            return
+        }
+        guard let data = body.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let cmd = obj["cmd"] as? String else {
             BKLog.say("bridge: dropped an unreadable message (\(size) bytes)")
@@ -241,7 +254,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         #if DEBUG
         if cmd == "app.state" || cmd == "app.setBackHandling" || cmd == "nav.goLive" {
             BKLog.say("bridge: <- \(cmd) \(BridgeHost.json(args) ?? "")")
-        } else if cmd != "debug.log" {
+        } else if cmd != "debug.log" && cmd != "haptic.play" && cmd != "pad.rumble" {   // those two log themselves
             BKLog.say("bridge: <- \(cmd)\(id.map { " #\($0)" } ?? "")")
         }
         #endif
@@ -282,6 +295,16 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             case .failure(let f): fail(f)
             }
         }
+    }
+
+    /// The request id of a message too large to parse, read only where the web layer writes it: the text starts
+    /// `{"v":1,"id":<n>`. Anything else (a notice, an `"id"` inside args) gives nil.
+    static func leadingId(_ body: String) -> Int? {
+        let head = String(body.prefix(200))
+        guard let re = try? NSRegularExpression(pattern: #"^\{\s*"v"\s*:\s*1\s*,\s*"id"\s*:\s*([1-9][0-9]{0,14})\s*[,}]"#),
+              let m = re.firstMatch(in: head, range: NSRange(head.startIndex..., in: head)),
+              let r = Range(m.range(at: 1), in: head) else { return nil }
+        return Int(head[r])
     }
 
     // MARK: JSON helpers

@@ -591,7 +591,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_silicon-valley-en-US",
           "locale": "en-US",
-          "name": "Silicon Valley Circuit"
+          "name": "Silicon Valley Circuit · 150cc Time Trial"
         }
       ],
       "bk.tt150_bliss-hills": [
@@ -601,7 +601,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_bliss-hills-en-US",
           "locale": "en-US",
-          "name": "Bliss Hills"
+          "name": "Bliss Hills · 150cc Time Trial"
         }
       ],
       "bk.tt150_crypto-cove": [
@@ -611,7 +611,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_crypto-cove-en-US",
           "locale": "en-US",
-          "name": "Crypto Cove"
+          "name": "Crypto Cove · 150cc Time Trial"
         }
       ],
       "bk.tt150_datacenter-dash": [
@@ -621,7 +621,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_datacenter-dash-en-US",
           "locale": "en-US",
-          "name": "Datacenter Dash"
+          "name": "Datacenter Dash · 150cc Time Trial"
         }
       ],
       "bk.tt150_capitol-hill": [
@@ -631,7 +631,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_capitol-hill-en-US",
           "locale": "en-US",
-          "name": "Capitol Hill Climb"
+          "name": "Capitol Hill Climb · 150cc Time Trial"
         }
       ],
       "bk.tt150_burning-circuit": [
@@ -641,7 +641,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_burning-circuit-en-US",
           "locale": "en-US",
-          "name": "Burning Circuit"
+          "name": "Burning Circuit · 150cc Time Trial"
         }
       ],
       "bk.tt150_mars-colony": [
@@ -651,7 +651,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_mars-colony-en-US",
           "locale": "en-US",
-          "name": "Mars Colony"
+          "name": "Mars Colony · 150cc Time Trial"
         }
       ],
       "bk.tt150_singularity-speedway": [
@@ -661,7 +661,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_singularity-speedway-en-US",
           "locale": "en-US",
-          "name": "Singularity Speedway"
+          "name": "Singularity Speedway · 150cc Time Trial"
         }
       ],
       "bk.tt150_davos": [
@@ -671,7 +671,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_davos-en-US",
           "locale": "en-US",
-          "name": "Davos Circuit"
+          "name": "Davos Circuit · 150cc Time Trial"
         }
       ],
       "bk.tt150_international-waters": [
@@ -681,7 +681,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_international-waters-en-US",
           "locale": "en-US",
-          "name": "International Waters"
+          "name": "International Waters · 150cc Time Trial"
         }
       ],
       "bk.tt150_wework-memorial": [
@@ -691,7 +691,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_wework-memorial-en-US",
           "locale": "en-US",
-          "name": "WeWork Memorial"
+          "name": "WeWork Memorial · 150cc Time Trial"
         }
       ],
       "bk.tt150_boring-tunnel": [
@@ -701,7 +701,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_boring-tunnel-en-US",
           "locale": "en-US",
-          "name": "Boring Tunnel GP"
+          "name": "Boring Tunnel GP · 150cc Time Trial"
         }
       ],
       "bk.tt150_apple-park": [
@@ -711,7 +711,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_apple-park-en-US",
           "locale": "en-US",
-          "name": "Apple Park"
+          "name": "Apple Park · 150cc Time Trial"
         }
       ]
     },

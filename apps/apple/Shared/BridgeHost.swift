@@ -235,6 +235,13 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             args = d
         } else { args = [:] }
 
+        #if DEBUG
+        if cmd == "app.state" || cmd == "app.setBackHandling" || cmd == "nav.goLive" {
+            BKLog.say("bridge: <- \(cmd) \(BridgeHost.json(args) ?? "")")
+        } else if cmd != "debug.log" {
+            BKLog.say("bridge: <- \(cmd)\(id.map { " #\($0)" } ?? "")")
+        }
+        #endif
         guard let h = handlers[cmd] else {
             if id == nil { answer(nil); return }   // an unknown notice is dropped silently
             return fail(Failure(code: "unsupported", message: cmd))

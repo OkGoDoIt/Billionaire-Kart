@@ -18,6 +18,8 @@ struct ShellConfig {
     var startPath: String?
     /// Debug: "foreign-origin" loads a page on an origin the bridge must refuse.
     var selfTest: String?
+    /// Debug: a JavaScript file on the Mac, run in every main-frame page after it finishes loading (test driving).
+    var scriptPath: String?
     var isDebug = false
 
     var allowedOrigins: [String] {
@@ -55,6 +57,7 @@ struct ShellConfig {
         }
         if let m = arg("-BKStartMode"), let mode = StartMode(rawValue: m) { c.startMode = mode }
         c.selfTest = arg("-BKSelfTest")
+        c.scriptPath = arg("-BKScript")
         #endif
         return c
     }

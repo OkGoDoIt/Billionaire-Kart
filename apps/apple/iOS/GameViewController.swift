@@ -384,6 +384,18 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #if DEBUG
         // -BKSelfTest motion-tap: press the capability page's motion button from native code, which WebKit runs as
         // a user gesture, so the motion permission path can be checked without a finger.
+        // -BKScript <file>: run a test script (an async function body) in the page after every main-frame load and
+        // log what it returns; the file is read each time, so it can change between runs without a rebuild.
+        if let path = config.scriptPath, let js = try? String(contentsOfFile: path, encoding: .utf8) {
+            let page = webView.url?.absoluteString.prefix(120) ?? ""
+            BKLog.say("script: running \((path as NSString).lastPathComponent) on \(page)")
+            webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let v): BKLog.say("script: result \(String(describing: v).prefix(4000))")
+                case .failure(let e): BKLog.say("script: error \(e.localizedDescription.prefix(1000))")
+                }
+            }
+        }
         if config.selfTest == "motion-tap" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 BKLog.say("selftest: pressing the motion button as a gesture")

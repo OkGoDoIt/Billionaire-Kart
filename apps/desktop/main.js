@@ -303,8 +303,10 @@ function onMessage(from, raw) {
 function takeLink(url, source) {
   if (!url) return;
   if (booted && pageOrigin() === BUNDLED && links.wantsLive(url) && (lastScreen == null || lastScreen === 'title' || lastScreen === 'main')) {
-    log('link', source, '(bundled page: trying the live game first)', url.slice(0, 200));
-    ctl.liveForLink(() => { launchUrl = url; }).then(went => { if (!went) send('link.open', { url, source }); });
+    ctl.liveForLink(() => { launchUrl = url; }).then(went => {
+      log('link', source, went ? '(the live game loads with it)' : '(to the bundled page)', url.slice(0, 200));
+      if (!went) send('link.open', { url, source });
+    });
     return;
   }
   log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));

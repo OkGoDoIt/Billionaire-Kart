@@ -1,0 +1,187 @@
+/* P: what the game asks of the device it runs on (architecture 4.2). One object for the browser and the apps: in a
+   browser (no BKShell) P.native is false, P.has() is false for everything, P.on() never fires, and every method runs
+   the browser code the game used before. Inside an app the same calls go through the bridge (./bridge.js) when the
+   app offers the capability. Imports nothing from the game or its screens. */
+import { shell, has, request, notify, on as onEvent } from './bridge.js';
+import { formFactor } from './device.js';
+import { onRemoteSave } from './store.js';
+
+const g = typeof window !== 'undefined' ? window : null;
+
+/* game-level event names -> the app's event names */
+const EVENTS = {
+  pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', liveAvailable: 'app.liveAvailable',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed',
+};
+
+/** Today's platform rule (src/ui/install.js installContext), for a browser. */
+function browserPlatform() {
+  if (!g) return 'desktop';
+  const ua = g.navigator?.userAgent || '';
+  if (/iPhone|iPad|iPod/.test(ua) || (g.navigator?.platform === 'MacIntel' && g.navigator?.maxTouchPoints > 1)) return 'ios';
+  return /Android/.test(ua) ? 'android' : 'desktop';
+}
+
+let lastState = '', stateSent = false, lastBack = null, liveAvailable = !!shell?.liveAvailable, external = null, windowMode = 'windowed', wakeLock = null;
+const toBase64 = blob => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
+const download = (blob, name) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+
+const P = {
+  native: !!shell,
+  mode: shell ? (shell.mode === 'bundled' ? 'bundled' : 'live') : 'web',
+  platform: shell ? String(shell.platform || '') : 'web',
+  os: shell ? String(shell.os || '') : browserPlatform(),
+  get form() { return formFactor(); },
+  version: shell ? (shell.shellVersion ?? null) : null,
+  liveOrigin: shell?.liveOrigin || (g ? g.location.origin : ''),
+  has,
+  get liveAvailable() { return P.mode === 'bundled' && liveAvailable; },
+
+  /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'liveAvailable', 'insets', 'window', 'display',
+      'pads', 'services', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
+  on(name, fn) {
+    if (name === 'saveChanged') return onRemoteSave(fn);
+    const ev = EVENTS[name];
+    return ev && shell ? onEvent(ev, fn) : () => {};
+  },
+
+  /** Say this page is the game, once, on import. */
+  hello() { notify('app.hello', { contract: 1, web: '', mode: P.mode }); },
+
+  /** The screen the player is on ({ screen, mode?, room? }); sent only when it differs from the last one. */
+  state(s) {
+    if (!shell || !s || typeof s.screen !== 'string') return false;
+    const text = JSON.stringify(s);
+    if (text === lastState) return false;
+    lastState = text; stateSent = true;
+    notify('app.state', s);
+    return true;
+  },
+  /** Whether the game has a use for the system Back button now (anything but the title). Sent with every state. */
+  backHandling(on) {
+    if (!shell) return;
+    on = !!on;
+    if (on === lastBack && !stateSent) return;
+    lastBack = on; stateSent = false;
+    notify('app.setBackHandling', { on });
+  },
+
+  /** Full screen: the app's window control where it has one, else the browser's Fullscreen API. */
+  fullscreen: {
+    get supported() {
+      if (shell) return has('window');
+      return !!(g && g.document.fullscreenEnabled);
+    },
+    isOn() { return shell ? windowMode === 'fullscreen' : !!(g && g.document.fullscreenElement); },
+    set(on) {
+      if (shell) { if (has('window')) { windowMode = on ? 'fullscreen' : 'windowed'; notify('window.setMode', { mode: windowMode }); } return; }
+      try {
+        const d = g.document;
+        if (on && !d.fullscreenElement) d.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
+        else if (!on && d.fullscreenElement) d.exitFullscreen?.();
+      } catch { /* not supported here */ }
+    },
+  },
+  /** Hold the screen sideways ('landscape') or let it turn ('any'). True if the lock is really held by the app. */
+  orientation(lock) {
+    if (has('orientation')) { notify('screen.orientation', { lock: lock === 'landscape' ? 'landscape' : 'any' }); return has('orientation.lock'); }
+    try { if (lock === 'landscape') g.screen.orientation?.lock?.('landscape')?.catch(() => {}); else g.screen.orientation?.unlock?.(); } catch { /* not supported here */ }
+    return false;
+  },
+  /** While racing, keep the system's bars and gestures out of the way (apps only). */
+  chrome(racing) { if (has('chrome')) notify('screen.chrome', { racing: !!racing }); },
+  /** Keep the screen awake while racing. */
+  async keepAwake(on) {
+    if (has('keepAwake')) { notify('screen.keepAwake', { on: !!on }); return; }
+    try {
+      if (on && !wakeLock && g.navigator.wakeLock) { wakeLock = await g.navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+      else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch { /* unsupported or denied */ }
+  },
+  /** Share a link or a picture (image: a Blob or File). 'shared' | 'cancelled' | 'copied' | 'unavailable'. */
+  async share({ title, text, url, image } = {}) {
+    if (has('share')) {
+      const args = {};
+      if (title) args.title = String(title); if (text) args.text = String(text); if (url) args.url = String(url);
+      if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
+      const r = await request('share.open', args);
+      return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
+    }
+    const nav = g?.navigator;
+    const data = image ? { files: [image instanceof File ? image : new File([image], 'billionaire-kart.jpg', { type: image.type || 'image/jpeg' })] } : { title, text, url };
+    if (nav?.share && (!image || nav.canShare?.(data))) {
+      try { await nav.share(data); return 'shared'; } catch (e) { if (e?.name === 'AbortError') return 'cancelled'; }
+    }
+    if (url) { try { await nav.clipboard.writeText(url); return 'copied'; } catch { /* no clipboard */ } }
+    return 'unavailable';
+  },
+  /** Save a picture to the device. 'saved' | 'failed' | 'denied'. */
+  async saveImage(blob, name = 'billionaire-kart.jpg') {
+    if (has('saveImage')) {
+      try {
+        const r = await request('media.saveImage', { mime: blob.type || 'image/jpeg', base64: await toBase64(blob), name });
+        return r.ok ? 'saved' : r.error.code === 'denied' ? 'denied' : 'failed';
+      } catch { return 'failed'; }
+    }
+    try { download(blob, name); return 'saved'; } catch { return 'failed'; }
+  },
+  /** Open a web page in the system browser. */
+  openExternal(url) {
+    if (has('openExternal')) return request('app.openExternal', { url: String(url) });
+    try { g.open(url, '_blank', 'noopener'); } catch { /* blocked */ }
+    return Promise.resolve({ ok: true, value: {} });
+  },
+  /** Quit the app (desktop apps only). */
+  quit() { if (has('quit')) notify('app.quit', {}); },
+  /** The app's window (desktop apps with the 'window' capability). */
+  window: {
+    async get() {
+      if (!has('window')) return null;
+      const r = await request('window.get', {});
+      if (r.ok && (r.value.mode === 'windowed' || r.value.mode === 'fullscreen')) windowMode = r.value.mode;
+      return r.ok ? r.value : null;
+    },
+    setMode(m) { if (has('window') && (m === 'windowed' || m === 'fullscreen')) { windowMode = m; notify('window.setMode', { mode: m }); } },
+  },
+  /** From the bundled copy: load the live game ('title') or go straight online ('online'). */
+  goLive(then = 'title') { if (shell) notify('nav.goLive', { then: then === 'online' ? 'online' : 'title' }); },
+  /** The app's own on-screen keyboard over a text field (Steam Deck). */
+  textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
+  /** A second screen the game can move to (Play on TV). */
+  display: {
+    get external() { return external; },
+    use(target) { if (has('externalDisplay')) notify('display.use', { target: target === 'external' ? 'external' : 'device' }); },
+  },
+  /** The game services instance (Game Center and others), set by the game once it exists. */
+  services: null,
+  /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
+  context() {
+    if (!shell) return {};
+    return { standalone: true, browser: 'app', app: P.os, app_form: P.form, app_store: String(shell.store || ''), app_version: P.version, bundled: P.mode === 'bundled' };
+  },
+};
+if (shell) {
+  onEvent('app.liveAvailable', d => { liveAvailable = d.available === true; });
+  onEvent('display.changed', d => { external = d.external && typeof d.external === 'object' ? d.external : null; });
+  onEvent('window.changed', d => { if (d.mode === 'windowed' || d.mode === 'fullscreen') windowMode = d.mode; });
+  // the app's safe-area insets (Android cutouts and bars, TV overscan) replace the browser's env(safe-area-inset-*)
+  const insets = i => {
+    if (!i || typeof i !== 'object' || !g?.document) return;
+    const root = g.document.documentElement.style;
+    for (const k of ['t', 'r', 'b', 'l']) if (Number.isFinite(i[k]) && i[k] >= 0) root.setProperty('--safe-' + k, Math.round(i[k] * 100) / 100 + 'px');
+  };
+  insets(shell.insets);
+  onEvent('screen.insets', insets);
+  P.hello();
+}
+
+export default P;

@@ -52,6 +52,10 @@ builder.Services.AddAuthentication(AdminAuth.Scheme).AddCookie(AdminAuth.Scheme,
     o.AccessDeniedPath = "/admin/signin";
 });
 builder.Services.AddAuthorization();
+// The native apps run the game from the device, so their pages call this server from their own origins. No credentials:
+// they send the player's token in a header (PlayerCookie), never a cookie.
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(OriginPolicy.IsApp)
+    .WithMethods("GET", "POST", "DELETE").WithHeaders("Content-Type", PlayerCookie.Header).SetPreflightMaxAge(TimeSpan.FromHours(1))));
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AuthorizeFolder("/Admin");
@@ -66,6 +70,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<RatingService>();
+builder.Services.AddSingleton<RaceVersion>();
 builder.Services.AddSingleton<RoomManager>();
 builder.Services.AddSingleton<PlayerCookie>();
 builder.Services.AddSingleton<OriginPolicy>();
@@ -102,6 +107,7 @@ if (env.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<KartDb>().Database.MigrateAsync();
 }
 await app.Services.GetRequiredService<SettingsService>().LoadAsync();
+app.Services.GetRequiredService<RaceVersion>().Refresh(force: true);
 
 // ---------- pipeline ----------
 
@@ -138,11 +144,12 @@ app.UseStaticFiles();
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", (RoomManager rooms, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount }));
+app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, IConfiguration c) =>
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);

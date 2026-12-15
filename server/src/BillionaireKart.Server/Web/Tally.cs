@@ -102,7 +102,7 @@ public static partial class TallyApi
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
         if (seen > visit.LastSeenAt) visit.LastSeenAt = seen;
         if (active > visit.ActiveSeconds) visit.ActiveSeconds = active;
-        visit.PlayerId = cookie.Read(ctx.Request) ?? visit.PlayerId;
+        visit.PlayerId = cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000)) ?? visit.PlayerId;   // an app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for
         visit.Automated = visit.Automated || Flag(v, "webdriver") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;

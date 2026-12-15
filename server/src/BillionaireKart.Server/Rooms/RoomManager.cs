@@ -10,8 +10,9 @@ namespace BillionaireKart.Server.Rooms;
 /// Every room and connection, in memory (lost on restart, by design). Reads frames from each socket and hands them to
 /// the player's room, one at a time per room.
 /// </summary>
-public sealed class RoomManager(SettingsService settings, RatingService rating, ILogger<RoomManager> log)
+public sealed class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, ILogger<RoomManager> log)
 {
+    public RaceVersion Version { get; } = version;
     public SettingsService Settings { get; } = settings;
     public RatingService Rating { get; } = rating;
     public ILogger Log { get; } = log;
@@ -175,6 +176,18 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 conn.Close(WebSocketCloseStatus.NormalClosure, "old");
                 return;
             }
+            conn.Version = Str(msg, "race") is { Length: <= 64 } named ? named : "";
+            // Not the version the site serves now: update first. Only a race that began on this very version lets its
+            // own people back in (docs/online-protocol.md, "One version per race").
+            bool back = false;
+            if (MemberOf.TryGetValue(id, out var held))
+                await WithRoom(held, r => { back = r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Member == id); return Task.CompletedTask; });
+            if (!Version.Fits(conn.Version) && !back)
+            {
+                SendOld(conn);
+                conn.Close(WebSocketCloseStatus.NormalClosure, "old");
+                return;
+            }
             conn.HasSaidHello = true;
             // A second connection from the same player replaces the first.
             Connections.AddOrUpdate(id, conn, (_, old) =>
@@ -198,6 +211,8 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         }
 
         if (_draining && t is "create" or "join" or "find") { SendBye(conn, now); return; }
+        // the site was updated since this device connected: it moves on before it takes a new seat
+        if (t is "create" or "join" or "find" && !Version.Fits(conn.Version)) { SendOld(conn); return; }
 
         switch (t)
         {
@@ -244,6 +259,9 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
 
     static string? Str(JsonElement msg, string name) =>
         msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    /// <summary>Tells a device that the site serves another race version now, and which.</summary>
+    public void SendOld(Connection c) => c.SendText($$"""{"t":"old","race":"{{Version.Current}}"}""");
 
     // ---------- rooms ----------
 
@@ -344,9 +362,10 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
 
     public async Task TickAsync()
     {
+        bool updated = Version.Refresh();
         foreach (var room in Rooms.Values)
         {
-            try { await WithRoom(room, r => r.TickAsync(Clock.Now)); }
+            try { await WithRoom(room, r => { if (updated) r.TellStale(Clock.Now); return r.TickAsync(Clock.Now); }); }
             catch (Exception e) { Log.LogError(e, "Tick failed for room {Room}", room.Code); }
         }
     }

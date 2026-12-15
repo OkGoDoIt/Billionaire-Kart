@@ -31,7 +31,7 @@ public static class RoomView
             name = r.IsPublic ? null : m.Name,   // a typed name is only ever seen by the people you invited
             racer = m.Racer,
             ready = m.Ready,
-            connected = m.Connected,
+            connected = r.Present(m),   // someone fetching an update has the seat but cannot race yet, as after a drop
             spectating = m.Spectating,
             valuation = (long?)s.Valuation(m.Player.Mu, m.Player.Sigma),
             track = m.Track,

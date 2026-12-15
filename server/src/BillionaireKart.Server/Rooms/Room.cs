@@ -28,11 +28,35 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     long _emptySince = now;
     int _raceCount;
     bool _secondArrived;
+    /// <summary>The race version the current race began on (null: the site named none then). It holds until the race ends.</summary>
+    string? _raceVersion;
+    /// <summary>Until then, nothing but a race moves on while someone told to update is not back.</summary>
+    long _waitForUpdates;
 
     KartSettings S => manager.Settings.Current;
     static Random Rng => Random.Shared;
 
     public Member? Find(Guid id) => Members.Find(m => m.Id == id);
+
+    // ---------- one version per race (docs/online-protocol.md) ----------
+
+    /// <summary>A race is on that began on this version.</summary>
+    public bool RacingOn(string version) => Phase == Phase.Race && Race != null && (_raceVersion == null || _raceVersion == version);
+
+    /// <summary>Connected, and running the version that counts now: the race's own during a race, otherwise the site's.
+    /// Anyone else keeps their seat but takes no part, exactly as after a dropped connection.</summary>
+    public bool Present(Member m) => m.Conn is { } c && (Phase == Phase.Race ? RacingOn(c.Version) : manager.Version.Fits(c.Version));
+
+    /// <summary>Between races: tells members on an older version to update, and gives them time to come back.</summary>
+    public void TellStale(long now)
+    {
+        if (Phase == Phase.Race) return;   // a race finishes on the version it began on
+        var stale = Members.Where(m => m.Connected && !Present(m)).ToList();
+        if (stale.Count == 0) return;
+        _waitForUpdates = now + Ms(S.UpdateWaitSeconds);
+        foreach (var m in stale) { m.Updating = true; manager.SendOld(m.Conn!); }
+        Broadcast();
+    }
 
     // ---------- membership ----------
 
@@ -91,6 +115,13 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         if (old == null) m.ConnectedSince = now;
         m.DisconnectedAt = 0;
         m.LastFrameAt = now;
+        if (m.Updating && Present(m))
+        {
+            m.Updating = false;
+            // a timer that ran out meanwhile leaves them a moment to see where they are
+            if (Until is long u) Until = Math.Max(u, now + 5000);
+        }
+        if (Phase == Phase.Race && Race != null && !Present(m)) m.Spectating = true;   // back on another version: the stand-in drives on
         ReassignOwners(now);
         Broadcast();
     }
@@ -226,8 +257,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         var m = Find(id);
         if (m == null) return;
         if (IsPublic || Host != id || Phase != Phase.Lobby) { Err(m, "bad"); return; }
-        if (manager.Draining) return;   // the device has been told "bye"
-        if (Members.Any(x => x.Connected && x.Racer == null)) { Err(m, "bad"); return; }
+        if (manager.Draining || !Present(m)) return;   // the device has been told "bye" or "old"
+        if (Members.Any(x => Present(x) && x.Racer == null)) { Err(m, "bad"); return; }
 
         Last = null;
         switch (Rules.Mode)
@@ -307,8 +338,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     void StartRace(string trackId, long now)
     {
         var s = S;
-        var humans = Members.Where(m => m.Connected).OrderBy(_ => Rng.Next()).ToList();
-        foreach (var m in Members) { m.Spectating = !m.Connected; m.Ready = false; m.Away = false; }
+        var humans = Members.Where(Present).OrderBy(_ => Rng.Next()).ToList();
+        foreach (var m in Members) { m.Spectating = !Present(m); m.Ready = false; m.Away = false; }
 
         // Anyone without a racer gets a random free one.
         foreach (var m in humans.Where(m => m.Racer == null))
@@ -338,6 +369,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         foreach (var h in humans)
             race.Slots.Add(new Slot { Index = race.Slots.Count, Racer = h.Racer!, Member = h.Id, Owner = h.Id });
 
+        _raceVersion = manager.Version.Current;
         Race = race;
         Phase = Phase.Race;
         Until = race.StartAt + Ms(s.RaceMaxSeconds);
@@ -350,7 +382,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     bool Silent(Member m, long now) =>
         Phase == Phase.Race && Race != null && now - Math.Max(m.LastFrameAt, Race.StartAt) > Ms(S.OwnerSilenceSeconds);
 
-    bool CanOwn(Member? m, long now) => m != null && m.Connected && !Silent(m, now);
+    bool CanOwn(Member? m, long now) => m != null && Present(m) && !Silent(m, now);
 
     /// <summary>Who drives the CPU karts: the host in a private room, otherwise (or if the host cannot) the member connected longest.</summary>
     Guid? CpuOwner(long now)
@@ -454,7 +486,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         order.AddRange(race.Slots.Where(sl => !finishedSlots.Contains(sl.Index))
             .OrderByDescending(sl => sl.HasSnapshot ? sl.Distance : float.NegativeInfinity).ThenBy(sl => sl.Index));
 
-        bool Absent(Slot sl) => sl.Member is Guid mid && Find(mid) is not { Connected: true };
+        bool Absent(Slot sl) => sl.Member is Guid mid && !(Find(mid) is { } who && Present(who));
         bool rated = IsPublic && order.Count >= 2;
         if (rated)
         {
@@ -512,12 +544,13 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         Until = now + Ms(s.ResultsSeconds);
         foreach (var m in Members) { m.Ready = false; m.Spectating = false; m.Away = false; }
         Broadcast();
+        TellStale(now);   // the site may have been updated while they raced
     }
 
     /// <summary>A friends' race without CPUs that had company and now has one person (or nobody) left to race.</summary>
     bool EveryoneElseLeft() =>
         !IsPublic && !Rules.Cpus && Last is { } last && last.Results.Count(x => x.Member != null) >= 2
-        && Members.Count(m => m.Connected) < 2;
+        && Members.Count(Present) < 2;
 
     void AfterResults(long now)
     {
@@ -556,7 +589,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         if (Closed) return;
         // Shutting down: a race in progress may still end, but nothing new begins.
         if (manager.Draining && Phase != Phase.Race) return;
-        bool anyone = Members.Any(m => m.Connected);
+        // People fetching an update are on their way back: nobody starts the next race without them, for a while.
+        if (Phase != Phase.Race && now < _waitForUpdates && Members.Any(m => m.Updating && !Present(m))) return;
+        bool anyone = Members.Any(Present);
         bool due = Until is long u && now >= u;
         switch (Phase)
         {
@@ -568,7 +603,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
                 if (!anyone) break;
                 bool done = !IsPublic && Rules.Pick == PickMode.Host
                     ? Find(Host ?? Guid.Empty)?.Track != null
-                    : Members.Where(m => m.Connected).All(m => m.Track != null);
+                    : Members.Where(Present).All(m => m.Track != null);
                 if (done || due) ChooseTrackAndStart(now);
                 break;
             }
@@ -584,7 +619,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             case Phase.Results:
             {
                 if (!anyone) break;
-                bool allReady = Members.Where(m => m.Connected).All(m => m.Ready);
+                bool allReady = Members.Where(Present).All(m => m.Ready);
                 if (allReady || due) AfterResults(now);
                 break;
             }

@@ -42,6 +42,8 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log)
     public PlayerInfo Player { get; } = player;
     public Guid PlayerId => Player.Id;
     public bool HasSaidHello { get; set; }
+    /// <summary>The race version its hello named ("" from a page that names none). It cannot change without a new page.</summary>
+    public string Version { get; set; } = "";
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
 
     public void SendText(string json) => Enqueue(Frame.Text(json));

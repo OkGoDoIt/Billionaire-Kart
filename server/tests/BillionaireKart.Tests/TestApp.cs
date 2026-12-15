@@ -12,7 +12,8 @@ namespace BillionaireKart.Tests;
 /// <summary>One app for the whole run, on a fresh billionaire_kart_test database, with timers made tiny through the settings service.</summary>
 public sealed class TestApp : IAsyncLifetime
 {
-    public const string Database = "billionaire_kart_test";
+    /// <summary>The run drops and makes this database. BK_TEST_DB names another, so two checkouts can test at once.</summary>
+    public static readonly string Database = Environment.GetEnvironmentVariable("BK_TEST_DB") is { Length: > 0 } db ? db : "billionaire_kart_test";
     /// <summary>BK_TEST_PG names the database server (CI: "Host=localhost;Username=postgres;Password=postgres"); a developer machine needs nothing.</summary>
     static readonly string Server = Environment.GetEnvironmentVariable("BK_TEST_PG") is { Length: > 0 } s ? s.TrimEnd(';') : "Host=localhost";
     public static readonly string ConnectionString = $"{Server};Database={Database}";
@@ -49,13 +50,30 @@ public sealed class TestApp : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__Kart", ConnectionString);
         Environment.SetEnvironmentVariable("Kart__AdminToken", AdminToken);
         Environment.SetEnvironmentVariable("Kart__AllowedOrigins", Origin);
+        Environment.SetEnvironmentVariable("Kart__SiteRoot", SiteRoot.FullName);   // no race.txt yet: any version may race
+        BillionaireKart.Server.Web.NewPlayerLimit.PerWindow = 10_000;
+        BillionaireKart.Server.Rooms.RaceVersion.Every = TimeSpan.FromMilliseconds(50);
         // Development: migrates on start and allows plain-http cookies.
         Factory = new WebApplicationFactory<Program>();
         _ = Factory.Server;
         await UseSettings();
     }
 
-    public async Task DisposeAsync() => await Factory.DisposeAsync();
+    public async Task DisposeAsync() { await Factory.DisposeAsync(); SiteRoot.Delete(true); }
+
+    /// <summary>The folder the site would be served from. A deploy is a new race.txt.</summary>
+    static readonly DirectoryInfo SiteRoot = Directory.CreateTempSubdirectory("bk-site-");
+
+    /// <summary>The site now serves this race version (null: one that names none), and the server has noticed.</summary>
+    public async Task Deploy(string? race)
+    {
+        var file = Path.Combine(SiteRoot.FullName, "race.txt");
+        if (race == null) File.Delete(file);
+        else { File.WriteAllText(file + ".new", race + "\n"); File.Move(file + ".new", file, overwrite: true); }
+        var version = Factory.Services.GetRequiredService<BillionaireKart.Server.Rooms.RaceVersion>();
+        for (int i = 0; i < 100 && version.Current != race; i++) await Task.Delay(20);
+        Assert.Equal(race, version.Current);
+    }
 
     public SettingsService Settings => Factory.Services.GetRequiredService<SettingsService>();
 
@@ -74,7 +92,7 @@ public sealed class TestApp : IAsyncLifetime
 
     /// <summary>A new guest: POST /api/session, then a WebSocket that has said hello. <paramref name="factory"/> picks
     /// another app than the shared one (a test that shuts its own server down).</summary>
-    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null)
+    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null, string? race = null)
     {
         var http = Http(factory: factory);
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/session");
@@ -84,7 +102,7 @@ public sealed class TestApp : IAsyncLifetime
         var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
         var setCookie = res.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("bk_player="));
         cookie = setCookie.Split(';')[0];
-        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie);
+        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie) { Race = race };
         await g.ConnectAsync(this, factory);
         return g;
     }
@@ -110,6 +128,8 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
 {
     public Guid Id { get; } = id;
     public string Cookie { get; } = cookie;
+    /// <summary>The race version this device's copy of the game reports (null: a page from before race versions).</summary>
+    public string? Race { get; init; }
     public WebSocket Ws { get; private set; } = null!;
     public WebSocketCloseStatus? CloseStatus { get; private set; }
     public JsonElement LastRoom { get; private set; }
@@ -122,7 +142,8 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
     {
         Ws = await app.OpenSocket(Cookie, factory: factory);
         _ = Task.Run(ReceiveLoop);
-        await Send(new { t = "hello", proto = 1, build = "test" });
+        if (Race == null) await Send(new { t = "hello", proto = 1, build = "test" });
+        else await Send(new { t = "hello", proto = 1, build = "test", race = Race });
         var w = await Next("welcome");
         Assert.Equal(Id.ToString(), w.GetProperty("you").GetString());
     }

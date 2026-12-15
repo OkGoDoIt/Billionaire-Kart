@@ -27,6 +27,8 @@ Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (t
 
 `context` is everything the game said about the visit, as JSON: the above plus `nth` (this browser's visit number), `first` (when this browser first came), `screen`, `view`, `dpr`, `touch`, `cores`, `mem`, `net`, `tz`, `gpu`, `quality`, `quality_setting`, `music`, `sfx`, and `progress` (`races`, `wins`, `trophies`, `bests` from the save).
 
+The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app`, may send `device` `tv` or `handheld` (Steam Deck), and add to `context`: `app` (`ios`, `ipados`, `android`, `windows`, `macos`, `linux`), `app_form`, `app_store` (`appstore`, `play`, `amazon`, `steam`, `direct`, `dev`), `app_version`, and `bundled`. The admin's **App** and **App from** cuts read `app` and `app_store`.
+
 No network address is stored.
 
 ## Events

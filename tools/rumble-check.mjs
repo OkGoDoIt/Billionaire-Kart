@@ -57,7 +57,7 @@ if (!process.argv.includes('--app')) {
   const actuator = { playEffect: (_, fx) => played.push(fx), reset() { played.push('reset'); } };
   const XB = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', PS = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
   let gamepads = [{ index: 0, id: XB, connected: true }, { index: 1, id: PS, connected: true }, { index: 2, id: 'Some Arcade Stick', connected: true, vibrationActuator: actuator }];
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => gamepads, vibrate: ms => vibrated.push(ms) } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'node', getGamepads: () => gamepads, vibrate: ms => vibrated.push(ms) } });   // userAgent: src/render/textures.js reads it when the session module loads
   const { Input } = await import('../src/core/input.js');
   const { Haptics, nativePadFor, canVibrate } = await import('../src/platform/haptics.js');
   const { notePad } = await import('../src/platform/device.js');

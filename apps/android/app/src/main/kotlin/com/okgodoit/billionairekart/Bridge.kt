@@ -40,7 +40,9 @@ class Bridge(
     private val main = Handler(Looper.getMainLooper())
     private var script: ScriptHandler? = null
     private var proxy: JavaScriptReplyProxy? = null
-    private var helloSeen = false
+    /** The current page has said app.hello: events reach it now (before that they wait in the queue). */
+    var helloSeen = false
+        private set
     private var detached = false
     private val queue = ArrayDeque<String>()
     private val loggedDrops = HashSet<String>()

@@ -222,4 +222,68 @@ class ShellTest {
         repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
         assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
     }
+
+    // ---- amendment 2: a room or Online link on the bundled copy's menu tries the live game first ----
+
+    private fun bundledByProbe(f: Fake): Shell {
+        val s = shell(f); s.start(); f.answer(false)
+        assertEquals(Shell.Phase.BUNDLED, s.phase)
+        f.loads.clear()
+        return s
+    }
+
+    @Test fun aLinkOnTheBundledMenuLoadsLiveWhenTheSiteAnswers() {
+        val f = Fake(); val s = bundledByProbe(f)
+        var before = 0; val done = mutableListOf<Boolean>()
+        assertTrue(s.liveForLink({ before++ }, { true }) { done += it })
+        assertFalse(s.liveForLink({ before++ }, { true }) { done += it }) // one check at a time
+        f.answer(true)
+        assertEquals(1, before)
+        assertEquals(listOf(true), done)
+        assertEquals(listOf("$live/"), f.loads)
+        assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
+    }
+
+    @Test fun aLinkStaysOnTheBundledPageWhenTheSiteIsDown() {
+        val f = Fake(); val s = bundledByProbe(f)
+        var before = 0; val done = mutableListOf<Boolean>()
+        assertTrue(s.liveForLink({ before++ }, { true }) { done += it })
+        f.answer(false)
+        assertEquals(0, before); assertEquals(listOf(false), done)
+        assertTrue(f.loads.isEmpty()); assertEquals(Shell.Phase.BUNDLED, s.phase)
+    }
+
+    @Test fun aLinkStaysWhenThePlayerLeftTheMenuMeanwhileButThePageLearnsTheSiteIsUp() {
+        val f = Fake(); val s = bundledByProbe(f)
+        val done = mutableListOf<Boolean>()
+        assertTrue(s.liveForLink({ error("no load") }, { false }) { done += it })
+        f.answer(true)
+        assertEquals(listOf(false), done); assertTrue(f.loads.isEmpty())
+        assertTrue("the check proved the site up", s.liveAvailable)
+        assertEquals(listOf(true), f.available)
+    }
+
+    @Test fun noLiveCheckForALinkOutsideTheBundledCopy() {
+        val f = Fake(); val s = shell(f)
+        s.start(); f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live)
+        assertFalse(s.liveForLink({}, { true }) {}) // live already
+        assertTrue(f.probes.isEmpty())
+    }
+
+    @Test fun aLinkIsCheckedEvenWhileTheBackoffAfterAFailedLiveLoadRuns() {
+        val g = Fake(); val b = shell(g)
+        b.start(); g.answer(true); b.onCommit(live); g.advance(Shell.BOOT_MS) // a live page that never booted
+        assertEquals(Shell.Phase.BUNDLED, b.phase)
+        assertFalse(b.liveAvailable)
+        g.loads.clear()
+        var before = 0; val done = mutableListOf<Boolean>()
+        assertTrue("a link is the player's own act: one check", b.liveForLink({ before++ }, { true }) { done += it })
+        g.answer(true)
+        assertEquals(1, before); assertEquals(listOf(true), done)
+        assertEquals(listOf("$live/"), g.loads)
+        // the site still fails the same way: back to the bundle, and Online is not offered straight back
+        b.onCommit(live); g.advance(Shell.BOOT_MS)
+        assertEquals(Shell.Phase.BUNDLED, b.phase)
+        assertFalse(b.liveAvailable)
+    }
 }

@@ -60,7 +60,8 @@ class LoadController {
     this.state = 'probing';
     const ok = await this.probe();
     if (g !== this.gen) return;
-    if (!ok) return this._bundled('probe');
+    if (!ok) { this.misses++; return this._bundled('probe', this._backoff()); }
+    this.misses = 0;
     this._live('/', true);
   }
 
@@ -93,18 +94,20 @@ class LoadController {
   }
 
   /* A room or Online link reached the bundled page on its title or main menu: try the live game first.
-     beforeLoad() runs just before the live load starts (the caller hands the link to that load). Resolves true if
-     the live game is loading, false if the link should go to the bundled page. While a failed live load is backing
-     off (amendment 3) it does not try: links must not reload a broken live game again and again. */
-  async liveForLink(beforeLoad = () => {}) {
+     beforeLoad() runs just before the live load starts (the caller hands the link to that load). stillOk() is asked
+     again after the probe: the player may have left the title or main menu while it ran, and then the link goes to
+     the bundled page (amendment 2: never on any other screen). Resolves true if the live game is loading, false if
+     the link should go to the bundled page. While a failed live load is backing off (amendment 3) it does not try:
+     links must not reload a broken live game again and again. */
+  async liveForLink(beforeLoad = () => {}, stillOk = () => true) {
     if (this.state !== 'bundled') return false;
     // a live load failed and the backoff has not found the site healthy again: the link stays on this page
     if (this.failures > 0 && !this.liveAvailable) return false;
     const g = this.gen;
     const ok = await this.probe();
     if (g !== this.gen || this.state !== 'bundled') return false;
-    this._setAvailable(ok);
-    if (!ok) { this.misses++; this._scheduleProbe(this._backoff()); return false; }
+    this._probed(ok);
+    if (!ok || !stillOk()) return false;
     this._clearProbe();
     beforeLoad();
     this._live('/', true);
@@ -158,22 +161,31 @@ class LoadController {
     else if (cmd === 'app.ready') { this._clear(); this.state = 'live'; this.failures = 0; this.log('load: live and ready'); }
   }
 
-  /* The player chose Online (or Play) on the bundled copy. */
-  async goLive(then) {
+  /* The player chose Online (or Play) on the bundled copy. stillOk() is asked again after the probe, as above. */
+  async goLive(then, stillOk = () => true) {
     if (this.state !== 'bundled') return;
     const g = this.gen;
     this._clearProbe();
     const ok = await this.probe();
     if (g !== this.gen || this.state !== 'bundled') return;
-    this._setAvailable(ok);
-    if (!ok) { this.misses++; return this._scheduleProbe(this._backoff()); }
+    this._probed(ok);
+    if (!ok || !stillOk()) return;
+    this._clearProbe();
     this._live(then === 'online' ? '/?go=online' : '/', true);
   }
 
   /* Resume from sleep, network back: probe now if bundled. */
   probeNow() { if (this.state === 'bundled') this._scheduleProbe(0); }
 
-  _backoff() { return BACKOFF_MS[Math.min(Math.max(this.failures, this.misses), BACKOFF_MS.length) - 1] || BACKOFF_MS[0]; }
+  /* Waits 1, 5, then 15 minutes, by the number of failed checks in a row (a failed live load counts as one). */
+  _backoff() { return BACKOFF_MS[Math.max(0, Math.min(this.failures + this.misses, BACKOFF_MS.length) - 1)]; }
+
+  /* A probe answered: tell the page, and keep probing in the background (sooner while the site is up). */
+  _probed(ok) {
+    this._setAvailable(ok);
+    if (ok) this.misses = 0; else this.misses++;
+    this._scheduleProbe(ok ? REPROBE_OK_MS : this._backoff());
+  }
 
   _scheduleProbe(ms) {
     this._clearProbe();
@@ -183,9 +195,7 @@ class LoadController {
       const g = this.gen;
       const ok = await this.probe();
       if (g !== this.gen || this.state !== 'bundled') return;
-      this._setAvailable(ok);
-      if (ok) this.misses = 0; else this.misses++;
-      this._scheduleProbe(ok ? REPROBE_OK_MS : this._backoff());
+      this._probed(ok);
     }, ms);
   }
 
@@ -216,4 +226,13 @@ function allowedSender(frame, mainFrame, allowed) {
   return o && allowed.has(o) ? o : null;
 }
 
-module.exports = { LoadController, probeLive, origin, allowedSender, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };
+/* The user agent (4.5, amendment 6): Chromium's own, with the app's token exactly once at the end,
+   " BillionaireKart/<shellVersion> (<os>; <form>)". Electron already puts "<app name without spaces>/<version>"
+   before Chrome/: that copy is taken out so a parser finds one token, the one with the device. */
+function shellUserAgent(fallback, appName, version, os, form) {
+  const own = ' ' + String(appName).replace(/\s+/g, '') + '/' + version;
+  const ua = String(fallback).split(own).join('').split(' BillionaireKart/' + version).join('');
+  return ua + ` BillionaireKart/${version} (${os}; ${form})`;
+}
+
+module.exports = { LoadController, probeLive, origin, allowedSender, shellUserAgent, COMMIT_MS, BOOT_MS, PROBE_MS, BACKOFF_MS, REPROBE_OK_MS, CRASH_MAX, CRASH_WINDOW_MS };

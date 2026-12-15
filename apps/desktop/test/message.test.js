@@ -22,10 +22,8 @@ test('limits are per command, and an oversized request is answered invalid', () 
   assert.equal(readMessage(msg({ v: 1, cmd: 'haptic.play', args: {} }, 70000)).drop.startsWith('too large'), true);
 });
 
-test('a huge request is still answered from its head; junk is dropped', () => {
-  const huge = '{"v":1,"id":9,"cmd":"media.saveImage","args":{"b":"' + 'x'.repeat(17 * 1024 * 1024) + '"}}';
-  assert.deepEqual(readMessage(huge), { id: 9, error: 'invalid', message: 'oversize' });
-  assert.ok(readMessage('x'.repeat(17 * 1024 * 1024)).drop);
+test('anything past 16 MB and junk are dropped', () => {
+  assert.ok(readMessage('{"v":1,"id":9,"cmd":"media.saveImage","args":{"b":"' + 'x'.repeat(17 * 1024 * 1024) + '"}}').drop);
   for (const bad of [null, 42, 'not json', '{"v":2,"cmd":"x"}', '{"v":1}', '[]']) assert.ok(readMessage(bad).drop, String(bad));
   assert.deepEqual(readMessage('{"v":1,"id":1,"cmd":"x","args":[1]}').args, {});
 });

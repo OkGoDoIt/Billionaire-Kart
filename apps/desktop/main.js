@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
-const { LoadController, probeLive, origin, allowedSender } = require('./load');
+const { LoadController, probeLive, origin, allowedSender, shellUserAgent } = require('./load');
 const links = require('./links');
 const { downloadPath } = require('./downloads');
 const { WindowControl } = require('./window');
@@ -48,6 +48,12 @@ if (!DEV) {
    profile. */
 const SMOKE = smokeOptions(process.argv, process.env);
 if (SMOKE) {
+  // a smoke run always ends with its line, even if the app breaks before the run's own timeout starts (CI must never
+  // hang on it, nor on an error dialog nobody answers)
+  const bail = why => smokeReport({ ok: false, reason: String(why).slice(0, 500), mode: 'bundled' }, 1);
+  process.on('uncaughtException', e => bail('uncaught: ' + (e && e.stack || e)));
+  process.on('unhandledRejection', e => bail('unhandled rejection: ' + (e && e.stack || e)));
+  setTimeout(() => bail(`timeout: the app did not finish within ${Math.round(SMOKE.timeoutMs / 1000) + 10} s`), SMOKE.timeoutMs + 10000);
   if (SMOKE.softwareGl) for (const [k, v] of SOFTWARE_GL) app.commandLine.appendSwitch(k, v);
   // never touch the login keychain: on a Mac it can put up a dialog nobody answers (a new ad-hoc signature does)
   if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
@@ -112,7 +118,7 @@ function start() {
       return { action: 'deny' };
     });
   });
-  app.whenReady().then(ready);
+  app.whenReady().then(ready).catch(e => { if (SMOKE) smokeReport({ ok: false, reason: 'start failed: ' + String(e && e.stack || e).slice(0, 480), mode: 'bundled' }, 1); else throw e; });
 }
 
 function ready() {
@@ -128,7 +134,7 @@ function ready() {
     }
     if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
-  app.userAgentFallback += ` BillionaireKart/${app.getVersion()} (${OS}; ${FORM})`;   // appended, never replaced (4.5)
+  app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
   store = new SaveStore(saveDir({
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
@@ -220,7 +226,8 @@ function ready() {
     liveOrigin, bundledOrigin: BUNDLED, startPath, forceBundled, log,
     isOnline: () => net.isOnline(),
     probe: () => probeLive(net.fetch, liveOrigin),
-    load: url => { if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {}); },
+    // the current document is on its way out: events and links wait for the next one's snapshot
+    load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
     onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
   });
   ctl.start('launch');
@@ -284,7 +291,7 @@ function onMessage(from, raw) {
       return;
     }
     case 'nav.goLive':
-      if (from === BUNDLED && (lastScreen === 'title' || lastScreen === 'main')) ctl.goLive(args.then === 'online' ? 'online' : 'title');
+      if (from === BUNDLED && onBundledMenu()) ctl.goLive(args.then === 'online' ? 'online' : 'title', onBundledMenu);
       return;
     case 'app.openExternal': {
       if (!id) return;
@@ -302,16 +309,24 @@ function onMessage(from, raw) {
    gets the link as before. Never on any other screen, so a race is never thrown away. */
 function takeLink(url, source) {
   if (!url) return;
-  if (booted && pageOrigin() === BUNDLED && links.wantsLive(url) && (lastScreen == null || lastScreen === 'title' || lastScreen === 'main')) {
-    ctl.liveForLink(() => { launchUrl = url; }).then(went => {
-      log('link', source, went ? '(the live game loads with it)' : '(to the bundled page)', url.slice(0, 200));
-      if (!went) send('link.open', { url, source });
+  if (links.wantsLive(url) && onBundledMenu(true)) {
+    // asked again after the live check: the player may have left the menu, or another load may have started
+    ctl.liveForLink(() => { launchUrl = url; }, () => onBundledMenu(true)).then(went => {
+      if (went) return log('link', source, '(the live game loads with it)', url.slice(0, 200));
+      log('link', source, booted ? '(to the bundled page)' : '(for the next page)', url.slice(0, 200));
+      if (booted) send('link.open', { url, source });
+      else launchUrl = url;   // a load started meanwhile: the next document's snapshot carries it
     });
     return;
   }
   log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
   if (booted) send('link.open', { url, source });
   else launchUrl = url;
+}
+
+/* The bundled copy is showing its title or main menu (for a link, also before it has said where it is). */
+function onBundledMenu(orUnknown = false) {
+  return booted && pageOrigin() === BUNDLED && ((orUnknown && lastScreen == null) || lastScreen === 'title' || lastScreen === 'main');
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */

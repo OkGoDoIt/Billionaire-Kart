@@ -2,7 +2,7 @@
 /* The window (3.6.7, 10.3): where it starts, which keys the app takes, and the macOS menu. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { initialState, keyAction, macMenuTemplate } = require('../window.js');
+const { initialState, keyAction, macMenuTemplate, WindowControl } = require('../window.js');
 
 const MAC = { x: 0, y: 25, width: 1512, height: 919 };
 const SIDE = { x: 1512, y: 0, width: 1920, height: 1080 };
@@ -53,4 +53,35 @@ test('the macOS menu: About, Hide, Quit, and the Window menu with full screen; n
   assert.deepEqual(t[1].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'togglefullscreen', 'front']);
   assert.equal(t[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Enter Full Screen');
   assert.equal(macMenuTemplate('Billionaire Kart', true)[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Exit Full Screen');
+});
+
+test('a remembered rectangle that sticks out of its display is moved inside it, title bar reachable', () => {
+  const above = initialState({ x: 300, y: -500, width: 1000, height: 700 }, [MAC], 'desktop');
+  assert.deepEqual(above.bounds, { x: 300, y: 25, width: 1000, height: 700 });
+  const right = initialState({ x: 1400, y: 900, width: 800, height: 600 }, [MAC], 'desktop');
+  assert.deepEqual(right.bounds, { x: 712, y: 344, width: 800, height: 600 });
+});
+
+test('a held F11 or Alt+Enter toggles once; on a handheld the keys reach the game and no window events are sent', () => {
+  const k = (key, mods = {}) => ({ type: 'keyDown', key, alt: false, control: false, meta: false, shift: false, ...mods });
+  for (const os of ['win32', 'linux', 'darwin']) {
+    assert.equal(keyAction(k('F11', { isAutoRepeat: true }), os), 'swallow');
+    assert.equal(keyAction(k('Enter', { alt: true, isAutoRepeat: true }), os), 'swallow');
+    assert.equal(keyAction(k('F11'), os, 'handheld'), null);
+    assert.equal(keyAction(k('Enter', { alt: true }), os, 'handheld'), null);
+  }
+  assert.equal(keyAction(k('v', { meta: true }), 'darwin', 'handheld'), 'paste');
+  const fake = () => {
+    const on = {};
+    return { on: (ev, fn) => { on[ev] = fn; }, fire: ev => on[ev](), isFullScreen: () => true, isDestroyed: () => false,
+      isMaximized: () => false, isMinimized: () => false, getBounds: () => ({ x: 0, y: 0, width: 1280, height: 800 }),
+      setFullScreen() {}, webContents: { on() {} } };
+  };
+  for (const [form, want] of [['handheld', 0], ['desktop', 2]]) {
+    const sent = [], win = fake();
+    const w = new WindowControl({ win, file: '/nonexistent/window.json', form, platform: 'linux', send: (ev, d) => sent.push([ev, d]), remember: false });
+    w.start(); w.hello(); win.fire('enter-full-screen');
+    clearTimeout(w._pendT);
+    assert.equal(sent.length, want, form);
+  }
 });

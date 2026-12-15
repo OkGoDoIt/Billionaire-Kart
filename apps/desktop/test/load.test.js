@@ -2,7 +2,7 @@
 /* The live-or-bundled launch (5.2) with fake timers, loads, and probes: it always ends, and never loops. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LoadController, allowedSender, probeLive } = require('../load.js');
+const { LoadController, allowedSender, probeLive, shellUserAgent } = require('../load.js');
 
 const LIVE = 'http://localhost:5210', B = 'bkapp://game';
 
@@ -277,4 +277,58 @@ test('amendments 2 and 3 together: after a live load failed, links stay on the b
   assert.equal(r.c.liveAvailable, true);
   assert.equal(await r.c.liveForLink(), true);
   assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+});
+
+test('amendment 2: a player who leaves the title or main menu while the live check runs keeps the bundled page', async () => {
+  let onMenu = true, release;
+  const r = rig({ probe: false });
+  await r.c.start();                                         // site down: bundled
+  const n = r.loads.length;
+  r.setProbe(() => new Promise(res => { release = res; }));  // a slow probe
+  const went = r.c.liveForLink(() => assert.fail('must not hand the link to a live load'), () => onMenu);
+  onMenu = false;                                            // the player opened racer select meanwhile
+  release(true);
+  assert.equal(await went, false);                           // the link goes to the bundled page as link.open
+  assert.equal(r.loads.length, n);
+  assert.equal(r.c.state, 'bundled');
+  assert.equal(r.c.liveAvailable, true);                     // the answer still counts: Online is offered
+  // the same for the player's own Online tap
+  onMenu = true;
+  const g = r.c.goLive('online', () => onMenu);
+  onMenu = false;
+  release(true);
+  await g;
+  assert.equal(r.loads.length, n);
+  assert.equal(r.c.state, 'bundled');
+  // and still on the menu: it goes
+  r.setProbe(true);
+  assert.equal(await r.c.liveForLink(() => {}, () => true), true);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+});
+
+test('amendment 3: after a failed live load the checks come 1, 5, then 15 minutes apart while the site stays down', async () => {
+  let probes = 0, answer = true;
+  const r = rig({ probe: () => { probes++; return answer; } });
+  r.c.isOnline = () => false;
+  await r.c.start();                                         // offline at launch: bundled
+  r.c.isOnline = () => true;
+  await r.advance(60000);                                    // the site answers: Online offered
+  await r.c.goLive('title');
+  r.c.onCommit(LIVE + '/', 502);                             // ... but the live load fails, and the site goes down
+  answer = false;
+  const gaps = [];
+  let seen = probes, t = 0, last = 0;
+  while (gaps.length < 4 && t < 60 * 60000) {
+    await r.advance(1000); t += 1000;
+    if (probes > seen) { gaps.push(t - last); last = t; seen = probes; }
+  }
+  assert.deepEqual(gaps, [60000, 5 * 60000, 15 * 60000, 15 * 60000]);
+});
+
+test('amendment 6: the user agent carries the app token once, with the device, at the end', () => {
+  const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) BillionaireKart/1.0.0 Chrome/156.0.8078.129 Electron/45.7.0 Safari/537.36';
+  const ua = shellUserAgent(chrome, 'Billionaire Kart', '1.0.0', 'macos', 'desktop');
+  assert.ok(ua.endsWith('Safari/537.36 BillionaireKart/1.0.0 (macos; desktop)'), ua);
+  assert.equal(ua.split('BillionaireKart/').length, 2);
+  assert.ok(shellUserAgent(chrome.replace(' BillionaireKart/1.0.0', ''), 'Billionaire Kart', '1.0.0', 'linux', 'handheld').endsWith('Safari/537.36 BillionaireKart/1.0.0 (linux; handheld)'));
 });

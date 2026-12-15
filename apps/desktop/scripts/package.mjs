@@ -10,7 +10,11 @@
    unless --skip-game and a copy is already there), the app icon, the security fuses below, and the bkart:// scheme
    (macOS: CFBundleURLTypes in Info.plist; Windows: registered by the app at first run; Linux: the app writes its
    own desktop entry at first run). Output goes to apps/desktop/out (gitignored). Exits non-zero on any failure.
-   CI calls it the same way on each runner; zip the folder afterwards if a download is wanted. */
+   CI calls it the same way on each runner. It stops at the folder: making the download archive is CI's step (C1):
+   win32-x64 zip, darwin-universal zip (ditto -c -k --keepParent, to keep the signature and links), linux-x64 tar.gz.
+   Linux: chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces
+   are blocked (Ubuntu 24.04 and later, by AppArmor) a downloaded folder will not start. The answer is a .deb or
+   AppImage with an AppArmor profile (owner decision); never ship --no-sandbox. */
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';

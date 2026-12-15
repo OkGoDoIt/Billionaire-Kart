@@ -18,11 +18,12 @@ function overlap(a, b) {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const num = v => Number.isFinite(v) ? Math.round(v) : NaN;
 
 /* What the window starts as: { bounds, mode, maximized }. `saved` is what window.json held (or null), `areas` the
    work areas of the connected displays (primary first). A saved rectangle is used only if a usable part of it
-   (64 x 64 px) is on some display, and never larger than that display; otherwise the first-run size, centred on the
+   (64 x 64 px) is on some display, moved and shrunk to fit inside that display; otherwise the first-run size, centred on the
    primary display and fitted to it. A handheld (Steam Deck) always starts full screen. */
 function initialState(saved, areas, form) {
   const primary = areas[0] || { x: 0, y: 0, width: FIRST.width, height: FIRST.height };
@@ -33,7 +34,9 @@ function initialState(saved, areas, form) {
     const best = areas.map(a => [a, overlap(r, a)]).sort((p, q) => q[1] - p[1])[0];
     if (best && best[1] >= 64 * 64) {
       const a = best[0];
-      bounds = { x: r.x, y: r.y, width: Math.min(r.width, a.width), height: Math.min(r.height, a.height) };
+      const width = Math.min(r.width, a.width), height = Math.min(r.height, a.height);
+      // wholly inside that display's work area, so the title bar can always be reached
+      bounds = { x: clamp(r.x, a.x, a.x + a.width - width), y: clamp(r.y, a.y, a.y + a.height - height), width, height };
     }
   }
   if (!bounds) {
@@ -45,14 +48,15 @@ function initialState(saved, areas, form) {
   return { bounds, mode, maximized: s.maximized === true && mode === 'windowed' };
 }
 
-/* What a key press means to the app, from Electron's before-input-event input: 'toggle' (F11, Alt+Enter), an edit
-   command on macOS (Cmd+X/C/V/A/Z, Shift+Cmd+Z: there is no Edit menu to carry them, and the room-name field needs
-   them), or null (the page gets it). */
-function keyAction(input, platform) {
+/* What a key press means to the app, from Electron's before-input-event input: 'toggle' (F11, Alt+Enter; a held key's
+   repeats are 'swallow', kept from the page but toggling nothing), an edit command on macOS (Cmd+X/C/V/A/Z,
+   Shift+Cmd+Z: there is no Edit menu to carry them, and the room-name field needs them), or null (the page gets it).
+   Only a desktop has window modes: on a handheld (Steam Deck) the keys reach the game as usual. */
+function keyAction(input, platform, form = 'desktop') {
   if (!input || input.type !== 'keyDown') return null;
   const { key, alt, control, meta, shift } = input;
-  if (key === 'F11' && !alt && !control && !meta && !shift) return 'toggle';
-  if (key === 'Enter' && alt && !control && !meta) return 'toggle';
+  const toggle = (key === 'F11' && !alt && !control && !meta && !shift) || (key === 'Enter' && alt && !control && !meta);
+  if (toggle && form === 'desktop') return input.isAutoRepeat ? 'swallow' : 'toggle';
   if (platform === 'darwin' && meta && !control && !alt) {
     const k = String(key).toLowerCase();
     if (k === 'z') return shift ? 'redo' : 'undo';
@@ -122,9 +126,10 @@ class WindowControl {
   start() {
     const { win } = this;
     win.webContents.on('before-input-event', (e, input) => {
-      const act = keyAction(input, this.platform);
+      const act = keyAction(input, this.platform, this.form);
       if (!act) return;
       e.preventDefault();   // F11 and Alt+Enter never reach the game (Enter would also pick a menu item)
+      if (act === 'swallow') return;
       if (act === 'toggle') this.setMode(this.mode === 'fullscreen' ? 'windowed' : 'fullscreen', input.key);
       else win.webContents[act]();
     });
@@ -156,7 +161,7 @@ class WindowControl {
   }
 
   /* The page's first view of the mode (sent after app.hello: a remembered full screen is not visible to it). */
-  hello() { this.send('window.changed', { mode: this.mode }); }
+  hello() { if (this.form === 'desktop') this.send('window.changed', { mode: this.mode }); }
 
   setMenu() {
     if (!this.Menu) return;
@@ -175,7 +180,7 @@ class WindowControl {
     const mode = this.mode;
     this.log('window: now', mode);
     this.setMenu();
-    this.send('window.changed', { mode });
+    if (this.form === 'desktop') this.send('window.changed', { mode });   // a handheld has no window capability (3.6.7)
     this._saveSoon();
     if (this.wanted && this.wanted !== mode) { const w = this.wanted; this.wanted = null; this.setMode(w, 'queued'); }
     else this.wanted = null;

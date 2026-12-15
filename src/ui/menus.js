@@ -356,8 +356,8 @@ export class Menus {
   s_quit() {
     const el = h('div', {}, h('div', { class: 'panel narrow' },
       h('h1', {}, 'Quit the game?'),
-      this.btn('Quit', () => P.quit(), { cls: 'go' }),
-      this.btn('Cancel', () => this.back(), { def: true })));
+      this.btn('Quit', () => P.quit(), { cls: 'danger' }),
+      this.btn('Cancel', () => this.back(), { def: true, back: true })));
     return { el };
   }
 

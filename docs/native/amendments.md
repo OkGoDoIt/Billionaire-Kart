@@ -126,3 +126,95 @@ Xcode is signed in to the owner's team, so signed device builds work for the lea
 - iOS and Android have not been run end to end with the web code of W3, W4b, and W6 (links, Back, pause, share, save
   picture, Vibration row, achievements).
 - Nothing in `.github/workflows/apps.yml` has run on GitHub yet. Windows and Linux packages have never been started.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# After the review wave
+
+Written on 15 December 2026, after the review fixes (web, Apple, Android, desktop, and CI) and the Apple TV app (T1) merged.
+It lists where the merged code differs from `architecture.md`, `lead-decisions.md`, and the two parts above. This part wins.
+How to build, run, and release is in `docs/native-apps.md` (package X1).
+
+## File names
+
+- `lead-decisions.md` and some code comments call the specification `20-architecture.md`, and `lead-decisions.md` calls
+  itself "22". The files are `architecture.md` and `lead-decisions.md`. Notes 01 to 10 and the two `21-review-*` files are
+  in `research/`.
+
+## In the architecture, but not in the code
+
+- **Cut by the lead:** the Content-Security-Policy (3.4 last bullet, 5.8, and its rows in 8, 12, and 13), `app-version.json`
+  and the update notice (2, 8, 10.3, 12, 13, open question 15), the privacy page and the delete control (D7, package L1),
+  and the Steam, Play Games, and iCloud packages. So `apps/desktop/update.js`, `apps/desktop/steam.js`, and
+  `privacy/index.html` do not exist.
+- **`apps/apple/TVProbe/`** (2, 9.3, 12) is `apps/apple/TV/`. The sideload app that section 8 marks "Later" is built.
+- **`apps/shared/icon-1024.png`** (2) does not exist. Every icon is made from the 512-pixel web icon.
+- **The desktop bundled copy** (2) is made by `apps/desktop/build-game.mjs`, which `scripts/package.mjs` calls. The package
+  script stops at the folder; the Apps workflow makes the archive.
+- **Edit menu** (10.3): there is none on macOS. `window.js` handles the edit shortcuts itself.
+- **`BK_SMOKE` and `BK_SMOKE_QUERY`** (10.3): the self-test is `--smoke[=<absolute path>.json]` and `--smoke-timeout=<s>`. It
+  boots to the title and does not run a race. `BK_SOFTWARE_GL=1` is as written.
+- **Desktop save dialog** (3.6.5): replaced by amendment 9. The app saves only a JPEG or PNG the game made itself, up to
+  20 MB, at most one every 2 seconds.
+- **Reached by nothing yet:** the page can send `ui.textInput`, but no shell offers `textInput`. `services.show` has no
+  button in the game. iOS and Android announce `motionGranted`, and the page does not read it.
+
+## Contract, as merged
+
+19. **Amendment 11 is built on both sides.** iOS, Android, and desktop announce `liveLink` and accept `url` in `nav.goLive`.
+    The Apple TV app does not: it takes no links.
+20. **The menu rule is checked again after the live check, except in one place.** iOS and desktop check that the page is on
+    `title` or `main` both before the live check and when it answers. Android does so for links from outside, but not for
+    `nav.goLive`. There, a player who starts a race within the 3 seconds the check may take can lose it to the live load.
+21. **`platform` and `os` may be `tvos`** (3.1), with `form: 'tv'`, from the Apple TV app. Its insets are 60 points top and
+    bottom and 80 at the sides. Android TV keeps 27 and 48. The admin's analytics have no label for `tvos`.
+22. **Which links move the bundled copy to the live one (5.2 step 1, amendment 2) differs.** Every app does it for a room
+    link and `?go=online`. iOS also does it for a challenge link (`/?c=<id>` and `/s/<id>`), at launch too. On Android and
+    desktop a challenge link that finds the bundled copy goes to the page, which hands it back through `nav.goLive`.
+23. **Links while a failed live load is backing off (amendment 3) differ too.** Desktop gives the link to the bundled page
+    without a new check. iOS and Android check again, because a link is the player's own act. The lead has not chosen one rule.
+24. **The live check on iOS and Android refuses redirects.** Desktop follows them.
+25. **`keepAwake` on desktop** is announced and uses `powerSaveBlocker`, as 3.6.8 says.
+26. **When a page keeps crashing (amendment 4)**, each app ends differently. iOS shows "The game didn't load." with Reload.
+    Desktop asks "The game stopped." with Reload and Quit. Android shows an empty screen with no words, and a tap, Enter, or
+    the A button starts the game again.
+27. **Sizes (3.2).** A `store.set` may hold 2.5 MiB counted in the page's characters. iOS measures UTF-8 bytes and allows
+    three per character.
+
+## The save
+
+- **64 keys (3.4, 3.6.1) is still the limit in every app.** A ghost takes one key per track and engine class, so 13 tracks
+  use up to 53 with the main save, and a debug build adds the probe page's key. Sixteen tracks pass the limit. New ghosts
+  are then refused with only a log line. Raise the limit in all four stores before the sixteenth track.
+- **A damaged save file is kept**, not only treated as absent: iOS renames it, and desktop copies it to `.bad`. Desktop
+  writes nothing for a key whose file it could not read.
+- **Apple TV:** the main save is in user defaults, at most 400 KB, and ghosts are in the caches folder, which tvOS may clear.
+
+## Shells
+
+- **iOS:** the build script is `apps/apple/scripts/build-game.sh`, and it first checks the Game Center files. The simulators
+  run iOS 27.0: the iOS 27.1 runtime would not create them on this Mac. There are more debug launch arguments than 10.1 lists.
+- **Android:** `configChanges` (10.2) also holds `locale`, `layoutDirection`, `mcc`, `mnc`, `fontWeightAdjustment`,
+  `grammaticalGender`, `colorMode`, and `touchscreen`. Debug builds also take the overrides as intent extras. The version
+  code is the commit count. `bundleRelease` fails without a signing key; `assembleRelease` does not. The TV banner is in
+  `drawable-xhdpi` and `drawable-xxxhdpi`.
+- **Desktop:** a packaged app refuses 16 switches, not three (`BAD_SWITCHES` in `main.js`).
+- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`. `platform-check` and
+  `pad-scroll-check` are advisory there, because both fail with software rendering. No deploy waits for the job.
+
+## Settled from "Known items for the last wave"
+
+- The three web items are fixed: no touch controls while the game is on the TV, a pause card that names the device, and a
+  race hint on a TV that never names a key. The last one applies to Android TV and Apple TV alike.
+- iOS has run with the merged web code for links, share, and Save picture. On Android and desktop, the page's half of
+  amendment 11 has not been run together with the app's half.
+- The Apps workflow still has not run on GitHub.
+
+## Left open by the review
+
+- Android's `nav.goLive` does not check the screen again (point 20).
+- The achievement line "Pass seven rivals in one race." counts places gained, not seven different rivals. The line is also
+  in the Game Center files, so change `src/content/achievements.js` and run `gamekit.mjs` together.
+- Android's "Update needed" screen uses the system font, because Android cannot read the game's WOFF2 files.
+- A link to `/s/<id>.jpg` still opens the Android app (amendment 16).
+- The first iOS launch after an install is slow in the Simulator, and the cause is not known.

@@ -7,10 +7,13 @@
         app.bootFailed before app.ready -> BUNDLED; app.ready -> LIVE
      5. BUNDLED loads <bundled>/ and is final for this attempt.
    While bundled, the controller probes again (every 60 s, backing off 1, 5, 15 min after failures, and at once on
-   resume) and reports changes; a live load happens again only when the player asks (nav.goLive). A live load that
-   fails takes the offer away (liveAvailable false) and backs off, so a bad live deploy cannot pull the player into
-   the same failing load on every tap. A renderer that crashes restarts at START, at most CRASH_MAX times within
-   CRASH_WINDOW_MS; after that it loads the bundled copy once, and if that keeps crashing too it stops. The Electron
+   resume) and reports changes; a live load happens again only when the player asks (nav.goLive), or when a room or
+   Online link arrives on the title or main menu (liveForLink, amendment 2). A live load that fails takes the offer
+   away (liveAvailable false) and checks again after 1, then 5, then 15 minutes; that count resets only when a live
+   page reaches app.ready (amendment 3), so a bad live deploy cannot pull the player into the same failing load on
+   every tap. A renderer that crashes restarts at START, at most CRASH_MAX times within CRASH_WINDOW_MS; after that
+   it loads the bundled copy once, and if that keeps crashing too it stops until the app comes back to the
+   foreground (amendment 4). The Electron
    parts (loading, the probe request, timers) are passed in, so this file runs under plain Node in tests. */
 
 const COMMIT_MS = 8000, BOOT_MS = 5000, PROBE_MS = 3000;
@@ -36,7 +39,8 @@ class LoadController {
     this.watch = false;
     this.liveAvailable = false;
     this.liveFailedAt = 0;
-    this.failures = 0;
+    this.failures = 0;          // live loads that failed since the last live app.ready
+    this.misses = 0;            // background probes that failed since the last one that answered
     this.crashes = [];          // times of recent renderer crashes
     this.crashLoop = false;     // the bundled copy has been loaded once because of them
     this._t = null; this._probeT = null;
@@ -88,6 +92,29 @@ class LoadController {
     this._scheduleProbe(probeIn);
   }
 
+  /* A room or Online link reached the bundled page on its title or main menu: try the live game first.
+     beforeLoad() runs just before the live load starts (the caller hands the link to that load). Resolves true if
+     the live game is loading, false if the link should go to the bundled page. */
+  async liveForLink(beforeLoad = () => {}) {
+    if (this.state !== 'bundled') return false;
+    const g = this.gen;
+    const ok = await this.probe();
+    if (g !== this.gen || this.state !== 'bundled') return false;
+    this._setAvailable(ok);
+    if (!ok) { this.misses++; this._scheduleProbe(this._backoff()); return false; }
+    this._clearProbe();
+    beforeLoad();
+    this._live('/', true);
+    return true;
+  }
+
+  /* The app is in front again: a page that stopped after crashing gets one more go. */
+  onForeground() {
+    if (this.state !== 'stopped') return;
+    this.crashes = []; this.crashLoop = false;
+    this.start('foreground after crashes');
+  }
+
   /* The renderer died (not a clean exit). */
   onCrash(reason) {
     const t = this.now();
@@ -136,14 +163,14 @@ class LoadController {
     const ok = await this.probe();
     if (g !== this.gen || this.state !== 'bundled') return;
     this._setAvailable(ok);
-    if (!ok) { this.failures++; return this._scheduleProbe(this._backoff()); }
+    if (!ok) { this.misses++; return this._scheduleProbe(this._backoff()); }
     this._live(then === 'online' ? '/?go=online' : '/', true);
   }
 
   /* Resume from sleep, network back: probe now if bundled. */
   probeNow() { if (this.state === 'bundled') this._scheduleProbe(0); }
 
-  _backoff() { return BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length) - 1] || BACKOFF_MS[0]; }
+  _backoff() { return BACKOFF_MS[Math.min(Math.max(this.failures, this.misses), BACKOFF_MS.length) - 1] || BACKOFF_MS[0]; }
 
   _scheduleProbe(ms) {
     this._clearProbe();
@@ -154,7 +181,7 @@ class LoadController {
       const ok = await this.probe();
       if (g !== this.gen || this.state !== 'bundled') return;
       this._setAvailable(ok);
-      if (ok) this.failures = 0; else this.failures++;
+      if (ok) this.misses = 0; else this.misses++;
       this._scheduleProbe(ok ? REPROBE_OK_MS : this._backoff());
     }, ms);
   }

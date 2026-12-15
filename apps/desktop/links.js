@@ -30,4 +30,32 @@ function fromArgv(argv, liveOrigin) {
   return null;
 }
 
-module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv };
+/* A link only the live game can serve: a room (?room=) or straight to Online (?go=online). */
+function wantsLive(url) {
+  try { const q = new URL(url).searchParams; return q.has('room') || q.get('go') === 'online'; } catch { return false; }
+}
+
+/* Linux: the system finds a bkart:// handler through a desktop entry (MimeType=x-scheme-handler/bkart), and a plain
+   folder installs none. The packaged app writes its own, hidden from menus, pointing at wherever it was unpacked:
+   ${XDG_DATA_HOME:-~/.local/share}/applications/billionaire-kart.desktop (package.json desktopName). Electron's
+   setAsDefaultProtocolClient then makes it the handler. Returns true, or the reason it did not. */
+const DESKTOP_FILE = 'billionaire-kart.desktop';
+const quoteExec = p => '"' + p.replace(/[\\"`$]/g, c => '\\' + c).replace(/\\/g, '\\\\').replace(/%/g, '%%') + '"';
+function desktopEntry(exe, icon) {
+  return ['[Desktop Entry]', 'Type=Application', 'Name=Billionaire Kart', `Exec=${quoteExec(exe)} %u`,
+    ...(icon ? [`Icon=${icon}`] : []), 'Terminal=false', 'NoDisplay=true', 'Categories=Game;', `MimeType=x-scheme-handler/${SCHEME};`, ''].join('\n');
+}
+function installDesktopEntry({ env = {}, home, exe, icon, fs = require('node:fs'), path = require('node:path') }) {
+  if (typeof exe !== 'string' || !path.isAbsolute(exe) || /[\n\r]/.test(exe)) return 'no usable path to the app';
+  const data = env.XDG_DATA_HOME && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(home, '.local', 'share');
+  const file = path.join(data, 'applications', DESKTOP_FILE);
+  const text = desktopEntry(exe, icon && !/[\n\r]/.test(icon) ? icon : null);
+  try {
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return true;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    return true;
+  } catch (e) { return String(e && e.message || e); }
+}
+
+module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, wantsLive, desktopEntry, installDesktopEntry, DESKTOP_FILE };

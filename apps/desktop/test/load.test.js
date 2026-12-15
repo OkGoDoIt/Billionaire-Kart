@@ -193,3 +193,73 @@ test('the probe wants a commit SHA, not just any 200', async () => {
   assert.equal(await probeLive(f(404, 'abcdef1'), LIVE), false);
   assert.equal(await probeLive(async () => { throw new Error('refused'); }, LIVE), false);
 });
+
+test('amendment 2: a room link on the bundled title tries live first, with the link for the live page', async () => {
+  const r = rig({ probe: false });
+  await r.c.start();                                         // site down: bundled
+  r.setProbe(true);
+  let handed = 0;
+  assert.equal(await r.c.liveForLink(() => { handed++; }), true);
+  assert.equal(handed, 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+  assert.equal(r.c.state, 'loading');
+  r.c.onCommit(LIVE + '/', 200); r.c.onMessage('app.boot', LIVE); r.c.onMessage('app.ready', LIVE);
+  assert.equal(r.c.state, 'live');
+  // site still down: the bundled page keeps the link, nothing reloads
+  const d = rig({ probe: false });
+  await d.c.start();
+  const n = d.loads.length;
+  assert.equal(await d.c.liveForLink(() => assert.fail('must not hand the link to a live load')), false);
+  assert.equal(d.loads.length, n);
+  assert.equal(d.c.state, 'bundled');
+  // not on the bundled copy: nothing to do here
+  const l = rig();
+  await l.c.start();
+  assert.equal(await l.c.liveForLink(), false);
+});
+
+test('amendment 3: live loads that keep failing back off 1, 5, then 15 minutes, until a live app.ready', async () => {
+  let probes = 0;
+  const r = rig({ probe: () => { probes++; return true; } });
+  r.c.isOnline = () => false;
+  await r.c.start();                                         // offline at launch: bundled
+  r.c.isOnline = () => true;
+  const failOnce = async () => {
+    await r.c.goLive('title');
+    r.c.onCommit(LIVE + '/', 502);                           // the site answers the probe but serves errors
+    assert.equal(r.c.state, 'bundled');
+    assert.equal(r.c.liveAvailable, false);
+  };
+  const nextProbeAfter = async () => { const p = probes; let t = 0; while (probes === p && t < 30 * 60000) { await r.advance(1000); t += 1000; } return t; };
+  await r.advance(60000);
+  await failOnce();
+  assert.equal(await nextProbeAfter(), 60000);
+  await failOnce();
+  assert.equal(await nextProbeAfter(), 5 * 60000);
+  await failOnce();
+  assert.equal(await nextProbeAfter(), 15 * 60000);
+  await failOnce();
+  assert.equal(await nextProbeAfter(), 15 * 60000);
+  // a live page that gets ready resets the count
+  await r.c.goLive('title');
+  r.c.onCommit(LIVE + '/', 200); r.c.onMessage('app.boot', LIVE); r.c.onMessage('app.ready', LIVE);
+  assert.equal(r.c.failures, 0);
+});
+
+test('amendment 4: after the crash loop stops, coming back to the foreground gives it one more go', async () => {
+  const r = rig();
+  await r.c.start();
+  r.c.onForeground();                                        // nothing to do while running
+  assert.equal(r.loads.length, 1);
+  for (let i = 0; i < 5; i++) await r.c.onCrash('crashed');
+  assert.equal(r.c.state, 'stopped');
+  const n = r.loads.length;
+  await r.advance(60 * 60000);
+  assert.equal(r.loads.length, n);
+  r.c.onForeground();
+  await r.advance(0);
+  assert.equal(r.loads.length, n + 1);
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+  await r.c.onCrash('crashed');                              // a fresh budget of restarts
+  assert.equal(r.loads.at(-1), 'live ' + LIVE + '/');
+});

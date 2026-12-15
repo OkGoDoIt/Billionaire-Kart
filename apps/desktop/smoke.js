@@ -1,0 +1,108 @@
+'use strict';
+/* Smoke mode (architecture 10.3, 12 E2): `--smoke` starts the app with a hidden window on the bundled copy, waits
+   for the game's app.ready and a rendered frame, prints one line of JSON, and exits 0; on any failure, or after the
+   timeout, it prints the reason and exits 1. CI runs the real packaged app this way on Windows and Linux.
+
+     <app> --smoke [--smoke=<absolute path>.json] [--smoke-timeout=<seconds>]
+     env BK_SOFTWARE_GL=1   software rendering (SwiftShader) for machines without a GPU
+
+   It is honoured in packaged builds on purpose (the review's one exception, 10.3): it can only force the bundled
+   origin, it never widens the allow-list, and it runs on a throwaway profile and save folder, so the player's own
+   save, window size, and cookies are never touched. The parsing below is plain Node and unit-tested. */
+
+const DEFAULT_TIMEOUT_S = 120;
+
+/* -> null (not a smoke run) or { out, timeoutMs, softwareGl }. Anything malformed is ignored, not guessed. */
+function smokeOptions(argv, env = {}) {
+  if (!Array.isArray(argv)) return null;
+  const arg = name => argv.find(a => typeof a === 'string' && (a === '--' + name || a.startsWith('--' + name + '=')));
+  const smoke = arg('smoke');
+  if (!smoke) return null;
+  const val = smoke.includes('=') ? smoke.slice(smoke.indexOf('=') + 1) : '';
+  const abs = /^(\/|[A-Za-z]:[\\/])/.test(val);
+  const out = val && abs && /\.json$/i.test(val) && val.length < 1000 && !val.includes('\0') ? val : null;
+  const t = arg('smoke-timeout');
+  const secs = t ? Number(t.slice(t.indexOf('=') + 1)) : NaN;
+  const timeoutMs = (Number.isInteger(secs) && secs >= 5 && secs <= 900 ? secs : DEFAULT_TIMEOUT_S) * 1000;
+  return { out, timeoutMs, softwareGl: env.BK_SOFTWARE_GL === '1' };
+}
+
+/* The command-line switches for software rendering (the same set tools/boot-check.mjs uses in CI). */
+const SOFTWARE_GL = [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader'], ['ignore-gpu-blocklist']];
+
+/* Runs inside the page after app.ready: the renderer string, and whether frames are being drawn. */
+const PAGE_CHECK = `(async () => {
+  const r = window.BK && window.BK.gfx && window.BK.gfx.renderer;
+  if (!r) return { error: 'no renderer on window.BK' };
+  const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  const before = r.info.render.frame;
+  const t0 = performance.now();
+  while (r.info.render.frame <= before && performance.now() - t0 < 10000) await new Promise(res => requestAnimationFrame(res));
+  return { renderer, frames: r.info.render.frame, drawing: r.info.render.frame > before, webgl2: typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext };
+})()`;
+
+/* Whether a captured picture has more than one colour (a black or blank window fails). `bitmap` is BGRA. */
+function hasPicture(bitmap) {
+  if (!bitmap || bitmap.length < 8) return false;
+  const seen = new Set();
+  const step = Math.max(4, Math.floor(bitmap.length / 4 / 4000) * 4);
+  for (let i = 0; i + 2 < bitmap.length; i += step) {
+    seen.add((bitmap[i] >> 3) << 10 | (bitmap[i + 1] >> 3) << 5 | (bitmap[i + 2] >> 3));
+    if (seen.size > 8) return true;
+  }
+  return false;
+}
+
+/* One smoke run. `report(obj, code)` prints and exits. Call the on* hooks from main.js. */
+class Smoke {
+  constructor({ opts, build, version, os, arch, report, log = () => {}, now = Date.now }) {
+    Object.assign(this, { opts, build, version, os, arch, report, log, now });
+    this.t0 = now();
+    this.errors = [];
+    this.over = false;
+    this.timer = setTimeout(() => this.fail(`timeout: ${this.stage} after ${Math.round(opts.timeoutMs / 1000)} s`), opts.timeoutMs);
+    this.stage = 'no app.ready';
+  }
+
+  attach(win) { this.win = win; }
+
+  /* Anything that means the copy in the app is broken. */
+  problem(what) { if (!this.over && this.errors.length < 20) this.errors.push(String(what).slice(0, 300)); }
+  onConsole(level, message, source) { if (level === 'error' || level === 3) this.problem(`console: ${message}${source ? ' (' + source + ')' : ''}`); }
+  on404(p) { this.problem('missing file: ' + p); }
+  onFailLoad(code, url) { this.fail(`load failed ${code} ${url}`); }
+  onGone(reason) { this.fail('renderer gone: ' + reason); }
+  onBootFailed(reason) { this.fail('the game did not start: ' + (reason || 'bootFailed')); }
+
+  async onReady() {
+    if (this.over || this.readyAt) return;
+    this.readyAt = this.now();
+    this.stage = 'no frame drawn';
+    try {
+      const wc = this.win.webContents;
+      const r = await wc.executeJavaScript(PAGE_CHECK, true);
+      if (r && r.error) return this.fail(r.error);
+      if (!r || !r.drawing) return this.fail('no frame drawn after app.ready');
+      this.stage = 'no picture';
+      const img = await wc.capturePage();
+      const size = img.getSize();
+      if (!hasPicture(img.toBitmap())) return this.fail(`the window is blank (${size.width}x${size.height})`);
+      if (this.errors.length) return this.fail(this.errors[0]);
+      this.finish({ ok: true, renderer: r.renderer, webgl2: r.webgl2, frames: r.frames, size: `${size.width}x${size.height}`, readyMs: this.readyAt - this.t0 });
+    } catch (e) { this.fail('check failed: ' + (e && e.message || e)); }
+  }
+
+  fail(reason) { this.finish({ ok: false, reason: String(reason).slice(0, 500), errors: this.errors.length ? this.errors : undefined }); }
+
+  finish(result) {
+    if (this.over) return;
+    this.over = true;
+    clearTimeout(this.timer);
+    const line = { ok: result.ok, build: this.build || null, renderer: result.renderer ?? null, ms: this.now() - this.t0, ...result,
+      version: this.version, os: this.os, arch: this.arch, mode: 'bundled', softwareGl: this.opts.softwareGl };
+    this.report(line, result.ok ? 0 : 1);
+  }
+}
+
+module.exports = { smokeOptions, Smoke, hasPicture, SOFTWARE_GL, PAGE_CHECK, DEFAULT_TIMEOUT_S };

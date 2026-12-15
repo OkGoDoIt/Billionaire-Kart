@@ -41,7 +41,7 @@ struct ShellConfig {
             return arguments[i + 1]
         }
         if let url = arg("-BKLiveURL") {
-            if url.range(of: #"^http://localhost:\d{2,5}$"#, options: .regularExpression) != nil {
+            if url.range(of: #"^http://localhost:\d{2,5}\z"#, options: .regularExpression) != nil {
                 c.liveOrigin = url
             } else {
                 BKLog.say("config: ignored -BKLiveURL \(url) (must be http://localhost:<port>)")
@@ -49,7 +49,7 @@ struct ShellConfig {
         }
         if let f = arg("-BKForceBundled") { c.forceBundled = ["YES", "yes", "1", "true"].contains(f) }
         if let p = arg("-BKStartPath") {
-            if p.range(of: #"^/[A-Za-z0-9._~/?&=%,:+-]{0,300}$"#, options: .regularExpression) != nil, !p.contains("..") {
+            if p.range(of: #"^/[A-Za-z0-9._~/?&=%,:+-]{0,300}\z"#, options: .regularExpression) != nil, !p.contains("..") {
                 c.startPath = p
             } else {
                 BKLog.say("config: ignored -BKStartPath \(p)")

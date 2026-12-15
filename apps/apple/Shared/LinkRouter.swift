@@ -9,7 +9,7 @@ struct LinkRouter {
     let liveOrigin: String
     var releaseHost = ShellConfig.releaseLiveHost
 
-    static let roomRegex = try! NSRegularExpression(pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{4}$")
+    static let roomRegex = try! NSRegularExpression(pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{4}\\z")
 
     /// (url on liveOrigin, source) or nil.
     func translate(_ url: URL) -> (url: String, source: String)? {

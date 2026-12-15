@@ -44,7 +44,8 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
 
     private(set) var caps: [String] = []
     private var handlers: [String: Handler] = [:]
-    private var pending: [String] = []
+    /// Events waiting for the current page's app.hello: (event name, message text).
+    private var pending: [(ev: String, text: String)] = []
     private var helloSeen = false
     private var lastSideEffect = Date.distantPast
     private var rateWindows: [String: (start: Date, count: Int)] = [:]
@@ -151,21 +152,24 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     func send(event: String, data: Args = [:]) {
         guard let text = BridgeHost.json(["v": 1, "ev": event, "data": data]) else { return }
         if helloSeen { deliver(text) } else {
-            pending.append(text)
+            pending.append((event, text))
             if pending.count > 256 { pending.removeFirst(pending.count - 256) }
         }
     }
 
-    /// A new main-frame document: it has not said hello yet.
+    /// A new main-frame document: it has not said hello yet. Events queued for the page that left are dropped (its
+    /// pause, resume, liveAvailable, and store.changed say nothing true about the new page, whose BKShell snapshot is
+    /// current), except link.open: a link the player tapped still has to reach whichever page says hello next.
     func pageChanged() {
         helloSeen = false
+        pending.removeAll { $0.ev != "link.open" }
     }
 
     private func helloReceived() {
         helloSeen = true
         let queued = pending
         pending = []
-        for text in queued { deliver(text) }
+        for item in queued { deliver(item.text) }
         onHello?()
     }
 
@@ -179,8 +183,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let frame = message.frameInfo
-        let o = frame.securityOrigin
-        let origin = o.port == 0 ? "\(o.protocol)://\(o.host)" : "\(o.protocol)://\(o.host):\(o.port)"
+        let origin = frame.securityOrigin.originString
         guard frame.isMainFrame else {
             drop("not the main frame", origin: origin)
             replyHandler(nil, nil)
@@ -297,6 +300,11 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     static func jsonString(_ s: String) -> String {
         jsonArray([s]).map { String($0.dropFirst().dropLast()) } ?? "\"\""
     }
+}
+
+extension WKSecurityOrigin {
+    /// "scheme://host[:port]", the form the allow-list uses.
+    var originString: String { port == 0 ? "\(self.protocol)://\(host)" : "\(self.protocol)://\(host):\(port)" }
 }
 
 // MARK: argument readers (3.4: every command validates types and ranges)

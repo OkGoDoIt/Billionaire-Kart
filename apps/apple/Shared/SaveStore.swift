@@ -25,7 +25,7 @@ final class SaveStore {
     static let maxKeys = 64
     static let maxBytes = 20 * 1024 * 1024
     static let mainKey = "billionaire-kart-v2"
-    private static let keyRegex = try! NSRegularExpression(pattern: "^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$")
+    private static let keyRegex = try! NSRegularExpression(pattern: "^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?\\z")
 
     let directory: URL
     private(set) var entries: [String: Entry] = [:]

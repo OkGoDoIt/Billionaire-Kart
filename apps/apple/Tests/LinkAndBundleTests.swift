@@ -27,6 +27,7 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertFalse(LinkRouter.needsLive("https://x/?room=ABCD"))   // vowels are never in a room code
         XCTAssertFalse(LinkRouter.needsLive("https://x/?c=abc"))
         XCTAssertFalse(LinkRouter.needsLive(nil))
+        XCTAssertFalse(LinkRouter.needsLive("https://x/?room=BCDF%0A"))   // a trailing newline is not a room code
     }
 
     func testBundlePaths() {

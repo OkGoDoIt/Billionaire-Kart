@@ -49,7 +49,8 @@ final class SaveStoreTests: XCTestCase {
     func testKeysOutsideThePatternAreRejected() {
         let s = reopen()
         for bad in ["bk-install", "billionaire-kart-v1", "billionaire-kart-v2:", "billionaire-kart-v2:../x",
-                    "billionaire-kart-v2:a/b", "billionaire-kart-v2:" + String(repeating: "x", count: 121)] {
+                    "billionaire-kart-v2:a/b", "billionaire-kart-v2:" + String(repeating: "x", count: 121),
+                    "billionaire-kart-v2\n", "billionaire-kart-v2:ghost\n", "billionaire-kart-v2\r\n"] {
             XCTAssertEqual(s.set(key: bad, value: "x", at: 1, base: 0), .invalid("key"), bad)
         }
         XCTAssertEqual(s.set(key: "billionaire-kart-v2:ghost:silicon-valley:150", value: "x", at: 1, base: 0), .written)

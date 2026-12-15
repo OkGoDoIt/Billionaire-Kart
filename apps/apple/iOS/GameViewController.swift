@@ -143,12 +143,18 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             return
         }
         BKLog.say("link: \(url.absoluteString.prefix(200)) -> \(link.prefix(200)) (\(source), \(warm ? "warm" : "cold"))")
-        if warm && started {
-            BKLog.say("link: link.open queued for the page")
-            bridge.send(event: "link.open", data: ["url": link, "source": source])
-        } else {
+        guard warm && started else {
             loader.launchUrl = link
+            return
         }
+        let toPage = { [weak self] in
+            BKLog.say("link: link.open queued for the page")
+            self?.bridge.send(event: "link.open", data: ["url": link, "source": source])
+        }
+        // A room or ?go=online link while the bundled copy is up: try the live copy first, as a cold launch would
+        // (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
+        if LinkRouter.needsLive(link), loader.goLive(link: link, ifDown: toPage) { return }
+        toPage()
     }
 
     func lifecycle(pause: Bool, reason: String) {
@@ -261,6 +267,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if items.isEmpty, let title = a.string("title", max: 400), !title.isEmpty { items.append(title) }
         guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
+        // One sheet at a time: UIKit ignores a second present() and the first request would never be answered.
+        guard presentedViewController == nil else {
+            return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
+        }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = webView
@@ -425,16 +435,22 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// answered the game's own flick card (the native save has settings.motionAsked and settings.flickTrick true).
     func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        let o = origin.port == 0 ? "\(origin.protocol)://\(origin.host)" : "\(origin.protocol)://\(origin.host):\(origin.port)"
+        let o = origin.originString
         let grant = frame.isMainFrame && config.isAllowed(origin: o) && flickCardAnswered()
         BKLog.say("permission: motion for \(o): \(grant ? "grant" : "prompt")")
         decisionHandler(grant ? .grant : .prompt)
     }
 
+    /// Camera alone (the QR scan on the join screen), for our own page in the main frame: WebKit and the OS ask the
+    /// player. The microphone, and camera with microphone, are always denied (3.4).
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(.prompt)   // WebKit and the OS ask the player
+        let o = origin.originString
+        let ask = type == .camera && frame.isMainFrame && config.isAllowed(origin: o)
+        let what = type == .camera ? "camera" : type == .microphone ? "microphone" : "camera and microphone"
+        BKLog.say("permission: \(what) for \(o): \(ask ? "prompt" : "deny")")
+        decisionHandler(ask ? .prompt : .deny)
     }
 
     @available(iOS 27.0, *)

@@ -7,9 +7,16 @@ const g = typeof window !== 'undefined' ? window : null;
 const FORMS = ['phone', 'tablet', 'tv', 'desktop', 'handheld'];
 let usedKeyboard = false, usedTouch = false, last = null;   // last: 'touch' | 'pad' | 'keyboard' | 'mouse'
 
+/** A key typed into a text field, or by an on-screen keyboard (IME): no proof of a keyboard to drive with. A real
+    keyboard counts from its first press outside a field. */
+const typing = e => {
+  const t = e.target;
+  return e.isComposing || e.keyCode === 229 || (typeof HTMLInputElement !== 'undefined' && t instanceof HTMLInputElement)
+    || (typeof HTMLTextAreaElement !== 'undefined' && t instanceof HTMLTextAreaElement) || !!t?.isContentEditable;
+};
 // listened for in a browser too (passive, nothing else happens), so primaryInput() follows the player everywhere
 if (g && typeof g.addEventListener === 'function') {
-  g.addEventListener('keydown', e => { if (e.isTrusted) { usedKeyboard = true; last = 'keyboard'; } }, { capture: true, passive: true });
+  g.addEventListener('keydown', e => { if (e.isTrusted && !typing(e)) { usedKeyboard = true; last = 'keyboard'; } }, { capture: true, passive: true });
   g.addEventListener('touchstart', e => { if (e.isTrusted) { usedTouch = true; last = 'touch'; } }, { capture: true, passive: true });
   g.addEventListener('pointerdown', e => { if (e.isTrusted && e.pointerType === 'mouse') last = 'mouse'; }, { capture: true, passive: true });
 }

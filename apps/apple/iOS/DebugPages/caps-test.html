@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Capability test</title>
+<style>
+body { background: #0b1026; color: #fff; font: 14px -apple-system, sans-serif; margin: 0;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 12px calc(env(safe-area-inset-left) + 12px); }
+h1 { font-size: 17px; margin: 0 0 6px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+button { font: 600 13px -apple-system, sans-serif; padding: 10px 4px; border-radius: 8px; border: 0; background: #1d2a6b; color: #fff; }
+#out div { padding: 2px 0; border-bottom: 1px solid #1d2a6b; color: #c7ccd4; }
+#out div.ok { color: #2ee6a6; } #out div.bad { color: #ff3b4e; }
+</style>
+</head>
+<body>
+<h1>Capability test (debug builds only)</h1>
+<div class="grid">
+  <button id="motion">Ask motion</button>
+  <button id="flick">Mark flick card</button>
+  <button id="camera">Camera</button>
+  <button id="share">Share</button>
+  <button id="save">Save image</button>
+  <button id="ext">Open external</button>
+  <button id="land">Lock landscape</button>
+  <button id="any">Any orientation</button>
+  <button id="racing">Racing chrome</button>
+  <button id="awake">Keep awake</button>
+  <button id="sleep">Allow sleep</button>
+  <button id="menu">Menu chrome</button>
+</div>
+<div id="out"></div>
+<script>
+const out = document.getElementById('out');
+const S = window.BKShell;
+const MAIN = 'billionaire-kart-v2';
+let nextId = 1, motionEvents = 0;
+const waiting = {};
+function row(text, cls) {
+  const d = document.createElement('div');
+  if (cls !== undefined) d.className = cls ? 'ok' : 'bad';
+  d.textContent = new Date().toISOString().slice(11, 19) + ' ' + text;
+  out.prepend(d);
+  if (S) notify('debug.log', { text: 'capstest: ' + text });
+}
+function notify(cmd, args) { S.post(JSON.stringify({ v: 1, cmd, args })); }
+function request(cmd, args) {
+  const id = nextId++;
+  return new Promise(resolve => { waiting[id] = resolve; S.post(JSON.stringify({ v: 1, id, cmd, args })); });
+}
+function rect(el) { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }
+function poster() {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 400;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b1026'; g.fillRect(0, 0, 600, 400);
+  g.fillStyle = '#ffcc33'; g.font = 'bold 44px -apple-system'; g.fillText('Capability test', 40, 120);
+  g.fillStyle = '#ff3b4e'; g.fillRect(40, 180, 520, 40);
+  g.fillStyle = '#fff'; g.font = '24px -apple-system'; g.fillText(new Date().toISOString(), 40, 300);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+if (!S) row('BKShell absent on ' + location.origin, false);
+else {
+  S.listen(s => {
+    const m = JSON.parse(s);
+    if (m.re && waiting[m.re]) { waiting[m.re](m); delete waiting[m.re]; }
+    else if (m.ev) row('event ' + m.ev + ' ' + JSON.stringify(m.data).slice(0, 200));
+  });
+  notify('app.hello', { contract: 1, web: '', mode: S.mode });
+  const main = S.save[MAIN];
+  let settings = null;
+  try { settings = main ? JSON.parse(main.v).settings : null; } catch (e) {}
+  row('origin ' + location.origin + ', caps ' + S.caps.join(','));
+  row('native main save: ' + (main ? 'at ' + main.at + ', motionAsked ' + settings?.motionAsked + ', flickTrick ' + settings?.flickTrick : 'none'));
+  row('launchUrl ' + S.launchUrl);
+}
+addEventListener('devicemotion', () => {
+  motionEvents++;
+  if (motionEvents === 1) row('first devicemotion event', true);
+});
+
+// What the game does at boot: ask without a gesture.
+if (window.DeviceMotionEvent?.requestPermission) {
+  DeviceMotionEvent.requestPermission().then(r => row('motion at boot (no gesture): ' + r, r === 'granted'),
+    e => row('motion at boot (no gesture): rejected ' + e.name));
+}
+document.getElementById('motion').onclick = () => {
+  DeviceMotionEvent.requestPermission().then(r => row('motion on tap: ' + r, r === 'granted'),
+    e => row('motion on tap: rejected ' + e.name, false));
+};
+document.getElementById('flick').onclick = () => {
+  const main = S.save[MAIN];
+  let data = {};
+  try { data = main ? JSON.parse(main.v) : {}; } catch (e) {}
+  data.settings = Object.assign({}, data.settings, { motionAsked: true, flickTrick: true });
+  const at = Date.now();
+  notify('store.set', { key: MAIN, value: JSON.stringify(data), at, base: main ? main.at : 0 });
+  S.save[MAIN] = { v: JSON.stringify(data), at };
+  row('wrote the main save with motionAsked and flickTrick at ' + at);
+};
+document.getElementById('camera').onclick = async () => {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ video: true });
+    row('camera: stream with ' + st.getVideoTracks().length + ' video track(s)', true);
+    st.getTracks().forEach(t => t.stop());
+  } catch (e) { row('camera: ' + e.name + ' ' + e.message); }
+};
+document.getElementById('share').onclick = async e => {
+  const r = await request('share.open', { title: 'Capability test', text: 'Shared from the capability test', url: 'https://example.com/',
+    image: { mime: 'image/jpeg', base64: poster(), name: 'capability-test' }, anchor: rect(e.target) });
+  row('share.open: ' + JSON.stringify(r.ok ? r.value : r.error), r.ok);
+};
+document.getElementById('save').onclick = async () => {
+  const r = await request('media.saveImage', { mime: 'image/jpeg', base64: poster(), name: 'capability-test' });
+  row('media.saveImage: ' + JSON.stringify(r.ok ? r.value : r.error), r.ok);
+};
+document.getElementById('ext').onclick = async () => {
+  const r = await request('app.openExternal', { url: 'https://example.com/' });
+  row('app.openExternal: ' + JSON.stringify(r.ok ? r.value : r.error), r.ok);
+};
+document.getElementById('land').onclick = () => { notify('screen.orientation', { lock: 'landscape' }); row('sent screen.orientation landscape'); };
+document.getElementById('any').onclick = () => { notify('screen.orientation', { lock: 'any' }); row('sent screen.orientation any'); };
+document.getElementById('racing').onclick = () => { notify('screen.chrome', { racing: true }); row('sent screen.chrome racing'); };
+document.getElementById('menu').onclick = () => { notify('screen.chrome', { racing: false }); row('sent screen.chrome menu'); };
+document.getElementById('awake').onclick = () => { notify('screen.keepAwake', { on: true }); row('sent screen.keepAwake on'); };
+document.getElementById('sleep').onclick = () => { notify('screen.keepAwake', { on: false }); row('sent screen.keepAwake off'); };
+addEventListener('resize', () => row('viewport ' + innerWidth + 'x' + innerHeight));
+
+// ?auto=<list>: run steps without taps (headless checks), 3 s apart so the 2 s side-effect limit never trips.
+const auto = new URLSearchParams(location.search).get('auto');
+if (S && auto) {
+  const steps = { flick: 'flick', save: 'save', share: 'share', ext: 'ext', land: 'land', any: 'any', racing: 'racing',
+    menu: 'menu', awake: 'awake', sleep: 'sleep', camera: 'camera', motion: 'motion' };
+  auto.split(',').filter(s => steps[s]).forEach((s, i) => setTimeout(() => {
+    row('auto: ' + s);
+    document.getElementById(steps[s]).click();
+  }, 1500 + i * 3000));
+  if (auto.includes('burst')) setTimeout(async () => {   // two side effects inside 2 s: the second must be denied
+    const a = request('app.openExternal', { url: 'ftp://x/' }), b = request('media.saveImage', { mime: 'image/jpeg', base64: poster(), name: 'burst' });
+    const [ra, rb] = await Promise.all([a, b]);
+    row('burst: first ' + JSON.stringify(ra.ok ? ra.value : ra.error) + ', second ' + JSON.stringify(rb.ok ? rb.value : rb.error), !rb.ok && rb.error.code === 'denied');
+  }, 1000);
+}
+</script>
+</body>
+</html>

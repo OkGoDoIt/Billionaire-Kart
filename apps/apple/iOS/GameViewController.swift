@@ -1,0 +1,494 @@
+import UIKit
+import WebKit
+import Network
+import Photos
+
+/// The one screen: a full-screen WKWebView running the game, a native splash until the first page commits, and the
+/// phone capabilities of the bridge (architecture 3.6.1-3.6.9, 10.1).
+final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+    static let night = UIColor(red: 0x0b / 255.0, green: 0x10 / 255.0, blue: 0x26 / 255.0, alpha: 1)
+
+    let config = ShellConfig.load()
+    let store = SaveStore()
+    private(set) lazy var bridge = BridgeHost(isAllowedOrigin: { [config] in config.isAllowed(origin: $0) },
+                                               bundledOrigin: ShellConfig.bundledOrigin)
+    private(set) lazy var loader = LoadController(config: config, bridge: bridge)
+    private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
+
+    private var webView: WKWebView!
+    private let splash = UIView()
+    private let pathMonitor = NWPathMonitor()
+    private var started = false
+    private var bundledBuild = ""
+    private var racing = false
+    private var orientationLocked = false
+    private var keepAwake = false
+    #if DEBUG
+    private var allowAnyNavigation = false
+    #endif
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var os: String { isPad ? "ipados" : "ios" }
+    private var form: String { isPad ? "tablet" : "phone" }
+    private var shellVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    private var shellBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0" }
+
+    // MARK: view
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = GameViewController.night
+        let gameRoot = Bundle.main.url(forResource: "Game", withExtension: nil)
+            ?? Bundle.main.bundleURL.appendingPathComponent("Game")
+        bundledBuild = (try? String(contentsOf: gameRoot.appendingPathComponent("version.txt"), encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        precondition(!WKWebView.handlesURLScheme(ShellConfig.bundledScheme))
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()
+        cfg.setURLSchemeHandler(BundleSchemeHandler(root: gameRoot), forURLScheme: ShellConfig.bundledScheme)
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
+        cfg.dataDetectorTypes = []
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.allowsInlineMediaPlayback = true
+        // Appended to WebKit's own user agent; "Mobile/15E148" is WebKit's default application name, kept so the page
+        // still reads as a phone or tablet browser.
+        cfg.applicationNameForUserAgent = "Mobile/15E148 BillionaireKart/\(shellVersion) (\(os); \(form))"
+        bridge.install(in: cfg.userContentController)
+
+        webView = WKWebView(frame: view.bounds, configuration: cfg)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isOpaque = false
+        webView.backgroundColor = GameViewController.night
+        webView.underPageBackgroundColor = GameViewController.night
+        webView.scrollView.backgroundColor = GameViewController.night
+        webView.scrollView.isScrollEnabled = false
+        webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsLinkPreview = false
+        webView.allowsBackForwardNavigationGestures = false
+        #if DEBUG
+        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #endif
+        view.addSubview(webView)
+
+        splash.frame = view.bounds
+        splash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        splash.backgroundColor = GameViewController.night
+        view.addSubview(splash)
+
+        bridge.webView = webView
+        bridge.allowedOriginsForScript = config.allowedOrigins
+        bridge.shellFields = { [unowned self] in self.shellFields() }
+        bridge.isForeground = { UIApplication.shared.applicationState == .active }
+        loader.webView = webView
+        loader.onStart = { [weak self] in self?.showSplash(true) }
+        loader.onCommit = { [weak self] in self?.showSplash(false) }
+        registerCommands()
+        BKLog.say("shell: \(os) \(form), version \(shellVersion) (\(shellBuild)), bundled build \(bundledBuild.prefix(12)), caps \(bridge.caps.joined(separator: ","))")
+
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loader.networkChanged(satisfied: path.status == .satisfied)
+                self.startOnce()
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
+        // The first network answer normally arrives within milliseconds; never wait long for it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startOnce() }
+    }
+
+    private func startOnce() {
+        guard !started else { return }
+        started = true
+        #if DEBUG
+        if config.selfTest == "foreign-origin" { return runForeignOriginTest() }
+        // -BKTestLink <url>: the same path a link from the system takes, cold now and warm 5 s later (the
+        // Simulator asks before it opens a custom-scheme URL, which a headless test cannot answer).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-BKTestLink"), i + 1 < args.count, let url = URL(string: args[i + 1]) {
+            receiveLink(url, warm: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.receiveLink(url, warm: true) }
+        }
+        #endif
+        loader.start(reason: "launch")
+    }
+
+    private func showSplash(_ on: Bool) {
+        if on {
+            splash.alpha = 1
+            splash.isHidden = false
+        } else if !splash.isHidden {
+            UIView.animate(withDuration: 0.15, animations: { self.splash.alpha = 0 }) { _ in self.splash.isHidden = true }
+        }
+    }
+
+    private func shellFields() -> [String: Any] {
+        [
+            "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
+            "shellVersion": shellVersion, "shellBuild": shellBuild,
+            "liveOrigin": config.liveOrigin, "liveAvailable": loader.liveAvailable,
+            "bundledBuild": bundledBuild, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
+        ]
+    }
+
+    // MARK: links and lifecycle (from SceneDelegate)
+
+    func receiveLink(_ url: URL, warm: Bool) {
+        guard let (link, source) = links.translate(url) else {
+            BKLog.say("link: ignored \(url.scheme ?? "?")://\(url.host ?? "") link")
+            return
+        }
+        BKLog.say("link: \(url.absoluteString.prefix(200)) -> \(link.prefix(200)) (\(source), \(warm ? "warm" : "cold"))")
+        guard warm && started else {
+            loader.launchUrl = link
+            return
+        }
+        let toPage = { [weak self] in
+            BKLog.say("link: link.open queued for the page")
+            self?.bridge.send(event: "link.open", data: ["url": link, "source": source])
+        }
+        // A room or ?go=online link while the bundled copy is up: try the live copy first, as a cold launch would
+        // (the bundled copy can only say it cannot reach the online server). The page gets it if live is down.
+        if LinkRouter.needsLive(link), loader.goLive(link: link, ifDown: toPage) { return }
+        toPage()
+    }
+
+    func lifecycle(pause: Bool, reason: String) {
+        bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
+        if pause && reason == "background" {
+            UIApplication.shared.isIdleTimerDisabled = false
+            store.flush()
+        }
+        if !pause && reason == "inactive" {
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
+            webView?.becomeFirstResponder()
+        }
+    }
+
+    func cameToForeground(after away: TimeInterval) {
+        loader.cameToForeground(after: away)
+    }
+
+    // MARK: commands
+
+    private func registerCommands() {
+        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted"]
+        if !isPad { caps.append("orientation.lock") }
+        bridge.addCaps(caps)
+
+        bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
+
+        bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
+            guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
+                return reply(.failure(.invalid("url")))
+            }
+            UIApplication.shared.open(url) { ok in
+                reply(ok ? .success([:]) : .failure(BridgeHost.Failure(code: "failed", message: "open")))
+            }
+        }
+        bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in
+            self?.share(a, reply: reply)
+        }
+        bridge.onRequest("media.saveImage", cap: "saveImage", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in
+            self?.saveImage(a, reply: reply)
+        }
+        bridge.onNotice("screen.orientation", cap: "orientation") { [weak self] a in
+            guard let lock = a.string("lock", max: 20), lock == "landscape" || lock == "any" else { return }
+            self?.setOrientation(locked: lock == "landscape")
+        }
+        bridge.onNotice("screen.chrome", cap: "chrome") { [weak self] a in
+            guard let self, let r = a.bool("racing"), r != self.racing else { return }
+            self.racing = r
+            BKLog.say("chrome: \(r ? "racing (home indicator hidden, edges deferred)" : "menus")")
+            self.setNeedsUpdateOfHomeIndicatorAutoHidden()
+            self.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        }
+        bridge.onNotice("screen.keepAwake", cap: "keepAwake") { [weak self] a in
+            guard let self, let on = a.bool("on") else { return }
+            self.keepAwake = on
+            UIApplication.shared.isIdleTimerDisabled = on
+            BKLog.say("keepAwake: idle timer \(on ? "disabled" : "enabled")")
+        }
+        #if DEBUG
+        // Debug builds only, never announced: lets the shell's own test pages write to the log.
+        bridge.onNotice("debug.log") { a in BKLog.say("page: \(a.string("text", max: 8000) ?? "?")") }
+        #endif
+    }
+
+    private func storeSet(_ a: [String: Any]) {
+        guard let key = a.string("key", max: 200), let value = a.string("value", max: 2_500_000),
+              let at = a.number("at"), let base = a.number("base"), at > 0, at < 9.0e15, base >= 0, base < 9.0e15,
+              at == at.rounded(), base == base.rounded() else {
+            BKLog.say("store.set: invalid arguments, dropped")
+            return
+        }
+        switch store.set(key: key, value: value, at: Int64(at), base: Int64(base)) {
+        case .written:
+            BKLog.say("store.set: wrote \(key) at=\(Int64(at)) base=\(Int64(base)) (\(value.utf8.count) bytes)")
+            bridge.scheduleRebuild()
+        case .conflict(let mine):
+            BKLog.say("store.set: refused \(key): base \(Int64(base)) is not the stored stamp \(mine.at); sent store.changed")
+            bridge.send(event: "store.changed", data: ["key": key, "value": mine.v, "at": mine.at, "source": "conflict"])
+        case .invalid(let why):
+            BKLog.say("store.set: invalid \(why), dropped")
+        case .overLimit(let why):
+            BKLog.say("store.set: over the \(why) limit, dropped \(key)")
+        }
+    }
+
+    private static func decodeImage(_ a: [String: Any]) -> (Data, String)? {
+        guard let mime = a.string("mime", max: 40), mime == "image/jpeg" || mime == "image/png",
+              let b64 = a.string("base64", max: 4 * 1024 * 1024), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+              !data.isEmpty else { return nil }
+        var name = a.string("name", max: 120) ?? "billionaire-kart"
+        name = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || "-_. ".unicodeScalars.contains($0) })
+        if name.isEmpty { name = "billionaire-kart" }
+        let ext = mime == "image/png" ? "png" : "jpg"
+        if !name.lowercased().hasSuffix("." + ext) { name += "." + ext }
+        return (data, name)
+    }
+
+    private func share(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        var items: [Any] = []
+        if let text = a.string("text", max: 4000), !text.isEmpty { items.append(text) }
+        if let u = a.string("url", max: 4000) {
+            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
+            items.append(url)
+        }
+        if let img = a.object("image") {
+            guard let (data, _) = GameViewController.decodeImage(img), let image = UIImage(data: data) else {
+                return reply(.failure(.invalid("image")))
+            }
+            items.append(image)
+        }
+        if items.isEmpty, let title = a.string("title", max: 400), !title.isEmpty { items.append(title) }
+        guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
+        // One sheet at a time: UIKit ignores a second present() and the first request would never be answered.
+        guard presentedViewController == nil else {
+            return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
+        }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = webView
+            if let r = a.object("anchor"), let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
+                pop.sourceRect = CGRect(x: x, y: y, width: max(1, w), height: max(1, h))
+            } else {
+                pop.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
+            }
+        }
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+            reply(.success(["result": completed ? "shared" : "cancelled"]))
+        }
+        present(sheet, animated: true)
+    }
+
+    private func saveImage(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        guard let (data, name) = GameViewController.decodeImage(a) else { return reply(.failure(.invalid("image"))) }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            DispatchQueue.main.async {
+                guard status == .authorized || status == .limited else {
+                    return reply(.failure(BridgeHost.Failure(code: "denied", message: "photos")))
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = name
+                    request.addResource(with: .photo, data: data, options: options)
+                }) { ok, _ in
+                    DispatchQueue.main.async {
+                        reply(ok ? .success(["result": "saved"]) : .failure(BridgeHost.Failure(code: "failed", message: "photos")))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: orientation and system chrome (3.6.8)
+
+    private func setOrientation(locked: Bool) {
+        guard locked != orientationLocked else { return }
+        orientationLocked = locked
+        BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: lock preference only)" : "")")
+        if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+        guard !isPad else { return }
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if locked, let scene = view.window?.windowScene {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
+                BKLog.say("orientation: landscape request refused (\(error.localizedDescription))")
+            }
+        }
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        if isPad { return .all }
+        return orientationLocked ? .landscape : .allButUpsideDown
+    }
+
+    @available(iOS 26.0, *)
+    override var prefersInterfaceOrientationLocked: Bool { orientationLocked }
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { racing }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { racing ? .all : [] }
+
+    // MARK: navigation (3.4 navigation lock, 5.2 watchdog)
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        #if DEBUG
+        if allowAnyNavigation { return decisionHandler(.allow) }
+        #endif
+        guard let target = action.targetFrame else {   // window.open / target=_blank
+            openOutside(url)
+            return decisionHandler(.cancel)
+        }
+        let origin = ShellConfig.origin(of: url)
+        if target.isMainFrame {
+            if let origin, config.isAllowed(origin: origin) {
+                let isLive = origin == config.liveOrigin || origin == ShellConfig.releaseLiveOrigin
+                if isLive && (url.path == "/admin" || url.path.hasPrefix("/admin/")) {
+                    openOutside(url)
+                    return decisionHandler(.cancel)
+                }
+                return decisionHandler(.allow)
+            }
+            openOutside(url)
+            return decisionHandler(.cancel)
+        }
+        // Subframes: the game has none; allow only our own origins and about:blank / about:srcdoc.
+        if url.scheme == "about" || (origin.map { config.isAllowed(origin: $0) } ?? false) { return decisionHandler(.allow) }
+        BKLog.say("nav: blocked a subframe load (\(url.scheme ?? "?"))")
+        decisionHandler(.cancel)
+    }
+
+    private func openOutside(_ url: URL) {
+        guard url.scheme?.lowercased() == "https" else {
+            BKLog.say("nav: dropped a \(url.scheme ?? "?"): navigation")
+            return
+        }
+        BKLog.say("nav: opening \(url.host ?? "") in the system browser")
+        UIApplication.shared.open(url)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse,
+           !loader.allowMainFrameResponse(status: http.statusCode) {
+            return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        bridge.pageChanged()
+        loader.didCommit(navigation)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.becomeFirstResponder()
+        #if DEBUG
+        // -BKSelfTest motion-tap: press the capability page's motion button from native code, which WebKit runs as
+        // a user gesture, so the motion permission path can be checked without a finger.
+        // -BKScript <file>: run a test script (an async function body) in the page after every main-frame load and
+        // log what it returns; the file is read each time, so it can change between runs without a rebuild.
+        if let path = config.scriptPath, let js = try? String(contentsOfFile: path, encoding: .utf8) {
+            let page = webView.url?.absoluteString.prefix(120) ?? ""
+            BKLog.say("script: running \((path as NSString).lastPathComponent) on \(page)")
+            webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let v): BKLog.say("script: result \(String(describing: v).prefix(4000))")
+                case .failure(let e): BKLog.say("script: error \(e.localizedDescription.prefix(1000))")
+                }
+            }
+        }
+        if config.selfTest == "motion-tap" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                BKLog.say("selftest: pressing the motion button as a gesture")
+                webView.evaluateJavaScript("document.getElementById('motion').click(); 1")
+            }
+        }
+        #endif
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loader.didFailProvisional(navigation, error: error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loader.webContentCrashed()
+    }
+
+    // MARK: UI delegate: windows and permissions (3.6.9)
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url { openOutside(url) }
+        return nil
+    }
+
+    /// Motion is granted without WebKit's prompt only to our own page in the main frame, and only after the player
+    /// answered the game's own flick card (the native save has settings.motionAsked and settings.flickTrick true).
+    func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let o = origin.originString
+        let grant = frame.isMainFrame && config.isAllowed(origin: o) && flickCardAnswered()
+        BKLog.say("permission: motion for \(o): \(grant ? "grant" : "prompt")")
+        decisionHandler(grant ? .grant : .prompt)
+    }
+
+    /// Camera alone (the QR scan on the join screen), for our own page in the main frame: WebKit and the OS ask the
+    /// player. The microphone, and camera with microphone, are always denied (3.4).
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let o = origin.originString
+        let ask = type == .camera && frame.isMainFrame && config.isAllowed(origin: o)
+        let what = type == .camera ? "camera" : type == .microphone ? "microphone" : "camera and microphone"
+        BKLog.say("permission: \(what) for \(o): \(ask ? "prompt" : "deny")")
+        decisionHandler(ask ? .prompt : .deny)
+    }
+
+    @available(iOS 27.0, *)
+    func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+
+    private func flickCardAnswered() -> Bool {
+        guard let v = store.get(SaveStore.mainKey)?.v, let data = v.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let settings = obj["settings"] as? [String: Any] else { return false }
+        return settings.bool("motionAsked") == true && settings.bool("flickTrick") == true
+    }
+
+    // MARK: debug self-test
+
+    #if DEBUG
+    /// `-BKSelfTest foreign-origin`: a page on an origin the bridge does not serve posts to it; the shell must drop
+    /// both messages and the page must not get BKShell.
+    private func runForeignOriginTest() {
+        allowAnyNavigation = true
+        let html = """
+        <!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+        <body style="background:#0b1026;color:#fff;font:18px -apple-system;padding:60px 30px">
+        <h2>Foreign origin test</h2><pre id=o style="white-space:pre-wrap"></pre><script>
+        var o = document.getElementById('o');
+        function say(t) { o.textContent += t + '\\n'; }
+        say('origin: ' + location.origin); say('typeof BKShell: ' + typeof window.BKShell);
+        var h = window.webkit.messageHandlers.bk;
+        h.postMessage(JSON.stringify({v:1, cmd:'debug.log', args:{text:'FOREIGN ORIGIN MESSAGE WAS HANDLED'}}))
+          .then(function (r) { say('notice answered: ' + r); }, function (e) { say('notice rejected: ' + e); });
+        h.postMessage(JSON.stringify({v:1, id:1, cmd:'store.set', args:{key:'billionaire-kart-v2:foreign', value:'x', at:1, base:0}}))
+          .then(function (r) { say('request answered: ' + r); }, function (e) { say('request rejected: ' + e); });
+        </script>
+        """
+        BKLog.say("selftest: loading a page on https://example.invalid")
+        webView.loadHTMLString(html, baseURL: URL(string: "https://example.invalid/"))
+    }
+    #endif
+}

@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Subframe</title>
+<script>
+// A same-origin subframe: the shell must drop this (main frame only), so the line never reaches the log.
+window.webkit.messageHandlers.bk.postMessage(JSON.stringify({ v: 1, cmd: 'debug.log', args: { text: 'SAME-ORIGIN SUBFRAME MESSAGE WAS HANDLED' } })).catch(() => {});
+</script>

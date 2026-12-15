@@ -1,0 +1,150 @@
+import Foundation
+
+/// The native copy of the game's save (bridge contract 3.6.1): a dumb string store, one file per key, shared by the
+/// live and the bundled copy of the game. The shell never parses the values (except to read two settings for the
+/// motion permission, see `GameViewController`).
+///
+/// - Writes are compare-and-set: `base` must equal the stored `at`, or be 0 with the key absent.
+/// - Files hold `{"at":<ms>,"v":"<string>"}`, named after the key with `:` replaced by `~`, plus `.json`, written as
+///   temp file, fsync, rename. A file that does not parse counts as absent.
+/// - Caps: 64 keys, 20 MB of values in total; a write that would pass either is dropped.
+/// - Everything is called on one thread (the main thread in the app); disk writes run in order on a private queue.
+final class SaveStore {
+    struct Entry: Equatable {
+        let at: Int64
+        let v: String
+    }
+
+    enum SetResult: Equatable {
+        case written
+        case conflict(Entry)      // refused: the shell's own value, to send back as store.changed {source:'conflict'}
+        case invalid(String)      // bad key or stamp
+        case overLimit(String)    // would pass 64 keys or 20 MB
+    }
+
+    static let maxKeys = 64
+    static let maxBytes = 20 * 1024 * 1024
+    static let mainKey = "billionaire-kart-v2"
+    private static let keyRegex = try! NSRegularExpression(pattern: "^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?\\z")
+
+    let directory: URL
+    private(set) var entries: [String: Entry] = [:]
+    private(set) var totalBytes = 0
+    private let io = DispatchQueue(label: "com.okgodoit.billionairekart.save")
+
+    /// `Application Support/save/` (backed up with the device; not in UserDefaults).
+    static func defaultDirectory() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("save", isDirectory: true)
+    }
+
+    init(directory: URL = SaveStore.defaultDirectory()) {
+        self.directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        load()
+    }
+
+    static func isValidKey(_ key: String) -> Bool {
+        keyRegex.firstMatch(in: key, range: NSRange(key.startIndex..., in: key)) != nil
+    }
+
+    static func fileName(for key: String) -> String {
+        key.replacingOccurrences(of: ":", with: "~") + ".json"
+    }
+
+    static func key(forFileName name: String) -> String? {
+        guard name.hasSuffix(".json"), !name.hasPrefix(".") else { return nil }
+        let key = String(name.dropLast(5)).replacingOccurrences(of: "~", with: ":")
+        return isValidKey(key) ? key : nil
+    }
+
+    func get(_ key: String) -> Entry? { entries[key] }
+
+    /// Compare-and-set write (3.6.1). A key the shell does not hold is written whatever `base` says: there is nothing
+    /// newer on this side to protect, and refusing would leave the page unable to ever mirror that key.
+    @discardableResult
+    func set(key: String, value: String, at: Int64, base: Int64) -> SetResult {
+        guard SaveStore.isValidKey(key) else { return .invalid("key") }
+        guard at > 0, base >= 0 else { return .invalid("stamp") }
+        let old = entries[key]
+        if let old, old.at != base { return .conflict(old) }
+        let size = value.utf8.count
+        if old == nil && entries.count >= SaveStore.maxKeys { return .overLimit("keys") }
+        let newTotal = totalBytes - (old?.v.utf8.count ?? 0) + size
+        if newTotal > SaveStore.maxBytes { return .overLimit("bytes") }
+        let entry = Entry(at: at, v: value)
+        entries[key] = entry
+        totalBytes = newTotal
+        let file = directory.appendingPathComponent(SaveStore.fileName(for: key))
+        let data = SaveStore.encode(entry)
+        io.async { SaveStore.writeDurably(data, to: file) }
+        return .written
+    }
+
+    /// Waits for every queued disk write (tests, and before the app is suspended).
+    func flush() { io.sync {} }
+
+    /// `{"<key>":{"v":"…","at":<ms>}}` for `BKShell.save`.
+    func snapshot() -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (k, e) in entries { out[k] = ["v": e.v, "at": e.at] }
+        return out
+    }
+
+    // MARK: disk
+
+    private func load() {
+        entries = [:]
+        totalBytes = 0
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names.sorted() {
+            guard let key = SaveStore.key(forFileName: name), entries.count < SaveStore.maxKeys else { continue }
+            let url = directory.appendingPathComponent(name)
+            guard let data = try? Data(contentsOf: url), let entry = SaveStore.decode(data) else {
+                BKLog.say("save: \(name) does not parse; treated as absent")
+                continue
+            }
+            entries[key] = entry
+            totalBytes += entry.v.utf8.count
+        }
+        BKLog.say("save: loaded \(entries.count) keys, \(totalBytes) bytes from \(directory.lastPathComponent)/")
+    }
+
+    static func encode(_ e: Entry) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["at": e.at, "v": e.v], options: [.sortedKeys])) ?? Data()
+    }
+
+    static func decode(_ data: Data) -> Entry? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let v = obj["v"] as? String, let n = obj["at"] as? NSNumber else { return nil }
+        let d = n.doubleValue
+        guard d.isFinite, d > 0, d < 9.0e15 else { return nil }
+        return Entry(at: Int64(d), v: v)
+    }
+
+    /// Temp file in the same folder, fsync, rename over the old file, fsync the folder.
+    static func writeDurably(_ data: Data, to url: URL) {
+        let dir = url.deletingLastPathComponent()
+        let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let fd = open(tmp.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        guard fd >= 0 else { BKLog.say("save: cannot create \(tmp.lastPathComponent) (errno \(errno))"); return }
+        var ok = data.withUnsafeBytes { raw -> Bool in
+            var off = 0
+            while off < raw.count {
+                let n = write(fd, raw.baseAddress!.advanced(by: off), raw.count - off)
+                if n <= 0 { return false }
+                off += n
+            }
+            return true
+        }
+        ok = ok && fsync(fd) == 0
+        close(fd)
+        guard ok, rename(tmp.path, url.path) == 0 else {
+            BKLog.say("save: write of \(url.lastPathComponent) failed (errno \(errno))")
+            unlink(tmp.path)
+            return
+        }
+        let dfd = open(dir.path, O_RDONLY)
+        if dfd >= 0 { fsync(dfd); close(dfd) }
+    }
+}

@@ -1,0 +1,361 @@
+import Foundation
+import WebKit
+
+/// Live or bundled (architecture 5.2). Every launch, and every restart after a web content crash, runs START once:
+/// debug start path → that page, watchdog off; forced bundled → BUNDLED; bundled start mode (unless the launch link
+/// is a room or ?go=online) → BUNDLED; no network → BUNDLED; probe `<liveOrigin>/version.txt` (3 s) → live load,
+/// watched: provisional failure, no commit in 8 s, no `app.boot` 5 s after commit, or `app.bootFailed` before
+/// `app.ready` → BUNDLED. BUNDLED is final for the attempt, so the shell never loops. Loads the page starts itself
+/// (reloads, links) are not watched.
+final class LoadController {
+    enum Phase: String { case idle, probing, liveLoading, live, bundled, debug }
+
+    static let probeTimeout: TimeInterval = 3
+    static let commitTimeout: TimeInterval = 8
+    static let bootTimeout: TimeInterval = 5
+    static let backoff: [TimeInterval] = [60, 300, 900]
+    /// Web content crashes within two minutes that send START to the bundled copy, and that stop reloading altogether.
+    static let crashesToBundled = 3
+    static let crashesToStop = 5
+
+    let config: ShellConfig
+    let bridge: BridgeHost
+    weak var webView: WKWebView?
+
+    private(set) var phase = Phase.idle
+    /// A deep link that started this load (BKShell.launchUrl); cleared once a page that will stay has it: at
+    /// app.hello, or at app.ready for a watched live load (which may still fall back to the bundled copy).
+    var launchUrl: String?
+    private(set) var liveAvailable = false
+    /// The last `app.state.screen` the page sent.
+    private(set) var lastScreen: String?
+    /// From NWPathMonitor; nil until the first answer.
+    private(set) var networkSatisfied: Bool?
+
+    var onStart: (() -> Void)?
+    var onCommit: (() -> Void)?
+
+    private var attempt = 0
+    private var watched: WKNavigation?
+    private var committed = false
+    private var sawBoot = false
+    private var timer: DispatchWorkItem?
+    private var startedAt = Date()
+    private var probeFailures = 0
+    private var nextTriggerProbe = Date.distantPast
+    private var bundledProbeDone = false
+    private var crashes: [Date] = []
+    /// Too many crashes in a row: nothing reloads until the app next comes to the foreground.
+    private var stoppedAfterCrashes = false
+    /// A nav.goLive (or a warm link going live) is probing.
+    private var goLiveInFlight = false
+
+    init(config: ShellConfig, bridge: BridgeHost) {
+        self.config = config
+        self.bridge = bridge
+        bridge.onNotice("app.boot") { [weak self] _ in self?.pageBoot() }
+        bridge.onNotice("app.bootFailed") { [weak self] a in
+            let reason = a.string("reason", max: 40) ?? "?"
+            self?.pageBootFailed(reason)
+        }
+        bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
+        bridge.onNotice("app.state") { [weak self] a in
+            if let s = a.string("screen", max: 60) { self?.lastScreen = s }
+        }
+        bridge.onNotice("app.setBackHandling") { _ in }   // Android only; accepted and ignored here
+        bridge.addCaps(["live"])
+        bridge.onNotice("nav.goLive", cap: "live") { [weak self] a in
+            guard let then = a.string("then", max: 10), then == "title" || then == "online" else { return }
+            self?.goLive(then: then)
+        }
+        bridge.onHello = { [weak self] in
+            guard let self, self.phase != .liveLoading else { return }
+            self.launchUrlDelivered()
+        }
+    }
+
+    private var elapsed: String { "\(Int(Date().timeIntervalSince(startedAt) * 1000)) ms" }
+
+    // MARK: START
+
+    func start(reason: String) {
+        attempt += 1
+        cancelTimer()
+        watched = nil
+        phase = .idle
+        startedAt = Date()
+        // Every attempt starts from a fresh probe: the bundled page re-probes after app.ready.
+        liveAvailable = false
+        bundledProbeDone = false
+        goLiveInFlight = false
+        stoppedAfterCrashes = false
+        onStart?()
+        BKLog.say("load: start (\(reason)); start mode \(config.startMode.rawValue), live origin \(config.liveOrigin)")
+        if let path = config.startPath {
+            let base = config.forceBundled ? ShellConfig.bundledOrigin : config.liveOrigin
+            phase = .debug
+            BKLog.say("load: debug start path \(base)\(path), watchdog off")
+            load(base + path)
+            return
+        }
+        if config.forceBundled { return toBundled("forced bundled") }
+        if crashes.count >= LoadController.crashesToBundled { return toBundled("\(crashes.count) crashes in two minutes") }
+        if config.startMode == .bundled && !LinkRouter.needsLive(launchUrl) { return toBundled("start mode bundled") }
+        if networkSatisfied == false { return toBundled("no network") }
+        phase = .probing
+        let a = attempt
+        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+            guard let self, a == self.attempt, self.phase == .probing else { return }
+            if ok { self.loadLive(path: "/") } else { self.toBundled("probe failed: \(why)") }
+        }
+    }
+
+    private func loadLive(path: String) {
+        phase = .liveLoading
+        committed = false
+        sawBoot = false
+        BKLog.say("load: live \(config.liveOrigin)\(path) (\(elapsed))")
+        load(config.liveOrigin + path)
+        arm(LoadController.commitTimeout) { [weak self] in
+            guard let self, self.phase == .liveLoading, !self.committed else { return }
+            self.webView?.stopLoading()
+            self.toBundled("not committed in 8 s")
+        }
+    }
+
+    private func toBundled(_ reason: String) {
+        guard phase != .bundled else { return }   // BUNDLED is final for this attempt
+        cancelTimer()
+        phase = .bundled
+        BKLog.say("load: BUNDLED (\(reason)) at \(elapsed)")
+        load(ShellConfig.bundledOrigin + "/")
+    }
+
+    private func load(_ string: String) {
+        guard let wv = webView, let url = URL(string: string) else { return }
+        bridge.rebuildScripts()
+        watched = wv.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+    }
+
+    // MARK: navigation callbacks (from the web view's navigation delegate)
+
+    func didCommit(_ navigation: WKNavigation?) {
+        onCommit?()
+        lastScreen = nil   // a new document has not said where it is yet
+        guard navigation === watched else { return }
+        committed = true
+        BKLog.say("load: \(phase.rawValue) page committed at \(elapsed)")
+        guard phase == .liveLoading else { return }
+        cancelTimer()
+        if !sawBoot {
+            arm(LoadController.bootTimeout) { [weak self] in
+                guard let self, self.phase == .liveLoading, !self.sawBoot else { return }
+                self.toBundled("no app.boot within 5 s of commit")
+            }
+        }
+    }
+
+    func didFailProvisional(_ navigation: WKNavigation?, error: Error) {
+        let e = error as NSError
+        guard navigation === watched else { return }
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        BKLog.say("load: \(phase.rawValue) load failed (\(e.domain) \(e.code)) at \(elapsed)")
+        if phase == .liveLoading { toBundled("provisional failure \(e.code)") }
+    }
+
+    /// Main-frame HTTP status of a watched live load; returns false to cancel the response.
+    func allowMainFrameResponse(status: Int) -> Bool {
+        guard phase == .liveLoading, !committed, status >= 500 else { return true }
+        DispatchQueue.main.async { self.toBundled("HTTP \(status)") }
+        return false
+    }
+
+    func webContentCrashed() {
+        let now = Date()
+        crashes = crashes.filter { now.timeIntervalSince($0) < 120 } + [now]
+        BKLog.say("load: web content process ended (\(crashes.count) in two minutes)")
+        if crashes.count >= LoadController.crashesToStop {
+            // Even the bundled copy keeps crashing (memory pressure, a bad bundle): stop instead of reloading forever.
+            attempt += 1
+            cancelTimer()
+            watched = nil
+            phase = .idle
+            stoppedAfterCrashes = true
+            onStart?()   // the splash covers the dead page
+            BKLog.say("load: stopped after \(crashes.count) crashes; next start when the app comes back to the foreground")
+            return
+        }
+        start(reason: "web content crash")
+    }
+
+    // MARK: page messages
+
+    private func pageBoot() {
+        guard phase == .liveLoading, !sawBoot else { return }
+        sawBoot = true
+        cancelTimer()
+        BKLog.say("load: app.boot at \(elapsed)")
+    }
+
+    private func pageBootFailed(_ reason: String) {
+        BKLog.say("load: app.bootFailed (\(reason)) in phase \(phase.rawValue)")
+        if phase == .liveLoading { toBundled("app.bootFailed \(reason)") }
+    }
+
+    private func pageReady() {
+        BKLog.say("load: app.ready (\(phase.rawValue)) at \(elapsed)")
+        if phase == .liveLoading {
+            cancelTimer()
+            phase = .live
+            launchUrlDelivered()
+        } else if phase == .bundled, config.startMode == .bundled, !bundledProbeDone {
+            bundledProbeDone = true
+            probeForLive(trigger: "bundled page ready")
+        }
+    }
+
+    // MARK: back to live
+
+    private func launchUrlDelivered() {
+        guard launchUrl != nil else { return }
+        launchUrl = nil
+        bridge.rebuildScripts()
+    }
+
+    /// Bundled page on the title or main menu (or one that has not said where it is): never mid-race (5.2).
+    private var bundledOnMenu: Bool {
+        guard phase == .bundled else { return false }
+        if let s = lastScreen, s != "title", s != "main" { return false }
+        return true
+    }
+
+    /// `nav.goLive` (3.6.2): honoured only from a bundled page on the title or main menu, one at a time.
+    func goLive(then: String) {
+        guard bundledOnMenu, !goLiveInFlight else {
+            BKLog.say("load: nav.goLive \(then) ignored (\(phase.rawValue), screen \(lastScreen ?? "none"))")
+            return
+        }
+        BKLog.say("load: nav.goLive \(then)")
+        tryLive(path: then == "online" ? "/?go=online" : "/", link: nil, ifDown: {})
+    }
+
+    /// A warm room or `?go=online` link while the bundled copy is on the title or main menu: probe, then load live
+    /// `/` with the link as `BKShell.launchUrl`, as a cold launch with that link would (5.2 step 1, 5.6). Returns false
+    /// when the link should go to the current page as `link.open` now; `ifDown` runs when the probe fails.
+    func goLive(link: String, ifDown: @escaping () -> Void) -> Bool {
+        guard bundledOnMenu, !goLiveInFlight else { return false }
+        BKLog.say("load: warm link on the bundled copy; trying live")
+        tryLive(path: "/", link: link, ifDown: ifDown)
+        return true
+    }
+
+    private func tryLive(path: String, link: String?, ifDown: @escaping () -> Void) {
+        goLiveInFlight = true
+        let a = attempt
+        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+            guard let self, a == self.attempt else { return }
+            self.goLiveInFlight = false
+            guard self.phase == .bundled else { return }
+            if ok {
+                self.probeFailures = 0
+                if let link { self.launchUrl = link }
+                self.loadLive(path: path)
+            } else {
+                BKLog.say("load: live probe failed (\(why))")
+                self.setLiveAvailable(false)
+                ifDown()
+            }
+        }
+    }
+
+    func networkChanged(satisfied: Bool) {
+        let was = networkSatisfied
+        networkSatisfied = satisfied
+        if satisfied && was == false { probeForLive(trigger: "network back") }
+    }
+
+    func cameToForeground(after away: TimeInterval) {
+        if stoppedAfterCrashes {
+            crashes = []
+            return start(reason: "foreground after repeated crashes")
+        }
+        if away >= 60 { probeForLive(trigger: "foreground after \(Int(away)) s") }
+    }
+
+    /// Bundled pages only, never mid-race (title or main menu, or a page that has not said where it is).
+    func probeForLive(trigger: String) {
+        guard bundledOnMenu, Date() >= nextTriggerProbe else { return }
+        let a = attempt
+        LoadController.probe(config.liveOrigin) { [weak self] ok, why in
+            guard let self, a == self.attempt, self.phase == .bundled else { return }
+            BKLog.say("load: probe (\(trigger)) \(ok ? "ok" : "failed: \(why)")")
+            if ok {
+                self.probeFailures = 0
+                self.nextTriggerProbe = .distantPast
+            } else {
+                self.nextTriggerProbe = Date().addingTimeInterval(LoadController.backoff[min(self.probeFailures, 2)])
+                self.probeFailures += 1
+            }
+            self.setLiveAvailable(ok)
+        }
+    }
+
+    private func setLiveAvailable(_ v: Bool) {
+        guard v != liveAvailable else { return }
+        liveAvailable = v
+        if phase == .bundled { bridge.send(event: "app.liveAvailable", data: ["available": v]) }
+        bridge.rebuildScripts()
+    }
+
+    // MARK: timers and the probe
+
+    private func arm(_ seconds: TimeInterval, _ fn: @escaping () -> Void) {
+        cancelTimer()
+        let w = DispatchWorkItem(block: fn)
+        timer = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
+    }
+
+    private func cancelTimer() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        c.urlCache = nil
+        c.timeoutIntervalForRequest = probeTimeout
+        c.timeoutIntervalForResource = probeTimeout
+        c.waitsForConnectivity = false
+        return URLSession(configuration: c)
+    }()
+
+    /// `GET <origin>/version.txt`, no-store, 3 s; OK only for HTTP 200 and a commit SHA as the body (a captive portal
+    /// or an error page fails). Calls back once, on the main thread.
+    static func probe(_ origin: String, done: @escaping (Bool, String) -> Void) {
+        guard let url = URL(string: origin + "/version.txt") else { return done(false, "bad origin") }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: probeTimeout)
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        var finished = false
+        let finish: (Bool, String) -> Void = { ok, why in
+            DispatchQueue.main.async {
+                guard !finished else { return }
+                finished = true
+                done(ok, why)
+            }
+        }
+        let task = session.dataTask(with: req) { data, response, error in
+            if let error { return finish(false, (error as NSError).localizedDescription) }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let body = String(data: data ?? Data(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let sha = body.range(of: #"^[0-9a-f]{7,40}\z"#, options: .regularExpression) != nil
+            finish(status == 200 && sha, status == 200 ? (sha ? "ok" : "body is not a version") : "HTTP \(status)")
+        }
+        task.resume()
+        DispatchQueue.main.asyncAfter(deadline: .now() + probeTimeout + 0.2) {
+            task.cancel()
+            finish(false, "timeout")
+        }
+    }
+}

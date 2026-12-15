@@ -375,3 +375,30 @@ test('amendment 11: nav.goLive with a link loads the live copy at / with the lin
   await r.c.goLive('online', () => true, () => { handed++; });
   assert.equal(handed, 1);                                   // not from a live load
 });
+
+test('bundled: the network coming back, or the app back in front after a minute away, checks at once', async () => {
+  let probes = 0, answer = false;
+  const r = rig({ probe: () => { probes++; return answer; } });
+  await r.c.start();                          // site down at launch: bundled, next check in 1 min
+  r.c.onNetwork(true);
+  await r.advance(0);
+  assert.equal(probes, 1);                    // online all along: no extra check
+  r.c.onNetwork(false); r.c.onNetwork(false);
+  answer = true;
+  r.c.onNetwork(true);                        // the network is back
+  await r.advance(0);
+  assert.equal(probes, 2);
+  assert.deepEqual(r.avail, [true]);          // Online is offered without waiting for the backoff
+  r.c.onForeground(59000);
+  await r.advance(0);
+  assert.equal(probes, 2);                    // away less than a minute: nothing
+  r.c.onForeground(60000);
+  await r.advance(0);
+  assert.equal(probes, 3);
+  // on a live page neither does anything
+  const l = rig();
+  await l.c.start(); l.c.onCommit(LIVE + '/', 200); l.c.onMessage('app.boot', LIVE); l.c.onMessage('app.ready', LIVE);
+  l.c.onNetwork(false); l.c.onNetwork(true); l.c.onForeground(600000);
+  await l.advance(120000);
+  assert.deepEqual(l.loads, ['live ' + LIVE + '/']);
+});

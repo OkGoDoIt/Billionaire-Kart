@@ -215,8 +215,9 @@ function ready() {
     if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
   });
 
-  win.on('blur', () => send('app.pause', { reason: 'blur' }));
-  win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(); });
+  let blurredAt = 0;
+  win.on('blur', () => { blurredAt = Date.now(); send('app.pause', { reason: 'blur' }); });
+  win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(blurredAt ? Date.now() - blurredAt : 0); blurredAt = 0; });
   win.on('closed', () => { win = null; });
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => send('app.pause', { reason: 'suspend' }));
@@ -244,6 +245,8 @@ function ready() {
     onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
   });
   ctl.start('launch');
+  // Electron has no event for the network coming back: ask the OS every 5 s (cheap; acts only while bundled)
+  if (!SMOKE) setInterval(() => ctl.onNetwork(net.isOnline()), 5000);
 }
 
 /* ---- bridge -------------------------------------------------------------------------------------------------- */

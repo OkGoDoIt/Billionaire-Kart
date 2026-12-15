@@ -1,0 +1,7 @@
+# generated: XcodeGen project, the stamped game copy, Xcode's build output
+build/
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+*.xcuserstate
+xcuserdata/

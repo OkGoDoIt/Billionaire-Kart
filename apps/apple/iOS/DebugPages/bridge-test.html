@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bridge test</title>
+<script>
+// The first script of the page: what exists before any other page code runs.
+window.__first = { hasShell: typeof window.BKShell, save: window.BKShell ? JSON.parse(JSON.stringify(window.BKShell.save)) : null };
+</script>
+<style>
+body { background: #0b1026; color: #fff; font: 14px -apple-system, sans-serif; margin: 0;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) 14px calc(env(safe-area-inset-left) + 14px); }
+h1 { font-size: 19px; margin: 0 0 8px; }
+div.r { padding: 2px 0; border-bottom: 1px solid #1d2a6b; }
+.ok { color: #2ee6a6; } .bad { color: #ff3b4e; } .info { color: #c7ccd4; }
+iframe { width: 4px; height: 4px; border: 0; position: absolute; left: -10px; }
+</style>
+</head>
+<body>
+<h1>Bridge test (debug builds only)</h1>
+<div id="out"></div>
+<iframe src="frame.html"></iframe>
+<iframe sandbox="allow-scripts" srcdoc="<script>window.webkit.messageHandlers.bk.postMessage(JSON.stringify({v:1,cmd:'debug.log',args:{text:'SANDBOXED SUBFRAME MESSAGE WAS HANDLED'}})).catch(function(){})</script>"></iframe>
+<script>
+const out = document.getElementById('out');
+const S = window.BKShell;
+const KEY = 'billionaire-kart-v2:bridgetest';
+let nextId = 1;
+const waiting = {}, events = [];
+
+function row(label, value, cls) {
+  const d = document.createElement('div');
+  d.className = 'r ' + (cls === true ? 'ok' : cls === false ? 'bad' : 'info');
+  d.textContent = label + ': ' + value;
+  out.appendChild(d);
+  if (S) notify('debug.log', { text: 'selftest: ' + (cls === true ? 'PASS ' : cls === false ? 'FAIL ' : '') + label + ': ' + value });
+}
+function notify(cmd, args) { S.post(JSON.stringify({ v: 1, cmd, args })); }
+function request(cmd, args) {
+  const id = nextId++;
+  return new Promise(resolve => {
+    waiting[id] = resolve;
+    S.post(JSON.stringify({ v: 1, id, cmd, args }));
+    setTimeout(() => { if (waiting[id]) { delete waiting[id]; resolve({ ok: false, error: { code: 'timeout' } }); } }, 5000);
+  });
+}
+function nextEvent(name, ms) {
+  return new Promise(resolve => {
+    const t0 = Date.now();
+    (function look() {
+      const i = events.findIndex(e => e.ev === name);
+      if (i >= 0) return resolve(events.splice(i, 1)[0]);
+      if (Date.now() - t0 > ms) return resolve(null);
+      setTimeout(look, 50);
+    })();
+  });
+}
+
+async function run() {
+  if (!S) { row('BKShell', 'absent on ' + location.origin, false); return; }
+  S.listen(s => {
+    const m = JSON.parse(s);
+    if (m.re && waiting[m.re]) { waiting[m.re](m); delete waiting[m.re]; }
+    else if (m.ev) events.push(m);
+  });
+  notify('app.hello', { contract: 1, web: '', mode: S.mode });
+
+  row('BKShell before the first page script', window.__first.hasShell, window.__first.hasShell === 'object');
+  row('origin', location.origin + ' (mode ' + S.mode + ')', S.mode === 'bundled' || S.mode === 'live');
+  row('isSecureContext', String(window.isSecureContext), window.isSecureContext === true);
+  let pads = 'missing';
+  if (typeof navigator.getGamepads === 'function') {
+    try { const g = navigator.getGamepads(); pads = 'function, returns ' + (g ? g.length + ' slots' : String(g)); }
+    catch (e) { pads = 'function, throws ' + e.name; }
+  }
+  row('navigator.getGamepads', pads, typeof navigator.getGamepads === 'function');
+  row('DeviceMotionEvent', typeof window.DeviceMotionEvent + ', requestPermission ' + typeof window.DeviceMotionEvent?.requestPermission,
+    typeof window.DeviceMotionEvent?.requestPermission === 'function');
+  row('DeviceOrientationEvent.requestPermission', typeof window.DeviceOrientationEvent?.requestPermission, typeof window.DeviceOrientationEvent?.requestPermission === 'function');
+  row('crypto.randomUUID / crypto.subtle', typeof crypto.randomUUID + ' / ' + typeof crypto.subtle);
+  row('navigator.mediaDevices', typeof navigator.mediaDevices);
+  row('serviceWorker in navigator', String('serviceWorker' in navigator));
+  row('WebGL2', String(!!document.createElement('canvas').getContext('webgl2')));
+  row('fields', `v${S.v} ${S.platform}/${S.os}/${S.form} store=${S.store} ${S.shellVersion}(${S.shellBuild}) live=${S.liveOrigin} liveAvailable=${S.liveAvailable} bundled=${String(S.bundledBuild).slice(0, 12)} launchUrl=${S.launchUrl}`);
+  row('caps', S.caps.join(', '));
+
+  // The save: what the snapshot held at document start, then a compare-and-set write and a stale one.
+  const prev = window.__first.save ? window.__first.save[KEY] : undefined;
+  row('snapshot at start', prev ? `"${prev.v}" at ${prev.at}` : 'no ' + KEY + ' yet', prev ? true : undefined);
+  const n = prev ? (parseInt(String(prev.v).replace(/\D+/g, ''), 10) || 0) + 1 : 1;
+  const value = 'launch ' + n, at = Date.now();
+  notify('store.set', { key: KEY, value, at, base: prev ? prev.at : 0 });
+  row('store.set', `"${value}" at ${at} with base ${prev ? prev.at : 0}`);
+  notify('store.set', { key: KEY, value: 'stale write', at: at + 1, base: 12345 });
+  const changed = await nextEvent('store.changed', 3000);
+  row('stale store.set (base 12345) refused', changed ? `store.changed ${changed.data.source}: "${changed.data.value}" at ${changed.data.at}` : 'no store.changed',
+    !!changed && changed.data.value === value && changed.data.at === at && changed.data.source === 'conflict');
+
+  // Requests get exactly one reply; bad arguments and unknown commands are refused.
+  const r1 = await request('app.openExternal', { url: 'http://example.com/' });
+  row('app.openExternal with http:', r1.ok ? 'accepted' : 'error ' + r1.error.code, !r1.ok && r1.error.code === 'invalid');
+  const r2 = await request('nope.nothing', {});
+  row('unknown request', r2.ok ? 'accepted' : 'error ' + r2.error.code, !r2.ok && r2.error.code === 'unsupported');
+  const r3 = await request('services.status', {});
+  row('request for a capability not announced', r3.ok ? 'accepted' : 'error ' + r3.error.code, !r3.ok && r3.error.code === 'unsupported');
+
+  row('relaunch', 'the next launch should show "' + value + '" as the snapshot');
+  notify('debug.log', { text: 'selftest: done' });
+}
+run();
+</script>
+</body>
+</html>

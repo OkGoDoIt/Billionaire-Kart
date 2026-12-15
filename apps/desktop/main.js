@@ -69,6 +69,7 @@ else start();
 
 function start() {
   app.on('second-instance', (_e, argv) => {
+    log('second launch: bringing the window to the front');
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     takeLink(links.fromArgv(argv, liveOrigin), 'scheme');
   });

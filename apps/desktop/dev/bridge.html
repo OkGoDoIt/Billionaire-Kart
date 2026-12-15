@@ -67,6 +67,7 @@ document.getElementById('copy').onclick = async () => {
   render();
 };
 document.getElementById('popup').onclick = () => window.open('https://example.com/popup', '_blank');
+if (location.search.includes('autodl')) setTimeout(() => document.getElementById('dl').click(), 1000);
 if (T.send) { T.send('app.state', { screen: 'title' }); T.send('app.ready', {}); }
 render();
 </script>

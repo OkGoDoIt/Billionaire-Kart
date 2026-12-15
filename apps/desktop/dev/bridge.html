@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+/* Development-only bridge test page, served at bkapp://game/__dev/bridge.html by an unpackaged app (never shipped).
+   The first script records what the page sees before any of its own code, then acts as a minimal web layer:
+   app.boot, app.hello, app.state, app.ready, and helpers (window.T) an automated check drives over CDP. */
+window.T = { first: null, log: [], replies: {} };
+(() => {
+  const S = window.BKShell;
+  if (!S) return;
+  T.first = { keys: Object.keys(S).sort(), v: S.v, platform: S.platform, os: S.os, form: S.form, store: S.store,
+    shellVersion: S.shellVersion, shellBuild: S.shellBuild, caps: S.caps, mode: S.mode, liveOrigin: S.liveOrigin,
+    liveAvailable: S.liveAvailable, bundledBuild: S.bundledBuild, launchUrl: S.launchUrl, save: JSON.parse(JSON.stringify(S.save)) };
+  let id = 0;
+  const waiting = new Map();
+  S.listen(s => {
+    const m = JSON.parse(s);
+    T.log.push(m);
+    if (m.re && waiting.has(m.re)) { waiting.get(m.re)(m); waiting.delete(m.re); }
+    if (window.render) window.render();
+  });
+  T.send = (cmd, args = {}) => S.post(JSON.stringify({ v: 1, cmd, args }));
+  T.raw = s => S.post(s);
+  T.request = (cmd, args = {}) => new Promise(res => {
+    const i = ++id; waiting.set(i, res);
+    S.post(JSON.stringify({ v: 1, id: i, cmd, args }));
+    setTimeout(() => { if (waiting.has(i)) { waiting.delete(i); res({ timeout: true }); } }, 10000);
+  });
+  T.send('app.boot', { step: 0 });
+  T.send('app.hello', { contract: 1, web: '', mode: S.mode });
+})();
+</script>
+<title>Bridge test</title>
+<style>
+  body { background: #0b1026; color: #e8ecff; font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  button, a { font: inherit; margin: 0 8px 8px 0; }
+  a { color: #9cf; }
+  pre { background: #151b3a; padding: 8px; white-space: pre-wrap; word-break: break-all; max-height: 60vh; overflow: auto; }
+  iframe { width: 300px; height: 40px; border: 1px solid #445; }
+</style>
+</head>
+<body>
+<h1>Bridge test</h1>
+<p>
+  <button id="dl" type="button">Download a picture</button>
+  <button id="copy" type="button">Copy a line</button>
+  <a id="away" href="https://example.com/">Another site</a>
+  <button id="popup" type="button">Open a new window</button>
+  <a id="mail" href="mailto:nobody@example.com">A mail link</a>
+</p>
+<iframe id="frame" src="frame.html" title="same-origin frame"></iframe>
+<pre id="out"></pre>
+<script>
+window.render = () => {
+  document.getElementById('out').textContent = JSON.stringify({ first: T.first, copied: T.copied, frameHasShell: T.frameHasShell, log: T.log }, null, 1);
+};
+document.getElementById('frame').addEventListener('load', e => { T.frameHasShell = 'BKShell' in e.target.contentWindow; render(); });
+document.getElementById('dl').onclick = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = '#d8322a'; g.fillRect(0, 0, 64, 64);
+  c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bridge-test.png'; document.body.appendChild(a); a.click(); a.remove(); });
+};
+document.getElementById('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText('bridge test ' + Date.now()); T.copied = 'copied'; } catch (e) { T.copied = 'failed: ' + e.name; }
+  render();
+};
+document.getElementById('popup').onclick = () => window.open('https://example.com/popup', '_blank');
+if (T.send) { T.send('app.state', { screen: 'title' }); T.send('app.ready', {}); }
+render();
+</script>
+</body>
+</html>

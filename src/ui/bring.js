@@ -15,9 +15,11 @@ export function installBring(menus, app) {
   if (!P.native) return;
   menus.s_bringProgress = ({ packed, records = 0, trophies = 0, races = 0 }) => {
     const bring = () => {
-      const r = importMoved(app.save, packed);
-      app.audio?.ui?.(r.ok ? 'select' : 'back');
-      menus.back();   // the screen it opened over, drawn again with the progress in it
+      importMoved(app.save, packed);
+      // the screen it opened over, drawn again with the progress in it (as Back does, but without Back's sound: the
+      // press already sounded as every button's does)
+      const prev = menus.stack.pop();
+      if (prev) menus._mount(prev); else menus.close();
     };
     // the game's own question card (the flick card's layout: a heading, one line, a yes and a not now)
     const el = h('div', {}, h('div', { class: 'panel narrow' },

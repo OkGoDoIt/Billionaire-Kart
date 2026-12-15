@@ -74,6 +74,7 @@ export class App {
     P.on('pause', () => { if (this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
     P.on('resume', () => this.audio?.resumeIfAllowed?.());
     P.on('back', () => this.onMenu('back', 'kb'));
+    if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     // the bundled copy has no race server; it shows Online while the app says the live game can be reached (goOnline)
     this.liveReachable = P.mode === 'bundled' && P.liveAvailable;
     P.on('liveAvailable', () => { this.liveReachable = P.mode === 'bundled' && P.liveAvailable; this.onOnlineState?.(this.onlineState); });
@@ -117,9 +118,10 @@ export class App {
   }
 
   /** A room link arrived (or was left for the installed game): on the title it waits for the tap; mid-race it is
-      dropped; anywhere else in the menus it opens the room. */
+      dropped in a browser and, inside an app, kept until the player is back in the menus (src/platform/links.js);
+      anywhere else in the menus it opens the room. */
   openRoomLink(room) {
-    if (this.session && !this.attract) return;
+    if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
     if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
     this.goOnline({ room });
@@ -454,7 +456,7 @@ export class App {
   restartCup() { const g = this.gp; if (g) this.startCup(g.cup, g.grid); }
   backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); }); }
   backToTracks() { if (P.native) this._wake(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
-  quitToMenu(then) { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); then?.(); }); }
+  quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
 
   /* ---------- pause ---------- */
   pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }

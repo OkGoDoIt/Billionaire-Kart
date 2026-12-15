@@ -19,8 +19,12 @@
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
        the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
-       changes nothing; a damaged link shows nothing; the launch link is taken once, and a link sent during boot is kept;
-       a link during a race waits for the race to end; ?go=online opens the online hub;
+       changes nothing; a damaged link, or one with nothing to bring, shows nothing; the launch link is taken once, and
+       a link sent during boot is kept; a link during a race waits for the race to end; one held through a Quick Race
+       waits on its results until the player leaves them; one held through a cup race leaves the cup and its results
+       alone, and a room taken mid-race (openRoomLink, as the installed game's claim does) waits with it; a progress
+       link held with another is kept apart and asked first; a link while the player is in an online room waits until
+       they leave it, and a link to that same room does nothing; ?go=online opens the online hub;
      - lifecycle: the app's back event walks back through the menus and pauses a race; its pause event pauses a race;
      - the bundled copy: no Online button until app.liveAvailable, then one that sends nav.goLive {then:'online'}; a
        room link there says the server cannot be reached; it never asks a server;
@@ -394,8 +398,10 @@ try {
     ok(/Bring in your progress\?/.test(text || '') && /2 records, 1 trophy, and 12 races from your browser\./.test(text) && /Bring it in/.test(text) && /Not now/.test(text), 'moved link: the confirm screen with real counts: ' + text);
     ok(await page.evaluate(() => BK.app.save.data.stats.races === 3 && BK.app.menus.focusEl?.textContent === 'Bring it in'), 'moved link: nothing merged before the player chooses; Bring it in has focus');
     const before = sets(await posts(page), KEY).length;
+    await page.evaluate(() => { const a = BK.app.audio; window.__sounds = []; if (a?.ui) { const real = a.ui.bind(a); a.ui = n => { window.__sounds.push(n); return real(n); }; } });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => !BK.app.audio?.ui || window.__sounds.filter(n => n !== 'move').join() === 'select'), 'Bring it in (Enter): one sound, the menus\' select, and no Back sound: ' + await page.evaluate(() => (window.__sounds || []).join()));
     const d = await page.evaluate(() => BK.app.save.data), l = await stored(page, KEY), n = await native(page, KEY);
     ok(d.stats.races === 12 && d.stats.wins === 3 && d.best['davos:100'].race === 60 && d.best['mars-colony:100'].race === 80 && d.best['capitol-hill:100'].lap === 20 && d.trophies['seed:100']?.rank === 1 && d.settings.music === 0.7,
       'Bring it in: the better of every record (races 12, Davos stays 60, Mars 80, the trophy), this app\'s settings kept');
@@ -430,12 +436,18 @@ try {
     await clean(c, 'not now');
   }
   {
-    // zero counts, a link sent while the game boots, and no silent import of this page's own #moved= in an app
-    const c = await open({ shell: { early: [{ ev: 'link.open', data: { url: '/#moved=' + pack({ [KEY]: save({ settings: { music: 0.1 } }) }), source: 'scheme' } }] }, first: ['title', 'bringProgress'] });
+    // a link sent while the game boots; then a link with nothing to bring (no records, trophies, races, or ghosts)
+    const c = await open({ shell: { early: [{ ev: 'link.open', data: { url: '/#moved=' + pack(theirs), source: 'scheme' } }] }, first: ['title', 'bringProgress'] });
     const { page } = c;
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'bringProgress', null, { timeout: 5000 }).catch(() => {});
     const text = await page.evaluate(() => document.querySelector('.screen-bringProgress')?.innerText.replace(/\s+/g, ' ').trim());
-    ok(/0 records, 0 trophies, and 0 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen; zero counts read: ' + text);
+    ok(/2 records, 1 trophy, and 12 races from your browser\./.test(text || ''), 'a link sent during boot is kept and opens the confirm screen: ' + text);
+    await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
+    await page.waitForTimeout(300);
+    const saved = await page.evaluate(() => JSON.stringify(BK.app.save.data));
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack({ [KEY]: save({ settings: { music: 0.1 } }) }));
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'title') && await page.evaluate(() => JSON.stringify(BK.app.save.data)) === saved, 'a moved link with nothing to bring asks nothing and changes nothing');
     await clean(c, 'early link');
   }
   {
@@ -504,6 +516,74 @@ try {
     await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
     ok(!(await posts(page)).some(m => /^screen\./.test(m.cmd)), 'an app without orientation, chrome, or keepAwake: no screen.* notices at race start');
     await clean(c, 'no screen caps');
+  }
+
+  // 12b. links held through results, a cup, a room taken mid-race, and an online room
+  const finish = page => page.evaluate(async () => { const { AIDriver } = await import('/src/race/ai.js'); const { makeRng } = await import('/src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); });
+  const racing = page => page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible, null, { timeout: 60000 }).catch(() => {});
+  const link = (page, url) => page.evaluate(u => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + u, source: 'scheme' } }), url);
+  {
+    // a Quick Race: the link waits on the results the player just earned, and goes once they leave them
+    const c = await open({ shell: {} });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
+    await racing(page);
+    await link(page, '/t/davos/');
+    await finish(page);
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 240000 }).catch(() => {});
+    await page.waitForTimeout(2000);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'results' && BK.app.pendingLink?.track === 'davos'), 'Quick Race: a link held through the race leaves the results on screen (2 s after they appear) and waits');
+    await page.evaluate(() => [...document.querySelectorAll('.screen-results .btn')].find(b => b.textContent.includes('Main menu')).click());
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 15000 }).catch(() => {});
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'racers' && BK.app.save.data.last.track === 'davos' && !BK.app.pendingLink), 'Quick Race: the player leaves the results (Main menu), then the held track link opens racer select');
+    await clean(c, 'held over results');
+  }
+  {
+    // a cup: a track link, then a room taken mid-race (the installed game's claim calls openRoomLink), then progress
+    const c = await open({ shell: { save: mine, native: mine } });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(async () => { const A = BK.app, { CUPS } = await import('/src/content/cups.js'); A.flow = { mode: 'gp', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startCup(CUPS[0]); });
+    await racing(page);
+    await link(page, '/t/davos/');
+    await page.evaluate(() => BK.app.openRoomLink('WXZB'));
+    await page.evaluate(p => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/#moved=' + p, source: 'scheme' } }), pack(theirs));
+    await page.waitForTimeout(1000);
+    ok(await page.evaluate(() => !BK.app.menus.visible && BK.app.pendingLink?.room === 'WXZB' && !!BK.app.pendingMoved?.moved && BK.app.gp?.index === 0), 'cup race: a room taken mid-race is kept (the latest link), progress apart from it; the race goes on');
+    await finish(page);
+    await page.waitForFunction(() => ['results', 'bringProgress'].includes(BK.app.menus.screen?.spec.name), null, { timeout: 240000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, under: BK.app.menus.stack.map(s => s.name).join(), gp: BK.app.gp?.index, room: BK.app.pendingLink?.room, online: !!BK.app.online }));
+    ok(r.screen === 'bringProgress' && r.under === 'results' && r.gp === 0 && r.room === 'WXZB' && !r.online, 'cup race over: progress is asked over the results; the cup goes on; the room still waits: ' + JSON.stringify(r));
+    await page.evaluate(() => [...document.querySelectorAll('.screen-bringProgress .btn')].find(b => b.textContent === 'Not now').click());
+    await page.waitForTimeout(1500);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'results' && BK.app.gp?.index === 0 && BK.app.pendingLink?.room === 'WXZB' && !BK.app.online), 'Not now: back on the cup race\'s results; the room waits (the cup is not ended)');
+    await page.evaluate(() => BK.app.gpNext());
+    await racing(page);
+    await page.waitForTimeout(800);
+    ok(await page.evaluate(() => BK.app.gp?.index === 1 && !BK.app.menus.visible && BK.app.pendingLink?.room === 'WXZB'), 'Next race: race 2 of the cup starts; the room still waits');
+    await page.evaluate(() => { BK.app.pause(); BK.app.quitToMenu(); });
+    await page.waitForFunction(() => BK.app.online?.pendingJoin === 'WXZB', null, { timeout: 20000 }).catch(() => {});
+    ok(await page.evaluate(() => /^online/.test(BK.app.menus.screen?.spec.name) && BK.app.online?.pendingJoin === 'WXZB' && !BK.app.pendingLink), 'the player quits the cup: the held room opens the online hub, joining WXZB');
+    await clean(c, 'held through a cup');
+  }
+  {
+    // an online room: links wait until the player leaves it (this test server has no race server: a stand-in room)
+    const c = await open({ shell: {} });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(() => BK.app.goOnline());
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.state === 'failed', null, { timeout: 20000 }).catch(() => {});
+    await page.evaluate(() => { BK.app.online.room = { code: 'WXZB', public: false, members: [], phase: 'lobby' }; });
+    await link(page, '/t/davos/');
+    await link(page, '/?room=WXZB');
+    await page.waitForTimeout(1000);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online.room?.code === 'WXZB' && BK.app.pendingLink?.track === 'davos'), 'in an online room: a track link waits (the room stays), and a link to that same room does nothing');
+    await page.evaluate(() => BK.app.online.leaveRoom());
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers', null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'racers' && !BK.app.pendingLink), 'the player leaves the room: the held track link opens racer select');
+    await clean(c, 'held in a room');
   }
 
   // 13. the bundled copy and Online

@@ -3,8 +3,8 @@
    the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
    Loaded only inside an app (src/main.js); a browser reads its own address as it always has.
 
-   A link never interrupts a race: one that arrives while a race is on (or a screen is changing) is held, and taken
-   once the race is over and a menu or the results are showing. Imports nothing from the game or its screens: it
+   A link never interrupts a race, its results, a cup, or an online room: one that arrives then is held (busy, hold), and
+   taken once the player is back in the menus. Imports nothing from the game or its screens: it
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
@@ -40,22 +40,33 @@ export function parseGameLink(url) {
   return null;
 }
 
-/** A player's race is on (or a screen is changing): a link waits. Results, menus, and the title take it. */
-function busy(app) {
-  const s = app.session;
-  return !app.menus.visible || (!!s && !app.attract && (!!s.net || s.race?.state !== 'done'));
+/** The results of a local race: a Quick Race's over the podium, a time trial's, a cup race's, or a cup's final
+    standings (or a screen opened from one of them). */
+const RESULTS = new Set(['results', 'cupResults']);
+const onResults = M => RESULTS.has(M.screen?.spec.name) || M.stack.some(x => RESULTS.has(x.name));
+
+/** A link waits while it would take the player out of something under way. Every link waits while a race is on (or a
+    screen is changing) and while the player is in an online room (the room's own messages own those screens, and only
+    the room's Back leaves it). Links that change screens also wait while a race's scene or its results are up, so a
+    cup is never ended and results never vanish under the player, and while "Bring in your progress?" asks; progress
+    from a browser opens over results. */
+function busy(app, link) {
+  const s = app.session, M = app.menus;
+  if (!M.visible || app.online?.room) return true;
+  if (s && !app.attract && (!!s.net || s.race?.state !== 'done')) return true;
+  return !link.moved && ((!!s && !app.attract) || onResults(M) || M.screen?.spec.name === 'bringProgress');
 }
-/** The results of a local race are showing (its scene is still up). */
-const onResults = app => !!app.session && !app.attract && !app.session.net;
 
 let held = null;   // the interval that looks for the end of the race while a link waits
+/** Keep a link for later: the latest progress link, and apart from it the latest link that changes screens. The
+    progress question goes first when both wait (the other waits for its answer). */
 function hold(app, link) {
-  app.pendingLink = link;   // the latest link wins
+  if (link.moved) app.pendingMoved = link; else app.pendingLink = link;
   if (held) return;
   held = setInterval(() => {
-    if (busy(app)) return;
-    clearInterval(held); held = null;
-    const next = app.pendingLink; app.pendingLink = null;
+    const next = [app.pendingMoved, app.pendingLink].find(l => l && !busy(app, l));
+    if (next === app.pendingMoved) app.pendingMoved = null; else if (next) app.pendingLink = null;
+    if (!app.pendingLink && !app.pendingMoved) { clearInterval(held); held = null; }
     if (next) routeLink(app, next);
   }, 400);
 }
@@ -70,17 +81,17 @@ function unreachable(app) {
 /** Take the game to what a parsed link asks for. Returns true if it was handled (or held for after the race). */
 export function routeLink(app, link) {
   if (!app || !link || typeof link !== 'object') return false;
-  if (busy(app)) { hold(app, link); return true; }
+  if (link.room && app.online?.room?.code === link.room) return true;   // the room the player is in already
+  if (busy(app, link)) { hold(app, link); return true; }
   const M = app.menus, bundled = P.mode === 'bundled';
   if (link.moved) {
     // checked before anything shows: a damaged or empty link shows nothing; nothing is written before the player says so
     const peek = importMoved(null, link.moved);
     if (!peek.ok || !M.s_bringProgress) return false;
+    if (!peek.records && !peek.trophies && !peek.races && !peek.ghosts) return false;   // nothing to bring: no question
     M.open('bringProgress', { packed: link.moved, ...peek });
     return true;
   }
-  // everything else leaves the results of a local race for the menus first, as Main menu does
-  if (onResults(app)) { app.quitToMenu(() => routeLink(app, link)); return true; }
   if (link.room) {
     if (bundled) { unreachable(app); return true; }
     app.openRoomLink(link.room);

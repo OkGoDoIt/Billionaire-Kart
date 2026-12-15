@@ -164,9 +164,9 @@ if (active()) on('store.changed', arrived);
     a damaged or cut-off link is `{ ok: false }`. With the game, after the player confirmed: the main save is merged
     into the game's own save in memory (the better of every record, this app's settings) and written, which sends it
     to the app; each time-trial ghost is written only where none is kept here. Counts come from the incoming save:
-    records = best times with a race time, trophies, and races. */
+    records = best times with a race time, trophies, races, and time-trial ghosts. */
 export function importMoved(game, packed) {
-  const none = { ok: false, records: 0, trophies: 0, races: 0 };
+  const none = { ok: false, records: 0, trophies: 0, races: 0, ghosts: 0 };
   const unpack = globalThis.BKSaveMerge?.unpack, merge = globalThis.BKSaveMerge?.better;
   if (typeof packed !== 'string' || !packed || typeof unpack !== 'function' || typeof merge !== 'function') return none;
   const entries = [];
@@ -187,6 +187,7 @@ export function importMoved(game, packed) {
     records: theirs ? Object.values(theirs.best).filter(b => b.race > 0).length : 0,
     trophies: theirs ? Object.keys(theirs.trophies).length : 0,
     races: theirs ? theirs.stats.races : 0,
+    ghosts: entries.length - (main ? 1 : 0),
   };
   if (!game) return out;
   if (theirs) {

@@ -44,13 +44,13 @@ test('F11 and Alt+Enter toggle on every OS; macOS edit keys go to the field; the
   assert.equal(keyAction(k('f', { meta: true, control: true }), 'darwin'), null);   // the menu's Enter Full Screen
 });
 
-test('the macOS menu: About, Hide, Quit, and the Window menu with full screen; nothing else', () => {
+test('the macOS menu: About, Hide, Hide Others, Show All, Quit, and the Window menu with Close and full screen; nothing else', () => {
   const t = macMenuTemplate('Billionaire Kart', false);
   assert.equal(t.length, 2);
-  assert.deepEqual(t[0].submenu.filter(i => i.role).map(i => i.role), ['about', 'hide', 'quit']);
+  assert.deepEqual(t[0].submenu.filter(i => i.role).map(i => i.role), ['about', 'hide', 'hideOthers', 'unhide', 'quit']);
   assert.deepEqual(t[0].submenu.filter(i => i.label).map(i => i.label), ['About Billionaire Kart', 'Hide Billionaire Kart', 'Quit Billionaire Kart']);
   assert.equal(t[1].role, 'windowMenu');
-  assert.deepEqual(t[1].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'togglefullscreen', 'front']);
+  assert.deepEqual(t[1].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'close', 'togglefullscreen', 'front']);
   assert.equal(t[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Enter Full Screen');
   assert.equal(macMenuTemplate('Billionaire Kart', true)[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Exit Full Screen');
 });

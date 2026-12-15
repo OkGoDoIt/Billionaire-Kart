@@ -21,7 +21,7 @@ const bad = args.find(a => a.startsWith('-') && a !== '--stamp');
 if (bad) { console.error(`build-site: unknown option ${bad} (usage: node tools/build-site.mjs [out] [--stamp])`); process.exit(2); }
 const STAMP = args.includes('--stamp');
 const OUT = resolve(args.find(a => !a.startsWith('--')) || join(ROOT, '_site'));
-const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest'];
+const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;

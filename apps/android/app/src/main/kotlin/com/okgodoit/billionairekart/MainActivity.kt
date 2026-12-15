@@ -436,7 +436,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (form == "tv" || (cmd == "media.saveImage" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) return false
                 val reply = bridge.current ?: return true
                 if (id == null) return true
-                if (share.busy || !sideEffectAllowed()) {
+                // a sheet already open: present but not right now (3.2, as iOS); background or the 2 s gap: denied (3.4)
+                if (share.busy) {
+                    bridge.error(reply, id, "unavailable", "busy")
+                    return true
+                }
+                if (!sideEffectAllowed()) {
                     bridge.error(reply, id, "denied", "not now")
                     return true
                 }

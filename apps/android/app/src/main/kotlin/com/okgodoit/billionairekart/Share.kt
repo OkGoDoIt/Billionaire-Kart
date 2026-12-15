@@ -76,7 +76,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
             else -> return done(Outcome(code = "invalid", message = "bad image"))
         }
         if (image == null && text == null) return done(Outcome(code = "invalid", message = "nothing to share"))
-        if (pending != null) return done(Outcome(code = "denied", message = "a share is open"))
+        if (pending != null) return done(Outcome(code = "unavailable", message = "busy")) // 3.2: present, not right now
         pending = done
         chosen = false
         io.execute {

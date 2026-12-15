@@ -106,6 +106,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The native apps' web half (src/platform/): without an app the game must not change, and with one the save, links,
+  # haptics, and achievements keep their contract. Also: a controller can scroll every list, and the iPhone app's Game
+  # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). A job of its own that
+  # no deploy waits for, because the bridge check is slow. Of its checks, only Game Center can turn it red.
+  app-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85   # more than the two advisory steps' own limits, so a slow one cannot fail the job
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Game Center configuration
+        run: node apps/apple/scripts/gamekit.mjs --check
+
+      - name: Install Chromium
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+
+      # The next two steps are advisory, like the bot: they run in real time, and both fail with software rendering
+      # (the runner has no GPU). Controller scrolling never reaches an end of the longest lists, and two of the bridge's
+      # timing checks fail (a controller's rumble stopped by a pause, the pointer hiding in a race). With a GPU both
+      # pass; npm test runs both before every push.
+      - name: Controller scrolling (advisory)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node tools/pad-scroll-check.mjs
+
+      - name: Native app bridge (advisory)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 55
+        run: node tools/platform-check.mjs
+
   deploy:
     needs: sim-and-bot
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -13,8 +13,12 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
-      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      # the Game Center configuration is generated from the achievements, the track list, and each track's name
+      # (src/tracks/); gamekit.mjs imports them through src/track/
+      - 'src/content/achievements.js'
       - 'src/content/tracks.js'
+      - 'src/tracks/**'
+      - 'src/track/**'
       - '.github/workflows/apps.yml'
   push:
     branches: [main, 'claude/native-apps']
@@ -23,8 +27,12 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
-      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      # the Game Center configuration is generated from the achievements, the track list, and each track's name
+      # (src/tracks/); gamekit.mjs imports them through src/track/
+      - 'src/content/achievements.js'
       - 'src/content/tracks.js'
+      - 'src/tracks/**'
+      - 'src/track/**'
       - '.github/workflows/apps.yml'
   workflow_dispatch:
 
@@ -35,6 +43,9 @@ concurrency:
   group: apps-${{ github.ref }}
   cancel-in-progress: true
 
+# Commit: a pull request builds its branch's head commit, not GitHub's temporary merge commit, so every package's stamp
+# (version.txt, bundle.json, the app's bundled build) is a real commit that can be found later. The merge result is
+# built when it lands on main or the integration branch.
 jobs:
   # One package per OS, built on that OS by apps/desktop/scripts/package.mjs, then started in its smoke mode: the
   # packaged app boots the bundled game copy on a hidden window and exits 0 only if the title is drawn with no
@@ -75,6 +86,8 @@ jobs:
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
       - uses: actions/setup-node@v4
         with:
@@ -158,7 +171,8 @@ jobs:
           retention-days: 7
 
   # JVM unit tests and a debug APK. The Gradle build assembles the bundled game itself (task buildSite runs
-  # tools/build-site.mjs --stamp). No emulator.
+  # tools/build-site.mjs --stamp). The release variant is built too, so R8 minification and lintVitalRelease run on
+  # every change; with no keystore configured it is unsigned and not uploaded. No emulator.
   android:
     name: Android
     runs-on: ubuntu-latest
@@ -168,8 +182,10 @@ jobs:
         working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -184,8 +200,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Unit tests and debug APK
-        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - name: Unit tests, debug APK, and release build
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
       - name: Upload the APK (debug)
         uses: actions/upload-artifact@v4
@@ -216,10 +232,21 @@ jobs:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
+      # cache the root packages (three, playwright) for the step below
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # gamekit.mjs reads the game's tracks, which import three, so the root packages must be installed. No browsers
+      # are downloaded (playwright's browsers come only from `npx playwright install`; --ignore-scripts makes it sure).
+      - name: Game content dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
 
       - name: Tools
         env:

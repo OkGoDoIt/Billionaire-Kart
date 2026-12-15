@@ -31,8 +31,10 @@ val bkVersionCode = (providers.gradleProperty("bkVersionCode").orNull ?: System.
 val versionCodeValue = bkVersionCode.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
     ?: throw GradleException("versionCode must be a whole number from 1 to 2100000000 (got '$bkVersionCode')")
 
-// A release build without the release signing key would be an unsigned package that Play refuses at upload; it fails
-// here instead, unless -PbkAllowUnsigned=true says an unsigned build is wanted (local testing).
+// Play takes the release bundle (bundleRelease). Without the signing key Gradle would still write app-release.aab, and
+// Play would refuse it at upload; the build fails instead, unless -PbkAllowUnsigned=true says an unsigned bundle is
+// wanted. assembleRelease needs no key: its APK is then named app-release-unsigned.apk, and the Apps workflow builds it
+// to run R8 and lint.
 val bkAllowUnsigned = providers.gradleProperty("bkAllowUnsigned").orNull == "true"
 
 android {
@@ -136,7 +138,7 @@ abstract class CheckReleaseSigningTask : DefaultTask() {
         if (!signed.get() && !allowUnsigned.get()) throw GradleException(
             "No release signing key: set bkKeystore, bkKeystorePassword, bkKeyAlias, and bkKeyPassword in " +
                 "~/.gradle/gradle.properties (or BK_KEYSTORE and the other BK_ variables), or pass -PbkAllowUnsigned=true " +
-                "for an unsigned local build."
+                "for an unsigned local bundle."
         )
     }
 }
@@ -145,7 +147,8 @@ val checkReleaseSigning = tasks.register<CheckReleaseSigningTask>("checkReleaseS
     signed.set(android.signingConfigs.findByName("release") != null)
     allowUnsigned.set(bkAllowUnsigned)
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+// signReleaseBundle writes outputs/bundle/release/app-release.aab, so a refused build leaves no file there.
+tasks.matching { it.name == "signReleaseBundle" }.configureEach { dependsOn(checkReleaseSigning) }
 
 val repoRootDir = rootProject.layout.projectDirectory.dir("../..")
 val gitHead = providers.exec {

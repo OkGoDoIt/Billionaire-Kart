@@ -19,6 +19,8 @@ The old address, okgodoit.github.io/Billionaire-Kart, is still published from `m
 
 nginx serves the game's files itself and passes `/api`, `/ws`, `/admin`, and `/healthz` to the app. If the app is down the game still loads and plays offline modes.
 
+The game files include `/.well-known/apple-app-site-association`, which lets the iPhone and iPad app open the game's links. It has no file extension, so the nginx file gives it its JSON type; a host set up before that block was added needs `ops/deploy.sh --setup` once.
+
 ## Deploying
 
 Deploys happen by themselves. After the checks pass on `main`, CI publishes the game files here and to GitHub Pages, and ships the server app too when its sources changed ([site-deploy/README.md](site-deploy/README.md)). The server goes first; if it does not come up healthy the previous one is put back and the game files are not swapped.

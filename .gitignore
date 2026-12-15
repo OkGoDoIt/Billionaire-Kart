@@ -13,3 +13,6 @@ assets/bliss.jpg
 
 # the folder tools/build-site.mjs assembles for GitHub Pages
 _site/
+
+# the commit a local server reports, written by the native apps' local test recipe (git rev-parse HEAD > version.txt)
+/version.txt

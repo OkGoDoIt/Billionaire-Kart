@@ -402,3 +402,19 @@ test('bundled: the network coming back, or the app back in front after a minute 
   await l.advance(120000);
   assert.deepEqual(l.loads, ['live ' + LIVE + '/']);
 });
+
+test('amendment 4: when the app stops reloading, it says so once, and the player can reload', async () => {
+  let stopped = 0;
+  const r = rig({ ctl: { onStopped: () => { stopped++; } } });
+  await r.c.start();
+  for (let i = 0; i < 5; i++) { r.c.onCrash('crashed'); await r.advance(100); }
+  assert.equal(r.c.state, 'stopped');
+  assert.equal(stopped, 1);
+  const n = r.loads.length;
+  r.c.reload();
+  await r.advance(100);
+  assert.equal(r.loads.length, n + 1);       // START again: the probe answered, the live copy loads
+  assert.notEqual(r.c.state, 'stopped');
+  r.c.reload();                              // not stopped: nothing
+  assert.equal(r.loads.length, n + 1);
+});

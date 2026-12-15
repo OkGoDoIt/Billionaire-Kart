@@ -3,7 +3,7 @@
    or, when that cannot be reached, the copy bundled in the app (served on bkapp://game). The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen } = require('electron');
+const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -226,7 +226,11 @@ function ready() {
 
   let blurredAt = 0;
   win.on('blur', () => { blurredAt = Date.now(); send('app.pause', { reason: 'blur' }); });
-  win.on('focus', () => { send('app.resume', { reason: 'blur' }); ctl.onForeground(blurredAt ? Date.now() - blurredAt : 0); blurredAt = 0; });
+  win.on('focus', () => {
+    send('app.resume', { reason: 'blur' });
+    ctl.onForeground(blurredAt ? Date.now() - blurredAt : 0); blurredAt = 0;
+    if (stoppedAsk && ctl.state !== 'stopped') stoppedAsk.abort();   // it reloaded on its own: the question is answered
+  });
   win.on('minimize', holdAwake);   // a window nobody can see does not keep the display on
   win.on('restore', holdAwake);
   win.on('closed', () => { win = null; holdAwake(); });
@@ -254,6 +258,7 @@ function ready() {
     // the current document is on its way out: events and links wait for the next one's snapshot
     load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
     onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
+    onStopped: askAfterCrashes,
   });
   ctl.start('launch');
   // Electron has no event for the network coming back: ask the OS every 5 s (cheap; acts only while bundled)
@@ -335,6 +340,20 @@ function onMessage(from, raw) {
     }
     default: if (id) fail(id, 'unsupported', m.cmd);
   }
+}
+
+/* The page kept crashing and the app stopped reloading it (amendment 4): the window would be empty, so the player is
+   asked, in the system's own dialog (there is no page to draw one), whether to reload or quit. DRAFT strings. */
+let stoppedAsk = null;
+function askAfterCrashes() {
+  if (!win || win.isDestroyed() || stoppedAsk) return;
+  const ask = stoppedAsk = new AbortController();
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Reload', 'Quit'],
+    defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
+    stoppedAsk = null;
+    if (ask.signal.aborted) return;
+    if (response === 1) { log('quit (the game stopped)'); app.quit(); } else ctl.reload();
+  }, () => { stoppedAsk = null; });
 }
 
 /* Keep the display awake while the page asks (a race) and the window is not minimized; a new page starts without it. */

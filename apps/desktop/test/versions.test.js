@@ -179,3 +179,8 @@ test('a list of files is refused unless every line of it is safe', () => {
     { files: Object.fromEntries([['index.html', one], ...Array.from({ length: 5000 }, (_, i) => [`f${i}`, one])]) }, { files: Object.fromEntries([['index.html', one], ...Array.from({ length: 20 }, (_, i) => [`f${i}`, [hash(String(i)), 20 << 20]])]) }])
     assert.equal(readManifest(JSON.stringify({ ...good, ...bad })), null, JSON.stringify(bad).slice(0, 60));
 });
+
+test('what the site builder publishes is what the apps accept', { skip: !fs.existsSync(path.join(__dirname, '../game/bundle.json')) && 'no game copy here (npm run game)' }, () => {
+  const m = readManifest(fs.readFileSync(path.join(__dirname, '../game/bundle.json'), 'utf8'));
+  assert.ok(m && m.files.size > 400 && !m.files.has('sw.js'));
+});

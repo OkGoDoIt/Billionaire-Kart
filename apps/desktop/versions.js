@@ -45,6 +45,7 @@ class GameVersions {
     /** The copy the app came with. Always there, always complete: the last thing to fall back to. */
     this.shipped = { sha: m ? m.sha : '', at: m ? m.at : 0, race: m ? m.race : '', files: m ? m.files : new Map(), downloaded: false, missing: [] };
     this.enabled = enabled && !!m;
+    if (!m) log('versions: the shipped copy has no list of files, so it cannot be updated');
     this.running = this.shipped;
     this.job = null;                    // the check or download that is under way: { stop, done }
     this.state = { next: null, good: null, bad: [] };

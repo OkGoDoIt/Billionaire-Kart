@@ -24,47 +24,46 @@ object Origins {
 }
 
 /**
- * What this launch loads. Release builds always use the production origin and ignore every override. Debug builds
+ * Which server this launch talks to. Release builds always use the production origin and ignore every override. Debug builds
  * take the Gradle properties baked into BuildConfig, and also accept the same overrides as intent extras so one debug
  * APK can be pointed at another port or forced to the bundle without a rebuild:
  *   adb shell am start -n com.okgodoit.billionairekart/.MainActivity --es bkLiveUrl http://localhost:5299
- *   --ez bkForceBundled true --es bkStartPath /__debug/bridge.html --ei bkMinWebView 999
+ *   --es bkGameFrom http://localhost:5210 --ez bkGameUpdates false --es bkStartPath /__debug/bridge.html --ei bkMinWebView 999
  */
 data class ShellConfig(
     val liveOrigin: String,
-    val forceBundled: Boolean,
+    /** Debug: run the game's files from this local server instead of the device, so an edit shows on reload. */
+    val gameFrom: String?,
+    val updates: Boolean,
     val startPath: String,
     val debug: Boolean,
     val minWebViewMajor: Int,
 ) {
     /** Exact origins the bridge and the navigation lock accept (3.4). */
-    val allowedOrigins: Set<String> =
-        buildSet {
-            add(Origins.RELEASE_LIVE)
-            add(Origins.BUNDLED)
-            if (debug && Origins.isDebugLive(liveOrigin)) add(liveOrigin)
-        }
+    val allowedOrigins: Set<String> = setOf(Origins.BUNDLED) // the only place a page of the game ever comes from
 
     companion object {
         const val MIN_WEBVIEW_MAJOR = 111
 
         fun from(intent: Intent?): ShellConfig {
             val debug = BuildConfig.DEBUG
-            if (!debug) return ShellConfig(Origins.RELEASE_LIVE, false, "", false, MIN_WEBVIEW_MAJOR)
+            if (!debug) return ShellConfig(Origins.RELEASE_LIVE, null, BuildConfig.GAME_UPDATES, "", false, MIN_WEBVIEW_MAJOR)
             var live = BuildConfig.LIVE_ORIGIN.trimEnd('/')
-            var forceBundled = BuildConfig.FORCE_BUNDLED
+            var gameFrom: String? = null
+            var updates = BuildConfig.GAME_UPDATES
             var startPath = BuildConfig.START_PATH
             var minWebView = MIN_WEBVIEW_MAJOR
             if (intent != null) {
                 intent.getStringExtra("bkLiveUrl")?.trim()?.trimEnd('/')?.let {
                     if (Origins.isDebugLive(it) || it == Origins.RELEASE_LIVE) live = it
                 }
-                if (intent.hasExtra("bkForceBundled")) forceBundled = intent.getBooleanExtra("bkForceBundled", false)
+                gameFrom = intent.getStringExtra("bkGameFrom")?.trim()?.trimEnd('/')?.takeIf { Origins.isDebugLive(it) }
+                if (intent.hasExtra("bkGameUpdates")) updates = updates && intent.getBooleanExtra("bkGameUpdates", true)
                 intent.getStringExtra("bkStartPath")?.let { if (it.isEmpty() || it.startsWith("/")) startPath = it }
                 if (intent.hasExtra("bkMinWebView")) minWebView = intent.getIntExtra("bkMinWebView", MIN_WEBVIEW_MAJOR)
             }
             if (!Origins.isDebugLive(live)) live = Origins.RELEASE_LIVE
-            return ShellConfig(live, forceBundled, startPath, true, minWebView)
+            return ShellConfig(live, gameFrom, updates && gameFrom == null, startPath, true, minWebView)
         }
     }
 }

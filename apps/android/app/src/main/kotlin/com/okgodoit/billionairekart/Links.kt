@@ -11,7 +11,6 @@ package com.okgodoit.billionairekart
 object Links {
     /** A #moved= save is at most 48 000 characters; anything longer is not one of ours. */
     const val MAX_LINK = 60_000
-    private val ROOM = Regex("^[BCDFGHJKLMNPQRSTVWXZ]{4}$")
     private val SCHEME_FORM = Regex("^bkart://open(/[^?#]*)?(\\?[^#]*)?(#.*)?$", RegexOption.IGNORE_CASE)
     private val HTTPS_FORM = Regex("^https://([^/?#:@]+)(/[^?#]*)?(\\?[^#]*)?(#.*)?$", RegexOption.IGNORE_CASE)
     private val RELEASE_HOST = Origins.RELEASE_LIVE.removePrefix("https://")
@@ -44,8 +43,7 @@ object Links {
     }
 
     /**
-     * `nav.goLive {url}` (amendment 11): a game link the page was handed (link.open or launchUrl) and could not follow on
-     * the bundled copy. Checked exactly as a link from outside: it must be on the live origin or the production origin,
+     * `update.use {url}`: where the new version of the game should carry on. Checked exactly as a link from outside: it must be on the live origin or the production origin,
      * and pass [translate]'s rules for an App Link with the same path, query, and fragment. Returns it on [liveOrigin],
      * or null.
      */
@@ -72,16 +70,4 @@ object Links {
      */
     fun isNewLaunch(restored: Boolean, intentFlags: Int): Boolean =
         !restored && (intentFlags and LAUNCHED_FROM_HISTORY) == 0
-
-    /** A link only the live game can serve: a room (`?room=` with a real code) or straight to Online (`?go=online`). */
-    fun wantsLive(url: String?): Boolean {
-        if (url == null) return false
-        val q = url.substringBefore('#').substringAfter('?', "")
-        if (q.isEmpty()) return false
-        return q.split('&').any { pair ->
-            val k = pair.substringBefore('=')
-            val v = pair.substringAfter('=', "")
-            (k == "room" && ROOM.matches(v)) || (k == "go" && v == "online")
-        }
-    }
 }

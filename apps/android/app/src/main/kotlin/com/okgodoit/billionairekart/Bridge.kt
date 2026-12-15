@@ -17,9 +17,8 @@ import org.json.JSONObject
  * The Android side of the bridge contract, version 1 (architecture section 3).
  *
  * - `window.BKShell` is defined by a document-start script (WebViewCompat.addDocumentStartJavaScript) that returns at
- *   once unless it runs in the top frame of an allowed origin. It carries a snapshot (the save, liveAvailable, insets)
- *   and is re-installed before every load the shell starts, after store writes (debounced 1 s), and when
- *   liveAvailable changes, so a load the page starts itself also sees current values.
+ *   once unless it runs in the top frame of an allowed origin. It carries a snapshot (the save, insets)
+ *   and is re-installed before every load the shell starts and after store writes (debounced 1 s), so a load the page starts itself also sees current values.
  * - Transport: WebViewCompat.addWebMessageListener("BKNative", exact origin rules). Messages are taken only from the
  *   main frame of an allowed origin. Never addJavascriptInterface.
  * - Shell → page: through the JavaScriptReplyProxy of the page's most recent message. Events wait in a native queue
@@ -95,8 +94,8 @@ class Bridge(
 
     /**
      * A new main-frame document: earlier reply channels and queued events belonged to the old page, except a link the
-     * old page never took (it had not said hello): that waits for the new page, as on iOS (a watched live load that
-     * falls back to the bundled copy, or moved.js replacing the page, must not lose it).
+     * old page never took (it had not said hello): that waits for the new page, as on iOS (a version that does
+     * not start, or moved.js replacing the page, must not lose it).
      */
     fun pageStarted() {
         proxy = null
@@ -201,12 +200,10 @@ class Bridge(
     else if (q.length < 256) q.push(m);
   }
   nat.onmessage = function (e) { give(typeof e.data === 'string' ? e.data : String(e.data)); };
-  var bundled = location.origin === ${JSONObject.quote(Origins.BUNDLED)};
   window.BKShell = {
     v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
     shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps,
-    mode: bundled ? 'bundled' : 'live',
-    liveOrigin: s.liveOrigin, liveAvailable: bundled ? !!s.liveAvailable : false,
+    mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
     bundledBuild: s.bundledBuild, launchUrl: s.launchUrl, save: s.save, insets: s.insets,
     post: function (m) { nat.postMessage(String(m)); },
     listen: function (f) { fn = f; while (q.length) give(q.shift()); }

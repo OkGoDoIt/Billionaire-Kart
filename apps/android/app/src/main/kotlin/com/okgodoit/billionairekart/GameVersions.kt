@@ -1,0 +1,363 @@
+package com.okgodoit.billionairekart
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+
+/** One file of a version, by content. */
+data class GameFile(val hash: String, val size: Int)
+
+/** `bundle.json` as the site builder writes it, checked line by line. */
+class GameManifest private constructor(val sha: String, val at: Long, val contract: Int, val race: String, val files: Map<String, GameFile>) {
+    companion object {
+        const val MAX_BYTES = 2 shl 20
+        const val MAX_FILES = 5000
+        const val MAX_FILE_BYTES = 20 shl 20
+        const val MAX_TOTAL_BYTES = 300L shl 20
+        val SHA = Regex("[0-9a-f]{40}")
+        private val HASH = Regex("[0-9a-f]{64}")
+        private val RACE = Regex("[0-9a-f]{8,64}")
+        private val PATH = Regex("[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
+
+        /** The list, or null unless every line of it is safe. */
+        fun read(text: String?): GameManifest? = try {
+            val m = JSONObject(text ?: "")
+            val list = m.getJSONObject("files")
+            require(m.getInt("v") == 1 && SHA.matches(m.getString("sha")) && RACE.matches(m.getString("race")) && list.length() <= MAX_FILES && list.has("index.html"))
+            var total = 0L
+            val files = HashMap<String, GameFile>(list.length() * 2)
+            for (path in list.keys()) {
+                val f = list.getJSONArray(path)
+                val size = f.getInt(1)
+                require(path.length <= 200 && PATH.matches(path) && f.length() == 2 && HASH.matches(f.getString(0)) && size in 0..MAX_FILE_BYTES)
+                files[path] = GameFile(f.getString(0), size)
+                total += size
+            }
+            require(total <= MAX_TOTAL_BYTES)
+            GameManifest(m.getString("sha"), m.getLong("at"), m.getInt("contract"), m.getString("race"), files)
+        } catch (e: Exception) { null }
+    }
+}
+
+/** One copy of the game. [found]: a downloaded version's files, each a [File] or a path in the shipped copy. */
+class GameVersion(
+    val sha: String, val at: Long, val files: Map<String, GameFile>,
+    val found: Map<String, Any>? = null, val missing: List<String> = emptyList(),
+) {
+    val downloaded get() = found != null
+}
+
+/**
+ * The copies of the game on this device: the one the app shipped with, and at most two downloaded ones
+ * (docs/native/offline-updates.md has the rules; `apps/desktop/versions.js` and `GameVersions.swift` are the same thing
+ * for the other apps). A version is its bundle.json plus files found by their SHA-256, in the shipped copy or in `f/`, so
+ * an update is only the files that changed, and nothing the network says ever becomes a path on disk.
+ *
+ * `state.json` says what may load: it is written whole, and it is the only thing that switches versions. Called on the
+ * main thread, except that pages ask for files on theirs; updates run on threads of their own and answer through [post].
+ */
+class GameVersions(
+    /** The shipped copy's bundle.json. */
+    shippedList: String?,
+    private val dir: File,
+    private val origin: String,
+    enabled: Boolean,
+    private val post: (() -> Unit) -> Unit,
+    private val log: (String) -> Unit,
+) {
+    private class Kept(val sha: String, var tries: Int = 0, /** The site serves it although it is older than the app's own copy. */ var asked: Boolean = false)
+    private class Job { @Volatile var stopped = false; val open: MutableSet<HttpURLConnection> = Collections.newSetFromMap(ConcurrentHashMap()); lateinit var thread: Thread }
+    private class Stopped : IOException("stopped")
+
+    private val list = GameManifest.read(shippedList)
+    val enabled = enabled && list != null
+    val shipped = GameVersion(list?.sha ?: "", list?.at ?: 0, list?.files ?: emptyMap())
+    private val pathOfHash = shipped.files.entries.associate { it.value.hash to it.key }
+    /** The version the page is running. */
+    @Volatile var running = shipped
+        private set
+    /** The connection costs by the byte: a big update waits, unless a player does. */
+    @Volatile var metered = false
+    private var next: Kept? = null
+    private var good: Kept? = null
+    private var bad = listOf<String>()
+    @Volatile private var job: Job? = null
+    val updating get() = job != null
+    /** How one file is fetched from the site (path and query, most bytes); the tests put a stand-in here. */
+    internal var fetch: ((String, Int, () -> Boolean) -> ByteArray)? = null
+
+    init {
+        if (!this.enabled) dir.deleteRecursively()
+        else try {
+            val s = JSONObject(File(dir, "state.json").readText())
+            fun one(name: String) = s.optJSONObject(name)?.let { Kept(it.getString("sha"), it.optInt("tries"), it.optBoolean("asked")) }?.takeIf { GameManifest.SHA.matches(it.sha) }
+            if (s.getInt("v") == 1) {
+                next = one("next")
+                good = one("good")
+                if (s.optString("shipped") == shipped.sha) {
+                    bad = s.optJSONArray("bad")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+                } else { // the app itself was updated: its own copy, unless a download is newer still
+                    next?.asked = false
+                    good?.asked = false
+                    save()
+                }
+            }
+        } catch (e: Exception) { /* none yet, or unreadable: the shipped copy */ }
+    }
+
+    // ---- which version loads ------------------------------------------------------------------------------------------
+
+    /** The version to load now. Anything that cannot be used is dropped on the way. */
+    @Synchronized fun pick(): GameVersion {
+        if (!enabled) return shipped
+        for (isNext in listOf(true, false)) {
+            val want = (if (isNext) next else good) ?: continue
+            val spent = want.tries >= LAUNCHES
+            val v = if (spent) null else open(want.sha)
+            if (v != null && (v.at > shipped.at || want.asked)) return v
+            log("versions: ${want.sha.take(7)} dropped (${if (v != null) "the app came with a newer one" else if (spent) "it never started" else "not complete"})")
+            if (spent) blame(want.sha)
+            if (isNext) next = null else good = null
+            save()
+        }
+        return shipped
+    }
+
+    /** A page is being loaded from this version. */
+    @Synchronized fun loading(v: GameVersion) {
+        running = v
+        next?.takeIf { it.sha == v.sha }?.let { it.tries++; save() }
+    }
+
+    /** It reached the title: the one to go back to from now on. */
+    @Synchronized fun booted(v: GameVersion) {
+        val n = next?.takeIf { it.sha == v.sha } ?: return
+        good = Kept(n.sha, 0, n.asked)
+        next = null
+        save()
+        clean(null)
+    }
+
+    /** It did not. Never again this commit. */
+    @Synchronized fun failed(v: GameVersion, why: String) {
+        if (!v.downloaded) return
+        log("versions: ${v.sha.take(7)} would not start ($why)")
+        blame(v.sha)
+        if (next?.sha == v.sha) next = null
+        if (good?.sha == v.sha) good = null
+        save()
+    }
+
+    private fun blame(sha: String) { if (sha !in bad) bad = (bad + sha).takeLast(5) }
+
+    /** Where a file with this content is (a path in the shipped copy, or a [File]), or null. */
+    private fun have(f: GameFile): Any? = pathOfHash[f.hash] ?: File(dir, "f/${f.hash}").takeIf { it.length() == f.size.toLong() && it.isFile }
+
+    /** A picture or sound that only changed may lag behind: its older self stands in until it arrives. Code never does. */
+    private fun standIn(path: String): String? = path.takeIf { MEDIA.containsMatchIn(it) && it in shipped.files }
+
+    /** A downloaded version with every path resolved, or null if something it cannot do without is gone. */
+    private fun open(sha: String): GameVersion? {
+        val m = GameManifest.read(try { File(dir, "$sha.json").readText() } catch (e: IOException) { null }) ?: return null
+        if (m.sha != sha || m.contract > CONTRACT) return null
+        val found = HashMap<String, Any>(m.files.size * 2)
+        val missing = mutableListOf<String>()
+        for ((path, f) in m.files) found[path] = have(f) ?: standIn(path)?.also { missing += path } ?: return null
+        return GameVersion(m.sha, m.at, m.files, found, missing)
+    }
+
+    // ---- getting a newer one --------------------------------------------------------------------------------------------
+
+    /**
+     * Bring the version the site serves onto the device. [done] gets "ready" ([pick] now gives it), "current" (nothing to
+     * do), "failed", or "store" (only a new app can run it, or this app may not update itself). [online]: a player is
+     * waiting to race, so any version the site serves will do, newer or older, and changed pictures may follow later.
+     * [progress] gets the bytes done and all of them.
+     */
+    fun update(online: Boolean, progress: (Long, Long) -> Unit, done: (String) -> Unit) {
+        if (!enabled) return done(if (online) "store" else "current")
+        val before = job
+        if (before != null && !online) return done("current")
+        before?.let(::stop) // a quiet check gives way; what it fetched is kept
+        val mine = Job()
+        job = mine
+        mine.thread = thread(name = "game-update", isDaemon = true, priority = Thread.MIN_PRIORITY) {
+            before?.thread?.join()
+            val result = try { bring(mine, online) { a, b -> post { progress(a, b) } } } catch (e: Exception) {
+                log("versions: not updated: ${if (mine.stopped) "stopped" else e.message ?: e.javaClass.simpleName}")
+                "failed"
+            }
+            post {
+                if (job === mine) job = null
+                done(result)
+            }
+        }
+    }
+
+    /** A race began: nothing may compete with it. True if something was stopped. */
+    fun stop(): Boolean = job?.let { stop(it); true } ?: false
+    private fun stop(j: Job) {
+        j.stopped = true
+        thread(isDaemon = true) { j.open.forEach { it.disconnect() } } // closing a socket is network work
+    }
+
+    private fun bring(job: Job, online: Boolean, progress: (Long, Long) -> Unit): String {
+        val run = running
+        val get = { path: String, max: Int -> if (job.stopped) throw Stopped() else fetch?.invoke(path, max) { job.stopped } ?: get(job, path, max) }
+        val live = String(get("version.txt", 100)).trim()
+        if (!GameManifest.SHA.matches(live)) throw IOException("the site did not answer with a version") // a sign-in page, an error page
+        if (live == run.sha && run.missing.isEmpty()) return "current"
+        synchronized(this) {
+            if (live == next?.sha && open(live) != null) return "ready"
+            if (live in bad) throw IOException("${live.take(7)} did not start on this device before")
+        }
+        val text = String(get("bundle.json", GameManifest.MAX_BYTES))
+        val m = GameManifest.read(text) ?: throw IOException("the site did not answer with a list of files")
+        if (m.contract > CONTRACT) return "store"
+        // by itself the app only moves forward, or back when the site went back from a version it got here
+        if (!online && m.sha != run.sha && m.at <= run.at && !run.downloaded) return "current"
+
+        val rank = { path: String -> if (!MEDIA.containsMatchIn(path)) 0 else if (standIn(path) != null) 2 else 1 }
+        val need = m.files.entries.filter { have(it.value) == null && (!online || rank(it.key) < 2) }.sortedBy { rank(it.key) }.distinctBy { it.value.hash }
+        val total = need.sumOf { it.value.size.toLong() }
+        if (!online && metered && total > METERED_MAX) throw IOException("$total bytes can wait for a connection that is not metered")
+        log("versions: ${m.sha.take(7)} on the site, ${need.size} files, $total bytes to fetch")
+        synchronized(this) { clean(m) }
+        progress(0, total)
+        val rest = ConcurrentLinkedQueue(need)
+        val bytes = AtomicLong()
+        val trouble = AtomicReference<Exception>()
+        List(AT_ONCE) {
+            thread(isDaemon = true, priority = Thread.MIN_PRIORITY) {
+                try {
+                    while (trouble.get() == null) {
+                        val (path, f) = rest.poll() ?: break
+                        bringFile(job, path, f, get)
+                        progress(bytes.addAndGet(f.size.toLong()), total)
+                    }
+                } catch (e: Exception) { trouble.compareAndSet(null, e) }
+            }
+        }.forEach { it.join() }
+        trouble.get()?.let { throw it }
+        if (job.stopped) throw Stopped()
+        if (m.sha == run.sha) {
+            log("versions: the rest of the pictures are here")
+            return "current"
+        }
+        synchronized(this) {
+            write(File(dir, "${m.sha}.json"), text.toByteArray())
+            if (open(m.sha) == null) throw IOException("not complete after all")
+            next = Kept(m.sha, 0, m.at <= shipped.at)
+            save() // the switch: from here on pick() gives the new version
+        }
+        log("versions: ${m.sha.take(7)} is ready")
+        return "ready"
+    }
+
+    /** One file, checked, then in place under its hash; tried a few times, because connections drop. */
+    private fun bringFile(job: Job, path: String, f: GameFile, get: (String, Int) -> ByteArray) {
+        for (n in 1..FILE_TRIES) {
+            val data = try {
+                get("$path?v=${f.hash.take(12)}", f.size).also {
+                    if (it.size != f.size || sha256(it) != f.hash) throw IOException("$path is not the file that was promised")
+                }
+            } catch (e: IOException) {
+                if (job.stopped || n == FILE_TRIES) throw e
+                Thread.sleep(500L * n)
+                continue
+            }
+            return write(File(dir, "f/${f.hash}"), data)
+        }
+    }
+
+    /** One file from the site: 200, from the address asked for, and never more than [max] bytes. */
+    private fun get(job: Job, path: String, max: Int): ByteArray {
+        val c = URL("$origin/$path").openConnection() as HttpURLConnection
+        job.open += c
+        try {
+            c.connectTimeout = TIMEOUT_MS
+            c.readTimeout = TIMEOUT_MS
+            c.useCaches = false
+            c.instanceFollowRedirects = false
+            if (c.responseCode != 200) throw IOException("$path: HTTP ${c.responseCode}")
+            return c.inputStream.use { readAtMost(it, max, path) { job.stopped } }
+        } finally {
+            job.open -= c
+            c.disconnect()
+        }
+    }
+
+    // ---- the folder -------------------------------------------------------------------------------------------------------
+
+    /** Written whole or not at all. */
+    private fun write(to: File, data: ByteArray) {
+        to.parentFile?.mkdirs()
+        val part = File(to.path + ".part")
+        try {
+            FileOutputStream(part).use { it.write(data); it.fd.sync() }
+            Files.move(part.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (e: IOException) {
+            part.delete()
+            throw e
+        }
+    }
+
+    private fun save() {
+        fun one(k: Kept?) = k?.let { JSONObject().put("sha", it.sha).put("tries", it.tries).put("asked", it.asked) } ?: JSONObject.NULL
+        val s = JSONObject().put("v", 1).put("shipped", shipped.sha).put("next", one(next)).put("good", one(good)).put("bad", JSONArray(bad))
+        try { write(File(dir, "state.json"), s.toString().toByteArray()) } catch (e: IOException) { log("versions: state not written: ${e.message}") }
+    }
+
+    /** Remove every file that no version worth keeping uses. */
+    private fun clean(coming: GameManifest?) {
+        val names = mutableSetOf("state.json", "f")
+        val hashes = coming?.files?.values?.mapTo(HashSet()) { it.hash } ?: HashSet()
+        for (sha in listOfNotNull(next?.sha, good?.sha, running.sha.takeIf { running.downloaded })) {
+            names += "$sha.json"
+            GameManifest.read(try { File(dir, "$sha.json").readText() } catch (e: IOException) { null })?.files?.values?.forEach { hashes += it.hash }
+        }
+        dir.listFiles()?.forEach { if (it.name !in names) it.deleteRecursively() }
+        File(dir, "f").listFiles()?.forEach { if (it.name !in hashes) it.delete() }
+    }
+
+    companion object {
+        /** The newest bridge contract this app speaks. */
+        const val CONTRACT = 1
+        const val METERED_MAX = 10L shl 20
+        /** Launches a new version gets to reach the title. */
+        const val LAUNCHES = 2
+        private const val AT_ONCE = 4
+        private const val FILE_TRIES = 3
+        private const val TIMEOUT_MS = 30_000
+        private val MEDIA = Regex("\\.(webp|png|jpe?g|mp3|ogg|wav)$", RegexOption.IGNORE_CASE)
+
+        fun sha256(data: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+        private fun readAtMost(from: InputStream, max: Int, what: String, stopped: () -> Boolean): ByteArray {
+            val out = java.io.ByteArrayOutputStream(minOf(max, 1 shl 16))
+            val buf = ByteArray(1 shl 14)
+            while (true) {
+                if (stopped()) throw Stopped()
+                val n = from.read(buf)
+                if (n < 0) return out.toByteArray()
+                if (out.size() + n > max) throw IOException("$what is too big")
+                out.write(buf, 0, n)
+            }
+        }
+    }
+}

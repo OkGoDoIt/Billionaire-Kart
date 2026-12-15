@@ -65,19 +65,6 @@ class LinksTest {
         assertFalse(Links.isNewLaunch(restored = true, intentFlags = Links.LAUNCHED_FROM_HISTORY))
     }
 
-    @Test fun onlyRoomAndOnlineLinksNeedTheLiveGame() {
-        assertTrue(Links.wantsLive("$rel/?room=BCDF"))
-        assertTrue(Links.wantsLive("$rel/?x=1&room=BCDF"))
-        assertTrue(Links.wantsLive("$rel/?go=online"))
-        assertFalse(Links.wantsLive("$rel/?room=ABCD"))       // vowels are never in a room code
-        assertFalse(Links.wantsLive("$rel/?room=BCDFG"))
-        assertFalse(Links.wantsLive("$rel/?c=abcdefghij"))
-        assertFalse(Links.wantsLive("$rel/t/silicon-valley/"))
-        assertFalse(Links.wantsLive("$rel/#room=BCDF"))
-        assertFalse(Links.wantsLive(null))
-    }
-
-    /** Amendment 11: nav.goLive {url} takes only a game link on the live or production origin, checked like an App Link. */
     @Test fun aGoLiveLinkIsCheckedLikeALinkFromOutside() {
         fun g(raw: String?, live: String = dev) = Links.liveLink(raw, live)
         assertEquals("$dev/?room=BCDF", g("$dev/?room=BCDF"))

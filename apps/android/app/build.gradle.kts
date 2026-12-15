@@ -5,17 +5,20 @@ plugins {
     id("com.android.application") // AGP 9 has Kotlin built in: no kotlin-android plugin
 }
 
-// The live origin every release build loads. Debug builds may point at a local server instead (section 3.4 / 10.2).
+// The game's server, for every release build. Debug builds may point at a local server instead (section 3.4 / 10.2).
 val releaseLiveOrigin = "https://billionaire-kart.okgodoit.com"
 val debugOriginPattern = Regex("^http://localhost:\\d{2,5}$")
 
-// Debug-only overrides, read from Gradle properties: -PbkLiveUrl=http://localhost:5210 -PbkForceBundled=true
+// Whether the app may update its own copy of the game (docs/native/offline-updates.md): -PbkGameUpdates=false for a build
+// that only ever runs the one it came with.
+val bkGameUpdates = providers.gradleProperty("bkGameUpdates").orNull != "false"
+
+// Debug-only overrides, read from Gradle properties: -PbkLiveUrl=http://localhost:5210
 // -PbkStartPath=/apps/shared/probe.html. They reach BuildConfig of the debug build type only.
 val bkLiveUrl = providers.gradleProperty("bkLiveUrl").orNull?.trim()?.trimEnd('/')
 if (bkLiveUrl != null && !debugOriginPattern.matches(bkLiveUrl)) {
     throw GradleException("bkLiveUrl must look like http://localhost:5210 (got '$bkLiveUrl')")
 }
-val bkForceBundled = providers.gradleProperty("bkForceBundled").orNull == "true"
 val bkStartPath = providers.gradleProperty("bkStartPath").orNull?.trim()
 if (bkStartPath != null && !bkStartPath.startsWith("/")) {
     throw GradleException("bkStartPath must start with / (got '$bkStartPath')")
@@ -49,7 +52,7 @@ android {
         versionCode = versionCodeValue
         versionName = "1.0.0"
         buildConfigField("String", "LIVE_ORIGIN", quoted(releaseLiveOrigin))
-        buildConfigField("boolean", "FORCE_BUNDLED", "false")
+        buildConfigField("boolean", "GAME_UPDATES", bkGameUpdates.toString())
         buildConfigField("String", "START_PATH", quoted(""))
         buildConfigField("String", "STORE", quoted("play"))
     }
@@ -72,7 +75,6 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "LIVE_ORIGIN", quoted(bkLiveUrl ?: releaseLiveOrigin))
-            buildConfigField("boolean", "FORCE_BUNDLED", bkForceBundled.toString())
             buildConfigField("String", "START_PATH", quoted(bkStartPath ?: ""))
             buildConfigField("String", "STORE", quoted("dev"))
         }

@@ -52,6 +52,9 @@ const RACE_ROOTS = ['src/race/race.js', 'src/net/netrace.js', 'src/net/conn.js',
 const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
 /* Every script in these folders must be covered, so a new file cannot be missed. */
 const RACE_DIRS = ['src/race', 'src/track', 'src/tracks', 'src/net'];
+/* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
+   outside them, and no app would ever update again. */
+const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
 /* On the site, but nothing an app runs: link pages, the service worker, and the association file. */
 const NOT_IN_APP = p => p === 'sw.js' || p.startsWith('t/') || p.startsWith('.well-known/');
 
@@ -102,7 +105,7 @@ if (STAMP) {
 
 const keep = src => {
   const name = basename(src), rel = relative(from, src).split(sep).join('/');
-  return !name.endsWith('.md') && name !== '.DS_Store' && !NEVER.includes(rel.toLowerCase());
+  return !name.endsWith('.md') && (!name.startsWith('.') || name === '.well-known') && !NEVER.includes(rel.toLowerCase());
 };
 
 let race = '';
@@ -125,6 +128,9 @@ try {
     await writeFile(join(OUT, 'version.txt'), sha + '\n');
     const files = {};
     for (const p of await list()) if (!NOT_IN_APP(p)) { const data = await readFile(join(OUT, p)); files[p] = [sha256(data), data.length]; }
+    const refused = Object.entries(files).filter(([p, [, size]]) => p.length > 200 || !APP_PATH.test(p) || size > APP_FILE_BYTES).map(([p]) => p);
+    if (refused.length) throw new Error(`the apps would refuse ${refused.join(', ')}: rename or shrink it`);
+    if (Object.keys(files).length > APP_FILES || Object.values(files).reduce((n, [, size]) => n + size, 0) > APP_BYTES) throw new Error('more than the apps accept (MAX in apps/desktop/versions.js and its twins)');
     await writeFile(join(OUT, 'race.txt'), race + '\n');
     await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, files }) + '\n');
   }

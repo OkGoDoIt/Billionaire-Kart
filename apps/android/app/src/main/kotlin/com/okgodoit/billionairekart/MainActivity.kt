@@ -67,13 +67,10 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * The one screen: a full-screen WebView that runs the game from the live origin or from the bundled copy
- * (architecture 5.2, 10.2), with the bridge (section 3), the native save, Back, immersive mode, lifecycle events,
+ * The one screen: a full-screen WebView that runs the game from the device (docs/native/offline-updates.md), with the bridge (section 3), the native save, Back, immersive mode, lifecycle events,
  * renderer-crash recovery, and the WebView version gate.
  */
 class MainActivity : ComponentActivity(), Bridge.Host {
@@ -82,6 +79,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var root: FrameLayout
     private lateinit var store: SaveStore
     private lateinit var site: SiteAssets
+    private lateinit var versions: GameVersions
     private lateinit var shell: Shell
     private lateinit var bridge: Bridge
     private lateinit var haptics: Haptics
@@ -93,7 +91,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var reload: View? = null
 
     private val main = Handler(Looper.getMainLooper())
-    private val probes = Executors.newCachedThreadPool()
     /** The save's file writes, one at a time in order, off the UI thread. */
     private val saveWriter = Executors.newSingleThreadExecutor()
     private var destroyed = false
@@ -162,11 +159,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         store = SaveStore(File(filesDir, "save"), saveWriter)
-        site = SiteAssets(assets, cfg.debug)
-        bundledBuild = try { assets.open("site/version.txt").use { it.readBytes().toString(Charsets.UTF_8).trim() } } catch (e: Exception) { "" }
+        val shippedList = try { assets.open("site/bundle.json").use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
+        versions = GameVersions(shippedList, File(noBackupFilesDir, "game"), cfg.liveOrigin, cfg.updates,
+            post = { fn -> main.post { if (!destroyed) fn() } }, log = { Log.i(TAG, it) })
+        site = SiteAssets(assets, versions, cfg)
+        bundledBuild = versions.shipped.sha
         serviceWorkerClient()
-        shell = Shell(cfg.liveOrigin, cfg.forceBundled, cfg.startPath, !Origins.isDebugLive(cfg.liveOrigin), effects)
+        shell = Shell(versions, cfg.startPath, effects)
         networkUp = watchNetwork()
+        shell.onNetwork(networkUp)
         haptics = Haptics(this, BuildConfig.DEBUG)
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
@@ -253,21 +254,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             back.isEnabled = false
             keepSplash = false
             committed = true
-            shell.lastScreen = null // a new page has not said where it is yet
             denyCamera("new page")
             screenDefaults()
             Log.i(TAG, "page committed: $url")
-            shell.onCommit(currentOrigin)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (view !== webView || !request.isForMainFrame) return
-            shell.onMainFrameError(Origins.of(request.url), "${error.errorCode} ${error.description}")
-        }
-
-        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (view !== webView || !request.isForMainFrame || response.statusCode < 500) return
-            shell.onMainFrameError(Origins.of(request.url), "HTTP ${response.statusCode}")
+            shell.onMainFrameError("${error.errorCode} ${error.description}")
         }
 
         /**
@@ -336,18 +330,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     /**
      * Navigation lock (3.4): the frames may go only to allowed origins. Other https links open in the browser (phones;
-     * nothing on TV); every other scheme is dropped. /admin on the live origin opens in the browser.
+     * nothing on TV), the game's own website included; every other scheme is dropped.
      */
     private fun navigationLock(url: Uri, mainFrame: Boolean): Boolean {
         val origin = Origins.of(url)
-        if (origin != null && origin in cfg.allowedOrigins) {
-            val path = (url.path ?: "").lowercase() // the server's routing ignores case: /Admin is /admin
-            if (origin != Origins.BUNDLED && (path == "/admin" || path.startsWith("/admin/"))) {
-                openBrowser(url)
-                return true
-            }
-            return false
-        }
+        if (origin != null && origin in cfg.allowedOrigins) return false
         if (mainFrame && url.scheme == "https") openBrowser(url)
         else Log.i(TAG, "dropped navigation to ${url.scheme}: (main frame $mainFrame)")
         return true
@@ -378,7 +365,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("live").put("liveLink").put("insets").put("motionGranted").put("links").put("keepAwake")
+        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake")
+        if (versions.enabled) caps.put("updates")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
@@ -392,6 +380,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         return caps
     }
 
+    /** The player cookie an earlier build of the app, which loaded the site, was given. */
+    private val oldPlayer: String? by lazy {
+        CookieManager.getInstance().getCookie(cfg.liveOrigin)?.split("; ")?.firstOrNull { it.startsWith("bk_player=") }?.substringAfter('=')
+    }
+
     override fun snapshot(): JSONObject = JSONObject()
         .put("platform", "android")
         .put("os", "android")
@@ -401,7 +394,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("shellBuild", BuildConfig.VERSION_CODE.toString())
         .put("caps", caps())
         .put("liveOrigin", cfg.liveOrigin)
-        .put("liveAvailable", shell.liveAvailable)
+        .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)
         .put("launchUrl", launchUrl ?: JSONObject.NULL)
         .put("save", store.snapshotJson())
@@ -411,7 +404,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         when (cmd) {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
-                shell.onMessage(cmd, origin)
+                shell.onMessage(cmd)
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
@@ -473,22 +466,23 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 val slot = (args.opt("slot") as? Number)?.toInt()
                 if (slot == null) pads.stopAll("pad.stop") else if (slot in 0..3) pads.stop(slot)
             }
-            "nav.goLive" -> {
-                val then = args.optString("then", "title")
-                if (!shell.mayGoLive(origin)) {
-                    Log.w(TAG, "nav.goLive ignored (origin $origin, screen ${shell.lastScreen})")
-                    return true
-                }
-                // amendment 11: a link the bundled page could not follow goes along, checked like a link from outside
-                if (args.has("url")) {
-                    val link = Links.liveLink(args.opt("url") as? String, cfg.liveOrigin)
-                    if (link == null) {
-                        Log.w(TAG, "nav.goLive ignored: not a game link")
-                        return true
+            "update.get" -> {
+                if (!versions.enabled) return false
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                var told = 0L
+                versions.update(online = true, progress = { done, total ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (done == total || now - told >= 100) {
+                        told = now
+                        bridge.event("update.progress", JSONObject().put("done", done).put("total", total))
                     }
-                    Log.i(TAG, "link: nav.goLive with ${link.take(200)}")
-                    shell.goLive(then) { launchUrl = link }
-                } else shell.goLive(then)
+                }) { result -> if (webView != null) bridge.reply(reply, id, JSONObject().put("result", result)) }
+            }
+            "update.use" -> {
+                val link = if (args.has("url")) Links.liveLink(args.opt("url") as? String, cfg.liveOrigin) else null
+                if (args.has("url") && link == null) Log.w(TAG, "update.use ignored: not a game link")
+                else if (!shell.use { if (link != null) launchUrl = link }) Log.i(TAG, "update.use: no other version is ready")
             }
             "app.openExternal" -> {
                 if (form == "tv") return false
@@ -547,9 +541,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /**
      * An App Link or a bkart:// link. Cold (the app is starting): it becomes the first page's launchUrl. Warm: the page
      * gets `link.open`; a page still loading gets it as soon as it says hello; with no page committed yet it rides in
-     * the next page's snapshot. A room or Online link that reaches the bundled copy on its title or main menu first tries
-     * the live game, the only copy that can play online (amendment 2); if the site does not answer, the bundled page
-     * gets the link and says it cannot reach the online server.
+     * the next page's snapshot. The page decides what it means and when, and never interrupts a race for it.
      */
     private fun takeLink(intent: Intent?, warm: Boolean) {
         if (intent?.action != Intent.ACTION_VIEW) return
@@ -563,15 +555,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (!warm || webView == null) {
             launchUrl = link.url
             return
-        }
-        if (Links.wantsLive(link.url) && onBundledMenu()) {
-            val checking = shell.liveForLink({ launchUrl = link.url }, { onBundledMenu() }) { went ->
-                if (went) Log.i(TAG, "link: the live game loads with it") else deliverLink(link)
-            }
-            if (checking) {
-                Log.i(TAG, "link: bundled copy on the menu; checking the live game first")
-                return
-            }
         }
         deliverLink(link)
     }
@@ -592,10 +575,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             bridge.installScript()
         }
     }
-
-    /** The bundled copy is on a screen a link may try the live game from, or has not said where it is yet (amendment 2). */
-    private fun onBundledMenu(): Boolean = currentOrigin == Origins.BUNDLED && shell.phase == Shell.Phase.BUNDLED &&
-        (shell.lastScreen == null || shell.mayCheck())
 
     // ---- Camera (3.6.9): only for the QR scan on the online join screen -------------------------------------------
 
@@ -691,19 +670,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private val effects = object : Shell.Effects {
         override fun now() = SystemClock.elapsedRealtime()
-        override fun networkUp() = networkUp
-        override fun probe(done: (Boolean) -> Unit) {
-            var answered = false
-            val finish = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
-            main.postDelayed({ finish(false) }, PROBE_MS)
-            val url = cfg.liveOrigin + "/version.txt"
-            try {
-                probes.execute {
-                    val ok = probeOnce(url)
-                    main.post { if (!destroyed) finish(ok) }
-                }
-            } catch (e: java.util.concurrent.RejectedExecutionException) { /* destroyed */ }
-        }
         override fun load(url: String) {
             val wv = webView ?: return
             scriptStale = false
@@ -711,44 +677,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             bridge.installScript()
             wv.loadUrl(url)
         }
-        override fun stopLoading() { webView?.stopLoading() }
         override fun after(ms: Long, fn: () -> Unit): () -> Unit {
             val r = Runnable(fn)
             main.postDelayed(r, ms)
             return { main.removeCallbacks(r) }
         }
-        override fun liveAvailableChanged(available: Boolean) {
-            bridge.installScript()
-            if (currentOrigin == Origins.BUNDLED) bridge.event("app.liveAvailable", JSONObject().put("available", available))
-        }
         override fun stopped(on: Boolean) = showStopped(on)
         override fun log(message: String) { Log.i(TAG, "load: $message") }
-    }
-
-    private fun probeOnce(url: String): Boolean {
-        val t0 = SystemClock.elapsedRealtime()
-        return try {
-            val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = PROBE_MS.toInt()
-            c.readTimeout = PROBE_MS.toInt()
-            c.useCaches = false
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("Cache-Control", "no-store")
-            try {
-                val code = c.responseCode
-                val body = if (code == 200) c.inputStream.bufferedReader().use { r ->
-                    val buf = CharArray(200)
-                    val n = r.read(buf)
-                    if (n > 0) String(buf, 0, n).trim() else ""
-                } else ""
-                val ok = code == 200 && SHA.matches(body)
-                Log.i(TAG, "probe $url: HTTP $code ${if (ok) "ok" else "not a version"} in ${SystemClock.elapsedRealtime() - t0} ms")
-                ok
-            } finally { c.disconnect() }
-        } catch (e: Exception) {
-            Log.i(TAG, "probe $url failed in ${SystemClock.elapsedRealtime() - t0} ms: ${e.javaClass.simpleName} ${e.message}")
-            false
-        }
     }
 
     private fun watchNetwork(): Boolean {
@@ -757,7 +692,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 val up = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                main.post { setNetwork(up) }
+                val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                main.post { versions.metered = metered; setNetwork(up) }
             }
             override fun onLost(network: Network) { main.post { setNetwork(false) } }
         }
@@ -829,8 +765,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
-            CookieManager.getInstance().flush()
             stoppedAt = SystemClock.elapsedRealtime()
+            shell.onBackground()
         }
         super.onStop()
     }
@@ -850,7 +786,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         webView = null
         if (::pads.isInitialized) pads.close()
         if (::haptics.isInitialized) haptics.stop("closing")
-        probes.shutdownNow()
         saveWriter.shutdown() // queued save files still get written
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -1088,9 +1023,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         private const val RING = 6f
         /** dp the button goes down while pressed. */
         private const val PRESS = 3f
-        private const val PROBE_MS = 3_000L
         private const val SIDE_EFFECT_GAP_MS = 2_000L
-        private val SHA = Regex("^[0-9a-f]{7,40}$")
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }
 }

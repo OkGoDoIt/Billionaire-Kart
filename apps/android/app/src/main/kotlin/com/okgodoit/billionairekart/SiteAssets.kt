@@ -9,12 +9,13 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 
 /**
- * Serves the bundled copy of the game (APK assets `site/`) at https://appassets.androidplatform.net (architecture 5.1).
+ * Serves the game at https://appassets.androidplatform.net: the running version's files, which are the APK's own copy
+ * (assets `site/`) unless that is a downloaded one (docs/native/offline-updates.md).
  * It answers every path on that host, with a 404 for anything missing, so no request for the shared host ever reaches
  * the network. `/` and any path ending in `/` serve that folder's index.html; `..` is refused; Range requests get 206.
  * Debug builds also serve `debugsite/` (the bridge test page) under `/__debug/`.
  */
-class SiteAssets(private val assets: AssetManager, private val debug: Boolean) : WebViewAssetLoader.PathHandler {
+class SiteAssets(private val assets: AssetManager, private val versions: GameVersions, private val cfg: ShellConfig) : WebViewAssetLoader.PathHandler {
 
     /** Handles requests from the page and from its service worker. */
     val loader: WebViewAssetLoader = WebViewAssetLoader.Builder()
@@ -38,17 +39,22 @@ class SiteAssets(private val assets: AssetManager, private val debug: Boolean) :
         val decoded = path.substringBefore('?').substringBefore('#')
         if (decoded.split('/').any { it == ".." } || decoded.contains('\\') || decoded.contains('\u0000')) return status(403, "Forbidden")
         var rel = if (decoded.isEmpty() || decoded.endsWith("/")) decoded + "index.html" else decoded
-        val root = if (debug && rel.startsWith("__debug/")) {
+        val found = versions.running.found
+        val root = if (cfg.debug && rel.startsWith("__debug/")) {
             rel = rel.removePrefix("__debug/")
             "debugsite/"
         } else {
             "site/"
         }
         val bytes = try {
-            assets.open(root + rel, AssetManager.ACCESS_STREAMING).use(InputStream::readBytes)
-        } catch (e: FileNotFoundException) {
-            return status(404, "Not Found")
+            if (root == "site/" && cfg.gameFrom != null) java.net.URL(cfg.gameFrom + "/" + rel).openStream().use(InputStream::readBytes)
+            else if (root == "site/" && found != null) when (val at = found[rel]) { // a downloaded version answers from its own list
+                is java.io.File -> at.readBytes()
+                is String -> asset(root + at)
+                else -> throw FileNotFoundException(rel)
+            } else asset(root + rel)
         } catch (e: java.io.IOException) {
+            android.util.Log.i("BKShell", "game 404 $rel")
             return status(404, "Not Found")
         }
         val headers = mutableMapOf("Cache-Control" to "no-cache", "Accept-Ranges" to "bytes")
@@ -64,6 +70,8 @@ class SiteAssets(private val assets: AssetManager, private val debug: Boolean) :
         headers["Content-Length"] = bytes.size.toString()
         return WebResourceResponse(mime.first, mime.second, 200, "OK", headers, ByteArrayInputStream(bytes))
     }
+
+    private fun asset(path: String) = assets.open(path, AssetManager.ACCESS_STREAMING).use(InputStream::readBytes)
 
     private fun status(code: Int, reason: String) =
         WebResourceResponse("text/plain", "utf-8", code, reason, mapOf("Cache-Control" to "no-cache"),

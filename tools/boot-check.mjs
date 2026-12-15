@@ -70,9 +70,13 @@ try {
       const { gfx } = window.BK, { canvas, composer, pixelRatio } = gfx;
       const gl = gfx.renderer.getContext();
       const bw = Math.floor(w * pixelRatio), bh = Math.floor(h * pixelRatio);
+      // The canvas and its drawing buffer fit the visible area. The race is drawn into buffers of the same shape,
+      // the same size or smaller: dynamic resolution shrinks those, not the canvas (a slow machine, CI among them).
+      const rw = gfx.renderWidth, rh = gfx.renderHeight;
       return [canvas, document.getElementById('ui')].every(el => el.clientWidth === w && el.clientHeight === h)
         && gl.drawingBufferWidth === bw && gl.drawingBufferHeight === bh
-        && composer.readBuffer.width === bw && composer.readBuffer.height === bh;
+        && composer.readBuffer.width === rw && composer.readBuffer.height === rh
+        && rw > 1 && rw <= bw && rh <= bh && Math.abs(rw / rh - bw / bh) < 0.02;
     }, { w, h }, { timeout: 10000 }).catch(() => { throw new Error(`game layers did not fit the ${w}×${h} visible area after ${signal}`); });
   };
   await checkViewport(844, 390, 'resize');

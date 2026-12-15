@@ -15,7 +15,14 @@
      - a full browser storage: the game still runs on the app's save, takes no stamp it could not store, and its next
        write is refused and merged, so the app's records survive it;
      - without the shared merge (src/moved.js) nothing is mirrored at all;
-     - the bundled copy says so in app.hello.
+     - the bundled copy says so in app.hello;
+     - haptics (W5): a touch player's scripted race sends haptic.play for the count, go, a hit, a boost, a wall, and the
+       finish, never more than 30 a second, none with Vibration off and none in the title's attract race; controllers
+       the app maps (pads.changed) rumble through pad.rumble with the mapped slot and the game's numbers; without an app
+       vibrationActuator gets exactly the calls it got before W5 (a recorded sequence);
+     - a TV remote (form 'tv', keys as an Android WebView delivers them: key 'Enter' / 'ArrowDown' … with no code)
+       starts the game from the title, moves through the main menu, opens and leaves Options, starts a race, and
+       Play/Pause pauses it; the remote joins no one.
    Usage: node tools/platform-check.mjs [--root dir] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -63,7 +70,7 @@ function fakeShell(cfg) {
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: location.origin, liveAvailable: false,
     bundledBuild: '0'.repeat(40), launchUrl: null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
-      const m = JSON.parse(text); posts.push(m);
+      const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
         const a = m.args, cur = kept[a.key];
         if (cur ? a.base === cur.at : a.base === 0) kept[a.key] = { v: a.value, at: a.at };
@@ -75,7 +82,7 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -95,6 +102,7 @@ async function open({ shell = null, local = {}, query = '', phone = false, fill 
     for (let size = 1 << 20; size >= 1;) { try { localStorage.setItem('fill:' + i++, 'x'.repeat(size)); } catch { size = Math.floor(size / 2); } }
   });
   if (shell) await ctx.addInitScript(fakeShell, shell);
+  if (init) await ctx.addInitScript(init, initArg);
   if (noMerge) await ctx.addInitScript(() => Object.defineProperty(window, 'BKSaveMerge', { configurable: true, get: () => undefined, set: () => {} }));
   await page.goto(base + query, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
@@ -317,6 +325,158 @@ try {
     ok(hello?.args.mode === 'bundled' && P.mode === 'bundled' && P.ctx.bundled === true && P.form === 'tablet', 'bundled: app.hello and P say bundled; the form comes from the app');
     ok(!P.has && !list.some(m => m.cmd === 'store.set') && !(await c.page.evaluate(() => localStorage.getItem('bk-store-at'))), 'an app without the store capability: no mirroring, no stamps');
     await clean(c, 'bundled');
+  }
+
+  // 10. haptics: a touch player in a race, with an app that plays named effects
+  {
+    const c = await open({ phone: true, shell: { caps: ['store', 'live', 'haptics'] } });
+    const { page } = c;
+    const fx = async () => (await posts(page)).filter(m => m.cmd === 'haptic.play');
+    await page.waitForTimeout(4000);   // the title's attract race counts down and races meanwhile
+    ok(!(await fx()).length, 'haptics: nothing in the title\'s attract race');
+    await toMain(page);
+    await page.evaluate(() => { const A = BK.app; A.save.data.settings.motionAsked = true; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
+    await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'go'), null, { timeout: 60000 }).catch(() => {});
+    const touch = await page.evaluate(() => !!BK.app.session?.touch && BK.app.input.touch.active);
+    ok(touch, 'haptics: the race is on touch controls');
+    const race = await page.evaluate(async () => {
+      const k = BK.app.session.race.players[0], frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      k.hurt('spin'); await frame(); k.boost('pad'); await frame(); k.emit('wall', { v: 14, side: 0, hard: true }); await frame();
+      k.emit('finish', 1); await frame();
+      return true;
+    });
+    let list = await fx();
+    const names = list.map(m => m.args.fx);
+    const want = ['count', 'count', 'count', 'go', 'hit', 'boost', 'wall', 'finish'];
+    const seen = want.every((n, i) => names.indexOf(n, i ? names.indexOf(want[i - 1]) : 0) >= 0);
+    ok(race && seen && names.filter(n => n === 'count').length === 3, 'haptics: count ×3, go, hit, boost, wall, finish in order: ' + names.join(' '));
+    const at = n => list.find(m => m.args.fx === n)?.args;
+    ok(at('go')?.k === 1 && at('count')?.k === 0.4 && at('hit')?.k === 0.7 && at('boost')?.k === 0.6 && at('wall')?.k === 1 && at('wall')?.hard === true && at('finish')?.k === 1,
+      'haptics: the k of each effect (6.2): ' + JSON.stringify(list.map(m => m.args)));
+    ok(list.every(m => m.v === 1 && !('id' in m)), 'haptics: haptic.play is a notice');
+    // a burst: 100 bumps in one frame
+    await page.waitForTimeout(1100);
+    await page.evaluate(async () => { const k = BK.app.session.race.players[0]; for (let i = 0; i < 100; i++) k.emit('bump', { v: 10 }); await new Promise(r => setTimeout(r, 300)); });
+    list = await fx();
+    let most = 0; for (let i = 0; i < list.length; i++) { let n = 0; for (let j = i; j < list.length && list[j].t - list[i].t < 1000; j++) n++; most = Math.max(most, n); }
+    ok(list.some(m => m.args.fx === 'bump') && most <= 30, `haptics: never more than 30 a second (most in any second: ${most})`);
+    // Vibration off
+    await page.waitForTimeout(1100);
+    const before = list.length;
+    await page.evaluate(async () => { BK.app.save.set('rumble', false); const k = BK.app.session.race.players[0]; k.emit('hit', { kind: 'tumble' }); k.emit('bump', { v: 9 }); await new Promise(r => setTimeout(r, 300)); });
+    ok((await fx()).length === before, 'haptics: none with Vibration off (settings.rumble false)');
+    ok(await page.evaluate(() => JSON.parse(localStorage.getItem('billionaire-kart-v2')).settings.rumble === false), 'haptics: the Vibration setting is saved');
+    await clean(c, 'haptics');
+  }
+
+  // 11. controllers through the app: pads.changed maps them, pad.rumble carries the slot and the numbers
+  {
+    const pads = () => {
+      const pad = (index, id) => ({ index, id, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) });
+      const list = [pad(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), pad(1, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)')];
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
+    };
+    const c = await open({ shell: { caps: ['store', 'live', 'padRumble'] }, init: pads });
+    const { page } = c;
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [
+      { slot: 0, name: 'DualSense Wireless Controller', vendor: '054c', product: '0ce6', rumble: true, family: 'ps' },
+      { slot: 1, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true, family: 'xb' }] } }));
+    await toMain(page);
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 2, racers: ['elon', 'sam'], devices: ['pad0', 'pad1'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    await page.evaluate(async () => {
+      const [a, b] = BK.app.session.race.players, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      a.hurt('tumble'); await frame(); b.emit('miniTurbo', 3); await frame();
+      window.__mark = window.__posts.length; BK.app.pause(); await frame();
+    });
+    const list = await posts(page), rumbles = list.filter(m => m.cmd === 'pad.rumble').map(m => m.args);
+    const hit = rumbles.find(r => r.slot === 0 && r.ms === 520), turbo = rumbles.find(r => r.slot === 1 && r.ms === 210);
+    ok(hit && hit.strong === 1 && hit.weak === 1 && turbo && Math.abs(turbo.strong - 0.65) < 1e-9 && turbo.weak === 0.5,
+      'pads: player 1\'s tumble on slot 0 (1/1/520), player 2\'s tier 3 mini-turbo on slot 1 (.65/.5/210): ' + JSON.stringify(rumbles));
+    ok(!rumbles.some(r => r.slot === 1 && r.ms === 520) && !rumbles.some(r => r.slot === 0 && r.ms === 210), 'pads: each player\'s rumble goes to their own pad only');
+    const stops = list.slice(await page.evaluate(() => window.__mark)).filter(m => m.cmd === 'pad.stop').map(m => m.args.slot);
+    ok(stops.length >= 1, 'pads: pausing stops the pads the app was rumbling: ' + JSON.stringify(stops));
+    ok(!list.some(m => m.cmd === 'haptic.play'), 'pads: no haptic.play without the haptics capability');
+    await clean(c, 'pads');
+  }
+
+  // 12. no app: vibrationActuator gets exactly the calls it got before W5 (recorded from claude/native-apps at bcfbf30)
+  {
+    const BEFORE = [["play",0,"dual-rumble",380,1,0.8],["play",1,"dual-rumble",380,1,0.8],["|"],["play",0,"dual-rumble",180,0.25,0.6],["play",1,"dual-rumble",180,0.25,0.6],["|"],["reset",0],["reset",1],["|"],["play",1,"dual-rumble",90,0.4,0.3],["|"],["play",0,"dual-rumble",210,0.65,0.5],["|"],["reset",1],["reset",0],["|"],["play",0,"dual-rumble",520,1,1],["play",1,"dual-rumble",520,1,1],["vibrate",60],["|"],["play",0,"dual-rumble",90,0.4,0.3],["play",1,"dual-rumble",90,0.4,0.3],["|"],["reset",0],["reset",1],["|"],["|"],["|"],["play",0,"dual-rumble",110,0.5,0.2],["play",1,"dual-rumble",110,0.5,0.2],["reset",0],["reset",1],["|"]];
+    const pads = () => {
+      const log = window.__rumbleLog = [];
+      const act = i => ({ playEffect: (t, fx) => { log.push(['play', i, t, fx.duration, fx.strongMagnitude, fx.weakMagnitude]); return Promise.resolve(); }, reset: () => { log.push(['reset', i]); return Promise.resolve(); } });
+      const list = [0, 1].map(i => ({ index: i, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), vibrationActuator: act(i) }));
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
+      Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(['vibrate', ms]); return true; } });
+    };
+    const c = await open({ phone: true, init: pads });
+    const log = await c.page.evaluate(async () => {
+      const { Input } = await import('/src/core/input.js'), input = new Input(), log = window.__rumbleLog;
+      log.length = 0;
+      const seq = [
+        () => { input.assign = ['any']; input.rumble(0, 1, 0.8, 380); }, () => input.rumble(0, 0.25, 0.6, 180), () => input.stopRumble(0),
+        () => { input.assign = ['pad0', 'pad1']; input.rumble(1, 0.4, 0.3, 90); }, () => input.rumble(0, 0.65, 0.5, 210), () => input.stopRumble(),
+        () => { input.assign = ['any']; input.touch.active = true; input.rumble(0, 1, 1, 520); }, () => input.rumble(0, 0.4, 0.3, 90),
+        () => dispatchEvent(new Event('blur')), () => input.rumble(0, 1, 1, 100), () => dispatchEvent(new Event('focus')),
+        () => { input.rumble(0, 0.5, 0.2, 110); dispatchEvent(new Event('pagehide')); },
+      ];
+      // only this Input's calls: the game's own Input rumbles nothing on the title, but stops on blur/pagehide only what it started (nothing)
+      for (const s of seq) { s(); log.push(['|']); }
+      return log;
+    });
+    ok(JSON.stringify(log) === JSON.stringify(BEFORE), 'no app: vibrationActuator and navigator.vibrate get exactly the calls they got before' + (JSON.stringify(log) === JSON.stringify(BEFORE) ? '' : ': ' + JSON.stringify(log)));
+    await clean(c, 'no app, actuator');
+  }
+
+  // 13. a TV remote (Android TV WebView: D-pad and Center arrive with key set and code empty)
+  {
+    const c = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'live', 'insets'] } });
+    const { page } = c;
+    const cdp = await c.ctx.newCDPSession(page);
+    const KC = { Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, MediaPlayPause: 179 };
+    const trace = [];
+    const where = () => page.evaluate(() => ({ screen: BK.app.menus.visible ? BK.app.menus.screen?.spec.name : (BK.app.session && !BK.app.attract ? 'race' : BK.app.menus.screen?.spec.name), focus: (BK.app.menus.focusEl?.innerText || BK.app.menus.focusEl?.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30) }));
+    const remote = async (key, label) => {
+      const ev = { key, code: '', windowsVirtualKeyCode: KC[key], nativeVirtualKeyCode: KC[key] };
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+      await page.waitForTimeout(350);
+      const w = await where(); trace.push(`${label || key} → ${w.screen}${w.focus ? ' [' + w.focus + ']' : ''}`); return w;
+    };
+    await page.evaluate(() => addEventListener('keydown', e => { (window.__keys ||= []).push({ key: e.key, code: e.code, keyCode: e.keyCode, trusted: e.isTrusted }); }, true));
+    await page.waitForTimeout(800);
+    let w = await remote('Enter', 'Center');
+    ok(w.screen === 'main', 'TV: Center on the title starts the game (main menu)');
+    const k0 = (await page.evaluate(() => window.__keys))[0];
+    ok(k0?.key === 'Enter' && k0.code === '' && k0.keyCode === 13 && k0.trusted, 'TV: the page saw a trusted key Enter, code "", keyCode 13: ' + JSON.stringify(k0));
+    const focusSeen = new Set();
+    for (let i = 0; i < 6; i++) { w = await remote(i < 3 ? 'ArrowDown' : 'ArrowRight'); focusSeen.add(w.focus); }
+    ok(focusSeen.size >= 3, 'TV: the D-pad moves focus through the main menu: ' + [...focusSeen].join(' | '));
+    // to Options: move until it has focus
+    for (let i = 0; i < 12 && w.focus !== 'Options'; i++) w = await remote(i < 6 ? 'ArrowDown' : 'ArrowRight');
+    if (w.focus !== 'Options') for (let i = 0; i < 6 && w.focus !== 'Options'; i++) w = await remote('ArrowLeft');
+    w = await remote('Enter', 'Center');
+    ok(w.screen === 'options', 'TV: Center on Options opens Options');
+    for (let i = 0; i < 20 && w.focus !== 'Back'; i++) w = await remote('ArrowUp');
+    w = await remote('Enter', 'Center');
+    ok(w.screen === 'main', 'TV: the Back button (Up to it, Center) leaves Options');
+    // start a race: Up to the first mode, then Center through the screens with their defaults
+    for (let i = 0; i < 8; i++) w = await remote('ArrowUp');
+    for (let i = 0; i < 12 && w.screen !== 'race'; i++) w = await remote('Enter', 'Center');
+    ok(w.screen === 'race', 'TV: Center through the menus starts a race');
+    ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
+    await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    w = await remote('MediaPlayPause', 'Play/Pause');
+    ok(w.screen === 'pause', 'TV: Play/Pause pauses the race');
+    // the remote joins no one: two players, the join screen waits for controllers
+    await page.evaluate(() => { BK.app.quitToMenu(); });
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
+    await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 2 }; BK.app.menus.open('join', { n: 2 }); });
+    w = await remote('Enter', 'Center'); w = await remote('ArrowUp');
+    ok(w.screen === 'join' && await page.evaluate(() => !document.querySelector('.join-slot.in')), 'TV: Center and Up on the join screen join no one');
+    console.log('     TV trace:\n       ' + trace.join('\n       '));
+    await clean(c, 'TV remote');
   }
 } catch (e) { fails++; console.error('platform-check: FAIL', e.message); }
 await browser.close(); server.close();

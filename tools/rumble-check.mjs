@@ -1,34 +1,151 @@
-/* A controller that keeps playing until reset models the reported stuck motor. */
+/* A controller that keeps playing until reset models the reported stuck motor.
+   Then (in a second process, as the page would see it inside an app) a fake app that offers 'padRumble' and
+   'haptics': pads the app maps rumble through pad.rumble with the game's own numbers and stop with pad.stop, a pad it
+   does not know keeps the browser's rumble, and a touch player's race moments become haptic.play effects within the
+   rate limit, never in the title's attract race, and not at all with Vibration off. */
 import assert from 'node:assert/strict';
-import { Input } from '../src/core/input.js';
-import { RaceSession } from '../src/game/session.js';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const events = new EventTarget();
 globalThis.addEventListener = events.addEventListener.bind(events);
-const first = { active: false, playEffect(_, fx) { this.active = !!fx.strongMagnitude; }, reset() { this.active = false; } };
-const second = { active: false, playEffect: first.playEffect };
-Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [first, second].map(vibrationActuator => ({ vibrationActuator })) } });
-const input = new Input();
-input.assign = ['pad0', 'pad1'];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-input.rumble(0, 1, 1, 10);
-input.rumble(0, 1, 1, 50);
-input.rumble(1, 1, 1, 10);
-await wait(22);
-assert.equal(first.active, true);
-assert.equal(second.active, false);
-await wait(50);
-assert.equal(first.active, false);
-input.rumble(0);
-input.rumble(1);
-input.stopRumble(0);
-assert.equal(first.active, false);
-assert.equal(second.active, true);
-events.dispatchEvent(new Event('blur'));
-input.rumble(0); assert.equal(first.active, false); assert.equal(second.active, false);
-events.dispatchEvent(new Event('focus'));
-const session = { app: { input }, huds: [], guides: [], view: { dispose() {} } };
-for (const stop of [() => RaceSession.prototype.setPaused.call(session, true), () => RaceSession.prototype.dispose.call(session), () => events.dispatchEvent(new Event('pagehide')), () => events.dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: { index: 0 } }))]) {
-  input.rumble(0); assert.equal(first.active, true); stop(); assert.equal(first.active, false);
+
+if (!process.argv.includes('--app')) {
+  const { Input } = await import('../src/core/input.js');
+  const { RaceSession } = await import('../src/game/session.js');
+  const first = { active: false, playEffect(_, fx) { this.active = !!fx.strongMagnitude; }, reset() { this.active = false; } };
+  const second = { active: false, playEffect: first.playEffect };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [first, second].map(vibrationActuator => ({ vibrationActuator })) } });
+  const input = new Input();
+  input.assign = ['pad0', 'pad1'];
+  input.rumble(0, 1, 1, 10);
+  input.rumble(0, 1, 1, 50);
+  input.rumble(1, 1, 1, 10);
+  await wait(22);
+  assert.equal(first.active, true);
+  assert.equal(second.active, false);
+  await wait(50);
+  assert.equal(first.active, false);
+  input.rumble(0);
+  input.rumble(1);
+  input.stopRumble(0);
+  assert.equal(first.active, false);
+  assert.equal(second.active, true);
+  events.dispatchEvent(new Event('blur'));
+  input.rumble(0); assert.equal(first.active, false); assert.equal(second.active, false);
+  events.dispatchEvent(new Event('focus'));
+  const session = { app: { input }, huds: [], guides: [], view: { dispose() {} } };
+  for (const stop of [() => RaceSession.prototype.setPaused.call(session, true), () => RaceSession.prototype.dispose.call(session), () => events.dispatchEvent(new Event('pagehide')), () => events.dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: { index: 0 } }))]) {
+    input.rumble(0); assert.equal(first.active, true); stop(); assert.equal(first.active, false);
+  }
+  // Vibration off (settings.rumble false): nothing plays
+  input.rumbleOn = () => false; input.rumble(0); assert.equal(first.active, false); input.rumbleOn = null;
+  // the app's half, in its own process (the bridge reads window.BKShell once, when it is first imported)
+  const app = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--app'], { stdio: 'inherit' });
+  if (app.status !== 0) process.exit(app.status || 1);
+  console.log('rumble-check: ok');
+} else {
+  /* ---------- inside an app ---------- */
+  const posts = [];
+  let sink = null;
+  globalThis.window = globalThis;
+  window.BKShell = { v: 1, platform: 'ios', os: 'ios', form: 'phone', store: 'dev', shellVersion: '1.0.0', shellBuild: '1', caps: ['store', 'padRumble', 'haptics'], mode: 'live',
+    liveOrigin: 'http://localhost', liveAvailable: false, bundledBuild: '0'.repeat(40), launchUrl: null, save: {}, post: t => posts.push(JSON.parse(t)), listen: fn => { sink = fn; } };
+  const deliver = (ev, data) => sink(JSON.stringify({ v: 1, ev, data }));
+  const vibrated = [], played = [];
+  const actuator = { playEffect: (_, fx) => played.push(fx), reset() { played.push('reset'); } };
+  const XB = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', PS = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
+  let gamepads = [{ index: 0, id: XB, connected: true }, { index: 1, id: PS, connected: true }, { index: 2, id: 'Some Arcade Stick', connected: true, vibrationActuator: actuator }];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => gamepads, vibrate: ms => vibrated.push(ms) } });
+  const { Input } = await import('../src/core/input.js');
+  const { Haptics, nativePadFor, canVibrate } = await import('../src/platform/haptics.js');
+  const { RaceSession } = await import('../src/game/session.js');
+  deliver('pads.changed', { pads: [
+    { slot: 0, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true, family: 'xb' },
+    { slot: 1, name: 'DualSense Wireless Controller', vendor: '054c', product: '0ce6', rumble: true, family: 'ps' },
+  ] });
+  const cmds = name => posts.filter(m => m.cmd === name).map(m => m.args);
+  const clear = () => { posts.length = 0; played.length = 0; vibrated.length = 0; };
+
+  const input = new Input();
+  input.assign = ['pad0', 'pad1', 'pad2'];
+  // the numbers of 6.3, through the session's own calls: a tumble for player 1, a tier 3 mini-turbo for player 2
+  const settings = { rumble: true };
+  const app = { input, save: { settings }, attract: false, session: null };
+  app.haptics = new Haptics(app);
+  const kart = (p, extra = {}) => ({ playerIndex: p, isPlayer: true, finished: false, ...extra });
+  const karts = [kart(0), kart(1), kart(2)];
+  const hud = { onKartEvent() {}, feed() {}, talk() {}, countdown() {}, banner() {} };
+  const fake = { app, config: {}, tally: null, hudOf: new Map(karts.map(k => [k, hud])), guides: [], autopilots: null, menuOpen: false, routeCues: null, race: { time: 0, order: [], laps: 3, karts }, def: {}, huds: [hud], _hitStop() {}, _slowMo() {} };
+  app.session = fake;
+  input.rumbleOn = () => settings.rumble !== false;
+  const ev = (k, type, data) => RaceSession.prototype._onEvent.call(fake, 'kart', { type, data }, k);
+  ev(karts[0], 'hit', { kind: 'tumble' });
+  ev(karts[1], 'miniTurbo', 3);
+  ev(karts[2], 'wall', { v: 7, side: 0, hard: false });
+  assert.deepEqual(cmds('pad.rumble'), [{ slot: 0, strong: 1, weak: 1, ms: 520 }, { slot: 1, strong: 0.2 + 3 * 0.15, weak: 0.5, ms: 90 + 3 * 40 }], 'pad.rumble carries the mapped slot and the 6.3 numbers');
+  assert.deepEqual(played, [{ duration: 140, strongMagnitude: 0.5, weakMagnitude: 0.3 }], 'a pad the app does not know keeps the browser rumble');
+  assert.equal(cmds('haptic.play').length, 0, 'controller players get no device haptics');
+  // stops: finish (that player), pause, dispose, pagehide, blur
+  clear(); ev(karts[0], 'finish', 2);
+  assert.deepEqual(cmds('pad.stop'), [{ slot: 0 }], 'finish stops that player\'s pad');
+  for (const [name, stop] of [['pause', () => RaceSession.prototype.setPaused.call({ ...fake, paused: false }, true)], ['dispose', () => RaceSession.prototype.dispose.call({ ...fake, after: null, net: null, board: null, touch: null, huds: [], view: { dispose() {} }, tally: null })],
+    ['pagehide', () => events.dispatchEvent(new Event('pagehide'))], ['blur', () => events.dispatchEvent(new Event('blur'))]]) {
+    clear(); input.rumble(0, 1, 1, 400); input.rumble(1, 0.4, 0.3, 400); stop();
+    assert.deepEqual(cmds('pad.stop').map(a => a.slot).sort(), [0, 1], `${name} stops every pad the app rumbles`);
+    events.dispatchEvent(new Event('focus'));
+  }
+  // a pad that disconnects is stopped
+  clear(); input.rumble(1, 0.4, 0.3, 400); events.dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: { index: 1 } }));
+  assert.deepEqual(cmds('pad.stop'), [{ slot: 1 }], 'a disconnected pad is stopped');
+  // Vibration off: no pad.rumble, no actuator
+  clear(); settings.rumble = false; input.rumble(0, 1, 1, 100); input.rumble(2, 1, 1, 100);
+  assert.equal(cmds('pad.rumble').length + played.length, 0, 'Vibration off: no rumble at all');
+  settings.rumble = true;
+  // matching: two identical pads map by slot; a third with the same name and no slot of its own is not guessed
+  deliver('pads.changed', { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true }, { slot: 1, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true }] });
+  gamepads = [{ index: 0, id: XB, connected: true }, { index: 1, id: XB, connected: true }, { index: 2, id: XB, connected: true }];
+  assert.equal(nativePadFor(0, XB)?.slot, 0); assert.equal(nativePadFor(1, XB)?.slot, 1); assert.equal(nativePadFor(2, XB), null, 'two pads of that name: never the wrong one');
+  // one pad each side, names that do not match: that one
+  deliver('pads.changed', { pads: [{ slot: 0, name: 'Game Controller', vendor: null, product: null, rumble: true }] });
+  gamepads = [{ index: 0, id: 'Some Pad', connected: true }];
+  assert.equal(nativePadFor(0, 'Some Pad')?.slot, 0, 'exactly one pad on each side: that one');
+  assert.equal(canVibrate(input), true);
+
+  // ---------- the phone itself: a touch player in a race ----------
+  clear();
+  input.assign = ['any']; input.touch.active = true;
+  gamepads = [];
+  const me = kart(0), solo = { ...fake, hudOf: new Map([[me, hud]]), race: { ...fake.race, karts: [me] } };
+  app.session = solo;
+  const kev = (type, data, k = me) => RaceSession.prototype._onEvent.call(solo, 'kart', { type, data }, k);
+  const rev = (type, data) => RaceSession.prototype._onEvent.call(solo, 'race', { type, data });
+  rev('count', 3); rev('count', 2); rev('count', 1); rev('go');
+  kev('itemReady', 'banana'); kev('driftTier', 2); kev('miniTurbo', 3); kev('boost', 'mini'); kev('boost', 'pad'); kev('bump', { v: 5 });
+  kev('wall', { v: 14, side: 0, hard: true }); kev('land', 13.5); kev('land', 8); kev('hit', { kind: 'spin' }); kev('incoming', {}); rev('blueStrike', { target: me });
+  kev('coin', 1); kev('lap', 2);
+  kev('finish', 1);
+  const fx = cmds('haptic.play');
+  assert.deepEqual(fx, [
+    { fx: 'count', k: 0.4 }, { fx: 'count', k: 0.4 }, { fx: 'count', k: 0.4 }, { fx: 'go', k: 1 },
+    { fx: 'itemGet', k: 0.6 }, { fx: 'spark', k: 0.67 }, { fx: 'turbo', k: 1 }, { fx: 'boost', k: 0.6 }, { fx: 'bump', k: 0.5 },
+    { fx: 'wall', k: 1, hard: true }, { fx: 'land', k: 0.5 }, { fx: 'hit', k: 0.7 }, { fx: 'warning', k: 0.5 }, { fx: 'warning', k: 1 },
+    { fx: 'finish', k: 1 },
+  ], 'a touch player\'s race moments as named effects: ' + JSON.stringify(fx));
+  assert.deepEqual(vibrated, [], 'with the app\'s haptics the browser does not buzz as well');
+  // the touch controls' tap
+  clear(); app.haptics.tap(8); assert.deepEqual(cmds('haptic.play'), [{ fx: 'tap', k: 0.5 }]);
+  // rate limit: a burst of 100 moments sends at most 30 in a second
+  await wait(1100); clear();
+  for (let i = 0; i < 100; i++) kev('bump', { v: 10 });
+  assert.equal(cmds('haptic.play').length, 30, 'at most 30 haptic.play a second');
+  // Vibration off, the attract race, an autopilot, a keyboard player: nothing
+  await wait(1100); clear();
+  settings.rumble = false; kev('hit', { kind: 'tumble' }); rev('go'); app.haptics.tap(8); settings.rumble = true;
+  solo.config = { quiet: true }; kev('hit', { kind: 'tumble' }); rev('go');
+  solo.config = { auto: true }; kev('hit', { kind: 'tumble' }); rev('go');
+  solo.config = {}; input.touch.active = false; kev('hit', { kind: 'tumble' }); rev('go');
+  assert.equal(cmds('haptic.play').length, 0, 'no haptics with Vibration off, in attract mode, on autopilot, or for a keyboard player');
+  console.log('rumble-check (app): ok');
 }
-console.log('rumble-check: ok');

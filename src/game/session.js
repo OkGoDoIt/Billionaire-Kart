@@ -69,6 +69,7 @@ export class RaceSession {
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;
     app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
+    app.input.rumbleOn = () => app.save?.settings.rumble !== false;   // Options: Vibration (controllers; the phone's own is in app.haptics)
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
     const n = this.race.players.length;
@@ -92,7 +93,7 @@ export class RaceSession {
     if (n === 1 && isTouchDevice() && !config.auto) {
       const S = app.save?.settings || {};
       // tricks are automatic on touch unless the phone is flicking them (flick to trick, src/game/app.js)
-      this.touch = new TouchControls(app.ui, app.input, this.race.players[0], { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.() });
+      this.touch = new TouchControls(app.ui, app.input, this.race.players[0], { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics });
       this.huds[0].root.classList.add('hud-touch'); this.race.players[0].autoTrick = !app.flickReady?.();
       // touch play gets the steering assist by default (issue #136); the Options toggle governs the other controls
       if (config.mode !== 'timetrial') this.race.players[0].assist = { steer: 1 };
@@ -153,6 +154,7 @@ export class RaceSession {
 
   _onEvent(kind, e, kart) {
     this.tally?.event(kind, e, kart);
+    if (this.app.haptics?.native) { if (kind !== 'kart') this.app.haptics.race(e); else if (this.hudOf.has(kart)) this.app.haptics.kart(kart.playerIndex, e, kart); }   // the app's own feel for this moment (src/platform/haptics.js)
     const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
     if (kind === 'kart') {
       const hud = this.hudOf.get(kart);

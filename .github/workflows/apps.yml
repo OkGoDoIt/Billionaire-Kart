@@ -13,8 +13,12 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
-      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      # the Game Center configuration is generated from the achievements, the track list, and each track's name
+      # (src/tracks/); gamekit.mjs imports them through src/track/
+      - 'src/content/achievements.js'
       - 'src/content/tracks.js'
+      - 'src/tracks/**'
+      - 'src/track/**'
       - '.github/workflows/apps.yml'
   push:
     branches: [main, 'claude/native-apps']
@@ -23,8 +27,12 @@ on:
       - 'src/platform/**'
       - 'index.html'
       - 'tools/build-site.mjs'
-      - 'src/content/achievements.js'   # the Game Center configuration is generated from these two
+      # the Game Center configuration is generated from the achievements, the track list, and each track's name
+      # (src/tracks/); gamekit.mjs imports them through src/track/
+      - 'src/content/achievements.js'
       - 'src/content/tracks.js'
+      - 'src/tracks/**'
+      - 'src/track/**'
       - '.github/workflows/apps.yml'
   workflow_dispatch:
 

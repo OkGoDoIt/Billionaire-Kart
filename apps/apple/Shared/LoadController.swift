@@ -87,7 +87,7 @@ final class LoadController {
             load(base + path)
             return
         }
-        if config.forceBundled { return toBundled("forced by -BKForceBundled") }
+        if config.forceBundled { return toBundled("forced bundled") }
         if crashes.count >= 3 { return toBundled("three crashes in two minutes") }
         if config.startMode == .bundled && !LinkRouter.needsLive(launchUrl) { return toBundled("start mode bundled") }
         if networkSatisfied == false { return toBundled("no network") }

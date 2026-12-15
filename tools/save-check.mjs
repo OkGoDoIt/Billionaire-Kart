@@ -35,7 +35,7 @@ function shapeProblem(d) {
   if (!isObj(d.best) || !Object.values(d.best).every(b => isObj(b) && (b.race === undefined || (Number.isFinite(b.race) && b.race > 0)) && (b.lap === undefined || (Number.isFinite(b.lap) && b.lap > 0)))) return 'best';
   if (!isObj(d.trophies) || !Object.values(d.trophies).every(t => isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && count(t.points) && count(t.stars) && t.stars <= 3)) return 'trophies';
   if (!isObj(d.drivingGuide) || !Object.values(d.drivingGuide).every(p => isObj(p) && Object.values(p).every(l => isObj(l) && typeof l.binding === 'string' && count(l.uses) && count(l.shows)))) return 'drivingGuide';
-  if (d.online !== undefined && !(isObj(d.online) && typeof d.online.name === 'string')) return 'online';
+  if (d.online !== undefined && !(isObj(d.online) && (d.online.name === undefined || typeof d.online.name === 'string'))) return 'online';   // online.js reads online?.name || ''
   return '';
 }
 
@@ -151,6 +151,9 @@ const SHAPES = {
   'online.name too long': { online: { name: huge } },
   'extra keys everywhere': { zzz: 1, settings: { zzz: { deep: 1 } }, stats: { zzz: 5, races: 3 }, last: { zzz: [] } },
   'an old save (v1 shape, no new sections)': { settings: { music: 0.5 }, best: { 'silicon-valley:tt': { race: 90.5, lap: 30.1, racer: 'elon' } }, stats: { races: 12, wins: 3 } },
+  // saved before #351 (11 to 19 Nov 2026), when the load kept every stored name: retired names are still in them
+  'a save from before #351, with retired names': { settings: { music: 0.6, sfx: 0.9, quality: 'auto', shake: true, autoGas: true, tilt: false, autoTrick: false, smartSteer: false, hudMap: true }, last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 150, level: 'normal', cup: 'seed', track: 'davos' }, trophies: { 'seed:150': { rank: 2, points: 40, stars: 1 } }, best: { 'davos:150': { race: 88.5, lap: 28.25, racer: 'elon' } }, stats: { races: 7, wins: 2, coins: 30, hitsGiven: 5, hitsTaken: 4 }, seenHowTo: true, touchRaces: 3 },
+  'online data without a name': { online: { id: 'abc', rating: 1200 } },
   'a prototype-polluting save': JSON.parse('{"__proto__": {"polluted": 1}, "best": {"__proto__": {"race": 1}}, "stats": {"__proto__": {"races": 1}}, "settings": {"__proto__": {"x": 1}}}'),
 };
 
@@ -170,7 +173,7 @@ for (const [name, raw] of Object.entries(SHAPES)) {
 /* ---------- old saves load exactly as before ---------- */
 // Every shape above, and the healthy save below, gives the game the same data the old cleaner gave it; only a save that
 // holds fields the game does not know loads differently, and then only by keeping those fields.
-const HAS_UNKNOWN = new Set(['extra keys everywhere']);
+const HAS_UNKNOWN = new Set(['extra keys everywhere', 'online data without a name']);
 for (const [name, raw] of Object.entries(SHAPES)) {
   const x = stored(raw), now = cleanSave(x), then = OLD(x);
   if (HAS_UNKNOWN.has(name)) ok(canon(project(now, then)) === canon(then) && canon(OLD(now)) === canon(then), `${name}: every known field loads as before`);
@@ -180,6 +183,9 @@ for (const [name, raw] of Object.entries(SHAPES)) {
   const now = cleanSave(SHAPES['extra keys everywhere']);
   ok(now.zzz === 1 && now.settings.zzz === undefined && now.stats.zzz === 5 && now.stats.races === 3 && now.last.zzz.length === 0,
     'extra keys everywhere: the unknown section, stats counter, and field are kept, the object-valued setting is not');
+  const retired = cleanSave(SHAPES['a save from before #351, with retired names']);
+  ok(!('autoGas' in retired.settings) && !('seenHowTo' in retired) && !('touchRaces' in retired), 'a save from before #351: retired names are dropped, not kept as unknown data');
+  ok(canon(cleanSave(SHAPES['online data without a name']).online) === canon({ id: 'abc', rating: 1200 }), 'online data without a name: kept, so a newer copy\'s online data survives before a name is chosen');
 }
 
 /* good data is kept as it was */
@@ -288,10 +294,29 @@ const keeps = (d, paths = UNKNOWN_PATHS) => paths.filter(p => canon(at(d, p)) !=
   ok(st.races === 0 && st.frac === 1 && !['neg', 'zero', 'str', 'inf', 'obj'].some(k => k in st) && extra.length === 512 && extra.every(k => k.length <= 120),
     'garbage: unknown stats keep only positive finite counts (floored), 512 at most, keys up to 120 characters');
   ok(!('drift' in d.drivingGuide.kb) && canon(d.drivingGuide.kb.item) === canon({ binding: 'KeyE', uses: 0, shows: 0, extra: 1 }), 'garbage: a bad lesson is still dropped, a good one keeps its extra field');
-  ok(!('online' in d), 'garbage: an online section without a usable name is still dropped');
+  ok(canon(d.online) === canon({ color: 3 }), 'garbage: an unusable online name is still dropped, the unknown field beside it is kept');
   const p = cleanSave(JSON.parse('{"__proto__":{"polluted":1},"zz":{"__proto__":{"polluted":1}},"settings":{"__proto__":{"polluted":1}},"last":{"__proto__":{"polluted":1}},"stats":{"__proto__":5},"best":{"a:1":{"__proto__":{"polluted":1}}}}'));
   ok(({}).polluted === undefined && Object.getPrototypeOf(p) === Object.prototype && Object.getPrototypeOf(p.settings) === Object.prototype && Object.getPrototypeOf(p.last) === Object.prototype && Object.getPrototypeOf(p.best['a:1']) === Object.prototype,
     'garbage: a prototype-polluting key in unknown data reaches nothing');
+}
+
+/* ---------- unknown data has one size limit across the whole save ---------- */
+// Each object has its own limits, but there are thousands of records, so a crafted save (a #moved= link, a native
+// snapshot) could pass them all and still outgrow storage, after which Save.write fails silently. 256 K in all.
+{
+  const fat = n => Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`f${i}`, `${n}`.padEnd(4000, 'x')]));
+  const raw = { best: {}, trophies: {}, drivingGuide: { kb: {} } };
+  for (let i = 0; i < 16; i++) raw[`sec${i}`] = 'y'.repeat(60000);
+  for (let i = 0; i < 150; i++) {
+    raw.best[`t${i}:150`] = { race: 90 + i, ...fat(i) };
+    raw.trophies[`c${i}:150`] = { rank: 1, points: 60, stars: 3, ...fat(i) };
+    raw.drivingGuide.kb[`l${i}`] = { binding: 'Space', uses: 1, shows: 1, ...fat(i) };
+  }
+  const rawSize = JSON.stringify(raw).length, d = cleanSave(raw), size = JSON.stringify(d).length;
+  const known = JSON.stringify(OLD(raw)).length;
+  ok(rawSize > 50e6 && size - known <= 262144 && size - known > 200000, `size: ${(rawSize / 1e6).toFixed(0)} MB of unknown data cleans to ${Math.round((size - known) / 1024)} K beside the known data (256 K at most)`);
+  ok(Object.keys(d.best).length === 150 && Object.keys(d.trophies).length === 150 && Object.keys(d.drivingGuide.kb).length === 150 && canon(OLD(d)) === canon(OLD(raw)), 'size: every record is still kept; only unknown data is cut');
+  ok(canon(cleanSave(d)) === canon(d), 'size: cleaning the result again changes nothing');
 }
 
 /* ---------- the shared merge: src/moved.js exposes it as window.BKSaveMerge ---------- */
@@ -326,6 +351,21 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   for (const [label, m] of [['its write is newer', merge(written, NEWER)], ['the native save is newer', merge(NEWER, written)]]) {
     const gone = keeps(m);
     ok(!gone.length && m.stats.races === 51 && m.best['davos:100'].race === 91 && !shapeProblem(m), `skew, passthrough copy, ${label}: the merge keeps everything${gone.length ? ` (lost ${gone.join(', ')})` : ''}`);
+  }
+}
+
+{
+  // a copy with this change sets new records over records a newer copy wrote: the fields inside a record describe
+  // that record only. A new best keeps the old run's extra fields (now stale); a new trophy replaces the whole entry.
+  store.clear(); store.set(KEY, JSON.stringify(NEWER));
+  const save = new Save();
+  save.recordRace('davos', 150, 79, 24, 'sam', true);
+  save.recordCup('seed', 150, 1, 70, 3);
+  const written = JSON.parse(store.get(KEY));
+  for (const [label, m] of [['its write is newer', merge(written, NEWER)], ['the native save is newer', merge(NEWER, written)]]) {
+    const b = m.best['davos:150'], t = m.trophies['seed:150'];
+    ok(b.race === 79 && b.lap === 24 && b.racer === 'sam' && b.ghostId === 'g-1' && canon(t) === canon({ rank: 1, points: 70, stars: 3 }) && m.stats['ach:x'] === 1 && !shapeProblem(m),
+      `skew, passthrough copy sets new records, ${label}: the new records win, a best time keeps its old extra fields, a trophy loses them`);
   }
 }
 

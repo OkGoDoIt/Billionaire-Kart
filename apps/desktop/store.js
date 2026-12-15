@@ -1,11 +1,29 @@
 'use strict';
 /* The save, held natively so the live and the bundled copy of the game share one (contract 3.6.1, 5.4).
-   One file per key, {"at":<ms>,"v":"<string>"}, written temp file -> fsync -> rename, so a crash or power cut leaves
-   either the old value or the new one. An unreadable file counts as absent. Writes are compare-and-set: a writer
-   says which stamp it last saw (`base`), and a write based on an older stamp is refused with the stored value so
-   the page can merge instead of overwriting. Plain Node only (no Electron), so `node --test` covers it. */
-const fs = require('node:fs');
+   One file per key, {"at":<ms>,"v":"<string>"}, written temp file -> fsync -> rename (-> fsync of the folder), so a
+   crash or power cut leaves either the old value or the new one. A missing or unparseable file counts as absent
+   (an unparseable one is copied to <file>.bad before it is replaced, so it can be recovered by hand). A file, or the
+   folder, that cannot be read for any other reason (a lock held by an antivirus or backup tool, no permission) is
+   tried again briefly; if it still cannot be read, that key (or, for the folder, every key) takes no writes this
+   session, because a failed read must never pass for an empty save. Writes are compare-and-set: a writer says which
+   stamp it last saw (`base`), and a write based on an older stamp is refused with the stored value so the page can
+   merge instead of overwriting. Plain Node only (no Electron), so `node --test` covers it. */
+const nodeFs = require('node:fs');
 const path = require('node:path');
+
+const RETRY_MS = [10, 50, 200];   // what graceful-fs waits on Windows for a file another program holds for a moment
+const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/* fn(), tried again after each wait in RETRY_MS while it throws an error whose code again(code) accepts. */
+function retry(fn, again) {
+  for (let i = 0; ; i++) {
+    try { return fn(); } catch (e) {
+      if (i >= RETRY_MS.length || !again(e && e.code)) throw e;
+      pause(RETRY_MS[i]);
+    }
+  }
+}
 
 const KEY_RE = /^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$/;
 const MAX_KEYS = 64;
@@ -28,30 +46,47 @@ function saveDir({ platform, env = {}, home, appData, userDataOverride = null })
 }
 
 class SaveStore {
-  constructor(dir, { log = () => {} } = {}) {
+  constructor(dir, { log = () => {}, fs = nodeFs } = {}) {
     this.dir = dir;
     this.log = log;
+    this.fs = fs;
     this.items = new Map();   // key -> {at, v, size}
     this.total = 0;
+    this.unreadable = new Set();   // keys whose file could not be read: no writes this session
+    this.allUnreadable = false;    // the folder itself could not be read: no writes at all this session
+    this.corrupt = new Set();      // keys whose file did not parse: copied to <file>.bad before the first write
     this._load();
   }
 
   _load() {
+    const fs = this.fs;
     let files = [];
-    try { fs.mkdirSync(this.dir, { recursive: true }); files = fs.readdirSync(this.dir); } catch (e) { this.log('store: cannot read folder', String(e)); }
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      files = retry(() => fs.readdirSync(this.dir), code => code !== 'ENOENT');
+    } catch (e) {
+      this.allUnreadable = true;
+      this.log('store: cannot read the save folder; nothing is written this session', String(e));
+      return;
+    }
     for (const f of files) {
       if (!f.endsWith('.json')) continue;
       const key = keyOf(f);
       if (!KEY_RE.test(key)) continue;
-      try {
-        const text = fs.readFileSync(path.join(this.dir, f), 'utf8');
-        const o = JSON.parse(text);
-        if (!o || typeof o.v !== 'string' || !Number.isFinite(o.at)) continue;
-        if (this.items.size >= MAX_KEYS) break;
-        const size = Buffer.byteLength(text);
-        this.items.set(key, { at: o.at, v: o.v, size });
-        this.total += size;
-      } catch { /* unreadable: absent */ }
+      let text;
+      try { text = retry(() => fs.readFileSync(path.join(this.dir, f), 'utf8'), code => code !== 'ENOENT'); } catch (e) {
+        if (e && e.code === 'ENOENT') continue;   // gone meanwhile: absent
+        this.unreadable.add(key);
+        this.log('store: cannot read', f, '; it takes no writes this session', String(e));
+        continue;
+      }
+      let o = null;
+      try { o = JSON.parse(text); } catch {}
+      if (!o || typeof o.v !== 'string' || !Number.isFinite(o.at)) { this.corrupt.add(key); this.log('store: unparseable, counted as absent', f); continue; }
+      if (this.items.size >= MAX_KEYS) break;
+      const size = Buffer.byteLength(text);
+      this.items.set(key, { at: o.at, v: o.v, size });
+      this.total += size;
     }
   }
 
@@ -69,6 +104,7 @@ class SaveStore {
      does not hold has nothing to lose, so its write is accepted whatever the base. */
   set({ key, value, at, base } = {}) {
     if (typeof key !== 'string' || !KEY_RE.test(key)) return { ok: false, error: 'key' };
+    if (this.allUnreadable || this.unreadable.has(key)) return { ok: false, error: 'unreadable' };
     if (typeof value !== 'string') return { ok: false, error: 'value' };
     if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(base) || base < 0) return { ok: false, error: 'stamp' };
     const cur = this.items.get(key);
@@ -77,15 +113,25 @@ class SaveStore {
     const size = Buffer.byteLength(text);
     if (!cur && this.items.size >= MAX_KEYS) { this.log('store: key limit, dropped', key); return { ok: false, error: 'keys' }; }
     if (this.total - (cur ? cur.size : 0) + size > MAX_TOTAL) { this.log('store: size limit, dropped', key); return { ok: false, error: 'size' }; }
-    const file = path.join(this.dir, fileOf(key)), tmp = file + '.tmp';
+    const fs = this.fs, file = path.join(this.dir, fileOf(key)), tmp = file + '.tmp';
+    if (this.corrupt.has(key)) {
+      try { fs.copyFileSync(file, file + '.bad'); this.log('store: kept the unparseable file as', fileOf(key) + '.bad'); } catch {}
+      this.corrupt.delete(key);
+    }
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       fs.writeFileSync(tmp, text, { flush: true });
-      fs.renameSync(tmp, file);
+      // Windows: an antivirus, indexer, or sync tool often holds the file for a moment right after a write
+      retry(() => fs.renameSync(tmp, file), code => BUSY.has(code));
     } catch (e) {
       this.log('store: write failed', key, String(e));
       try { fs.rmSync(tmp, { force: true }); } catch {}
       return { ok: false, error: 'write' };
+    }
+    // the rename itself lives in the folder: flush that too, so a power cut cannot undo it (not possible on Windows)
+    if (process.platform !== 'win32') {
+      let fd = null;
+      try { fd = fs.openSync(this.dir, 'r'); fs.fsyncSync(fd); } catch {} finally { if (fd != null) try { fs.closeSync(fd); } catch {} }
     }
     this.total += size - (cur ? cur.size : 0);
     this.items.set(key, { at, v: value, size });

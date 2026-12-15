@@ -172,4 +172,54 @@ class ShellTest {
         assertEquals(listOf("$live/", "$live/"), f.loads)
         assertEquals(Shell.Phase.LIVE_LOADING, s.phase)
     }
+
+    @Test fun crashRecoveryHasAnEnd() {
+        // amendment 4: three restarts a minute, then the bundled copy once, then nothing until the foreground
+        val f = Fake(); val s = shell(f)
+        fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
+        s.start(); liveReady()
+        repeat(3) { i ->
+            f.advance(5_000)
+            assertTrue("restart ${i + 1} of 3", s.onRendererGone())
+            liveReady()
+        }
+        assertEquals(List(4) { "$live/" }, f.loads)
+        f.advance(5_000)
+        assertTrue("the fourth crash inside a minute goes to the bundled copy", s.onRendererGone())
+        assertEquals(bundled, f.loads.last())
+        assertTrue("no probe for it", f.probes.isEmpty())
+        assertFalse(s.liveAvailable)
+        f.advance(5_000)
+        assertFalse("the bundled copy crashing too stops the reloads", s.onRendererGone())
+        assertEquals(Shell.Phase.STOPPED, s.phase)
+        val stoppedLoads = f.loads.size
+        f.advance(600_000); s.lastScreen = "title"; s.onNetwork(true); s.goLive("online")
+        assertTrue(f.probes.isEmpty())
+        assertEquals(stoppedLoads, f.loads.size)
+        s.onForeground(5_000) // even a short trip away: back in front, start again
+        assertEquals(Shell.Phase.PROBING, s.phase)
+        liveReady()
+        assertEquals("$live/", f.loads.last())
+        f.advance(1_000)
+        assertTrue("the count started over", s.onRendererGone())
+        assertEquals(Shell.Phase.PROBING, s.phase)
+    }
+
+    @Test fun crashesSpreadOverTimeAlwaysRestart() {
+        val f = Fake(); val s = shell(f)
+        fun liveReady() { f.answer(true); s.onCommit(live); s.onMessage("app.boot", live); s.onMessage("app.ready", live) }
+        s.start(); liveReady()
+        repeat(10) {
+            f.advance(25_000) // never more than three inside any minute
+            assertTrue(s.onRendererGone()); liveReady()
+        }
+        assertEquals(List(11) { "$live/" }, f.loads)
+        // a later burst still gets its bundled try, after a quiet minute
+        f.advance(61_000)
+        repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
+        assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
+        f.advance(120_000)
+        repeat(3) { assertTrue(s.onRendererGone()); liveReady() }
+        assertTrue(s.onRendererGone()); assertEquals(bundled, f.loads.last())
+    }
 }

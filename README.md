@@ -97,6 +97,7 @@ node tools/traffic.mjs                          # human-slot races: crowding, dr
 node tools/audio-check.mjs                      # actual browser audio routing and playback
 node tools/track-shots.mjs silicon-valley out.jpg   # contact sheet of a whole track
 node tools/frame-gaps.mjs --cold                # every long frame of a race in real Chrome, and what caused it
+node tools/load-time.mjs --net 1600,150        # how long a first and a second visit wait for the title on that connection
 ```
 
 ## How it is built

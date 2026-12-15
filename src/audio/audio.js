@@ -74,6 +74,16 @@ export class AudioEngine {
     this.playingId = null; this.musicGen = 0;
     this.baseMusicId = null; this.starOn = false;   // the track's own music, and whether the star theme has taken it over
     this.scoreChapter = 0; this.parkedSequence = null;
+    this._wakeSpeakers();
+  }
+
+  /** The first audio context of a visit takes Chrome an eighth of a second on the page's own thread, while the
+      browser starts its sound service, and the first press on the title creates ours. Asking an unused element for
+      the default speakers starts that service in the background instead: no sound, no permission, and the context is
+      then ready in about a millisecond. Only Chromium has `userAgentData`; Safari creates its context quickly anyway. */
+  _wakeSpeakers() {
+    if (!globalThis.navigator?.userAgentData) return;
+    try { new Audio().setSinkId?.('')?.catch(() => {}); } catch { /* the first press pays for it, as before */ }
   }
 
   /** Create or resume the context. Browsers only allow this after a user gesture, and iPhones only

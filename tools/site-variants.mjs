@@ -3,7 +3,8 @@
    for trying updates in the real apps.
 
    As a tool: node tools/site-variants.mjs <folder> <name>=<kind>[@<minutes>] …
-     kind: same (nothing changed), race (the race code changed), words (only the title's words), broken (the race code
+     kind: same (nothing changed), race (the race code changed), words (only the title's words), art (words
+     and some music, a few megabytes), broken (the race code
      changed, and the game no longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -21,6 +22,7 @@ const KINDS = {
   same: [],
   words: [WORDS],
   race: [WORDS, RACE],
+  art: [WORDS, ...['silicon-valley', 'davos', 'menu'].map(m => ({ file: `assets/audio/music/${m}.mp3`, change: data => Buffer.concat([data, Buffer.alloc(16)]) }))],
   broken: [RACE, edit('src/game/app.js', 'export class App {', 'export class App { {')],
 };
 
@@ -34,7 +36,7 @@ export function siteMaker(out) {
   return (name, kind, minutes = 0) => {
     if (!KINDS[kind]) throw new Error(`unknown kind "${kind}"`);
     mkdirSync(out, { recursive: true });
-    const before = KINDS[kind].map(({ file, change }) => { const p = join(tree, file), text = readFileSync(p, 'utf8'); writeFileSync(p, change(text)); return [p, text]; });
+    const before = KINDS[kind].map(({ file, change }) => { const p = join(tree, file), text = readFileSync(p, /\.(js|css|html)$/.test(file) ? 'utf8' : undefined); writeFileSync(p, change(text)); return [p, text]; });
     const sha = kind === 'same' && !minutes ? head : createHash('sha1').update(`${head} ${name} ${kind} ${minutes}`).digest('hex'), dir = join(out, name);
     try { execFileSync(process.execPath, [join(tree, 'tools/build-site.mjs'), dir, '--commit', sha, '--time', String(at + minutes * 60)], { stdio: ['ignore', 'ignore', 'inherit'] }); }
     finally { for (const [p, text] of before) writeFileSync(p, text); }

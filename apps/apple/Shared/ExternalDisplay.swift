@@ -478,12 +478,13 @@ final class PlayingOnTVView: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// What the game's Escape (app.back) does on this screen, as the button's words: pause a race, resume from the
-    /// pause card, go back in the menus. Nil hides it (the title has no Back; a new page has not said where it is).
+    /// pause card (a local race's or an online one's), go back in the menus. Nil hides it: the title and the results
+    /// have no Back, and a new page has not said where it is.
     static func backLabel(screen: String?) -> String? {
         switch screen {
         case "race": return "Pause"
-        case "pause": return "Resume"
-        case nil, "title": return nil
+        case "pause", "onlinePause": return "Resume"
+        case nil, "title", "results", "cupResults", "onlineResults": return nil
         default: return "Back"
         }
     }

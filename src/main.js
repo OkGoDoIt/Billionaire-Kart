@@ -38,8 +38,10 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   for (const k of ['track', 'r', 'fly', 'auto']) q.delete(k);
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
+const cadence = await boot.cadence?.() || 0;   // read before anything is drawn: from here on the gaps between frames are the game's own doing
 const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });
 const gfx = app.gfx;
+gfx.beat(cadence);
 window.BK = { app, gfx, THREE, RACERS };
 if (q.get('debug') === 'audio') {
   const tag = Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:99;font:600 12px system-ui;color:#fff;background:#000a;padding:2px 8px;border-radius:8px;pointer-events:none' });

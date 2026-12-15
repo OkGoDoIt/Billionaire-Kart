@@ -168,7 +168,9 @@ export class Gfx {
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
-    this.time = 0; this.scale = 1; this._ft = 16; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
+    this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
+    this._beat = 0; this._early = 0;   // see beat()
+    this._jitter = 0; this._fullFt = 0; this._fullAt = 0;   // how steady the frames are, and the frame time when the picture was last whole
     this.post = { blur: 0, lines: 0, edge: 0, edgeColor: new THREE.Color(1, 0.2, 0.3), flash: 0, flashColor: new THREE.Color(1, 1, 1), vignette: 0.26, sat: 1.18, contrast: 1.08 };
 
     // lights (configured by setSky)
@@ -408,26 +410,58 @@ export class Gfx {
   }
 
   /** Dynamic resolution: trade pixels for frame rate when the GPU is struggling. */
+  /** How often this screen hands out frames when nothing holds them up: the gap in ms, measured while the game
+      loads (index.html), or 0 if that is not known. An iPhone in Low Power Mode, a 30 Hz screen, and some embedded
+      browsers hand out 30 a second however light the work, and _autoScale must not take that for a slow card. */
+  beat(ms) { this._beat = ms >= 20 && ms <= 120 ? ms : 0; this._early = 0; if (this._beat) this._vsync = this._beat; }   // 50 a second or better needs no allowance
+
+  /** The page's own work this frame, in ms, from the top of the frame callback to its end (App.run). */
+  worked(ms) { this._work += (Math.min(ms, 50) - this._work) * 0.05; }
+
   _autoScale(dt) {
     if (this.fixedScale || dt <= 0) return;
     // One long frame (a tab coming back, a stall in the browser) says nothing about the GPU, so it counts for no more than a 20 fps frame would.
     const ms = Math.min(dt * 1000, 50);
+    this._jitter += (Math.abs(ms - this._ft) - this._jitter) * 0.05;
     this._ft += (ms - this._ft) * 0.05;
     // the display's own frame interval (16.7 ms at 60 Hz, 8.3 at 120): the fastest recent frame, drifting up slowly so a hitch is forgotten
     this._vsync = Math.max(6, Math.min(ms, this._vsync + 0.01));
     this._raisedAgo += dt;
+    /* What counts as slow depends on the screen's own beat. Held to 30 frames a second, a frame every 33 ms is all
+       there is: nothing to fix, where the usual lines (21 and 24 ms) would shrink the picture to its floor and step
+       the quality down to Low. Frames that keep coming much sooner than the beat we believed in show the screen can
+       do better (the mode was switched off, or the measurement was wrong): then the usual lines apply again. */
+    if (this._beat) { if (ms < this._beat * 0.75) { if (++this._early >= 8) { this._beat = 0; this._scaleCooldown = 2; } } else this._early = Math.max(0, this._early - 0.25); }   // the pause lets the average frame time catch up with the faster frames before it is judged
+    const slow = Math.max(21, this._beat * 1.26), struggling = Math.max(24, this._beat * 1.44);
     this._scaleCooldown -= dt;
     if (this._scaleCooldown > 0) return;
-    // already at the smallest picture and still slow: tell the app, which steps down a quality tier when quality is automatic
-    if (this._ft > 24 && this.scale <= 0.56) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
+    /* Whose time is it? When the page's own work (the simulation, and handing the frame's draw calls to the
+       browser) is what makes a frame late, the graphics card is not the one behind, and a smaller picture buys
+       nothing: the game only gets blurry. Then the picture keeps its size, or gets it back, and the next lever is
+       the quality tier, which sheds draw calls. Half the frame time is the line because frames come in whole
+       screen refreshes: work that just misses one refresh waits for the next, and is then just over half. */
+    const ownWork = this._work > this._ft * 0.5;
+    /* At the smallest picture, exactly as slow as it was at the full one a few seconds ago, and steady as a clock:
+       the picture was never the reason. This is a screen that began handing out fewer frames mid-session (Low Power
+       Mode switched on during a race), which the measurement at boot could not see. Give the picture back and take
+       this pace as the screen's beat, before any quality is given up for it. */
+    if (!ownWork && this.scale <= 0.56 && this._fullFt && this.time - this._fullAt < 30 && this._ft >= 20 && this._ft <= 36 && this._ft > this._fullFt * 0.94 && this._jitter < 2) {   // 20 to 36 ms: 50 down to 30 frames a second, the paces a screen is held to
+      this._beat = this._vsync = this._ft; this._early = 0; this._fullFt = 0; this._slowT = 0;
+      this.scale = 1; this.resizePending = true; this._scaleCooldown = 4;
+      return;
+    }
+    // Out of room and still slow: tell the app, which steps down a quality tier when quality is automatic. Out of room
+    // is the smallest picture when the card is behind, and the full one when the page is (a shrunk one is given back first).
+    if (this._ft > struggling && (ownWork ? this.scale >= 1 : this.scale <= 0.56)) { this._slowT = (this._slowT || 0) + 1; if (this._slowT >= 3) { this._slowT = 0; this._scaleCooldown = 6; this.onStruggle?.(); return; } this._scaleCooldown = 1.5; return; }
     this._slowT = 0;
     // a 60 Hz screen never shows a frame faster than 16.7 ms, so "fast enough" means keeping up with the display, not beating 14.5 ms
     const keepingUp = Math.max(14.5, this._vsync * 1.08);
-    if (this._ft > 21 && this.scale > 0.55) {
+    if (this._ft > slow && this.scale > 0.55 && !ownWork) {
       // dropping straight back after a step up means that size is too much for now: wait longer before trying it again
       if (this._raisedAgo < 6) this._bounces = Math.min(this._bounces + 1, 3);
+      if (this.scale >= 1) { this._fullFt = this._ft; this._fullAt = this.time; }
       this.scale = clamp(this.scale - 0.12, 0.55, 1); this._scaleCooldown = 2.5; this.resizePending = true;
-    } else if (this._ft < keepingUp && this.scale < 1) {
+    } else if ((this._ft < keepingUp || ownWork) && this.scale < 1) {
       this.scale = clamp(this.scale + 0.08, 0.55, 1); this._scaleCooldown = 4 * 2 ** this._bounces; this._raisedAgo = 0; this.resizePending = true;
       if (this._bounces && this._ft < keepingUp * 0.9) this._bounces--;
     }

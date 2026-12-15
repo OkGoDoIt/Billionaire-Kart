@@ -28,8 +28,6 @@ const ONLINE_PROTO = 1;
 const ONLINE_HOSTS = SERVER_HOSTS;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
-/* What the app is told while a race is on screen (src/platform/platform.js P.state; menus send their own). */
-const RACE_STATE = { screen: 'race' };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -50,6 +48,7 @@ export class App {
     // what the apps add (src/platform/): device haptics, game services, and the confirm screen for brought-in progress
     this.haptics = new Haptics(this);
     this.services = P.services = new Services(this);
+    this.services.bootCheck();   // inside an app: what the save has already earned (nothing in a browser)
     installBring(this.menus, this);
     this.audio = new AudioEngine(this.save);
     this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._turnOk = false;
@@ -136,7 +135,7 @@ export class App {
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
       this.inputs = this.input.poll(dt);
       if (this.session) {
-        if (P.native && !this.attract && !this.menus.visible) { P.state(RACE_STATE); P.backHandling(true); }   // a race on screen (the app only hears of changes)
+        if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
       } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
@@ -487,6 +486,7 @@ export class App {
       if (cfg.mode === 'timetrial' && session.rec && saved.newBestRace && fastest.kart === session.race.players[0]) this.save.setGhost(cfg.trackId, cfg.cc, session.rec.ghost(fastest.time));
       const st = this.save.data.stats;
       for (const r of humans) { st.coins += r.stats.coins; st.hitsGiven += r.stats.hitsGiven; st.hitsTaken += r.stats.hitsTaken; }
+      this.services.raceDone(session, results, saved.newBestRace ? fastest : null);   // inside an app: achievements and the Time Trial board
       this.save.write();
     }
     let gp = null;
@@ -533,6 +533,7 @@ export class App {
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);
     const best = Math.min(...playerRanks), bestPts = standings[best - 1].points, stars = cupStars(best, bestPts, g.tracks.length);
     this.save.recordCup(g.cup.id, g.cc, best, bestPts, stars);
+    this.services.cupDone();
     track('cup_end', { cup: g.cup.id, cc: g.cc, level: g.level, players: playerRanks.length, rank: best, points: bestPts, stars });
     this.menus.close();
     this.transition(() => {

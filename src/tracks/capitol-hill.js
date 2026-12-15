@@ -9,7 +9,7 @@ import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as C from '../models/props-capitol-hill.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, loadTexture } from '../render/textures.js';
 import { tunnelWallLat } from '../track/trackmesh.js';
 import { ModelBuilder, cyl, box, plastic, paint } from '../models/build.js';
 
@@ -41,7 +41,7 @@ const terraceY = (x, z) => {
 const artCache = {};
 const artTex = (THREE, name, key = name) => {
   if (artCache[key]) return artCache[key];
-  const t = new THREE.TextureLoader().load(`assets/tracks/capitol-hill/${name}.webp`);
+  const t = loadTexture(`assets/tracks/capitol-hill/${name}.webp`);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   return (artCache[key] = t);
 };

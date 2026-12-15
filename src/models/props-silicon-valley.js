@@ -5,6 +5,8 @@
    happens only when a function is called, so the module imports cleanly in Node. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadTexture, whenFontsArrive } from '../render/textures.js';
+import { later } from '../render/uploads.js';
 import { ModelBuilder, box, sphere, cyl, cone, capsule, torus, tube, lathe, plastic, paint, glow, MAT } from './build.js';
 
 export const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
@@ -83,7 +85,8 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3 } = {}) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
       return new THREE.Mesh(g, mat || r.p.mat);
     },
-    paint() { for (const p of pages) { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; } },
+    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
       api.paint();
       for (const p of pages) if (p.pos.length) {
@@ -92,7 +95,7 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3 } = {}) {
         g.computeBoundingSphere();
         const m = new THREE.Mesh(g, p.mat); m.matrixAutoUpdate = false; group.add(m);
       }
-      if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => api.paint());
+      whenFontsArrive(() => api.paint());
     },
   };
   return api;
@@ -383,7 +386,7 @@ let _farm = null;
 export function farmMats() {
   if (_farm) return _farm;
   // generated sandstone ashlar (assets/tracks/silicon-valley/prompts.md): 512 px covers 2 m x 2 m of wall
-  const ashlar = new THREE.TextureLoader().load('assets/tracks/silicon-valley/ashlar.webp');
+  const ashlar = loadTexture('assets/tracks/silicon-valley/ashlar.webp');
   ashlar.wrapS = ashlar.wrapT = THREE.RepeatWrapping; ashlar.colorSpace = THREE.SRGBColorSpace; ashlar.anisotropy = 8;
   ashlar.repeat.set(0.5, 0.5);
   _farm = {

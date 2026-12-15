@@ -3,7 +3,7 @@
    pink-slip bomb. Small and cheap; each factory returns a Group. */
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, plastic, glow, MAT } from './build.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, whenFontsArrive } from '../render/textures.js';
 
 let cache = {};
 const once = (key, fn) => cache[key] || (cache[key] = fn());
@@ -24,7 +24,7 @@ export function buildItemBox() {
     const t = canvasTex(128, 128, draw, { repeat: false, aniso: 4 });
     // Safari can paint a just-loaded web font late, or lose a canvas under memory pressure: repaint once fonts settle
     const again = () => { draw(t.image.getContext('2d'), 128); t.needsUpdate = true; };
-    if (document.fonts?.ready) document.fonts.ready.then(again);
+    whenFontsArrive(again);
     return t;
   });
   // Opaque on purpose: a see-through cube has to be depth-sorted against every other see-through thing on the
@@ -132,6 +132,25 @@ export function buildItemModel(type) {
   }
   g.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   return g;
+}
+
+/* One of each model is built and kept as a pattern; itemModel() hands out copies that share its geometry and
+   materials. A copy is a few empty objects: nothing to merge, nothing to send to the graphics card. */
+const patterns = {};
+export function itemModel(type) {
+  const src = patterns[type] || (patterns[type] = buildItemModel(type)), twin = new Map();
+  const copy = o => {
+    const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : new THREE.Group();
+    c.name = o.name; c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
+    c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.renderOrder = o.renderOrder; c.visible = o.visible;
+    twin.set(o, c);
+    for (const child of o.children) c.add(copy(child));
+    return c;
+  };
+  const model = copy(src);
+  if (src.userData.spin) model.userData.spin = twin.get(src.userData.spin);
+  if (src.userData.wings) model.userData.wings = src.userData.wings.map(w => twin.get(w));
+  return model;
 }
 
 /** Which model, if any, trails behind a kart holding this item. */

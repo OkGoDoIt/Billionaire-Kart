@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, whenFontsArrive } from '../render/textures.js';
+import { later } from '../render/uploads.js';
 
 const tintable = (color, rough = 0.7) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, envMapIntensity: 0.6 }); m.userData.tintable = true; return m; };
 const WOOD = plastic(0x8a5a36, 0.9), WOOD_DARK = plastic(0x5e3b22, 0.9), STRAW = plastic(0xd9b26a, 0.95), BAMBOO = plastic(0xc9a46a, 0.8);
@@ -496,34 +497,41 @@ export function makeBaker(group, shadows) {
 
 /** Text panels packed into big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive. */
 export function makeAtlas(group, S = 2048, { emissive = 0.3 } = {}) {
-  const pages = [], newPage = () => {
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const pages = [], newPage = (W = S, H = S) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6 });
-    const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
+    const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
   };
-  newPage();
-  const alloc = (w, h) => {
-    let p = pages[pages.length - 1];
-    if (p.x + w > S) { p.x = 0; p.y += p.row + 2; p.row = 0; }
-    if (p.y + h > S) { p = newPage(); }
+  let main = newPage(), changing = null;
+  /* A panel that changes mid-race goes on a page with others of its kind, no taller than it needs. Sending a page to
+     the graphics card again costs by its size, and Safari takes 15 to 20 ms over a full 2048-pixel one: a dropped
+     frame at every lap line. A page a quarter of a megapixel is a millisecond or two. */
+  const alloc = (w, h, live = false) => {
+    const fits = p => { if (p.x + w > p.W) { p.x = 0; p.y += p.row + 2; p.row = 0; } return p.y + h <= p.H; };
+    let p = live ? changing : main;
+    if (!p || !fits(p)) p = live ? (changing = newPage(S, Math.min(S, 2 ** Math.ceil(Math.log2(Math.max(128, h)))))) : (main = newPage());
     const r = { p, x: p.x, y: p.y, w, h }; p.x += w + 2; p.row = Math.max(p.row, h); return r;
   };
   const api = {
     /** Allocate w x h pixels drawn by draw(g, w, h); returns a handle to place it with. */
-    add(w, h, draw) { const r = alloc(w, h); r.draw = draw; r.p.items.push(r); return r; },
+    /** live: this panel's picture changes during a race (it reads a variable); repaint() redraws only those. */
+    add(w, h, draw, live = false) { const r = alloc(w, h, live); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
     /** One face, facing yaw. */
-    place(r, c, yaw, w, h, tilt = 0) { const { p } = r; p.q.panel(c, yaw, w, h, [r.x / S, 1 - (r.y + r.h) / S, (r.x + r.w) / S, 1 - r.y / S], tilt); },
+    place(r, c, yaw, w, h, tilt = 0) { const { p } = r; p.q.panel(c, yaw, w, h, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H], tilt); },
     /** Two faces back to back, so the sign reads the right way round from both sides. */
     place2(r, c, yaw, w, h, gap = 0.06) {
       const fx = Math.sin(yaw) * gap, fz = Math.cos(yaw) * gap;
       api.place(r, [c[0] + fx, c[1], c[2] + fz], yaw, w, h); api.place(r, [c[0] - fx, c[1], c[2] - fz], yaw + Math.PI, w, h);
     },
-    paint() { for (const p of pages) { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; } },
+    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, p.W, p.H); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
+    repaint() { for (const p of pages) if (p.items.some(r => r.live)) later(() => { for (const r of p.items) if (r.live) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); p.g.clearRect(0, 0, r.w, r.h); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(), p.mat); m.matrixAutoUpdate = false; group.add(m); }
-      if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => api.paint());
+      whenFontsArrive(() => api.paint());
     },
   };
   return api;

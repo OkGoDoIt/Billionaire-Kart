@@ -112,6 +112,7 @@ export class RaceSession {
     this.tally = this.race.players.length && !config.quiet && !config.auto ? RaceTally.begin(this) : null;
     // inside an app, the same races are watched for achievements (src/platform/services.js); null in a browser
     this.ach = app.services?.raceStart(this) ?? null;
+    this.view.prewarm();   // while the wipe still covers the screen
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else app.audio?.event('countdownStart', def);

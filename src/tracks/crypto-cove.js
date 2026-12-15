@@ -9,7 +9,7 @@ import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as C from '../models/props-crypto-cove.js';
-import { canvasTex } from '../render/textures.js';
+import { canvasTex, loadTexture } from '../render/textures.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import { ModelBuilder, box, cyl, plastic, paint } from '../models/build.js';
 
@@ -586,7 +586,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing }) {
     if (numDown) { g.moveTo(w * 0.86, h * 0.82); g.lineTo(w * 0.96, h * 0.5); g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.9, h * 0.16); g.lineTo(w * 0.82, h * 0.16); g.lineTo(w * 0.82, h * 0.5); g.lineTo(w * 0.76, h * 0.5); }
     else { g.moveTo(w * 0.86, h * 0.18); g.lineTo(w * 0.96, h * 0.5); g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.9, h * 0.84); g.lineTo(w * 0.82, h * 0.84); g.lineTo(w * 0.82, h * 0.5); g.lineTo(w * 0.76, h * 0.5); }
     g.closePath(); g.fill();
-  });
+  }, true);
   atlas.place2(sNum, cw(80, -0.5, 52), CHART_YAW, 36, 8);
   for (const u of [66, 94]) { const p = cw(u, -1.2, 0); pole(p[0], p[2], W - 2, 48, 0.4); }
   const sAth = atlas.add(512, 140, signDraw('ALL-TIME HIGH', { bg: '#ffd23c', fg: '#1a1d29', size: 96, lines: 1 }));
@@ -642,7 +642,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing }) {
     atlas.place2(sign, toWorld(frame, [0, height, 0.49]), yaw, width, faceH);
     return frame;
   }
-  const mint = new THREE.TextureLoader().load('assets/tracks/crypto-cove/mint.webp');
+  const mint = loadTexture('assets/tracks/crypto-cove/mint.webp');
   mint.colorSpace = THREE.SRGBColorSpace;
   const seal = new THREE.MeshBasicMaterial({ map: mint });
   const highFrame = marquee(8.94, 'ALL-TIME HIGH', '#ffdb59', 9.4, 21);
@@ -1018,7 +1018,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing }) {
     candleGrp.position.y = PIV[1] - 1.6 * e;
     greenMat.color.copy(cGreen).lerp(cRed, e); greenMat.emissive.copy(cGreen).lerp(cRed, e);
     ctx.gfx.shiftSky(STORM, Math.min(1, D.t * 1.15));
-    if (!D.flipped && D.t > 0.25) { D.flipped = true; numDown = true; atlas.paint(); }   // one canvas repaint, on the lap change only
+    if (!D.flipped && D.t > 0.25) { D.flipped = true; numDown = true; atlas.repaint(); }   // one canvas repaint, on the lap change only
     if (!D.splashed && D.t > 0.55) {
       D.splashed = true;
       for (const u of [STEP + 18 * STEP, STEP + 21 * STEP, STEP + 24 * STEP]) {

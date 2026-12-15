@@ -96,6 +96,7 @@ node tools/bot.mjs            # drives the real game in headless Chrome, menus t
 node tools/traffic.mjs                          # human-slot races: crowding, drafts, and box access
 node tools/audio-check.mjs                      # actual browser audio routing and playback
 node tools/track-shots.mjs silicon-valley out.jpg   # contact sheet of a whole track
+node tools/frame-gaps.mjs --cold                # every long frame of a race in real Chrome, and what caused it
 ```
 
 ## How it is built

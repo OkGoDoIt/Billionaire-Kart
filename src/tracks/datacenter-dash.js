@@ -13,6 +13,8 @@ import { ModelBuilder, box, cyl, plastic, glow } from '../models/build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
+import { later } from '../render/uploads.js';
+import { whenFontsArrive } from '../render/textures.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
 /* The reservoir: a basin north of the dam, ringed by the shore road (a U open toward the dam).
@@ -428,11 +430,12 @@ function makeAtlas(THREE, group, S = 2048) {
       const { p } = r; p.q.panel(c, yaw, w, h, [r.x / S, 1 - (r.y + r.h) / S, (r.x + r.w) / S, 1 - r.y / S], tilt);
       if (back) { const b = api._back, bp = b.p, o = 0.04; bp.q.panel([c[0] - Math.sin(yaw) * o, c[1], c[2] - Math.cos(yaw) * o], yaw + Math.PI, w, h, [(b.x + 2) / S, 1 - (b.y + 6) / S, (b.x + 6) / S, 1 - (b.y + 2) / S], -tilt); }
     },
-    paint() { for (const p of pages) { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; } },
+    /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
+    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(THREE), p.mat); m.matrixAutoUpdate = false; group.add(m); }
-      if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => api.paint());
+      whenFontsArrive(() => api.paint());
     },
   };
   api._back = api.add(8, 8, (g, w, h) => { g.fillStyle = '#5b636f'; g.fillRect(0, 0, w, h); });
@@ -490,7 +493,11 @@ function canvasTexture(THREE, w, h, draw, { repeat = false } = {}) {
 
 /** The rack fronts: one shared texture, four LED blink frames and one material, so every rack on the
     course (Training Hall 9 and the Cooling Annex alike) bakes into a single mesh and blinks in sync. */
-function rackKit(THREE) {
+/* Built once a visit and kept. Building it again for every race painted the rack front and worked the blink frames out
+   of it pixel by pixel (five 1024 by 410 canvases) when the painted image arrived, partway into every countdown. */
+let RACK_KIT = null;
+function rackKit(THREE) { return RACK_KIT || (RACK_KIT = buildRackKit(THREE)); }
+function buildRackKit(THREE) {
   const RW = 1024, RH = 512, FR = Math.round(RH * 0.8), LEDS = [];
   const rackTex = canvasTexture(THREE, RW, RH, (g) => {
     const r = makeRng(77);
@@ -825,6 +832,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
   if (roadMat) { roadMat.map = roadTex; roadMat.emissiveMap = roadTex; roadMat.emissive.set(0xffffff); roadMat.emissiveIntensity = 0.22; roadMat.roughness = 0.5; roadMat.needsUpdate = true; }
   const wallTex = canvasTexture(THREE, 256, 256, (g, w, h) => { g.fillStyle = '#eceef1'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfd4da'; g.fillRect(0, 0, 3, h); g.fillRect(w / 2, 0, 3, h); g.fillStyle = '#dde1e6'; g.fillRect(0, h - 3, w, 3); }, { repeat: true });
   const rackMat = rackSys.mat, ledFrames = rackSys.frames;   // shared with the Cooling Annex: one mesh, one blink
+  view.own(...ledFrames);   // only the frame showing is on the material when the race is torn down
 
   /* the shell: walls with two doorways, a ceiling inside, a roof with a parapet outside */
   const walls = new Quads(), T = 0.6, H = HB.H;

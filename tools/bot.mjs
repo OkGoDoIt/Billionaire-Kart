@@ -113,6 +113,8 @@ try {
   // skip the flyover, hand the kart to the autopilot, shorten to one lap
   await page.evaluate('BK.session.skipIntro()');
   await page.waitForFunction('BK.session.phase !== "intro"', null, { timeout: 10000 });
+  // From here to the flag, nothing may be compiled: a shader made mid-race freezes that frame (issue #434).
+  await page.evaluate(`(() => { const info = BK.gfx.renderer.info, r = BK.race, n0 = info.programs.length; const t = setInterval(() => { if (r.players[0].finished || BK.race !== r) { clearInterval(t); window.__midRace = info.programs.slice(n0).map(p => p.name || p.cacheKey.split(',')[0]); } }, 100); })()`);
   // Check the first actionable frame, before a slow screenshot can consume the countdown.
   const guide = page.locator('.hud .hint-card:visible');
   try {
@@ -217,6 +219,9 @@ try {
   // with the showroom's three-kart podium behind it
   await page.waitForFunction('BK.app.menus.screen?.spec.name === "results"', null, { timeout: CI ? 300000 : 120000 });
   await page.waitForTimeout(1500); await shot('13-results');
+  const midRace = await page.evaluate('window.__midRace');
+  if (!midRace) fails.push('the race ended without the mid-race shader watch reporting');
+  else if (midRace.length) fails.push(`${midRace.length} shader(s) compiled mid-race (${midRace.join(', ')}): each one stalls the frame that first draws it. See "Staying smooth" in docs/track-authoring.md`);
   if (!(await page.evaluate("!!BK.app.showroom?.podium && BK.app.showroom.slots.length === 3"))) fails.push('quick race finish: the showroom is not showing a three-kart podium');
   const res = await page.evaluate('[...document.querySelectorAll(".screen-results .res-row")].map(r => r.textContent.trim().replace(/\\s+/g, " ")).join(" | ")');
   console.log('results:', res);

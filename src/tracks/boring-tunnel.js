@@ -5,7 +5,7 @@ import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as T from '../models/props-boring-tunnel.js';
-import { canvasTex, fitText } from '../render/textures.js';
+import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
 
 // The maintenance road and its roof share the chicane cavern with the racing line.
 const JUNCTION = { from: 2.95, to: 5.9 };
@@ -21,7 +21,7 @@ function signTex(text, { w = 1024, h = 296, bg = '#1a1d29', fg = '#ffd23c', size
     fitText(g, text, w / 2, h / 2 + h * 0.02, w * 0.9, h * 0.7, size, SIGN_FONT, { lines: 2, fill: fg });
   };
   const tex = canvasTex(w, h, draw, { repeat: false });
-  if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
+  whenFontsArrive(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
   return tex;
 }
 
@@ -48,7 +48,7 @@ function gagTex(head, sub, { w = 1400, h = 440, bg = '#141722', fg = '#ffd23c', 
     fitText(g, sub, w / 2, h * 0.75, w * 0.88, h * 0.27, 150, SIGN_FONT, { fill: subFg, lines: subLines });
   };
   const tex = canvasTex(w, h, draw, { repeat: false });
-  if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
+  whenFontsArrive(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
   return tex;
 }
 
@@ -377,6 +377,7 @@ export default {
     const tape = atPos(6.77, -8.65), start = track.sAtCp(6.33), finish = track.sAtCp(6.76);
     const statusSigns = ['SNAIL LEADS', 'PHOTO FINISH', 'SNAIL WINS'].map(line =>
       signTex(line, { w: 1050, h: 220, bg: '#163d41', fg: '#c4ff97' }));
+    view.own(...statusSigns);   // the board shows one a lap: only that one is on it when the race is torn down
     const raceBoard = T.departuresBoard(signTex('SPEED TRIAL', { w: 1050, h: 220, bg: '#20313b', fg: '#ffce51' }), statusSigns[0]);
     stationProp(raceBoard, 6.89, 0, .88, Math.PI, 4.25);
     const resultFace = raceBoard.children.at(-1).material;

@@ -148,6 +148,7 @@ export class Sky {
   /** top/bottom: elevation in degrees covered by the image. rot: turns (0..1) to spin it around. */
   setPanorama(tex, { top = 28, bottom = -8, rot = 0, tint = null } = {}) {
     if (tint) this.uniforms.uPanoTint.value.set(...tint);
+    (this.horizons ||= []).push(tex);   // freed with the sky, whichever horizon is showing then
     tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
     this.uniforms.uPano.value = tex; this.uniforms.uPanoOn.value = 1; this.uniforms.uPanoTop.value = top * Math.PI / 180; this.uniforms.uPanoBottom.value = bottom * Math.PI / 180; this.uniforms.uPanoRot.value = rot;
@@ -157,15 +158,18 @@ export class Sky {
     const u = this.uniforms; u.uDomeFrame.value = dome.frame; u.uDomePano.value = dome.pano; u.uDomeRect.value.set(...dome.frameRect); u.uDomeEl.value.set(...dome.el); u.uDomeTan.value.set(...dome.tan); u.uDomeOn.value = 1;
   }
   update(time) { this.uniforms.uTime.value = time; }
-  /** Bake a blurred environment map from this sky for image-based lighting. */
+  /** Free what this sky holds on the graphics card. Its shader stays: the next sky uses the same one. */
+  dispose() { this.mesh.geometry.dispose(); for (const tex of this.horizons || []) tex.dispose(); for (const u of Object.values(this.uniforms)) if (u.value?.isTexture && !u.value.isRenderTargetTexture) u.value.dispose(); }
+  /** Bake a blurred environment map from this sky for image-based lighting. Returns its render target: dispose that, not its texture. */
   bakeEnvironment(renderer) {
     const scene = new THREE.Scene();
     const m = new THREE.Mesh(this.mesh.geometry, this.mesh.material);
     m.scale.setScalar(50); scene.add(m);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const rt = pmrem.fromScene(scene, 0.035, 0.1, 200);
-    pmrem.dispose();
-    return rt.texture;
+    // one generator for the life of the renderer: a new one compiles its three shaders again, and weather that
+    // shifts over a race re-bakes mid-race
+    let pmrem = _pmrem.get(renderer); if (!pmrem) _pmrem.set(renderer, pmrem = new THREE.PMREMGenerator(renderer));
+    return pmrem.fromScene(scene, 0.035, 0.1, 200);
   }
 }
+const _pmrem = new WeakMap();
 const _v = new THREE.Vector3();

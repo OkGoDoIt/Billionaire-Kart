@@ -105,8 +105,9 @@ abstract class BuildSiteTask : DefaultTask() {
         val site = File(outputDir.get().asFile, "site")
         execOps.exec {
             workingDir(root)
-            // Android Studio's PATH may not include Homebrew's node.
-            environment("PATH", "/opt/homebrew/bin:/usr/local/bin:" + (System.getenv("PATH") ?: ""))
+            // Android Studio's PATH may not include Homebrew's node: its folders come last, so a node already on
+            // PATH (the one CI selects, or a version manager's) is the one that runs.
+            environment("PATH", listOfNotNull(System.getenv("PATH"), "/opt/homebrew/bin", "/usr/local/bin").joinToString(":"))
             commandLine("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp")
         }
         check(!File(site, "assets/bliss.jpg").exists()) { "assets/bliss.jpg must never ship" }

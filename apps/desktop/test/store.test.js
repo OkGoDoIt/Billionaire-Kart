@@ -78,10 +78,12 @@ test('at most 64 keys and 20 MB in total', () => {
 });
 
 test('the save folder per system', () => {
-  assert.equal(saveDir({ platform: 'darwin', home: '/Users/p', appData: '/Users/p/Library/Application Support' }), '/Users/p/Library/Application Support/Billionaire Kart/save');
-  assert.equal(saveDir({ platform: 'win32', home: 'C:\\Users\\p', appData: '/AppData/Roaming' }), path.join('/AppData/Roaming', 'Billionaire Kart', 'save'));
-  assert.equal(saveDir({ platform: 'linux', home: '/home/p', appData: '/home/p/.config' }), '/home/p/.local/share/billionaire-kart/save');
-  assert.equal(saveDir({ platform: 'linux', env: { XDG_DATA_HOME: '/data' }, home: '/home/p', appData: '/home/p/.config' }), '/data/billionaire-kart/save');
-  assert.equal(saveDir({ platform: 'linux', env: { XDG_DATA_HOME: 'relative' }, home: '/home/p', appData: '/x' }), '/home/p/.local/share/billionaire-kart/save');
-  assert.equal(saveDir({ platform: 'darwin', home: '/h', appData: '/a', userDataOverride: '/tmp/p2' }), '/tmp/p2/save');
+  // saveDir joins with the running system's separator, so the expected folders are joined the same way
+  const j = (...p) => path.join(...p);
+  assert.equal(saveDir({ platform: 'darwin', home: '/Users/p', appData: '/Users/p/Library/Application Support' }), j('/Users/p/Library/Application Support', 'Billionaire Kart', 'save'));
+  assert.equal(saveDir({ platform: 'win32', home: 'C:\\Users\\p', appData: '/AppData/Roaming' }), j('/AppData/Roaming', 'Billionaire Kart', 'save'));
+  assert.equal(saveDir({ platform: 'linux', home: '/home/p', appData: '/home/p/.config' }), j('/home/p', '.local', 'share', 'billionaire-kart', 'save'));
+  assert.equal(saveDir({ platform: 'linux', env: { XDG_DATA_HOME: '/data' }, home: '/home/p', appData: '/home/p/.config' }), j('/data', 'billionaire-kart', 'save'));
+  assert.equal(saveDir({ platform: 'linux', env: { XDG_DATA_HOME: 'relative' }, home: '/home/p', appData: '/x' }), j('/home/p', '.local', 'share', 'billionaire-kart', 'save'));
+  assert.equal(saveDir({ platform: 'darwin', home: '/h', appData: '/a', userDataOverride: '/tmp/p2' }), j('/tmp/p2', 'save'));
 });

@@ -43,6 +43,9 @@ concurrency:
   group: apps-${{ github.ref }}
   cancel-in-progress: true
 
+# Commit: a pull request builds its branch's head commit, not GitHub's temporary merge commit, so every package's stamp
+# (version.txt, bundle.json, the app's bundled build) is a real commit that can be found later. The merge result is
+# built when it lands on main or the integration branch.
 jobs:
   # One package per OS, built on that OS by apps/desktop/scripts/package.mjs, then started in its smoke mode: the
   # packaged app boots the bundled game copy on a hidden window and exits 0 only if the title is drawn with no
@@ -83,6 +86,8 @@ jobs:
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
       - uses: actions/setup-node@v4
         with:
@@ -176,6 +181,8 @@ jobs:
         working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
       - uses: actions/setup-java@v4
         with:
@@ -224,6 +231,8 @@ jobs:
         working-directory: apps/apple
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
 
       # cache the root packages (three, playwright) for the step below
       - uses: actions/setup-node@v4

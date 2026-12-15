@@ -1,0 +1,349 @@
+'use strict';
+/* Billionaire Kart for Windows, macOS, and Linux: one window holding the web game, live from the game's own site
+   or, when that cannot be reached, the copy bundled in the app (served on bkapp://game). The page talks to the app
+   only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
+   Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
+const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, Menu, systemPreferences } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { Readable } = require('node:stream');
+const { SaveStore, saveDir } = require('./store');
+const { LoadController, probeLive, origin, allowedSender } = require('./load');
+const links = require('./links');
+const { downloadPath } = require('./downloads');
+const pkg = require('./package.json');
+
+const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
+const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
+const BUNDLED = 'bkapp://game';
+const DEBUG_LIVE_RE = /^http:\/\/localhost:\d{2,5}$/;
+const MAX_MSG = 64 * 1024, MAX_STORE_MSG = 2.5 * 1024 * 1024;
+const CAPS = ['store', 'live', 'links', 'openExternal'];
+
+const log = (...a) => console.log('[bk]', ...a);
+const logged = new Set();
+const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
+
+/* A packaged app never runs with a debugger port or Node inspector open (no fuse blocks the Chromium switch). */
+if (!DEV) {
+  const bad = ['remote-debugging-port', 'inspect', 'inspect-brk'];
+  if (bad.some(s => app.commandLine.hasSwitch(s)) || process.argv.some(a => bad.some(s => a === '--' + s || a.startsWith('--' + s + '=')))) process.exit(1);
+}
+
+/* Development overrides (unpackaged only, 10.3 and 11). */
+const env = DEV ? process.env : {};
+const liveOrigin = (() => {
+  if (!env.BK_LIVE_URL) return RELEASE_LIVE;
+  const v = env.BK_LIVE_URL.replace(/\/+$/, '');
+  if (DEBUG_LIVE_RE.test(v)) return v;
+  log('BK_LIVE_URL ignored: it must look like http://localhost:5210');
+  return RELEASE_LIVE;
+})();
+const ALLOWED = new Set([RELEASE_LIVE, BUNDLED, liveOrigin]);
+const LIVE_ORIGINS = new Set([RELEASE_LIVE, liveOrigin]);
+const forceBundled = !!env.BK_FORCE_BUNDLED && env.BK_FORCE_BUNDLED !== '0';
+const startPath = /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,500}$/.test(env.BK_START_PATH || '') ? env.BK_START_PATH : null;
+if (env.BK_START_PATH && !startPath) log('BK_START_PATH ignored: it must be a path starting with /');
+const externalDry = env.BK_EXTERNAL_DRY === '1';   // log system-browser opens instead of opening them (automated checks)
+if (DEV && app.commandLine.hasSwitch('user-data-dir')) {
+  const dir = app.commandLine.getSwitchValue('user-data-dir');
+  if (path.isAbsolute(dir)) app.setPath('userData', dir);
+}
+
+const GAME = DEV ? path.join(__dirname, 'game') : path.join(process.resourcesPath, 'game');
+const DEV_PROBE = path.join(__dirname, '..', 'shared', 'probe.html');   // the bridge probe, at bkapp://game/__dev/probe.html only when unpackaged
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
+let win = null;
+let store = null;
+let ctl = null;
+let booted = false;           // the current document has its BKShell snapshot: events and links reach it (the preload
+                              // queues them until the page listens)
+let docLaunch = null;         // the launchUrl the current document's snapshot carried
+let lastScreen = null;        // from the current document's app.state
+let lastExternal = 0;
+let launchUrl = links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else start();
+
+function start() {
+  app.on('second-instance', (_e, argv) => {
+    log('second launch: bringing the window to the front');
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    takeLink(links.fromArgv(argv, liveOrigin), 'scheme');
+  });
+  app.on('open-url', (e, url) => { e.preventDefault(); takeLink(links.fromScheme(url, liveOrigin), 'scheme'); });   // macOS; before ready
+  app.on('window-all-closed', () => app.quit());
+  app.on('web-contents-created', (_e, wc) => {
+    wc.on('will-attach-webview', e => e.preventDefault());
+    wc.setWindowOpenHandler(({ url }) => {
+      if (/^https:/i.test(url)) openExternal(url, 'new window'); else logOnce('window.open dropped:', scheme(url));
+      return { action: 'deny' };
+    });
+  });
+  app.whenReady().then(ready);
+}
+
+function ready() {
+  if (DEV) log('unpackaged: live', liveOrigin, forceBundled ? '(forced bundled)' : '', startPath ? 'start path ' + startPath : '');
+  // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
+  // Electron binary on this machine; links are tested there through the command line (second-instance).
+  if (!DEV) app.setAsDefaultProtocolClient(links.SCHEME);
+
+  store = new SaveStore(saveDir({
+    platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
+    userDataOverride: DEV && app.commandLine.hasSwitch('user-data-dir') ? app.getPath('userData') : null,
+  }), { log });
+  log('save folder', store.dir, `(${store.items.size} keys)`);
+
+  protocol.handle('bkapp', serveBundled);
+  setPermissions(session.defaultSession);
+  // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
+  // keeps focus (a dialog would blur it and pause a race).
+  const saving = new Set();
+  session.defaultSession.on('will-download', (_e, item) => {
+    const dir = app.getPath('downloads');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    const file = downloadPath(dir, item.getFilename(), f => saving.has(f));
+    saving.add(file);
+    item.setSavePath(file);
+    log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
+    item.once('done', (_d, state) => { saving.delete(file); log('download', state, file); });
+  });
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+
+  win = new BrowserWindow({
+    width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: true, title: 'Billionaire Kart',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
+      backgroundThrottling: true, autoplayPolicy: 'no-user-gesture-required',
+      additionalArguments: ['--bk-origins=' + encodeURIComponent(JSON.stringify([...ALLOWED]))],
+    },
+  });
+  const wc = win.webContents;
+  // 10.3 (also Electron's default). It rejects when the first frame is replaced by the first load: nothing to do then.
+  wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  win.show();   // the background colour is the splash until the page draws its own loading screen
+
+  wc.on('will-navigate', guardNavigation);
+  wc.on('will-redirect', guardNavigation);
+  // A new document is on its way: links wait for its snapshot. (Prevented navigations fire this too, so only an
+  // allowed one counts; the next bk:boot sets booted again.)
+  wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument && navAllowed(d.url)) booted = false; });
+  wc.on('did-navigate', (_e, url, code) => ctl.onCommit(url, code));
+  wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) log('load failed', code, desc, url);
+    ctl.onFailLoad(code, url, isMainFrame);
+  });
+  wc.on('render-process-gone', (_e, d) => {
+    log('renderer gone', d.reason, d.exitCode);
+    booted = false; lastScreen = null;
+    if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
+  });
+
+  win.on('blur', () => send('app.pause', { reason: 'blur' }));
+  win.on('focus', () => send('app.resume', { reason: 'blur' }));
+  win.on('closed', () => { win = null; });
+  powerMonitor.on('suspend', () => send('app.pause', { reason: 'suspend' }));
+  powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.probeNow(); });
+
+  ipcMain.on('bk:boot', e => {
+    const from = senderOrigin(e, 'bk:boot');
+    if (!from) { e.returnValue = null; return; }
+    // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
+    booted = true; docLaunch = launchUrl; lastScreen = null;
+    if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
+    e.returnValue = bootData(from);
+  });
+  ipcMain.on('bk:msg', (e, raw) => {
+    const from = senderOrigin(e, 'bk:msg');
+    if (from) onMessage(from, raw);
+  });
+
+  ctl = new LoadController({
+    liveOrigin, bundledOrigin: BUNDLED, startPath, forceBundled, log,
+    isOnline: () => net.isOnline(),
+    probe: () => probeLive(net.fetch, liveOrigin),
+    load: url => { if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {}); },
+    onLiveAvailable: ok => { if (pageOrigin() === BUNDLED) send('app.liveAvailable', { available: ok }); },
+  });
+  ctl.start('launch');
+}
+
+/* ---- bridge -------------------------------------------------------------------------------------------------- */
+
+function senderOrigin(e, channel) {
+  const main = win && !win.isDestroyed() ? win.webContents.mainFrame : null;
+  const from = allowedSender(e.senderFrame, main, ALLOWED);
+  if (!from) logOnce(channel, 'dropped: not the main frame of an allowed origin', e.senderFrame ? origin(e.senderFrame.url) : '(no frame)');
+  return from;
+}
+
+function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContents.getURL()) : null; }
+
+function bootData(from) {
+  return {
+    v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS,
+    liveOrigin, bundledOrigin: BUNDLED, liveAvailable: from === BUNDLED ? ctl.liveAvailable : false,
+    bundledBuild: BUNDLED_BUILD, launchUrl, save: store.snapshot(),
+  };
+}
+
+function post(obj) { if (win && !win.isDestroyed()) win.webContents.send('bk:msg', JSON.stringify(obj)); }
+function send(ev, data) { if (booted) post({ v: 1, ev, data }); }   // the preload holds events until the page listens (3.5)
+function reply(re, value) { post({ v: 1, re, ok: true, value }); }
+function fail(re, code, message = '') { post({ v: 1, re, ok: false, error: { code, message } }); }
+
+function onMessage(from, raw) {
+  if (typeof raw !== 'string' || raw.length > MAX_STORE_MSG) return logOnce('bk:msg dropped: not a string or too large');
+  let m;
+  try { m = JSON.parse(raw); } catch { return logOnce('bk:msg dropped: not JSON'); }
+  if (!m || typeof m !== 'object' || m.v !== 1 || typeof m.cmd !== 'string') return;
+  const id = Number.isInteger(m.id) && m.id > 0 ? m.id : null;
+  const args = m.args && typeof m.args === 'object' && !Array.isArray(m.args) ? m.args : {};
+  if (m.cmd !== 'store.set' && raw.length > MAX_MSG) return id ? fail(id, 'invalid', 'oversize') : undefined;
+  switch (m.cmd) {
+    case 'app.hello':   // the page has its launchUrl: delivered (a link that came after its snapshot went as link.open)
+      if (docLaunch && launchUrl === docLaunch) launchUrl = null;
+      docLaunch = null;
+      return;
+    case 'app.boot': case 'app.bootFailed': case 'app.ready':
+      if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
+      return ctl.onMessage(m.cmd, from);
+    case 'app.state': if (typeof args.screen === 'string') lastScreen = args.screen.slice(0, 40); return;
+    case 'app.setBackHandling': return;
+    case 'store.set': {
+      const r = store.set(args);
+      if (r.conflict) post({ v: 1, ev: 'store.changed', data: { ...r.conflict, source: 'conflict' } });   // an answer to this page's own write
+      else if (!r.ok) log('store.set dropped:', r.error, typeof args.key === 'string' ? args.key.slice(0, 140) : '');
+      return;
+    }
+    case 'nav.goLive':
+      if (from === BUNDLED && (lastScreen === 'title' || lastScreen === 'main')) ctl.goLive(args.then === 'online' ? 'online' : 'title');
+      return;
+    case 'app.openExternal': {
+      if (!id) return;
+      const r = openExternal(args.url, 'app.openExternal');
+      return r === true ? reply(id, {}) : fail(id, r);
+    }
+    default: if (id) fail(id, 'unsupported', m.cmd);
+  }
+}
+
+/* A link from the OS: a page that already has its snapshot gets it as link.open; otherwise the next document's
+   snapshot carries it as launchUrl. */
+function takeLink(url, source) {
+  if (!url) return;
+  log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
+  if (booted) send('link.open', { url, source });
+  else launchUrl = url;
+}
+
+/* ---- system browser, navigation lock, permissions ------------------------------------------------------------- */
+
+const scheme = url => { const m = /^([a-z][a-z0-9+.-]*):/i.exec(url || ''); return m ? m[1].toLowerCase() : '?'; };
+
+/* https only, only while the window is in front, at most one every 2 s (3.4). Returns true or an error code. */
+function openExternal(url, why) {
+  let u;
+  try { u = new URL(url); } catch { return 'invalid'; }
+  if (u.protocol !== 'https:') return 'invalid';
+  if (!win || win.isDestroyed() || !win.isFocused()) { log('external refused (not in front):', u.origin); return 'denied'; }
+  const now = Date.now();
+  if (now - lastExternal < 2000) { log('external refused (too soon):', u.origin); return 'denied'; }
+  lastExternal = now;
+  log('external', why, u.href.slice(0, 300), externalDry ? '(dry run: not opened)' : '');
+  if (!externalDry) shell.openExternal(u.href).catch(e => log('external failed', String(e)));
+  return true;
+}
+
+/* The main frame stays on the game's own origins; any other https page opens in the system browser, and every other
+   scheme is dropped. /admin on the live origin is a web page, not the game: system browser. */
+function navAllowed(url) {
+  const o = origin(url);
+  if (!ALLOWED.has(o)) return false;
+  if (!LIVE_ORIGINS.has(o)) return true;
+  try { return !/^\/admin(\/|$)/.test(new URL(url).pathname); } catch { return false; }
+}
+
+function guardNavigation(e) {
+  if (!e.isMainFrame || navAllowed(e.url)) return;
+  e.preventDefault();
+  if (/^https:/i.test(e.url)) openExternal(e.url, 'navigation');
+  else log('navigation dropped:', scheme(e.url), origin(e.url) || '');
+}
+
+/* Allowed origins, main frame only: the camera (video, never audio) only on the join-by-QR screen, clipboard
+   writes, fullscreen, and the screen wake lock the race asks for. Everything else is refused. */
+function permissionOk(perm, url, isMainFrame, mediaTypes) {
+  if (!isMainFrame || !ALLOWED.has(origin(url))) return false;
+  if (perm === 'media') return lastScreen === 'onlineJoin' && mediaTypes.includes('video') && !mediaTypes.includes('audio');
+  return perm === 'clipboard-sanitized-write' || perm === 'fullscreen' || perm === 'screen-wake-lock';
+}
+
+function setPermissions(ses) {
+  ses.setPermissionRequestHandler((_wc, perm, cb, d) => {
+    const ok = permissionOk(perm, d.requestingUrl, d.isMainFrame, d.mediaTypes || []);
+    if (!ok) logOnce('permission refused:', perm, origin(d.requestingUrl) || '');
+    if (ok && perm === 'media' && process.platform === 'darwin') return systemPreferences.askForMediaAccess('camera').then(cb, () => cb(false));
+    cb(ok);
+  });
+  ses.setPermissionCheckHandler((_wc, perm, requestingOrigin, d) =>
+    permissionOk(perm, d.requestingUrl || requestingOrigin, d.isMainFrame, d.mediaType ? [d.mediaType] : []));
+}
+
+/* ---- the bundled copy on bkapp://game --------------------------------------------------------------------------- */
+
+const MIME = {
+  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', webp: 'image/webp',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', mp3: 'audio/mpeg', ogg: 'audio/ogg',
+  wav: 'audio/wav', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8',
+};
+
+function serveBundled(req) {
+  const status = (code, why) => { if (code === 404) log('bundled 404', why); return new Response(null, { status: code }); };
+  let u, p;
+  try { u = new URL(req.url); p = decodeURIComponent(u.pathname || '/'); } catch { return status(400); }
+  if (u.host !== 'game') return status(404, req.url);
+  if (p.includes('\0') || p.split(/[\\/]/).includes('..')) return status(403);
+  if (p.endsWith('/')) p += 'index.html';
+  let file = path.join(GAME, p);
+  if (p === '/__dev/probe.html' && DEV) file = DEV_PROBE;   // the shared probe page on the bundled origin
+  else if (!file.startsWith(GAME + path.sep)) return status(403);
+  let st;
+  try { st = fs.statSync(file); } catch { return status(404, p); }
+  if (!st.isFile()) return status(404, p);
+  const headers = { 'Content-Type': MIME[path.extname(file).slice(1).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+  let start = 0, end = st.size - 1, code = 200;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+  if (range && (range[1] || range[2])) {
+    if (range[1]) { start = +range[1]; if (range[2]) end = Math.min(+range[2], end); }
+    else start = Math.max(0, st.size - +range[2]);
+    if (start > end || start >= st.size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${st.size}` } });
+    code = 206; headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+  }
+  headers['Content-Length'] = String(st.size ? end - start + 1 : 0);
+  if (req.method === 'HEAD' || !st.size) return new Response(null, { status: code, headers });
+  return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), { status: code, headers });
+}
+
+/* ---- facts about this machine and build -------------------------------------------------------------------------- */
+
+const OS = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platform] || 'linux';
+const FORM = (() => {
+  if (process.env.SteamDeck === '1') return 'handheld';
+  if (process.platform === 'linux') {
+    try { if (fs.readFileSync('/sys/devices/virtual/dmi/id/board_vendor', 'utf8').trim() === 'Valve') return 'handheld'; } catch {}
+  }
+  return 'desktop';
+})();
+const BUNDLED_BUILD = (() => {
+  try { const s = fs.readFileSync(path.join(GAME, 'version.txt'), 'utf8').trim(); return /^[0-9a-f]{7,40}$/.test(s) ? s : ''; } catch { return ''; }
+})();

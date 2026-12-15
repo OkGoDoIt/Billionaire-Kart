@@ -5,7 +5,7 @@
    texture. A track that repaints six sheets when the lap changes used to stall that one frame for all six.
 
    While a race is running (pace(true)), a canvas texture marked with `needsUpdate = true` waits here instead and
-   is sent at the top of a frame, about one sheet's worth of pixels a frame, in the order asked. A canvas
+   is sent at the top of a frame, about one sheet's worth of pixels or 2 ms a frame, in the order asked. A canvas
    texture's first upload is never held back, and nothing waits while a scene is being built or the screen is
    covered. later(fn) does the same for the painting itself: one job a frame. send(texture) is for an image file
    that has just arrived: one a frame, because the browser takes the first image of a frame in a millisecond or
@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 
 const FRAME_PIXELS = 2048 * 2048;
+const FRAME_MS = 2;          // time a frame may spend here before the rest waits for the next one
 const mark = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate').set;
 const jobs = [];             // paint jobs waiting, oldest first
 const images = [];           // image textures waiting for their first upload, oldest first
@@ -56,15 +57,19 @@ function sendNow(renderer, tex) {
   renderer.initTexture(tex);
 }
 
-/** Do one frame's share. Called at the top of every frame. */
+/** Do one frame's share: one paint job, one image, and canvases until a sheet's worth of pixels has gone or
+    FRAME_MS has been spent here, whichever comes first. One thing always goes, so the queues always empty. The
+    time limit is what makes this fit the device: four small signs repainted at a lap line go in one frame on a
+    fast laptop (5 ms) and over four frames on a phone several times slower, where together they were a hitch. */
 export function drain(renderer) {
-  if (jobs.length) jobs.shift()();
-  if (images.length) sendNow(renderer, images.shift());
-  let pixels = 0;
+  const t0 = performance.now();
+  let done = 0, pixels = 0;
+  if (jobs.length) { jobs.shift()(); done++; }
+  if (images.length && !(done && performance.now() - t0 > FRAME_MS)) { sendNow(renderer, images.shift()); done++; }
   for (const tex of waiting) {
     const image = tex.image, n = image ? image.width * image.height : 0;
-    if (pixels && pixels + n > FRAME_PIXELS) break;
-    waiting.delete(tex); pixels += n;
+    if (done && (pixels + n > FRAME_PIXELS || performance.now() - t0 > FRAME_MS)) break;
+    waiting.delete(tex); pixels += n; done++;
     sendNow(renderer, tex);
   }
 }

@@ -35,8 +35,10 @@
        link held with another is kept apart and asked first; a link while the player is in an online room waits until
        they leave it, and a link to that same room does nothing; ?go=online opens the online hub;
      - lifecycle: the app's back event walks back through the menus and pauses a race; its pause event pauses a race;
-     - the bundled copy: no Online button until app.liveAvailable, then one that sends nav.goLive {then:'online'}; a
-       room link there says the server cannot be reached; it never asks a server;
+     - the copy on the device (every app's page): Online shows when the server answers, at the app's address for it; an
+       older player cookie becomes its token; room links and QR codes name the public site; a challenge link with no
+       server says so; told it is out of date, it gets the update with its progress shown and carries on to what was
+       asked for, and "failed", "store", and an app without 'updates' each say one clear thing;
      - orientation, chrome, and keepAwake notices at race start and end when the app offers them; none without;
      - P.state does no JSON work when handed the object it was handed last;
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
@@ -55,7 +57,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -65,7 +67,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -101,15 +103,17 @@ function fakeShell(cfg) {
   for (const e of cfg.early || []) queue.push(JSON.stringify({ v: 1, ev: e.ev, data: { ...e.data, url: e.data.url && location.origin + e.data.url } }));
   const deliver = window.__deliver = m => { const s = JSON.stringify(m); if (sink) setTimeout(() => sink(s), 0); else queue.push(s); };
   window.BKShell = {
-    v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: 'dev', shellVersion: '1.0.0', shellBuild: '7',
-    caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: location.origin, liveAvailable: !!cfg.liveAvailable,
-    bundledBuild: '0'.repeat(40), launchUrl: cfg.launchUrl ? location.origin + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
+    caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
+    bundledBuild: '0'.repeat(40), launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
         const a = m.args, cur = kept[a.key];
         if (!cur || a.base === cur.at) kept[a.key] = { v: a.value, at: a.at };
         else deliver({ v: 1, ev: 'store.changed', data: { key: a.key, value: cur.v, at: cur.at, source: 'conflict' } });
+      } else if (Number.isInteger(m.id) && cfg.hold?.includes(m.cmd)) {
+        window.__answer = (cmd, value) => deliver({ v: 1, re: m.id, ok: true, value });
       } else if (Number.isInteger(m.id)) {
         // a request the case set an answer for (window.__replies, or cfg.replies): { ok: true, value } or { ok: false, error }
         const r = (window.__replies || cfg.replies || {})[m.cmd];
@@ -121,16 +125,17 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg, first = ['title'] } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'] } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
+  if (route) await route(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   // (this test server has no race server: going online asks /api/session and gets a 404, as on any plain file server)
-  page.on('console', m => { if (m.type() === 'error' && !/favicon\.ico$|\/api\/(session|shares)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
+  page.on('console', m => { if (m.type() === 'error' && !quiet && !/favicon\.ico$|\/api\/(session|shares)$/.test(m.location()?.url || '')) errors.push('console: ' + m.text() + ' ' + (m.location()?.url || '')); });
   await page.goto(base + '__blank.html');
   await page.evaluate(l => { localStorage.clear(); for (const [k, v] of Object.entries(l)) localStorage.setItem(k, v); }, local);
   // fill this origin's storage to the last few bytes (the quota of a real browser: nothing more fits)
@@ -433,9 +438,101 @@ async function servicesCases() {
   }
 }
 
+/* 17. the copy on the device, and Online (docs/native/offline-updates.md). The server is pretended: the page asks the
+   app's address for it, and a stand-in WebSocket answers hello as the case says. */
+async function deviceCases() {
+  const SITE = 'http://localhost:59999';   // nothing listens there; every answer below is made up
+  const fakes = ({ up = true, hello = 'welcome' } = {}) => async ctx => {
+    await ctx.route(SITE + '/**', async r => {
+      if (!up) return r.abort();
+      const path = new URL(r.request().url()).pathname, cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+      (ctx.asked ||= []).push({ path, method: r.request().method(), headers: r.request().headers() });
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+      const json = path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1, race: 'bbbbbbbbbbbbbb' } : path === '/api/session' ? { id: '00000000-0000-0000-0000-000000000001', token: 'tok_new', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
+      return json ? r.fulfill({ status: 200, headers: cors, json }) : r.fulfill({ status: 204, headers: cors });
+    });
+    await ctx.addInitScript(([site, reply]) => {
+      window.__socks = [];
+      window.WebSocket = class { constructor(url, protocols) { this.url = url; this.protocols = protocols; this.readyState = 0; this.sent = []; window.__socks.push(this); setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 20); }
+        send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply === 'old' ? { t: 'old', race: 'bbbbbbbbbbbbbb' } : { t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), 20); }
+        close() { this.readyState = 3; } };
+    }, [SITE, hello]);
+  };
+  const device = o => ({ mode: 'bundled', caps: ['store', 'links', 'updates'], site: SITE, ...o });
+  const words = page => page.evaluate(() => document.querySelector('.menu-layer').innerText.replace(/\s+/g, ' ').trim());
+  const onlineBtn = page => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'); return !!b && !b.hidden; });
+  const updates = async page => (await posts(page)).filter(m => m.cmd.startsWith('update.'));
+  const state = (page, want) => page.waitForFunction(w => BK.app.online?.state === w, want, { timeout: 15000 }).then(() => true, () => false);
+  {
+    const c = await open({ shell: device({ player: 'tok_cookie' }), route: fakes() });
+    const { page } = c;
+    await toMain(page);
+    await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 8000 }).catch(() => {});
+    ok(await onlineBtn(page), 'device copy: the Online button shows when the server at the app\'s address answers');
+    await page.evaluate(() => document.querySelector('.main-nav .btn.c4').click());
+    ok(await state(page, 'ready'), 'device copy: Online connects without leaving the page');
+    const s = await page.evaluate(() => ({ url: __socks[0].url, protocols: __socks[0].protocols, hello: __socks[0].sent[0], kept: localStorage.getItem('bk-player'), href: location.pathname }));
+    const first = c.ctx.asked.find(a => a.path === '/api/session' && a.method === 'POST');
+    ok(first?.headers['x-bk-player'] === 'tok_cookie' && !first.headers.cookie, 'device copy: the cookie an earlier build had names the player, in a header');
+    ok(s.url === SITE.replace('http', 'ws') + '/ws' && s.protocols?.join() === 'bk,bk.tok_new' && s.hello.race === '' && s.kept === 'tok_new', 'device copy: the socket carries the token, and hello the race version: ' + JSON.stringify(s));
+    await page.evaluate(() => BK.app.online.route({ code: 'BCDF', public: false, host: 'x', phase: 'lobby', rules: { mode: 'single', cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members: [{ id: '00000000-0000-0000-0000-000000000001', handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: null }] }));
+    await page.waitForTimeout(500);
+    const links = await page.evaluate(async () => { const { siteOrigin } = await import('/src/core/server.js'); return siteOrigin(); });
+    ok(links === SITE && (await updates(page)).length === 0, 'device copy: links name the site; nothing asked of the app');
+    await clean(c, 'device copy online');
+  }
+  {
+    // told it is out of date on the way in from a room link: progress, then the new version with the room to go to
+    const c = await open({ shell: device({ launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'old' }) });
+    const { page } = c;
+    await page.waitForTimeout(800);
+    ok(/to join room BCDF/.test(await words(page)), 'device copy: a room link waits for the tap on the title');
+    await page.keyboard.press('Enter');
+    ok(await state(page, 'updating'), 'device copy, out of date: the hub says it is updating');
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'update.progress', data: { done: 1048576, total: 3145728 } }));
+    await page.waitForTimeout(300);
+    const w = await words(page);
+    ok(/Updating the game 1\.0 of 3\.0 MB/.test(w) && await page.evaluate(() => document.querySelector('.ol-update .ol-bar i').style.getPropertyValue('--p')) === '33%', 'device copy, out of date: how far it is: ' + w);
+    await page.evaluate(() => window.__answer('update.get', { result: 'ready' }));
+    await page.waitForTimeout(400);
+    const u = await updates(page);
+    ok(u.map(m => m.cmd).join() === 'update.get,update.use' && u[1].args.url === SITE + '/?go=online&room=BCDF', 'device copy, out of date: the new version carries on into the room: ' + JSON.stringify(u.at(-1)?.args));
+    await clean(c, 'device copy update');
+  }
+  for (const [what, cfg, want] of [
+    ['a failed update', { replies: { 'update.get': { ok: true, value: { result: 'failed' } } } }, /Couldn’t update the game Check your connection and try again\. Try again Back/],
+    ['an app that cannot run the new version', { store: 'appstore', replies: { 'update.get': { ok: true, value: { result: 'store' } } } }, /Update needed Get the latest version from the App Store to race online\. Back/],
+    ['an app without updates', { caps: ['store', 'links'] }, /Update needed Get the latest version to race online\. Back/],
+  ]) {
+    const c = await open({ shell: device(cfg), route: fakes({ hello: 'old' }) });
+    const { page } = c;
+    await toMain(page); await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('.main-nav .btn.c4').click());
+    await page.waitForFunction(() => ['stuck', 'store'].includes(BK.app.online?.state), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    ok(want.test(await words(page)), `device copy, ${what}: ${await words(page)}`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), `device copy, ${what}: Back leaves it`);
+    await clean(c, what);
+  }
+  {
+    // no server to be reached: no Online, a challenge link says why, and the same link twice is one screen
+    const c = await open({ shell: device(), route: fakes({ up: false }), quiet: true });
+    const { page } = c;
+    await toMain(page); await page.waitForTimeout(500);
+    ok(!(await onlineBtn(page)), 'device copy, offline: no Online button');
+    for (let n = 0; n < 2; n++) { await page.evaluate(u => window.__deliver({ v: 1, ev: 'link.open', data: { url: u, source: 'scheme' } }), SITE + '/?c=AbCdEf123456'); await page.waitForTimeout(700); }
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'device copy, offline: a challenge link says the online server cannot be reached');
+    await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'device copy, offline: Back from that screen to the main menu');
+    await clean(c, 'device copy offline');
+  }
+}
+
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
+  if (ONLY === 'device') { await deviceCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -873,10 +970,10 @@ try {
     await clean(c, 'go online');
   }
   {
-    // no app: ?go=online and a bare #moved= that is not a save change nothing
-    const c = await open({ query: '?go=online' });
+    // no app: ?go=online carries on into online play there too (a page that reloaded to update)
+    const c = await open({ query: '?go=online', first: ['title', 'main', 'online'] });
     await c.page.waitForTimeout(800);
-    ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && location.search === '?go=online'), 'no app: ?go=online is left alone (the title, as before)');
+    ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && location.search === ''), 'no app: ?go=online opens the online hub, with no tap');
     await clean(c, 'no app go');
   }
 
@@ -1112,102 +1209,7 @@ try {
     await clean(c, 'held in a room');
   }
 
-  // 17. the bundled copy and Online
-  {
-    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'live', 'links'], liveAvailable: false } });
-    const { page } = c;
-    await toMain(page);
-    const shown = () => page.evaluate(() => { const b = [...document.querySelectorAll('.main-nav .btn')].find(x => x.querySelector('.btn-label')?.textContent === 'Online'); return !!b && !b.hidden; });
-    ok(!(await shown()), 'bundled, live not reachable: no Online button');
-    ok(await page.evaluate(async () => (await BK.app.checkOnline()) === 'down'), 'bundled: checkOnline never reports a server');
-    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: true } }));
-    await page.waitForTimeout(300);
-    ok(await shown(), 'bundled, app.liveAvailable true: the Online button appears in place');
-    await page.evaluate(() => [...document.querySelectorAll('.main-nav .btn')].find(x => x.querySelector('.btn-label')?.textContent === 'Online').click());
-    await page.waitForTimeout(300);
-    const go = (await posts(page)).filter(m => m.cmd === 'nav.goLive');
-    ok(go.length === 1 && go[0].args.then === 'online' && await page.evaluate(() => !BK.app.online), 'bundled: pressing Online sends nav.goLive {then:"online"} and loads nothing here');
-    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: false } }));
-    await page.waitForTimeout(300);
-    ok(!(await shown()), 'bundled, app.liveAvailable false: the button goes again');
-    await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=BCDF', source: 'scheme' } }));
-    await page.waitForTimeout(400);
-    const u = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, text: document.querySelector('.menu-layer').innerText.replace(/\s+/g, ' ').trim() }));
-    ok(u.screen === 'linkUnreachable' && /Can’t reach the online server/.test(u.text), 'bundled: a room link says the online server cannot be reached: ' + u.text);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'bundled: Back from that screen to the main menu');
-    ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').length === 1 && await page.evaluate(() => !performance.getEntriesByType('resource').some(e => /\/healthz|\/api\//.test(e.name))), 'bundled: never asks a race server, and the room link sent nothing to the app');
-    await clean(c, 'bundled online');
-  }
-
-  // 17b. the bundled copy hands a room or challenge link to the live game (amendment 11: nav.goLive with url, 'liveLink')
-  {
-    const LL = ['store', 'live', 'links', 'liveLink'];
-    const goes = async page => (await posts(page)).filter(m => m.cmd === 'nav.goLive');
-    const screenBefore = async (page, m) => (await posts(page)).filter(x => x.cmd === 'app.state' && x.t <= m.t).pop()?.args.screen;
-    const c = await open({ shell: { mode: 'bundled', caps: LL, liveAvailable: true } });
-    const { page } = c;
-    await toMain(page);
-    await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
-    let g = await goes(page);
-    ok(g.length === 1 && g[0].args.then === 'title' && g[0].args.url === base.replace(/\/$/, '') + '/?room=BCDF' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'),
-      'bundled with liveLink: a room link sends nav.goLive {then:"title", url} once, from the main menu: ' + JSON.stringify(g.map(m => m.args)));
-    // from Options: back to the main menu first, then the notice with the challenge link
-    await page.evaluate(() => BK.app.menus.open('options'));
-    await link(page, '/s/AbCdEf123456');
-    await page.waitForTimeout(400);
-    g = await goes(page);
-    ok(g.length === 2 && g[1].args.url === base.replace(/\/$/, '') + '/?c=AbCdEf123456' && await screenBefore(page, g[1]) === 'main' && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.menus.stack.length),
-      'bundled with liveLink: a challenge link from Options returns to the main menu, then sends the notice: ' + JSON.stringify(g[1]?.args));
-    // the app finds the live game gone after all
-    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: false } }));
-    await page.waitForTimeout(400);
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink: when the app then says the live game is down, the "Can\'t reach the online server" screen');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
-    // now the live game is down: a room link says so and sends nothing
-    await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
-    ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'bundled with liveLink, live game down: a room link shows the unreachable screen and sends nothing');
-    // the same link again: still one such screen, so Back leaves it
-    await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(400);
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'bundled with liveLink, live game down: after the same link twice, Back leaves the unreachable screen');
-    // held through a race: the notice goes once, from the main menu, after the player leaves the results
-    await page.evaluate(() => window.__deliver({ v: 1, ev: 'app.liveAvailable', data: { available: true } }));
-    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-    await racing(page);
-    await link(page, '/?room=WXZB');
-    await page.waitForTimeout(600);
-    ok((await goes(page)).length === 2 && await page.evaluate(() => BK.app.pendingLink?.room === 'WXZB'), 'bundled with liveLink: a room link during a race waits, nothing sent');
-    await finish(page);
-    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'results', null, { timeout: 240000 }).catch(() => {});
-    await page.waitForTimeout(1500);
-    ok((await goes(page)).length === 2, 'bundled with liveLink: the results stay up, nothing sent');
-    await page.evaluate(() => [...document.querySelectorAll('.screen-results .btn')].find(b => b.textContent.includes('Main menu')).click());
-    await page.waitForTimeout(1500);
-    g = await goes(page);
-    ok(g.length === 3 && g[2].args.url === base.replace(/\/$/, '') + '/?room=WXZB' && await screenBefore(page, g[2]) === 'main' && await page.evaluate(() => !BK.app.pendingLink),
-      'bundled with liveLink: the held room link goes once, from the main menu, after the results: ' + JSON.stringify(g.slice(2).map(m => m.args)));
-    await clean(c, 'bundled live link');
-  }
-  {
-    // the live game is reachable, but the app cannot take a link: the unreachable screen, and no url ever sent
-    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'live', 'links'], liveAvailable: true } });
-    const { page } = c;
-    await toMain(page);
-    await link(page, '/?room=BCDF');
-    await page.waitForTimeout(400);
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable') && !(await posts(page)).some(m => m.cmd === 'nav.goLive'), 'bundled without liveLink: a room link shows the unreachable screen and sends no nav.goLive');
-    await page.evaluate(() => BK.app.goOnline());
-    await page.waitForTimeout(300);
-    ok((await posts(page)).filter(m => m.cmd === 'nav.goLive').every(m => !('url' in m.args)), 'bundled without liveLink: nav.goLive never carries a url');
-    await clean(c, 'bundled no live link');
-  }
+  await deviceCases();
 
   // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
   //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse

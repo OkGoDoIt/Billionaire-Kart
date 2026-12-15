@@ -20,10 +20,12 @@ struct ShellConfig {
     var selfTest: String?
     /// Debug: a JavaScript file on the Mac, run in every main-frame page after it finishes loading (test driving).
     var scriptPath: String?
+    #if DEBUG
     /// Debug: announce `haptics` where the hardware has none (Simulator) and log each effect instead of playing it.
     var logHaptics = false
     /// Debug: a pretend controller of this family ("xb", "ps", "nin", "other") in the pad slot table; rumble is logged.
     var pretendPad: String?
+    #endif
     var isDebug = false
 
     var allowedOrigins: [String] {

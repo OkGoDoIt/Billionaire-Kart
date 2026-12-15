@@ -163,7 +163,9 @@ final class Haptics {
         bridge.addCaps([cap])
         bridge.onNotice("haptic.play", cap: cap, perSecond: 30) { [weak h] a in h?.play(a) }
         bridge.onNotice("haptic.stop", cap: cap) { [weak h] _ in h?.stop(reason: "page") }
+        #if DEBUG
         if logOnly { BKLog.say("haptics: no Taptic Engine used; effects are logged only") }
+        #endif
         return h
     }
 
@@ -183,6 +185,7 @@ final class Haptics {
         #if DEBUG
         BKLog.say("haptics: play \(fx) k=\(k)\(hard ? " hard" : ""): \(HapticTable.describe(p))")
         #endif
+        #if DEBUG
         if logOnly {
             if !running {
                 running = true
@@ -190,6 +193,7 @@ final class Haptics {
             }
             return
         }
+        #endif
         if let f = p.feedback { return feedback(f, k: k) }
         guard let engine = startedEngine() else { return }
         do {
@@ -285,10 +289,12 @@ final class Haptics {
         stop(reason: "background")
         guard running else { return }
         running = false
+        #if DEBUG
         if logOnly {
             BKLog.say("haptics: engine stopped (background, log only)")
             return
         }
+        #endif
         engine?.stop(completionHandler: nil)
         BKLog.say("haptics: engine stopped (background)")
     }

@@ -190,8 +190,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
+        #if DEBUG
         haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
         pads = Pads.attach(to: bridge, pretend: config.pretendPad)
+        #else
+        haptics = Haptics.attach(to: bridge, logOnly: false)
+        pads = Pads.attach(to: bridge, pretend: nil)
+        #endif
 
         bridge.onNotice("store.set", cap: "store", maxBytes: 2_500_000 + 4096) { [weak self] a in self?.storeSet(a) }
 

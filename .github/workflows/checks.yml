@@ -27,7 +27,7 @@ jobs:
     # the online server's tests use a real database
     services:
       postgres:
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18   # the official image, from a registry that does not rate-limit the runners as Docker Hub does
         env:
           POSTGRES_PASSWORD: postgres
         ports:

@@ -118,6 +118,7 @@ function firstName(full) {
 function attach(kit) {
   if (kit.os !== 'windows') return;
   const { app, helper } = kit;
+  require('./win-update').tidy(path.join(app.getPath('userData'), 'update'), Number(kit.pkg.buildNumber) || 0);
   const list = jumpList({ app, exe: process.execPath, args: kit.dev ? `"${app.getAppPath()}" ` : '', log: kit.log });
   kit.caps.push('shortcuts');
   kit.on('shortcuts.state', list);

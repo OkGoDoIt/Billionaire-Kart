@@ -3,8 +3,9 @@
      node scripts/package.mjs <mac|win|linux> <arch> [--skip-game]
        mac    arm64 | x64 | universal   ->  out/Billionaire Kart-darwin-<arch>/Billionaire Kart.app (unsigned; ad-hoc
                                             signed when built on a Mac, so it runs here)
-       win    x64                       ->  out/Billionaire Kart-win32-x64/Billionaire Kart.exe (unsigned; icon and
-                                            version resources written in Node, no Wine)
+       win    x64 | arm64               ->  out/Billionaire Kart-win32-<arch>/Billionaire Kart.exe (unsigned; icon and
+                                            version resources written in Node, no Wine; built on Windows it also has
+                                            the native helper, scripts/native-win.mjs). installer.mjs makes the download
        linux  x64 | arm64               ->  out/Billionaire Kart-linux-<arch>/billionaire-kart
    Every package carries the stamped bundled game (resources/game, built from the committed HEAD by build-game.mjs
    unless --skip-game and a copy is already there), the app icon, the security fuses below, and the bkart:// scheme
@@ -30,14 +31,14 @@ const GAME = join(DESKTOP, 'game');
 const pkg = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
 
 const OSES = { mac: 'darwin', macos: 'darwin', darwin: 'darwin', win: 'win32', windows: 'win32', win32: 'win32', linux: 'linux' };
-const ARCHES = { darwin: ['arm64', 'x64', 'universal'], win32: ['x64'], linux: ['x64', 'arm64'] };
+const ARCHES = { darwin: ['arm64', 'x64', 'universal'], win32: ['x64', 'arm64'], linux: ['x64', 'arm64'] };
 const NAME = pkg.productName;                       // "Billionaire Kart": also the userData folder; never change it
 const LINUX_EXE = 'billionaire-kart';
 
 const [osArg, arch] = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const platform = OSES[String(osArg || '').toLowerCase()];
 if (!platform || !ARCHES[platform].includes(arch)) {
-  console.error('usage: node scripts/package.mjs <mac|win|linux> <arch>\n  mac: arm64, x64, universal   win: x64   linux: x64, arm64');
+  console.error('usage: node scripts/package.mjs <mac|win|linux> <arch>\n  mac: arm64, x64, universal   win: x64, arm64   linux: x64, arm64');
   process.exit(2);
 }
 /* The build number: how many commits there are, as in the App Store builds. The app goes by it to know a newer one
@@ -82,6 +83,11 @@ for (const f of ['index.html', 'version.txt', 'bundle.json']) if (!existsSync(jo
 if (existsSync(join(GAME, 'assets', 'bliss.jpg'))) throw new Error('the game copy holds the private photo');
 const build = readFileSync(join(GAME, 'version.txt'), 'utf8').trim();
 
+// the calls that only Windows has (winhelp.js): built where it can be, and the app does without them elsewhere
+const helper = join(DESKTOP, 'native', 'win', 'build', 'Release', 'bkwin.node');
+if (platform === 'win32' && process.platform === 'win32') execFileSync(process.execPath, [join(HERE, 'native-win.mjs'), arch], { stdio: 'inherit' });
+else if (platform === 'win32') step('without the Windows helper: it is built on Windows');
+
 // 2. the app folder
 mkdirSync(OUT, { recursive: true });
 step(`${platform} ${arch}, app ${pkg.version} (${pkg.buildNumber}), game ${build.slice(0, 12)}`);
@@ -98,7 +104,7 @@ const [dir] = await packager({
   buildVersion: platform === 'win32' ? `${pkg.version}.${pkg.buildNumber}` : String(pkg.buildNumber),
   appCopyright: `© ${new Date().getUTCFullYear()} ${pkg.author}`,   // DRAFT: the owner names the publisher
   icon: join(DESKTOP, 'icons', 'icon'),        // .icns on macOS, .ico on Windows
-  extraResource: [GAME, join(DESKTOP, 'icons', 'icon.png')],
+  extraResource: [GAME, join(DESKTOP, 'icons', 'icon.png'), ...(platform === 'win32' && process.platform === 'win32' ? [helper] : [])],
   executableName: platform === 'linux' ? LINUX_EXE : NAME,
   // macOS
   appBundleId: 'com.okgodoit.billionairekart', appCategoryType: 'public.app-category.racing-games',

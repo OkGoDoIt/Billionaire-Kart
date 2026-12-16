@@ -34,7 +34,14 @@ on:
       - 'src/tracks/**'
       - 'src/track/**'
       - '.github/workflows/apps.yml'
+  # by hand, on any branch: everything, or only one part of it
   workflow_dispatch:
+    inputs:
+      only:
+        description: What to build
+        type: choice
+        options: [all, windows, desktop, android, apple]
+        default: all
 
 permissions:
   contents: read
@@ -53,19 +60,13 @@ jobs:
   # (BK_SOFTWARE_GL=1, SwiftShader); macOS renders through Metal on the runner's virtual GPU.
   desktop:
     name: Desktop (${{ matrix.name }})
+    if: ${{ contains(fromJSON('["", "all", "desktop"]'), inputs.only || '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            name: Windows
-            target: win x64
-            folder: Billionaire Kart-win32-x64
-            exe: Billionaire Kart.exe
-            archive: billionaire-kart-windows-x64.zip
-            software_gl: '1'
           - os: macos-latest
             name: macOS
             target: mac universal
@@ -188,11 +189,139 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Windows: the native helper, the package, a real race, the installer, and everything that only Windows has
+  # (apps/desktop/scripts/windows-check.mjs). windows-latest is Windows Server 2025 on x64; windows-11-arm is Windows 11
+  # with a desktop, where the app is built for ARM. Neither has a graphics card. A step that fails does not stop the ones
+  # after it, so one run says everything.
+  windows:
+    name: Windows (${{ matrix.name }})
+    if: ${{ contains(fromJSON('["", "all", "windows"]'), inputs.only || '') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x64, os: windows-latest, arch: x64 }
+          - { name: Windows 11 on ARM, os: windows-11-arm, arch: arm64 }
+    env:
+      FULL_NAME: Sam Smith
+      OUT: ${{ github.workspace }}/apps/desktop/out/check
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # see "Commit" above
+          fetch-depth: 0         # the build number is the number of commits
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Install dependencies
+        run: npm ci && node node_modules/electron/install.js
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Unit tests
+        run: npm test
+      - name: Native helper
+        id: helper
+        run: |
+          node scripts/native-win.mjs ${{ matrix.arch }}
+          powershell -NoProfile -Command "Set-LocalUser -Name \$env:USERNAME -FullName '$FULL_NAME'"
+          node scripts/windows-check.mjs helper
+      - name: Build the bundled game copy
+        id: game
+        if: ${{ !cancelled() }}
+        run: node build-game.mjs
+      - name: Package
+        id: package
+        if: ${{ !cancelled() && steps.game.outcome == 'success' }}
+        run: node scripts/package.mjs win ${{ matrix.arch }} --skip-game
+      - name: Self-test of the package, with a race
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        env:
+          BK_SOFTWARE_GL: '1'
+        run: |
+          mkdir -p "$OUT"; code=0
+          "out/Billionaire Kart-win32-${{ matrix.arch }}/Billionaire Kart.exe" --smoke="$(cygpath -w "$OUT/smoke.json")" --smoke-race --smoke-timeout=600 || code=$?
+          cat "$OUT/smoke.json"   # a program with a window has no output of its own here
+          [ "$code" = 0 ] || { echo "::error::the self-test ended with $code"; exit 1; }
+      - name: The app's features on Windows
+        if: ${{ !cancelled() && steps.game.outcome == 'success' }}
+        timeout-minutes: 15
+        run: node scripts/windows-check.mjs app
+      - name: Installer
+        id: installer
+        if: ${{ !cancelled() && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
+        run: node scripts/installer.mjs --url https://example.invalid/Billionaire-Kart-Setup.exe
+      - name: Install, play, and uninstall
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        timeout-minutes: 20
+        run: node scripts/windows-check.mjs installer
+      - name: Upload the installer (unsigned)
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: apps/desktop/out/Billionaire-Kart-Setup.exe
+          compression-level: 0
+          retention-days: 7
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check-${{ matrix.arch }}
+          path: apps/desktop/out/check
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The same download as most players get it: the x64 installer on Windows 11 (here under ARM's emulation, so slower).
+  windows-installed:
+    name: Windows 11, the download
+    needs: windows
+    if: ${{ !cancelled() && contains(fromJSON('["", "all", "windows"]'), inputs.only || '') }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    env:
+      OUT: ${{ github.workspace }}/apps/desktop/out/check
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: apps/desktop/out
+      - name: Install, play, and uninstall
+        run: node scripts/windows-check.mjs installer
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check-download
+          path: apps/desktop/out/check
+          if-no-files-found: ignore
+          retention-days: 7
+
   # JVM unit tests and a debug APK. The Gradle build assembles the bundled game itself (task buildSite runs
   # tools/build-site.mjs --stamp). The release variant is built too, so R8 minification and lintVitalRelease run on
   # every change; with no keystore configured it is unsigned and not uploaded. No emulator.
   android:
     name: Android
+    if: ${{ contains(fromJSON('["", "all", "android"]'), inputs.only || '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -248,6 +377,7 @@ jobs:
   # checks its SHA-256, so a new XcodeGen never changes the generated project without a change here.
   ios:
     name: iPhone and iPad
+    if: ${{ contains(fromJSON('["", "all", "apple"]'), inputs.only || '') }}
     runs-on: xcode-27
     timeout-minutes: 40
     defaults:

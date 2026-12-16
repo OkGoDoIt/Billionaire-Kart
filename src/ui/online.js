@@ -18,6 +18,7 @@ import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
 import { roomName } from './room-name.js';
+import { Nearby } from './nearby.js';
 import { tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
 import { roomOf, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
@@ -94,6 +95,7 @@ export class Online {
     for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
       this.menus['s_' + name] = params => this['s_' + name](params || {});
     this.pill = null; this.banner = null; this.note = null;
+    this.near = new Nearby(this);   // friends' rooms on this network
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
     // a computer going to sleep does not hide its page: without a word, everyone would see its karts stand still first
@@ -171,6 +173,7 @@ export class Online {
     const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
+    conn.on('near', m => { if (conn === this.conn) this.near.heard(m.rooms); });
     conn.on('err', m => { if (conn === this.conn) this._err(m.code); });
     // the server is restarting for an update (docs/online-protocol.md, "Server updates"): say so calmly and keep the
     // screen; the room's countdowns stop showing (this.bye), since nothing moves on until the server is back
@@ -219,6 +222,7 @@ export class Online {
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
+    this.near.connected();
     if (first) this.refreshHub();
     // back after an update: the new server has no rooms, so ours has gone
     if (updated && this.room) this.roomClosed(UPDATED);
@@ -444,6 +448,7 @@ export class Online {
       this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
     }
     tellRoom(this, room, roomUrl(room.code));   // inside an app
+    this.near.tell();
     this.others(prev, room);
     // a cup still under way: any earlier cup's "Done" no longer applies, so the same cup run again shows its own standings (#394)
     const cs = room.cupState;
@@ -644,6 +649,7 @@ export class Online {
   /** Hub: who you are, and the ways in. */
   s_online() {
     const M = this.menus, body = h('div', { class: 'ol-hub' });
+    let near = null;
     const draw = () => {
       if (this.state === 'failed') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
@@ -670,6 +676,7 @@ export class Online {
               h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? `Progress to ${t.next.name}` : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` }))),
             M.btn('Change name', () => M.open('onlineName'), { cls: 'small' })),
           this.notice && h('p', { class: 'ol-line ol-notice' }, this.notice),
+          (near ||= this.near.list()).el,
           h('div', { class: 'ol-modes' },
             M.btn('Race with Friends', () => { this.party = null; this.create(); }, { cls: 'big c4', def: true, sub: P.form === 'tv' ? 'A private room. Share the code.' : 'A private room. Send them the link.' }),
             M.btn('Find a Race', () => this.find(), { cls: 'big c1', sub: 'Strangers, CPUs, and your valuation on the line.' })),
@@ -680,7 +687,7 @@ export class Online {
     };
     const el = h('div', {}, M.header('Online'), body);
     draw();
-    return { el, refresh: draw, onBack: () => { this.exit(); } };
+    return { el, refresh: draw, onClose: () => near?.close(), onBack: () => { this.exit(); } };
   }
 
   /** Change name: one of the 200 titles; the number never changes. */
@@ -789,10 +796,11 @@ export class Online {
     };
     addEventListener('keydown', onKey, true);
     draw();
-    const el = h('div', {}, M.header('Join a room'), h('div', { class: 'ol-join' }, boxRow, err, keyGrid, finder, scanBtn));
+    const near = this.near.list();
+    const el = h('div', {}, M.header('Join a room'), h('div', { class: 'ol-join' }, near.el, boxRow, err, keyGrid, finder, scanBtn));
     return {
       el,
-      onClose: () => { closed = true; stopCam(); removeEventListener('keydown', onKey, true); },
+      onClose: () => { closed = true; stopCam(); near.close(); removeEventListener('keydown', onKey, true); },
       onError: msg => { if (scanning) setScan(false); say(msg); stale = true; draw(); },
     };
   }
@@ -1006,6 +1014,7 @@ export class Online {
     const cpuChips = [[true, 'On'], [false, 'Off']].map(([v, label]) => [v, chip(label, () => send({ cpus: v }))]);
     const lvChips = LEVELS.map(([id, label]) => [id, chip(label, () => send({ level: id }))]);
     const pickChips = [['vote', 'Everyone picks', 'The roulette decides.'], ['host', 'Host picks', null]].map(([id, label, sub]) => [id, chip(label, () => send({ pick: id }), sub)]);
+    const nearChips = [[true, 'Nearby and invited', 'Your room shows to people on the same network.'], [false, 'Invited only', null]].map(([v, label, sub]) => [v, chip(label, () => { this.near.shows = v; mark(); }, sub)]);
     const cupsBox = h('div', { class: 'ol-cups' }, cupCards.map(([, b]) => b));
     const lvBox = h('div', { class: 'chips lv' }, lvChips.map(([, b]) => b));
     const pickBox = h('div', {}, h('h3', { class: 'sub-h' }, 'Track choice'), h('div', { class: 'chips ol-pick' }, pickChips.map(([, b]) => b)));
@@ -1017,6 +1026,7 @@ export class Online {
       for (const [v, b] of cpuChips) b.classList.toggle('sel', r.cpus === v);
       for (const [id, b] of lvChips) b.classList.toggle('sel', r.level === id);
       for (const [id, b] of pickChips) b.classList.toggle('sel', r.pick === id);
+      for (const [v, b] of nearChips) b.classList.toggle('sel', this.near.shows === v);
       cupsBox.hidden = r.mode !== 'cup'; pickBox.hidden = r.mode === 'cup'; lvBox.hidden = !r.cpus;
       if (M.focusEl && M.focusEl.offsetParent === null) M.focus(modeChips[r.mode === 'cup' ? 1 : 0][1], false);
     };
@@ -1024,7 +1034,8 @@ export class Online {
       h('div', { class: 'ol-rules' },
         h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox),
         h('div', {}, h('h3', { class: 'sub-h' }, 'Engine class'), h('div', { class: 'cards ol-cc' }, ccCards.map(([, b]) => b)),
-          h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox))));
+          h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox),
+          h('h3', { class: 'sub-h' }, 'Who can join'), h('div', { class: 'chips ol-pick' }, nearChips.map(([, b]) => b)))));
     mark();
     modeChips[R().mode === 'cup' ? 1 : 0][1].dataset.default = '';
     return { el, onRoom: r => { if (r.host !== this.you) M.back(); else mark(); } };

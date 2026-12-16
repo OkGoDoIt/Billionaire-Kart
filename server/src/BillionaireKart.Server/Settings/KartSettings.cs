@@ -8,6 +8,7 @@ public sealed record KartSettings
 {
     public int MaxRooms { get; init; }
     public int MaxMembersPerRoom { get; init; }
+    public int NearbyRoomsMax { get; init; }
     public double TrackPickSeconds { get; init; }
     public double ResultsSeconds { get; init; }
     public double PublicWaitSeconds { get; init; }
@@ -79,6 +80,7 @@ public sealed record SettingDef(
     [
         new("MaxRooms", "Rooms", "Most rooms at once", "New rooms are refused once this many are open.", SettingKind.Integer, "200", 1, 10000),
         new("MaxMembersPerRoom", "Rooms", "Most people in a room", "Includes people watching. A race has 8 karts at most.", SettingKind.Integer, "8", 1, 8),
+        new("NearbyRoomsMax", "Rooms", "Rooms nearby", "Friends' rooms show by name to others on the same network, such as at home. With more open rooms than this on one network (a campus, a hotel, a phone carrier), none show there. 0 turns it off.", SettingKind.Integer, "3", 0, 50),
         new("SeatHoldSeconds", "Rooms", "Seat hold after a drop", "How long someone who lost their connection keeps their place.", SettingKind.Number, "120", 0, 3600, Unit: "seconds"),
         new("UpdateWaitSeconds", "Rooms", "Wait for updates between races", "When the game is updated while a room is open, the room waits this long for its players to get the new version and come back.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
         new("RoomIdleMinutes", "Rooms", "Empty room lifetime", "An empty room is closed after this long.", SettingKind.Number, "5", 0, 1440, Unit: "minutes"),
@@ -214,6 +216,7 @@ public sealed record SettingDef(
         {
             MaxRooms = I("MaxRooms"),
             MaxMembersPerRoom = I("MaxMembersPerRoom"),
+            NearbyRoomsMax = I("NearbyRoomsMax"),
             TrackPickSeconds = D("TrackPickSeconds"),
             ResultsSeconds = D("ResultsSeconds"),
             PublicWaitSeconds = D("PublicWaitSeconds"),

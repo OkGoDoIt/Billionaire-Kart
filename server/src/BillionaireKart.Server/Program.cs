@@ -89,6 +89,7 @@ builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
 builder.Services.AddHostedService<CityRefresh>();
+builder.Services.AddHostedService<Nearby>();
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain
 // plus closing sockets, and stays under systemd's TimeoutStopSec=30.

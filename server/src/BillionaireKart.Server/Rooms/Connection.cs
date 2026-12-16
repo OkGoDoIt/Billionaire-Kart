@@ -25,7 +25,7 @@ public sealed class PlayerInfo
 /// One WebSocket. Sends go through a bounded queue drained by a single writer, so a room never waits on a slow device;
 /// a device that falls this far behind is disconnected.
 /// </summary>
-public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log)
+public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, string? network = null)
 {
     const int QueueLimit = 2048;
     /// <summary>Snapshots are only worth sending fresh. Past this backlog (about a second of a full grid) new ones are
@@ -42,6 +42,11 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log)
     public PlayerInfo Player { get; } = player;
     public Guid PlayerId => Player.Id;
     public bool HasSaidHello { get; set; }
+    /// <summary>The network it is on, for rooms nearby (Nearby.cs); null when that says nothing. Never stored or logged.</summary>
+    public string? Network { get; } = network;
+    /// <summary>It shows a list of the rooms near it now, and what it was last told of them.</summary>
+    public bool LooksNear { get; set; }
+    public string? NearTold { get; set; }
     /// <summary>The race version its hello named ("" from a page that names none). It cannot change without a new page.</summary>
     public string Version { get; set; } = "";
     /// <summary>Which other versions it can load, and whether its hello said so (a page from before that does not know the newer error codes).</summary>

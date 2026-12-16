@@ -124,6 +124,20 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     /// <summary>How long a member's seat is kept for them after their connection closes.</summary>
     public long HoldMs => Ms(S.SeatHoldSeconds);
 
+    /// <summary>The network that this friends' room shows itself on (Nearby.cs), as its host said. Another host says it again.</summary>
+    public string? NearNetwork { get; private set; }
+    Guid? _nearBy;
+
+    public void ShowNear(Guid id, string? network)
+    {
+        if (!IsPublic && Host == id) (NearNetwork, _nearBy) = (network, id);
+    }
+
+    /// <summary>The host of a room that shows itself nearby. One who is out of the game only to invite somebody is still
+    /// there; one who has been gone for longer is not, and neither is the room.</summary>
+    public Member? NearHost(long now) =>
+        Host is { } h && h == _nearBy && Find(h) is { } m && (m.Connected || now - m.DisconnectedAt <= Ms(S.SeatHoldSeconds)) ? m : null;
+
     /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
     /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
     public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null)

@@ -53,9 +53,10 @@ public sealed class TestApp : IAsyncLifetime
         Environment.SetEnvironmentVariable("Kart__SiteRoot", SiteRoot.FullName);   // no race.txt yet: any version may race
         BillionaireKart.Server.Web.NewPlayerLimit.PerWindow = 10_000;
         BillionaireKart.Server.Rooms.RaceVersion.Every = TimeSpan.FromMilliseconds(50);
-        // a city database dated far ahead, so the server opens it and never goes looking for a newer one
+        // databases dated far ahead, so the server opens them and never goes looking for newer ones
         var cities = Directory.CreateTempSubdirectory("bk-cities-").FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "cities-test.mmdb"), Path.Combine(cities, "cities-2099-12.mmdb"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "networks-test.mmdb"), Path.Combine(cities, "networks-2099-12.mmdb"));
         Environment.SetEnvironmentVariable("Kart__CityDirectory", cities);
         // Development: migrates on start and allows plain-http cookies.
         Factory = new WebApplicationFactory<Program>();

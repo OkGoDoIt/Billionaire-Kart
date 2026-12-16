@@ -22,6 +22,7 @@ else
         <td>@Fmt.Handle(p.HandleTitle, p.HandleNumber)
           @if (p.BannedAt != null) { <span class="tag bad">Banned</span> }
           <div class="sub mono">@p.Id</div>
+          <div class="sub"><a href="/admin/analytics/person?player=@p.Id">Visits and racing</a></div>
           <div class="sub">Skill @p.Mu.ToString("0.00") ± @p.Sigma.ToString("0.00")</div>
         </td>
         <td class="num">@Fmt.Money(Model.Valuation(p))</td>

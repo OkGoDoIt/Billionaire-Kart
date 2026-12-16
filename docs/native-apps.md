@@ -267,7 +267,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
@@ -311,6 +311,7 @@ To do:
 - [ ] Owner: create the App Store Connect record, with the privacy answers, screenshots, and age rating.
 - [ ] Owner: turn on Game Center for the version and add the achievements, each with a 1024 by 1024 image, and the leaderboards. First open the `.gamekit` file once in Xcode, because its format was worked out from Xcode itself and not from a published description. To test against it, tick GameKit Debug Mode in the scheme's Run options.
 - [ ] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
+- [ ] With every build that goes to review: `node tools/keep-versions.mjs --add appstore <version> <commit>`, commit `apps/store-versions.json`, and let it deploy before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).
 - [ ] Archive, from `apps/apple`, with a new build number each time. This command has not been run yet:
 
 ```sh

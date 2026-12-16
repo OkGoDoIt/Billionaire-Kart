@@ -145,6 +145,11 @@ Added (contract still version 1): capability `updates`; request `update.get {}`,
 bytes; notice `update.use {url?}`, which loads the version that is ready, with `url` as its launch link; and the optional
 field `BKShell.player`, the `bk_player` cookie an earlier build of the app was given, so its player keeps their rating.
 
+For the kept versions (below): capability `updates.kept`, and the optional arguments `update.get {race, at}`. With them the app
+fetches the version in the site's folder `at` (`/v/<race version>/`, with a `bundle.json` of its own) in place of the one the
+site serves now. The answer, the progress, and `update.use` are the same. The page sends them only to an app that has the
+capability.
+
 Retired in new apps: `live`, `liveLink`, `nav.goLive`, `app.liveAvailable`. `mode` stays `bundled` for a page that runs
 from the device. App builds from before this change still load the website, and that keeps working.
 
@@ -279,6 +284,45 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 
 Filled in from measurements below.
 
+### On the web page
+
+- A browser says `move: "any"` in its `hello`, and a copy in an app without updates `move: "none"` (`canMove` in
+  `src/core/server.js`). An app that updates says `"any"` once its shell has the capability `updates.kept`, and `"site"`
+  until then.
+- Before it leaves for `/v/K/`, the page asks for every file that version starts with (`fetchKept`), behind the usual
+  "Updating the game". It then opens `/v/K/?go=online&room=CODE`.
+- Over there it is an ordinary copy of the game, with the same save and the same player. Its address keeps the way back into
+  the room. Links it shares name the site's own address, installing it installs the game itself, and it has no service
+  worker of its own.
+- The site's service worker serves it. A file that the device already holds, going by the hash in the kept version's
+  `bundle.json`, is not fetched again.
+- It works from `/play`, where the game lives, and from `/`, which opens the game for a link such as `/?room=CODE`.
+
 ### The list and the deploy
 
-Filled in with the tools.
+`apps/store-versions.json`, one line for each store build that people may still have:
+
+```json
+[
+  {"store":"appstore","version":"1.0","commit":"<40 digits>","race":"<14 digits>"}
+]
+```
+
+When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
+**before** the app is released. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
+again. Keep the build in the store and the one before it, because people update over days. Take a line out when hardly
+anyone has that build any more; its players are then told to update.
+
+A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` after it has built the site:
+
+- It builds every commit on the list from nothing but that commit, and stops the deploy if one no longer comes out with the
+  race version the list names.
+- It puts the files that version's `bundle.json` names into `v/<race version>/`. Files that the site has too are hard links,
+  on the way up (`rsync -H`) and on the host. So the folder is part of the release: it goes live, is replaced, and is
+  rolled back with it.
+- The list is the one of the commit being deployed and the one on `origin/main` together, so deploying an older commit
+  forgets no store build.
+- With an empty list it does nothing.
+
+**The server must go on speaking to every version on the list,** and the site must go on answering its requests. Until a
+version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things.

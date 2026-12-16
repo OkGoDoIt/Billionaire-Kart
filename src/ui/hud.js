@@ -356,9 +356,9 @@ export class Hud {
   /** The shared field map's clearance at each corner, in CSS px (splitlayout.js hubClearance): that corner's readouts
       move along the seam to make way for it. Null or zeros when the hub is elsewhere. A pane that keeps its own
       minimap (Thiel's) keeps it in the corner, dropped below the hub with the speed under it: moved along the seam,
-      the map would reach into the centre lane. */
+      the map would reach into the centre lane. down: the way below the hub, for the speed in a narrow pane. */
   setHub(c, keepsMap = false) {
-    const v = { tl: c?.tl, tr: c?.tr, bl: c?.bl, br: c?.br, ty: 0 };
+    const v = { tl: c?.tl, tr: c?.tr, bl: c?.bl, br: c?.br, ty: 0, down: c?.tr && c.ty };
     if (keepsMap && v.tr) { v.ty = c.ty; v.tr = 0; }
     for (const k in v) this.root.style.setProperty('--hub-' + k, Math.round(v[k] || 0) + 'px');
   }

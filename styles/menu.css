@@ -496,6 +496,10 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
   .panel.cupres .foot.five .btn { white-space: nowrap; font-size: calc(var(--u) * 1.55); padding-left: calc(var(--u) * 0.5); padding-right: calc(var(--u) * 0.5); }
 }
 
+/* what a Share button answers ("Saved to Downloads") stands in the button's own box (menus.js shareButtons), on two lines if need be */
+.panel .foot .btn.share.said { flex: none; justify-content: center; padding: 0; white-space: normal; text-wrap: balance; line-height: 1.05; font-size: calc(var(--u) * 1.35); }
+@media (orientation: portrait) { .panel.results .foot .btn.share.said { font-size: calc(var(--u) * 2.1); } }   /* a button there is as wide as the panel */
+
 .join-slot small { display: block; font-size: 0.72em; font-weight: 500; opacity: 0.8; margin-top: 0.2em; }
 
 .record-modes { justify-content: center; margin-bottom: calc(var(--u) * 1.2); }

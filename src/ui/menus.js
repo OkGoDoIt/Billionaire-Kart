@@ -253,19 +253,22 @@ export class Menus {
       shared is one link whose preview is the card (see ui/share.js). */
   shareButtons(result) {
     if (P.form === 'tv') return [];   // nothing to share from on a TV
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
+    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: P.os === 'ios' || P.os === 'ipados' ? 'Saved to Photos' : 'Picture saved', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
     const button = (word, act) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
         const how = p ? await act(p, b) : failed ? 'failed' : 'preparing';
         track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
-        if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = word; }, how === 'preparing' ? 1200 : 2600); }
+        if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
+          clearTimeout(b.t); if (!b.style.width) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
+          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
+        }
       });
       b.classList.add('share');
       return b;
@@ -539,19 +542,18 @@ export class Menus {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); } },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
-      const say = () => { focused = t; sub.textContent = t.tagline || '\u00a0'; };
-      card.addEventListener('menufocus', say); card.addEventListener('pointerenter', say);
+      card.addEventListener('menufocus', () => { focused = t; sub.textContent = t.tagline || '\u00a0'; nameShare(); });
       return card;
     });
-    // Share the focused track: the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
-    const shareTrack = this.btn('Share track', async () => {
+    // Share the track with the ring, named on the button (the list may have scrolled it away): the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
+    const shareTrack = this.btn('', async () => {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
       const url = trackShareUrl(t.id);
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
         if (how === 'shared' || how === 'cancelled') return;
-        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
       if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
@@ -560,8 +562,10 @@ export class Menus {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
       }
-      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
     }, { cls: 'small' });
+    const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
+    nameShare();
     return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && h('div', { class: 'foot' }, shareTrack)) };
   }
 

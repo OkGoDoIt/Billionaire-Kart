@@ -13,6 +13,12 @@ test('bkart://open links become URLs on the live origin', () => {
   assert.equal(fromScheme('bkart://open/?room=BCDF', 'http://localhost:5210'), 'http://localhost:5210/?room=BCDF');
 });
 
+test('who invited (i) survives', () => {
+  const { fromPage } = require('../links.js');
+  for (const rest of ['/?room=BCDF&i=abcdefghij', '/s/abcdefghij?i=abcdefghij'])
+    assert.deepEqual([fromScheme('bkart://open' + rest, LIVE), fromArgv(['/app', 'bkart://open' + rest], LIVE), fromPage(LIVE + rest, LIVE)], Array(3).fill(LIVE + rest));
+});
+
 test('anything else is refused', () => {
   for (const bad of ['bkart://evil/?room=BCDF', 'bkart://open//evil.example/', 'bkart://open/../x', 'https://x.example/', 'bkart:open', 'bkart://open@evil.example/', 'bkart://open/' + 'a'.repeat(60001)])
     assert.equal(fromScheme(bad, LIVE), null, bad.slice(0, 40));

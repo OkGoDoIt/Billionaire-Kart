@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
+import { joinSolids } from '../render/solids.js';
 import { ModelBuilder, box, sphere, cyl, cone, capsule, torus, tube, lathe, plastic, paint, glow, MAT } from './build.js';
 
 export const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
@@ -101,36 +102,36 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3 } = {}) {
   return api;
 }
 
-/** Merges static props into one mesh per material (and per shadow casting). */
-export function makeBaker(group, shadows, { batchFinishes = false } = {}) {
-  const buckets = new Map();
-  // Silicon Valley's many small campus props use different paint colors with the same finish.
-  // Put their original linear RGB into vertices so the renderer can draw a whole finish together.
-  const finishes = new Map();
+/** Merges static props into one mesh per material (and per shadow casting).
+    With `sun` (the light that casts the shadows) the props are drawn by finish instead: joinSolids turns everything plain
+    into one mesh, each kind of glossy paint is another, and one more mesh, which only the sun sees, casts for them all. */
+export function makeBaker(group, shadows, { sun = null } = {}) {
+  const buckets = new Map(), finishes = new Map(), casters = [];
+  /** The finish a paint is drawn with: nearby roughness values look the same at kart speed, so three gloss levels will do. */
+  const finish = (mat, g) => {
+    if (!mat.isMeshStandardMaterial || mat.map || mat.transparent || mat.emissive.getHex() || mat.vertexColors || mat.normalMap || mat.alphaMap) return mat;
+    const roughness = mat.roughness < 0.3 ? 0.22 : mat.roughness < 0.64 ? 0.45 : 0.82, metalness = Math.round(mat.metalness * 4) / 4;
+    if (!mat.isMeshPhysicalMaterial && mat.side === THREE.FrontSide) return plastic(mat.color.getHex(), roughness, metalness);
+    // glossy paint keeps its clear coat, with the colors in the vertices
+    const clearcoat = mat.isMeshPhysicalMaterial ? Math.round(mat.clearcoat * 2) / 2 : 0;
+    const key = [mat.type, roughness, metalness, clearcoat, mat.clearcoatRoughness, mat.side].join('/');
+    if (!finishes.has(key)) {
+      const shared = mat.clone();
+      shared.color.set(0xffffff); shared.vertexColors = true; shared.roughness = roughness; shared.metalness = metalness;
+      if (shared.isMeshPhysicalMaterial) shared.clearcoat = clearcoat;
+      finishes.set(key, shared);
+    }
+    tint(g, mat.color);
+    return finishes.get(key);
+  };
   const push = (mat, g, cast) => {
-    if (batchFinishes && mat.isMeshStandardMaterial && !mat.map && !mat.transparent &&
-        !mat.emissive?.getHex() && !mat.vertexColors && !mat.normalMap && !mat.alphaMap) {
-      // Nearby roughness values are visually equivalent at kart speed. Three gloss
-      // levels keep painted, brushed and matte surfaces distinct without a draw per tint.
-      const roughness = mat.roughness < 0.3 ? 0.22 : mat.roughness < 0.64 ? 0.45 : 0.82;
-      const metalness = Math.round(mat.metalness * 4) / 4;
-      const clearcoat = mat.isMeshPhysicalMaterial ? Math.round(mat.clearcoat * 2) / 2 : 0;
-      const key = [mat.type, roughness, metalness, clearcoat, mat.clearcoatRoughness, mat.envMapIntensity, mat.side].join('/');
-      if (!finishes.has(key)) {
-        const shared = mat.clone();
-        shared.color.set(0xffffff); shared.vertexColors = true;
-        shared.roughness = roughness; shared.metalness = metalness;
-        if (shared.isMeshPhysicalMaterial) shared.clearcoat = clearcoat;
-        finishes.set(key, shared);
-      }
-      const rgb = new Float32Array(g.attributes.position.count * 3);
-      for (let i = 0; i < rgb.length; i += 3) mat.color.toArray(rgb, i);
-      g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-      mat = finishes.get(key);
+    if (sun) {
+      if (cast && shadows && !mat.transparent && mat.side === THREE.FrontSide) { casters.push(g); cast = false; }
+      mat = finish(mat, g); cast &&= shadows;
     }
     let lists = buckets.get(mat);
     if (!lists) buckets.set(mat, lists = [[], []]);
-    lists[(shadows || !batchFinishes) && cast && !mat.transparent ? 0 : 1].push(g);
+    lists[cast && !mat.transparent ? 0 : 1].push(g);
   };
   const norm = (geo, matrix) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -150,15 +151,47 @@ export function makeBaker(group, shadows, { batchFinishes = false } = {}) {
     /** Bake a prop many times: parts from partsOf(), one Matrix4 per copy. */
     copies(parts, matrices, cast = true) { for (const m of matrices) for (const pt of parts) push(pt.material, norm(pt.geometry, m), cast); },
     flush() {
+      if (casters.length) group.add(shadowOf(casters, sun));
       for (const [mat, lists] of buckets) lists.forEach((list, k) => {
         if (!list.length) return;
         const geo = mergeGeometries(list, false); list.forEach(g => g.dispose());
         geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; group.add(m);
+        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; m.userData.part = !!sun; group.add(m);
       });
-      buckets.clear();
+      buckets.clear(); casters.length = 0;
     },
   };
+}
+
+/** Put one color into a geometry's vertices. */
+function tint(g, color) {
+  const rgb = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i);
+  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+}
+
+/** One mesh that casts the shadow of many: it is in the sun's view and never in a camera's. */
+function shadowOf(list, sun) {
+  const g = new THREE.BufferGeometry(), total = list.reduce((n, o) => n + o.attributes.position.count, 0);
+  for (const name of ['position', 'normal']) {   // split screen's simplifier reads the normals
+    const all = new Float32Array(total * 3); let at = 0;
+    for (const { attributes } of list) { all.set(attributes[name].array, at); at += attributes[name].array.length; }
+    g.setAttribute(name, new THREE.BufferAttribute(all, 3));
+  }
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  m.name = 'shadows'; m.castShadow = true; m.matrixAutoUpdate = false;
+  m.intersectsFrustum = frustum => frustum === sun.shadow.getFrustum() && frustum.intersectsObject(m);
+  return m;
+}
+
+/** One coat of paint for every part of a model but those in `keep`'s material: the colors go into the vertices. */
+function oneCoat(model, coat, keep) {
+  const parts = model.children.filter(o => o.material !== keep);
+  for (const o of parts) { tint(o.geometry, o.material.color); o.removeFromParent(); }
+  const m = new THREE.Mesh(mergeGeometries(parts.map(o => o.geometry)), coat);
+  m.castShadow = true; model.add(m);
+  return model;
 }
 
 /* ---------- models ---------- */
@@ -179,6 +212,20 @@ export function pivotTower({ w = 36, h = 36, legs = 16 } = {}) {
   return grp;
 }
 
+/** A model with its plain parts joined into one (see solids.js). */
+export const joined = model => { joinSolids(model); return model; };
+
+let rowSolids = null;
+/** The same for a model that will be instanced. It gets a material of its own: three.js works out the shader again
+    each time it meets one material on an instanced mesh and then on a plain one. */
+function joinedRow(model) {
+  for (const o of joined(model).children) if (o.material.name === 'solids') {
+    if (!rowSolids) { rowSolids = o.material.clone(); rowSolids.onBeforeCompile = o.material.onBeforeCompile; }
+    o.material = rowSolids;
+  }
+  return model;
+}
+
 /** A white robotaxi with a spinning-sensor hat. Instance it. Nose on +Z. */
 export function robotaxi() {
   const b = new ModelBuilder();
@@ -190,7 +237,7 @@ export function robotaxi() {
   for (const [x, z] of [[0.95, 1.45], [-0.95, 1.45], [0.95, -1.45], [-0.95, -1.45]]) b.add('tyre', cyl(0.38, 0.38, 0.3, 14), { p: [x, 0.38, z], r: [0, 0, Math.PI / 2] });
   for (const x of [0.62, -0.62]) { b.add('hazard', box(0.4, 0.14, 0.08, 0.03, 1), { p: [x, 0.95, 2.3] }); b.add('hazard', box(0.4, 0.14, 0.08, 0.03, 1), { p: [x, 0.95, -2.3] }); }
   for (const s of [1, -1]) b.add('dark', sphere(0.16, 8, 6), { p: [s * 1.05, 1.3, 0.75] });
-  return b.build({ body: paint(0xf4f5f7, { rough: 0.3, clear: 0.7 }), glass: plastic(0x1d2633, 0.15, 0.4), dark: MAT.dark, sensor: plastic(0x3a414c, 0.3, 0.5), tyre: MAT.rubber, hazard: glow(0xffa21a, 1.4) });
+  return joinedRow(b.build({ body: paint(0xf4f5f7, { rough: 0.3, clear: 0.7 }), glass: plastic(0x1d2633, 0.15, 0.4), dark: MAT.dark, sensor: plastic(0x3a414c, 0.3, 0.5), tyre: MAT.rubber, hazard: glow(0xffa21a, 1.4) }));
 }
 
 /** A rental scooter lying around. Instance or bake it. */
@@ -229,7 +276,8 @@ export function unicorn({ L = 26 } = {}) {
   const rainbow = ['r0', 'r1', 'r2', 'r3', 'r4'];
   for (let i = 0; i < 5; i++) body.add(rainbow[i], sphere(1.5 * s, 12, 8), { p: [0, (1.6 - i * 0.6) * s, (-9 - i * 1.6) * s], s: [1, 1, 1.3] });   // tail
   const mats = { pink: paint(0xffb3d9, { rough: 0.25, clear: 0.9 }), white: paint(0xffffff, { rough: 0.25, clear: 0.9 }), gold: paint(0xffc928, { rough: 0.25, metal: 0.6, clear: 0.8 }), eye: MAT.black, r0: paint(0xff4d6d, { rough: 0.3, clear: 0.8 }), r1: paint(0xff9a1a, { rough: 0.3, clear: 0.8 }), r2: paint(0xffe04a, { rough: 0.3, clear: 0.8 }), r3: paint(0x2ee6a6, { rough: 0.3, clear: 0.8 }), r4: paint(0x5aa0ff, { rough: 0.3, clear: 0.8 }) };
-  grp.add(body.build(mats));
+  const coat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.27, clearcoat: 0.85, clearcoatRoughness: 0.12 });
+  grp.add(oneCoat(body.build(mats), coat, mats.gold));
   const head = new THREE.Group(), hb = new ModelBuilder();
   hb.add('pink', capsule(2.4 * s, 4 * s, 6, 14), { p: [0, 2.8 * s, 1.2 * s], r: [0.6, 0, 0] });                 // neck
   hb.add('white', sphere(1, 20, 14), { p: [0, 6.6 * s, 4.2 * s], s: [3.1 * s, 3.2 * s, 4.4 * s] });           // head
@@ -237,7 +285,7 @@ export function unicorn({ L = 26 } = {}) {
   hb.add('gold', cone(0.9 * s, 6.5 * s, 14), { p: [0, 11.2 * s, 5.2 * s], r: [0.35, 0, 0] });                  // horn
   for (const x of [1.4, -1.4]) { hb.add('pink', cone(0.7 * s, 2.4 * s, 10), { p: [x * s, 10 * s, 2.6 * s], r: [-0.2, 0, x > 0 ? -0.3 : 0.3] }); hb.add('eye', sphere(0.55 * s, 10, 8), { p: [x * 1.6 * s, 7.4 * s, 6.6 * s] }); }
   for (let i = 0; i < 5; i++) hb.add(rainbow[i], sphere(1.4 * s, 12, 8), { p: [0, (9.4 - i * 1.5) * s, (2.2 - i * 0.9) * s] });   // mane
-  head.add(hb.build(mats)); head.position.set(0, 1.5 * s, 6 * s); grp.add(head);
+  head.add(oneCoat(hb.build(mats), coat, mats.gold)); head.position.set(0, 1.5 * s, 6 * s); grp.add(head);
   grp.userData.head = head;
   return grp;
 }
@@ -354,7 +402,7 @@ export function garage() {
   const slat = new ModelBuilder();
   slat.add('white', bx(7, 0.49, 0.085), { p: [0, 0.01, 0] });
   slat.add('trim', bx(7, 0.05, 0.11), { p: [0, -0.235, 0] });
-  const strip = slat.build(m);
+  const strip = joinedRow(slat.build(m));
   // The shallow moulded profile and the lip share the same moving transform.
   const door = new THREE.Group(), count = 6;
   const strips = strip.children.map(part => new THREE.InstancedMesh(part.geometry, part.material, count));

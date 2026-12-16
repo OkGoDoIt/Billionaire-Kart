@@ -240,7 +240,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private func shellFields() -> [String: Any] {
         [
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
-            "shellVersion": shellVersion, "shellBuild": shellBuild,
+            "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
             "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
         ]

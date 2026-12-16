@@ -18,6 +18,14 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     public RoomLog Stays { get; } = stays;
     public ILogger Log { get; } = log;
 
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _refused = new();
+    /// <summary>A track that somebody picked and may not have: in the log once, because the game offers only what can be raced.</summary>
+    public void Refused(string? track, string? version)
+    {
+        var id = track is { Length: > 0 and <= 40 } && track.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? track : "(not a track id)";
+        if (_refused.Count < 100 && _refused.TryAdd(id + " " + version, true)) Log.LogWarning("Refused a pick of the track {Track} on version {Version}", id, version ?? "(any)");
+    }
+
     public ConcurrentDictionary<string, Room> Rooms { get; } = new();
     /// <summary>Which room a player has a seat in. Changed only with that room's gate held.</summary>
     public ConcurrentDictionary<Guid, Room> MemberOf { get; } = new();

@@ -357,7 +357,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         bool hostPrePick = !IsPublic && Phase == Phase.Lobby && Rules.Pick == PickMode.Host && Host == id;
         if (Phase != Phase.Track && !hostPrePick) { Err(m, "bad"); return; }
         bool valid = trackId == "random" || (trackId != null && (IsPublic ? Offer?.Contains(trackId) == true : S.Tracks.Contains(trackId)) && HasTrack(trackId));
-        if (!valid) { Err(m, "bad"); return; }
+        if (!valid) { manager.Refused(trackId, Version); Err(m, "bad"); return; }
         m.Track = trackId;
         Broadcast();
         await CheckPhaseDoneAsync(now);

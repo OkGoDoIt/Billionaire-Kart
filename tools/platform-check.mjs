@@ -268,9 +268,24 @@ async function pickCases() {
     ok(stale.sel === 'Apple Park' && stale.ring === 'Apple Park', `${w}×${h}, track pick: a room message from before the last tap does not bring the first pick back: ` + JSON.stringify(stale));
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
   }
+  // the clock runs, and the line under the title changes at the end: no card moves for it
+  for (const [w, h] of [[402, 714], [375, 553], [844, 330]]) {
+    await page.setViewportSize({ width: w, height: h }); await room({ until: 47000 }); await wait(page, 300);
+    const tops = await page.evaluate(async () => { const O = BK.app.online, out = new Set(); for (let s = 47; s >= 0; s--) { O.conn.now = () => (47 - s) * 1000; BK.app.menus.screen.onRoom(O.room); out.add(Math.round(document.querySelector('.card.track').getBoundingClientRect().top)); if (s === 3) { document.querySelectorAll('.card.track')[4].click(); out.add(Math.round(document.querySelector('.card.track').getBoundingClientRect().top)); } } O.conn.now = () => 0; return [...out]; });
+    ok(tops.length === 1, `${w}×${h}, track pick: no card moves while the clock runs down, nor at a pick: top ` + tops.join(', '));
+    await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  }
+  await page.setViewportSize({ width: 402, height: 714 });
+  // keys and a controller: the ring moves and the pick stays, until it is confirmed
+  await room({}, 'davos'); await wait(page, 200);
+  const keys = await page.evaluate(() => { const M = BK.app.menus, O = BK.app.online, at = () => [M.focusEl?.querySelector('h2').textContent, document.querySelector('.card.track.sel h2')?.textContent].join(' / '), out = []; M.focus(document.querySelectorAll('.card.track')[8], false); M.handle('left', 'pad0'); out.push(at()); O.route({ ...O.room }); out.push(at()); M.handle('confirm', 'pad0'); out.push(at()); return out; });
+  ok(keys[0] === 'Singularity Speedway / Davos Circuit' && keys[1] === keys[0] && keys[2] === 'Singularity Speedway / Singularity Speedway', 'track pick, controller: the ring moves without picking, a room message moves neither, and confirm picks: ' + JSON.stringify(keys));
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
   // lost with the connection: sent once more, then the server's word counts
   await page.evaluate(() => { __said.length = 0; }); await room(); await tap(3); await later(); await room({}); const again = await look(); await later(); await room({}); const given = await look();
   ok(again.sel === 'Datacenter Dash' && again.sent === 'datacenter-dash,datacenter-dash' && given.sel === '' && given.sent === again.sent, 'track pick: one that the server never got is sent once more, and after that the server is believed: ' + JSON.stringify([again, given]));
+  await room({}, 'davos'); await tap(12); const asked = await look(); await page.evaluate(() => BK.app.online._err('bad')); const no = await look();
+  ok(asked.sel === 'Apple Park' && no.sel === 'Davos Circuit', 'track pick: one that the server refuses is not marked any longer: ' + JSON.stringify([asked.sel, no.sel]));
   await room({ until: 5000 }); await wait(page, 300); const late = await look(); await tap(3); const done = await look();
   ok(late.line === 'You haven’t picked yet.' && done.line === 'Everyone picks. The roulette decides.', 'track pick: nearly out of time, the line says that there is no pick, until there is: ' + JSON.stringify([late.line, done.line]));
   // the rules: each change is sent whole, so a late message must not put the one before it back

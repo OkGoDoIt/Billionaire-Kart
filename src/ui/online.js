@@ -249,7 +249,10 @@ export class Online {
 
   _err(code) {
     const s = this.menus.screen;
-    if (code === 'bad') this.chosen = { track: null, rules: null };   // refused: it stands no longer
+    if (code === 'bad') {   // refused: it stands no longer, and a track that was is not marked
+      const t = this.chosen.track, me = this.mine(); this.chosen = { track: null, rules: null };
+      if (t && me?.track === t.id && t.code === this.room.code && performance.now() - t.at < STANDS_MS) { me.track = t.was; if (s?.spec.name === 'onlineTrack') s.onRoom(this.room); }
+    }
     if (this.room && this.joining === this.room.code && JOIN_ERRORS[code]) { this.roomClosed(code === 'no_room' ? CLOSED : JOIN_ERRORS[code]); return; }   // (_rejoin)
     if (this.joining && this.orFind && JOIN_ERRORS[code]) { this.orFind = false; this.find(); return; }
     if (this.joining && JOIN_ERRORS[code]) {
@@ -415,7 +418,7 @@ export class Online {
     if (this.room && this.updating && this.move?.at) this._stay();
     if (this.room && this.conn) this.conn.send({ t: 'leave' });
     this.room = null; this.leaving = true; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
-    this.asking = false; this.forgetOthers();
+    this.asking = false; this.chosen = { track: null, rules: null }; this.forgetOthers();
     clearTimeout(this.lostTimer); keepAddress(null);
   }
   /** The room went away under us: back to the hub with one line saying so. */
@@ -1061,7 +1064,7 @@ export class Online {
     const ids = pub ? (room.offer || []).filter(id => TRACK_BY_ID[id]) : TRACKS.map(t => t.id);
     const cards = new Map();
     let rolling = false;
-    const pick = id => { if (rolling || locked) return; const me = this.mine(); if (me) me.track = id; this.chosen.track = { id, code: this.room.code, at: performance.now() }; mark(this.room); tick(); this.conn.send({ t: 'track', id }); };
+    const pick = id => { if (rolling || locked) return; const me = this.mine(), was = me?.track; if (me) me.track = id; this.chosen.track = { id, was, code: this.room.code, at: performance.now() }; mark(this.room); tick(); this.conn.send({ t: 'track', id }); };
     const card = (id, name, { kids, ...thumb }) => {
       const dots = h('span', { class: 'ol-dots' });
       const b = h('button', { class: 'card track', 'data-f': true, disabled: locked, onclick: () => pick(id) }, h('div', thumb, kids, dots), h('h2', {}, name));
@@ -1081,7 +1084,8 @@ export class Online {
       const r = this.room, left = !rolling && !this.bye && r?.phase === 'track' && r.until ? r.until - this.now() : null;
       count.textContent = left == null ? '' : clockText(left);
       const late = left != null && left < LATE_MS && !locked && !this.mine(r)?.track, text = late ? 'You haven’t picked yet.' : line(r || room);
-      head.classList.toggle('ol-late', late); if (sub.textContent !== text) sub.textContent = text;
+      if (sub.textContent !== text) { sub.style.minHeight = late ? sub.offsetHeight + 'px' : ''; sub.textContent = text; }   // the shorter line takes the same room: no card moves under a finger
+      head.classList.toggle('ol-late', late);
     };
     mark(room); tick();
     const timer = setInterval(tick, 250);

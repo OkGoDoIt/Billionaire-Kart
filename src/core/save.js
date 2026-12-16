@@ -157,10 +157,10 @@ export class Save {
     // inside an app: agree with the app's copy first, and read what was agreed (storage may have had no room for it);
     // in a browser this does nothing and returns undefined
     const settled = reconcile(this);
-    let raw = null, stored = null;
-    try { stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    let raw = null;
+    this.seen = null;   // the stored text that this copy has in it already
+    try { this.seen = localStorage.getItem(KEY); const stored = settled ?? this.seen; if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
     this.data = cleanSave(raw);
-    this.seen = stored;   // the stored text that this copy has in it already
   }
   /** Another tab of the game may have saved since this one last read or wrote. Take that in first, so that a tab left open
       from before writes only what it changed itself: the better of each record, the later name, and every setting and

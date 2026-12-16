@@ -22,17 +22,17 @@ export function roomName(M, { row, save, send }) {
   // the press that takes the keyboard from the field ends the typing; it must not start it again
   btn.addEventListener('pointerdown', () => { pressed = typing; });
 
-  const draw = name => { preset = name; shown.textContent = save.roomName || preset; box.dataset.preset = preset; };
-  // a name of very wide letters is set a little smaller, so all of it stays in view
+  const draw = name => { preset = name; shown.textContent = save.roomName || preset; box.dataset.preset = preset; fit(); };
+  // a name of very wide letters is set a little smaller, so that it keeps to one line
   const ruler = document.createElement('canvas').getContext('2d');
   const fit = () => {
-    field.style.fontSize = '';
-    const cs = getComputedStyle(field), width = field.clientWidth - 2 * parseFloat(cs.paddingLeft);
+    const el = typing ? field : shown; el.style.fontSize = '';
+    const cs = getComputedStyle(el), width = typing ? field.clientWidth - 2 * parseFloat(cs.paddingLeft) : el.parentElement?.clientWidth;
     ruler.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const over = ruler.measureText(field.value).width / width;
-    if (width > 0 && over > 0.97) field.style.fontSize = 0.97 / over + 'em';
+    const over = ruler.measureText(typing ? field.value : shown.textContent).width / width;
+    if (width > 0 && over > 0.97) el.style.fontSize = 0.97 / over + 'em';
   };
-  new ResizeObserver(fit).observe(field);
+  const sizes = new ResizeObserver(fit); sizes.observe(field); sizes.observe(row);
 
   const keep = () => {
     const name = tidy(field.value) === preset ? '' : tidy(field.value);
@@ -52,9 +52,8 @@ export function roomName(M, { row, save, send }) {
     if (!typing) return;
     typing = false;
     if (timer) tell(); else keep();
-    draw(preset);
-    box.replaceWith(shown); label.textContent = 'Change name'; row.classList.remove('typing');
-    view.release(); view = null;
+    box.replaceWith(shown); draw(preset); label.textContent = 'Change name'; row.classList.remove('typing');
+    setTimeout(view.release);   // once the tap that ended it has landed: what it was on must not move away under it
     if (M.focusEl === btn && btn.isConnected) btn.focus({ preventScroll: true });
   };
   field.addEventListener('input', () => { fit(); keep(); clearTimeout(timer); timer = setTimeout(tell, SEND_MS); });

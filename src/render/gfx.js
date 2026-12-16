@@ -134,35 +134,40 @@ class GradePass extends Pass {
 const KEYBOARD_GOES_MS = 1200;   // it is still on the screen for a moment after the field has let go of it
 function watchViewport(stage) {
   const viewport = window.visualViewport;
-  let dirty = true, moved = true, width, height, covered = 0, top = 0, typed = -Infinity, later = 0;
-  const changed = () => { dirty = true; };
-  viewport?.addEventListener('resize', changed);
-  viewport?.addEventListener('scroll', () => { moved = true; });
-  addEventListener('scroll', () => { moved = true; });
-  addEventListener('focusout', () => { if (covered) { typed = performance.now(); clearTimeout(later); later = setTimeout(changed, KEYBOARD_GOES_MS + 50); } });
+  let dirty = true, width, height, covered = 0, top = 0, typed = -Infinity, frame = 0;
+  // At browser zoom, keep layout sizing so the player can pan around the page.
+  const visible = () => viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
+  const measure = () => {
+    if (!visible()) return { w: innerWidth, h: innerHeight, under: 0 };
+    const w = viewport.width, seen = viewport.height, typing = !!document.activeElement?.matches('input, textarea') || performance.now() - typed < KEYBOARD_GOES_MS;
+    const h = typing ? Math.max(seen, w === width ? height : document.documentElement.clientHeight) : seen;
+    return { w, h, under: h - seen };
+  };
+  const set = (name, value) => { if (value) stage.style.setProperty(name, value + 'px'); else stage.style.removeProperty(name); };
+  const follow = () => {
+    const { h, under } = measure();
+    if (!under && visible() && scrollY) scrollTo(0, 0);   // the page was scrolled for a field, and nothing else scrolls it back
+    const at = visible() ? Math.max(0, viewport.pageTop) : 0;
+    if (at !== top) { top = at; set('--stage-top', top); }
+    if (under === covered) return;
+    covered = under; set('--keyboard', covered);
+    set('--vh', covered && h / 100);   // a web view that does shrink for the keyboard (Android's) must not shrink the menus' sizes with it
+    stage.dispatchEvent(new Event('keyboard'));
+  };
+  // (not left to the next picture: while a scene is being built there is none)
+  const scrolled = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(follow); };
+  const changed = () => { dirty = true; scrolled(); };
+  viewport?.addEventListener('resize', changed); viewport?.addEventListener('scroll', scrolled); addEventListener('scroll', scrolled);
   for (const event of ['resize', 'orientationchange', 'pageshow']) addEventListener(event, changed);
+  addEventListener('focusout', () => { if (covered) { typed = performance.now(); setTimeout(changed, KEYBOARD_GOES_MS + 50); } });
   screen.orientation?.addEventListener?.('change', changed);
   document.addEventListener('fullscreenchange', changed);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) changed(); });
   return () => {
-    if (moved || dirty) {
-      moved = false;
-      const at = viewport?.scale === 1 ? Math.max(0, viewport.pageTop) : 0;
-      if (at !== top) { top = at; stage.style.setProperty('--stage-top', top + 'px'); }
-    }
     if (!dirty) return false;
     dirty = false;
-    // At browser zoom, keep layout sizing so the player can pan around the page.
-    const visible = viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
-    const w = visible ? viewport.width : innerWidth;
-    const seen = visible ? viewport.height : innerHeight, typing = !!document.activeElement?.matches('input, textarea') || performance.now() - typed < KEYBOARD_GOES_MS;
-    const h = visible && typing ? Math.max(seen, w === width ? height : document.documentElement.clientHeight) : seen;
-    if (h - seen !== covered) {
-      covered = h - seen;
-      // a web view that does shrink for the keyboard (Android's) must not shrink the menus' sizes with it
-      for (const [name, value] of [['--keyboard', covered && covered + 'px'], ['--vh', covered && h / 100 + 'px']]) if (value) stage.style.setProperty(name, value); else stage.style.removeProperty(name);
-      stage.dispatchEvent(new Event('keyboard'));
-    }
+    follow();
+    const { w, h } = measure();
     if (w > 0 && h > 0 && (w !== width || h !== height)) {
       width = w; height = h;
       stage.style.setProperty('--stage-width', w + 'px');

@@ -115,6 +115,13 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 /* who is here: one column, two once more than four have joined */
 .ol-room > .join-list.ol-members { grid-template-columns: minmax(0, 1fr); }
 .ol-room > .join-list.ol-members.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* two across: small enough for the longest handle on one line, with the Reconnecting tag under it */
+@media (orientation: landscape) {
+  .many > .ol-member:not(.mine) { flex-wrap: wrap; font-size: calc(var(--u) * 1.55); padding: calc(var(--u) * 0.35) calc(var(--u) * 0.9); gap: 0 calc(var(--u) * 0.9); }
+  .many > .ol-member:not(.mine) .ol-face { width: calc(var(--u) * 4); height: calc(var(--u) * 4); }
+  .many > .ol-member:not(.mine) .ol-who { flex-basis: 70%; }
+  .many > .ol-member:not(.mine) .ol-tag { margin: 0 0 0 calc(var(--u) * 4.9); }
+}
 .ol-room > .join-list.ol-members > .mine { grid-column: 1 / -1; }
 /* a button with a small picture before its label (the camera) */
 .btn:has(> .btn-ico) { flex-direction: row; justify-content: center; gap: 0.45em; }
@@ -132,8 +139,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-member.mine .ol-name-in { max-width: calc(var(--u) * 30); }
 .ol-member.mine .btn.ol-change { flex: none; padding-left: calc(var(--u) * 2); padding-right: calc(var(--u) * 2); }
 .ol-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
-.ol-who b { font-family: var(--body); font-size: inherit; font-weight: 700; color: #fff; -webkit-text-stroke: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ol-who small { font-weight: 500; font-size: 0.8em; opacity: 0.82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-who b { font-family: var(--body); font-size: inherit; font-weight: 700; color: #fff; -webkit-text-stroke: 0; overflow-wrap: anywhere; }
+.ol-who small { font-weight: 500; font-size: 0.8em; opacity: 0.82; overflow-wrap: anywhere; }
 .ol-who .ol-you-mark { font-weight: 500; opacity: 0.8; }
 .ol-val-chip { flex: none; font-family: var(--display); font-size: calc(var(--u) * 2.1); color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.12em var(--ink); }
 .ol-rules-line { align-self: stretch; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: calc(var(--u) * 0.6) calc(var(--u) * 1.6); margin-top: calc(var(--u) * 1); }
@@ -211,7 +218,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .res-table.ol-table.cup .res-row { grid-template-columns: calc(var(--u) * 3.6) calc(var(--u) * 3.8) minmax(0, 1fr) auto calc(var(--u) * 4.4) calc(var(--u) * 4.4); }
 .res-table.ol-table.pub .res-row { grid-template-columns: calc(var(--u) * 3.6) calc(var(--u) * 3.8) minmax(0, 1fr) auto calc(var(--u) * 8); }
 .ol-res .res-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.08; }
-.ol-res .res-name small { font-weight: 500; font-size: 0.72em; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-res .res-name small { font-weight: 500; font-size: 0.72em; opacity: 0.8; overflow-wrap: anywhere; }
 .res-row.me .res-name small { opacity: 0.9; }
 .ol-delta { text-align: right; font-family: var(--display); font-size: calc(var(--u) * 1.9); white-space: nowrap; }
 .ol-delta.up { color: var(--mint); } .ol-delta.down { color: #ff8da1; }
@@ -248,6 +255,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-qr { width: calc(var(--u) * 15); }
   .ol-room:not(.alone) .ol-qr { width: calc(var(--u) * 16); }
   .ol-room > .join-list.ol-members.many { gap: calc(var(--u) * 0.7); }
+  .many > .ol-member:not(.mine) { font-size: calc(var(--u) * 1.85); }   /* a phone's rows are wider for their height: the text can stay larger */
   .ol-members.many .join-slot.ol-member { padding-top: calc(var(--u) * 0.4); padding-bottom: calc(var(--u) * 0.4); }
   .ol-members.many .ol-member.mine .ol-face { width: calc(var(--u) * 4.8); height: calc(var(--u) * 4.8); }
   .screen-onlineRoom .menu-head { margin-bottom: calc(var(--u) * 0.8); }
@@ -309,6 +317,6 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-who b:has(.ol-name-in) .ol-you-mark { flex: none; }
 /* a TV: your name as a button the D-pad can pass over (confirming it opens the field), and the room's QR code larger,
    for the phones across the room (src/ui/online.js) */
-.ol-name-btn { display: block; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-name-btn { display: block; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .ol-name-btn.empty { color: rgba(255,255,255,0.6); font-weight: 600; }
 .ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }

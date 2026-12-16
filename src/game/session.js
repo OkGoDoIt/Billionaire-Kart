@@ -7,7 +7,7 @@ import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
 import { Hud, FieldBoard } from '../ui/hud.js';
-import { TouchControls, isTouchDevice } from '../ui/touch.js';
+import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID, RIVAL_PASS, HIT_REPLY } from '../content/racers.js';
@@ -104,6 +104,13 @@ export class RaceSession {
       const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); this.huds[0].root.classList.toggle('hud-touch', !a); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
+    // online, watching a race from a touch screen: the pause button, which is the way to Options and Leave race
+    this.watchPause = null;
+    if (this.net && !n && isTouchDevice()) {
+      this.watchPause = new PauseButton(app.ui, () => app.pause?.());
+      const away = () => this.watchPause.setAway(P.display.using === 'external');
+      this.offDisplay = P.on('display', away); away();
+    }
     this.guides = app.save && !config.auto ? this.huds.map(h => new DrivingGuide(h, app.input, app.save, this.touch)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
@@ -333,6 +340,7 @@ export class RaceSession {
     if (this.net) {   // online the race never stops: the menu opens over it, a stand-in drives, and the others see this player is away
       if (p === this.menuOpen) return;
       this.menuOpen = p; if (p) this.tally?.paused();
+      this.watchPause?.setVisible(!p);
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
       this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
@@ -341,5 +349,5 @@ export class RaceSession {
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
+  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose(); this.view.dispose(); }
 }

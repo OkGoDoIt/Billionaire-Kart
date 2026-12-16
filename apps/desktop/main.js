@@ -97,7 +97,10 @@ if (DEV && !SMOKE && app.commandLine.hasSwitch('user-data-dir')) {
   if (path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
-if (!SMOKE) {
+/* A second launch only hands its link to the window that is open: it writes no log and no note of its own. A smoke run is
+   beside a player's running game. */
+const FIRST = !!SMOKE || app.requestSingleInstanceLock();
+if (!SMOKE && FIRST) {
   crashReporter.start({ uploadToServer: false });   // crash files stay in the player's own folder (userData/Crashpad)
   logFile = new LogFile({ dir: path.join(app.getPath('userData'), 'logs') });
   log(`start: app ${app.getVersion()} (${pkg.buildNumber || 1}), ${process.platform} ${process.getSystemVersion()} ${process.arch}`);
@@ -116,7 +119,7 @@ if (process.platform === 'win32' && !DEV && !process.windowsStore) {   // what t
 }
 app.disableDomainBlockingFor3DAPIs();   // else a second lost picture within two minutes is the last (graphics.js)
 const graphics = new Graphics({ file: path.join(app.getPath('userData'), 'graphics.json'), electron: process.versions.electron, status: () => app.getGPUFeatureStatus().webgl, log });
-if (!SMOKE) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
+if (!SMOKE && FIRST) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
 
 let win = null;
 let store = null;
@@ -158,7 +161,7 @@ kit.on('room.state', a => { friends = a.room && !a.room.public ? links.fromPage(
 const backToRoom = () => { if (friends) launchUrl = friends; };
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
-else if (!app.requestSingleInstanceLock()) app.quit();
+else if (!FIRST) app.quit();
 else start();
 
 function start() {
@@ -443,6 +446,7 @@ function noPicture() {
 /* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
 function restart(why) {
   log('starting again:', why);
+  kit.restarting = true;
   app.relaunch({ args: [...links.withoutLinks(process.argv.slice(1)), ...(friends ? [friends.replace(liveOrigin, links.SCHEME + '://open')] : [])] });
   app.quit();
   setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting

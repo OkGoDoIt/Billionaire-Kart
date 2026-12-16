@@ -58,7 +58,7 @@ async function install(release, kit) {
   let ending = false;
   kit.win?.on('session-end', () => { ending = true; });      // Windows is shutting down: next time
   app.on('will-quit', () => {
-    if (ending) return;
+    if (ending || kit.restarting) return;                    // or the game starts itself again: at the next quit
     kit.log('app update: installing', release.version, `(${release.build})`);
     spawn(file, QUIET, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', e => kit.log('app update: the installer did not start:', String(e))).unref();
   });

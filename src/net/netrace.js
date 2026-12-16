@@ -88,8 +88,12 @@ export class NetRace {
     this.awayAt = null; this.asked = null; this.answered = -Infinity; this.claimedAt = -Infinity;   // see _awake() and _claim()
     // a race already under way (a reload, or a seat taken up again): its karts are somewhere out on the track
     this.late = conn.you != null && conn.now() - this.startAt > AWAY * STEP_MS;
-    if (this.late) this.inbox.push({ t: 'room', room });
-    else for (const k of race.karts) if (this.slots[k.slot].owner === me) this._adopt(k, true);
+    if (this.late) {
+      this.inbox.push({ t: 'room', room });
+      // with nobody else there to drive them, some are still this device's: due from the start, so that _snap keeps
+      // where they were last seen and _ready waits for it
+      for (const s of this.slots) if (s.owner === me) this.due.add(s.slot);
+    } else for (const k of race.karts) if (this.slots[k.slot].owner === me) this._adopt(k, true);
     this.off = [
       conn.on('pong', m => { this.answered = m.c; }),
       conn.on('welcome', () => { this.asked = null; }),   // a new connection: what was asked on the old one may be lost

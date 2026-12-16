@@ -12,9 +12,10 @@
    own desktop entry at first run). Output goes to apps/desktop/out (gitignored). Exits non-zero on any failure.
    CI calls it the same way on each runner. It stops at the folder: making the download archive is CI's step (C1):
    win32-x64 zip, darwin-universal zip (ditto -c -k --keepParent, to keep the signature and links), linux-x64 tar.gz.
-   Linux: chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces
-   are blocked (Ubuntu 24.04 and later, by AppArmor) a downloaded folder will not start. The answer is a .deb or
-   AppImage with an AppArmor profile (owner decision); never ship --no-sandbox. */
+   Linux: what starts is a small launcher (linux/launch.sh), the program itself is billionaire-kart.bin beside it.
+   chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces are
+   blocked (Ubuntu 24.04 and later, by AppArmor) the launcher says to take the .deb (scripts/deb.mjs), which carries an
+   AppArmor profile; never ship --no-sandbox. */
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
@@ -110,6 +111,7 @@ step('folder', dir, gameUpdates ? '' : '(never updates its game)');
 const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);
 await flipFuses(binary, fuses);
 const wire = await getCurrentFuseWire(binary);
+if (platform === 'linux') (await import('../linux/finish.mjs')).finish(dir);   // the program behind its launcher
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
 // 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and

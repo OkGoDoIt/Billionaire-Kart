@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /* Online play, headless (docs/online-protocol.md). Several simulated devices in one process, each with
    its own Race + NetRace + Conn, joined by an in-memory relay that does what the server does during a race:
-   relays snapshots (only from a slot's owner) and events, keeps the finishing order, hands a silent owner's
-   karts to the CPU owner and back, and keeps the shared clock. Links have latency, jitter, and TCP-style
+   relays snapshots (only from a slot's owner) and events, keeps the finishing order, hands the karts of a device
+   that has stopped driving to the CPU owner and back, and keeps the shared clock. Links have latency, jitter, and TCP-style
    stalls: a lost packet delays everything behind it by a retransmit time; nothing is ever dropped. Frames
    written in the same moment travel in one packet, so the stall rate is per packet, not per frame.
 
    Usage: node tools/net-check.mjs [--only conn,tracking,items,...] [--quick] [--verbose]
+          node tools/net-check.mjs --pages [...]   two real pages and the real server instead: see tools/net-pages.mjs
    Prints PASS/FAIL per check and exits 1 on any failure.
 
    Latency in the tracking table is one-way device to device (each device-to-server link carries half). */
@@ -25,10 +26,10 @@ import { Conn } from '../src/net/conn.js';
 import { NetRace, STEP_MS } from '../src/net/netrace.js';
 import { encodeSnap, decodeSnap, readHeader, SNAP_BYTES, TIMERS } from '../src/net/codec.js';
 
-await takeSlot('net-check');
-
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { const k = a.slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } }
+if (opt.pages) { await import('./net-pages.mjs'); process.exit(process.exitCode || 0); }
+await takeSlot('net-check');
 const only = opt.only ? new Set(String(opt.only).split(',')) : null;
 const STEP = 1 / 60, DELAY = 6, COUNTDOWN_STEPS = 216;
 let failures = 0;
@@ -67,26 +68,30 @@ class Relay {
     this.world = world; this.room = room; this.members = new Map(); this.rejected = 0; this.latest = new Map();
     this.firstHumanFinish = null; this.silenceMs = 2000;
   }
-  attach(id, down) { this.members.set(id, { id, down, lastFrame: this.world.sched.t, silenced: false, taken: [] }); }
+  attach(id, down) { this.members.delete(id); this.members.set(id, { id, down, droveAt: -Infinity, here: true, rate: [], peak: 0 }); }
+  /** The socket closed: someone else drives at once. The seat stays. */
+  detach(id) { const m = this.members.get(id); m.here = false; this._reassign(); }
   get now() { return this.world.sched.t; }
   sendTo(m, obj) { m.down.send(typeof obj === 'string' || obj instanceof ArrayBuffer ? obj : JSON.stringify(obj)); }
   broadcastRoom() { const s = JSON.stringify({ t: 'room', room: this.room }); for (const m of this.members.values()) this.sendTo(m, s); }
   others(id, data) { for (const m of this.members.values()) if (m.id !== id) this.sendTo(m, data); }
   receive(id, data) {
-    const m = this.members.get(id); if (!m) return;
-    m.lastFrame = this.now;
-    if (m.silenced) this._giveBack(m);
+    const m = this.members.get(id); if (!m?.here) return;
+    m.rate.push(this.now); while (this.now - m.rate[0] >= 1000) m.rate.shift(); m.peak = Math.max(m.peak, m.rate.length);
     if (typeof data !== 'string') {
+      this._touch(m, true);
       const h = readHeader(data), slot = h && this.room.race?.slots[h.slot];
       if (!slot || slot.owner !== id || this.room.phase !== 'race') { this.rejected++; return; }
-      this.latest.set(h.slot, h);
+      this.latest.set(h.slot, { ...h, frame: data });
       this.others(id, data);
       return;
     }
     const msg = JSON.parse(data);
+    if (msg.t === 'hello' || msg.t === 'ping') this._touch(m, msg.drive);
     switch (msg.t) {
-      case 'hello': this.sendTo(m, { t: 'welcome', you: id, now: this.now }); this.sendTo(m, { t: 'room', room: this.room }); break;
+      case 'hello': this.sendTo(m, { t: 'welcome', you: id, now: this.now }); this._reassign(); this.sendTo(m, { t: 'room', room: this.room }); break;
       case 'ping': this.sendTo(m, { t: 'pong', c: msg.c, now: this.now }); break;
+      case 'loaded': for (const h of this.latest.values()) this.sendTo(m, h.frame); break;
       case 'ev': this.others(id, JSON.stringify({ t: 'ev', e: msg.e, from: id })); break;
       case 'finish': {
         const r = this.room.race, slot = r?.slots[msg.slot];
@@ -100,27 +105,21 @@ class Relay {
   }
   tick() {
     const r = this.room.race; if (!r || this.room.phase !== 'race') return;
-    for (const m of this.members.values()) {
-      if (m.silenced || !r.slots.some(s => s.owner === m.id)) continue;
-      if (this.now - Math.max(m.lastFrame, r.startAt) > this.silenceMs) this._silence(m);
-    }
+    this._reassign();
     const all = r.finished.length === r.slots.length;
     if (all || (this.firstHumanFinish != null && this.now - this.firstHumanFinish > 30000) || this.now - r.startAt > 480000) this._end();
   }
-  _cpuOwner(not) { for (const m of this.members.values()) if (m.id !== not && !m.silenced) return m.id; return null; }
-  _silence(m) {
-    const to = this._cpuOwner(m.id); if (!to) return;
-    m.silenced = true;
-    for (const s of this.room.race.slots) if (s.owner === m.id) { s.owner = to; m.taken.push(s.slot); }
-    this.world.note(`relay: ${m.id} silent, its karts go to ${to}`);
-    this.broadcastRoom();
-  }
-  _giveBack(m) {
-    m.silenced = false;
-    for (const s of this.room.race.slots) if (s.member === m.id || (s.member == null && this.room.host === m.id && m.taken.includes(s.slot))) s.owner = m.id;
-    m.taken = [];
-    this.world.note(`relay: ${m.id} is back`);
-    this.broadcastRoom();
+  _touch(m, driving) { if (driving != null) m.droveAt = driving ? this.now : -Infinity; this._reassign(); }
+  _canOwn(id) { const m = this.members.get(id); return !!m?.here && this.now - Math.max(m.droveAt, this.room.race.startAt) <= this.silenceMs; }
+  _reassign() {
+    if (this.room.phase !== 'race') return;
+    const cpu = this._canOwn(this.room.host) ? this.room.host : [...this.members.keys()].find(id => this._canOwn(id));
+    let changed = false;
+    for (const s of this.room.race.slots) {
+      const want = s.member != null && this._canOwn(s.member) ? s.member : cpu;
+      if (want && want !== s.owner) { this.world.note(`relay: kart ${s.slot} goes from ${s.owner} to ${want}`); s.owner = want; s.moves = (s.moves || 0) + 1; changed = true; }
+    }
+    if (changed) this.broadcastRoom();
   }
   _end() {
     const r = this.room.race, L = this.world.track.length;
@@ -136,8 +135,8 @@ class Relay {
 
 /* ---------- a device: Conn + Race + NetRace, driven on simulated time ---------- */
 class Device {
-  constructor(world, id, idx) {
-    this.world = world; this.id = id; this.idx = idx; this.frozen = false; this.held = [];
+  constructor(world, id, idx, { comesIn = false } = {}) {
+    this.world = world; this.id = id; this.idx = idx; this.frozen = false; this.hidden = false; this.held = [];
     this.offset = 1000 * (idx + 1) * 7.3 + 123.4;    // its own clock, unrelated to the server's
     const w = world, rng = makeRng(31 + idx * 17);
     this.up = new Link(w.sched, rng, w.link); this.down = new Link(w.sched, rng, w.link);
@@ -149,23 +148,30 @@ class Device {
     };
     w.relay.attach(id, { send: d => this.down.send(d, x => this._deliver(() => this.transport.onmessage?.(x))) });
     this.conn = new Conn({ transport: () => this.transport, clock: () => w.sched.t + this.offset, schedule: (fn, ms) => w.sched.after(ms, () => this._deliver(fn)), reconnect: false });
-    const room = JSON.parse(JSON.stringify(w.relay.room));
+    // a page that comes in during the race builds it from the room it is sent, as the game does
+    if (comesIn) { const off = this.conn.on('room', m => { off(); this._load(m.room); }); } else this._load(JSON.parse(JSON.stringify(w.relay.room)));
+  }
+  _load(room) {
+    const w = this.world, id = this.id;
     this.race = new Race(NetRace.raceOptions(room, id, RACER_BY_ID, getTrack));
     this.net = new NetRace({ race: this.race, conn: this.conn, room, me: id, delay: w.delay });
     this.pilots = new Map(this.race.karts.filter(k => k.isPlayer).map(k => [k.slot, new AIDriver(k, 'hard', makeRng(99 + k.slot))]));
     this.script = null;            // (kart, n) => input | undefined: overrides the autopilot
-    this.rec = this.race.karts.map(() => ({ x: [], z: [], y: [], own: [], rescue: [], hitT: [], ff: [], shrink: [], play: [] }));
+    this.rec = this.race.karts.map(() => ({ x: [], z: [], y: [], s: [], fin: [], own: [], rescue: [], hitT: [], ff: [], shrink: [], play: [] }));
     this.hits = this.race.karts.map(() => []); this.seen = this.race.karts.map(() => []); this.explosions = []; this.dodged = []; this.ff = 0; this.nan = 0;
     this.events = [];
   }
   _deliver(fn) { if (this.frozen) this.held.push(fn); else fn(); }
   freeze() { this.frozen = true; }
+  /** A hidden page: it no longer steps, but its timers and messages go on. */
+  hide() { this.hidden = true; this.net.rest(); }
+  show() { this.hidden = false; }
   resume() { this.frozen = false; const h = this.held; this.held = []; for (const fn of h) fn(); }
   tick() {
-    if (this.frozen) return;
+    if (this.frozen || this.hidden || !this.net) return;
     const net = this.net, race = this.race, target = net.targetStep();
     const ff = target - net.n > 120;
-    if (ff) { this.ff++; net.wake(); }
+    if (ff) this.ff++;
     while (net.n < target) {
       const inputs = [];
       for (const k of race.players) {
@@ -181,7 +187,7 @@ class Device {
     const race = this.race;
     for (const k of race.karts) {
       const r = this.rec[k.slot];
-      r.shrink[n] = k.shrinkT > 0 ? 1 : 0; r.x[n] = k.x; r.z[n] = k.z; r.y[n] = k.y; r.own[n] = k.puppet ? 0 : 1; r.rescue[n] = k.rescueT > 0 ? 1 : 0; r.hitT[n] = k.hitT; r.ff[n] = ff ? 1 : 0; r.play[n] = k.puppet ? this.net.pp[k.slot].t : null;
+      r.shrink[n] = k.shrinkT > 0 ? 1 : 0; r.x[n] = k.x; r.z[n] = k.z; r.s[n] = k.hit.s; r.fin[n] = k.finished; r.y[n] = k.y; r.own[n] = k.puppet ? 0 : 1; r.rescue[n] = k.rescueT > 0 ? 1 : 0; r.hitT[n] = k.hitT; r.ff[n] = ff ? 1 : 0; r.play[n] = k.puppet ? this.net.pp[k.slot].t : null;
       if (!Number.isFinite(k.x + k.y + k.z + k.yaw + k.vx + k.vz)) this.nan++;
       for (const e of k.events) {
         if (e.type === 'hit') (k.puppet ? this.seen : this.hits)[k.slot].push({ n, kind: e.data.kind });
@@ -212,6 +218,12 @@ class World {
     this.dev = Object.fromEntries(this.devices.map(d => [d.id, d]));
   }
   note(s) { if (this.verbose) console.log(`  [${(this.sched.t / 1000).toFixed(2)} s] ${s}`); }
+  /** A device's page is closed; `back` ms later it is opened again. */
+  reload(id, back) {
+    const old = this.dev[id], i = this.devices.indexOf(old);
+    old.conn.close(); old.net.dispose(); this.relay.detach(id); old.gone = true; this.devices.splice(i, 1);
+    this.sched.after(back, () => { const d = new Device(this, id, old.idx, { comesIn: true }); this.dev[id] = d; this.devices.splice(i, 0, d); });
+  }
   /** Advance simulated time by ms, in 4 ms ticks; each device steps whenever its clock says so. */
   run(ms, stop = null) {
     const end = this.sched.t + ms;
@@ -496,6 +508,66 @@ function checkOwnership() {
   result(B.ff > 0, 'ownership: the returning device fast-forwards', `${B.ff} catch-up frames`);
 }
 
+/* ---------- away and back: a reload, a hidden page, a stall ---------- */
+/** What a device showed of some karts from step `from`: the furthest along the track any went back in a tenth of a second, and the longest any stood still. */
+function watch(dev, slots, from) {
+  const L = dev.world.track.length;
+  let back = 0, still = 0;
+  for (const slot of slots) {
+    const r = dev.rec[slot]; let run = 0;
+    for (let n = from; n < r.s.length; n++) {
+      if (r.s[n - 6] == null || r.fin[n]) continue;
+      back = Math.max(back, mod(r.s[n - 6] - r.s[n] + L / 2, L) - L / 2);
+      const moved = Math.hypot(r.x[n] - r.x[n - 1], r.z[n] - r.z[n - 1]);
+      run = moved < 0.02 && !r.rescue[n] && !(r.hitT[n] > 0) ? run + 1 : 0; still = Math.max(still, run);
+    }
+  }
+  return { back, still: still / 60 };
+}
+
+function checkAway() {
+  const START = COUNTDOWN_STEPS + 25 * 60;
+  const all = [0, 1, 2, 3, 4, 5, 6, 7], kartsOf = { A: [0, 1, 2, 3, 4, 5, 6], B: [7] };
+  for (const [who, id, seer] of [['guest', 'B', 'A'], ['host', 'A', 'B']]) for (const [what, go, back] of [
+    ['reloads, back after 7 s', w => w.reload(id, 7000), () => {}],
+    ['is hidden for 13 s', w => w.dev[id].hide(), w => w.dev[id].show()],
+    ['is suspended for 13 s', w => w.dev[id].freeze(), w => w.dev[id].resume()],
+  ]) {
+    const w = new World({ latency: 80, stall: 0.01, slots: field() }), slots = kartsOf[id], see = w.dev[seer];
+    w.runTo(START);
+    const own = slots.at(-1), was = see.race.karts[own].raceDistance, moves = () => slots.map(s => w.room.race.slots[s].moves || 0);
+    const gone = w.dev[id], from = see.net.n;
+    go(w); w.run(13000); back(w);
+    let atReturn = null;   // the kart as the others see it, and as the device that takes it has it, at the moment it changes hands
+    w.run(8000, () => { const d = w.dev[id], k = d.net && d.race.karts[own]; if (!atReturn && k && !k.puppet && (d !== gone || d.net.n > from + 60)) { const o = see.race.karts[own]; atReturn = { rd: [k.raceDistance, o.raceDistance], lap: [k.lap, o.lap], item: [k.item, o.item], v: k.speed }; } return false; });
+    const seen = watch(see, slots, from), name = `away: the ${who} ${what}`;
+    // a hidden page says so, and a closed one is missed at once; a suspended one is missed after the 2 s of silence
+    const limit = what.includes('suspended') ? 2.4 : 0.5;
+    result(seen.back < 4 && seen.still < limit, `${name}: on the other screen no kart goes back or stands still again`, `furthest back ${seen.back.toFixed(1)} m, longest still ${seen.still.toFixed(2)} s`);
+    result(!!atReturn && Math.abs(atReturn.rd[0] - atReturn.rd[1]) < 12 && atReturn.rd[0] > was + 150 && atReturn.lap[0] === atReturn.lap[1] && atReturn.item[0] === atReturn.item[1] && atReturn.v > 5,
+      `${name}: the kart goes on from where its stand-in had it`, atReturn ? `${was.toFixed(0)} m when it left; taken over at ${atReturn.rd[0].toFixed(0)} m (the other screen: ${atReturn.rd[1].toFixed(0)} m), lap ${atReturn.lap.join('/')}, item ${atReturn.item.join('/')}, ${atReturn.v.toFixed(0)} m/s` : 'never taken over');
+    result(moves().every(n => n === 2), `${name}: its karts change hands twice, out and back`, moves().join(' '));
+  }
+  // nobody else there to stand in: the race goes on from where the last snapshots left it
+  {
+    const w = new World({ latency: 80, slots: field({ humans: ['A'], cpus: 7 }) });
+    w.runTo(START);
+    const was = w.dev.A.race.karts.map(k => k.raceDistance);
+    w.reload('A', 7000); w.run(12000);
+    const now = w.dev.A.race.karts.map(k => k.raceDistance), d = now.map((v, i) => v - was[i]);
+    result(d.every(v => v > 30) && w.dev.A.race.karts.every(k => !k.puppet), 'away: a lone player reloads, and every kart goes on from where it was', `${Math.min(...was).toFixed(0)} to ${Math.max(...was).toFixed(0)} m before, ${Math.min(...now).toFixed(0)} to ${Math.max(...now).toFixed(0)} m 12 s later`);
+  }
+  // a stalled page: the server cuts off a device that sends more than 400 frames in a second
+  for (const ms of [1900, 2600, 6000]) {
+    const w = new World({ latency: 80, slots: field({ humans: ['A'], cpus: 7 }) });
+    w.runTo(START);
+    w.relay.members.get('A').peak = 0;
+    w.dev.A.freeze(); w.run(ms); w.dev.A.resume(); w.run(4000);
+    const peak = w.relay.members.get('A').peak;
+    result(peak < 400 && w.dev.A.net.owns(w.dev.A.race.karts[0]), `away: a device with 8 karts that stalls for ${ms / 1000} s stays under the limit of 400 frames a second`, `at most ${peak}`);
+  }
+}
+
 /* ---------- full race ---------- */
 function offlineReference(trackId, slots) {
   const room = { rules: { cc: 150, level: 'normal' }, race: { trackId, seed: 4242, laps: getTrack(trackId).laps, slots } };
@@ -601,6 +673,7 @@ await run('codec', checkCodec);
 await run('offline', checkOffline);
 await run('items', checkItems);
 await run('ownership', checkOwnership);
+await run('away', checkAway);
 await run('tracking', checkTracking);
 await run('race', checkFullRace);
 console.log(failures ? `\nnet-check: ${failures} FAILED` : '\nnet-check: ok');

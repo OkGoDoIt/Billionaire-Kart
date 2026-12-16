@@ -82,7 +82,11 @@
    track of the thirteen, picked here; main.js asks for the others' files (BKBoot.more) once the title is up. */
 const STARTUP = (() => {
   const all = typeof SHELL !== 'undefined' ? SHELL : [], ids = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
-  const track = new URLSearchParams(location.search).get('track') || ids[Math.floor(Math.random() * ids.length)];
+  // a page that has just moved to another version (?go=) shows the track that the one before it did: its pictures are here already
+  const q = new URLSearchParams(location.search), LAST = 'bk-title-track';
+  let last = null; try { last = sessionStorage.getItem(LAST); } catch {}
+  const track = q.get('track') || (q.has('go') && ids.includes(last) ? last : ids[Math.floor(Math.random() * ids.length)]);
+  try { sessionStorage.setItem(LAST, track); } catch {}
   const later = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
   const ask = list => Promise.all(list.filter(path => path.endsWith('.js')).map(path => new Promise(done => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path, onload: done, onerror: done })))));
   const files = all.filter(p => !later(p));

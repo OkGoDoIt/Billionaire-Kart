@@ -9,7 +9,7 @@
    drives them through the App it is given. */
 import P from './platform.js';
 import { shell } from './bridge.js';
-import { goLink, roomIn, roomOf, ROOM_RE } from '../core/server.js';
+import { goLink, roomIn, roomOf, howIn, ROOM_RE } from '../core/server.js';
 import { goTo } from './go.js';
 import { importMoved, movedChanges } from './store.js';
 import { linkOpened } from '../core/links.js';
@@ -34,7 +34,7 @@ export function parseGameLink(url) {
     const go = goLink(u.searchParams);
     if (go) return go;
     const room = roomIn(u.searchParams);
-    if (room) return { room };
+    if (room) { const how = howIn(u.searchParams); return { room, ...(how && { how }) }; }
     const c = u.searchParams.get('c') || '';
     if (CHALLENGE_RE.test(c)) return { challenge: c };
     const race = KNOWN.tracks.find(id => id === u.searchParams.get('race')), racer = KNOWN.racers.find(id => id === u.searchParams.get('racer'));
@@ -131,7 +131,10 @@ export function routeLink(app, link) {
     return true;
   }
   if (link.room) {
-    app.openRoomLink(link.room);
+    // straight in: the title's tap is a browser's, for its sound
+    app.titleOffers();
+    if (M.screen?.spec.name === 'title') M.reset('main');
+    app.goOnline({ room: link.room, ...(link.how && { how: link.how }) });
     return true;
   }
   if (link.challenge) {

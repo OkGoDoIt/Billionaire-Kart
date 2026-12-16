@@ -23,9 +23,10 @@ const SLOW = { 'share.open': 600000, 'invite.open': 600000, 'media.saveImage': 6
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }
 const handlers = new Map();         // event name -> Set of functions
-/* Links the app sends while the game is still booting, before anything listens for them (src/platform/links.js
-   starts once the title is up): kept, and handed in order to the first listener (contract amendment 10). */
-const kept = new Map([['link.open', []]]);
+/* Events that come before anything listens for them, kept and handed in order to the first listener: links while the game is
+   still booting (src/platform/links.js starts once the title is up; contract amendment 10), and the name and the ways to
+   invite of a game service that signs in before the player goes online (src/platform/rooms.js). */
+const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []]]);
 const KEPT_MAX = 32;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

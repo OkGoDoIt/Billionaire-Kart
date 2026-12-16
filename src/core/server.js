@@ -77,6 +77,8 @@ export async function openSession(ms = 10000) {
 export const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 /** The room an address names, as ?room=BCDF or as a party code (?c=000-443, party-code.js), or ''. */
 export const roomIn = q => { const room = (q.get('room') || '').trim().toUpperCase(); return ROOM_RE.test(room) ? room : readParty(q.get('c'))?.room || ''; };
+/** How a link came about, where its address says so: Game Center's invitations carry the activity they are for (?a=). */
+export const howIn = q => (q.get('a') === 'bk.activity.friends' ? 'gamecenter' : undefined);
 /** The room an address or a scanned code names: https://…/r/BCDF (what Share sends), or one that roomIn reads. Any site's: the
     same game is on a local server and in the apps. '' for none. */
 export function roomOf(url) {
@@ -86,11 +88,11 @@ export function roomOf(url) {
 const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
 /** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
     a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
-    Apple's Games app began (?c=) is a room to open. { go, room, party, track, cc } or null. */
+    Apple's Games app began (?c=) is a room to open. { go, room, party, how, track, cc } or null. */
 export function goLink(q) {
-  const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc');
+  const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc'), how = howIn(q);
   if (!PLACES.includes(go)) return null;
-  return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party }),
+  return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
     ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
 /** The address goLink reads. */

@@ -41,11 +41,12 @@ if (has('invite')) on('invites.changed', d => { ways = clean(d.invites); for (co
 export const invites = () => ways;
 /** Run fn when the list changes. Returns what stops it. */
 export function onInvites(fn) { onWays.add(fn); return () => onWays.delete(fn); }
-/** Open one, at the button that was pressed. 'sent', 'cancelled', or 'failed'. */
+/** Open one, at the button that was pressed. 'sent', 'cancelled', 'menu' (the system's own screen was shown, and nobody can know
+    what was done there), or 'failed'. */
 export async function openInvite(kind, button) {
   const r = button.getBoundingClientRect();
   const answer = await request('invite.open', { kind, anchor: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
-  return answer.ok ? (answer.value.result === 'sent' ? 'sent' : 'cancelled') : answer.error.code === 'cancelled' ? 'cancelled' : 'failed';
+  return answer.ok ? (['sent', 'menu'].includes(answer.value.result) ? answer.value.result : 'cancelled') : answer.error.code === 'cancelled' ? 'cancelled' : 'failed';
 }
 
 /* ---------- the name it suggests ---------- */

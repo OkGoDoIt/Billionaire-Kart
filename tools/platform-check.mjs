@@ -27,7 +27,7 @@
        a key there: the remote's buttons with the remote alone, the controller's with one connected. With the remote
        alone the kart accelerates by itself, Down brakes, Left steers, and Back pauses; a controller turns that off.
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
-       the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
+       the title); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
        changes nothing; a damaged link, or one with nothing to bring, shows nothing; the launch link is taken once, and
        a link sent during boot is kept; a link during a race waits for the race to end; one held through a Quick Race
@@ -596,11 +596,8 @@ async function deviceCases() {
   }
   {
     // told it is out of date on the way in from a room link: progress, then the new version with the room to go to
-    const c = await open({ shell: device({ launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'old' }) });
+    const c = await open({ shell: device({ launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'old' }), first: ['title', 'online'] });
     const { page } = c;
-    await wait(page, 800);
-    ok(/to join room BCDF/.test(await words(page)), 'device copy: a room link waits for the tap on the title');
-    await page.keyboard.press('Enter');
     ok(await state(page, 'updating'), 'device copy, out of date: the hub says it is updating');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'update.progress', data: { done: 1048576, total: 3145728 } }));
     await wait(page, 300);
@@ -631,9 +628,8 @@ async function deviceCases() {
   // which other versions an app can load, as it tells the server: none for a store build, the site's own for one whose
   // shell only knows that, any for one that can fetch the kept ones too, and then it is asked for that one
   for (const [caps, move] of [[['store', 'links'], 'none'], [['store', 'links', 'updates'], 'site'], [['store', 'links', 'updates', 'updates.kept'], 'any']]) {
-    const c = await open({ shell: device({ caps, launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'kept' }) });
+    const c = await open({ shell: device({ caps, launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'kept' }), first: ['title', 'online'] });
     const { page } = c;
-    await wait(page, 800); await page.keyboard.press('Enter');
     await page.waitForFunction(() => ['updating', 'store', 'stuck'].includes(BK.app.online?.state), null, { timeout: 15000 }).catch(() => {});
     const hello = await page.evaluate(() => __socks[0].sent[0]), ask = (await updates(page))[0];
     ok(hello.move === move && hello.to === 'BCDF' && (move !== 'any' ? !ask : JSON.stringify(ask.args) === JSON.stringify({ race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' })), `device copy: hello says move "${hello.move}" and where it is headed` + (ask ? `, and the app is asked for ${JSON.stringify(ask.args)}` : ''));
@@ -1355,12 +1351,8 @@ try {
     const c = await open({ shell: {} });
     const { page } = c;
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=bcdf', source: 'scheme' } }));
-    await wait(page, 400);
-    ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'title' && /join room BCDF/.test(document.querySelector('.press').textContent) && !BK.app.online),
-      'room link on the title: the title says it will join room BCDF and waits for the tap');
-    await page.keyboard.press('Enter');
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 }).catch(() => {});
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'room link, after the tap: the online hub, joining BCDF');
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'room link on the title: straight into the online hub, joining BCDF');
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=QRST', source: 'universal' } }));
     await page.waitForFunction(() => BK.app.online?.pendingJoin === 'QRST', null, { timeout: 30000 }).catch(() => {});
@@ -2197,7 +2189,7 @@ try {
         ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
         ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
         ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
-        ['a phone app opened by a room link', { form: 'phone', launchUrl: '/?room=WXZB' }, true, false, 'Tap to join room WXZB'],
+        ['a phone app opened by a challenge', { form: 'phone', launchUrl: '/?c=abcdefghij' }, true, false, 'Tap to start'],
         ['a phone browser', null, true, false, 'Tap to start'],
       ]) {
         const c = await open({ shell, phone, passes: true });

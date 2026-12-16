@@ -21,7 +21,7 @@ import { roomName } from './room-name.js';
 import { Nearby } from './nearby.js';
 import { tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
-import { roomOf, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
+import { roomOf, howIn, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 
@@ -126,12 +126,13 @@ export class Online {
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null, go = null, party = null, back = false, how = 'link' } = {}) {
-    if (code && !keptAt) { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u); }
+  async enter({ room: code = null, go = null, party = null, back = false, how = null } = {}) {
+    how ||= howIn(new URLSearchParams(location.search)) || 'link';
+    if ((code || party) && !keptAt) { const u = new URL(location.href); for (const k of ['room', 'a']) u.searchParams.delete(k); history.replaceState(history.state, '', u); }
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
-    this.joinedBy = code ? { how: go || back ? 'back' : how } : null;   // how they came to the room, for the tally
+    this.joinedBy = code ? { how: go || back ? 'back' : how } : party ? { how } : null;   // how they came to the room, for the tally
     this.pendingGo = !code && ['find', 'create', 'join'].includes(go) ? go : null;   // what the website's link said, or what was asked for before an update
     this.back = back;          // back to a room after the game was started again: it may have closed meanwhile
     this.party = party;        // Apple's Games app began it: every friend who comes with it gets the same room
@@ -473,7 +474,7 @@ export class Online {
     const prev = this.room; this.room = room; this.asked = null; this.orFind = this.back = false;
     if (prev?.code !== room.code) keepAddress(room.code);
     this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
-    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', ...(this.joining && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
+    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', ...((this.joining || this.party) && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = this.joinedBy = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) {
@@ -927,7 +928,7 @@ export class Online {
       ways.replaceChildren(...invites().map(({ kind, label }) => {
         const b = M.btn(label, async () => {
           const how = await openInvite(kind, b);
-          track('invite', { room: code, how: how === 'sent' ? 'shared' : 'cancelled', via: kind, members: this.room?.members.length });
+          track('invite', { room: code, how: how === 'sent' ? 'shared' : how === 'menu' ? 'menu' : 'cancelled', via: kind, members: this.room?.members.length });
           if (how === 'failed') say('Try again', b, label);
         }, { cls: 'small' });
         return b;

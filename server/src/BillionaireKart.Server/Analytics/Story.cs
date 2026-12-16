@@ -46,7 +46,7 @@ public static class Story
                 case "cup_start": Add(at, $"Started the {Names.Cup(Str(p, "cup") ?? "")}", "", CupDetail(p)); break;
                 case "cup_end": Add(at, $"Finished the {Names.Cup(Str(p, "cup") ?? "")}{(Num(p, "rank") is double cupRank ? " " + Ordinal((int)cupRank) : "")}", Num(p, "rank") is 1 ? "good" : ""); break;
                 case "share": Add(at, Str(p, "how") switch { "shared" => "Shared the result", "copied" => "Copied a link to the result", "saved" => "Saved the result’s picture", _ => "Tapped Share and did not send it" }, Str(p, "how") is "shared" or "copied" or "saved" ? "good" : ""); break;
-                case "invite": Add(at, Str(p, "how") == "cancelled" ? "Began sending a room link" : "Sent a link to their room", Str(p, "how") == "cancelled" ? "" : "good"); break;
+                case "invite": Add(at, Str(p, "how") is "cancelled" or "menu" ? "Began sending a room link" : "Sent a link to their room", Str(p, "how") == "cancelled" ? "" : "good"); break;
                 case "challenge_open": Add(at, "Opened someone’s shared result"); break;
                 case "room_enter": Add(at, $"{(Str(p, "by") switch { "create" => "Opened", "find" => "Was matched into", _ => "Joined" })} a {(Flag(p, "public") ? "public" : "friends’")} room", "", Num(p, "members") is > 1 and var m ? $"{m:0} people in it" : null); break;
                 case "online_connect": if (p.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False) Add(at, Flag(p, "racing") ? "Lost the connection in a race" : "Lost the connection", "bad"); break;

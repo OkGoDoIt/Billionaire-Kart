@@ -57,6 +57,20 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await clean(c, 'room.state, invite, and the name');
   }
 
+  // a game service that signs in before the player goes online, and whose own screen says nothing of what was done there
+  {
+    const early = [{ ev: 'identity.changed', data: { suggestedName: 'Early' } }, { ev: 'invites.changed', data: { invites: [{ kind: 'gamecenter', label: 'Invite friends' }] } }];
+    const c = await open({ shell: { caps: ['store', 'rooms', 'invite', 'suggestedName'], early, replies: { 'invite.open': { ok: true, value: { result: 'menu' } } } } }), { page } = c;
+    await toMain(page); await online(page);
+    await page.evaluate(() => BK.app.online.create());
+    ok((await sent(page))[0]?.name === 'Early', 'a name that came before online play was loaded is there all the same');
+    await route(page); await wait(page, 200);
+    const b = page.locator('.ol-code-side .btn', { hasText: 'Invite friends' });
+    ok(await b.count() === 1, 'and so is the invite button'); await b.click(); await wait(page, 200);
+    ok(await b.textContent() === 'Invite friends' && await page.evaluate(async () => (await import('/src/platform/rooms.js')).openInvite('gamecenter', document.body)) === 'menu', 'invite.open answers menu: nothing is said of it, and it does not count as cancelled');
+    await clean(c, 'early name and invites');
+  }
+
   // ?go= in an app, warm and cold
   {
     const c = await open({ shell: {} });
@@ -67,7 +81,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
       ok(got === want, `${url}: ${got}`);
     }
     await page.evaluate(() => { BK.app.goOnline = o => (window.__online = o); BK.app.openPad = c => (window.__pad = c, true); BK.app.continueCup = () => (window.__cup = true); });
-    for (const [url, want] of [['SITE/play?go=friends', { go: 'create' }], ['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }]]) {
+    for (const [url, want] of [['SITE/play?go=friends', { go: 'create' }], ['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }], ['SITE/play?a=bk.activity.friends&c=000-443', { room: 'BCDF', how: 'gamecenter' }], ['SITE/play?a=bk.activity.friends&c=2CF-GHJ', { go: 'create', party: '2CF-GHJ', how: 'gamecenter' }]]) {
       await page.evaluate(() => { window.__online = null; BK.app.menus.reset('main'); }); await link(page, url); await wait(page, 300);
       const got = await page.evaluate(() => window.__online);
       ok(JSON.stringify(got) === JSON.stringify(want), `${url}: ${JSON.stringify(got)}`);
@@ -89,6 +103,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const cold = await open({ shell: { launchUrl: '/play?go=trial&track=davos' }, first: ['title', 'racers'] }); await wait(cold.page, 600);
     ok((await at(cold.page)).screen === 'racers' && (await at(cold.page)).flow.track === 'davos', 'the link that opened the app: straight to the Time Trial');
     await clean(cold, 'cold go link');
+    const room = await open({ shell: { launchUrl: '/r/BCDF' }, first: ['title', 'online'] }); await room.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 20000 }).catch(() => {});
+    ok(await room.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'an app opened by a room link goes straight in, with no tap at the title');
+    await clean(room, 'cold room link');
   }
   // the same in a browser's address
   for (const [query, want] of [['?go=trial&track=davos&cc=200', 'racers:davos:200'], ['?go=howto', 'howto::'], ['?c=000-443', 'title::?room=BCDF']]) {

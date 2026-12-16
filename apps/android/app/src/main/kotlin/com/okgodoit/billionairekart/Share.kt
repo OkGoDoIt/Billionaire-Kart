@@ -24,16 +24,20 @@ import java.util.concurrent.Executors
  * `share.open` and `media.saveImage` (contract 3.6.5) on Android phones and tablets.
  * - Share: the system share sheet (`ACTION_SEND` in `Intent.createChooser`) with the picture as a FileProvider
  *   `content://` URI (authority `<package>.files`, `xml/file_paths.xml`: only `cacheDir/share/`) and the text and link
- *   as `EXTRA_TEXT`. The chooser's IntentSender callback says a target was picked ('shared'); the sheet closing
- *   without one is 'cancelled'.
+ *   as `EXTRA_TEXT`. The chooser's IntentSender callback says a target was picked ('shared', and `via` which one); the
+ *   sheet closing without one is 'cancelled'.
  * - Save picture: MediaStore insert into `Pictures/Billionaire Kart` (API 29+, no storage permission), pending until
  *   the bytes are written. Below API 29 the capability is not announced.
  * One at a time; the caller already holds side effects to the foreground and one per 2 s (3.4).
  */
 class Share(private val activity: ComponentActivity, private val debug: Boolean) {
 
-    /** [result] 'shared' | 'cancelled' | 'saved', or [code] one of the contract's error codes. */
-    data class Outcome(val result: String? = null, val code: String? = null, val message: String = "")
+    /** [result] 'shared' | 'cancelled' | 'saved', or [code] one of the contract's error codes. [via]: the component that
+        was picked ("com.whatsapp/.ContactPicker"), never a person or a conversation; null when Android does not say. */
+    data class Outcome(val result: String? = null, val code: String? = null, val message: String = "", val via: String? = null) {
+        /** The reply's value; `via` is left out when it is null. */
+        fun value(): JSONObject = JSONObject().put("result", result).apply { if (via != null) put("via", via) }
+    }
 
     data class Image(val mime: String, val bytes: ByteArray, val name: String)
 
@@ -55,8 +59,9 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
         override fun onReceive(context: Context, intent: Intent) {
             if (pending == null) return
             chosen = true
-            if (debug) Log.i(TAG, "share target: ${intentChosen(intent)}")
-            finish(Outcome("shared"))
+            val via = intentChosen(intent)
+            if (debug) Log.i(TAG, "share target: $via")
+            finish(Outcome("shared", via = via))
         }
     }
 

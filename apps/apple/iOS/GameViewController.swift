@@ -291,7 +291,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo"]
+        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
         #if DEBUG
@@ -307,6 +307,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
 
+        // only the fact: iOS does not hand over the picture, and the app does not look for it
+        NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.bridge.send(event: "app.screenshot")
+        }
         bridge.onRequest("device.info", cap: "deviceInfo") { [weak self] a, reply in
             guard a.isEmpty else { return reply(.failure(.invalid("device.info"))) }
             guard let self else { return }
@@ -442,7 +446,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             let finish = { (result: String) in
                 guard !answered else { return }
                 answered = true
-                reply(.success(["result": result]))
+                var value = ["result": result]
+                // the app or action it went to ("com.apple.UIKit.activity.Message"): never a person or a conversation
+                if completed { value["via"] = activity?.rawValue }
+                reply(.success(value))
             }
             if completed { return finish("shared") }
             if activity == nil { return finish("cancelled") }

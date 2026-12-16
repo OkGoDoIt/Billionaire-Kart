@@ -1004,13 +1004,13 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     lapSigns.place(s, [mc[0] + Math.sin(yaw + Math.PI) * 1.22, mc[1], mc[2] + Math.cos(yaw + Math.PI) * 1.22], yaw + Math.PI, 25.4, 4.96);
     // the price tag, hung from the lantern down the south-east face of the dome
     const tagYaw = 3 * Math.PI / 4, dirX = Math.sin(tagYaw), dirZ = Math.cos(tagYaw), tc = [x0 + dirX * 13.2, track.py[i0] + 37.5, z0 + dirZ * 13.2];
-    const t = atlas.add(560, 360, (g, w, h) => {
+    const tag = C.makeAtlas(group, 1024, { cutout: true }), t = tag.add(560, 360, (g, w, h) => {
       g.fillStyle = '#fff6d8'; g.beginPath(); g.moveTo(w * 0.16, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(w * 0.16, h); g.lineTo(0, h / 2); g.closePath(); g.fill();
       g.fillStyle = '#7a6a4a'; g.beginPath(); g.arc(w * 0.12, h / 2, 14, 0, 7); g.fill();
       fitText(g, 'SOLD', w * 0.58, h * 0.4, w * 0.74, 190, F, '#b3122a', { lines: 1 });
       fitText(g, 'TO THE HIGHEST BIDDER', w * 0.58, h * 0.78, w * 0.74, 44, SANS, '#12142b', { lines: 1 });
     });
-    atlas.place2(t, tc, tagYaw, 13, 8.4);
+    tag.place2(t, tc, tagYaw, 13, 8.4); tag.flush();
     const top = new THREE.Vector3(x0 + dirX * 2.6, track.py[i0] + 47.5, z0 + dirZ * 2.6), hole = new THREE.Vector3(tc[0] - Math.cos(tagYaw) * 5.7, tc[1], tc[2] + Math.sin(tagYaw) * 5.7);
     rig.add('string', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([top, top.clone().lerp(hole, 0.5).add(new THREE.Vector3(dirX * 1.5, 0, dirZ * 1.5)), hole]), 12, 0.12, 5));
     group.add(C.fewDraws(rig.build({ marquee: plastic(0x12142b, 0.5, 0.3), string: plastic(0x7a6a4a, 0.8) }, { cast: false })));

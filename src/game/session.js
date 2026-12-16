@@ -6,7 +6,7 @@ import { RaceView } from '../render/raceview.js';
 import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
-import { Hud, FieldBoard } from '../ui/hud.js';
+import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
 import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
@@ -26,6 +26,9 @@ function standIn(ai) {
   const inp = ai.think(STEP), k = ai.kart;
   return { ...inp, item: false, itemBack: false, throttle: k.speed > k.race.cls.top * STAND_IN_PACE ? 0 : inp.throttle, drift: false };
 }
+
+/* What a stand-in forgets between turns at the wheel. */
+const FRESH = { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null };
 
 export const STEP = 1 / 60;
 // Keep a slow foreground race in real time down to 4 fps. Bound catch-up after
@@ -93,7 +96,7 @@ export class RaceSession {
     if (n === 1 && isTouchDevice() && !config.auto) {
       const S = app.save?.settings || {};
       // tricks are automatic on touch unless the phone is flicking them (flick to trick, src/game/app.js)
-      this.touch = new TouchControls(app.ui, app.input, this.race.players[0], { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics });
+      this.touch = new TouchControls(app.ui, app.input, this.race.players[0], { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
       this.huds[0].root.classList.add('hud-touch'); this.race.players[0].autoTrick = !app.flickReady?.();
       // touch play gets the steering assist by default (issue #136); the Options toggle governs the other controls
       if (config.mode !== 'timetrial') this.race.players[0].assist = { steer: 1 };
@@ -168,6 +171,7 @@ export class RaceSession {
 
   _onEvent(kind, e, kart) {
     this.tally?.event(kind, e, kart);
+    this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);
     if (this.app.haptics?.native) { if (kind !== 'kart') this.app.haptics.race(e); else if (this.hudOf.has(kart)) this.app.haptics.kart(kart.playerIndex, e, kart); }   // the app's own feel for this moment (src/platform/haptics.js)
     const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
@@ -245,7 +249,7 @@ export class RaceSession {
       while (this.acc >= STEP) {
         view.snapshot();
         let inp = inputs;
-        if (this.autopilots) inp = this.autopilots.map(a => a.think(STEP));
+        if (this.autopilots) inp = this.autopilots.map(a => a.think(STEP)); else inp = this._withAway(inputs);
         race.step(STEP, inp);
         this.routeCues?.step();
         this.acc -= STEP; stepped = true;
@@ -297,7 +301,7 @@ export class RaceSession {
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
     // with the pause menu up, a stand-in drives each of this screen's karts until the player resumes (a finished kart cruises as usual)
     const stand = !this.autopilots && this.menuOpen, drivers = this.autopilots || (stand ? this._standIns() : null);
-    const think = () => drivers ? drivers.map(a => a.kart.puppet || a.kart.finished ? undefined : stand ? standIn(a) : a.think(STEP)) : inputs;
+    const think = () => drivers ? drivers.map(a => a.kart.puppet || a.kart.finished ? undefined : stand ? standIn(a) : a.think(STEP)) : this._withAway(inputs);
     let target = net.targetStep();
     if (target - net.n > 120) {
       while (net.n < target) { race.step(STEP, []); for (const k of race.karts) k.events.length = 0; race.events.length = 0; }
@@ -334,11 +338,22 @@ export class RaceSession {
     });
   }
 
-  /** Online, the drivers that take this screen's karts while the pause menu is up: the room's CPU level, fresh each time it opens. */
+  /** A player whose phone has been silent for a few seconds (src/pad/screen.js): the stand-in has the wheel until it is back. Once per step. */
+  _withAway(inputs) {
+    if (!inputs.some(s => s?.away)) { this.stoodIn = null; return inputs; }
+    return inputs.map((s, i) => {
+      const ai = s?.away && this._standIns()[i];
+      if (!ai || ai.kart.finished || ai.kart.puppet) return s;
+      if (!(this.stoodIn ||= new Set()).has(i)) { this.stoodIn.add(i); Object.assign(ai, FRESH); }
+      return standIn(ai);
+    });
+  }
+
+  /** The drivers that take this screen's karts while nobody is at the controls: online while the pause menu is up, and for a phone that dropped out. The room's CPU level online. */
   _standIns() {
     if (!this.standIns) {
-      const level = this.net.room.rules?.level || 'normal';
-      this.standIns = this.race.players.map((k, i) => new AIDriver(k, level, makeRng((((this.net.room.race?.seed | 0) ^ (k.slot * 7919 + i)) >>> 0) || 1)));
+      const level = (this.net ? this.net.room.rules?.level : this.config.level) || 'normal', seed = this.net ? this.net.room.race?.seed : this.config.seed;
+      this.standIns = this.race.players.map((k, i) => new AIDriver(k, level, makeRng((((seed | 0) ^ ((k.slot | 0) * 7919 + i)) >>> 0) || 1)));
     }
     return this.standIns;
   }
@@ -348,7 +363,7 @@ export class RaceSession {
       if (p === this.menuOpen) return;
       this.menuOpen = p; if (p) this.tally?.paused();
       this.watchPause?.setVisible(!p);
-      if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
+      if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, FRESH); }
       this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }

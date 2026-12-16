@@ -56,11 +56,12 @@ export class App {
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
     this.input.onSystemKey = e => this._systemKey(e);
-    this.input.onJoinKey = device => this.menus.screen?.spec.name === 'join' && device !== 'kb' && this.menus.handle('confirm', device);
+    this.input.onJoinKey = (device, code) => this.menus.screen?.spec.name === 'join' && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
     this.input.onAnyInput = () => this.audio?.unlock?.();
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
     this.input.onPadFound = i => this._padFound('pad' + i);
+    try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
@@ -282,10 +283,15 @@ export class App {
     if (P.has('orientation.lock')) return false;                    // an app that holds the screen sideways itself (an upright frame is only its turn)
     return this.gfx.width <= this.gfx.height;
   }
+  /** Can phones be controllers now? They reach this screen through the game's server. (A phone is no screen to gather
+      around, unless its game plays on a TV.) */
+  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
+  /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
+  openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
   /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone
       cannot say so: it starts life as 'kb' and touch never overwrites it. A connected pad, a pad that has
       driven the menus, or a real key press are the honest signals. */
-  _nonTouchPlayer() { return this.input.lastDevice.startsWith('pad') || this.input.pads().length > 0 || this.input.kbUsed; }
+  _nonTouchPlayer() { return /^(pad|phone)/.test(this.input.lastDevice) || this.input.pads().length > 0 || this.input.kbUsed; }
   /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
   _lockLandscape(on) { P.orientation(on ? 'landscape' : 'any'); P.chrome(on); }   // inside an app: its own lock, and the system's bars out of the way
   _onTurn() {
@@ -444,13 +450,14 @@ export class App {
   }
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
-    const f = this.flow; this.gp = null;
+    const f = this.flow; this.gp = null; this.input.phones?.lineup();
     this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
   }
   /** A friend's challenge (ui/challenge.js), once the racer is picked: its track, or its cup. */
   startChallenge() { const c = this.flow.challenge; if (c.mode === 'cup') this.startCup(c.cupDef); else this.startSingle(c.trackDef.id); }
   startCup(cup, grid = null) {
     if (this._askFlick(() => this.startCup(cup, grid))) return;
+    if (!grid) this.input.phones?.lineup();
     const f = this.flow, tracks = cupTracks(cup), humans = f.racers.map(id => RACER_BY_ID[id]);
     const rivals = grid || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
     const field = [...rivals, ...f.racers];
@@ -514,6 +521,7 @@ export class App {
   restartRace() {
     const config = this.lastConfig;
     if (!config) return;
+    if (this.input.phones && !this.gp && !this.flow.challenge) { this.input.phones.lineup(); config.players = this._players(); }
     this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;
     const players = config.players.map(player => ({ ...player, autoTrick, smartSteer }));

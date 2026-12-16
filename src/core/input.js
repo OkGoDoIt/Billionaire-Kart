@@ -146,6 +146,7 @@ export class Input {
     this.onMenu = null;                    // (action, device) => void
     this.onSystemKey = null;               // (keydown event) => void, a key pressed with Cmd held
     this.onAnyInput = null;                // first interaction (to unlock audio)
+    this.phones = null;                    // phones paired as controllers (src/pad/screen.js): null until there are any
     this.onPadLost = null; this.onPadFound = null; this.padsSeen = new Set();   // (index) => void, see _watchPads
     this.lastDevice = 'kb'; this.kbUsed = false; this.padPrev = [{}, {}, {}, {}]; this.padRepeat = [0, 0, 0, 0];
     this.states = [blank(), blank(), blank(), blank()];
@@ -175,7 +176,7 @@ export class Input {
       // in an app with no real keyboard (a TV remote), keys drive the menus but join no one: the remote's Center is
       // Enter, which a shared keyboard's Player 2 owns (src/core/keyboard.js), so its keys count as the solo keyboard
       const remote = !!shell && !hasKeyboard(), dev = remote ? 'kb' : this._kbDeviceFor(code);
-      if (!remote && this.onJoinKey?.(dev)) { e.preventDefault(); return; }
+      if (!remote && this.onJoinKey?.(dev, code)) { e.preventDefault(); return; }
       if (menuKey(code) && this._menu(menuKey(code), dev)) e.preventDefault();
       if (code === 'KeyR' || code === 'Backslash') { const d = this._rescueDevice(code); if (d) this._menu('reset', d); }
       if (code === 'KeyM') this._menu('mute', 'kb');
@@ -215,9 +216,9 @@ export class Input {
 
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
-  devices() { return ['kb1', 'kb2', ...this.pads()]; }
-  /** A TV app with no controller connected: the remote is all there is to drive with. */
-  remoteAlone() { return formFactor() === 'tv' && !this.pads().length; }
+  devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
+  /** A TV app with no controller or phone connected: the remote is all there is to drive with. */
+  remoteAlone() { return formFactor() === 'tv' && !this.pads().length && !this.phones?.ids().length; }
 
   _kb(layout, dt, out) {
     const K = this.keyBinds[layout], down = list => list.some(c => this.keys.has(c) || this.tapped.has(c));
@@ -265,12 +266,14 @@ export class Input {
   poll(dt) {
     this._watchPads();
     this._padMenus(dt);
+    this.phones?.poll(dt);
     for (let p = 0; p < this.assign.length; p++) {
       const dev = this.assign[p], out = this.states[p];
-      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0;
+      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false;
       if (dev === 'any') {
         this._kb('kb', dt, out);
         for (let i = 0; i < 4; i++) this._pad(i, out);
+        this.phones?.read(null, out);
         const t = this.touch;
         if (t.active) {
           if (Math.abs(t.steer) > Math.abs(out.steer)) out.steer = t.steer;
@@ -281,6 +284,7 @@ export class Input {
         if (t.active && t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
       else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out);
+      else if (dev.startsWith('phone')) this.phones?.read(dev, out);
       out.steer = clamp(out.steer, -1, 1);
     }
     this.tapped.clear();   // read once, then gone
@@ -361,6 +365,7 @@ export class Input {
     for (const [index, pulse] of this.motorPulses) {
       if (player == null || pulse.player === player) this._endPulse(index);
     }
+    this.phones?.rumble(player == null ? 'any' : this.assign[player], 0, 0, 0);
     if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
@@ -372,6 +377,7 @@ export class Input {
     const off = this.rumbleOn?.() === false;
     if (off && shell) return;
     const dev = this.assign[player];
+    if (!off) this.phones?.rumble(dev, strong, weak, ms);
     const ids = off ? [] : dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
     for (const index of ids) {
       const gp = navigator.getGamepads?.()[index];

@@ -1,5 +1,6 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pads;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
@@ -82,6 +83,7 @@ builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
 builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
+builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
@@ -172,6 +174,7 @@ TallyApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
+app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers
 app.MapRazorPages();
 
 app.Run();

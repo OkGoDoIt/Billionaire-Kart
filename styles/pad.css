@@ -1,0 +1,126 @@
+/* The page of a phone that is a controller (pad/index.html, src/pad/page.js), on the game's own tokens and after its own
+   styles. The driving controls are src/ui/touch.js's own markup (.tc …), only dressed here.
+   --pc is the player's color, --rc the racer's. A name of more than nine letters wears .long; every name box is sized so
+   that the longest one ("Larry & Sergey", 7.6 em in the display face) fits on its line. Nothing is ever cut.
+   The composition is the racer's card in the middle (.pad-card, the one the Join screen shows), the item in a place of
+   its own by the steering thumb (.pad-item), and the two controls. */
+
+/* --p is one point of a 390-high phone lying down (with 700 between the notches), or of a 390 x 780 one held upright; everything scales with it */
+.pad { --p: min((100vw - var(--safe-l) - var(--safe-r)) / 700, 100vh / 390); position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font-family: var(--display); color: #fff;
+  background: radial-gradient(ellipse 75% 95% at 50% 42%, color-mix(in srgb, var(--pc) 78%, #fff) 0%, var(--pc) 46%, color-mix(in srgb, var(--pc) 70%, #12142b) 100%); }
+@supports (height: 1dvh) { .pad { --p: min((100vw - var(--safe-l) - var(--safe-r)) / 700, 100dvh / 390); } }
+@media (orientation: portrait) { .pad { --p: min(100vw / 390, 100vh / 780); background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 84%, #fff), var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, #12142b)); } @supports (height: 1dvh) { .pad { --p: min(100vw / 390, 100dvh / 780); } } }
+.pad b, .pad h1, .pad h2 { font-weight: normal; margin: 0; } .pad p { margin: 0; } .pad button { font-family: var(--display); }
+.pad-out { paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); line-height: 1; padding-top: 0.12em; }
+.pad-card, .pad-item, .pad-said { pointer-events: none; }
+.pad-pause, .pad-back { position: absolute; z-index: 5; top: calc(var(--p) * 14 + var(--safe-t)); }
+.pad-pause { right: calc(var(--p) * 12 + var(--safe-r)); width: max(48px, var(--p) * 54); height: max(48px, var(--p) * 54); border-radius: 50%; border: calc(var(--p) * 4) solid var(--ink); background: linear-gradient(180deg, #fff, #dfe4f2); color: var(--ink); font-size: calc(var(--p) * 22); line-height: 1; padding: calc(var(--p) * 3) 0 0; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); }
+.pad-back { left: calc(var(--p) * 12 + var(--safe-l)); } .pad-back .back { --u: calc(var(--p) * 8.4); width: max(48px, var(--p) * 54); height: max(48px, var(--p) * 54); }
+
+/* ---- the racer's card: the seat the Join screen shows (styles/join.css .pj.full .pj-seat), with a white edge to stand on its own color ---- */
+.pad-card { --w: calc(var(--p) * 236); --k: calc(var(--w) / 25.2); position: absolute; z-index: 1; left: calc(50% + var(--p) * 14); top: calc(var(--p) * 18 + var(--safe-t)); bottom: calc(var(--p) * 24 + var(--safe-b) * 0.6); width: var(--w); transform: translateX(-50%); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; gap: calc(var(--k) * 1) 0; align-items: center; padding: calc(var(--k) * 1) calc(var(--k) * 1.1) calc(var(--k) * 0.9);
+  border: calc(var(--k) * 0.5) solid var(--ink); border-radius: calc(var(--k) * 2.8); background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 80%, #fff), var(--pc) 60%); box-shadow: inset 0 calc(var(--k) * 0.35) 0 rgba(255,255,255,0.45), 0 0 0 calc(var(--k) * 0.5) #fff, 0 calc(var(--k) * 1.4) 0 calc(var(--k) * 0.3) rgba(0,0,0,0.32); }
+.pad-pn { font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-left: calc(var(--k) * 0.4); white-space: nowrap; }
+.pad-kind { color: var(--ink); padding-right: calc(var(--k) * 0.4); } .pad-kind svg { display: block; width: calc(var(--k) * 5.4); height: calc(var(--k) * 4); }
+.pad-face { grid-column: 1 / -1; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; object-fit: cover; object-position: 50% 24%; border-radius: calc(var(--k) * 1.8); border: calc(var(--k) * 0.5) solid var(--ink); background: var(--rc); box-shadow: 0 calc(var(--k) * 0.5) 0 rgba(0,0,0,0.3); }
+.pad-name { grid-column: 1 / -1; justify-self: center; font-size: calc(var(--k) * 5.2); line-height: calc(var(--k) * 4.8); padding-top: 0.14em; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke: 0.15em var(--ink); } .pad-name.long { font-size: calc(var(--k) * 2.95); -webkit-text-stroke-width: 0.17em; }
+.pad-rank { white-space: nowrap; font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-right: calc(var(--k) * 0.4); } .pad-rank span { font-size: 0.46em; margin-left: 0.08em; }
+.pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }
+@media (orientation: portrait) { .pad-card { --w: calc(var(--p) * 226); left: 50%; bottom: auto; height: calc(var(--k) * 39.5); } }
+
+/* ---- the item: the race screen's own slot (styles/hud.css .hud-item), empty, rolling, and full, with its name under it and how to use it on it ---- */
+.pad-item { --s: calc(var(--p) * 110); --x: calc(var(--p) * 112 + var(--safe-l)); position: absolute; z-index: 1; left: calc(var(--x) - var(--s) / 2); top: calc(var(--p) * 14 + var(--safe-t)); width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4170 0%, #171a36 55%, #0b0d20 100%); box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.085) var(--gold), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
+/* empty: the place an item will land, in the player's own color, and quiet */
+.pad-item.empty { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--pc) 48%, #12142b), color-mix(in srgb, var(--pc) 66%, #12142b)); box-shadow: inset 0 calc(var(--s) * 0.07) calc(var(--s) * 0.08) rgba(0,0,0,0.35), 0 0 0 calc(var(--s) * 0.03) rgba(255,255,255,0.45); }
+.pad-item.rolling, .pad-item.counting { box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.075) rgba(255,255,255,0.9), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
+.pad-item::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(255,255,255,0), rgba(255,255,255,0.28), rgba(255,255,255,0) 40%); opacity: 0; }
+.pad-item img { width: 92%; height: 92%; border-radius: 50%; object-fit: cover; } .pad-item.empty img, .pad-item.counting img { display: none; }
+.pad-item.rolling::before { opacity: 1; animation: pad-spin 0.5s linear infinite; } .pad-item.rolling img { filter: blur(calc(var(--s) * 0.015)) brightness(1.15); }
+.pad-item.pop { animation: pad-pop 0.32s cubic-bezier(.2,1.6,.4,1); } .pad-item.golden { animation: pad-pulse 0.4s ease-in-out infinite alternate; }
+.pad-uses { position: absolute; right: calc(var(--s) * -0.05); top: calc(var(--s) * -0.02); font-size: calc(var(--s) * 0.4); color: var(--gold); -webkit-text-stroke-width: 0.18em; }
+.pad-said { position: absolute; z-index: 1; --x: calc(var(--p) * 112 + var(--safe-l)); left: var(--x); top: calc(var(--p) * 143 + var(--safe-t)); transform: translateX(-50%); width: calc(var(--p) * 212); text-align: center; text-wrap: balance; font-size: calc(var(--p) * 27); line-height: 0.98; padding-top: 0.1em; -webkit-text-stroke-width: 0.17em; }
+/* the countdown stands where an item will */
+.pad-count { font-size: calc(var(--s) * 0.84); line-height: 0.8; padding-top: 0.27em; color: var(--gold); -webkit-text-stroke-width: 0.1em; }
+@keyframes pad-spin { to { transform: rotate(1turn); } }
+@keyframes pad-pop { from { transform: scale(0.55); } to { transform: none; } }
+@keyframes pad-pulse { from { transform: none; } to { transform: scale(1.06); } }
+@media (orientation: portrait) {
+  .pad-item { --s: calc(var(--p) * 126); --x: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 200); }
+  .pad-said { left: calc(var(--r) + var(--p) * 125); transform: none; top: auto; bottom: calc(var(--safe-b) + var(--p) * 256); width: calc(var(--p) * 200); text-align: left; text-wrap: wrap; font-size: calc(var(--p) * 29); }
+}
+@media (prefers-reduced-motion: reduce) { .pad-item.pop, .pad-item.golden, .pad-item.rolling::before { animation: none; } }
+
+/* ---- the driving controls: touch.js as it is, dressed for a screen with nothing behind it ---- */
+/* --r is the thumb's travel, thumbTravel() in src/ui/touch.js: src/pad/page.js sets it, and the track is drawn to match */
+.pad .tc { --b: calc(var(--p) * 8); z-index: auto; } .pad .tc-pause, .pad .tc-tap img, .pad .tc-up img { display: none; }
+.pad .tc-zone { z-index: 2; }
+.pad .tc-stick { opacity: 1; left: calc(var(--r) + var(--p) * 50 + var(--safe-l)); top: calc(100% - var(--safe-b) - var(--p) * 112); }
+.pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 37); top: calc(var(--p) * -37); width: calc(var(--r) * 2 + var(--p) * 74); height: calc(var(--p) * 74); border-radius: calc(var(--p) * 37); border: calc(var(--p) * 5) solid var(--ink); background: linear-gradient(90deg, rgba(255,255,255,0.16) 0 0) 50% 50% / calc(var(--p) * 4) 46% no-repeat, linear-gradient(180deg, #0b0d20, #2a2f56); box-shadow: inset 0 calc(var(--p) * 7) calc(var(--p) * 8) rgba(0,0,0,0.6), 0 0 0 calc(var(--p) * 4) rgba(255,255,255,0.9), 0 calc(var(--p) * 10) 0 calc(var(--p) * 2) rgba(0,0,0,0.32); }
+.pad .tc-stick::after { content: ""; left: calc(var(--r) * -1 - var(--p) * 24); top: calc(var(--p) * -11); width: calc(var(--r) * 2 + var(--p) * 48); height: calc(var(--p) * 22); transform: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M15 3 6 11l9 8' fill='none' stroke='%23fff' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 0 50% / auto 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 3l9 8-9 8' fill='none' stroke='%23fff' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 100% 50% / auto 100% no-repeat; opacity: 0.75; }
+.pad .tc-knob { width: calc(var(--p) * 86); height: calc(var(--p) * 86); border: calc(var(--p) * 5) solid var(--ink); background: radial-gradient(circle at 50% 50%, #d5dbec 0 30%, rgba(18,20,43,0.22) 31% 34%, transparent 35%), radial-gradient(circle at 38% 26%, #fff 0 22%, #e6eaf5 55%, #aeb7d3 100%); box-shadow: 0 calc(var(--p) * 7) 0 rgba(0,0,0,0.42); } .pad .tc-knob::after { display: none; } .pad .tc-left.on .tc-stick::after { opacity: 0.35; }
+.pad .tc-left.on .tc-knob { box-shadow: 0 calc(var(--p) * 3) 0 rgba(0,0,0,0.42), 0 0 0 calc(var(--p) * 5) rgba(255,255,255,0.55); }
+.pad .tc-pedal { opacity: 1; left: calc(100% - var(--p) * 96 - var(--safe-r)); top: calc(100% - var(--safe-b) - var(--p) * 120); }
+.pad .tc-pedal::before, .pad-ok::before { content: ""; position: absolute; left: calc(var(--p) * -81); top: calc(var(--p) * -76); width: calc(var(--p) * 162); height: calc(var(--p) * 162); border-radius: 50%; background: linear-gradient(180deg, #0b0d20, #2a2f56); box-shadow: 0 0 0 calc(var(--p) * 4) rgba(255,255,255,0.9), 0 calc(var(--p) * 8) 0 calc(var(--p) * 2) rgba(0,0,0,0.32); }
+.pad .tc-foot, .pad-ok { width: calc(var(--p) * 142); height: calc(var(--p) * 142); border: calc(var(--p) * 5) solid var(--ink); background: radial-gradient(ellipse 52% 24% at 50% 16%, rgba(255,255,255,0.85), rgba(255,255,255,0) 100%), linear-gradient(180deg, #8dffd6, #2ee6a6 55%, #14b981); box-shadow: 0 calc(var(--p) * 10) 0 #0b7a55, 0 calc(var(--p) * 10) 0 calc(var(--p) * 5) var(--ink); } .pad .tc-foot { margin-top: calc(var(--p) * -6); }
+.pad .tc-foot span { font-size: calc(var(--p) * 52); -webkit-text-stroke: 0.2em var(--ink); }
+.pad .tc-right.on .tc-foot, .pad-ok:active { box-shadow: 0 calc(var(--p) * 2) 0 #0b7a55, 0 calc(var(--p) * 2) 0 calc(var(--p) * 5) var(--ink), inset 0 0 calc(var(--p) * 16) rgba(255,255,255,0.6); filter: none; } .pad .tc-right.on .tc-foot { margin-top: calc(var(--p) * 2); }
+.pad .tc-pedal.braking .tc-foot { background: radial-gradient(ellipse 52% 24% at 50% 16%, rgba(255,255,255,0.7), rgba(255,255,255,0) 100%), linear-gradient(180deg, #ffb0be, #ff5d7c 60%, #d8355a); } .pad .tc-pedal.braking .tc-foot span { font-size: calc(var(--p) * 32); }
+.pad .tc-down { top: calc(var(--p) * 106); opacity: 1; color: #fff; font-size: calc(var(--p) * 20); } .pad .braking .tc-down { opacity: 0 !important; } .pad .tc-down::before { content: "▼ "; font-size: 0.8em; }
+/* with an item in hand, the two ways to use it, each by the thumb that does it */
+.pad .tc-tap, .pad .tc-up { transform: translate(-50%, -50%); border: calc(var(--p) * 4) solid var(--ink); border-radius: 2em; background: linear-gradient(180deg, #ffe680, #ffd23c); color: var(--ink); font: normal calc(var(--p) * 24)/1 var(--display); padding: 0.34em 0.8em 0.2em; width: auto; height: auto; white-space: nowrap; letter-spacing: 0.03em; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); opacity: 0; }
+.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 119 + var(--safe-t)); font-size: calc(var(--p) * 21); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: "FLICK UP"; } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
+@media (orientation: portrait) {
+  .pad .tc-zone { top: auto; height: calc(var(--p) * 420 + var(--safe-b)); }
+  .pad .tc-stick { left: calc(var(--r) + var(--p) * 41); } .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 32); width: calc(var(--r) * 2 + var(--p) * 64); } .pad .tc-stick::after { left: calc(var(--r) * -1 - var(--p) * 20); width: calc(var(--r) * 2 + var(--p) * 40); } .pad .tc-knob { width: calc(var(--p) * 78); height: calc(var(--p) * 78); }
+  .pad .tc-tap { left: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 164); }
+  .pad .tc-pedal { left: calc(100% - var(--p) * 98); top: calc(100% - var(--safe-b) - var(--p) * 122); } .pad .tc-up { top: calc(var(--p) * -106); }
+}
+
+/* ---- off the road: the same card, moved aside for the one or two things there are to do ---- */
+.pad-side { position: absolute; left: calc(var(--p) * 396 + var(--safe-l)); right: calc(var(--p) * 22 + var(--safe-r)); top: 0; bottom: var(--safe-b); display: flex; flex-direction: column; justify-content: center; gap: calc(var(--p) * 16); }
+.pad .btn { --u: calc(var(--p) * 8.4); min-width: 0; width: 100%; min-height: max(48px, var(--p) * 58); justify-content: center; font-size: calc(var(--p) * 26); padding: calc(var(--p) * 10) calc(var(--p) * 14) calc(var(--p) * 5); } .pad .btn.go { min-height: calc(var(--p) * 84); font-size: calc(var(--p) * 42); white-space: nowrap; }
+/* a label longer than "Race again" */
+.pad .btn.go.long { font-size: calc(var(--p) * 25); }
+.pad-side h1 { font-size: calc(var(--p) * 56); } .pad-side h2 { font-size: calc(var(--p) * 44); } .pad-side p { font: 600 calc(var(--p) * 25)/1.25 var(--body); color: #fff; text-shadow: 0 calc(var(--p) * 2) calc(var(--p) * 3) rgba(0,0,0,0.45); text-wrap: balance; }
+.pad-side .pad-rank { font-size: calc(var(--p) * 104); line-height: 0.86; padding-right: 0; filter: drop-shadow(0 calc(var(--p) * 3) 0 rgba(0,0,0,0.35)); }
+.pad-won { display: flex; align-items: center; gap: calc(var(--p) * 16); } .pad-won .pad-rank { font-size: calc(var(--p) * 92); } .pad-won h2 { font-size: calc(var(--p) * 35); white-space: nowrap; }
+/* nothing to press: the place itself can be the size of the news */
+.pad-side.told .pad-rank { font-size: calc(var(--p) * 150); }
+.pad.aside .pad-card { left: calc(var(--p) * 232 + var(--safe-l)); }
+@media (orientation: portrait) {
+  .pad.aside .pad-card { left: 50%; }
+  .pad-side { left: calc(var(--p) * 26); right: calc(var(--p) * 26); top: calc(var(--p) * 18 + var(--safe-t) + var(--p) * 226 / 25.2 * 39.5); bottom: calc(var(--safe-b) + var(--p) * 12); align-items: center; text-align: center; gap: calc(var(--p) * 16); }
+  .pad-side .btn { min-height: calc(var(--p) * 72); font-size: calc(var(--p) * 30); } .pad .pad-side .btn.go { min-height: calc(var(--p) * 100); font-size: calc(var(--p) * 48); } .pad .pad-side .btn.go.long { font-size: calc(var(--p) * 30); }
+}
+
+/* ---- Player 1 works the screen's menus: the thumbs' places, with arrows and OK in them ---- */
+.pad-keys { position: absolute; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(100% - var(--safe-b) - var(--p) * 122); transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(3, max(48px, var(--p) * 62)); grid-template-rows: repeat(3, max(48px, var(--p) * 62)); gap: calc(var(--p) * 4); }
+.pad-keys button { border: calc(var(--p) * 4) solid var(--ink); border-radius: calc(var(--p) * 16); background: linear-gradient(180deg, #fff, #dfe4f2); color: var(--ink); padding: 0; display: grid; place-items: center; box-shadow: 0 calc(var(--p) * 5) 0 rgba(0,0,0,0.35); }
+.pad-keys svg { width: 56%; height: 56%; } .pad-keys button:active { transform: translateY(calc(var(--p) * 3)); }
+.pad-keys [data-k="up"] { grid-area: 1 / 2; } .pad-keys [data-k="left"] { grid-area: 2 / 1; } .pad-keys [data-k="right"] { grid-area: 2 / 3; } .pad-keys [data-k="down"] { grid-area: 3 / 2; }
+.pad.nav { isolation: isolate; }
+.pad-ok { position: absolute; left: calc(100% - var(--p) * 167 - var(--safe-r)); top: calc(100% - var(--safe-b) - var(--p) * 197); border-radius: 50%; color: #fff; font-size: calc(var(--p) * 52); padding: 0; } .pad-ok::before { z-index: -1; left: calc(var(--p) * -15); top: calc(var(--p) * -5); }
+@media (orientation: portrait) { .pad-keys { left: calc(var(--p) * 106); } .pad-ok { left: calc(100% - var(--p) * 169); } }
+
+/* ---- a word in the way of the controls: the link is down ---- */
+.pad.away > :not(.pad-ask) { filter: grayscale(0.85) brightness(0.62); }
+.pad-ask { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; box-sizing: border-box; width: calc(var(--p) * 356); display: flex; flex-direction: column; gap: calc(var(--p) * 4); text-align: center; background: rgba(18,20,43,0.96); border: calc(var(--p) * 5) solid var(--gold); border-radius: calc(var(--p) * 26); padding: calc(var(--p) * 20) calc(var(--p) * 14); box-shadow: 0 calc(var(--p) * 9) 0 rgba(0,0,0,0.42); }
+.pad-ask h1 { white-space: nowrap; font-size: calc(var(--p) * 37); line-height: 1.05; } .pad-ask p { font: 600 calc(var(--p) * 22)/1.25 var(--body); }
+@media (orientation: portrait) { .pad-ask { width: calc(var(--p) * 350); top: calc(var(--p) * 205 + var(--safe-t)); } .pad-ask h1 { font-size: calc(var(--p) * 38); } }
+
+/* ---- before there is a seat: the game's own opening, and the code, typed ---- */
+.pad.plain { background: radial-gradient(ellipse at 50% 38%, #1d2a6b 0%, #0b1026 62%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--p) * 26); padding: 0 calc(var(--p) * 30); text-align: center; } .pad.plain .logo { --u: calc(var(--p) * 8); margin: 0; white-space: nowrap; } .pad.plain h1 { font-size: calc(var(--p) * 40); } .pad.plain .btn { width: auto; min-width: calc(var(--p) * 260); } @media (orientation: portrait) { .pad.plain .logo { --u: calc(var(--p) * 6.8); } }
+.pad.plain p { font: 600 calc(var(--p) * 23)/1.25 var(--body); } .pad.plain form { display: flex; flex-direction: column; align-items: center; gap: calc(var(--p) * 18); }
+.pad-code { box-sizing: border-box; width: calc(var(--p) * 260); height: max(48px, var(--p) * 84); border: calc(var(--p) * 5) solid #fff; border-radius: calc(var(--p) * 20); background: rgba(18,20,43,0.9); color: var(--gold); font: normal calc(var(--p) * 54)/1 var(--display); letter-spacing: 0.12em; text-align: center; text-transform: uppercase; padding: 0.14em 0 0 0.12em; outline: none; touch-action: auto; user-select: text; -webkit-user-select: text; }
+.pad-code:focus { border-color: var(--gold); }
+
+/* ---- pick your racer: everybody on one screen, every name whole ---- */
+.pad-pick { position: absolute; inset: 0; display: flex; flex-direction: column; gap: calc(var(--p) * 8); padding: calc(var(--p) * 10 + var(--safe-t)) calc(var(--p) * 12 + var(--safe-r)) calc(var(--p) * 8 + var(--safe-b)) calc(var(--p) * 12 + var(--safe-l)); }
+.pad-pick header { flex: none; display: flex; align-items: center; gap: calc(var(--p) * 14); } .pad-pick header b { font-size: calc(var(--p) * 44); } .pad-pick header h1 { font-size: calc(var(--p) * 32); } .pad .pad-pick .btn { flex: none; white-space: nowrap; width: calc(var(--p) * 350); margin-left: auto; min-height: max(48px, var(--p) * 54); font-size: calc(var(--p) * 27); }
+.pad-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--across, 8), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--p) * 8); padding: calc(var(--p) * 4); --plate: calc(var(--p) * 35); }
+.pad-grid .racer-tile { container-type: inline-size; border-width: calc(var(--p) * 3); border-radius: calc(var(--p) * 13); box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.4); } .pad-grid .racer-tile img { object-position: 50% 20%; }
+.pad-grid .racer-tile span { font-size: calc(var(--p) * 16); line-height: 0.98; padding: 0.16em 0 0; white-space: normal; text-align: center; overflow: visible; } .pad-grid .racer-tile.word span { font-size: min(calc(var(--p) * 16), 16.4cqw); } .pad-grid .racer-tile.long:not(.word) span { font-size: calc(var(--p) * 15.5); }
+.pad-grid .racer-tile.sel { outline: calc(var(--p) * 5) solid var(--gold); outline-offset: 0; } .pad-grid .racer-tile em { font-size: calc(var(--p) * 17); padding: 0.16em 0.6em 0; border: calc(var(--p) * 2) solid var(--ink); top: calc(var(--p) * 5); left: calc(var(--p) * 5); } .pad-grid .racer-tile.taken { filter: none; } .pad-grid .racer-tile.taken img { filter: grayscale(0.9) brightness(0.5); } .pad-grid .racer-tile.taken span { opacity: 0.5; }
+@media (orientation: landscape) and (max-width: 640px) { .pad-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (orientation: portrait) { .pad-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); --plate: calc(var(--p) * 37); } .pad-pick header { flex-wrap: wrap; } .pad .pad-pick .btn { width: 100%; font-size: calc(var(--p) * 28); min-height: max(48px, var(--p) * 66); } .pad-grid .racer-tile span { font-size: calc(var(--p) * 17); } .pad-grid .racer-tile.long:not(.word) span { font-size: calc(var(--p) * 17); } }
+

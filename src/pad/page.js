@@ -21,8 +21,8 @@ const SETTLE_MS = 500;
 let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
-/* A game from the App Store has its own portraits and its own bird. The website keeps a copy of those beside the normal ones. */
-const picture = path => (phone.state.store && /^assets\/(portraits\/|items\/red\.)/.test(path) ? 'editions/store/files/' : '') + path;
+/* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones. */
+const picture = path => (phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
 const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = picture(`assets/portraits/${id}.webp`); return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */

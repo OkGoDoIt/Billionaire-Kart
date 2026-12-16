@@ -176,10 +176,10 @@ Package it, then start the package in its self-test:
 ```sh
 node ../../tools/with-slot.mjs node scripts/package.mjs mac arm64    # or: mac universal, win x64, linux x64, linux arm64
 node ../../tools/with-slot.mjs "out/Billionaire Kart-darwin-arm64/Billionaire Kart.app/Contents/MacOS/Billionaire Kart" \
-  --smoke="$PWD/out/smoke.json"
+  --smoke="$PWD/out/smoke.json" -ApplePersistenceIgnoreState YES
 ```
 
-The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. After an aborted launch, macOS may ask to reopen windows, and the self-test then times out. Adding `-ApplePersistenceIgnoreState YES` avoids that.
+The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. The last switch is for macOS alone. Without it, macOS asks whether to reopen windows after a run that was cut off, and the self-test waits for an answer until it times out.
 
 Packages go to `apps/desktop/out/`. A new module that the app loads must be added to `APP_FILES` in `scripts/package.mjs`, or the package will not contain it.
 
@@ -388,7 +388,7 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - Haptics on a real motor, and Android 8 to 11
 - The "Update needed" screen on Android 8 and 9, where Chrome draws web pages
-- A real TV: speed, memory, the remote's key codes, the home row banner, and typing a name
+- A real TV: speed, memory, the remote's key codes, racing with the remote, the home row banner, and typing a name
 - Links to the site, once `assetlinks.json` is published
 
 **Desktop**
@@ -399,6 +399,5 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 **Apple TV**
 
-- A signed build on a real Apple TV: the Siri Remote, a controller, sound, speed, and keeping the screen on
+- A signed build on a real Apple TV: the Siri Remote (how swipes in the menus and steering with clicks feel), typing a name with it, a controller, sound, speed, and keeping the screen on
 - Whether tvOS clears the stored ghosts
-- Already known to be missing: remote swipes and text entry

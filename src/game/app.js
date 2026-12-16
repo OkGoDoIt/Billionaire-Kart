@@ -337,7 +337,7 @@ export class App {
   padNotice() {
     const lost = this.padsLost;
     if (!lost.length || !this.session || this.attract) return null;
-    if (this.input.assign.length === 1) return ['Controller disconnected', 'Reconnect it to keep racing.'];
+    if (this.input.assign.length === 1) return ['Controller disconnected', this.input.remoteAlone() ? 'Reconnect it, or race with the remote.' : 'Reconnect it to keep racing.'];
     const names = lost.map(p => `Player ${p + 1}`);
     if (names.length === 1) return [`${names[0]}’s controller disconnected`, 'Reconnect it to keep racing.'];
     const list = names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;

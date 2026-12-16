@@ -1007,8 +1007,9 @@ export class Menus {
 
   /* ---------- how to play ---------- */
   s_howto() {
-    // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, and controllers everywhere
-    const touch = touchHere();
+    // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, a TV's
+    // remote while no controller is connected, and controllers everywhere
+    const touch = touchHere(), remote = this.app.input.remoteAlone();
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
@@ -1016,6 +1017,8 @@ export class Menus {
     const padRows = [['Steer', this.app.input.padSteer === 'dpad' ? 'D-pad' : this.app.input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad'],
       ['Accelerate', withTrig('accelerate', 7, 'right trigger')], ['Drift and hop', D('drift')], ['Use item', D('item')],
       ['Brake and reverse', withTrig('brake', 6, 'left trigger')], ['Look behind', D('rear')], ['Rescue', D('rescue')], ['Pause', D('pause')]];
+    const remoteRows = [['Steer', 'Left or Right'], ['Accelerate', 'Automatic'], ['Use item', 'Select'], ['Brake and reverse', 'Down'],
+      ['Pause', P.os === 'tvos' ? 'Menu or Back' : 'Back']];   // Apple's older remote says Menu, its newer one has an arrow
     const keyboardHelp = layout => {
       const keys = this.app.input.keyBinds[layout], rescue = rescueKey(layout, this.app.input.keyBinds);
       return [...Object.entries(KEY_ACTIONS).map(([action, label]) => [label, key(...keys[action].map(keyName))]), rescue && ['Rescue', key(keyName(rescue))], ['Pause', key('Esc')]].filter(Boolean);
@@ -1030,12 +1033,12 @@ export class Menus {
       ['Trick off ramps', 'Press drift as you leave a ramp for a boost.'],
       ['Collect coins', 'Each coin makes you faster, up to ten.'],
       ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
-    ];
-    const types = touch ? [['touch', 'Touch']] : [];
+    ].slice(remote ? 2 : 0);   // no button of a remote drifts or tricks
+    const types = touch ? [['touch', 'Touch']] : remote ? [['remote', 'Remote']] : [];
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
     if (hasKeyboard()) types.push(...(shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]));
     types.push(['pad', 'Controller']);
-    let kind = this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
+    let kind = !remote && this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
     const half = (who, ...lines) => h('div', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)));
     const content = h('div');
     const show = () => {
@@ -1048,7 +1051,7 @@ export class Menus {
           whole.length > 0 && h('div', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line)))));
       }
       else {
-        const rows = kind === 'pad' ? padRows : keyboardHelp(kind);
+        const rows = kind === 'pad' ? padRows : kind === 'remote' ? remoteRows : keyboardHelp(kind);
         content.replaceChildren(h('table', { class: 'ctl' }, h('tbody', {}, rows.map(([label, how]) => h('tr', {}, h('th', {}, label), h('td', {}, h('span', { class: 'ctl-how' }, how)))))));
       }
       for (const [id, button] of chips) { button.classList.toggle('sel', id === kind); button.setAttribute('aria-pressed', String(id === kind)); }

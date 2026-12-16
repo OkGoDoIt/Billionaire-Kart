@@ -30,8 +30,10 @@ export class DrivingGuide {
     // the thumbs' controls, unless the game is on a TV (Play on TV), where nobody steers by the glass
     if (this.touch && device === 'kb' && !i.kbUsed && P.display.using !== 'external') device = 'touch';
     // inside an app with no keyboard (a TV's remote sends arrow keys; a phone or tablet nobody typed on): never key
-    // names. The first connected controller's, or no hint at all.
+    // names. A TV remote's own buttons, the first connected controller's, or no hint at all.
     if (device === 'kb' && !hasKeyboard()) {
+      // the kart accelerates by itself (RaceSession#_remoteGas), and no button of a remote drifts or tricks
+      if (assigned === 'any' && i.remoteAlone()) return { profile: 'remote', auto: true, gas: '', steer: 'Left or Right', item: 'Select' };
       const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.connected);
       if (!pad || assigned !== 'any') return null;
       family = padFamily(pad.id, pad.index);
@@ -74,7 +76,7 @@ export class DrivingGuide {
     if (!c || k.finished || k.rescueT > 0 || k.hitT > 0 || k.bulletT > 0 || k.wrongWayT > 0.6 || this.hud.$.warn.classList.contains('show')) { this.hide(); return; }
     if (!this.launched && !race.frozen && drive?.throttle > 0.3 && k.speed > 5) {
       this.launched = true;
-      if (!(c.touch && this.touch.autoGo && !this.touch.pedal)) this.learned('start');
+      if (!c.auto && !(c.touch && this.touch.autoGo && !this.touch.pedal)) this.learned('start');
     }
     const tr = race.track;
     const ahead = s => loopDelta(k.s, s, tr.length);
@@ -89,8 +91,8 @@ export class DrivingGuide {
     });
     const candidates = [
       ['start', race.frozen || (!this.launched && race.time < 3)],
-      ['release', k.drifting && k.driftTier > 0],
-      ['trick', ramp], ['item', !!k.item && !k.rouletteT], ['drift', corner],
+      ['release', c.drift && k.drifting && k.driftTier > 0],
+      ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
     ];
     if (this.active) {
       if (this.clock >= this.until || !candidates.some(([skill, yes]) => yes && skill === this.active)) this.hide();
@@ -113,7 +115,8 @@ export class DrivingGuide {
     let parts;
     switch (skill) {
       case 'start':
-        if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
+        if (c.auto) parts = [c.steer, ' Steer'];
+        else if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
         else if (this.touch.autoGo) parts = [c.steer, ' to steer'];
         else parts = [c.gas, ' to go  ·  ', c.steer, ' to steer'];
         break;

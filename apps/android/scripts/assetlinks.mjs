@@ -27,6 +27,7 @@ const RELATION = 'delegate_permission/common.handle_all_urls';
    manifest names; without it nothing would. */
 const components = [
   { '/': '/s/*.jpg', exclude: true },
+  { '/': '/r/*.jpg', exclude: true },
   ...['room', 'c', 'go', 'race', 'racer'].map(q => ({ '/': '/', '?': { [q]: '?*' } })),
   { '/': '/', '#': 'moved=*' },
   { '/': '/', exclude: true },

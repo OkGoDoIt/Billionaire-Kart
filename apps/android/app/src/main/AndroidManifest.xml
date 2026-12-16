@@ -75,7 +75,8 @@
                 <data android:path="/play/" />
                 <data android:pathPrefix="/s/" />
                 <data android:pathPrefix="/t/" />
-                <data android:pathPrefix="/r/" />
+                <!-- four letters and no more: /r/<code>.jpg is the invitation's picture -->
+                <data android:pathPattern="/r/...." />
                 <!-- the code on a TV or a computer: this phone becomes a controller, inside the app -->
                 <data android:pathPrefix="/pad/" />
                 <!-- Known difference from the AASA (5.6): /s/<id>.jpg, the share card's picture, also matches here, so a

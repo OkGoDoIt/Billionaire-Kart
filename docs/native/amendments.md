@@ -357,8 +357,8 @@ Written on 16 December 2026. The owner asked that the apps stop asking and waiti
     drawn (`App#titleUp`), or at the first tap or press. It waits for a press on a TV and on a Steam Deck, while a controller is
     connected, and when a link opened the app. Back on the title later, it waits too.
 49. **Sound starts with the title** in every app. All four already let a page play without a tap.
-50. **Nothing is paced for a network in a copy on the device** (`mode: 'bundled'`): every track is in before the title, and every
-    sound effect is fetched when the sound starts. The iPhone, iPad, and Apple TV apps load the page at once, and look for an
+50. **Nothing is paced for a network in a copy on the device** (`mode: 'bundled'`): the tracks that the title does
+    without come in together as soon as it is drawn, not 50 ms apart. The iPhone, iPad, and Apple TV apps load the page at once, and look for an
     old player cookie beside it.
 51. **A controller is shown while there is one:** `Input#hasPad` is true for a pad the page sees, a pad in `pads.changed`, and
     a Steam Deck. The Simulator's pretend "Gamepad" is left out of `pads.changed`; `-BKFakePad` adds one.

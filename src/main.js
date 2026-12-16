@@ -38,19 +38,18 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
 const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
-// the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest). An app has
-// every file on the device, where all the tracks take a moment between them: there they are all in before the title.
+// the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
 const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
   document.fonts.load('600 20px "Fredoka"').catch(() => {}),
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
-  ...(P.mode === 'bundled' ? TRACKS.map(t => loadTrack(t.id).catch(() => {})) : []),
 ]);
-/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth. */
+/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth, but
+    not in an app, whose files are on the device: there all of them together take a few frames. */
 async function runTheRest() {
-  for (const t of TRACKS) if (!trackReady(t.id)) { await loadTrack(t.id).catch(() => {}); await new Promise(r => setTimeout(r, 50)); }
+  for (const t of TRACKS) if (!trackReady(t.id)) { await loadTrack(t.id).catch(() => {}); if (P.mode !== 'bundled') await new Promise(r => setTimeout(r, 50)); }
   await preloadFaces();
 }
 /** Ask for all their files together. Done once the files are in, which on a slow device is long before they have all run; a browser that does not say (Safari before 17) is done when they have. */

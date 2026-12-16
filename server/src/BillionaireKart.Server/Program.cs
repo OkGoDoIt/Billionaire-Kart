@@ -141,6 +141,7 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     string[] gameLinks = ["room", "c", "track", "race", "racer", "go", "get", "app", "view", "r", "fly", "auto", "debug", "install"];
     app.Use((ctx, next) =>
     {
+        if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
         return next(ctx);

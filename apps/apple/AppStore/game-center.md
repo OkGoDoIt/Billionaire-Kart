@@ -1,0 +1,77 @@
+# Game Center: activities and challenges in App Store Connect
+
+Two activities and thirteen challenges, for iOS and macOS 26 and later. Their words, ids, and links are in
+[editions/store/gameCenterResources.json](../../../editions/store/gameCenterResources.json), written by `scripts/gamekit.mjs`. **An id can
+never change once it is there.** The 32 achievements and 13 leaderboards are in App Store Connect already: leave their ids alone.
+
+## The pictures
+
+```sh
+node tools/with-slot.mjs node apps/apple/scripts/activity-art.mjs --sheet
+```
+
+One picture for each id, in `apps/apple/AppStore/game-center/<id>.jpg` (not in git), 3840 by 2160, with no transparency, from the App Store edition.
+[game-center-sheet.jpg](game-center-sheet.jpg) shows them all. The white frame is the part that always shows.
+
+## What to send
+
+The App Store Connect API, in this order. `detail` is the id from `GET /v1/apps/{app}/gameCenterDetail`. Every body names its parent in
+`relationships`, as given here. If a call is refused as a duplicate, it is there already: read its id with the `GET` beside it.
+
+| # | Call | For each | Attributes | Relationship |
+|---|---|---|---|---|
+| 1 | `PATCH /v1/gameCenterLeaderboards/{id}` | 13 leaderboards | `activityProperties`, from `leaderboards` in the file | |
+| 2 | `POST /v1/gameCenterActivities` | 2 in `gameActivities` | all of them but `archived` | `gameCenterDetail` |
+| 3 | `POST /v1/gameCenterActivityVersions` | 2 | `fallbackUrl`, from `gameActivityFallbackURLs` | `activity` |
+| 4 | `POST /v1/gameCenterActivityLocalizations` | 2 | `locale`, `name`, `description`, from `gameActivityLocalizations` | `version` |
+| 5 | `POST /v1/gameCenterActivityImages`, then the upload it answers with, then `PATCH` with `uploaded: true` | 2 | `fileName`, `fileSize` | `version` |
+| 6 | `POST /v1/gameCenterActivities/{trial}/relationships/leaderboardsV2` (or `/leaderboards` for boards with no version) | the Time Trial activity | the ids of all 13 leaderboards | |
+| 7 | `POST /v1/gameCenterChallenges` | 13 in `challenges` | all of them but `archived` | `gameCenterDetail`, and `leaderboard` (or `leaderboardV2`) from `challengeLeaderboardRelationships` |
+| 8 | `POST /v1/gameCenterChallengeVersions` | 13 | none | `challenge` |
+| 9 | `POST /v1/gameCenterChallengeLocalizations` | 13 | `locale`, `name`, `description`, from `challengeLocalizations` | `version` |
+| 10 | `POST /v1/gameCenterChallengeImages`, the upload, and `PATCH` | 13 | `fileName`, `fileSize` | `version` |
+| 11 | `POST /v1/gameCenterActivityVersionReleases` and `POST /v1/gameCenterChallengeVersionReleases` | 15 | none | `gameCenterDetail`, `version` |
+
+- The activities and challenges go to review with the app's next version: add them to that review submission.
+- Apple's guide still shows `allowedDurations` for a challenge, and the reference no longer has it. If the server asks for it, send
+  `["ONE_DAY", "THREE_DAYS", "ONE_WEEK"]`.
+- Check that each leaderboard says **Best Score** (`submissionType: BEST_SCORE`). The app sends every finished run, so "Most Recent Score" would put a
+  slow run in place of a good one.
+
+**By hand:** App Store Connect, the app, Game Center. **Activities**, +: the reference name, id, participants 2 to 8, party code on, fallback URL, words,
+and picture. **Challenges**, +: the reference name, id, leaderboard, repeatable on, words, and picture. Then open each leaderboard and add the activity
+property `board`, whose value is the leaderboard's own id.
+
+## Trying it with two real accounts
+
+Needed: two iPhones or iPads (or one and a Mac) with system 26 or later, two Apple Accounts that are **friends in Game Center**, and a build from
+TestFlight, so that both sign in to the same Game Center. Steps 1 to 5 above must be done. Devices A and B.
+
+**A room**
+1. A: open the game, then Online, Race with Friends. The name on A's row is A's Game Center nickname.
+2. A: **Invite friends**. Apple's sheet comes up over the room, with Race with Friends and its picture. Choose B.
+3. B: with the game **closed** (swiped away), tap the notification. The game starts and lands in A's room. Nothing is typed.
+4. B: leave the room, and stay on the main menu. A: invite again. B: tap. The game goes to the room at once.
+5. B: start a Quick Race. A: invite again. B: tap. The race is not thrown away, and the room opens after it.
+6. A: lock the phone for a minute, and come back. The room is still there, and Invite friends still works.
+7. Race once, so that both see the results.
+
+**From the Games app**
+1. A: Games app, Billionaire Kart, Race with Friends, invite B, start. A lands in a new room.
+2. B: tap the invitation with the game closed. B must be in the **same** room as A.
+
+**A challenge**
+1. A: Time Trial at 150cc on Davos Circuit, to the end. **Leaderboard** opens that track's board among friends, with the new time.
+2. A: **Challenge friends**. Apple's screen names Davos Circuit. Choose B and one day.
+3. B: with the game closed, tap the notification. The game opens the racer choice for Davos Circuit at 150cc.
+4. B: finish slower than A, then faster. Both tries show in the challenge, and the board keeps the faster one.
+5. Records, Time Trial: the button of another track opens that track's board.
+
+**The corner**
+1. Game Center's button is on the title and the main menu only. It covers no button of the game, upright and sideways.
+2. In a race, in a room, and on the results it is gone.
+
+**Before a friend signs in:** B signs out of Game Center in Settings, sets a better Time Trial, and signs in again. The time arrives on the board.
+
+If tapping an invitation with the game closed only opens the title, read the log for `services: Game Center opens`
+(Console, subsystem `com.okgodoit.billionairekart`). If the line is missing, Apple never handed the invitation over.

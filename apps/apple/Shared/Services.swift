@@ -318,7 +318,8 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         if fake { return BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none")) [stand-in, not drawn]") }
         #endif
         BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))")
-        if on { GKAccessPoint.shared.location = .topLeading }
+        // the other corner has the logo, and an iPad window's own buttons
+        if on { GKAccessPoint.shared.location = .topTrailing }
         #if os(macOS)
         GKAccessPoint.shared.parentWindow = host?.view.window
         #endif

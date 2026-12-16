@@ -32,7 +32,7 @@ export function roomName(M, { row, save, send }) {
     const over = ruler.measureText(typing ? field.value : shown.textContent).width / width;
     if (width > 0 && over > 0.97) el.style.fontSize = 0.97 / over + 'em';
   };
-  const sizes = new ResizeObserver(fit); sizes.observe(field); sizes.observe(row);
+  const sizes = new ResizeObserver(() => requestAnimationFrame(fit)); sizes.observe(field); sizes.observe(row);
 
   const keep = () => {
     const name = tidy(field.value) === preset ? '' : tidy(field.value);

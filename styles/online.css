@@ -284,7 +284,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-room:not(.alone) > .ol-code-card { grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; }
   .ol-qr { width: calc(var(--u) * 20); }
   .ol-room:not(.alone) .ol-qr { width: calc(var(--u) * 15); }
-  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1); }
+  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1.3); padding-bottom: calc(var(--u) * 1.4); }
   .ol-room > .join-list.ol-members.many { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 0.8); }
   .ol-acts { flex: 1 1 100%; }
   .ol-acts .btn.small { padding-top: calc(var(--u) * 1.1); padding-bottom: calc(var(--u) * 0.8); }
@@ -321,7 +321,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-name-in::-webkit-search-cancel-button, .ol-name-in::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 /* left empty, it is the preset name again */
 .ol-name-box:has(.ol-name-in:placeholder-shown)::after { content: attr(data-preset); position: absolute; inset: 0; display: flex; align-items: center; padding: 0 calc(var(--u) * 0.7); white-space: nowrap; color: rgba(255,255,255,0.6); pointer-events: none; }
-.ol-member.typing .btn.focus { outline: none; transform: none; }   /* the ring is on the field */
+.ol-acts .btn.focus { transform: none; }   /* the ring stays inside the card */
+.ol-member.typing .btn.focus { outline: none; }   /* while typing it is on the field */
 /* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
 .menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
 .typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }

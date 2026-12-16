@@ -28,7 +28,7 @@ export function keepInView(field, row) {
   const still = e => { if (document.activeElement === field) e.stopPropagation(); };
   stage.addEventListener('keyboard', moved);
   screen.addEventListener('pointermove', still);
-  const sizes = new ResizeObserver(place);
+  const sizes = new ResizeObserver(() => requestAnimationFrame(() => room.isConnected && place()));
   for (const part of screen.children) sizes.observe(part);
   // a tablet with a keyboard of its own: nothing is covered after all
   const none = setTimeout(() => { if (guessing && !covered()) { guessing = false; room.remove(); screen.scrollTop = was; } }, NO_KEYBOARD_MS);

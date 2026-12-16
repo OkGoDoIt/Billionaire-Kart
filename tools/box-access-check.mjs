@@ -1,7 +1,7 @@
 // Contention at a box: the occupied kart gets there first, but the empty slot earns the item.
 import assert from 'node:assert/strict';
 import { Race } from '../src/race/race.js';
-import { getTrack } from '../src/content/tracks.js';
+import { getTrack } from './tracks.mjs';
 import { RACERS } from '../src/content/racers.js';
 
 const race = new Race({ track: getTrack('silicon-valley'), cc: 100, seed: 17,

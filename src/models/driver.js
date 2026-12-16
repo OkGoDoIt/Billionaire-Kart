@@ -13,9 +13,10 @@ import { canvasTex, loadTexture } from '../render/textures.js';
 const PI = Math.PI;
 const V3 = THREE.Vector3;
 const faceCache = new Map();
-function faceTexture(url) {
-  if (!faceCache.has(url)) {
-    const t = loadTexture(url);
+function faceTexture(url, done) {
+  if (faceCache.has(url)) done?.();
+  else {
+    const t = loadTexture(url, done, done);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     faceCache.set(url, t);
   }
@@ -675,7 +676,8 @@ export function buildDriver(racer, { scale = 1, faceId = racer.id, look = racer.
   return g;
 }
 
-/** Preload every face texture (resolves when they are decoded). */
-export function preloadFaces() {
-  return Promise.all(Object.values(FACES).map(f => new Promise(res => { const t = loadTexture(f.img, () => res(), () => res()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; faceCache.set(f.img, t); })));
+/** Load the faces of these racers, or of all of them (resolves when they are decoded). A face nobody waited for appears when it arrives. */
+export function preloadFaces(ids = Object.keys(FACES)) {
+  const want = Object.keys(FACES).filter(f => ids.includes(f) || ids.includes(f.replace(/2$/, '')));   // two share a kart: larrysergey and larrysergey2
+  return Promise.all(want.map(f => new Promise(res => faceTexture(FACES[f].img, () => res()))));
 }

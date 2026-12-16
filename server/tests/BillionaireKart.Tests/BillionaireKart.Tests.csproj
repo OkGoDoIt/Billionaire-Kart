@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- MaxMind's own small test database (github.com/maxmind/MaxMind-DB, Apache 2.0 or MIT): a few addresses with known cities -->
+    <None Include="cities-test.mmdb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

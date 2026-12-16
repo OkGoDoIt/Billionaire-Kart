@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public static partial class TallyApi
 
     public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
 
-    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit)
+    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities)
     {
         var s = settings.Current;
         if (!limit.TryCount(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", s.AnalyticsBatchesPerAddress))
@@ -120,6 +121,10 @@ public static partial class TallyApi
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
         visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
         visit.Context = Json(v, MaxContextChars);
+        // The city its network address is in. Only the place is kept, and the first answer stands: a phone that moves
+        // from Wi-Fi to its carrier mid-visit has not moved. Asked again until there is one (a database just starting).
+        if (visit.Latitude == null && cities.Find(ctx.Connection.RemoteIpAddress) is { } place)
+            (visit.Country, visit.Region, visit.City, visit.Latitude, visit.Longitude) = (place.Country ?? visit.Country, place.Region, place.City, place.Latitude, place.Longitude);
         try { await db.SaveChangesAsync(ctx.RequestAborted); }
         catch (DbUpdateException)
         {
@@ -131,7 +136,7 @@ public static partial class TallyApi
         // history can be read again whenever those functions learn a new site.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE analytics_visits v SET
-              country = (SELECT z.country FROM analytics_zones z WHERE z.tz = v.context->>'tz'),
+              country = coalesce(v.country, (SELECT z.country FROM analytics_zones z WHERE z.tz = v.context->>'tz')),
               source = analytics_source(v.referrer_host, v.utm_source, v.user_agent),
               channel = analytics_channel(v.landing, v.referrer_host, v.utm_source, v.utm_medium, v.user_agent, v.standalone),
               back = analytics_back(v.context)

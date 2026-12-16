@@ -13,6 +13,10 @@
    Each file that decides a race also gets one last line that records its own hash when it runs, and the list of them all
    goes into src/core/race-files.js.
 
+   The code and styles are made compact on the way (comments, spacing, and long local names go), file by file: no
+   bundling, the same files under the same names. Each keeps a source map beside it, which only a browser's developer
+   tools fetch. The race version is taken from the compact files, so a comment does not change it.
+
    --stamp copies from the committed HEAD (git archive), never from the working tree, so uncommitted edits and ignored
    files cannot ship. The apps and CI use it. --commit and --time name the commit of a tree that is already an exact
    export of it (ops/deploy.sh). */
@@ -24,6 +28,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve, relative, dirname, basename, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { raceFingerprint } from '../src/core/version.js';
+
+const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp | --commit <sha> --time <unix seconds>])`); process.exit(2); };
@@ -115,6 +121,17 @@ try {
   await mkdir(OUT, { recursive: true });
   for (const f of FILES) await cp(join(from, f), join(OUT, f));
   for (const d of DIRS) await cp(join(from, d), join(OUT, d), { recursive: true, filter: keep });
+  let before = 0, after = 0;
+  for (const f of await list()) {
+    if (!/\.(js|css)$/.test(f)) continue;
+    const path = join(OUT, f), code = await readFile(path, 'utf8'), css = f.endsWith('.css');
+    const out = await transform(code, { loader: css ? 'css' : 'js', target: 'esnext', minify: true, legalComments: 'inline', sourcemap: 'external', sourcefile: basename(f) });
+    const link = `sourceMappingURL=${basename(f)}.map`;
+    await writeFile(path, out.code + (css ? `/*# ${link} */` : `//# ${link}`) + '\n');
+    await writeFile(path + '.map', out.map);
+    before += code.length; after += out.code.length;
+  }
+  console.log(`build-site: code ${Math.round(before / 1024)} KB, sent as ${Math.round(after / 1024)} KB before compression`);
   const deciding = await raceFiles();   // in every build, so an import it cannot follow stops the first one that has it
   if (sha) {
     const hashes = {};

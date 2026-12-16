@@ -14,7 +14,7 @@
   @if (v.Automated) { <span class="tag">Automated</span> }
 </p>
 <p class="lede">
-  Arrived by @Dimension.Channel(v.Channel ?? "direct").ToLowerInvariant()@if (v.Source != null) { <text>, sent by @v.Source</text> }@if (v.Country is { Length: 2 } cc) { <text> · @Countries.Flag(cc) @Countries.Name(cc)</text> } · @(v.Back ? "has played before" : "a first visit")
+  Arrived by @Dimension.Channel(v.Channel ?? "direct").ToLowerInvariant()@if (v.Source != null) { <text>, sent by @v.Source</text> }@if (v.Country is { Length: 2 } cc) { <text> · @Countries.Flag(cc) @(v.City != null ? Countries.PlaceName(string.Join('|', new[] { v.City, v.Region, cc }.Where(x => x != null))) + ", " : "")@Countries.Name(cc)</text> } · @(v.Back ? "has played before" : "a first visit")
 </p>
 
 <h2>Events</h2>
@@ -35,3 +35,5 @@ else
 <h2>What the game said about this visit</h2>
 <pre class="mono wrap card">@v.Context</pre>
 <p class="sub">@v.UserAgent</p>
+
+@if (v.City != null) { <p class="export"><a class="sub" href="https://db-ip.com">IP Geolocation by DB-IP</a></p> }

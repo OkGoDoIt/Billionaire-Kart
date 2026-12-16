@@ -119,7 +119,7 @@ const stress = async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   await new Promise(r => { const t = setInterval(() => { if (window.BK?.race && !BK.race.frozen) { clearInterval(t); r(); } }, 150); });
   await wait(900);
-  const { RACERS } = await import('/src/content/racers.js'); const { ITEMS } = await import('/src/race/items.js'); const { TRACKS } = await import('/src/content/tracks.js');
+  const { RACERS } = await import('/src/content/racers.js'); const { ITEMS } = await import('/src/race/items.js'); const { TRACKS, loadTrack } = await import('/src/content/tracks.js'); await Promise.all(TRACKS.map(t => loadTrack(t.id)));
   const longestBy = (list, f) => list.reduce((a, b) => (f(b).length > f(a).length ? b : a));
   const talker = longestBy(RACERS, r => r.name);
   let line = ''; for (const r of RACERS) for (const v of [r.quote, ...Object.values(r.barks || {}).flat()]) if (typeof v === 'string' && v.length > line.length) line = v;

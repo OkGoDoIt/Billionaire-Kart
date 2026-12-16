@@ -53,6 +53,7 @@ echo "deploying $SHA ($REF) to $HOST"
 # new one is not healthy, and only then swaps the game files. One go-live path, by hand or from CI.
 mkdir -p "$WORK/tree" "$WORK/up"
 git archive "$SHA" | tar -x -C "$WORK/tree" --exclude screenshots --exclude docs
+( cd "$WORK/tree" && npm ci --ignore-scripts --silent )   # the minifier build-site uses, pinned in package-lock.json
 # Naming the commit also writes version.txt, and race.txt and bundle.json, which the online server and the apps go by
 # (docs/native/offline-updates.md). A commit from before those were added is published as it was then.
 if grep -q -- '--commit' "$WORK/tree/tools/build-site.mjs"; then

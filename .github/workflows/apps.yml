@@ -98,6 +98,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # the minifier tools/build-site.mjs uses, pinned in the root package-lock.json
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
       - name: Unit tests
         run: npm test
 
@@ -199,6 +204,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # the minifier tools/build-site.mjs uses, pinned in the root package-lock.json
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
 
       - name: Unit tests, debug APK, and release build
         run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease

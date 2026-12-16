@@ -11,7 +11,8 @@ import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
-import { TRACKS, TRACK_BY_ID, registerTrack } from './content/tracks.js';
+import { TRACKS, loadTrack } from './content/tracks.js';
+import { makeRng } from './core/util.js';
 import { track } from './core/tally.js';
 import P from './platform/platform.js';
 import { goLink } from './core/server.js';
@@ -28,10 +29,6 @@ function loadTimes() {
 }
 boot.step(3);                                                   // the code has arrived
 addEventListener('error', () => boot.fail(), { once: true });   // anything thrown before the title still says so
-await document.fonts.load('40px "Luckiest Guy"').catch(() => {});
-await document.fonts.load('600 20px "Fredoka"').catch(() => {});
-await preloadFaces();
-boot.step(4);
 const q = new URLSearchParams(location.search);
 // inside an app there is no address bar to leave the development race loop by: only the apps' own smoke test (auto=1)
 // may start it, and a shared track page's forward (/t/<id>/ → ?track=) goes to the title instead
@@ -39,6 +36,23 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   for (const k of ['track', 'r', 'fly', 'auto']) q.delete(k);
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
+const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
+// the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest)
+const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
+await Promise.all([
+  document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
+  document.fonts.load('600 20px "Fredoka"').catch(() => {}),
+  preloadFaces(firstGrid),
+  loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
+]);
+/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth. */
+async function runTheRest() {
+  for (const t of TRACKS) { await loadTrack(t.id).catch(() => {}); await new Promise(r => setTimeout(r, 50)); }
+  await preloadFaces();
+}
+/** Ask for all their files together. Done once the files are in, which on a slow device is long before they have all run; a browser that does not say (Safari before 17) is done when they have. */
+const theRest = () => { const files = boot.more?.(); return Promise.race([files, runTheRest()]); };
+boot.step(4);
 const cadence = await boot.cadence?.() || 0;   // read before anything is drawn: from here on the gaps between frames are the game's own doing
 const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });
 const gfx = app.gfx;
@@ -76,12 +90,10 @@ if (q.get('view') === 'kart') {
   boot.done();
 } else if (q.get('track') || q.get('auto') || q.get('r') || q.get('fly')) {
   // development: straight into a race
-  const wanted = q.get('track');
-  if (wanted && !TRACK_BY_ID[wanted]) registerTrack((await import(`./tracks/${wanted}.js`)).default);
   const start = () => {
     app.session?.dispose();
     app.session = new RaceSession(app, {
-      trackId: wanted || TRACKS[0].id, cc: +(q.get('cc') || 150), level: q.get('level') || 'normal',
+      trackId: firstTrack, cc: +(q.get('cc') || 150), level: q.get('level') || 'normal',
       players: (q.get('r') || 'elon').split(',').map((racerId, i, a) => ({ racerId, device: a.length === 1 ? 'any' : ['kb1', 'kb2', 'pad0', 'pad1'][i] })),
       seed: q.get('seed') ? +q.get('seed') : undefined, auto: q.get('auto') === '1', intro: q.get('intro') !== '0', laps: q.get('laps') ? +q.get('laps') : undefined,
     });
@@ -106,7 +118,7 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  app.toTitle();
+  app.toTitle(firstGrid);
   boot.step(5);
   app.run();
   // ?go=: this page was loaded to carry on into online play, usually because the game was just updated (Online#_old)
@@ -119,5 +131,5 @@ if (q.get('view') === 'kart') {
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

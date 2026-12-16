@@ -11,6 +11,9 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
 {
     public string NameOf(string value) => value.Length == 0 ? Empty : Name?.Invoke(value) ?? value;
 
+    /// <summary>The longest value a dimension has: a city with its region and country.</summary>
+    public const int MaxValue = 200;
+
     public static readonly IReadOnlyList<Dimension> All =
     [
         new("track", "Track", true, "r.track", Names.Track, Picture: "tracks"),
@@ -32,6 +35,8 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("arrived", "Arrived by", false, "v.channel", Channel),
         new("from", "Sent by", false, "v.source", Empty: "Nothing said who"),
         new("country", "Country", false, "v.country", v => $"{Countries.Flag(v)} {Countries.Name(v)}", Empty: "Unknown"),
+        new("region", "State or region", false, "CASE WHEN v.region IS NOT NULL THEN concat_ws('|', v.region, v.country) END", Countries.Place, Empty: "Not known"),
+        new("city", "City", false, "CASE WHEN v.city IS NOT NULL THEN concat_ws('|', v.city, v.region, v.country) END", Countries.Place, Empty: "Not known"),
         new("campaign", "Campaign", false, "v.utm_campaign", Empty: "No campaign"),
         new("language", "Language", false, "v.language"),
         new("quality", "Picture quality", false, "v.context->>'quality'", v => v.Length > 0 ? char.ToUpperInvariant(v[0]) + v[1..] : v),
@@ -186,7 +191,7 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
 
     Task<List<Figures>> Rows(KartDb db, Dimension? dim)
     {
-        string key = dim == null ? "''" : $"left(coalesce({dim.Sql}, ''), 80)";
+        string key = dim == null ? "''" : $"left(coalesce({dim.Sql}, ''), {Dimension.MaxValue})";
         const string back = "v.back";
         // a race dimension's visits are the visits its races happened in; a visit dimension's races are its visits' races
         string sets = dim?.OfRace == true

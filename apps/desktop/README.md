@@ -8,7 +8,7 @@ An Electron app with one window that shows the web game. It always runs the game
 - `scripts/`: `package.mjs` (packages into `out/`) and `icons.mjs`
 - `test/`: unit tests
 
-Commit first: the shipped copy is built from `HEAD`. Set up once with `npm ci && node node_modules/electron/install.js && npm run game`. Then, in this folder:
+Commit first: the shipped copy is built from `HEAD`. Run `npm ci` at the repository root once, then here `npm ci && node node_modules/electron/install.js && npm run game`. Then, in this folder:
 
 ```sh
 # 1. Unit tests

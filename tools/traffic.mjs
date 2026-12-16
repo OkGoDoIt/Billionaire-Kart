@@ -13,10 +13,11 @@ await takeSlot('race-traffic');
 const opts = Object.fromEntries(process.argv.slice(2).flatMap((k, i, a) => k.startsWith('--') ? [[k.slice(2), a[i + 1]]] : []));
 const root = resolve(opts.root || join(dirname(fileURLToPath(import.meta.url)), '..'));
 const load = (file, base = root) => import(pathToFileURL(join(base, file)).href);
-const { TRACKS, getTrack } = await load('src/content/tracks.js'), { Race } = await load('src/race/race.js');
+const { TRACKS, getTrack, loadTrack } = await load('src/content/tracks.js'), { Race } = await load('src/race/race.js');
 const { RACERS } = await load('src/content/racers.js'), { makeRng } = await load('src/core/util.js');
 const { AIDriver } = await load('src/race/ai.js', opts['pilot-root'] || root);
 const ids = opts.tracks?.split(',') || TRACKS.map(d => d.id);
+for (const id of ids) await loadTrack?.(id);   // an older --root loads them all by itself
 const seeds = Number(opts.seeds || 4), firstSeed = Number(opts['seed-offset'] || 0), cc = Number(opts.cc || 100), level = opts.level || 'normal', delay = Number(opts.delay || 0), dt = 1 / 60;
 const fresh = () => ({ races: 0, seconds: 0, opening: 0, openingPack4: 0, pack4: 0, rivalsNear: 0, draft: 0, rapidDraft: 0, eligible: 0, pickups: 0, boxes: 0, wasted: 0, wins: 0, ranks: 0, gained: 0, recovered: 0, rescues: 0 });
 const total = fresh(), byCourse = {};

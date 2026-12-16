@@ -552,3 +552,8 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .trial-laps li > * { display: block; }
 .trial-laps b { font-size: max(14px, calc(var(--u) * 2.5)); font-variant-numeric: tabular-nums; }
 .trial-laps small { color: var(--mint); font: 650 max(10px, calc(var(--u) * 1.35))/1.2 var(--body); }
+
+/* one line on a menu while something is on its way (App#_note): under the heading, or pinned to the top of a screen without one */
+.menu-head p.noted { color: var(--gold); }
+.menu-note { position: fixed; left: 50%; top: calc(var(--u) * 1.4 + var(--safe-t)); transform: translateX(-50%); z-index: 30; pointer-events: none; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); --u: min(1vw, calc(var(--vh) * 1.78)); font-family: var(--body); font-weight: 700; font-size: calc(var(--u) * 2); text-align: center; color: #fff; background: rgba(18,20,43,0.92); padding: 0.45em 1.4em 0.4em; border-radius: calc(var(--u) * 1.2); border-left: calc(var(--u) * 0.6) solid var(--sky); }
+@media (orientation: portrait) { .menu-note { --u: min(1.78vw, var(--vh)); } }

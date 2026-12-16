@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Web;
 using Microsoft.EntityFrameworkCore;
@@ -13,12 +14,13 @@ public sealed class AnalyticsTests(TestApp app)
 {
     const string Chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
-    static HttpRequestMessage Batch(object body, string userAgent = Chrome, string? cookie = null)
+    static HttpRequestMessage Batch(object body, string userAgent = Chrome, string? cookie = null, string? from = null)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = new StringContent(body as string ?? JsonSerializer.Serialize(body), Encoding.UTF8, "text/plain") };
         req.Headers.Add("Origin", TestApp.Origin);
         req.Headers.TryAddWithoutValidation("User-Agent", userAgent);
         if (cookie != null) req.Headers.Add("Cookie", cookie);
+        if (from != null) req.Headers.Add("X-Forwarded-For", from);   // what nginx adds
         return req;
     }
 
@@ -216,6 +218,51 @@ public sealed class AnalyticsTests(TestApp app)
         var narrowed = await admin.GetStringAsync("/admin/analytics?days=1&app=android&store=play&device=tv");
         Assert.Contains("Stop filtering by App from", narrowed);
         Assert.DoesNotContain("Nothing matches", narrowed);
+    }
+
+    [Fact]
+    public async Task A_visit_is_placed_in_its_city_and_its_address_is_not_kept()
+    {
+        await app.UseSettings();
+        var http = app.Http();
+        var ready = DateTime.UtcNow.AddSeconds(20);
+        while (app.Factory.Services.GetRequiredService<Cities>().Month == null && DateTime.UtcNow < ready) await Task.Delay(50);
+        long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        async Task<AnalyticsVisit> Visit(Guid visit, Guid visitor, string from)
+        {
+            var body = new { v = new { visitor, visit, started = sent, tz = "Asia/Tokyo" }, sent, live = true, e = Array.Empty<object>() };
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(body, from: from))).StatusCode);
+            return await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == visit));
+        }
+        Guid visitor = Guid.NewGuid(), one = Guid.NewGuid();
+
+        // an address nobody can place (a private network): the clock's country, and no city
+        var v = await Visit(one, visitor, "10.1.2.3");
+        Assert.Equal(("JP", null, null), (v.Country, v.Region, v.City));
+        // the same visit from an address that can be placed: the address outranks the clock
+        v = await Visit(one, visitor, "::ffff:81.2.69.142");
+        Assert.Equal(("GB", "England", "London", 51.5, -0.1), (v.Country, v.Region, v.City, v.Latitude, v.Longitude));
+        // and then from another network: the visit has not moved
+        v = await Visit(one, visitor, "89.160.20.112");
+        Assert.Equal("London", v.City);
+        v = await Visit(Guid.NewGuid(), visitor, "89.160.20.112");
+        Assert.Equal(("SE", "Linköping"), (v.Country, v.City));
+        Assert.Equal("London", await Db(db => db.Database.SqlQuery<string>($"SELECT city AS \"Value\" FROM analytics_people WHERE visitor_id = {visitor}").SingleAsync()));
+        // no address is kept anywhere in the row
+        Assert.False(await Db(db => db.Database.SqlQuery<bool>($"SELECT bool_or(x::text LIKE '%81.2.69.142%' OR x::text LIKE '%89.160.20.112%') AS \"Value\" FROM analytics_visits x").SingleAsync()));
+
+        // the admin shows cities, and narrows to one
+        var admin = await AdminTests.SignedIn(app);
+        var arriving = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=1&view=arriving"));
+        Assert.Contains("London, England", arriving);
+        Assert.Contains("IP Geolocation by DB-IP", arriving);
+        Assert.Contains("Regions of United Kingdom", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=1&view=arriving&country=GB")));
+        var london = WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/analytics?days=1&view=arriving&city=London%7CEngland%7CGB"));
+        Assert.Contains("London, England", london);
+        Assert.DoesNotContain("Linköping", london);
+        foreach (var query in new[] { "?days=1&by=city", "?days=7&by=region&country=GB", "?days=1&city=London%7CEngland%7CGB&by=device", "?days=1&city=" })
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/admin/analytics" + query)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/admin/analytics/visit?id={one}")).StatusCode);
     }
 
     [Fact]

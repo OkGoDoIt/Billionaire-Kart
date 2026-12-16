@@ -1,3 +1,4 @@
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
@@ -79,6 +80,8 @@ builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
+builder.Services.AddSingleton<Cities>();
+builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain
 // plus closing sockets, and stays under systemd's TimeoutStopSec=30.
@@ -149,8 +152,8 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount }));
+app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, IConfiguration c) =>
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);

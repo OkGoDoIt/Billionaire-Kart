@@ -34,18 +34,26 @@ Four more columns are worked out by the database as each report arrives, from th
 
 | Column | What | From |
 |---|---|---|
-| `country` | Two-letter country | The device's time zone (`tz`), through `analytics_zones`. No network address is stored or looked up; someone travelling, or with a clock set elsewhere, counts where their clock says. |
+| `country` | Two-letter country | The visit's network address (see **Cities** below); where that says nothing, the device's time zone (`tz`), through `analytics_zones`. |
 | `channel` | The kind of arrival: `invite` (a room link), `share` (a shared result), `resume`, `campaign` (a tagged link), `page` (a track's page), `search`, `social`, `chat`, `assistant`, `portal`, `site`, `app` (the installed game), `direct` | `analytics_channel(...)` |
 | `source` | The name of what sent it: the `utm_source` of a tagged link, else the site (`Google`, `Reddit`, `Hacker News`, or the host), else the app whose built-in browser it is (`Instagram`, `TikTok`). Null when nothing says. | `analytics_source(...)` |
 | `back` | This browser had played before: its own count says so, or its save already had races (it played before the analytics existed) | `analytics_back(context)` |
 
-To teach the functions a new site, replace the function in a migration and run the same `UPDATE` the `AnalyticsDepth` migration ends with; history is read again with the new rule.
+To teach the functions a new site, replace the function in a migration and run the `source`, `channel`, and `back` parts of the `UPDATE` in the `AnalyticsDepth` migration; history is read again with the new rule. Leave `country` out of it: it may have come from an address that is no longer known.
 
 Search engines no longer pass on the words searched for. The rare referrer that still carries them is shown on the page; for Google's, its Search Console is the only source.
 
 The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app`, may send `device` `tv` or `handheld` (Steam Deck), and add to `context`: `app` (`ios`, `ipados`, `android`, `windows`, `macos`, `linux`), `app_form`, `app_store` (`appstore`, `play`, `amazon`, `steam`, `direct`, `dev`), `app_version`, and `bundled`. The admin's **App** and **App from** cuts read `app` and `app_store`.
 
-No network address is stored.
+### Cities
+
+`region`, `city`, `latitude`, and `longitude` (the city's position, to a tenth of a degree) come from the visit's network address, looked up as a report arrives (`Analytics/Cities.cs`). The lookup is in a file on the server: the address is sent nowhere and is not stored. The first answer stands for the whole visit.
+
+- The file is DB-IP's free City Lite, published on the first of each month. The server fetches it by itself into `Kart:CityDirectory` (`/var/lib/billionaire-kart/cities` in production), checks twice a day for a newer one, and keeps using the old one when a fetch fails. `/healthz` says which month is in use (`cities`). Without a file, visits have a country and no city.
+- Its license asks that pages showing its answers credit it: the link at the foot of the Analytics pages.
+- It is an estimate. Home and office connections are usually placed in the right city or one near it; a phone on mobile data can show its carrier's city, and a VPN or Apple's Private Relay shows theirs. The neighborhood the file adds to some cities is left off, because an address does not really say that.
+- Visits from before this was added have no city, because their addresses were never kept.
+- Locally, set `Kart__CityDirectory` to a folder to turn it on.
 
 ## Events
 
@@ -73,7 +81,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 A race with a `race_start` and no `race_end` was abandoned by closing or leaving the page; its `lap` events say how far it got. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
 
-`analytics_people` has one row per browser: `visitor_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
+`analytics_people` has one row per browser: `visitor_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
 
 To record something new, call `track('some_name', { ... })` from the game. Names are lowercase with underscores; details are a small plain object. Nothing on the server needs to change.
 

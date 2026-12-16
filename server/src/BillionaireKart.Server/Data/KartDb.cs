@@ -117,9 +117,15 @@ public sealed class AnalyticsVisit
     public string? UtmCampaign { get; set; }
     public string? UserAgent { get; set; }
     /// <summary>Worked out from the fields above by the database's own functions as each report arrives (Web/Tally.cs):
-    /// the country the visit's time zone is in, the site or app that sent it, the kind of arrival, and whether this
+    /// the country (its address's, or its time zone's where the address says nothing), the site or app that sent it, the kind of arrival, and whether this
     /// browser had played before.</summary>
     public string? Country { get; set; }
+    /// <summary>The city the visit's network address is in (Analytics/Cities.cs), and the city's position to a tenth of
+    /// a degree. The address itself is looked up and forgotten.</summary>
+    public string? Region { get; set; }
+    public string? City { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public string? Source { get; set; }
     public string? Channel { get; set; }
     public bool Back { get; set; }
@@ -208,6 +214,8 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.Property(x => x.UtmCampaign).HasMaxLength(80);
             e.Property(x => x.UserAgent).HasMaxLength(300);
             e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.Region).HasMaxLength(80);
+            e.Property(x => x.City).HasMaxLength(80);
             e.Property(x => x.Source).HasMaxLength(80);
             e.Property(x => x.Channel).HasMaxLength(16);
             e.Property(x => x.Context).HasColumnType("jsonb");

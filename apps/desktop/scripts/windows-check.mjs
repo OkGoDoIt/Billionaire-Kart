@@ -9,7 +9,7 @@
    Pictures and the app's log go to $OUT (default out/check). It changes this user's settings and folders: not for a
    player's own computer, so it asks for CI=true. */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 if (process.platform !== 'win32' || !process.env.CI) { console.error('windows-check: for GitHub’s Windows runners (CI=true)'); process.exit(2); }
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.OUT || join(DESKTOP, 'out', 'check');
 const require = createRequire(import.meta.url), NAME = 'Billionaire Kart', what = process.argv[2];
-const SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+/* As a player's app draws, through Direct3D 11, but with Windows' own software card: SwiftShader draws nothing on the screen here. */
+const SOFTWARE = ['--use-angle=d3d11-warp', '--ignore-gpu-blocklist'];
 mkdirSync(OUT, { recursive: true });
 
 let fails = 0;
@@ -30,6 +31,13 @@ const reg = (...a) => { const r = spawnSync('reg', a, { encoding: 'utf8' }); ret
 /** The whole screen, as a player would see it. */
 const picture = name => note('picture', name, ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
 const keys = text => ps(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`);
+/* The installed app knows only the real server, which is not for tests: on this machine its name leads nowhere. */
+function offline() {
+  appendFileSync(join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts'), '\r\n127.0.0.1 billionaire-kart.okgodoit.com\r\n::1 billionaire-kart.okgodoit.com\r\n');
+  spawnSync('ipconfig', ['/flushdns']);
+  const at = ps(`[Net.Dns]::GetHostAddresses('billionaire-kart.okgodoit.com') | ForEach-Object { $_.ToString() }`).split(/\s+/);
+  if (!at.length || !at.every(a => ['127.0.0.1', '::1'].includes(a))) throw new Error('the real server can still be reached: ' + at.join(' '));
+}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* ---- the helper ---- */
@@ -55,8 +63,12 @@ const running = () => /Billionaire Kart\.exe/i.test(spawnSync('tasklist', ['/fi'
 const play = (...args) => spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' }).unref();
 const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
+  offline();
   const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
   const run = extra => { const t = Date.now(), r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ...extra, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
+  // a save from an earlier time: it has to be found, and to outlive the app
+  const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), races = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races;
+  mkdirSync(dirname(saved), { recursive: true }); writeFileSync(saved, JSON.stringify({ at: 1765900000000, v: JSON.stringify({ stats: { races: 7 } }) }));
   ok(run([]) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
   ok(existsSync(LINK), 'the Start menu has it');
   note('Start menu:', ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
@@ -69,7 +81,6 @@ async function installer() {
 
   play();
   ok(await until(() => readies() === 1, 120000), 'it starts as a player starts it');
-  await until(() => existsSync(join(DATA, 'save')) && readdirSync(join(DATA, 'save')).some(f => f.endsWith('.json')), 20000);
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
   ok(!/BCDF/.test(log()), 'and its code is not in the log');
@@ -78,7 +89,8 @@ async function installer() {
   ok(await until(() => !running(), 20000), 'it closes when asked');
   play();
   ok(await until(() => readies() === 2, 120000), 'it starts again');
-  ok(/save folder.*\(([1-9]\d*) keys\)/.test(log().split('start: app').pop()), 'with the save of the first time');
+  ok(!/on the site/.test(log()), 'nothing came from the real server');
+  ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && races() === 7, 'with the player’s progress');
   note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
   ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
   ok(run(['/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS']) === 0 && existsSync(EXE), 'a newer one installs over it while it runs');
@@ -93,10 +105,12 @@ async function installer() {
   ok(!existsSync(LINK) && reg('query', 'HKCU\\Software\\Classes\\bkart') === null && reg('query', UNINSTALL) === null, 'and the shortcut, the links, and the entry in Installed apps');
   const left = existsSync(DATA) ? readdirSync(DATA) : [];
   ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
+  ok(existsSync(saved) && races() === 7, 'the progress is still there');
 }
 
 /* ---- the Microsoft Store's package ---- */
 async function store() {
+  offline();
   const name = 'OkGoDoIt.BillionaireKartTest', file = join(DESKTOP, 'out', `Billionaire-Kart-${process.arch}.msix`);
   note('install', ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
   const family = ps(`(Get-AppxPackage ${name}).PackageFamilyName`);

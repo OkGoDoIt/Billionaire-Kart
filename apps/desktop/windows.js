@@ -52,11 +52,11 @@ const LONGEST_MS = 55000;  // the page waits a minute for an answer
 
 /** One use of the Share window, down to one answer: { result: 'shared', via } or { result: 'cancelled' }, or null when it
     could not be opened. `open(tell)` opens it; `onFocus(fn)` hears the game's window get the keyboard back, and returns what stops it. */
-function shareWindow({ open, onFocus, later = setTimeout, stop = clearTimeout }) {
+function shareWindow({ open, onFocus, longestMs = LONGEST_MS, later = setTimeout, stop = clearTimeout }) {
   return new Promise(done => {
     let over = false, back = null, off = () => {};
     const end = answer => { if (over) return; over = true; stop(longest); stop(back); off(); done(answer); };
-    const longest = later(() => end({ result: 'cancelled' }), LONGEST_MS);
+    const longest = later(() => end({ result: 'cancelled' }), longestMs);
     off = onFocus(() => { stop(back); back = later(() => end({ result: 'cancelled' }), BACK_MS); });
     const ok = open((what, app) => {
       if (what === 'chosen') end({ result: 'shared', ...(app && { via: String(app).slice(0, 100) }) });
@@ -86,11 +86,13 @@ function attachShare(kit) {
     const item = shared(args, kit.liveOrigin);
     if (!item) return answer.fail('invalid', 'nothing to share');
     busy = true;
+    const asked = Date.now();
     const end = value => { busy = false; if (value) answer.ok(value); else answer.fail('unavailable', 'the Share window did not open'); };
     const system = () => {
       const { picture, ...rest } = item, data = { ...rest, file: picture ? write(picture) : '' };
       log('share: the Share window', picture ? 'with a picture' : '');
       shareWindow({
+        longestMs: Math.max(0, LONGEST_MS - (Date.now() - asked)),
         open: tell => helper.share(win.getNativeWindowHandle(), data, (what, to) => { log('share:', what, to); tell(what, to); }),
         onFocus: fn => { win.on('focus', fn); return () => win.off('focus', fn); },
       }).then(end);

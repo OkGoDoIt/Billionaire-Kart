@@ -138,7 +138,8 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     types.Mappings[".glb"] = "model/gltf-binary";
     types.Mappings[".mjs"] = "text/javascript";
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
-    app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types });
+    // always asked for again, as nginx has it for code: a browser's own guess would mix files from before and after an edit
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 }
 app.UseStaticFiles();
 

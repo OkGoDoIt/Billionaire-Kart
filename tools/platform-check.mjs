@@ -492,7 +492,7 @@ async function deviceCases() {
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'update.progress', data: { done: 1048576, total: 3145728 } }));
     await wait(page, 300);
     const w = await words(page);
-    ok(/Updating the game 1\.0 of 3\.0 MB/.test(w) && await page.evaluate(() => document.querySelector('.ol-update .ol-bar i').style.getPropertyValue('--p')) === '33%', 'device copy, out of date: how far it is: ' + w);
+    ok(/Updating the game 1\.0 of 3\.0 MB/.test(w) && await page.evaluate(() => (b => b.parentNode.offsetWidth > 100 && Math.round(b.offsetWidth / b.parentNode.offsetWidth * 100))(document.querySelector('.ol-update .ol-bar i'))) === 33, 'device copy, out of date: how far it is: ' + w);
     await page.evaluate(() => window.__answer('update.get', { result: 'ready' }));
     await wait(page, 400);
     const u = await updates(page);

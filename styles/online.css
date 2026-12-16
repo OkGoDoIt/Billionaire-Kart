@@ -34,6 +34,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-id-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); }
 .ol-handle { font-family: var(--display); font-weight: normal; font-size: calc(var(--u) * 3.4); line-height: 1.05; paint-order: stroke fill; -webkit-text-stroke: 0.12em var(--ink); letter-spacing: 0.02em; }
 .ol-tier { font-weight: 700; font-size: calc(var(--u) * 2); color: var(--gold); }
+.ol-update .ol-bar { width: min(100%, calc(var(--u) * 26)); }
 .ol-id .ol-bar { margin-top: calc(var(--u) * 0.3); }
 .ol-id .btn.small { flex: none; padding-left: calc(var(--u) * 2.2); padding-right: calc(var(--u) * 2.2); }
 .ol-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 1.8); }

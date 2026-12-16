@@ -62,14 +62,15 @@ const BUSY = {
   '/api/leaderboard': { rows: [[107, 9999, 1.02e12], [4, 4821, 6.1e7], [0, 77, 2.4e7], [47, 3120, 8.2e6], [150, 615, 9.4e5]].map(([title, number, valuation], i) => ({ rank: i + 1, handle: { title, number }, valuation, current: valuation, races: 3, me: false })), me: null },
   '/api/stats': { finishes: 1284201, laps: 3852603, hits: 9120344, track: 'singularity-speedway', racer: 'larrysergey', records: TRACKS.map(t => ({ track: t.id, cc: 150, seconds: 117.65, racer: 'elon', handle: { title: 107, number: 9999 } })) },
 };
-async function open(path, { size = [1280, 800], ua, touch = false, standalone = false, scale = 1, init, calm = false } = {}) {
+async function open(path, { size = [1280, 800], ua, touch = false, standalone = false, scale = 1, init, before, calm = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, userAgent: ua, serviceWorkers: 'block', reducedMotion: calm ? 'reduce' : 'no-preference' });
   if (init) await ctx.addInitScript(init);
   if (standalone) await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/503/.test(m.text())) errors.push(m.text()); });
-  await page.goto(base + path, { waitUntil: 'domcontentloaded' });
+  await before?.(page);
+  await page.goto(base + path, { waitUntil: before ? 'commit' : 'domcontentloaded' });
   return { ctx, page, errors };
 }
 /** Scroll the whole way, so everything that waits to be seen has been. */
@@ -140,7 +141,7 @@ try {
 
   /* ---------- the film behind the title, and the game behind Play ---------- */
   {
-    const film = page => page.evaluate(() => { const f = document.querySelector('.hero-film'), v = f.querySelector('video'); return { on: !!v && !v.paused && f.classList.contains('on'), says: document.querySelector('.hero-pause').getAttribute('aria-label') }; });
+    const film = page => page.evaluate(() => { const f = document.querySelector('.hero-film'), v = f.querySelector('video'); return { on: !!v && !v.paused && +getComputedStyle(v).opacity > 0.9, says: document.querySelector('.hero-pause').getAttribute('aria-label') }; });
     const until = async (page, want) => { let s; for (let i = 0; i < 60; i++) { s = await film(page); if (want(s)) return true; await page.waitForTimeout(100); } console.log('  ', JSON.stringify(s)); return false; };
     const a = await open('/');
     ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'the film at the top plays by itself');
@@ -156,6 +157,10 @@ try {
     await a.page.goto(base + '/play'); ok(await a.page.evaluate(() => BKBoot.track) === next && !await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')), 'and opens on the track that was fetched');
     ok(!a.errors.length, `the console is clean${a.errors.length ? ': ' + a.errors.slice(0, 3).join('; ') : ''}`);
     await a.ctx.close();
+    // the film starts with the page, so on a real connection it is moving before the script comes in (this hid it once)
+    const late = await open('/', { before: page => page.route('**/src/site/home.js', async r => { for (let i = 0; i < 100 && !await page.evaluate(() => { const v = document.querySelector('.hero-film video'); return v && !v.paused && v.currentTime > 0.2; }).catch(() => false); i++) await new Promise(res => setTimeout(res, 50)); await r.continue(); }) });
+    ok(await until(late.page, s => s.on && s.says === 'Pause the film'), 'a film that started before the script is seen too');
+    await late.ctx.close();
     // a browser that refuses until it is touched (an iPhone in Low Power Mode)
     const b = await open('/', { size: [390, 664], touch: true, init: () => { let touched = false; addEventListener('touchend', () => { touched = true; }, true); const real = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (touched) return real.call(this); this.pause(); return Promise.reject(new DOMException('no', 'NotAllowedError')); }; new MutationObserver(() => { for (const v of document.querySelectorAll('video[autoplay]')) v.removeAttribute('autoplay'); }).observe(document, { childList: true, subtree: true }); } });
     ok(await until(b.page, s => !s.on && s.says === 'Play the film'), 'a film the browser refuses says so');

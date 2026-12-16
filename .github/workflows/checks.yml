@@ -172,12 +172,14 @@ jobs:
       - name: Deploy to billionaire-kart.okgodoit.com
         env:
           DEPLOY_KEY: ${{ secrets.OKGODOIT_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}   # reads which of two commits is newer
           SHA: ${{ github.sha }}
         run: |
           if [ -z "$DEPLOY_KEY" ]; then echo "::error::OKGODOIT_DEPLOY_KEY is not set, so billionaire-kart.okgodoit.com was not updated (ops/site-deploy/README.md)"; exit 1; fi
-          # a newer push to main is already on its way: let that one deploy instead of rolling back
-          head=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$head" != "$SHA" ]; then echo "main has moved on to $head; skipping $SHA"; exit 0; fi
+          # Runs on main go one at a time, oldest first, so this one deploys even when main has moved on: the next follows it.
+          # Only an old run that somebody starts again could roll the site back, so stop if the live commit is newer.
+          live=$(curl -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?check=$SHA" || true)
+          if [ -n "$live" ] && [ "$live" != "$SHA" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...$live" --jq .status || true)" = ahead ]; then echo "$live, which is newer, is already live; skipping $SHA"; exit 0; fi
           mkdir -p _upload
           # --stamp: the checked-out commit, with version.txt, and race.txt and bundle.json for the online server and the apps
           node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]

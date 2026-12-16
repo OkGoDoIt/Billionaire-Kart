@@ -443,3 +443,5 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
     Center does not have yet, in `Application Support/unsent-times.json`, and send it after the next sign-in, with the next best, and when
     the app comes back to the front. The times belong to the player who was signed in last, or to the first one who is: they are dropped
     when somebody else signs in. A time counts as sent when Game Center has taken it.
+70. **`GCSupportsControllerUserInteraction`** is in the Info.plist of the iPhone, iPad, and Mac App Store app. With it the App Store shows the
+    controller badge, and players can change the buttons for this app in the system's settings.

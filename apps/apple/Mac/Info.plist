@@ -41,6 +41,8 @@
 	<true/>
 	<key>GCSupportsGameMode</key>
 	<true/>
+	<key>GCSupportsControllerUserInteraction</key>
+	<true/>
 	<key>GCSupportedGameControllers</key>
 	<array>
 		<dict>

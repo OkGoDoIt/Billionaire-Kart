@@ -26,6 +26,9 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     private lazy var control = WindowControl(content: self, file: support.appendingPathComponent("window.json"))
     private var services: Services!
+    /// The online room, and the app's own ways to invite friends into it (GameRoom.swift).
+    private(set) lazy var rooms = RoomWatch.attach(to: bridge)
+    private(set) lazy var invites = Invites.attach(to: bridge)
     let menus = MainMenu()
 
     private var webView: GameWebView!
@@ -147,7 +150,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "bundledBuild": bundledBuild, "kept": versions.onKept,
             "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
-        ]
+        ].merging(invites.shellFields) { mine, _ in mine }
     }
 
     private func cover(_ on: Bool) {
@@ -216,14 +219,16 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private func registerCommands() {
         bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo"])
         #if DEBUG
-        services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
+        let fakeGameCenter = config.fakeGameCenter
         DebugTools.attach(to: bridge, window: control.window) { [weak self] on in
             self?.loader.networkChanged(satisfied: on, metered: false)
             self?.device.pretend(online: on)
         }
         #else
-        services = Services.attach(to: bridge, host: self, fake: false)
+        let fakeGameCenter = false
         #endif
+        _ = (rooms, invites)
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
 
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
         bridge.onNotice("app.quit", cap: "quit") { _ in NSApp.terminate(nil) }

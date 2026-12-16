@@ -160,6 +160,7 @@ targets:
       - path: Shared/ExternalDisplay.swift
       - path: Shared/Services.swift
       - path: Shared/GameCenterIds.swift
+      - path: Shared/GameRoom.swift
       - path: iOS/TVSceneDelegate.swift
     settings:
       base:

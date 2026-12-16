@@ -355,6 +355,7 @@ export class Online {
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
     this.conn?.close(); this.conn = null; this.state = 'idle';
     this.setPill(null); this.setBanner(null);
+    if (P.update.kept) P.update.use(`${siteOrigin()}/${goQuery({ go: 'menu' })}`);
   }
 
   /* ---------- rooms ---------- */

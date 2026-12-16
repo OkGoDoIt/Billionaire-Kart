@@ -103,7 +103,7 @@ function fakeShell(cfg) {
   window.BKShell = {
     v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
-    bundledBuild: '0'.repeat(40), launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    bundledBuild: '0'.repeat(40), kept: cfg.kept, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
@@ -527,6 +527,23 @@ async function deviceCases() {
     const hello = await page.evaluate(() => __socks[0].sent[0]), ask = (await updates(page))[0];
     ok(hello.move === move && hello.to === 'BCDF' && (move !== 'any' ? !ask : JSON.stringify(ask.args) === JSON.stringify({ race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' })), `device copy: hello says move "${hello.move}" and where it is headed` + (ask ? `, and the app is asked for ${JSON.stringify(ask.args)}` : ''));
     await clean(c, 'device copy, move ' + move);
+  }
+  // the app runs a kept version, for a race with a store player: Back from Online asks for the usual one, at its main menu.
+  // With the usual one, Back asks for nothing
+  for (const kept of [true, false]) {
+    const c = await open({ shell: device({ caps: ['store', 'links', 'updates', 'updates.kept'], kept, launchUrl: '/?go=online' }), route: fakes(), first: ['title', 'main', 'online'] });
+    const { page } = c;
+    ok(await state(page, 'ready'), `device copy${kept ? ', a kept version' : ''}: into Online with no tap`);
+    await page.keyboard.press('Escape'); await wait(page, 400);
+    const u = await updates(page);
+    ok(kept ? u.length === 1 && u[0].cmd === 'update.use' && u[0].args.url === SITE + '/?go=menu' : u.length === 0, `device copy${kept ? ', a kept version' : ''}: Back from Online asks the app for ${JSON.stringify(u.map(m => [m.cmd, m.args.url]))}`);
+    await clean(c, 'device copy, leaving Online');
+  }
+  {
+    // where that leads: the main menu, not the title, and not into Online
+    const c = await open({ shell: device({ launchUrl: '/?go=menu' }), route: fakes(), first: ['main'] });
+    ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !BK.app.online), 'device copy, back from a kept version: the main menu');
+    await clean(c, 'device copy, ?go=menu');
   }
   {
     // no server to be reached: no Online, a challenge link says why, and the same link twice is one screen

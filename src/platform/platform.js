@@ -180,6 +180,8 @@ const P = {
       off();
       return r.ok && ['ready', 'current', 'store'].includes(r.value.result) ? r.value.result : 'failed';
     },
+    /** This page is a kept version, loaded for a race online: use() with nothing new asked for goes back to the usual one. */
+    kept: shell?.kept === true,
     /** Load the version that is ready, opening `url` (a game link) in it. */
     use(url = null) { notify('update.use', url ? { url: String(url) } : {}); },
   },

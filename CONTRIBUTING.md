@@ -17,9 +17,9 @@ This repo is built by Roger and a team of AI agents. These are the working rules
 - **After a pull request merges**, delete its branch and remove its worktree (`git worktree remove <path>`). Every worktree carries a full copy of `screenshots/`, and stale ones once filled 28 GB.
 - Parody only. Brands in track art, sponsor boards, and karts are invented, never real logos or trademarks. The racer portraits are the one exception: each racer wears their own company's logo as a pin, patch, or pendant, which Roger asked for. Do not add real logos anywhere else, and present nothing as fact about a real person.
 
-## Two heavy jobs at a time
+## Four heavy jobs at a time
 
-On a shared machine, never run more than two builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when two are already running, so run them as they are, one after another, and never in parallel with `&`. A script that opens a browser must close it, including when it fails.
+On a shared machine, never run more than four builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when four are already running, so run them as they are and never bypass the slot. A script that opens a browser must close it, including when it fails.
 
 ## Before you open a pull request
 

@@ -364,6 +364,12 @@ export class App {
     this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
   }
+  /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
+      menus again, under the wipe that brings the menu in. */
+  raceBehind() {
+    if (this.session) return;
+    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && s && !s.stage) this._attract(); }, { cover: 200, reveal: 240 });
+  }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }
     if (session.net) { this.online?.raceDone(session); return; }   // online results come from the server: nothing goes in the save

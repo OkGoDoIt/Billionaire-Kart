@@ -163,6 +163,7 @@ export class Menus {
     def.first = first === was ? null : first;
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
+    if (spec.name === 'title' || spec.name === 'main') this.app.raceBehind();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them
     if (def.onLayout) requestAnimationFrame(() => { if (this.screen === def) def.onLayout(); });   // again once fonts and images have settled the layout
   }

@@ -393,10 +393,12 @@ export class Online {
     if (this.asking && me && name === 'onlineRacers' && !racing && room.phase !== 'lobby') { s.onRoom(room); goOn(); return; }
     if (this.asking && name === 'onlineRacers' && room.phase === 'lobby') { this.asking = false; this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this.openRacers(); return; }   // a cup ended meanwhile: the room is behind the picker now
     this.asking = false;
-    if (me && !me.racer && !racing && me.connected && !this.updating && room.phase !== 'lobby' && this.askedRacer !== room.code) {
-      this.askedRacer = room.code;
-      if (!this.lastRacer(room)) { this.asking = true; this.racerFlow(); this.show('onlineRacers'); goOn(); return; }
-    }
+    if (this.inRace()) {
+      // never over our own race or its results: the track pick that follows asks. Someone who left and came back during
+      // the race has a new seat without a racer, and the racer they finished with is theirs if it is still free
+      const own = this.app.session.race.players[0]?.racer.id;
+      if (me && !me.racer && own && room.phase === 'results' && !room.members.some(m => m.racer === own)) this.conn.send({ t: 'racer', id: own });
+    } else if (!racing && room.phase !== 'lobby' && this.askRacer()) { goOn(); return; }
     switch (room.phase) {
       case 'lobby': {
         const home = room.public ? 'onlinePublic' : 'onlineRoom';
@@ -413,7 +415,7 @@ export class Online {
         break;
       }
       case 'track':
-        if (this.inRace() || name === 'onlineResults') this.toScene(() => this.show('onlineTrack'));
+        if (this.inRace() || name === 'onlineResults') this.toScene(() => { if (this.asking) this.show('onlineRacers'); else if (!this.askRacer()) this.show('onlineTrack'); });   // (two messages during one wipe run this twice)
         else if (name === 'onlineTrack') s.onRoom(room);
         else this.show('onlineTrack');
         break;
@@ -436,6 +438,15 @@ export class Online {
 
   racerFlow() { this.app.flow = { mode: 'online', players: 1, racers: [], devices: ['any'] }; }
   openRacers() { this.racerFlow(); this.menus.open('onlineRacers'); }
+  /** Outside the lobby: the picker, once per room, for a seat that has no racer. True if it came up. */
+  askRacer() {
+    const room = this.room, me = this.mine(room);
+    if (!me || me.racer || !me.connected || this.updating || this.askedRacer === room.code) return false;
+    this.askedRacer = room.code;
+    if (this.lastRacer(room)) return false;
+    this.asking = true; this.racerFlow(); this.show('onlineRacers');
+    return true;
+  }
   /** A public room quietly takes the last racer this player used, if it is free. False: ask (as a private room always does). */
   lastRacer(room) {
     const last = this.app.save.data.last.racer[0];

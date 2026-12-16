@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const STORE_NAMES = { larrysergey: 'Lorry & Surge', zuck: 'Zuckerborg', murdoch: 'Mudrock', holmes: 'Stratus' };   // the App Store edition's, where they are longest
 const SEATS = { plain: ['dario', 'bezos', 'jensen', 'larrysergey'], long: ['larrysergey', 'ellison', 'murdoch', 'holmes'], store: ['larrysergey', 'zuck', 'murdoch', 'holmes'] };
 const PHONES = [[320, 568], [360, 640], [375, 667], [390, 664], [390, 844], [412, 915], [430, 932], [820, 1180]].flatMap(([a, b]) => [[a, b], [b, a]]);
-const SCREENS = [[1920, 1080, true], [1280, 720, true], [1280, 800], [1180, 820], [1024, 768], [820, 1180], [1440, 900], [1920, 1080], [2560, 1080]];
+const SCREENS = [[1920, 1080, true], [1280, 720, true], [1280, 720], [1280, 800], [1180, 820], [1024, 768], [820, 1180], [1440, 900], [1920, 1080], [2560, 1080]];
 
 /** What is wrong with the page as it stands, in words. Runs in the page. */
 function audit(tv) {

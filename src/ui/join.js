@@ -41,11 +41,11 @@ export function joinScreen(M, h, colors) {
   let drawn = null;
   const draw = () => {
     const p = phones(), n = f.devices.length, full = n === 4, url = !full && p?.link === 'on' ? p.url : null;
-    pj.classList.toggle('full', full); foot.classList.toggle('mid', full); code.hidden = !url;
+    pj.classList.toggle('full', full); foot.classList.toggle('mid', full || !url); code.hidden = !url;
     pj.classList.toggle('alone', !full && !url);
     if (url && url !== drawn) { drawn = url; code.lastChild.textContent = p.code; p.qr().then(svgText => { code.firstChild.innerHTML = svgText; }); }
-    const K = A.input.keyBinds, keys = hasKeyboard() && !full ? `On a keyboard, press ${keyName(K.kb1.gas[0])} or ${keyName(K.kb2.gas[0])} to join.` : '';
-    say.textContent = [url && 'Point your phone’s camera at the code.', keys].filter(Boolean).join(' ') || (full ? '' : ' '); say.hidden = full;
+    const K = A.input.keyBinds, keys = hasKeyboard() ? `press ${keyName(K.kb1.gas[0])} or ${keyName(K.kb2.gas[0])}` : '';
+    say.textContent = url ? `Point your phone’s camera at the code${keys && `, or ${keys}`}.` : keys ? `On a keyboard, ${keys}.` : '\u00a0'; say.hidden = full;
     seats.replaceChildren(...[0, 1, 2, 3].map(i => {
       const r = RACER_BY_ID[f.racers[i]];
       return i < n

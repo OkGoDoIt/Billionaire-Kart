@@ -114,7 +114,7 @@ player, and nothing is used for tracking:
 | Data type | For | What it is |
 |---|---|---|
 | User ID | App functionality, analytics | The online player |
-| Gameplay Content | App functionality, analytics | Races, rating, shared results, and the name typed in a friends' room, which the server keeps for the owner's admin pages |
+| Gameplay Content | App functionality | Races, rating, and shared results |
 | Device ID | Analytics | The random id of the statistics |
 | Product Interaction, Performance Data | Analytics | The statistics, with how fast the game runs and how long the app takes to start |
 | Crash Data, Other Diagnostic Data | App functionality, analytics | Script errors, files that did not load, and that the game's page crashed in the run before. What the game runs on ([amendment 41](amendments.md)): the device's model, its system's version, memory, and screen rate, the kind of connection, low power mode, and heat, which copy of the game is running, and what the last look for an update came to. The name of the internet provider, which the server looks up from the network address |

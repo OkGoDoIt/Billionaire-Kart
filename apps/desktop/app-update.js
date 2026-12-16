@@ -63,7 +63,7 @@ class AppUpdate {
 
 /* How each system installs a release: async (release, kit) => {}. Windows adds its own (installers.windows = …); a system
    without one never looks here. One that resolves to 'told' has only said that there is a new version; found.version and `onUpdate` are there for it. `restart` puts the new app in place now, at the player's word. */
-const installers = { macos: require('./mac-update').install };
+const installers = { macos: require('./mac-update').install, windows: require('./win-update').install };
 
 let update = null;
 function attach(kit) {

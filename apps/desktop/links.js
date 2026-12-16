@@ -38,6 +38,8 @@ function fromArgv(argv, liveOrigin) {
   if (!Array.isArray(argv)) return null;
   const scheme = argv.find(a => typeof a === 'string' && a.toLowerCase().startsWith(SCHEME + '://'));
   if (scheme) return fromScheme(scheme, liveOrigin);
+  const web = argv.find(a => typeof a === 'string' && (a.startsWith(liveOrigin + '/') || a.startsWith(RELEASE_ORIGIN + '/')));   // a link of the site that the system gave to the app (Microsoft Store)
+  if (web) return fromPage(web, liveOrigin);
   const room = argv.find(a => typeof a === 'string' && a.startsWith('--room='));
   if (room) {
     const code = room.slice(7);
@@ -45,6 +47,20 @@ function fromArgv(argv, liveOrigin) {
   }
   const at = argv.findIndex(a => typeof a === 'string' && /^\+bkroom(\s|$)/.test(a));
   return at < 0 ? null : fromConnect(argv[at] + ' ' + (argv[at + 1] || ''), liveOrigin);
+}
+
+/* A command line without the links in it: one that was followed is not followed again when the app starts itself again. */
+function withoutLinks(argv) {
+  const at = argv.indexOf('+bkroom');
+  return argv.filter((a, i) => !(a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith(RELEASE_ORIGIN + '/') || a.startsWith('--room=') || a.startsWith('+bkroom') || (at >= 0 && i === at + 1 && ROOM_RE.test(a))));
+}
+
+/* What kind of link it is, for the log, which holds no codes. */
+function kind(url) {
+  let u;
+  try { u = new URL(url); } catch { return 'unreadable'; }
+  const q = ['go', 'room', 'c', 'race', 'racer'].find(k => u.searchParams.has(k));
+  return u.hash.startsWith('#moved=') ? 'moved' : q === 'go' ? 'go=' + u.searchParams.get('go').replace(/\W/g, '').slice(0, 12) : q || u.pathname.split('/')[1] || 'home';
 }
 
 /* How a friend gets into a room through Steam: the words that Steam keeps beside the player's name, and gives back to the
@@ -55,15 +71,4 @@ function fromConnect(text, liveOrigin) {
   return m && ROOM_RE.test(m[1]) ? liveOrigin + '/?room=' + m[1] : null;
 }
 
-/* An argument that names a link: one that was followed is not followed again when the app starts itself again. */
-const isLink = a => typeof a === 'string' && (a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith('--room=') || /^\+bkroom\b/.test(a));
-
-/* What kind of link it is, for the log, which holds no codes. */
-function kind(url) {
-  let u;
-  try { u = new URL(url); } catch { return 'unreadable'; }
-  const q = ['go', 'room', 'c', 'race', 'racer'].find(k => u.searchParams.has(k));
-  return u.hash.startsWith('#moved=') ? 'moved' : q === 'go' ? 'go=' + u.searchParams.get('go').replace(/\W/g, '').slice(0, 12) : q || u.pathname.split('/')[1] || 'home';
-}
-
-module.exports = { SCHEME, ROOM_RE, isLink, kind, fromConnect, connectText, fromScheme, fromArgv, fromPage, knownPath };
+module.exports = { SCHEME, ROOM_RE, withoutLinks, kind, fromConnect, connectText, fromScheme, fromArgv, fromPage, knownPath };

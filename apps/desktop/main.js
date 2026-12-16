@@ -25,7 +25,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./shortcuts', './details', './name', './pads', './steam', './mac', './linux-update', './app-update'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './linux-update', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -45,6 +45,7 @@ const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links',
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
 let logFile = null;           // log.js, once the app knows whose folder it is in
 const log = (...a) => { console.log('[bk]', ...a); logFile?.write(...a); };
+const helper = loadHelper({ dev: DEV, log });   // Windows' own calls (winhelp.js), or null
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
@@ -109,6 +110,10 @@ const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
+if (process.platform === 'win32' && !DEV && !process.windowsStore) {   // what the installer's shortcut says too (scripts/installer.iss): notifications and the jump list go by it
+  app.setAppUserModelId('OkGoDoIt.BillionaireKart');
+  app.setToastActivatorCLSID('{A5856508-F16C-4D5E-98AB-F3D59072ED1D}');
+}
 app.disableDomainBlockingFor3DAPIs();   // else a second lost picture within two minutes is the last (graphics.js)
 const graphics = new Graphics({ file: path.join(app.getPath('userData'), 'graphics.json'), electron: process.versions.electron, status: () => app.getGPUFeatureStatus().webgl, log });
 if (!SMOKE) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
@@ -137,7 +142,7 @@ let awakeId = null;           // the powerSaveBlocker holding it
 const commands = new Map();
 const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
-  helper: loadHelper({ dev: DEV, log }),       // Windows' own calls (winhelp.js), or null
+  helper,
   get win() { return win; },
   details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
     session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
@@ -145,6 +150,12 @@ const kit = {
   on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },
   link: (url, source = 'menu') => takeLink(url, source),   // a game link, by default from the app's own menus
 };
+
+/* The friends' room the player is in, as a link: a page or an app that has to start again goes back to it, and the server still
+   holds the seat. */
+let friends = null;
+kit.on('room.state', a => { friends = a.room && !a.room.public ? links.fromPage(a.room.url, liveOrigin) : null; });
+const backToRoom = () => { if (friends) launchUrl = friends; };
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
@@ -180,7 +191,7 @@ function ready() {
       const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
-    if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
+    if (!process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
@@ -276,7 +287,7 @@ function ready() {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
-    if (d.reason !== 'clean-exit') { device.webProcessEnded(); ctl.onCrash(d.reason); }
+    if (d.reason !== 'clean-exit') { device.webProcessEnded(); backToRoom(); ctl.onCrash(d.reason); }
   });
 
   let blurredAt = 0;
@@ -423,6 +434,7 @@ function onMessage(from, raw) {
 /* The game has no picture and gets none by itself (graphics.js). */
 function noPicture() {
   const what = graphics.lost();
+  backToRoom();
   if (what === 'reload') return ctl.start('graphics lost');
   if (what === 'restart') return restart('graphics lost');
   ctl.stop();   // asks, below
@@ -431,7 +443,7 @@ function noPicture() {
 /* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
 function restart(why) {
   log('starting again:', why);
-  app.relaunch({ args: process.argv.slice(1).filter(a => !links.isLink(a)) });
+  app.relaunch({ args: [...links.withoutLinks(process.argv.slice(1)), ...(friends ? [friends.replace(liveOrigin, links.SCHEME + '://open')] : [])] });
   app.quit();
   setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting
 }
@@ -488,6 +500,7 @@ function takeLink(url, source) {
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */
 function smokeReport(line, code) {
+  if (OS === 'windows') line = { ...line, helper: !!helper };   // the native part is in the package and loads
   const text = JSON.stringify(line);
   if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
   try { fs.writeSync(1, text + '\n'); } catch {}

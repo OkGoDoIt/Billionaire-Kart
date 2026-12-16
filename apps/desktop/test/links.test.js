@@ -59,3 +59,14 @@ test('the command line: one bkart link, or a valid --room', () => {
   assert.equal(fromArgv(['/app', 'https://evil.example/', '--other'], LIVE), null);
   assert.equal(fromArgv(null, LIVE), null);
 });
+
+test('a link of the site that the system gives to the app', () => {
+  assert.equal(fromArgv(['app', LIVE + '/r/BCDF?i=abc'], LIVE), LIVE + '/r/BCDF?i=abc');
+  for (const bad of [LIVE + '/admin', LIVE + '.evil.example/r/BCDF', 'https://evil.example/r/BCDF']) assert.equal(fromArgv(['app', bad], LIVE), null, bad);
+});
+
+test('a start of its own takes no link along', () => {
+  const { withoutLinks } = require('../links.js');
+  assert.deepEqual(withoutLinks(['.', 'bkart://open/?room=BCDF', '--room=BCDF', '--use-angle=gl', '+bkroom', 'BCDF', 'x']), ['.', '--use-angle=gl', 'x']);
+  assert.deepEqual(withoutLinks(['+bkroom BCDF', 'BCDF']), ['BCDF']);
+});

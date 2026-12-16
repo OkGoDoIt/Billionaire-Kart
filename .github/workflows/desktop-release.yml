@@ -2,7 +2,7 @@
 # Publish. Started by a tag such as desktop-v1.0.1 (the version in apps/desktop/package.json), or by hand, with the same tag.
 # Nothing here touches the website: the download button and the "New version" row wait for download/linux.json and
 # src/site/stores.js (docs/native/linux.md, "Releasing").
-# Linux only so far. Another system adds a job that uploads its files as release-<system>, and its name under `needs` below.
+# Linux and Windows so far. Another system adds a job that uploads its files as release-<system>, and its name under `needs` below.
 name: Desktop release
 
 on:
@@ -97,9 +97,67 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # One installer (apps/desktop/scripts/installer.iss), tried here as a player would. It is not signed: Windows warns about
+  # it, and the notes below say what to press (docs/native/windows.md).
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the build number is the number of commits
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: The tag names this version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [ "$TAG" = "desktop-v$version" ] || { echo "::error::the tag is $TAG, and apps/desktop/package.json says $version"; exit 1; }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Site builder dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Package
+        env:
+          BK_RELEASE: '1'   # this copy looks for a newer one
+        run: node scripts/package.mjs win x64
+
+      # with windows.json, which tells the installed apps of it once it is on the website
+      - name: Installer
+        run: node scripts/installer.mjs --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Billionaire-Kart-Setup.exe"
+
+      - name: Install, play, and uninstall
+        run: node scripts/windows-check.mjs installer
+
+      - name: Files for the release
+        run: mkdir -p out/release && mv out/Billionaire-Kart-Setup.exe out/windows.json out/release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: apps/desktop/out/release/*
+          compression-level: 0
+          retention-days: 7
+
   draft:
     name: Draft
-    needs: [linux]
+    needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # to make the draft
@@ -115,6 +173,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'NOTES'
+          **Windows 10 and 11:** open `Billionaire-Kart-Setup.exe`. If Windows says “Windows protected your PC”, press **More info**, then **Run anyway**.
+
           **Ubuntu, Debian, Linux Mint, and their relatives:** open `billionaire-kart-linux-amd64.deb`.
 
           **Steam Deck and other Linux PCs:** unpack `billionaire-kart-linux-x64.tar.gz` and open `billionaire-kart`.

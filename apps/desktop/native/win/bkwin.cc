@@ -5,7 +5,8 @@
      setKeys({ sticky, … })     -> true when all of them were taken. For this sign-in only: nothing goes to the registry
      fullName(cb)               -> cb(name): the account's full name, or ''. Off the main thread: a work domain may be slow
      canShare()                 -> whether this Windows has the Share window
-     share(hwnd, data, cb)      -> opens it. data: { title, text, url, file }; cb(what, app): 'chosen' with the app's name,
+     share(hwnd, data, cb)      -> opens it. data: { title, text, url, file, thumb }, where
+                                   file is a picture's path and thumb the bytes of a small one to show; cb(what, app): 'chosen' with the app's name,
                                    'done', 'cancelled', or 'failed'. It may say more than one, or nothing at all
    Every handler Windows calls returns normally whatever happens: an error out of DataRequested ends the program. */
 #include <windows.h>
@@ -13,6 +14,8 @@
 #define SECURITY_WIN32
 #include <security.h>
 #include <shobjidl_core.h>
+#include <shlwapi.h>
+#include <shcore.h>
 #include <node_api.h>
 #include <memory>
 #include <string>
@@ -131,6 +134,7 @@ napi_value FullName(napi_env env, napi_callback_info info) {
 /* One share: what is handed over, and the way back to JavaScript. Windows keeps parts of it for as long as it likes. */
 struct Sharing {
   std::wstring title, text, url, file;
+  std::string thumb;
   napi_threadsafe_function tell = nullptr;
   struct Said { std::string what; std::wstring app; };
   void Say(const char* what, const std::wstring& app = {}) {
@@ -140,7 +144,8 @@ struct Sharing {
   ~Sharing() { if (tell) napi_release_threadsafe_function(tell, napi_tsfn_release); }
 };
 
-dt::DataTransferManager& manager = *new dt::DataTransferManager{nullptr};   // of the game's one window; never freed, as COM is gone before a static would be
+struct Kept { dt::DataTransferManager manager{nullptr}; };
+auto& manager = (new Kept)->manager;                 // of the game's one window; never freed, as COM is gone before a static would be
 HWND managerOf = nullptr;
 winrt::event_token onRequested{}, onChosen{};
 
@@ -160,6 +165,15 @@ void Fill(dt::DataRequestedEventArgs const& args, std::shared_ptr<Sharing> const
   data.Properties().Title(s->title.empty() ? L"Billionaire Kart" : s->title);
   if (!s->text.empty()) { data.Properties().Description(s->text); data.SetText(s->text); }
   if (!s->url.empty()) data.SetWebLink(wf::Uri(s->url));
+  if (!s->thumb.empty()) {
+    try {   // a picture that cannot be read is left out
+      winrt::com_ptr<IStream> bytes;
+      bytes.attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(s->thumb.data()), static_cast<UINT>(s->thumb.size())));
+      st::Streams::IRandomAccessStream stream{nullptr};
+      winrt::check_hresult(CreateRandomAccessStreamOverStream(bytes.get(), BSOS_DEFAULT, winrt::guid_of<st::Streams::IRandomAccessStream>(), winrt::put_abi(stream)));
+      data.Properties().Thumbnail(st::Streams::RandomAccessStreamReference::CreateFromStream(stream));
+    } catch (...) { }
+  }
   data.ShareCompleted([s](auto&&, auto&&) { s->Say("done"); });
   data.ShareCanceled([s](auto&&, auto&&) { s->Say("cancelled"); });
   if (s->file.empty()) return;
@@ -169,7 +183,9 @@ void Fill(dt::DataRequestedEventArgs const& args, std::shared_ptr<Sharing> const
       if (status == wf::AsyncStatus::Completed) {
         st::StorageFile file = operation.GetResults();
         data.SetBitmap(st::Streams::RandomAccessStreamReference::CreateFromFile(file));
-        data.SetStorageItems(winrt::single_threaded_vector<st::IStorageItem>({file}));
+        auto items = winrt::single_threaded_vector<st::IStorageItem>();
+        items.Append(file);
+        data.SetStorageItems(items);
       }
     } catch (...) { /* then it is shared without the picture */ }
     try { deferral.Complete(); } catch (...) { }
@@ -188,6 +204,9 @@ napi_value Share(napi_env env, napi_callback_info info) {
   HWND hwnd = *static_cast<HWND*>(bytes);
   auto s = std::make_shared<Sharing>();
   s->title = Field(env, a[1], "title"); s->text = Field(env, a[1], "text"); s->url = Field(env, a[1], "url"); s->file = Field(env, a[1], "file");
+  napi_value thumb = nullptr; bool isBuffer = false; void* at = nullptr; size_t length = 0;
+  if (napi_get_named_property(env, a[1], "thumb", &thumb) == napi_ok && napi_is_buffer(env, thumb, &isBuffer) == napi_ok && isBuffer && napi_get_buffer_info(env, thumb, &at, &length) == napi_ok && length)
+    s->thumb.assign(static_cast<const char*>(at), length);
   napi_create_string_utf8(env, "bkwin:share", NAPI_AUTO_LENGTH, &label);
   if (napi_create_threadsafe_function(env, a[2], nullptr, label, 0, 1, nullptr, nullptr, nullptr, Deliver, &s->tell) != napi_ok) return Bool(env, false);
   napi_unref_threadsafe_function(env, s->tell);

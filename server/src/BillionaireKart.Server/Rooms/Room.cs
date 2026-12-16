@@ -348,7 +348,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     }
 
     bool Silent(Member m, long now) =>
-        Phase == Phase.Race && Race != null && now - Math.Max(m.LastFrameAt, Race.StartAt) > Ms(S.OwnerSilenceSeconds);
+        Phase == Phase.Race && Race != null && now - Math.Max(m.Conn?.DroveAt ?? m.LastFrameAt, Race.StartAt) > Ms(S.OwnerSilenceSeconds);
 
     bool CanOwn(Member? m, long now) => m != null && m.Connected && !Silent(m, now);
 
@@ -374,14 +374,24 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         return changed;
     }
 
-    /// <summary>Any frame from a member counts as a sign of life. A member coming back from silence gets their kart back.</summary>
-    public void Touch(Guid id, long now)
+    /// <summary>A frame from a member. <paramref name="driving"/>: it shows that the device drives its karts (true) or has
+    /// stopped (false). A member who drives again after a silence gets their kart back.</summary>
+    public void Touch(Guid id, long now, bool? driving = null)
     {
         var m = Find(id);
         if (m == null) return;
         bool wasSilent = Silent(m, now);
         m.LastFrameAt = now;
-        if (wasSilent && ReassignOwners(now)) Broadcast();
+        if (driving is bool d && m.Conn is { DroveAt: not null } c) c.DroveAt = d ? now : 0;
+        if (wasSilent != Silent(m, now) && ReassignOwners(now)) Broadcast();
+    }
+
+    /// <summary>A device has loaded the race. One that comes in late gets every kart as it was last seen, so it can carry on from there.</summary>
+    public void SendKarts(Guid id)
+    {
+        if (Phase != Phase.Race || Race == null || Find(id)?.Conn is not { } conn) return;
+        foreach (var slot in Race.Slots)
+            if (slot.Frame != null) conn.SendBinary(slot.Frame);
     }
 
     /// <summary>A racer opened or closed their pause menu. Only someone with a kart in the race can be away.</summary>
@@ -415,7 +425,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         slot.Step = BitConverter.ToUInt32(frame[2..6]);
         slot.Distance = BitConverter.ToSingle(frame[6..10]);
         slot.HasSnapshot = true;
-        var copy = frame.ToArray();
+        var copy = slot.Frame = frame.ToArray();
         foreach (var x in Members)
             if (x.Id != id) x.Conn?.SendBinary(copy);
         return true;
@@ -436,7 +446,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         Race.Finished.Add(new FinishEntry(slotIndex, time));
         Race.Finished.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Slot.CompareTo(b.Slot));
         for (int i = 0; i < Race.Finished.Count; i++) Race.Finished[i].Rank = i + 1;
-        if (slot.Member != null && Race.FirstHumanFinishAt == null)
+        // The kart of someone who has gone races on, but only a player who is here starts the countdown for the rest.
+        if (slot.Member is Guid who && Find(who) is { Connected: true } && Race.FirstHumanFinishAt == null)
         {
             Race.FirstHumanFinishAt = now;
             Until = Math.Min(Until ?? long.MaxValue, now + Ms(S.FinishGraceSeconds));

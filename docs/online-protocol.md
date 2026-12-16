@@ -41,7 +41,7 @@ One snapshot per owned kart every 2 simulation steps (30 Hz).
 
 `server.now` is milliseconds on the server's monotonic clock. The client estimates `offset = serverNow - localNow` from `ping`/`pong`, keeping the sample with the smallest round trip (8 pings on connect, then one every 5 s).
 
-A race has `startAt` (server ms). Simulation step `n` happens at `startAt + n * 1000/60`. The race's own countdown (3.6 s) is part of the simulation, so step 0 is the start of the countdown. **Online, the client always steps until it has caught up with the shared clock** (no forgiving of lost time). If it is more than 2 s behind (the tab was hidden), it fast-forwards without rendering.
+A race has `startAt` (server ms). Simulation step `n` happens at `startAt + n * 1000/60`. The race's own countdown (3.6 s) is part of the simulation, so step 0 is the start of the countdown. **Online, the client always steps until it has caught up with the shared clock** (no forgiving of lost time). If it is more than 2 s behind (the tab was hidden, or it came in during the race), it first hears what happened meanwhile ("Away and back" below) and then fast-forwards without rendering. While it catches up it sends only the snapshots of the last 24 steps: no device shows a kart further back than that, and a burst for a whole field would break the limit on frames.
 
 ## HTTP
 
@@ -73,6 +73,7 @@ Client to server is marked →, server to client ←.
 - ← `{t:"welcome", you: playerId, now}` or `{t:"old"}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
+- `hello` and `ping` may also carry `drive: bool`, about who drives this device's karts: see "Ownership" below. A `pong` arrives after everything the server sent before it.
 
 ### Server updates
 
@@ -135,12 +136,20 @@ A cup never enters **track**: `start` goes straight to its first race and result
 
 ### Race
 
-- `race.startAt` is `RaceStartLeadSeconds` (6 s) after the `room` message that announces it, so clients can load the track. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards.
+- `race.startAt` is `RaceStartLeadSeconds` (6 s) after the `room` message that announces it, so clients can load the track. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards. ← the latest snapshot of every kart that has one, unchanged, as binary frames. At the start of a race there are none.
 - Slot order is grid order. Humans start at the back, as offline.
-- **Ownership.** A human's kart is owned by that human. CPU karts are owned by the host (in a public room, the member connected longest). When an owner stops sending (no frame for 2 s) or disconnects, the server gives its karts to the CPU owner and sends `room`. The new owner adopts each kart from its last puppet state and drives it with an AI driver. When the human returns, the server gives the kart back and the client adopts it from its puppet state. Clients learn ownership only from `race.slots[].owner`.
+- **Ownership.** A human's kart is owned by that human. CPU karts are owned by the host (in a public room, the member connected longest). When an owner stops driving for 2 s (`OwnerSilenceSeconds`), says that it has stopped, or disconnects, the server gives its karts to the CPU owner and sends `room`. The new owner adopts each kart from its puppet state and drives it with an AI driver. When the human drives again, the server gives the kart back (and the CPU karts, to a host), and the client adopts it from its puppet state. Clients learn ownership only from `race.slots[].owner`.
+- **What counts as driving.** A kart snapshot, or a `ping` with `drive: true`. Nothing else does, and a clock ping least of all: a hidden page goes on pinging. `drive: false` in a `ping` says that the device has stopped, and someone stands in at once. `drive` in `hello` says whether the device was driving until a moment ago (it sent a snapshot in the last 2 s): after a short drop it gets its karts back on connecting, and any other connection gets none until it asks. With nobody else there to drive, the karts stay with their owner and wait.
+- **Pages from before `drive`** send a `hello` without it. For them any frame counts as driving, as it always did. A server from before `drive` ignores the field, and treats every ping as a sign of life.
+- **Away and back.** A page that goes out of sight sends `{t:"ping", c, drive:false}`. A page that returns (also after a stall of more than 2 s), or comes into a race under way after a reload, does this, in order:
+  1. It sends a `ping` and takes no step until the `pong`, so that every `room` and snapshot from its absence has arrived. A page that has just come in sends `loaded` first, and so knows where every kart is.
+  2. It fast-forwards, with every kart where its present driver has it.
+  3. It asks for its own kart with `{t:"ping", c, drive:true}`, at most once a second, until the server gives it back.
+
+  A client never takes a kart over from its own old copy: it waits until it has shown the kart's newest snapshot. Only a kart that nobody has driven yet starts from the grid.
 - → `{t:"ev", e}` a game event. ← `{t:"ev", e, from: playerId}` relayed to every other device in the room, in order. The server does not read `e`. Events are defined below.
 - → `{t:"finish", slot, time}` from the kart's owner when it crosses the line. `time` is race seconds. ← the server adds it to `race.finished` in time order and sends `room`.
-- The race ends when every slot has finished, or `finishGraceSeconds` after the first human finishes, or `raceMaxSeconds` after `startAt`. Unfinished karts are ranked after the finishers by latest `raceDistance`, marked `estimated`. A member who left or was disconnected at the end is ranked last among humans in a rated race.
+- The race ends when every slot has finished, or `finishGraceSeconds` after the first human who is still connected finishes (the kart of someone who has gone is driven on and takes its place, but does not start the countdown), or `raceMaxSeconds` after `startAt`. Unfinished karts are ranked after the finishers by latest `raceDistance`, marked `estimated`. A member who left or was disconnected at the end is ranked last among humans in a rated race.
 - A device that joins mid-race gets the same `room`; it spectates (owns nothing) until the next race.
 
 ### Game events (`e`)
@@ -197,7 +206,7 @@ The winner's valuation never falls and last place's never rises (when at least 3
 | PublicCc / PublicLevel | 150 / normal |
 | FinishGraceSeconds | 30 |
 | RaceMaxSeconds | 480 |
-| OwnerSilenceSeconds | 2 |
+| OwnerSilenceSeconds (without driving, before someone stands in) | 2 |
 | SeatHoldSeconds (a disconnected member keeps their place) | 120 |
 | RoomIdleMinutes (empty room is removed) | 5 |
 | HandoffMinutes (a room link opened in Safari waits for the installed game) | 10 |

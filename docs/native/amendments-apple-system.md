@@ -24,6 +24,16 @@ Written on 16 December 2026. The Swift side is in `apps/apple/Shared/` (`SystemF
 | iCloud is full (1 MB for a game) | Copies that this device has taken in make room, oldest first: all but the 12 newest, or 3 when the system says it is full. A device that comes back writes its copy again. |
 | Delete my online data | The forgotten name has a time, like a typed one, and the later time wins on every device. |
 
+### Which devices are one person's
+
+3a. **`account` in `device.info` and `device.changed`** (amendments 41 and 42; iPhone, iPad, and Mac): 32 random hex characters, the same on all devices with one
+   iCloud account, so that the statistics count one person and not three devices. It is in the same iCloud store under a key of its own, `person`, and comes from nothing: not the Apple
+   Account, not Game Center, not the device. This replaces amendment 45's "no identifier" for this one field.
+   - It is made when the page first asks `device.info`, which it does only while statistics are on, and 30 seconds later, because another device's may still be on its way. Until then it is left out, and `device.changed` brings it.
+   - The first one made wins. A device that made its own meanwhile takes over the older one. Another iCloud account is another person.
+   - Notice `cloud.forget {}`, sent by "Delete my online data", removes it on every device. One from before the deletion never comes back. A new one is made when statistics next ask.
+   - In `device.changed`, a missing `account` means that there is none any more, as for the other fields.
+
 The Apple TV app can use `CloudSave.swift` as it is: `[[BKCloudSave alloc] initWithFolder:<Caches> arrived:]`, `others`, `set:`, and `flush`, and the entitlement
 `com.apple.developer.ubiquity-kvstore-identifier` with `$(TeamIdentifierPrefix)com.okgodoit.billionairekart`, the iPhone app's and not its own.
 

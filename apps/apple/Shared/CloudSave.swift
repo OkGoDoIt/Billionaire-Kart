@@ -38,7 +38,7 @@ import Foundation
         self.arrived = arrived
         id = idFile.read()
         super.init()
-        store.changed = { [weak self] keys in self?.changed(keys) }
+        store.changed = { [weak self] change in self?.changed(change) }
         store.full = { [weak self] in self?.full() }
         store.start()
     }
@@ -107,10 +107,12 @@ import Foundation
         }
     }
 
-    /// iCloud changed: these keys, or nil for everything (the first sync, another account, or no more room).
-    private func changed(_ keys: [String]?) {
+    /// Other things in the same store that want to hear of changes.
+    var alsoChanged: ((CloudChange) -> Void)?
+
+    private func changed(_ change: CloudChange) {
         let all = copies()
-        if let keys, keys.contains(key), let there = all.first(where: { $0.key == key }), there.text != mine {
+        if case .keys(let keys) = change, keys.contains(key), let there = all.first(where: { $0.key == key }), there.text != mine {
             // another device writes here: a copy of this one, or this one from before it was set up again
             id = idFile.renew()
             BKLog.say("cloud: this device's place is taken, a new one")
@@ -120,6 +122,7 @@ import Foundation
             arrived(c.text)
         }
         if mine != nil, !all.contains(where: { $0.key == key && $0.text == mine }) { put() }
+        alsoChanged?(change)
     }
 
     /// iCloud is full, which only many old copies can make it: keep the three newest and write again.
@@ -129,10 +132,17 @@ import Foundation
     }
 }
 
+enum CloudChange: Equatable {
+    case keys([String])
+    /// The first sync, or no more room: anything may have changed.
+    case everything
+    case account
+}
+
 /// Where the copies are: iCloud, or a folder in a debug build (`-BKFakeCloud`).
 protocol CloudStore: AnyObject {
-    /// Keys that changed from outside, on the main thread. nil: any of them may have.
-    var changed: (([String]?) -> Void)? { get set }
+    /// What changed from outside, on the main thread.
+    var changed: ((CloudChange) -> Void)? { get set }
     /// The last write did not fit.
     var full: (() -> Void)? { get set }
     func start()
@@ -141,9 +151,9 @@ protocol CloudStore: AnyObject {
     func remove(_ key: String)
 }
 
-private final class UbiquitousStore: CloudStore {
+final class UbiquitousStore: CloudStore {
     private let store = NSUbiquitousKeyValueStore.default
-    var changed: (([String]?) -> Void)?
+    var changed: ((CloudChange) -> Void)?
     var full: (() -> Void)?
 
     func start() {
@@ -152,7 +162,7 @@ private final class UbiquitousStore: CloudStore {
             let keys = n.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]
             BKLog.say("cloud: changed from outside (reason \(why.map(String.init) ?? "?"), \(keys?.count ?? 0) keys)")
             if why == NSUbiquitousKeyValueStoreQuotaViolationChange { self?.full?() }
-            self?.changed?(why == NSUbiquitousKeyValueStoreServerChange ? keys : nil)
+            self?.changed?(why == NSUbiquitousKeyValueStoreAccountChange ? .account : why == NSUbiquitousKeyValueStoreServerChange ? .keys(keys ?? []) : .everything)
         }
         store.synchronize()   // asks for what is new; the answer is the notification
     }
@@ -168,7 +178,7 @@ private final class UbiquitousStore: CloudStore {
 final class FolderStore: CloudStore {
     private let folder: URL
     private var seen: [String: Data] = [:]
-    var changed: (([String]?) -> Void)?
+    var changed: ((CloudChange) -> Void)?
     var full: (() -> Void)?
 
     init(folder: URL) { self.folder = folder }
@@ -185,7 +195,7 @@ final class FolderStore: CloudStore {
             guard let self else { return }
             let now = self.read(), keys = now.filter { self.seen[$0.key] != $0.value }.map(\.key)
             self.seen = now
-            if !keys.isEmpty { self.changed?(keys) }
+            if !keys.isEmpty { self.changed?(.keys(keys)) }
         }
     }
 

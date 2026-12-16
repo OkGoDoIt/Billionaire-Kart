@@ -23,7 +23,9 @@ export async function appleSystemCases({ open, ok, posts, wait, clean, stored, n
     ok((await sent(page)).length === 1 && (await posts(page)).filter(m => m.cmd === 'store.set').length === writes, 'cloud: a copy with nothing new is not answered, so two devices never go on answering each other');
     await page.evaluate(() => BK.app.save.recordRace('davos', 150, 75, 24, 'elon', true)); await wait(page, 3500);
     ok((await sent(page)).at(-1).best['davos:150'].race === 75, 'cloud: a new best goes out within seconds');
-    await page.evaluate(() => { BK.app.save.roomName = null; }); await deliver(page, theirs); await wait(page, 3500);
+    await page.evaluate(async () => { window.fetch = async () => new Response(null, { status: 204 }); await (await import('/src/core/erase.js')).deleteOnlineData(BK.app); });
+    ok((await posts(page)).some(m => m.cmd === 'cloud.forget'), 'cloud: deleting the online data also removes what joins this player\'s devices in the statistics');
+    await deliver(page, theirs); await wait(page, 3500);
     const gone = (await sent(page)).at(-1).online;
     ok(gone.name === undefined && gone.nameAt > 200 && !(await stored(page, KEY)).online.name, 'cloud: a name that was deleted is deleted everywhere, and a device that comes back later does not bring it back');
     await clean(c, 'cloud');

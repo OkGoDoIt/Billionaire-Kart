@@ -10,15 +10,20 @@ import Foundation
     var onWays: (([WayIn]) -> Void)?
 
     /// `open` takes a link as the system's own do, at any time.
-    init(bridge: BridgeHost, config: ShellConfig, rooms: RoomWatch, invites: Invites, icon: URL, open: @escaping (URL) -> Void) {
+    init(bridge: BridgeHost, config: ShellConfig, device: DeviceInfo, rooms: RoomWatch, invites: Invites, icon: URL, open: @escaping (URL) -> Void) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let arrived = { [weak bridge] (text: String) -> Void in bridge?.send(event: "cloud.changed", data: ["value": text]) }
         #if DEBUG
-        cloud = config.fakeCloud.map { CloudSave(store: FolderStore(folder: URL(fileURLWithPath: $0)), idFile: CloudDeviceId(folder: folder), arrived: arrived) }
-            ?? CloudSave(folder: folder, arrived: arrived)
+        let store: CloudStore = config.fakeCloud.map { FolderStore(folder: URL(fileURLWithPath: $0)) } ?? UbiquitousStore()
         #else
-        cloud = CloudSave(folder: folder, arrived: arrived)
+        let store: CloudStore = UbiquitousStore()
         #endif
+        cloud = CloudSave(store: store, idFile: CloudDeviceId(folder: folder), arrived: arrived)
+        let person = CloudPerson(store: store)
+        cloud.alsoChanged = { person.look(newAccount: $0 == .account) }
+        device.askAccount = { person.ask() }
+        person.changed = { [weak device] in device?.accountChanged($0) }
+        bridge.onNotice("cloud.forget", cap: "cloudSave") { _ in person.forget() }
         sharePlay = SharePlay(rooms: rooms, invites: invites, icon: icon, open: open)
         bridge.addCaps(["cloudSave", "shortcuts"])
         bridge.onRequest("cloud.get", cap: "cloudSave") { [cloud] _, reply in reply(.success(["values": cloud.others()])) }

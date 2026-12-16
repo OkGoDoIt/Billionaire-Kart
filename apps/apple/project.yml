@@ -183,6 +183,7 @@ targets:
       - path: Shared/Services.swift
       - path: Shared/GameCenterIds.swift
       - path: Shared/CloudSave.swift
+      - path: Shared/CloudPerson.swift
       - path: Shared/WaysIn.swift
       - path: Shared/IconMenu.swift
       - path: Shared/PadLights.swift

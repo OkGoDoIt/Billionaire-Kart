@@ -4,7 +4,7 @@ import XCTest
 private final class Cloud {
     final class Device: CloudStore {
         unowned let cloud: Cloud
-        var changed: (([String]?) -> Void)?
+        var changed: ((CloudChange) -> Void)?
         var full: (() -> Void)?
         init(_ cloud: Cloud) { self.cloud = cloud }
         func start() {}
@@ -36,8 +36,8 @@ final class CloudSaveTests: XCTestCase {
         mac.set("mac 1"); mac.set("mac 2"); mac.flush()
         XCTAssertEqual(cloud.keys.count, 2)                            // two at once: nobody overwrites anybody
         XCTAssertEqual(mac.others(), ["phone"])
-        a.changed?(["save.\(mac.id)"])
-        a.changed?(["save.\(mac.id)"])                                 // told twice, passed on once
+        a.changed?(.keys(["save.\(mac.id)"]))
+        a.changed?(.keys(["save.\(mac.id)"]))                                 // told twice, passed on once
         XCTAssertEqual(heard, ["mac 2"])
     }
 
@@ -46,7 +46,7 @@ final class CloudSaveTests: XCTestCase {
         let c = CloudSave(store: store, idFile: CloudDeviceId(folder: folder())) { _ in }
         c.set("mine"); c.flush()
         cloud.keys = ["save.ffffffffffff": ["v": "theirs", "at": 1.0]]
-        store.changed?(nil)
+        store.changed?(.account)
         XCTAssertEqual(cloud.keys["save.\(c.id)"]?["v"] as? String, "mine")
         XCTAssertEqual(c.others(), ["theirs"])
     }
@@ -58,7 +58,7 @@ final class CloudSaveTests: XCTestCase {
         let first = c.id
         c.set("mine"); c.flush()
         cloud.keys["save.\(first)"] = ["v": "the old phone's", "at": 2.0]
-        store.changed?(["save.\(first)"])
+        store.changed?(.keys(["save.\(first)"]))
         XCTAssertNotEqual(c.id, first)
         XCTAssertEqual(heard, ["the old phone's"])
         XCTAssertEqual(cloud.keys["save.\(first)"]?["v"] as? String, "the old phone's")
@@ -78,6 +78,68 @@ final class CloudSaveTests: XCTestCase {
         XCTAssertNotNil(cloud.keys["save.\(String(format: "%012x", 19))"])
         c.set(String(repeating: "x", count: CloudSave.maxBytes + 1)); c.flush()
         XCTAssertEqual(cloud.keys["save.\(c.id)"]?["v"] as? String, "mine and theirs")
+    }
+}
+
+final class CloudPersonTests: XCTestCase {
+    /// One device's view of it, with its own clock.
+    private final class Person {
+        let store: Cloud.Device, it: CloudPerson
+        var timers: [() -> Void] = [], heard: [String?] = []
+        init(_ cloud: Cloud) {
+            let store = Cloud.Device(cloud)
+            var add: ((@escaping () -> Void) -> Void)!
+            self.store = store
+            it = CloudPerson(store: store) { _, fn in add(fn) }
+            add = { [unowned self] in self.timers.append($0) }
+            it.changed = { [unowned self] in self.heard.append($0) }
+        }
+        func wait() { let t = timers; timers = []; t.forEach { $0() } }
+    }
+
+    func testMadeOnceWhenWantedAndTheSameOnEveryDevice() throws {
+        let cloud = Cloud(), phone = Person(cloud)
+        phone.wait()
+        XCTAssertTrue(cloud.keys.isEmpty)               // nobody asked: statistics are off
+        XCTAssertNil(phone.it.ask())
+        XCTAssertNil(phone.it.ask())
+        XCTAssertEqual(phone.timers.count, 1)
+        phone.wait()
+        let id = try XCTUnwrap(phone.it.ask())
+        XCTAssertEqual(id.count, 32)
+        XCTAssertEqual(phone.heard, [id])
+        XCTAssertEqual(Person(cloud).it.ask(), id)
+    }
+
+    func testTheOlderOneWinsWhereTwoWereMade() {
+        let here = Cloud(), phone = Person(here), old = String(repeating: "a", count: 32), new = String(repeating: "b", count: 32)
+        _ = phone.it.ask(); phone.wait()
+        here.keys[CloudPerson.key] = ["id": old, "at": 5.0, "gen": 0]
+        phone.it.look(newAccount: false)
+        XCTAssertEqual(phone.it.ask(), old)
+        here.keys[CloudPerson.key] = ["id": new, "at": 9.0, "gen": 0]   // a device that was away wrote its own over it
+        phone.it.look(newAccount: false)
+        XCTAssertEqual(here.keys[CloudPerson.key]?["id"] as? String, old)
+        here.keys[CloudPerson.key] = ["id": new, "at": 9.0, "gen": 0]   // but another account's is another person
+        phone.it.look(newAccount: true)
+        XCTAssertEqual(phone.it.ask(), new)
+    }
+
+    func testDeletedIsDeletedOnEveryDevice() {
+        let cloud = Cloud(), phone = Person(cloud)
+        _ = phone.it.ask(); phone.wait()
+        let mac = Person(cloud), before = mac.it.ask()!, stale = cloud.keys[CloudPerson.key]!
+        phone.it.forget()
+        phone.wait()
+        XCTAssertNil(cloud.keys[CloudPerson.key]?["id"])
+        mac.it.look(newAccount: false)
+        XCTAssertEqual(mac.heard, [nil])
+        cloud.keys[CloudPerson.key] = stale             // a device from before the deletion
+        mac.it.look(newAccount: false)
+        XCTAssertNil(cloud.keys[CloudPerson.key]?["id"])
+        XCTAssertNil(mac.it.ask())                      // asked for again: a new one
+        mac.wait()
+        XCTAssertNotEqual(mac.it.ask(), before)
     }
 }
 

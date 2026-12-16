@@ -226,9 +226,10 @@ export class RaceView {
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
     cam.updateMatrixWorld();
+    const pane = v.drawRect || v.rect;
     for (const kv of this.karts) {
       kv.rig.root.visible = kv.kart === own || (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3;
-      kv.prepareTag(v.camera, this.gfx.height * (v.drawRect || v.rect)[3]);
+      kv.prepareTag(v.camera, this.gfx.width * pane[2], this.gfx.height * pane[3]);
     }
   }
   /** Pack the coins used by this pane and its shadow pass. Close coins would fill the lens during the finish shot. */

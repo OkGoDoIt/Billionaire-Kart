@@ -15,7 +15,7 @@ const held = device => (!device || device === 'any' ? null : device.startsWith('
 /**
  * k: a kart. race: { karts, players: the players on this screen ({ device, name? }), names: online only, slot -> { name,
  * color, away } of every person, open: strangers }.
- * Returns { person, symbol: 'phone' | 'pad' | 'kb' | 'person' | 'robot' | null, first, second, color }.
+ * Returns { person, symbol: 'phone' | 'pad' | 'kb' | 'person' | 'robot' | null, first, second, color, away: online, their kart is driving itself }.
  */
 export function whoIs(k, { karts = [], players = [], names = null, open = false } = {}) {
   const racer = k.racer.name, on = names?.get(k.slot);
@@ -26,5 +26,5 @@ export function whoIs(k, { karts = [], players = [], names = null, open = false 
   }
   const mixed = !!names && karts.some(o => !names.has(o.slot)) && karts.some(o => names.has(o.slot) && !o.isPlayer);
   if (!on) return who(false, mixed ? 'robot' : null, racer, '', hex(k.racer.color));
-  return who(true, on.away ? 'robot' : mixed ? 'person' : null, open ? racer : on.name, open ? on.name : racer, on.color);
+  return { ...who(true, on.away ? 'robot' : mixed ? 'person' : null, open ? racer : on.name, open ? on.name : racer, on.color), away: !!on.away };
 }

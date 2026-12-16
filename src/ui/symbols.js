@@ -11,7 +11,7 @@ export const SYMBOLS = {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Somebody's name for a line of text, with their symbol before it when they have one (who: src/game/who.js). second: with the other name after it, small. */
-export const nameHtml = (who, second = false) => `${who.symbol ? `<i class="who-sym">${SYMBOLS[who.symbol]}</i>` : ''}${esc(who.first)}${second && who.second ? ` <small>${esc(who.second)}</small>` : ''}`;
+export const nameHtml = (who, second = false) => `<span class="who-name">${who.symbol ? `<i class="who-sym">${SYMBOLS[who.symbol]}</i>` : ''}${esc(who.first)}</span>${second && who.second ? ` <small>${esc(who.second)}</small>` : ''}`;
 
 const read = new Map();   // a symbol's shapes as canvas paths, read from its drawing once
 function shapes(id) {

@@ -140,8 +140,9 @@
 .hud-talk div { position: relative; background: #fff; color: var(--ink); border: calc(var(--u) * 0.55) solid var(--ink); border-radius: calc(var(--u) * 2.6); padding: calc(var(--u) * 0.9) calc(var(--u) * 2) calc(var(--u) * 1.2); font-family: var(--body); box-shadow: 0 calc(var(--u) * 0.9) 0 rgba(0,0,0,0.35); }
 .hud-talk div::before { content: ""; position: absolute; left: calc(var(--u) * -1.9); top: 50%; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); background: #fff; border-left: calc(var(--u) * 0.55) solid var(--ink); border-bottom: calc(var(--u) * 0.55) solid var(--ink); transform: translateY(-50%) rotate(45deg); border-radius: 0 0 0 calc(var(--u) * 0.5); }
 .hud-talk div { min-width: 0; overflow-wrap: anywhere; }
-.hud-talk b { display: block; position: relative; font-family: var(--display); font-size: calc(var(--u) * 2.7); letter-spacing: 0.03em; color: var(--hot); line-height: 1.1; padding-top: calc(var(--u) * 0.2); }
-.hud-talk span { display: block; position: relative; font-weight: 700; font-size: calc(var(--u) * 3.3); line-height: 1.16; }
+.hud-talk b { display: block; position: relative; font-family: var(--display); font-size: calc(var(--u) * 2.7 * var(--fit, 1)); letter-spacing: 0.03em; color: var(--hot); line-height: 1.1; padding-top: calc(var(--u) * 0.2); }
+.hud-talk div > span { display: block; position: relative; font-weight: 700; font-size: calc(var(--u) * 3.3); line-height: 1.16; }
+.hud-talk .who-name { display: inline-block; white-space: nowrap; }
 .hud-talk b small { font: 700 0.82em/1 var(--body); letter-spacing: 0; color: var(--ink); opacity: 0.72; white-space: nowrap; }
 /* who is driving (src/ui/symbols.js), before a name in a line of text */
 .who-sym { display: inline-block; vertical-align: -0.1em; margin-right: 0.3em; } .who-sym svg { display: block; height: 0.9em; width: auto; overflow: visible; }
@@ -266,8 +267,8 @@
 .wa-who > small { display: block; font: 700 max(10px, calc(var(--u) * 2.1))/1.2 var(--body); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
 .wa-who b { display: block; font-size: calc(var(--u) * 4.8); text-wrap: balance; overflow-wrap: anywhere; color: var(--wc, #fff); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); padding-top: calc(var(--u) * 0.3); }
 .wa-who b small { font: 700 0.5em/1 var(--body); color: #fff; -webkit-text-stroke: 0; white-space: nowrap; }
-.wa-who span { display: block; font-size: calc(var(--u) * 3.6); color: #fff; white-space: nowrap; }
-.wa-who span small, .wa-rank small { font-size: 0.7em; }
+.wa-who > span { display: block; font-size: calc(var(--u) * 3.6); color: #fff; white-space: nowrap; }
+.wa-who > span small, .wa-rank small { font-size: 0.7em; }
 /* online: every human's race, top-left where the item slot was. Place, face, name, and a bar for how far through the
    race they are (their time once they are home). The one on screen is lit; tap or click a row to watch them. */
 .wa-board { position: absolute; left: calc(var(--edge) + var(--safe-l) + var(--hub-tl)); top: calc(var(--edge) + var(--safe-t)); width: calc(var(--u) * 60); opacity: 0; transform: translateX(calc(var(--u) * -3)); transition: opacity 0.25s, transform 0.3s ease-out; }

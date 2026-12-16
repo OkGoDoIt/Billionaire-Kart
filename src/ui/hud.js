@@ -212,7 +212,10 @@ export class Hud {
   talk(racer, line, ms = 3000, who = { first: racer.name }) {
     if (!line || this.quiet || this.kart.finished || this.t < (this._talkUntil || 0)) return false;   // nothing talks over the finish
     const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = line;
-    $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show'); void $.talk.offsetWidth; $.talk.classList.add('show');
+    $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show');
+    // a name of very wide letters is set a little smaller, so that it keeps to one line
+    $.talkName.style.setProperty('--fit', 1); $.talkName.style.setProperty('--fit', Math.min(1, $.talkName.clientWidth / $.talkName.firstChild.offsetWidth));
+    void $.talk.offsetWidth; $.talk.classList.add('show');
     this._talkUntil = this.t + ms / 1000 + 0.6; clearTimeout(this._kt); this._kt = setTimeout(() => $.talk.classList.remove('show'), ms);
     return true;
   }

@@ -80,7 +80,7 @@ function tagPlan(cam, scene, frame) {
   list.sort((a, b) => b.kv.who.person - a.kv.who.person || a.d - b.d);   // a person's name before a computer driver's, then the nearer one
   const shown = [];
   for (const r of list) {
-    const was = (r.kv.tag.userData.fade.get(cam) ?? 1) > 0.5, m = was ? 0.04 : 0.15;   // a little hysteresis, so two tags at the edge do not flicker
+    const was = (r.kv.tag.userData.fade.get(cam) ?? 1) > 0.5, m = was ? 0.02 : 0.08;   // a little hysteresis, so two tags at the edge do not flicker
     const ok = !(mine && hits(r, mine, 0)) && !shown.some(s => hits(r, s, m));
     if (ok) shown.push(r);
     plan.want.set(r.kv, ok ? 1 : 0);
@@ -123,14 +123,15 @@ export function tagArt({ person, symbol, first, second, color, away }) {
     g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `${n}px ${FACE}`; g.fillText(first, 24 + bw, second ? 27 : 30);
     if (second) { g.fillStyle = 'rgba(255,255,255,0.78)'; g.font = `${s}px ${FACE}`; g.fillText(second, 24 + bw, 56); }
   } else if (person) {   // a plate in the player's color, as their seat on the Join screen has
-    const n = fit(first, 38, 340), s = second && fit(second, 21, 340), w = Math.max(width(first, n), second ? width(second, s) : 0), h = second ? 74 : 54, sh = second ? 36 : 30, bw = symbol ? symbolWidth(symbol, sh) + 11 : 0;
+    const n = fit(first, 38, 340), s = second && fit(second, 24, 340), w = Math.max(width(first, n), second ? width(second, s) : 0), h = second ? 78 : 54, sh = second ? 38 : 30, bw = symbol ? symbolWidth(symbol, sh) + 11 : 0;
     c.width = Math.ceil(w + bw + 38); c.height = h + 4;
     g.fillStyle = INK; g.beginPath(); g.roundRect(0, 0, c.width, h + 4, 19); g.fill();
     g.fillStyle = color; g.beginPath(); g.roundRect(5, 5, c.width - 10, h - 6, 14); g.fill();
+    if (away) { g.fillStyle = '#b4bbd2'; g.beginPath(); g.roundRect(11, 11, c.width - 22, h - 18, 9); g.fill(); }   // nobody at the wheel: only the edge keeps their color
     if (symbol) drawSymbol(g, symbol, 18, 2 + (h - sh) / 2, sh, INK);
     g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `${n}px ${FACE}`; const y = second ? 28 : 32;
     g.strokeStyle = INK; g.lineWidth = Math.max(4, n * 0.2); g.strokeText(first, 19 + bw, y); g.fillStyle = '#fff'; g.fillText(first, 19 + bw, y);
-    if (second) { g.fillStyle = INK; g.font = `${s}px ${FACE}`; g.fillText(second, 19 + bw, 59); }
+    if (second) { g.fillStyle = INK; g.font = `${s}px ${FACE}`; g.fillText(second, 19 + bw, 61); }
   } else {   // a computer driver: the name alone, in the game's outlined lettering
     const n = fit(first, 34, 330), sh = 26, bw = symbol ? symbolWidth(symbol, sh) + 9 : 0;
     c.width = Math.ceil(width(first, n) + bw + 16); c.height = 50;
@@ -194,7 +195,7 @@ export class KartView {
 
   /** Who is at the wheel (src/game/who.js): the tag is drawn again only when that changes. */
   setWho(who) {
-    const key = [who.symbol, who.first, who.second, who.color, who.person].join('\n'); this.who = who;
+    const key = [who.symbol, who.first, who.second, who.color, who.person, who.away].join('\n'); this.who = who;
     if (key === this._whoKey) return;
     this._whoKey = key;
     const mat = this.tag.material, c = tagArt(who), tex = new THREE.CanvasTexture(c), had = mat.map;
@@ -327,18 +328,18 @@ export class KartView {
     void time;
   }
 
-  /** For one camera, just before it draws: how visible the tag is, how large, and kept inside the picture. paneH: the
-      height of that camera's pane in CSS pixels. */
-  prepareTag(camera, paneH = 720) {
+  /** For one camera, just before it draws: how visible the tag is, how large, and kept inside the picture. paneW and
+      paneH: the size of that camera's pane in CSS pixels. */
+  prepareTag(camera, paneW = 1280, paneH = 720) {
     const tag = this.tag, d = camera.position.distanceTo(this.pos);
     const opacity = clamp((60 - d) / 20, 0, 1) * clamp((d - 9) / 5, 0, 1) * 0.92 * (this.kart.rescueT > 0 ? 0.3 : 1);
     tag.userData.base = opacity;
     tag.material.opacity = opacity;
     tag.visible = opacity > 0.02;
     if (!tag.visible) return;
-    // a name keeps a readable size on the screen as its kart drives off: a person's for longer than a computer driver's
+    // a name is one readable size on the screen, near or far, as long as it can be: a person's larger, and for longer
     const person = this.who.person, px = paneH * camera.projectionMatrix.elements[5] / 2 / Math.max(d, 1) / TAG_PX;   // one pixel of the tag's canvas, in CSS pixels
-    const want = (person ? 14 : 11) / 36, k = clamp(want / px, 1, person ? 2.6 : 1.5);
+    const want = clamp(Math.min(paneW, paneH) * 0.021, 13, 24) * (person ? 1 : 0.8) / 36, k = clamp(want / px, 0.65, person ? 2.6 : 1.5);
     tag.scale.set(this.tagW * k, this.tagH * k, 1);
     // beside the edge of the picture it slides in, as long as the kart itself can be seen
     tag.center.x = 0.5;

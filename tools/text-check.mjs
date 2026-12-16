@@ -281,7 +281,7 @@ async function fillWithLongest() {
     screens[key] = () => {
       const h = race(1).huds[0], who = { symbol: 'person', first, second }; said(h); h.$.feed.replaceChildren();
       for (const row of [`<b>${nameHtml(who)}</b> got you with ${item}`, `You stole ${item} from <b>${nameHtml(who)}</b>`]) h.feed(row, 1e6);
-      h.$.talkName.innerHTML = nameHtml(who, true);
+      h._talkUntil = 0; h.talk(RACERS[0], bark, 1e6, who);
     };
     wants[key] = [[first, 3], [second, 1], ['got you with ' + item, 1], bark];
   }

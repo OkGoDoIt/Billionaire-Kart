@@ -80,6 +80,6 @@ try {
   if (sheet) {
     const tile = k => ['(', join(OUT, idOf(k) + '.jpg'), '-resize', '480x270!', '-fill', 'none', '-stroke', 'white', '-draw', 'rectangle 57,39 423,231', '-bordercolor', '#12142b', '-border', '5', ')'];
     const all = Object.keys(SHOTS), rows = Array.from({ length: Math.ceil(all.length / 4) }, (_, i) => ['(', ...all.slice(i * 4, i * 4 + 4).flatMap(tile), '+append', ')']).flat();
-    execFileSync('magick', [...rows, '-background', '#12142b', '-append', '-quality', '68', join(OUT, '..', 'game-center-sheet.jpg')]);
+    execFileSync('magick', [...rows, '-background', '#12142b', '-append', '-quality', '62', join(OUT, '..', 'game-center-sheet.jpg')]);
   }
 } finally { await browser.close(); server.close(); await rm(dir, { recursive: true, force: true }); }

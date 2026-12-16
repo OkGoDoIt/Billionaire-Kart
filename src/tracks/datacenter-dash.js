@@ -15,6 +15,7 @@ import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
 import { later } from '../render/uploads.js';
 import { whenFontsArrive } from '../render/textures.js';
+import { joinSolids, matte } from '../render/solids.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
 /* The reservoir: a basin north of the dam, ringed by the shore road (a U open toward the dam).
@@ -286,6 +287,11 @@ const BOARDS = [
 const PROTEST = ['WATER IS NOT A FEATURE', 'MY LAKE ≠ YOUR CACHE', 'BRING BACK THE FISH', "HONK IF YOU'RE THIRSTY", 'THE FISH WERE HERE FIRST', 'LEAVE SOME FOR US', 'UNPLUG IT', 'NOT MY RESERVOIR', 'TOUCH GRASS (WHILE IT LASTS)'];
 
 /* ---------- geometry helpers ---------- */
+/** partsOf, with the prop's plain colors joined, so its instances take one draw and not one for each material. */
+const solidPart = prop => { joinSolids(prop); return partsOf(prop); };
+/** Let a mesh whose instances move be skipped out of view: none of them strays more than r from these points ([x, y, z]). */
+const keepWithin = (THREE, mesh, points, r) => { mesh.boundingSphere = new THREE.Sphere().setFromPoints(points.map(p => new THREE.Vector3(...p))); mesh.boundingSphere.radius += r; };
+
 /** Collects quads in world space (non-indexed), with explicit UVs and optional vertex colours. */
 class Quads {
   constructor(colors = false) { this.p = []; this.n = []; this.u = []; this.c = colors ? [] : null; }
@@ -394,6 +400,8 @@ function makeBaker(THREE, group, shadows, palette) {
     /** Bake a ModelBuilder's buckets (geometry already in world space). */
     builder(b, mats, cast = true) { const grp = b.build(mats); grp.traverse(o => { if (o.isMesh) push(o.material, norm(o.geometry, null), cast); }); },
     geo(mat, g, cast = false) { push(mat, norm(g, null), cast); },
+    /** Bake what sc.instances placed: for props spread round the whole course, whose instances are never all out of view. Not for tinted ones. */
+    instances(meshes) { const m = new THREE.Matrix4(); for (const im of meshes) { for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); push(im.material, norm(im.geometry, m), im.castShadow); } im.removeFromParent(); im.dispose(); } },
     flush() {
       for (const [mat, lists] of buckets) lists.forEach((list, k) => {
         if (!list.length) return;
@@ -579,13 +587,14 @@ function decorate(ctx) {
 
   // ---- start/finish: gantry, a hall either side of the main drag, grandstands on the south side ----
   const g0 = sc.beside(0, 1, -track.hwL[0]);
-  const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'DATACENTER DASH', { color: 0x1f6bff, color2: 0xffd23c });
-  sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  const gantry = matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'DATACENTER DASH', { color: 0x1f6bff, color2: 0xffd23c }));
+  joinSolids(gantry); sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
   view.startLights = gantry.userData.lights;
   const stand = P.grandstand({ w: 30, rows: 6, color: 0x1f6bff }), stand2 = P.grandstand({ w: 30, rows: 6, color: 0x5b6573 });
   const seats = [], M = new THREE.Matrix4(), V = new THREE.Vector3();
   const putStand = (proto, p) => {
-    const g = proto.group.clone(); sc.place(g, p.x, p.z, { yaw: p.yaw, y: track.py[p.i] - 0.2 });
+    const g = matte(proto.group.clone()); sc.place(g, p.x, p.z, { yaw: p.yaw, y: track.py[p.i] - 0.2 });
     g.updateMatrixWorld(true); M.copy(g.matrixWorld);
     for (const s of proto.seats) if (rng() < 0.82) { V.set(s[0], s[1], s[2]).applyMatrix4(M); seats.push({ x: V.x, y: V.y, z: V.z, yaw: p.yaw + rng.range(-0.4, 0.4) }); }
     bake.add(g);
@@ -610,7 +619,7 @@ function decorate(ctx) {
     }
   };
   // light masts behind the stands and lamps along the walls of the main drag
-  sc.instances(partsOf(D.floodMast({ h: 20 })), sc.along({ from: 26.8, to: 0.9, side: -1, offset: 21, spacing: 33, phase: 16 }), {});
+  sc.instances(solidPart(D.floodMast({ h: 20 })), sc.along({ from: 26.8, to: 0.9, side: -1, offset: 21, spacing: 33, phase: 16 }), {});
   const lampParts = partsOf(D.streetLamp());
   const lamps = [
     ...sc.along({ from: 26.8, to: 1.0, side: 1, offset: 1.0, spacing: 18 }), ...sc.along({ from: 26.8, to: 1.0, side: -1, offset: 1.0, spacing: 18, phase: 9 }),
@@ -619,7 +628,7 @@ function decorate(ctx) {
     ...sc.along({ from: 15.6, to: 26.6, side: 1, offset: 12.8, spacing: 22 }).filter(p => clear(p.x, p.z, 0.8)),
     ...sc.along({ from: 15.6, to: 26.6, side: -1, offset: 12.8, spacing: 22, phase: 11 }).filter(p => clear(p.x, p.z, 0.8)),
   ];
-  sc.instances(lampParts, lamps.filter(p => !inHallBox(p.x, p.z, 2) && !campus.inside(p.x, p.z)), { cast: false });
+  bake.instances(sc.instances(lampParts, lamps.filter(p => !inHallBox(p.x, p.z, 2) && !campus.inside(p.x, p.z)), { cast: false }));
 
   // ---- Training Hall 9: the road runs through a real data hall ----
   const hallFx = trainingHall(ctxs);
@@ -664,8 +673,8 @@ function decorate(ctx) {
     const m = new THREE.Mesh(fence.geometry(THREE), new THREE.MeshStandardMaterial({ map: linkTex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 }));
     m.matrixAutoUpdate = false; ctx.group.add(m);
   }
-  sc.instances(partsOf(D.generator()), gens, {});
-  sc.instances(lampParts, aprons, { cast: false });
+  bake.instances(sc.instances(partsOf(D.generator()), gens, {}));
+  bake.instances(sc.instances(lampParts, aprons, { cast: false }));
   const dishes = [{ x: -62, z: -104, yaw: 0.3 }, { x: 128, z: -232, yaw: 1.2 }];
   dishes.forEach(d => { const g = D.dishCluster({ seed: Math.round(d.x) }); sc.place(g, d.x, d.z, { yaw: d.yaw, y: sc.y(d.x, d.z) - 0.2 }); bake.add(g); });
 
@@ -673,10 +682,10 @@ function decorate(ctx) {
   const yard = [];
   for (const [x, z] of [[-45, -216], [-45, -188], [-30, -207.5], [-30, -196.5], [-53, -202], [-60, -213], [-60, -191]]) yard.push({ x, z, y: sc.y(x, z), yaw: 0 });
   for (let gx = -104; gx <= -70; gx += 11) for (const z of [-214, -202, -190]) yard.push({ x: gx, z, y: sc.y(gx, z), yaw: 0 });
-  sc.instances(partsOf(D.transformer()), yard, { solid: 2.3 });
-  sc.instances(partsOf(D.floodMast({ h: 14 })), [{ x: -87.5, z: -196, yaw: 0.4 }, { x: -98.5, z: -208, yaw: 2.6 }, { x: -76.5, z: -208, yaw: -1.2 }].map(p => ({ ...p, y: sc.y(p.x, p.z) })), { solid: 0.6 });
+  sc.instances(solidPart(D.transformer()), yard, { solid: 2.3 });
+  sc.instances(solidPart(D.floodMast({ h: 14 })), [{ x: -87.5, z: -196, yaw: 0.4 }, { x: -98.5, z: -208, yaw: 2.6 }, { x: -76.5, z: -208, yaw: -1.2 }].map(p => ({ ...p, y: sc.y(p.x, p.z) })), { solid: 0.6 });
   // pylons carrying power from the gas plants to the yard and on to the campus
-  const pyl = D.pylon({ h: 30 }), pylParts = partsOf(pyl), arms = pyl.userData.arms;
+  const pyl = D.pylon({ h: 30 }), pylParts = solidPart(pyl), arms = pyl.userData.arms;
   const chains = [
     [[-246, -212], [-212, -196], [-88, -202], [-12, -292]],
     [[-238, -84], [-232, 40], [-176, 128]],
@@ -716,27 +725,37 @@ function decorate(ctx) {
     for (let k = 0; k < 70; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d, rr = w * (0.08 + r() * 0.12); const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(255,255,255,0.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   });
   const smogDisc = new THREE.CircleGeometry(1, 40); smogDisc.rotateX(-Math.PI / 2);
-  const palls = [];
-  const wl = Math.hypot(WIND[0], WIND[2]), wx = WIND[0] / wl, wz = WIND[2] / wl;
+  // one draw for them all: each pall's color and opacity is an attribute of its instance, highest first, as seen from below
+  const palls = [], wl = Math.hypot(WIND[0], WIND[2]), wx = WIND[0] / wl, wz = WIND[2] / wl;
   PLANTS.forEach((pd, k) => {
-    for (const [y, r, op, off, col] of [[118, 240, 0.78, 40, 0x5e4f3e], [150, 200, 0.66, 120, 0x6e5e4a], [96, 160, 0.6, -20, 0x52473a]]) {
-      const m = new THREE.Mesh(smogDisc, new THREE.MeshBasicMaterial({ map: smogTex, color: col, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      m.position.set(pd.x + wx * off, pd.y + y, pd.z + wz * off); m.scale.set(r, 1, r * 0.75); m.renderOrder = 4; ctx.group.add(m);
-      palls.push({ m, x: m.position.x, z: m.position.z, ph: k * 2 + y, drift: off > 100 });
-    }
+    for (const [y, r, op, off, col] of [[150, 200, 0.66, 120, 0x6e5e4a], [118, 240, 0.78, 40, 0x5e4f3e], [96, 160, 0.6, -20, 0x52473a]])
+      palls.push({ x: pd.x + wx * off, y: pd.y + y, z: pd.z + wz * off, r, op, col: new THREE.Color(col), ph: k * 2 + y, drift: off > 100 });
   });
-  anim.push((dt, time) => { const sg = view.dcLake?.smog ?? 0; for (const p of palls) { p.op0 ??= p.m.material.opacity; p.m.material.opacity = Math.min(1, p.op0 * (0.55 + 1.5 * sg)); p.m.rotation.y = time * 0.01 + p.ph; const f = p.drift ? (time * 4) % 260 : 0; p.m.position.x = p.x + wx * f + Math.sin(time * 0.05 + p.ph) * 8; p.m.position.z = p.z + wz * f; p.m.material.opacity = p.m.material.opacity; } });
+  const pallTint = new THREE.InstancedBufferAttribute(new Float32Array(palls.length * 4), 4); smogDisc.setAttribute('color', pallTint);
+  const pallMesh = new THREE.InstancedMesh(smogDisc, new THREE.MeshBasicMaterial({ map: smogTex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }), palls.length);
+  pallMesh.frustumCulled = false; pallMesh.renderOrder = 4; ctx.group.add(pallMesh);
+  const pallAt = new THREE.Object3D();
+  anim.push((dt, time) => {
+    const sg = view.dcLake?.smog ?? 0;
+    palls.forEach((p, k) => {
+      const f = p.drift ? (time * 4) % 260 : 0;
+      pallAt.position.set(p.x + wx * f + Math.sin(time * 0.05 + p.ph) * 8, p.y, p.z + wz * f); pallAt.rotation.y = time * 0.01 + p.ph; pallAt.scale.set(p.r, 1, p.r * 0.75);
+      pallAt.updateMatrix(); pallMesh.setMatrixAt(k, pallAt.matrix);
+      pallTint.setXYZW(k, p.col.r, p.col.g, p.col.b, Math.min(1, p.op * (0.55 + 1.5 * sg)));
+    });
+    pallMesh.instanceMatrix.needsUpdate = pallTint.needsUpdate = true;
+  });
 
   // ---- pines over every slope, and a few on the campus edges ----
   const keep = (x, z) => !inHall(x, z) && !TOWERS.some(t => near(x, z, t, 22)) && !dishes.some(d => near(x, z, d, 16)) && !chains.flat().some(([px, pz]) => near(x, z, { x: px, z: pz }, 7))
     && !PLANTS.some(p => { const [u, v] = plantLocal(p, x, z); return Math.abs(u - 6) < 132 && Math.abs(v + 6) < 84; }) && !(z < LAKE.zDam + 30 && lakeE(x, z) < BENCH.e0 + BENCH.n * BENCH.de + 0.05) && !lakeFx.nearPipe(x, z, 6);
   const pines = sc.scatter({ count: 520, min: 15, max: 230, maxSlope: 1.0, minGap: 4.5, where: (x, z, h) => h > 2.2 && keep(x, z) && clear(x, z, 1) });
   const pA = partsOf(D.pine(1, { h: 12 })), pB = partsOf(D.pine(2, { h: 15, colorA: 0x2a5e34, colorB: 0x37703f })), pC = partsOf(D.pine(3, { h: 9.5, colorA: 0x3a7a40, colorB: 0x4a8a4a }));
-  sc.instances(pA, pines.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.4], yaw: 'random', tilt: 0.03 });
-  sc.instances(pB, pines.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', tilt: 0.03 });
-  sc.instances(pC, pines.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.3], yaw: 'random', tilt: 0.03 });
+  bake.instances(sc.instances(pA, pines.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.4], yaw: 'random', tilt: 0.03 }));
+  bake.instances(sc.instances(pB, pines.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', tilt: 0.03 }));
+  bake.instances(sc.instances(pC, pines.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.3], yaw: 'random', tilt: 0.03 }));
   const edgePines = sc.scatter({ count: 90, min: 13, max: 60, maxSlope: 0.6, minGap: 6, where: (x, z, h) => h > 0.2 && keep(x, z) && clear(x, z, 1.5) && !(x > -70 && x < 130 && z > -300 && z < -40) });
-  sc.instances(pC, edgePines, { scale: [0.7, 1.1], yaw: 'random' });
+  bake.instances(sc.instances(pC, edgePines, { scale: [0.7, 1.1], yaw: 'random' }));
 
   // ---- corner boards and billboards ----
   const chev = P.chevronBoard(0x1f6bff);
@@ -771,7 +790,7 @@ function decorate(ctx) {
   });
 
   // ---- the sky: a blimp over the campus ----
-  const ship = P.blimp('NOW TRAINING ON YOU', { color: 0xf4f4f0, accent: 0x1f6bff }); ship.scale.setScalar(1.2); ctx.group.add(ship);
+  const ship = P.blimp('NOW TRAINING ON YOU', { color: 0xf4f4f0, accent: 0x1f6bff }); ship.scale.setScalar(1.2); ship.traverse(o => { o.castShadow = false; }); ctx.group.add(ship);
   const cx = track.bounds.cx, cz = track.bounds.cz;
   anim.push((dt, time) => { const a = time * 0.03; ship.position.set(cx + Math.cos(a) * 170, 92 + Math.sin(time * 0.3) * 2, cz + Math.sin(a) * 150); ship.rotation.y = -a; });
 
@@ -859,7 +878,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
   for (let k = 0; k < 6; k++) { const z = -110 + k * 9; trim.add('door', box(0.3, 3.6, 3.4, 0.05, 1), { p: [HB.x1 + 0.1, 2.0, z] }); trim.add('bumper', box(0.6, 0.6, 3.8, 0.05, 1), { p: [HB.x1 + 0.35, 0.8, z] }); }
   trim.add('canopy', box(3.2, 0.3, 58, 0.05, 1), { p: [HB.x1 + 1.6, 4.9, -87.5] });
   bake.builder(trim, { frame: plastic(0x3a414c, 0.5, 0.4), roof: plastic(0x9aa1aa, 0.8), cap: plastic(0xc9ced5, 0.7), band: plastic(0x6b7380, 0.6, 0.3), accent: plastic(0x1f6bff, 0.5), door: plastic(0x59616d, 0.6), bumper: plastic(0x16181c, 0.6), canopy: plastic(0x9aa3ad, 0.6) }, false);
-  { const ch = []; for (let x = HB.x0 + 12; x < HB.x1 - 6; x += 9) for (let z = HB.z0 + 8; z < HB.z1 - 6; z += 7.5) if ((Math.round(x / 9) + Math.round(z / 7.5)) % 3 !== 0) ch.push({ x, y: H, z, yaw: 0 }); sc.instances(partsOf(D.chiller()), ch, { cast: false }); }
+  { const ch = []; for (let x = HB.x0 + 12; x < HB.x1 - 6; x += 9) for (let z = HB.z0 + 8; z < HB.z1 - 6; z += 7.5) if ((Math.round(x / 9) + Math.round(z / 7.5)) % 3 !== 0) ch.push({ x, y: H, z, yaw: 0 }); sc.instances(solidPart(D.chiller()), ch, { cast: false }); }
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.75, emissive: 0xffffff, emissiveMap: wallTex, emissiveIntensity: 0.28 });
   bake.geo(wallMat, walls.geometry(THREE), false);
   // floor and ceiling
@@ -918,9 +937,9 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     }
   }
   bake.geo(rackMat, racks.geometry(THREE), false);
-  const contMat = new THREE.MeshStandardMaterial({ color: 0xbfe2ff, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+  const contMat = new THREE.MeshStandardMaterial({ color: 0xbfe2ff, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   bake.geo(contMat, cont.geometry(THREE), false);
-  const contHotMat = new THREE.MeshStandardMaterial({ color: 0xff7a52, transparent: true, opacity: 0.38, roughness: 0.15, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
+  const contHotMat = new THREE.MeshStandardMaterial({ color: 0xff7a52, transparent: true, opacity: 0.38, roughness: 0.15, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   bake.geo(contHotMat, contHot.geometry(THREE), false);
   const rowName = k => (k >= 26 ? String.fromCharCode(65 + Math.floor(k / 26) - 1) : '') + String.fromCharCode(65 + (k % 26));
   const labelIds = new Map();
@@ -943,7 +962,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
   const units = [], free = (x, z) => edgeDist(x, z) > 2.5;
   for (let z = HB.z0 + 4; z < HB.z1 - 3; z += 3.4) { if (free(HB.x0 + 1.4, z)) units.push({ x: HB.x0 + 1.2, y: FY, z, yaw: Math.PI / 2 }); if (free(HB.x1 - 1.4, z)) units.push({ x: HB.x1 - 1.2, y: FY, z, yaw: -Math.PI / 2 }); }
   for (let x = HB.x0 + 4; x < HB.x1 - 3; x += 3.4) { if (free(x, HB.z1 - 1.4)) units.push({ x, y: FY, z: HB.z1 - 1.2, yaw: Math.PI }); if (free(x, HB.z0 + 1.4) && (x < GB.x0 || x > GB.x1)) units.push({ x, y: FY, z: HB.z0 + 1.2, yaw: 0 }); }
-  sc.instances(partsOf(D.crah()), units, { cast: false });
+  sc.instances(solidPart(D.crah()), units, { cast: false });
   // fire suppression by both doors
   for (const [x, z, yaw] of [[HB.x0 + 1.4, 15.5, Math.PI / 2], [HB.x0 + 1.4, -17, Math.PI / 2], [EXIT.x1 + 7, HB.z0 + 1.4, 0]]) { const fb = D.fireBank(8); sc.place(fb, x, z, { yaw, y: FY }); bake.add(fb, false); }
 
@@ -1006,7 +1025,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     const gb = new ModelBuilder(), cables = new Quads(), glass2 = new Quads(), dvRack = new Quads(), wrap = new Quads();
 
     // the WHO RUNS THIS? status wall: a 30 m LED board on the south wall, animated by hallFx below
-    statusWall = ledSign(THREE, sc.group, 1024, 256, [152, FY + 5.5, HB.z1 - 0.68], Math.PI, 30, 5.6);
+    statusWall = ledSign(THREE, sc.group, bake, 1024, 256, [152, FY + 5.5, HB.z1 - 0.68], Math.PI, 30, 5.6);
 
     // cold-aisle containment glass flanking both doorways — one panel of each pair slid open over its neighbour
     for (const [z0, z1] of [[-11.5, -9.0], [9.0, 11.5]]) glass2.quad([HB.x0 + 0.32, FY, z0], [HB.x0 + 0.32, FY, z1], [HB.x0 + 0.32, FY + 7.6, z1], [HB.x0 + 0.32, FY + 7.6, z0], [0, 0, 1, 1]);
@@ -1094,7 +1113,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     wrap.quad([wx1, wy0, wz1], [wx1, wy0, wz0], [wx1, wy1, wz0], [wx1, wy1, wz1], [0, 0, 1, 1]);
     wrap.quad([wx0, wy0, wz0], [wx0, wy0, wz1], [wx0, wy1, wz1], [wx0, wy1, wz0], [0, 0, 1, 1]);
     wrap.quad([wx0, wy1, wz1], [wx1, wy1, wz1], [wx1, wy1, wz0], [wx0, wy1, wz0], [0, 0, 1, 1]);
-    bake.geo(new THREE.MeshStandardMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide }), wrap.geometry(THREE), false);
+    bake.geo(new THREE.MeshStandardMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), wrap.geometry(THREE), false);
     for (const fx of [131.3, 131.9]) {
       gb.add('jack', new THREE.BoxGeometry(0.16, 0.05, 1.2), { p: [fx, FY + 0.06, -11.2] });
       gb.add('dark', cyl(0.09, 0.09, 0.06, 8), { p: [fx, FY + 0.09, -11.72], r: [0, 0, Math.PI / 2] });
@@ -1145,7 +1164,7 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
     });
     bake.builder(hang, { c: plastic(0x2c323c, 0.5) }, false);
   }
-  const counter = ledSign(THREE, group, 1024, 200, counterAt?.c ?? [HB.x0 - 0.45, HB.door + 2.4, -0.3], counterAt?.yaw ?? -Math.PI / 2, 20, 3.9);   // on the arena's end wall, over the door into the hall
+  const counter = ledSign(THREE, group, bake, 1024, 200, counterAt?.c ?? [HB.x0 - 0.45, HB.door + 2.4, -0.3], counterAt?.yaw ?? -Math.PI / 2, 20, 3.9);   // on the arena's end wall, over the door into the hall
 
   /* the leaking pipe inside, with a mop and bucket under the drip */
   { const mb = D.mopBucket(); sc.place(mb, drip.x, drip.z, { y: FY, yaw: Math.PI / 2 }); bake.add(mb, false); }
@@ -1385,7 +1404,7 @@ function roadHall(ctxs, cfg, kit) {
   bake.geo(glowMat, strips.geometry(THREE), false);
   bake.geo(bandMat, bands.geometry(THREE), false);
   bake.builder(ov, { tray: kit.tray, rod: kit.rod, tankrim: plastic(0x3a414c, 0.4, 0.6), tankbase: plastic(0x232832, 0.5, 0.4), sunk: plastic(0x0d0f14, 0.4, 0.3), pipeA: plastic(0x2f6fc0, 0.42, 0.25), pipeB: plastic(0x16a39a, 0.42, 0.25), flange: plastic(0x24569a, 0.45, 0.3), steel: plastic(0x8a929e, 0.4, 0.6), stage: plastic(0x1a1426, 0.6), lip: glow(0xff3dbb, 2.2) }, false);
-  if (chills.length) sc.instances(partsOf(D.chiller()), chills, { cast: false });
+  if (chills.length) sc.instances(solidPart(D.chiller()), chills, { cast: false });
 
   const ground = makeGroundHit();
   /** True when (x, z) is inside this hall's footprint (for keeping other dressing out). */
@@ -1423,7 +1442,7 @@ const HALL_EXTRAS = {
     // the stage screen, high on the left wall, cycling launch slides
     // (hung from the roof and turned toward the karts coming in: flat on the wall it was read side-on, #397)
     const sP = angledPanel(api, 27.55, 1, 9.8, 26, 8.1, 0.36);
-    const screen = ledSign(THREE, ctxs.ctx.group, 1024, 320, sP.c, sP.yaw, 26, 8.1);
+    const screen = ledSign(THREE, ctxs.ctx.group, bake, 1024, 320, sP.c, sP.yaw, 26, 8.1);
     // murals: the old campus jokes, now on the arena walls
     { const i = track.indexAtCp(0.35), r = atlas.add(1600, 260, muralDraw('TRAINING ON YOUR DATA (THANKS)', '#ff3dbb')); atlas.place(r, at(i, Wd(i, 1) - 0.2, 11.6), Math.atan2(-track.lx[i], -track.lz[i]), 46, 7.4); }
     { // a keynote banner hung across the straight (#397: on the side wall the stands' roofs and the ceiling hid it)
@@ -1449,16 +1468,16 @@ const HALL_EXTRAS = {
     {
       const i = idx[0], q = new Quads(), o = hw(i) + 0.4, yaw = Math.atan2(track.tx[i], track.tz[i]), off = 0.6;
       for (let l = -o + 0.2; l < o - 0.1; l += 0.62) { const A = at(i, l, 0.5), B = at(i, l + 0.48, 0.5), C = at(i, l + 0.48, DOORH), D = at(i, l, DOORH); const s = p => [p[0] + track.tx[i] * off, p[1], p[2] + track.tz[i] * off]; q.quad(s(A), s(B), s(C), s(D)); }
-      bake.geo(new THREE.MeshStandardMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide }), q.geometry(THREE), false);
+      bake.geo(new THREE.MeshStandardMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), q.geometry(THREE), false);
       void yaw;
     }
     // spotlight beams sweeping from the ceiling, magenta and cyan
     const beamGeo = new THREE.ConeGeometry(2.8, 14, 20, 1, true); beamGeo.translate(0, -7, 0);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, vertexColors: false });
-    const beams = new THREE.InstancedMesh(beamGeo, beamMat, 8); beams.frustumCulled = false; ctxs.ctx.group.add(beams);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, vertexColors: false });
+    const beams = new THREE.InstancedMesh(beamGeo, beamMat, 8); ctxs.ctx.group.add(beams);
     const cols = [0xff3dbb, 0x3dc8ff], bPos = [];
     for (let k = 0; k < 8; k++) { const i = idx[Math.round((k + 0.5) / 8 * (n - 1))], p = at(i, (k % 2 ? -1 : 1) * 4, UPf(i) - 0.5); bPos.push(p); beams.setColorAt(k, new THREE.Color(cols[k % 2])); }
-    beams.instanceColor.needsUpdate = true;
+    beams.instanceColor.needsUpdate = true; keepWithin(THREE, beams, bPos, 16);
     const M = new THREE.Matrix4(), Qb = new THREE.Quaternion(), Eb = new THREE.Euler(), Sb = new THREE.Vector3(1, 1, 1), Pb = new THREE.Vector3();
     const SLIDES = [['ONE MORE THING...', '#ffffff'], ['IT IS YOUR LAKE', '#7fd0ff'], ['NOW 40% THIRSTIER', '#ff7ad6'], ['AVAILABLE: NEVER', '#ffd23c'], ['APPLAUSE, PLEASE', '#7dff9a']];
     let shown = -1;
@@ -1545,9 +1564,9 @@ const HALL_EXTRAS = {
       glassQ.quad(corner(hx, -hz, 0.4), corner(hx, hz, 0.4), corner(hx, hz, 3.4), corner(hx, -hz, 3.4));
       glassQ.quad(corner(-hx, hz, 0.4), corner(-hx, -hz, 0.4), corner(-hx, -hz, 3.4), corner(-hx, hz, 3.4));
     }
-    bake.geo(new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide }), glassQ.geometry(THREE), false);
+    bake.geo(new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), glassQ.geometry(THREE), false);
     const coolant = new THREE.InstancedMesh(new THREE.BoxGeometry(4.3, 1, 3.9), new THREE.MeshStandardMaterial({ color: 0x2fa8ff, emissive: 0x1a7fe0, emissiveIntensity: 0.9, transparent: true, opacity: 0.72, roughness: 0.1, depthWrite: false }), tanks.length);
-    coolant.frustumCulled = false; coolant.renderOrder = 2; ctxs.ctx.group.add(coolant);
+    keepWithin(THREE, coolant, tanks.map(t => [t.x, t.y, t.z]), 6); coolant.renderOrder = 2; ctxs.ctx.group.add(coolant);
     {
       const i = tankIdx[Math.floor(tankIdx.length / 2)], c = at(i, out * (hw(i) + 6.3), 6.4);
       const r = atlas.add(1024, 220, (g, w, h) => { g.fillStyle = '#0d1a2a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3dc8ff'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); fitText(g, 'IMMERSION COOLING', w / 2, h * 0.34, w - 80, 96, SANS, '#7fd0ff', { lines: 1 }); fitText(g, 'NOW WITH 100% MORE LAKE', w / 2, h * 0.72, w - 80, 66, SANS, '#ffd23c', { lines: 1 }); });
@@ -1556,7 +1575,7 @@ const HALL_EXTRAS = {
     }
     // the inference screen hangs over the hall floor turned toward the karts (on the wall it was read side-on and its top was in the ceiling, #397)
     const sP = angledPanel(api, cfg.screen, out, 8.7, 14.4, 5.4, 0.6);
-    const screen = ledSign(THREE, ctxs.ctx.group, 1024, 384, sP.c, sP.yaw, 14.4, 5.4);
+    const screen = ledSign(THREE, ctxs.ctx.group, bake, 1024, 384, sP.c, sP.yaw, 14.4, 5.4);
     { // a banner hung under the first cable gantry after the screen, facing the karts (#397: on the inside wall it was read side-on)
       const i = api.idx[api.bannerK], yaw = Math.atan2(-track.tx[i], -track.tz[i]), p = at(i, 0, UPf(i) - 2.6 - 0.09 - 3.75 / 2), r = atlas.add(1600, 300, muralDraw('THINKING REALLY HARD', '#3dc8ff'));
       atlas.place(r, [p[0] - track.tx[i] * 0.36, p[1], p[2] - track.tz[i] * 0.36], yaw, 20, 3.75, 0, true);
@@ -1627,14 +1646,14 @@ function campusHalls(ctxs) {
 }
 
 /** An LED panel with its own canvas, redrawn on demand. Returns { draw(fn) }. */
-function ledSign(THREE, group, w, h, c, yaw, mw, mh) {
+function ledSign(THREE, group, bake, w, h, c, yaw, mw, mh) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const q = new Quads(); q.panel(c, yaw, mw, mh, [0, 0, 1, 1]);
   const mesh = new THREE.Mesh(q.geometry(THREE), new THREE.MeshStandardMaterial({ color: 0x000000, map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.5 }));
   mesh.matrixAutoUpdate = false; group.add(mesh);
   const back = new Quads(); back.panel([c[0] - Math.sin(yaw) * 0.12, c[1], c[2] - Math.cos(yaw) * 0.12], yaw + Math.PI, mw + 0.4, mh + 0.4, [0, 0, 1, 1]);
-  const bm = new THREE.Mesh(back.geometry(THREE), plastic(0x2c323c, 0.6)); bm.matrixAutoUpdate = false; group.add(bm);
+  bake.geo(plastic(0x2c323c, 0.6), back.geometry(THREE), false);
   const g = cv.getContext('2d');
   return { draw(fn) { fn(g, w, h); tex.needsUpdate = true; }, mesh };
 }
@@ -1642,24 +1661,23 @@ function ledSign(THREE, group, w, h, c, yaw, mw, mh) {
 /* ---------- edge compute: container data centres on the benches round the reservoir ----------
    Each one wears the shared rack front (so it blinks with the halls) and a tinted shell. A hillside sign over the
    north end spells out where the lake is going. */
-function edgePods({ THREE, sc, rng, rackSys, atlas }) {
+function edgePods({ THREE, sc, rng, rackSys, atlas, bake }) {
   const pod = new THREE.Group();
   const shell = plastic(0xffffff, 0.55, 0.1); shell.userData.tintable = true;
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); pod.add(m); return m; };
   add(box(12.2, 2.9, 2.6, 0.12, 1), shell, 0, 1.7, 0);
-  add(new THREE.BoxGeometry(12.5, 0.3, 2.8), plastic(0x2c323c, 0.7), 0, 0.15, 0);
   const front = new THREE.PlaneGeometry(11.0, 2.2), uv = front.attributes.uv;
   for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 11.0 / RACK_TILE, 0.2 + 0.8 * uv.getY(k));
   add(front, rackSys.mat, 0, 1.75, 1.315);
-  // Combine the three identical fan caps and the three fan wells. All bench
-  // pods can then draw their rooftop detail in two instanced meshes.
+  // The skid, the three fan caps, and the three fan wells of every bench pod take one instanced mesh.
   const fans = new ModelBuilder();
+  fans.add('base', new THREE.BoxGeometry(12.5, 0.3, 2.8), { p: [0, 0.15, 0] });
   for (const x of [-3.8, 0, 3.8]) {
     fans.add('rim', cyl(0.85, 0.85, 0.3, 14), { p: [x, 3.3, 0] });
     fans.add('well', cyl(0.55, 0.55, 0.32, 10), { p: [x, 3.32, 0] });
   }
-  pod.add(fans.build({ rim: plastic(0x3a414c, 0.5, 0.4), well: plastic(0x14171c, 0.6) }));
-  const parts = partsOf(pod), spots = [];
+  pod.add(fans.build({ base: plastic(0x2c323c, 0.7), rim: plastic(0x3a414c, 0.5, 0.4), well: plastic(0x14171c, 0.6) }));
+  const parts = solidPart(pod), spots = [];
   for (let k = 0; k < BENCH.n; k++) {
     const e = BENCH.e0 + BENCH.de * (k + 0.36), y0 = LAKE.rim + 1.5 + BENCH.rise * k;
     // walk the bench contour: up the east side, round the north end, down the west side
@@ -1680,7 +1698,8 @@ function edgePods({ THREE, sc, rng, rackSys, atlas }) {
       if (rng() < 0.55) spots.push({ x: x - sn * 0.5, y: y0 - 0.05 + 3.55 * 1.25, z: z - cs * 0.5, yaw: yaw + (rng() - 0.5) * 0.06 });   // stacked two high
     }
   }
-  sc.instances(parts, spots, { scale: 1.25, tints: [0xffffff, 0xf2f4f7, 0x1f6bff, 0xff6a00, 0x16a34a, 0x9aa3ad, 0xffd23c, 0xffffff], cast: true });
+  const [, ...details] = sc.instances(parts, spots, { scale: 1.25, tints: [0xffffff, 0xf2f4f7, 0x1f6bff, 0xff6a00, 0x16a34a, 0x9aa3ad, 0xffd23c, 0xffffff], cast: true });
+  for (const m of details) m.castShadow = false;   // the shell casts the pod's shadow
   // THE CLOUD, hillside letters over the north end, facing down the lake
   {
     const tex = canvasTexture(THREE, 2048, 320, (g, w, h) => { g.clearRect(0, 0, w, h); fitText(g, 'THE CLOUD', w / 2, h * 0.55, w * 0.96, 300, FONT, '#ffffff', { lines: 1, stroke: '#c9ced6', lw: 10 }); });
@@ -1688,7 +1707,7 @@ function edgePods({ THREE, sc, rng, rackSys, atlas }) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(84, 13.1), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, roughness: 0.7, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25 }));
     m.position.set(x, y + 6.0, z); m.rotation.x = -0.18; sc.group.add(m);
     const legs = new ModelBuilder(); for (let k = -9; k <= 9; k++) legs.add('l', cyl(0.18, 0.18, 9, 5), { p: [x + k * 4.4, y + 1.5, z - 1.6] });
-    sc.group.add(legs.build({ l: plastic(0x8a929e, 0.6, 0.4) }));
+    bake.builder(legs, { l: plastic(0x8a929e, 0.6, 0.4) }, false);
     void atlas;
   }
 }
@@ -1903,7 +1922,7 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     gb.add('beam', box(18, 0.6, 0.9, 0.1, 1), { p: [8, 29.3, zc - 6] });
     bake.builder(gb, { leg: plastic(0xd8dbe0, 0.5, 0.4), beam: plastic(0xffc928, 0.5) }, true);
   }
-  const gauge = ledSign(THREE, group, 768, 384, [8, 32.6, zc - 6.4], Math.PI, 15, 7.5);
+  const gauge = ledSign(THREE, group, bake, 768, 384, [8, 32.6, zc - 6.4], Math.PI, 15, 7.5);
   {
     // the subscript 2 is drawn small in the sign's own face: Arial Black has no '₂', so it fell back to another font
     const s = atlas.add(768, 120, (g, w, h) => {
@@ -1916,7 +1935,7 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
   }
 
   /* pumps at the foot of the dam, gulping */
-  const pumpParts = partsOf(D.pumpUnit()), pumpAt = PIPE_X.map((x, k) => ({ x, y: 0, z: -294 + k * 13 }));
+  const pumpParts = solidPart(D.pumpUnit()), pumpAt = PIPE_X.map((x, k) => ({ x, y: 0, z: -294 + k * 13 }));
   pumpAt.forEach(p => { p.y = sc.y(p.x, p.z) - 0.1; });
   const pumps = sc.instances(pumpParts, pumpAt.map(p => ({ ...p, yaw: 0 })), { cast: true });
   const bulge = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10), pipeMat, routes.length * 6); bulge.frustumCulled = false; group.add(bulge);
@@ -1937,7 +1956,7 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
   const swirlMat = new THREE.MeshBasicMaterial({ map: swirlTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const foamMat = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const swirls = new THREE.InstancedMesh(disc, swirlMat, PIPE_X.length), foams = new THREE.InstancedMesh(disc, foamMat, PIPE_X.length);
-  for (const m of [swirls, foams]) { m.frustumCulled = false; m.renderOrder = 3; group.add(m); }
+  for (const m of [swirls, foams]) { keepWithin(THREE, m, PIPE_X.flatMap(x => [[x, LAKE.low, TOWER.z], [x, LAKE.full, TOWER.z]]), 14); m.renderOrder = 3; group.add(m); }
   const intakes = PIPE_X.map(x => ({ x, z: TOWER.z, bed: track.terrainHeight(x, TOWER.z) }));
 
   /* the shore: a jetty off the bay that ends in mid-air, a lifeguard chair, boats that settle on the bed (karts bump them), signs */
@@ -1961,7 +1980,7 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     b.obj = new THREE.Group();
     const boatBake = makeBaker(THREE, b.obj, sc.shadows, palette);
     boatBake.add(D.boat({ hull, stripe, nameMat, nameUV: [0.02, v0, 0.98, v1] }));
-    boatBake.flush();
+    boatBake.flush(); for (const o of b.obj.children) if (o.material === nameMat) o.castShadow = false;   // the hull behind the name casts the same shadow
     b.obj.position.set(b.x, LAKE.full, b.z); b.obj.rotation.y = b.yaw; group.add(b.obj);
   });
   // NO SWIMMING on the land side of the east shore, facing the drivers coming up it
@@ -1980,7 +1999,7 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
       people.push({ x: p.x, y, z: p.z, yaw });
       sticks.push({ x: p.x + Math.cos(yaw) * 0.3 + Math.sin(yaw) * 0.3, y: y + 2.9, z: p.z - Math.sin(yaw) * 0.3 + Math.cos(yaw) * 0.3, yaw, text: q[k % q.length] });
     }
-    sc.instances(partsOf(D.protester()), people, { tints: P.CROWD_TINTS, cast: false });
+    sc.instances(solidPart(D.protester()), people, { tints: P.CROWD_TINTS, cast: false });
     sticks.forEach((s, k) => {
       const r = atlas.add(320, 200, signDraw(s.text, { bg: ['#ffffff', '#ffd23c', '#7fd0ff', '#ff9ab0'][k % 4], fg: '#1a1d29', size: 64, border: '#1a1d29' }));
       atlas.place(r, [s.x, s.y + 0.45, s.z], s.yaw, 2.4, 1.5, 0, true);

@@ -1889,12 +1889,13 @@ try {
       for (const [label, shell, phone, on, words] of [
         ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
         ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
-        ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'], early: [{ ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }] }, true, false, 'Tap to start'],
+        ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
         ['a phone app opened by a room link', { form: 'phone', launchUrl: '/?room=WXZB' }, true, false, 'Tap to join room WXZB'],
         ['a phone browser', null, true, false, 'Tap to start'],
       ]) {
         const c = await open({ shell, phone, passes: true });
         const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
+        if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
         await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
         await wait(c.page, 2800);
         const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));

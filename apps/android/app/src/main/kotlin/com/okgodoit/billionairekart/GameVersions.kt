@@ -114,6 +114,9 @@ class GameVersions(
     private val benched = HashSet<String>()
     @Volatile private var job: Job? = null
     val updating get() = job != null
+    /** What the last quiet check came to, and when, for device.info. One that was stopped came to nothing. */
+    var checked: Pair<String, Long>? = null
+        private set
     /** How one file is fetched from the site (path and query, most bytes); the tests put a stand-in here. */
     internal var fetch: ((String, Int, () -> Boolean) -> ByteArray)? = null
 
@@ -274,6 +277,7 @@ class GameVersions(
             }
             post {
                 if (job === mine) job = null
+                if (!online && !mine.stopped) checked = result to now()
                 done(result)
             }
         }

@@ -1,0 +1,87 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  string range = Model.RangeName;
+  BarList Bars(string key, int max = 10)
+  {
+    var dim = Dimension.ByKey[key]; var rows = Model.DeviceCuts[key]; int sum = Math.Max(1, rows.Sum(r => r.Visits));
+    return new BarList(rows.OrderByDescending(r => r.Visits).Take(max).Select(r => new BarRow(dim.NameOf(r.Value), r.Visits, Fmt.Count(r.Visits), Fmt.Percent(r.Visits, sum), Model.Link(add: (key, r.Value)), Quiet: r.Value.Length == 0)).ToList());
+  }
+  void More(string key, int max = 10) { int n = Model.DeviceCuts[key].Count - max; if (n > 0) { <p class="sub more">And @n more. <a href="@Model.Link(by: key, view: "")#breakdown">See them all</a></p> } }
+  string End(string k) => k switch { "crash" => "It crashed", "anr" => "It stopped answering", "memory" => "The device ran out of memory", "web_process" => "The game’s page was ended by the device", "normal" => "Normally", _ => AnalyticsModel.Title(k) };
+}
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Models</h2>
+    <span class="sub">Visits. Safari never names an iPhone, so those are told by their screen.</span>
+    <partial name="_Bars" model='Bars("model", 14)' />
+    @{ More("model", 14); }
+  </div>
+  <div class="card">
+    <h2>System versions</h2>
+    <span class="sub">Visits.</span>
+    <partial name="_Bars" model='Bars("os", 14)' />
+    @{ More("os", 14); }
+    <h3 class="in-card">Played on</h3>
+    <partial name="_Bars" model='Bars("device")' />
+  </div>
+</div>
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Connection</h2>
+    <span class="sub">Visits. “Probably” is a phone on a phone carrier’s network, where the browser does not say.</span>
+    <partial name="_Bars" model='Bars("connection")' />
+  </div>
+  <div class="card">
+    <h2>Internet providers</h2>
+    <span class="sub">Visits, by whose network each one came through.</span>
+    <partial name="_Bars" model='Bars("provider", 12)' />
+    @{ More("provider", 12); }
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-head"><h2>How the game runs on each model</h2><span class="sub">Models with races, most raced first.</span></div>
+  @if (Model.ModelSpeed.Count == 0) { <p class="empty">No races in the last @range.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Model</th><th class="num">People</th><th class="num">Races</th><th class="num">Frames a second</th><th class="num">Races under 30</th><th class="num">Time to the title</th><th class="num">Finished</th><th class="num">Average place</th></tr></thead>
+        <tbody>
+        @foreach (var m in Model.ModelSpeed)
+        {
+          <tr><td class="name"><a href="@Model.Link(add: ("model", m.K))">@Dimension.ByKey["model"].NameOf(m.K)</a></td><td class="num">@AnalyticsModel.Num(m.H)</td><td class="num">@AnalyticsModel.Num(m.N)</td><td class="num @(m.A < 40 ? "watch" : "")">@(m.A is double fps ? fps.ToString("0") : "—")</td><td class="num">@Fmt.Rate(m.B)</td><td class="num">@AnalyticsModel.MsText(m.C)</td><td class="num">@Fmt.Rate(m.D)</td><td class="num">@Fmt.One(m.E)</td></tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>The apps</h2>
+    <span class="sub">Visits from the iPhone, iPad, Android, TV, and desktop apps.</span>
+    @if (Model.AppVersions.Count == 0) { <p class="empty">No visits from an app in the last @range.</p> }
+    else
+    {
+      <div class="scroll plain">
+        <table class="pivot">
+          <thead><tr><th>App</th><th>From</th><th>Version</th><th class="num">Visits</th><th class="num">People</th><th class="num">Time to open</th></tr></thead>
+          <tbody>
+          @foreach (var a in Model.AppVersions)
+          {
+            <tr><td class="name"><a href="@Model.Link(add: ("app", a.K))">@Dimension.ByKey["app"].NameOf(a.K)</a></td><td>@Dimension.ByKey["store"].NameOf(a.K2)</td><td class="mono">@a.K3</td><td class="num">@AnalyticsModel.Num(a.N)</td><td class="num">@AnalyticsModel.Num(a.A)</td><td class="num">@AnalyticsModel.MsText(a.B)</td></tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+  <div class="card">
+    <h2>How the apps last closed</h2>
+    <span class="sub">What the device says ended the run before, the next time the app opens.</span>
+    <partial name="_Bars" model='new BarList(Model.AppEnds.Select(e => new BarRow(End(e.K), e.N, AnalyticsModel.Num(e.N), Fmt.People((int)(e.A ?? 0)), Quiet: e.K == "normal")).ToList(), "No app has reported this yet.")' />
+  </div>
+</div>

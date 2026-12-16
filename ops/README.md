@@ -13,7 +13,7 @@ The old address, okgodoit.github.io/Billionaire-Kart, is still published from `m
 | Server app | `/opt/billionaire-kart/releases/<commit>`, live one at `/opt/billionaire-kart/current` |
 | Settings | `/etc/billionaire-kart/app.env`; the admin sign-in secret is in `/etc/billionaire-kart/secrets.env` |
 | Cookie keys | `/var/lib/billionaire-kart/keys` |
-| City database | `/var/lib/billionaire-kart/cities` (about 125 MB; the app fetches each month's by itself, [docs/analytics.md](../docs/analytics.md#cities)) |
+| City and network databases | `/var/lib/billionaire-kart/cities` (about 135 MB; the app fetches each month's by itself, [docs/analytics.md](../docs/analytics.md#cities)) |
 | Database dumps | `/var/backups/billionaire-kart` (nightly, and before every migration; 14 days kept) |
 | Certificate | `/etc/letsencrypt/live/billionaire-kart`, renewed by the host's certbot timer |
 | Logs | `journalctl -u billionaire-kart`, `/var/log/nginx/billionaire-kart.*.log` |

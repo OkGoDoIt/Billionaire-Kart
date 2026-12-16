@@ -79,6 +79,7 @@ struct GameManifest {
     @objc let shipped: GameVersion
     @objc var running: GameVersion { shipped }
     @objc static let canUpdate = false
+    @objc var checked: [String: Any]? { nil }
 
     @objc init(shipped root: URL, dir: URL, origin: String) {
         let m = GameManifest(try? Data(contentsOf: root.appendingPathComponent("bundle.json")))
@@ -160,6 +161,8 @@ struct GameManifest {
     }
     /// The connection costs by the byte: a big update waits, unless a player does.
     @objc var metered = false
+    /// What the last quiet check came to, for device.info: {result, at}. One that was stopped came to nothing.
+    @objc private(set) var checked: [String: Any]?
     /// How one file is fetched from the site (path and query, most bytes); the tests put a stand-in here.
     var fetch: (String, Int) async throws -> Data
     /// The time of day; the tests put their own here.
@@ -352,6 +355,7 @@ struct GameManifest {
         Task { @MainActor [self] in
             let result = await task.value
             if job == task { job = nil }
+            if !online && !task.isCancelled { checked = ["result": result, "at": Int(now().timeIntervalSince1970 * 1000)] }
             done(result)
         }
     }

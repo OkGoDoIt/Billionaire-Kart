@@ -157,3 +157,24 @@ new IntersectionObserver(([e]) => $('.bar').classList.toggle('in', !e.isIntersec
 const once = (sel, fn) => new IntersectionObserver((list, self) => { if (list.some(e => e.isIntersecting)) { self.disconnect(); fn().catch(() => {}); } }, { rootMargin: '600px' }).observe($(sel));
 once('.tracks', numbers);
 once('.rich', board);
+
+/* ---------- statistics (docs/analytics.md) ---------- */
+/* That the page was opened, which link was pressed, and how far down the reader got. The game carries the same visit on.
+   Asked for once the page has nothing better to do, and the page is the same without it. */
+function tally() {
+  globalThis.BKTallyPage = 'site';
+  import('../core/tally.js').then(({ track, whenLeaving }) => {
+    const parts = $$('.hero, main > section, .foot').map(part => ({ part, name: part.classList[0] }));
+    let deepest = -1;
+    const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.findIndex(p => p.part === target)); }, { threshold: 0.1 });
+    for (const { part } of parts) seen.observe(part);
+    track('page', { name: 'front' });
+    whenLeaving(() => ({ screen: 'front', part: parts[deepest]?.name, deep: parts.length ? Math.round((deepest + 1) / parts.length * 100) / 100 : undefined }));
+    document.addEventListener('click', e => {
+      const a = e.target.closest?.('a[href]'); if (!a) return;
+      const to = new URL(a.href, location.href), inside = to.host === location.host;
+      track('press', { on: 'front', to: inside ? (to.pathname + to.search + to.hash).slice(0, 80) : to.host, play: (inside && to.pathname === '/play') || undefined });
+    }, { capture: true });
+  }).catch(() => { /* the page goes without */ });
+}
+(globalThis.requestIdleCallback || (fn => setTimeout(fn, 300)))(tally, { timeout: 1500 });

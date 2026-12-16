@@ -87,9 +87,12 @@ test('a race stops a download, and a player going online takes over a quiet one'
   await new Promise(r => setTimeout(r, 30));
   assert.equal(v.stop(), true);
   assert.equal(await quiet, 'failed'); assert.equal(v.stop(), false);
+  assert.equal(v.checked, null, 'one that was stopped came to nothing: device.info does not call it failed');
   const second = v.update(); await new Promise(r => setTimeout(r, 30));
   const online = v.update({ online: true }); release();
   assert.deepEqual(await Promise.all([second, online]), ['failed', 'ready']);
+  assert.equal(v.checked, null);
+  d.alter = null; assert.equal(await v.update(), 'ready'); assert.deepEqual(v.checked, { result: 'ready', at: d.time });
 });
 
 test('a version whose code does not work is dropped for the last good one and never fetched again', async t => {

@@ -4,7 +4,7 @@
    docs/native/offline-updates.md). Only online play uses the network. The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, crashReporter, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,9 +20,12 @@ const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
 const { Graphics } = require('./graphics');
+const { LogFile } = require('./log');
+const { detailsText } = require('./details');
+const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./shortcuts'].map(f => require(f));   // see kit, below
+const FEATURES = ['./shortcuts', './details'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -40,7 +43,8 @@ const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links',
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
-const log = (...a) => console.log('[bk]', ...a);
+let logFile = null;           // log.js, once the app knows whose folder it is in
+const log = (...a) => { console.log('[bk]', ...a); logFile?.write(...a); };
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
@@ -92,6 +96,13 @@ if (DEV && !SMOKE && app.commandLine.hasSwitch('user-data-dir')) {
   if (path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
+if (!SMOKE) {
+  crashReporter.start({ uploadToServer: false });   // crash files stay in the player's own folder (userData/Crashpad)
+  logFile = new LogFile({ dir: path.join(app.getPath('userData'), 'logs') });
+  log(`start: app ${app.getVersion()} (${pkg.buildNumber || 1}), ${process.platform} ${process.getSystemVersion()} ${process.arch}`);
+  process.on('uncaughtExceptionMonitor', e => log('broken:', e));
+}
+
 const GAME = DEV ? (path.isAbsolute(env.BK_GAME_DIR || '') ? env.BK_GAME_DIR : path.join(__dirname, 'game')) : path.join(process.resourcesPath, 'game');
 const DEV_PROBE = path.join(__dirname, '..', 'shared', 'probe.html');   // the bridge probe, at bkapp://game/__dev/probe.html only when unpackaged
 const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process.resourcesPath, 'icon.png');   // Linux window and desktop entry
@@ -128,6 +139,8 @@ const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
   helper: loadHelper({ dev: DEV, log }),       // Windows' own calls (winhelp.js), or null
   get win() { return win; },
+  details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
+    session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
   get screen() { return lastScreen; },         // the page's app.state
   on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },
   link: (url, source = 'menu') => takeLink(url, source),   // a game link, by default from the app's own menus
@@ -206,7 +219,7 @@ function ready() {
     saving.add(file);
     item.setSavePath(file);
     log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
-    item.once('done', (_d, state) => { saving.delete(file); log('download', state, file); });
+    item.once('done', (_d, state) => { saving.delete(file); log('download', state, path.basename(file)); });
   });
   win = new BrowserWindow({
     width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: true, title: 'Billionaire Kart',
@@ -254,6 +267,10 @@ function ready() {
     if (smoke && isMainFrame && code !== -3) smoke.onFailLoad(code, url);
     if (isMainFrame) ctl.onFailLoad(code);
   });
+  if (!SMOKE) {
+    let told = 0;   // what went wrong in the page, for the log: the first of it says the most
+    wc.on('console-message', e => { if (e.level === 'error' && told++ < 50) log('page error:', e.message, `${String(e.sourceId || '').split('/').pop()}:${e.lineNumber}`); });
+  }
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null; keepAwake(false);
@@ -425,12 +442,13 @@ function askAfterCrashes() {
   if (!win || win.isDestroyed() || stoppedAsk) return;
   const ask = stoppedAsk = new AbortController();
   log('the game stopped: asking Try again or Quit');
-  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit'],
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit', 'Copy details'],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
     // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Try again), so 1 is always a real press.
     if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
+    if (response === 2) { clipboard.writeText(kit.details()); return askAfterCrashes(); }
     if (!ask.signal.aborted) { if (graphics.canDraw) ctl.reload(); else restart('asked for'); }
   }, () => { stoppedAsk = null; });
 }
@@ -454,7 +472,7 @@ function launchDelivered() {
    carries it as launchUrl. The page decides what it means and when, and never interrupts a race for it. */
 function takeLink(url, source) {
   if (!url) return;
-  log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
+  log('link', source, booted ? '(to the page)' : '(for the next page)', links.kind(url));
   if (booted) send('link.open', { url, source });
   else launchUrl = url;
 }
@@ -515,7 +533,8 @@ function setPermissions(ses) {
     cb(ok);
   });
   ses.setPermissionCheckHandler((_wc, perm, requestingOrigin, d) =>
-    permissionOk(perm, d.requestingUrl || requestingOrigin, d.isMainFrame, d.mediaType ? [d.mediaType] : []));
+    permissionOk(perm, d.requestingUrl || requestingOrigin, d.isMainFrame, d.mediaType ? [d.mediaType] : [])
+    || (mayName(perm, d.mediaType) && d.isMainFrame && ALLOWED.has(origin(d.requestingUrl || requestingOrigin))));
 }
 
 /* ---- the game on bkapp://game, from the version that is running --------------------------------------------------- */

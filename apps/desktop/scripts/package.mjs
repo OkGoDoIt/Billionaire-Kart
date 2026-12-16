@@ -19,7 +19,7 @@
 import { packager } from '@electron/packager';
 import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,6 +106,10 @@ const [dir] = await packager({
   win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
 });
 step('folder', dir, gameUpdates ? '' : '(never updates its game)');
+
+// Windows: the helper through which it hands over the crashes that no handler of the program's own can catch goes by the
+// program's name (electronjs.org/docs/latest/api/crash-reporter)
+if (platform === 'win32') renameSync(join(dir, 'electron_wer.dll'), join(dir, `${NAME}_wer.dll`));
 
 // 3. fuses on the Electron binary
 const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);

@@ -22,6 +22,7 @@ import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, KINDS } from './join.js';
+import { outputRow, detailsRow } from './system-rows.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -806,7 +807,7 @@ export class Menus {
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
       : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
-      stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
+      stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), outputRow(A, offs),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,
       P.fullscreen.supported && fullScreenRow(),
@@ -817,7 +818,7 @@ export class Menus {
       store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu
       hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
-      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));
+      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)));
     // a controller connecting or leaving, a first key press, or a TV attached or detached redraws those rows in place
     offs.push(this._onHeld(live), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };

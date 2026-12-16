@@ -73,6 +73,29 @@ function recordBadges(records) {
   return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, 'New best time' + by(records.raceBy)), lap && h('div', { class: 'badge' }, 'New best lap' + by(records.lapBy)));
 }
 
+/* Where an arrow goes, on every screen: from `from` to one of the other buttons in `all`, or null to stay put.
+   Left and right stay in the row: only a button beside this one, never one above or below it.
+   Up and down go to the nearest row straight above or below, and in it to the button nearest the middle; only where
+   nothing is straight that way, to one off to the side. A button on a card (your name on the Online card, your racer in
+   a room) is straight above or below everything the card is, so no card on the way is passed over.
+   Two boxes are in one row (or one column) when they share at least a quarter of the smaller one's height (or width). */
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const shared = (a, b, c, d) => Math.min(b, d) - Math.max(a, c) >= Math.min(b - a, d - c) / 4;
+const inRow = (a, b) => shared(a.top, a.bottom, b.top, b.bottom), inColumn = (a, b) => shared(a.left, a.right, b.left, b.right);
+function nextFocus(from, all, dir) {
+  const ahead = dir === 'right' || dir === 'down' ? 1 : -1, r = from.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+  const nearest = (list, far) => list.reduce((a, b) => (!a || far(b) < far(a) - 1 ? b : a), null);   // of two as near, the first
+  const boxes = all.filter(e => e !== from).map(e => ({ e, q: e.getBoundingClientRect() }));
+  if (dir === 'left' || dir === 'right') {
+    const along = ({ q }) => ((q.left + q.right) / 2 - cx) * ahead;
+    return nearest(boxes.filter(b => inRow(r, b.q) && along(b) >= 4), along)?.e || null;
+  }
+  const that = boxes.filter(({ q }) => !inRow(r, q) && ((q.top + q.bottom) / 2 - cy) * ahead >= 4);
+  const straight = that.filter(({ e, q }) => { const card = e.closest('.panel, .join-slot'); return inColumn(r, card && !card.contains(from) ? card.getBoundingClientRect() : q); });
+  const way = straight.length ? straight : that, row = nearest(way, ({ q }) => (ahead > 0 ? q.top - r.bottom : r.top - q.bottom));
+  return row && nearest(way.filter(b => inRow(row.q, b.q)), ({ q }) => Math.max(0, q.left - cx, cx - q.right)).e;
+}
+
 export class Menus {
   constructor(app) {
     this.app = app; this.layer = h('div', { class: 'menu-layer' + (P.form === 'tv' ? ' tv' : '') }); app.ui.appendChild(this.layer);
@@ -167,35 +190,14 @@ export class Menus {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
     if (!all.length) return;
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
-    // From a volume minus or plus, horizontal movement reaches its partner
-    // before a nearby button in a different settings row.
-    const volume = this.focusEl.closest('.volume');
-    if (volume && (dir === 'left' || dir === 'right')) {
-      const pair = volume.querySelectorAll('button'), next = pair[dir === 'left' ? 0 : 1];
-      if (this.focusEl !== next) return this.focus(next);
-    }
     // value controls respond to left/right themselves
     if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
-    const r = this.focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
-    // a row marked data-row reads as one line however far apart its buttons are (your card in a friends' room): left and
-    // right stay in it while it has more that way, and up and down stop at it rather than pass between its buttons
-    const here = this.focusEl.closest('[data-row]');
-    let best = null, bs = Infinity;
-    for (const e of all) {
-      if (e === this.focusEl) continue;
-      const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
-      const along = ex * dx + ey * dy; if (along < 4) continue;
-      // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
-      let across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
-      const row = e.closest('[data-row]');
-      if (row && row === here) { if (dx) across -= 1e4; }
-      else if (row && dy) { const w = row.getBoundingClientRect(); if (w.left <= cx && w.right >= cx) across *= 0.25; }
-      const score = along + across * 2.4;
-      if (score < bs) { bs = score; best = e; }
-    }
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0, from = this.focusEl, r = from.getBoundingClientRect();
+    // straight back the way the ring just came: to the button it came from
+    const was = this.lastMove?.to === from && this.lastMove.dir === OPPOSITE[dir] && all.includes(this.lastMove.from) ? this.lastMove.from : null;
+    const best = was || nextFocus(from, all, dir);
     if (dy && this._scrollFor(dy, r, best)) return;
-    if (best) this.focus(best);
+    if (best) { this.focus(best); this.lastMove = { from, to: best, dir }; }
   }
   /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
      a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
@@ -332,7 +334,6 @@ export class Menus {
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
-      nav?.querySelector('.btn.c2').toggleAttribute('data-wide', onlineBtn.hidden);   // Quick Race spans the row then (styles/menu.css)
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
@@ -350,17 +351,7 @@ export class Menus {
     drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
-    /* with Quit at the end of the small row, sideways from a mode stays among the modes (a pad's Right from Time Trial
-       would otherwise land on Quit) */
-    const sideways = a => {
-      if (!quits || (a !== 'left' && a !== 'right') || !this.focusEl?.classList.contains('big')) return false;
-      const r = this.focusEl.getBoundingClientRect(), dir = a === 'right' ? 1 : -1;
-      const next = [...el.querySelectorAll('.main-nav .btn.big')].filter(b => b !== this.focusEl && b.offsetParent !== null).map(b => ({ b, q: b.getBoundingClientRect() }))
-        .filter(({ q }) => Math.abs(q.top - r.top) < r.height / 2 && (q.left - r.left) * dir > 4).sort((x, y) => Math.abs(x.q.left - r.left) - Math.abs(y.q.left - r.left))[0];
-      if (next) this.focus(next.b);
-      return true;
-    };
-    return { el, onAction: sideways, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {

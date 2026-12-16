@@ -265,7 +265,7 @@ export default {
       taken.push([p.x, p.z, 22]);   // no oak grows up through the stand or its placards
       // a banner under the roof, and the front row holding up placards
       const k = nStand++;
-      atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#ffd23c' : '#ffffff', fg: '#1a1d29', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.34, gy + 7.9), p.yaw, 28, 2.6);   // 4 cm off the trim: flush with it, the two flickered
+      atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#ffd23c' : '#ffffff', fg: '#1a1d29', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.26, gy + 7.9), p.yaw, 28, 2.6);   // 4 cm behind the face of the trim, which stands over its top edge: flush with it, the two flickered
       [-10, 0.5, 10.5].forEach((u, j) => {
         const text = PLACARDS[(k * 3 + j) % PLACARDS.length], at = local(p, u + rng.range(-1.5, 1.5), 0.4, gy + 3.9), yw = p.yaw + rng.range(-0.15, 0.15);
         const c = track.cp[track.nearest(at[0], at[2], p.i)]; if (c > QUAD[0] - 0.08 && c < QUAD[1] + 0.08) return;   // the end of the stand that runs into the Quad's arcade holds no placard

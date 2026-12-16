@@ -353,7 +353,7 @@ export default {
         atlas.place(bsodFront, local(p, 0, 2.32, p.y + 6.9), p.yaw, 28, 3.0);
         atlas.place(bsodBack, local(p, 0, -8.95, p.y + 4.2), p.yaw + Math.PI, 26, 4.6);
       } else {
-        atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#0a4fd6' : '#ece9d8', fg: k % 2 ? '#ffffff' : '#12142b', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.34, p.y + 7.9), p.yaw, 28, 2.6);   // 4 cm off the trim: flush with it, the two flickered
+        atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#0a4fd6' : '#ece9d8', fg: k % 2 ? '#ffffff' : '#12142b', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.26, p.y + 7.9), p.yaw, 28, 2.6);   // 4 cm behind the face of the trim, which stands over its top edge: flush with it, the two flickered
       }
       [-10, 0.5, 10.5].forEach((u, j) => {
         const at = local(p, u + rng.range(-1.5, 1.5), 0.4, p.y + 3.9), yw = p.yaw + rng.range(-0.15, 0.15);

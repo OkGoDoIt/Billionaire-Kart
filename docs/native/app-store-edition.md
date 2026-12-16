@@ -81,7 +81,7 @@ What the edition does differently, all of it through `P.edition`:
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |
 | **Share** on the track list | Not there. A track's link names the track as the website does and opens the website's game. | `s_tracks` in `src/ui/menus.js` |
 | The share sheet for a room | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
-| A phone that joins an iPad as a controller | It opens the website's small controller page (`/pad/`). The racers' names come from the iPad, and their portraits, which have the logos, are left out: each racer is a card in their color. | `plain` in `src/pad/` |
+| A phone that joins an iPad as a controller | It opens the website's small controller page (`/pad/`). The racers' names come from the iPad, and the page shows the edition's own portraits and bird, which the website carries in `editions/store/files/assets/`. | `store` in `src/pad/` |
 
 **No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
 (`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's

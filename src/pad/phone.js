@@ -76,7 +76,7 @@ export class PadPhone {
       this.sender.sent = ''; this.frame();
     } else if (m.t === 'screen') this._set({ screen: m.on });
     else if (m.t === 'game') this._game(m.m);
-    else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], plain: !!m.m.plain }); }
+    else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
     else if (m.t === 'err') {
       // the server is restarting, or has and the screen is not back yet: the link asks again by itself
       if (m.code === 'busy') return;

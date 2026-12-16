@@ -19,8 +19,9 @@ const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div'
 let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
-const BLANK = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>';   // the racer's color alone
-const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = phone.state.plain ? BLANK : `assets/portraits/${id}.webp`; return i; };
+/* A game from the App Store has its own portraits and its own bird. The website keeps a copy of those beside the normal ones. */
+const picture = path => (phone.state.store && /^assets\/(portraits\/|items\/red\.)/.test(path) ? 'editions/store/files/' : '') + path;
+const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = picture(`assets/portraits/${id}.webp`); return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
 const PHONE = '<svg viewBox="0 0 30 20" aria-hidden="true"><rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // KINDS.phone in src/ui/join.js
@@ -154,7 +155,7 @@ function update() {
   if (box.classList.contains('rolling')) { const turn = () => { if (!box.isConnected) return clearInterval(rolling); const all = phone.state.rolls; img.src = art(all[(at0 = (at0 + 1 + Math.floor(Math.random() * 3)) % all.length)]); }; turn(); rolling = setInterval(turn, 70); }
 }
 let rolling = 0, at0 = 0;
-const art = name => `assets/items/${name}.webp`;
+const art = name => picture(`assets/items/${name}.webp`);
 
 /* ---------- start ---------- */
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); if (view) draw(); };

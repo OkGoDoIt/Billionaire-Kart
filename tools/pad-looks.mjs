@@ -97,7 +97,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
           const pad = BKPad, roster = window.__racers.map(([id, n, c]) => [id, store?.[id] || n, c]);
           pad.state.link = v.link || 'on'; pad.state.game = {};
           pad._set({ link: 'ended', why: name === 'full' ? 'tries' : 'full' });   // from a clean page each time
-          pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, rolls: ['boost', 'red', 'star'], code: 'KMRT' });
+          pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, rolls: ['boost', 'red', 'star'], code: 'KMRT', store: !!store });
           if (v.game) pad._game(v.game);
           if (v.leaving) [...document.querySelectorAll('.pad .btn')].at(-1).click();
           if (v.wait) await new Promise(r => setTimeout(r, v.wait));

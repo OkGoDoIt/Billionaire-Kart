@@ -13,7 +13,7 @@
 /* a racer's face in a ring of the member's color */
 .ol-face { flex: none; width: calc(var(--u) * 4.8); height: calc(var(--u) * 4.8); border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: calc(var(--u) * 0.35) solid var(--pc, #fff); background: var(--rc, #333); }
 .ol-face.empty { background: rgba(255,255,255,0.08); border-style: dashed; }
-.ol-count { margin-left: auto; align-self: center; font-family: var(--display); font-size: calc(var(--u) * 5); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); font-variant-numeric: tabular-nums; }
+.ol-count { margin-left: auto; align-self: center; flex: none; min-width: 2.2em; text-align: right; /* as wide as 0:00, the widest: the line beside it must not wrap anew, and move the cards, as the seconds pass */ font-family: var(--display); font-size: calc(var(--u) * 5); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); font-variant-numeric: tabular-nums; }
 
 /* ---------- connection state, reconnecting pill, a line about someone else, spectator banner ---------- */
 .ol-state { margin: auto; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2.4); text-align: center; }
@@ -25,6 +25,7 @@
 .ol-pill.calm { border-color: var(--sky); animation: none; white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
 /* the server is updating: nothing moves on until it is back, so the room's countdown means nothing */
 body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
+.menu-head.ol-late p { color: var(--gold); opacity: 1; font-weight: 700; }   /* nearly out of time, and no track picked */
 /* "Andy left": below the banner while watching, in place of the header's second line on the track pick, and on the top edge of the results */
 .ol-note { border-color: var(--sky); animation: none; } .ol-note b { color: var(--gold); }
 .menu-head > div:has(> .ol-note) { min-width: 0; }   /* a long name takes two lines, and the clock beside it stays */
@@ -136,8 +137,11 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-member.mine .ol-face { width: calc(var(--u) * 5.8); height: calc(var(--u) * 5.8); }
 .ol-member.mine .ol-who { gap: calc(var(--u) * 0.3); }
 .ol-member.mine .ol-who small { font-size: 0.86em; opacity: 0.9; }
-.ol-member.mine .ol-name-in { max-width: calc(var(--u) * 33); }
-.ol-member.mine .btn.ol-change { flex: none; padding-left: calc(var(--u) * 2); padding-right: calc(var(--u) * 2); }
+.ol-member.mine .ol-name-box { max-width: calc(var(--u) * 33); }
+.ol-acts { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: calc(var(--u) * 1.2); }   /* as wide as the longest label, whatever the others say */
+.ol-acts .btn.small { justify-content: center; min-height: 44px; padding: calc(var(--u) * 0.8) calc(var(--u) * 1.8) calc(var(--u) * 0.5); line-height: 1.1; }
+/* beside the code card there is less width: the labels take two lines, so a long name keeps one */
+@media (orientation: landscape) { .ol-room:not(.alone) .ol-acts .btn.small { width: calc(var(--u) * 12.5); padding-left: calc(var(--u) * 1); padding-right: calc(var(--u) * 1); white-space: normal; } }
 .ol-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
 .ol-who b { font-family: var(--body); font-size: inherit; font-weight: 700; color: #fff; -webkit-text-stroke: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .ol-who small { font-weight: 500; font-size: 0.8em; opacity: 0.82; }
@@ -268,6 +272,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 
 /* ---------- upright ---------- */
 @media (orientation: portrait) {
+  .ol-count { font-size: calc(var(--u) * 3.8); }   /* room for the line beside it */
   .ol-modes { grid-template-columns: minmax(0, 1fr); }
   .panel.ol-id { flex-wrap: wrap; }
   .ol-id .btn.small { flex: 1 1 100%; }
@@ -281,9 +286,10 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-room:not(.alone) > .ol-code-card { grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; }
   .ol-qr { width: calc(var(--u) * 20); }
   .ol-room:not(.alone) .ol-qr { width: calc(var(--u) * 15); }
-  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1); }
+  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1.3); padding-bottom: calc(var(--u) * 1.4); }
   .ol-room > .join-list.ol-members.many { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 0.8); }
-  .ol-member.mine .btn.ol-change { flex: 1 1 100%; }
+  .ol-acts { flex: 1 1 100%; }
+  .ol-acts .btn.small { padding-top: calc(var(--u) * 1.1); padding-bottom: calc(var(--u) * 0.8); }
   .ol-scan { width: min(100%, calc(var(--u) * 46)); }
   .join-list.ol-members { grid-template-columns: minmax(0, 1fr); }
   .ol-rules-line .ol-line { flex: 1 1 100%; }
@@ -310,15 +316,20 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .panel.ol-board, .ol-board-me { width: 100%; }
 }
 
-/* your name, typed on your own row in a friends' room: the row's own text, made editable */
-.ol-name-in { width: 100%; min-width: 0; font: 700 1em var(--body); color: #fff; background: rgba(255,255,255,0.1); border: 0; border-bottom: calc(var(--u) * 0.3) solid rgba(255,255,255,0.55); border-radius: calc(var(--u) * 0.8) calc(var(--u) * 0.8) 0 0; padding: calc(var(--u) * 0.2) calc(var(--u) * 0.7); outline: none; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
-.ol-name-in::placeholder { color: rgba(255,255,255,0.6); font-weight: 600; font-size: 0.86em; }
-.ol-name-in:focus, .ol-name-in.focus { border-bottom-color: var(--gold); background: rgba(255,210,60,0.16); outline: calc(var(--u) * 0.45) solid var(--gold); outline-offset: calc(var(--u) * 0.2); }
-.ol-who b:has(.ol-name-in) { display: flex; align-items: center; gap: 0.3em; overflow: visible; }
-.ol-who b:has(.ol-name-in) .ol-you-mark { flex: none; }
-/* a TV: your name as a button the D-pad can pass over (confirming it opens the field), and the room's QR code larger,
-   for the phones across the room (src/ui/online.js) */
-.ol-name-btn { display: block; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.ol-name-btn.empty { color: rgba(255,255,255,0.6); font-weight: 600; }
+/* your name on your own row in a friends' room: the name, and the same place as a field while you change it (src/ui/room-name.js) */
+.ol-name { align-self: flex-start; overflow-wrap: anywhere; cursor: pointer; }
+.ol-name-box { position: relative; display: block; }
+.ol-name-in { display: block; width: 100%; min-width: 0; margin: 0; font: 700 1em/1.2 var(--body); color: #fff; background: rgba(255,210,60,0.16); border: 0; border-radius: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.35) calc(var(--u) * 0.7); outline: calc(var(--u) * 0.45) solid var(--gold); user-select: text; -webkit-user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
+.ol-name-in::selection { background: var(--gold); color: var(--ink); }
+.ol-name-in::-webkit-search-cancel-button, .ol-name-in::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+/* left empty, it is the preset name again */
+.ol-name-box:has(.ol-name-in:placeholder-shown)::after { content: attr(data-preset); position: absolute; inset: 0; display: flex; align-items: center; padding: 0 calc(var(--u) * 0.7); white-space: nowrap; color: rgba(255,255,255,0.6); pointer-events: none; }
+.ol-acts .btn.focus { transform: none; }   /* the ring stays inside the card */
+.ol-member.typing .btn.focus { outline: none; }   /* while typing it is on the field */
+/* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
+.menu-screen:has(> .typing-room) { scrollbar-width: none; }
+.menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
+.typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }
+/* a TV: the room's QR code larger, for the phones across the room (src/ui/online.js) */
 .ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }
 .ol-code-card.tv .ol-code { font-size: calc(var(--u) * 4.9); }   /* four Ws still fit beside it */

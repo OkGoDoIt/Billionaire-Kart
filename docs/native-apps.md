@@ -82,6 +82,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKScript <file>` | Runs a JavaScript file from the Mac in each page after it loads |
 | `-BKFakeHaptics YES` | Offers haptics in the Simulator and logs each effect |
 | `-BKFakePad xb` | Adds a pretend controller (`xb`, `ps`, `nin`, or `other`) and logs its rumble |
+| `-BKOtherAudio YES` | Behaves as if the player's own music were playing, which the Simulator never reports |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
@@ -298,7 +299,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, `--only device` the ones about the copy on the device, and `--only menubar` the ones about a Mac's menu bar. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, `--only device` the ones about the copy on the device, `--only menubar` the ones about a Mac's menu bar, `--only name` the ones about the name in a friends' room, and `--only pick` the ones about picking a track and the rules. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
@@ -315,7 +316,7 @@ As of 15 December 2026 the Apps workflow has not run on GitHub, so the Windows a
 
 Done in code:
 
-- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`
+- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`. The Mac app to download is `com.okgodoit.billionairekart.desktop`, because one Mac may also have the App Store's
 - [x] The stamped game copy, with the three.js license, and without `assets/bliss.jpg`
 
 To do:
@@ -432,7 +433,8 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
 - Flick to trick and tilt to steer from the first race on, with nothing asked. The Simulator grants motion but has no sensor
-- What the title's music does to a podcast that is playing, and that the game is heard with the phone on silent
+- That a podcast or another app's music goes on at launch, on a return to the game, and in a race, with the game's effects over it; that the game's music is back once it ends; and that the game is heard with the phone on silent when nothing else plays
+- That taking AirPods out, or pulling a cable, pauses a race
 - The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done

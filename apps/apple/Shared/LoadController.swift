@@ -5,12 +5,14 @@ import WebKit
 /// from the version `versions` picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within
 /// 60, and no `app.bootFailed` or crash before that, or the one before it loads (`GameVersions.failed` says what becomes of
 /// it). While the app is off the screen nothing is held against a version: the clock stands still, and a page the system
-/// takes back is loaded again on return. The copy the app shipped with has no clock on it, because there is nothing left to
-/// fall back to, unless it runs as a version kept for store builds: then the usual one is. It also decides when to look for a newer version, never during a race.
+/// takes back is loaded again on return. The copy the app shipped with has nothing left to fall back to, unless it runs as a
+/// version kept for store builds: then the usual one is. If it does not even say `app.boot` in 30 s, or cannot be loaded, the
+/// player is told, with Try again (from `app.boot` on, the page says so itself). A page that arrives after that is welcome.
+/// It also decides when to look for a newer version, never during a race.
 final class LoadController {
     enum Phase: String { case idle, loading, booting, ready, stopped }
 
-    static let bootTimeout: TimeInterval = 10, readyTimeout: TimeInterval = 60
+    static let bootTimeout: TimeInterval = 10, readyTimeout: TimeInterval = 60, lastTimeout: TimeInterval = 30
     static let checkEvery: TimeInterval = 600, retryAfter: TimeInterval = 60, settle: TimeInterval = 3
     /// Away this long, and back on a menu: a newer version loads, as at a launch.
     static let longAway: TimeInterval = 600
@@ -33,8 +35,10 @@ final class LoadController {
     var later: (TimeInterval, DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
 
     var onStart: (() -> Void)?
-    /// Nothing will load by itself any more (repeated crashes): the splash offers Reload.
-    var onStopped: (() -> Void)?
+    /// Nothing will load by itself any more: the splash offers Try again. The flag: it ran and kept crashing, or else it
+    /// never loaded.
+    var onStopped: ((Bool) -> Void)?
+    /// A page is there to be seen.
     var onCommit: (() -> Void)?
     /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
     var onScreen: ((String?) -> Void)?
@@ -43,6 +47,8 @@ final class LoadController {
     /// The app is off the screen, and the page's process ended there.
     private var away = false, endedWhileAway = false
     private var startedAt = Date()
+    /// The only copy did not load, and the player has been told.
+    private var gaveUp = false
     /// Amendment 4: reloads after crashes, the shipped copy once, then a stop until the app is back in the foreground.
     private var crashLimit = CrashLimit()
 
@@ -53,7 +59,7 @@ final class LoadController {
         bridge.onNotice("app.boot") { [weak self] _ in self?.pageBoot() }
         bridge.onNotice("app.bootFailed") { [weak self] a in
             let reason = a.string("reason", max: 40) ?? ""
-            self?.bootFailed("app.bootFailed \(reason) \(a.string("detail", max: 400) ?? "")", broken: reason == "module")   // the page's word for a script that failed
+            self?.bootFailed("app.bootFailed \(reason) \(a.string("detail", max: 400) ?? "")", broken: reason == "module", told: true)   // the page's word for a script that failed
         }
         bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
         bridge.onNotice("app.state") { [weak self] a in
@@ -75,6 +81,7 @@ final class LoadController {
         versions.loading(v)
         if away { versions.left() }
         endedWhileAway = false
+        gaveUp = false
         phase = .loading
         startedAt = Date()
         onStart?()
@@ -89,28 +96,41 @@ final class LoadController {
     /// Another version can take the place of the one that is running.
     private var hasOther: Bool { versions.running.downloaded || versions.onKept }
 
-    /// Only a version that another can stand in for is on the clock, and only while the player can see it.
+    /// The clock runs only while the player can see the game. The last resort is on it until `app.boot`, the first line of
+    /// the page: how long the game itself then takes is never held against it.
     private func expect() {
         watch?.cancel()
         watch = nil
-        guard starting, !away, hasOther else { return }
-        let (seconds, why) = phase == .loading ? (LoadController.bootTimeout, "no app.boot in 10 s") : (LoadController.readyTimeout, "no app.ready in 60 s")
+        guard starting, !away, !gaveUp, hasOther || phase == .loading else { return }
+        let (seconds, what) = !hasOther ? (LoadController.lastTimeout, "app.boot") : phase == .loading ? (LoadController.bootTimeout, "app.boot") : (LoadController.readyTimeout, "app.ready")
+        let why = "no \(what) in \(Int(seconds)) s"
         let w = DispatchWorkItem { [weak self] in self?.bootFailed(why) }
         watch = w
         later(seconds, w)
     }
 
-    private func bootFailed(_ why: String, broken: Bool = false) {
+    /// `told`: the page said so itself, and shows it, with Try again.
+    private func bootFailed(_ why: String, broken: Bool = false, told: Bool = false) {
         watch?.cancel()
         guard starting else { return }
         BKLog.say("load: did not start (\(why)) at \(elapsed)")
-        guard hasOther else { return }
+        guard hasOther else {
+            guard !told else { return }
+            gaveUp = true
+            onStart?()   // the splash covers whatever is there
+            onStopped?(false)
+            return
+        }
         versions.failed(versions.running, why: why, broken: broken)
         start(reason: "the version before it")
     }
 
     func didCommit() {
         onCommit?()
+        if gaveUp {   // slow, and here after all
+            gaveUp = false
+            expect()
+        }
         lastScreen = nil   // a new document has not said where it is yet
         onScreen?(nil)
         BKLog.say("load: page committed at \(elapsed)")
@@ -119,11 +139,14 @@ final class LoadController {
     func didFailProvisional(_ error: Error) {
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }   // replaced by another load
+        if e.domain == WKErrorDomain && e.code == WKError.Code.webContentProcessTerminated.rawValue { return }   // `webContentCrashed` loads it again
         bootFailed("load failed \(e.domain) \(e.code)")
     }
 
     private func pageBoot() {
         guard phase == .loading else { return }
+        if gaveUp { onCommit?() }
+        gaveUp = false
         phase = .booting
         expect()
     }
@@ -161,16 +184,17 @@ final class LoadController {
             watch?.cancel()
             phase = .stopped
             onStart?()   // the splash covers the dead page
-            onStopped?()
+            onStopped?(true)
             BKLog.say("load: stopped after crashes; next start on Reload or when the app comes back to the foreground")
         }
     }
 
-    /// The player pressed Reload on the stopped screen: the crash limit starts over, as after a return to the front.
+    /// The player pressed Try again on the stopped screen: the crash limit starts over, as after a return to the front.
     func reloadAfterStop() {
-        guard crashLimit.stopped else { return }
+        guard crashLimit.stopped || gaveUp else { return }
         crashLimit.reset()
-        start(reason: "Reload after repeated crashes")
+        away = false   // somebody pressed it
+        start(reason: "Try again")
     }
 
     /// The app left the screen. If it is closed from there, that says nothing about the version that was loading.
@@ -184,9 +208,9 @@ final class LoadController {
     func cameToForeground(after time: TimeInterval) {
         let wasAway = away   // (the first scene comes to the front without having been away)
         away = false
-        let wasStopped = crashLimit.stopped
+        let wasStopped = crashLimit.stopped || gaveUp
         crashLimit.reset()
-        if wasStopped { return start(reason: "foreground after repeated crashes") }
+        if wasStopped { return start(reason: "foreground after it had stopped") }
         if endedWhileAway { return start(reason: "the page ended while the app was away") }
         if wasAway && starting {
             versions.loading(versions.running)

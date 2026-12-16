@@ -132,23 +132,47 @@ class GradePass extends Pass {
 }
 
 /* The fixed-position layout can lag behind the visible page when a phone turns or wakes.
-   Update the shared stage and the drawing buffer together, just before painting. */
+   Update the shared stage and the drawing buffer together, just before painting.
+   An on-screen keyboard is not a smaller page: it lies over the lower part of this one. So while a text field has it the
+   stage keeps its size, --keyboard says how much of it is covered (src/ui/typing.js keeps the field in the rest), and
+   the stage stays with what is seen when the browser scrolls the page to show the field, as iOS does. */
+const KEYBOARD_GOES_MS = 1200;   // it is still on the screen for a moment after the field has let go of it
 function watchViewport(stage) {
   const viewport = window.visualViewport;
-  let dirty = true, width, height;
-  const changed = () => { dirty = true; };
-  viewport?.addEventListener('resize', changed);
+  let dirty = true, width, height, covered = 0, top = 0, typed = -Infinity, frame = 0;
+  // At browser zoom, keep layout sizing so the player can pan around the page.
+  const visible = () => viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
+  const measure = () => {
+    if (!visible()) return { w: innerWidth, h: innerHeight, under: 0 };
+    const w = viewport.width, seen = viewport.height, typing = !!document.activeElement?.matches('input, textarea') || performance.now() - typed < KEYBOARD_GOES_MS;
+    const h = typing ? Math.max(seen, w === width ? height : document.documentElement.clientHeight) : seen;
+    return { w, h, under: h - seen };
+  };
+  const set = (name, value) => { if (value) stage.style.setProperty(name, value + 'px'); else stage.style.removeProperty(name); };
+  const follow = () => {
+    const { h, under } = measure();
+    if (!under && visible() && scrollY) scrollTo(0, 0);   // the page was scrolled for a field, and nothing else scrolls it back
+    const at = visible() ? Math.max(0, viewport.pageTop) : 0;
+    if (at !== top) { top = at; set('--stage-top', top); }
+    if (under === covered) return;
+    covered = under; set('--keyboard', covered);
+    set('--vh', covered && h / 100);   // a web view that does shrink for the keyboard (Android's) must not shrink the menus' sizes with it
+    stage.dispatchEvent(new Event('keyboard'));
+  };
+  // (not left to the next picture: while a scene is being built there is none)
+  const scrolled = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(follow); };
+  const changed = () => { dirty = true; scrolled(); };
+  viewport?.addEventListener('resize', changed); viewport?.addEventListener('scroll', scrolled); addEventListener('scroll', scrolled);
   for (const event of ['resize', 'orientationchange', 'pageshow']) addEventListener(event, changed);
+  addEventListener('focusout', () => { if (covered) { typed = performance.now(); setTimeout(changed, KEYBOARD_GOES_MS + 50); } });
   screen.orientation?.addEventListener?.('change', changed);
   document.addEventListener('fullscreenchange', changed);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) changed(); });
   return () => {
     if (!dirty) return false;
     dirty = false;
-    // At browser zoom, keep layout sizing so the player can pan around the page.
-    const visible = viewport?.scale === 1 && viewport.width > 0 && viewport.height > 0;
-    const w = visible ? viewport.width : innerWidth;
-    const h = visible ? viewport.height : innerHeight;
+    follow();
+    const { w, h } = measure();
     if (w > 0 && h > 0 && (w !== width || h !== height)) {
       width = w; height = h;
       stage.style.setProperty('--stage-width', w + 'px');

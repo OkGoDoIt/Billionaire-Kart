@@ -20,6 +20,25 @@ final class BridgeHostTests: XCTestCase {
         XCTAssertTrue(answers[0]?.contains("\"cancelled\"") == true)
     }
 
+    func testSavingAPictureDoesNotHoldUpSharingIt() {
+        let b = host()
+        var time = Date(timeIntervalSince1970: 0), front = true, id = 0
+        b.now = { time }; b.isForeground = { front }
+        b.onRequest("media.saveImage", sideEffect: true) { _, reply in reply(.success([:])) }
+        b.onRequest("share.open", sideEffect: true, gap: 0) { _, reply in reply(.success([:])) }
+        func ask(_ cmd: String) -> Bool {
+            var ok = false
+            id += 1
+            b.handle("{\"v\":1,\"id\":\(id),\"cmd\":\"\(cmd)\",\"args\":{}}", origin: "bkapp://game") { ok = $0?.contains("\"ok\":true") == true }
+            return ok
+        }
+        XCTAssertTrue(ask("media.saveImage")); XCTAssertTrue(ask("share.open"))
+        XCTAssertTrue(ask("share.open"))          // closed at once, and opened again
+        XCTAssertFalse(ask("media.saveImage"))    // a second copy by a double tap
+        time += 2; XCTAssertTrue(ask("media.saveImage"))
+        front = false; XCTAssertFalse(ask("share.open"))
+    }
+
     func testANoticeIsAnsweredOnceWithNothing() {
         let b = host()
         var ran = 0

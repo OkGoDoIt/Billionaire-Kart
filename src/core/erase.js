@@ -16,5 +16,5 @@ export async function deleteOnlineData(app) {
   });
   forgetPlayer();
   if (app.online) app.online.me = null;
-  if (app.save.data.online) { delete app.save.data.online.name; app.save.write(); }   // the name typed for friends' rooms
+  app.save.roomName = null;   // the name typed for friends' rooms
 }

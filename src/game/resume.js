@@ -13,9 +13,8 @@ import P from '../platform/platform.js';
 
 const CUP = 'billionaire-kart-v2:cup', CUP_MS = 7 * 24 * 3600e3;   // a week: the next evening, or the next weekend
 const ROOM = 'bk-room', NOTE_MS = 5000;
-/* How long after the note was last written the seat is worth going back to: what the server holds it for (SeatHoldSeconds,
-   and FriendsSeatHoldMinutes in a friends' room), less a little for the way there. */
-const HELD_MS = { public: 110e3, friends: 19 * 60e3 };
+/* The seat is worth going back to for as long as the server holds it (the room says: holdMs), less a little for the way there. */
+const HELD_MS = 120e3, WAY_MS = 10e3;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = v => (typeof v === 'string' ? v.slice(0, 40) : '');
@@ -64,7 +63,7 @@ const store = () => (P.native ? localStorage : sessionStorage);
 let noted = false;
 const note = room => {
   try {
-    if (room) store().setItem(ROOM, JSON.stringify({ code: room.code, public: !!room.public, at: Date.now() })); else if (noted) store().removeItem(ROOM);
+    if (room) store().setItem(ROOM, JSON.stringify({ code: room.code, hold: room.holdMs || HELD_MS, at: Date.now() })); else if (noted) store().removeItem(ROOM);
     noted = !!room;
   } catch { /* no storage */ }
 };
@@ -80,7 +79,7 @@ export function roomBefore() {
   let r = null;
   try { r = JSON.parse(store().getItem(ROOM)); store().removeItem(ROOM); } catch { /* none */ }
   const age = Date.now() - r?.at;
-  return isObj(r) && /^[A-Z]{4}$/.test(r.code) && age >= 0 && age < (r.public ? HELD_MS.public : HELD_MS.friends) ? r.code : null;
+  return isObj(r) && /^[A-Z]{4}$/.test(r.code) && age >= 0 && age < r.hold - WAY_MS ? r.code : null;
 }
 /** The player means to leave the game: nothing to come back to. */
 export const forgetRoom = () => { noted = true; note(null); };

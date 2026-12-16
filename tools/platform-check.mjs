@@ -80,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs)
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs); --only couch: playing on one screen (couch.mjs there)
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -797,12 +797,14 @@ const SKIP = Symbol('skip');
 /* cases in files of their own (tools/platform-cases/), handed the tools above */
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
 const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
+const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'rooms') { await rooms(); throw SKIP; }
+  if (ONLY === 'couch') { await couch(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -2175,6 +2177,7 @@ try {
   }
   await nameCases();
   await rooms();
+  await couch();
   await servicesCases();
   await menubarCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }

@@ -46,6 +46,9 @@ eq(padFamily('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 05c4)'
 eq(padFamily('Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)'), 'xb', 'Xbox id -> xbox names');
 eq(padFamily('Xbox Wireless Controller'), 'xb', 'Xbox Wireless Controller keeps its printed letters');
 eq(padFamily('Wireless Controller'), 'ps', 'plain Wireless Controller keeps PlayStation shapes');
+eq(['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', '57e-2009-Pro Controller', 'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)', 'Pro Controller Extended Gamepad'].map(id => padFamily(id)), ['nin', 'nin', 'nin', 'nin'], 'Nintendo ids, as Chromium, Firefox, and Safari give them');
+eq([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => buttonName(n, 'nin')).join(), 'B,A,Y,X,L,R,ZL,ZR,Minus,Plus', 'a Nintendo pad: the names printed on it');
+eq([padFamily('Valve Software Steam Deck Controller (STANDARD GAMEPAD Vendor: 28de Product: 1205)'), buttonName(0, 'deck'), buttonName(5, 'deck'), buttonName(8, 'deck')], ['deck', 'A', 'R1', 'View'], 'a Steam Deck: Xbox letters, and R1');
 eq(padFamily('Fake'), 'xb', 'unknown pad -> xbox names'); eq(padFamily(undefined), 'xb', 'no id -> xbox names');
 
 /* 3. sanitize, including the v1 migration */

@@ -1,5 +1,7 @@
 /* Physical keys for solo and for the two halves of a shared keyboard. A key
    can appear in solo and shared play, but only once within either game. */
+import { on } from '../platform/bridge.js';
+
 export const KEY_LAYOUTS = { kb: 'Solo', kb1: 'Player 1', kb2: 'Player 2' };
 export const KEY_ACTIONS = { left: 'Steer left', right: 'Steer right', gas: 'Accelerate', brake: 'Brake and reverse', drift: 'Drift and hop', item: 'Use item', rear: 'Look behind' };
 const defaults = {
@@ -20,11 +22,11 @@ export function setPrinted(keys) {
     if ([...name].length === 1 && !/\p{C}/u.test(name)) printed[code] = name;
   }
 }
+on('keyboard.layout', d => setPrinted(d.keys));   // an app whose web view cannot say it (heard from the start: it comes as soon as the page has said hello)
 /** Ask the browser, where it can say (Chromium), now and whenever the window comes back: the layout may have been changed
-    meanwhile. An app whose web view cannot sends 'keyboard.layout'. Nothing of this leaves the device. */
-export function readLayout(on) {
-  const ask = () => navigator.keyboard?.getLayoutMap?.().then(map => setPrinted(Object.fromEntries(map)), () => {});
-  on?.('keyboard.layout', d => setPrinted(d.keys));
+    meanwhile. Nothing of this leaves the device. */
+export function readLayout() {
+  const ask = () => navigator.keyboard.getLayoutMap().then(map => setPrinted(Object.fromEntries(map)), () => {});
   if (!navigator.keyboard?.getLayoutMap) return;
   ask(); addEventListener('focus', ask);
 }

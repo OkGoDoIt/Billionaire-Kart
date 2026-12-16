@@ -4,7 +4,6 @@ import { Gfx, detectQuality } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { keyboardBindings, readLayout } from '../core/keyboard.js';
-import { on as onApp } from '../platform/bridge.js';
 import { Save, trialKey } from '../core/save.js';
 import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
@@ -17,7 +16,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, mayChoose, controller } from '../core/tally.js';
-import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { smallScreen, hasKeyboard } from '../platform/device.js';
@@ -50,7 +49,7 @@ export class App {
     canvas.addEventListener('webglcontextlost', () => track('gl_lost', { racing: !!this.session && !this.attract, track: this.session?.config.trackId, quality: this.gfx.qualityName }));
     canvas.addEventListener('webglcontextrestored', () => track('gl_back'));
     this.input = new Input();
-    this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds); readLayout(onApp);
+    this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds); readLayout();
     this.menus = new Menus(this);
     // what the apps add (src/platform/): device haptics, game services, and the confirm screen for brought-in progress
     this.haptics = new Haptics(this);
@@ -97,7 +96,7 @@ export class App {
     window.launchQueue?.setConsumer?.(p => {
       const url = p?.targetURL, wasFirst = firstLaunch; firstLaunch = false;
       if (!url || (wasFirst && url === bootUrl)) return;
-      const room = new URL(url).searchParams.get('room');
+      const room = roomOf(url);
       if (room) this.openRoomLink(room);
     });
     // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);

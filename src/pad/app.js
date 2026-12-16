@@ -5,6 +5,7 @@ import { showPad as open } from './page.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { ITEMS } from '../race/items.js';
 import { track } from '../core/tally.js';
+import { roomNameOf } from '../platform/rooms.js';
 import P from '../platform/platform.js';
 
 let css = null;
@@ -40,12 +41,10 @@ export function showPad(app, code, closed) {
   styles().then(() => {
     if (over) return;
     pad = open({
-      el, code: want, name: save.data.online?.nameAt ? save.roomName : save.roomName || suggested(), onName: name => { save.roomName = name; },
+      el, code: want, name: roomNameOf(save), onName: name => { save.roomName = name; },
       home: close, input, haptics: app.haptics,
       names: { racer: id => { const r = RACER_BY_ID[id]; return r && [r.id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; }, item: id => ITEMS[id]?.name },
     });
   });
   return { join: c => { want = c; pad?.join(c); }, back: () => (pad ? pad.back() : close()) };
 }
-/** The name the app knows its player by (Game Center's, or the system's), for somebody who has never typed one. */
-const suggested = () => { const n = globalThis.BKShell?.suggestedName; return typeof n === 'string' ? n.replace(/\s+/g, ' ').trim().slice(0, 16) : ''; };

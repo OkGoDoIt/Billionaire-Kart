@@ -204,7 +204,7 @@ function backOut() {
   else if (g.nav) return phone.press('back');
   leaving = true; draw();
 }
-if (code) go(code); else draw();
+if (code) go(code); else { phone.state.why = 'code'; draw(); }
 return {
   phone, join: c => { if (c !== phone.state.code || phone.state.link === 'ended') go(c); }, back: backOut,
   /** The code is gone from the address: ask for one, unless a place is held. */

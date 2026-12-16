@@ -33,6 +33,7 @@ const SHELL = [
   'src/game/app.js',
   'src/game/race-tally.js',
   'src/game/route-cues.js',
+  'src/game/resume.js', 'src/ui/qr.js', 'src/ui/new-version.js',
   'src/game/session.js',
   'src/main.js',
   'src/models/build.js',

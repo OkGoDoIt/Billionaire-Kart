@@ -115,7 +115,7 @@ export class Phones {
     track('pad_join', { pad: this.code, seat: i });
     this.gone.delete(s.device); this.touchedAt = this.clock;
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
-    s.guest = this._alone() && f.raced && !A.padsLost.length && this._driverHere();
+    s.guest = this._alone() && f.raced && !A.online?.room && !A.padsLost.length && this._driverHere();
     s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart
     if (at >= 0) s.chosen = true;
     A._padFound(s.device);   // a player whose controller is gone gets this phone

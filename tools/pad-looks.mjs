@@ -55,6 +55,8 @@ const VIEWS = (seat, names, racers) => {
     code: { link: 'ended', why: 'code' }, no_code: { link: 'ended', why: 'no_code' }, ended: { link: 'ended', why: 'ended' }, full: { link: 'ended', why: 'full' }, tries: { link: 'ended', why: 'tries' }, left: { link: 'ended', why: 'left' }, replaced: { link: 'ended', why: 'replaced' },
     pick: { game: menu({ chosen: false, start: true, taken: { [SEATS[names][other]]: other + 1 } }) },
     wait: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }) },
+    named: { game: menu({ start: true, first: seat ? 'Maximiliana-Rosé' : undefined, acts: lead ? ['Start'] : undefined }), called: 'Maximiliana-Rosé' }, name: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }), called: 'WWWWWWWWWWWWWWWW', naming: true },
+    late: { game: menu({ chosen: false, out: true, lead: false, only: SEATS.long.filter(id => id !== SEATS[names][seat]), taken: { [SEATS[names][other]]: other + 1 } }) },
     others: { game: menu({ out: true }) }, nav: { game: menu({ lead: true, nav: true }) },
     count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, roll: { game: g({ roll: true }), steer: 0.35, go: true }, item: { game: g({ item: 'tweet', img: 'red', say: 'Viral Tweet' }), steer: 0.35, go: true }, three: { game: g({ item: 'boost3', img: 'boost', say: 'Triple Round', uses: 3 }), steer: 0, go: true }, longest: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), steer: 0.95, go: true },
     drift: { game: g({ drift: 1 }), steer: 0.95, go: true }, brake: { game: g(), go: true, brake: true },
@@ -98,10 +100,11 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
         if (seat && ['connecting', 'code', 'no_code', 'ended', 'full', 'tries', 'left', 'replaced'].includes(name)) continue;
         await page.evaluate(async ([v, store, name]) => {
           const pad = BKPad, roster = window.__racers.map(([id, n, c]) => [id, store?.[id] || n, c]);
-          pad.state.link = v.link || 'on'; pad.state.game = {};
+          pad.name = v.called || ''; pad.state.link = v.link || 'on'; pad.state.game = {};
           pad._set({ link: 'ended', why: name === 'full' ? 'tries' : 'full' });   // from a clean page each time
           pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, rolls: ['boost', 'red', 'star'], code: 'KMRT', store: !!store });
           if (v.game) pad._game(v.game);
+          if (v.naming) [...document.querySelectorAll('.pad .btn')].find(b => /name$/.test(b.textContent)).click();
           if (v.leaving) [...document.querySelectorAll('.pad .btn')].at(-1).click();
           if (v.wait) await new Promise(r => setTimeout(r, v.wait));
           const c = pad.controls;
@@ -129,18 +132,19 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
     for (const [w, h, tv] of SCREENS) {
       if (shots && !tv) continue;
       await page.setViewportSize({ width: w, height: h });
-      for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['players', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false]]) {
+      for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['players', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false], ['named', 4, true], ['named-three', 3, true], ['late', 2, true], ['late-full', 3, true], ['cup', 2, true], ['cup-full', 4, true]]) {
         await page.evaluate(async ([w, h, tv, seats, name, n, code, store]) => {
           const A = BK.app, { RACER_BY_ID } = await import('/src/content/racers.js'), { encode } = await import('/vendor/uqr/uqr.js'), { Phones } = await import('/src/pad/screen.js');
           for (const [id, long] of Object.entries(store)) { const r = RACER_BY_ID[id]; window.__names[id] ||= r.name; r.name = long || window.__names[id]; }
           A.menus.layer.classList.toggle('tv', !!tv);
           for (const [k, v] of Object.entries({ t: h * 0.05, r: w * 0.05, b: h * 0.05, l: w * 0.05 })) document.documentElement.style.setProperty('--safe-' + k, (tv ? v : 0) + 'px');
+          const called = /named|late|cup/.test(name), late = name.startsWith('late'), cup = name.startsWith('cup');
           const there = ['phone0', 'phone1', 'pad0', 'phone2'].slice(0, n), fake = Object.create(Phones.prototype);
-          Object.assign(fake, { app: A, link: code ? 'on' : 'lost', code: 'KMRT', seats: [], pills: new Map(), poll() {}, read() {}, rumble() {}, close() {}, seat: d => (d.startsWith('phone') ? { racer: null } : null), ids: () => [] });
+          Object.assign(fake, { app: A, link: code ? 'on' : 'lost', code: 'KMRT', seats: [], pills: new Map(), poll() {}, read() {}, rumble() {}, close() {}, seat: d => (d.startsWith('phone') ? { racer: null, name: called ? ['Maximiliana-Rosé', 'WWWWWWWWWWWWWWWW', 'Jo'][d.slice(5)] : '' } : null), ids: () => [], waiting: () => (late ? [{ racer: seats[n], device: 'phone2', name: 'Maximiliana-Rosé', i: 2 }] : []) });
           Object.defineProperty(fake, 'url', { value: 'https://billionaire-kart.okgodoit.com/pad/#KMRT' });
           A.input.phones = fake; A.input.pads = () => ['pad0'];
           A.flow = { mode: 'vs', players: n, devices: there, racers: seats.slice(0, n) };
-          A.menus.reset('main'); A.menus.open(name === 'players' ? 'players' : 'join', { n: 4 });
+          A.menus.reset('main'); A.menus.open(name === 'players' ? 'players' : late ? 'phones' : 'join', { n: 4, cup: cup ? { racers: seats.slice(0, name === 'cup' ? 3 : 4), devices: [...there, '', ''], names: ['', '', 'WWWWWWWWWWWWWWWW', ''] } : null });
           if (name === 'players') A.menus.focus(A.menus.screen.el.querySelectorAll('.pcount')[1], false);
           await new Promise(r => setTimeout(r, 60)); await document.fonts.ready; await Promise.all([...A.menus.screen.el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
         }, [w, h, tv, SEATS[names], name, n, code, names === 'store' ? STORE_NAMES : Object.fromEntries(Object.keys(STORE_NAMES).map(k => [k, null]))]);

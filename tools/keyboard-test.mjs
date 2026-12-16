@@ -25,7 +25,7 @@ if (form) {
   assert.equal(k('Select', 'Enter'), form === 'tv' ? 'Enter' : 'Select', `${form}: a code the menus do not use`);
   process.exit(0);
 }
-import { bindKey, keyboardBindings, resetKeys } from '../src/core/keyboard.js';
+const { bindKey, keyboardBindings, resetKeys, setPrinted, keyName } = await import('../src/core/keyboard.js');   // (after the part above, whose processes set up an app first)
 const maps = keyboardBindings();
 assert.equal(maps.kb.item[0], 'Space');
 assert(maps.kb.drift.includes('ShiftRight'));
@@ -56,6 +56,11 @@ const repaired = keyboardBindings(bad);
 assert.deepEqual(repaired.kb1, keyboardBindings().kb1);
 assert.deepEqual(repaired.kb2, keyboardBindings().kb2);
 assert.deepEqual(repaired.kb, maps.kb);
+// the names printed on the keys, for the hints: a digit stays a digit, what has no single letter keeps its place's name, and nothing else changes
+setPrinted({ KeyW: 'z', KeyQ: 'a', Digit1: '&', Semicolon: 'm', Minus: 'ß', KeyE: 'Dead', Bogus: 'x' });
+assert.deepEqual(['KeyW', 'KeyQ', 'Digit1', 'Semicolon', 'Minus', 'KeyE', 'Space'].map(keyName), ['Z', 'A', '1', 'M', 'ß', 'E', 'Space']);
+assert.equal(keyName('Bogus'), null); assert(bindKey(keyboardBindings(), 'kb', 'item', 0, 'KeyI').message.endsWith('uses I.'));
+setPrinted({}); assert.equal(keyName('KeyW'), 'W');
 for (const f of ['browser', 'desktop', 'tv']) {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--form=' + f], { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status || 1);

@@ -86,7 +86,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 | Name | When | Details |
 |---|---|---|
-| `page` | The website's front page, or a phone's controller page, is opened | `name` (`front`, `pad`), `pad` (the pairing's code) |
+| `page` | The website's front page, or a phone's controller page, is opened (in our app too: no time is counted there, and an app opened only for that is no visit to the game) | `name` (`front`, `pad`), `pad` (the pairing's code) |
 | `press` | A link on the front page is pressed | `to`, `play` (it leads to the game) |
 | `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
 | `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
@@ -96,11 +96,12 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `lap` | A local player completes a lap | the race's fields, plus `racer`, `lap`, `time`, `rank`, `at` (race clock) |
 | `race_end` | The race finishes, or is left or restarted | the race's fields, plus `outcome` (`finished`, `quit`, `restart`), `race_time`, and for the screen's best player `rank`, `finished`, `time`, `best_lap`, `progress` (0 to 1), `gap` (seconds behind the winner; for the winner, seconds ahead of second, as a negative); totals `rescues`, `walls`, `hits_taken`, `hits_given`; `fps`, `slow_frames` (share of frames slower than 30 a second), `pauses`, `quality`; and `p`, one entry per local player with `racer`, `rank`, `finished`, `time`, `best_lap`, `lap_times`, `progress`, `hits_given`, `hits_taken`, `drifts`, `boosts`, `coins`, `items`, `overtakes`, `top_speed`, `airtime`, `rescues`, `walls`, `tricks`, `ranks` (place at the end of each lap), `used` (items used, by id), `hit_by` and `hit_with` (hits, by item), `rating_change` (online) |
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |
-| `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `code` (this sending's own), `via` (the app it was sent with, where an app can tell), `mode` (`track` for a track page's link), `track`, `cup`, `cc`, `rank`, `racer` |
+| `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`, `picture`: copied as a picture, `qr`: shown as a QR code on a TV or a Steam Deck), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `code` (this sending's own), `via` (the app it was sent with, where an app can tell), `mode` (`track` for a track page's link), `track`, `cup`, `cc`, `rank`, `racer` |
 | `challenge_open` | A shared result's challenge shows on the title | `id`, `mode`, `track`, `cup`, `cc` |
 | `challenge_result` | The race taken on is over | `id`, `beat` |
 | `link_open` | An app is opened by a link, or handed one while it runs | `code`, `room`, `share` |
 | `screenshot` | An app's player takes a picture of the game | |
+| `cup_resume` | A cup that was under way goes on after the game was closed or left | `cup`, `race` (the one that starts), `cc`, `players` |
 | `pad_join` | A phone takes a seat as a controller | `pad` (the pairing's code), `seat` |
 | `qr` | A room's QR code is drawn | `room`, `code` |
 | `install_open`, `install_prompt`, `installed` | The get-the-app sheet opens; the browser's own prompt is answered; the game is installed | `kind`, `room`, `has_app`; `outcome` |

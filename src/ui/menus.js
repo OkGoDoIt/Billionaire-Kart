@@ -22,6 +22,7 @@ import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, addPhoneScreen, KINDS } from './join.js';
+import { newVersionRow } from './new-version.js';
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -831,6 +832,7 @@ export class Menus {
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
       : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
+      newVersionRow(A, offs),
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,
@@ -1120,7 +1122,7 @@ export class Menus {
       ['Collect coins', 'Each coin makes you faster, up to ten.'],
       ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
     ].slice(kind === 'remote' ? 2 : 0);   // no button of a remote drifts or tricks
-    const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
+    const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract && !input.assign.includes('kb');   // (one keyboard player among phones has the whole keyboard)
     const kinds = () => {
       const list = [touch && ['touch', 'Touch'], input.remoteAlone() && ['remote', 'Remote'],
         ...(!hasKeyboard() ? [] : shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]), input.hasPad() && ['pad', 'Controller']].filter(Boolean);

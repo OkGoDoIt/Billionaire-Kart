@@ -15,9 +15,11 @@ thumbs -> src/pad/phone.js -> /ws/pad on our server -> src/pad/screen.js -> src/
 | `src/pad/wire.js` | The 16 bytes a phone sends, and what makes a press count once |
 | `src/pad/link.js` | The way there and back. The only file that knows it is a relay; another way would be another class with the same five calls. |
 | `src/pad/phone.js` | `PadPhone`: joining, sending, coming back, wake lock, vibration. No markup. |
-| `src/pad/page.js`, `styles/pad.css`, `pad/index.html` | What the phone shows: one view for each thing the screen says is going on |
+| `src/pad/page.js`, `styles/pad.css` | What the phone shows: one view for each thing the screen says is going on |
+| `pad/index.html`, `src/pad/main.js` | The page the QR code opens, around it |
+| `src/pad/app.js` | The same screen inside our own app, over the game ([amendments-couch.md](amendments-couch.md)) |
 | `src/pad/screen.js` | `Phones`: the screen's side, loaded the first time the Join screen opens |
-| `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too |
+| `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too, and Join with a phone during a game |
 
 **A phone is a device**, `phone0` to `phone3`, beside `kb1` and `pad0`. It joins, drives, pauses, works the menus, and rumbles
 by the same calls a controller makes. A player on a phone gets what a touch player gets: the steering help, and tricks by
@@ -38,7 +40,14 @@ Players and Join screens are what they were before.
 - The other phones wait. Between races, but not within a cup, everyone can change their racer, also on the results.
 - Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on. The pause ignores presses for its
   first half second, because its buttons come up under the thumb on Go.
-- A phone that joins during a race is in the next one, or takes over the kart of a phone that has left.
+- A phone can join at any time: the pause menu has Join with a phone, and so have the results around a big screen. It is in the
+  next race, or takes over the kart of a phone that has left. One player who had the screen alone, with a controller or the
+  keyboard, becomes Player 1 of two, and until then the new phone drives nothing (`guest`). Within a cup a new player takes over
+  a rival, points and all, and a rival takes over from a player who left.
+- **Names.** A phone says what its player is called, if it knows: the name typed there for friends' rooms, or with the button
+  Add your name. The Join screen, the results, and the standings use it, and the phones say who they wait for. Names go through
+  the server unread, and no screen keeps them, but for a cup that waits to go on.
+- While somebody at a phone has pressed something in the last ten minutes, the screen stays on.
 
 **What the phone shows:** the player's color all over, the racer's card from the Join screen (number, place, portrait, and
 name) in the middle, the race screen's item slot by the steering thumb with the item's name, and the game's two touch
@@ -69,7 +78,7 @@ One WebSocket each, `/ws/pad`, from the same origins as `/ws`, with no player co
 | server | `{t:"seat", seat, code, key, screen}` | To a phone |
 | server | `{t:"phone", seat, on, left?, late?}` / `{t:"screen", on}` | The other end came or went. `late`: its place ran out. |
 | phone | 16 bytes | What the thumbs are doing (`wire.js`). The server writes the seat into it. |
-| phone | `{t:"say", m}` → `{t:"say", seat, m}` | A choice: `{racer}`, `{act}` (one of the buttons it was shown), or `{resume}` |
+| phone | `{t:"say", m}` → `{t:"say", seat, m}` | A choice: `{racer}`, `{act}` (one of the buttons it was shown), `{resume}`, or `{name}` |
 | screen | `{t:"to", seat, m}` → `{t:"game", m}` | Everything the phone may show: `_picture` in `screen.js`. Only the newest is kept. |
 | screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | `{r:[strong, weak, ms]}`, a rumble, or `{roster}`, the racers and their names |
 | screen | `{t:"open", on}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close. The game uses only `end`. |

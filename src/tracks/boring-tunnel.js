@@ -489,7 +489,7 @@ export default {
     bannerAt(1.85, 'NEXT EXIT: 40 MILES');
     bannerAt(6.08, 'NOT A FLAMETHROWER', true);
     bannerAt(8.15, 'EST. COMPLETION: SOON');
-    bannerAt(10.1, 'AIR SOLD SEPARATELY', true);
+    bannerAt(9.55, 'AIR SOLD SEPARATELY', true);   // ahead of the fans, which would hang in front of it
     bannerAt(13.4, 'LIGHT AT THE END');
 
     // A pair of pressure mains traces the shaft on the climb. The repeated

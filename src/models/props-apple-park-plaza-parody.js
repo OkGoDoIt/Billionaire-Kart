@@ -227,7 +227,7 @@ function flavors() {
   const group = bake(b);
   group.add(sign('iMAC ICE CREAM', 'FIVE FLAVORS • NO FLOPPY', { w: 10.82, h: 1.35, y: 5.12, z: -1.52, bg: '#472545', accent: '#ffba83' }));
   for (const [x, tint, caption, color] of menu) {
-    group.add(sign(caption, '', { w: 2.41, h: 0.43, x, y: 0.88, z: 1.57, bg: color }));
+    group.add(sign(caption, '', { w: 2.41, h: 0.43, x, y: 0.77, z: 1.57, bg: color }));
   }
   return group;
 }

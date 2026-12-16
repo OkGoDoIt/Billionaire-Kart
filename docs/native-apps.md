@@ -408,6 +408,10 @@ To do:
 - [ ] Once a release key exists, put its SHA-256 fingerprint in `apps/android/signing.json` (`play`: the key Play signs with, from Play Console, App integrity), run `node apps/android/scripts/assetlinks.mjs`, and commit `.well-known/assetlinks.json`. Never a debug key's fingerprint. Until then, links to the site do not open the app by themselves.
 - [ ] With every build that goes to review: add it to `apps/store-versions.json`, as for the iPhone, because this flavor does not update its game.
 
+- [ ] After that, for achievements and leaderboards: turn on Play Games Services in the console, run `node apps/android/scripts/playgames.mjs`, and import
+  the zip it writes (Achievements, Import achievements). Add the 13 leaderboards by hand from its list: a time, Smaller is better. Every achievement
+  wants a 512-pixel picture. The console then gives the ids, and the code for them goes into `apps/android/app/src/play/`.
+
 ### Android download from the website
 
 - [ ] Owner: approve a release key (below), and where the file is kept. The app expects `/download/android.json` on the site.

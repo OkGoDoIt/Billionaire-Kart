@@ -26,8 +26,8 @@ Object.defineProperty(THREE.CanvasTexture.prototype, 'needsUpdate', {
   set(value) { if (value === true && pacing && this.version > 0) waiting.add(this); else mark.call(this, value); },
 });
 
-/** Run a repaint now, or in its turn (one a frame) while a race is running. */
-export function later(paint) { if (pacing) jobs.push(paint); else paint(); }
+/** Run a repaint now, or in its turn (one a frame) while a race is running. The job is told which: true for now. */
+export function later(paint) { if (pacing) jobs.push(() => paint(false)); else paint(true); }
 
 /** An image texture's picture has arrived: upload it now, or in its turn (one a frame) while a race is running. */
 export function send(tex) { if (pacing) images.push(tex); else mark.call(tex, true); }

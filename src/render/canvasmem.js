@@ -44,8 +44,10 @@ function install(src, st) {
 /* `texs`: every texture that shows one picture (a texture and its clones share a Source, and one copy on the
    graphics card). The card's copy goes only when all of them are disposed, so they are handled together. */
 function release(texs, minPx) {
-  const src = texs[0].source, c = src.data;
+  const src = texs[0].source;
   const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
+  if (src.painted) { free(); return null; }   // a Sheet (textures.js) paints itself again
+  const c = src.data;
   const known = states.get(src);
   if (known?.released) return null;
   if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return null; }

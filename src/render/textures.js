@@ -1,7 +1,7 @@
 /* Procedural canvas textures. Browser only. */
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
-import { send } from './uploads.js';
+import { later, send } from './uploads.js';
 
 export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, mip = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -60,6 +60,38 @@ export function loadTexture(url, onLoad, onError) {
     }))
     .then(bitmap => { tex.image = bitmap; tex.flipY = false; send(tex); onLoad?.(tex); }, plain);
   return tex;
+}
+
+/** One large canvas of painted panels (an atlas page): `items` are { x, y, w, h, draw(g, w, h), live }, and `tex` shows them.
+    The canvas lasts only from its painting until the graphics card has the picture. A 2048-pixel one holds 16 MB or more, a
+    track has up to eight, and an iPhone ends a page that asks for too much. When the card wants the picture again (a
+    repaint, a graphics context handed back) it is painted again. A sheet with `live` panels keeps its canvas. */
+export class Sheet {
+  constructor(W, H = W) {
+    this.W = W; this.H = H; this.items = []; this.c = null;
+    const tex = this.tex = new THREE.CanvasTexture(null), sheet = this;
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
+    tex.source.painted = true;   // nothing to copy when the race is taken down (canvasmem.js)
+    Object.defineProperty(tex.source, 'data', { get: () => sheet.c || sheet._draw(), set() {} });
+    tex.onUpdate = () => { if (!this.items.some(r => r.live)) this._drop(); };
+  }
+  _drop() { if (this.c) this.c.width = this.c.height = 0; this.c = null; }
+  _draw() {
+    const c = document.createElement('canvas'); c.width = this.W; c.height = this.H;
+    this._panels(c, this.items); return this.c = c;
+  }
+  _panels(c, items) {
+    const g = c.getContext('2d');
+    for (const r of items) { g.save(); g.translate(r.x, r.y); g.beginPath(); g.rect(0, 0, r.w, r.h); g.clip(); g.clearRect(0, 0, r.w, r.h); r.draw(g, r.w, r.h); g.restore(); }
+  }
+  /** Paint it all again. Mid-race the sheets are done one a frame (uploads.js): all at once is a stall. Before that, each is
+      painted as it goes to the graphics card, so that there is never more than one canvas. */
+  paint() { later(now => { this._drop(); if (!now) this._draw(); this.tex.needsUpdate = true; }); }
+  /** Paint only the live panels again, if there are any. */
+  repaint() {
+    const live = this.items.filter(r => r.live);
+    if (live.length) later(() => { if (this.c) this._panels(this.c, live); this.tex.needsUpdate = true; });
+  }
 }
 
 /* The game's two web fonts are loaded while it boots (src/main.js). A sign painted in the first moments after that

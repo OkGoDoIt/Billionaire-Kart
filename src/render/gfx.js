@@ -359,7 +359,7 @@ export class Gfx {
       seen.add(t.source); r.initTexture(t);
       if ((pixels += n) < STEP_PIXELS) continue;
       pixels = 0; r.getContext().flush();
-      await breath();
+      await breath(16);
       if (gone()) return;
     }
   }

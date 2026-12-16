@@ -162,10 +162,13 @@ public static partial class TallyApi
                 await db.AnalyticsVisits.Where(x => x.Id == visitId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Events, x => x.Events + stored), ctx.RequestAborted);
         }
 
-        // Old visits go as new ones arrive, at most once an hour: no timer to run.
+        // Old visits and old shared pictures go as new visits arrive, at most once an hour: no timer to run.
         long ticks = now.UtcTicks, last = Interlocked.Read(ref _prunedAt);
         if (ticks - last > PruneEvery.Ticks && Interlocked.CompareExchange(ref _prunedAt, ticks, last) == last)
+        {
             await Prune(db, s, now, ctx.RequestAborted);
+            await ShareApi.Prune(db, s, now, ctx.RequestAborted);
+        }
         return Results.NoContent();
     }
 

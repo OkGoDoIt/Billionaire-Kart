@@ -2,8 +2,10 @@
 /* Films and photographs the real game for the website's landing page (assets/site/). The autopilot drives; the clock is
    stepped by hand, one video frame at a time, so a clip is smooth however slowly this machine draws.
    Usage:
-     node tools/site-media.mjs scout <track> [--r racer] [--seed n] [--from s] [--to s] [--every s] [--size WxH] [--hud] [--query k=v&k=v] [--out sheet.jpg]
-       a contact sheet of one race, to find the moments worth filming
+     node tools/site-media.mjs scout <track>:<racer>[:seed][:hud]... [--from s] [--to s] [--every s] [--out folder]
+       a contact sheet of each race, to find the moments worth filming ("elon,sam,zuck,bezos" is four players on one screen)
+     node tools/site-media.mjs karts [racer...]
+       each racer's kart, cut out
      node tools/site-media.mjs [name...]
        makes the clips and pictures in SHOTS (all of them, or the ones named) */
 import http from 'node:http';
@@ -53,20 +55,47 @@ async function open({ track, r = 'elon', seed = 4, cc = 150, size = [1280, 720],
   return { page, ctx, step, at, runTo };
 }
 
+/** Each racer's kart on nothing: drawn once on black and once on white, and the difference is how solid each pixel is. */
+async function karts(only) {
+  await mkdir(OUT, { recursive: true });
+  const page = await (await browser.newContext({ viewport: { width: 960, height: 720 }, serviceWorkers: 'block' })).newPage();
+  const { RACERS } = await import('../src/content/racers.js');
+  for (const { id } of RACERS) {
+    if (only.length && !only.includes(id)) continue;
+    for (const [name, az, el, d, y] of [[`kart-${id}`, 0.62, 0.2, 4.6, 0.85], ...(id === 'elon' ? [['kart-behind', Math.PI, 0.3, 4.9, 0.8]] : [])]) {
+      await page.goto(`http://127.0.0.1:${server.address().port}/?view=kart&r=${id}&q=ultra&az=${az}&el=${el}&d=${d}`, { waitUntil: 'load' });
+      await page.waitForFunction('window.BK && BK.rigs', null, { timeout: 60000 });
+      await page.evaluate(y => { BK.st.y = y; const { scene } = BK.gfx, keep = new Set(BK.rigs.map(r => r.root)); for (const o of scene.children) if (!keep.has(o) && !o.isLight) o.visible = false; scene.fog = null; }, y);
+      const shot = async (color, file) => { await page.evaluate(c => { const { scene } = BK.gfx; scene.background = new BK.THREE.Color(c); scene.backgroundIntensity = 1; }, color); await page.waitForTimeout(700); await page.screenshot({ path: file }); };
+      const [b, w] = [join(dir, name + '-b.png'), join(dir, name + '-w.png')];
+      await shot(0x000000, b); await shot(0xffffff, w);
+      execFileSync('magick', [b, w, '-alpha', 'off', '(', '-clone', '0,1', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '4%,96%', ')', '(', '-clone', '0,2', '+swap', '-compose', 'Divide', '-composite', ')', '-delete', '0,1', '+swap', '-compose', 'CopyOpacity', '-composite', '-trim', '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
+      console.log('made', name);
+    }
+  }
+  await page.close();
+}
+
 const dir = await mkdtemp(join(tmpdir(), 'bk-site-'));
 try {
   if (args[0] === 'scout') {
-    const size = opt('size', '1280x720').split('x').map(Number);
-    const g = await open({ track: args[1], r: opt('r', 'elon'), seed: +opt('seed', 4), cc: +opt('cc', 150), hud: args.includes('--hud'), size, query: opt('query', ''), touch: args.includes('--touch') });
-    const from = +opt('from', 2), to = +opt('to', 60), every = +opt('every', 2), files = [];
-    for (let t = from; t <= to; t += every) {
-      await g.runTo(t);
-      const f = join(dir, `s${String(files.length).padStart(3, '0')}.jpg`);
-      await g.page.screenshot({ path: f, type: 'jpeg', quality: 80 }); files.push(f);
+    // several races in one go: scout davos:elon mars-colony:sam:hud:players=…
+    const folder = opt('out', tmpdir()), from = +opt('from', 2), to = +opt('to', 40), every = +opt('every', 2);
+    for (const item of args.slice(1).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'))) {
+      const [track, r = 'elon', ...more] = item.split(':'), hud = more.includes('hud'), seed = +(more.find(m => /^\d+$/.test(m)) || 4);
+      const g = await open({ track, r, seed, hud }), files = [];
+      for (let t = from; t <= to; t += every) {
+        await g.runTo(t);
+        const f = join(dir, `${track}-${String(files.length).padStart(3, '0')}.jpg`);
+        await g.page.screenshot({ path: f, type: 'jpeg', quality: 80 }); files.push(f);
+      }
+      await g.ctx.close();
+      const out = join(folder, `${track}-${r.split(',').length > 1 ? 'split' : r}-${seed}.jpg`);
+      execFileSync('magick', ['montage', ...files, '-tile', '5x', '-geometry', '380x+4+4', '-background', '#111', '-font', '/System/Library/Fonts/Helvetica.ttc', out]);
+      console.log('sheet:', out, `${from}s, every ${every}s`);
     }
-    const out = opt('out', join(tmpdir(), `scout-${args[1]}.jpg`));
-    execFileSync('magick', ['montage', ...files.flatMap((f, i) => ['-label', `${from + i * every}s`, f]), '-tile', '5x', '-geometry', '380x+4+4', '-background', '#111', '-fill', 'white', '-font', '/System/Library/Fonts/Helvetica.ttc', out]);
-    console.log('sheet:', out);
+  } else if (args[0] === 'karts') {
+    await karts(args.slice(1));
   } else {
     await mkdir(OUT, { recursive: true });
     const only = args.filter(a => SHOTS[a]);

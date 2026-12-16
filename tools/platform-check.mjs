@@ -696,7 +696,7 @@ async function menubarCases() {
   await choose(page, 'settings');
   ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');
   const picking = [];
-  for (const name of ['players', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await wait(page, 600); picking.push(await can(page)); }
+  for (const name of ['players', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await page.waitForFunction(() => !BK.app.wipe?.active, null, { timeout: 30000 }); picking.push(await can(page)); }
   ok(picking.every(p => p === MENUS), 'menu bar: while a racer, a cup, or a track is picked, every way to play stays');
   await page.evaluate(() => { BK.app.goOnline = () => { window.__online = true; }; });
   await choose(page, 'online');

@@ -399,12 +399,14 @@ AppKit (`apps/apple/Mac/`), and the Electron one for downloads outside the store
     with its two parts; `updates` and `updates.kept` in builds that are not for the store. Not `padRumble`: WebKit on a Mac rumbles a
     controller itself. No camera: WebKit gives the page none, so a room code is typed.
 62. **`share.open`** opens the Mac's share menu at the button, and answers `shared` when the player picks a target, as on Android.
+    It never says `via` (46): the name the Mac gives may be a person's.
     **`media.saveImage`** writes to Downloads under a free name, as the Electron app does (amendment 9).
 63. **Capability `menubar`** (both Mac apps). The app draws the menu bar; the page knows what can be chosen.
     - Notice `menubar.state {items: {<id>: true | false}, paused, sound}`, at the start and at each change. `false` is gray. An id that is
       missing is not in this copy of the game, and the app hides it: `website` in the App Store's edition, and `achievements` and
       `leaderboards` without a game service. `paused` makes Pause say Resume; `sound` is the check mark of Sound.
     - Event `menubar.choose {id}`. The page checks again that it can be chosen, and then does what the same button in the game does.
+    - The ways to play and Records are gray in a race, on its results, on a question, and in an online room, and nowhere else.
     - The ids: `settings`, `gp`, `quick`, `trial`, `online`, `pause`, `restart`, `leave`, `records`, `achievements`, `leaderboards`, `sound`, `howto`,
       `support`, `privacy`, `website`. A new page forgets what the last one said, and until it speaks every item is gray.
     - The page's side is `src/platform/menubar.js`. Leaving a public race counts as last place, which only its button says, so there Leave Race

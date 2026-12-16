@@ -337,7 +337,7 @@ jobs:
         working-directory: apps/apple/TV
         run: |
           mkdir -p build
-          for t in swipes:SwipeSteps presses:PressOrigin; do
+          for t in swipes:SwipeSteps presses:PressOrigin thumb:ThumbSteer; do
             clang -fobjc-arc -Wall -framework Foundation -framework CoreGraphics -ISources "scripts/test-${t%%:*}.m" "Sources/${t##*:}.m" -o "build/test-${t%%:*}"
             "build/test-${t%%:*}"
           done

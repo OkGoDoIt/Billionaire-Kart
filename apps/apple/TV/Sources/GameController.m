@@ -24,6 +24,7 @@
 #import "SwipeSteps.h"
 #import "TextEntry.h"
 #import "PressOrigin.h"
+#import "ThumbSteer.h"
 #import "Log.h"
 #import "BillionaireKart-Swift.h"
 #import <GameController/GameController.h>
@@ -140,6 +141,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKPressOrigin *_origin;                 // tells a controller's presses from the remote's
     NSMutableSet<GCController *> *_pads;    // the controllers, without the remote
     BKPadHost *_padHost;                    // their rumble and lights
+    NSMutableSet<GCController *> *_remotes; // the Siri Remote, and whatever else counts as one
+    BKThumbSteer *_thumb;                   // a thumb that steers, while a race wants it
+    BOOL _thumbWanted;
+    double _thumbSent;
 
     BKStoppedView *_stoppedView;
     NSURL *_gameRoot;
@@ -164,6 +169,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _text = [BKTextEntry new];
     _origin = [BKPressOrigin new];
     _pads = [NSMutableSet set];
+    _remotes = [NSMutableSet set];
+    _thumb = [BKThumbSteer new];
     _installEnds = [BKInstall ends];
     _network = -1;
     _checkAt = NSDate.distantPast;
@@ -184,7 +191,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _gameRoot = gameRoot;
     __weak typeof(self) weakSelf = self;
     _padHost = [[BKPadHost alloc] initWithPretend:_fakePad send:^(NSString *ev, NSDictionary *data) { [weakSelf send:ev data:data]; }];
-    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo", @"links", @"shortcuts" ]];
+    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo", @"links", @"shortcuts", @"remoteSteer" ]];
     _caps = [_caps arrayByAddingObjectsFromArray:_padHost.caps];
     _device = [[BKDeviceInfo alloc] initWithVersions:_versions folder:caches send:^(NSDictionary *state) { [weakSelf send:@"device.changed" data:state]; }];
 
@@ -340,6 +347,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     id<BKWK> ucc = [[_web configuration] userContentController];
     [ucc removeAllUserScripts];
     NSString *pads = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"pads" withExtension:@"js"] encoding:NSUTF8StringEncoding error:nil];
+#if TARGET_OS_SIMULATOR
+    pads = [@"window.bkPretendPad = 'Gamepad Extended Gamepad';\n" stringByAppendingString:pads ?: @""];
+#endif
     if (pads) [ucc addUserScript:[[NSClassFromString(@"WKUserScript") alloc] initWithSource:pads injectionTime:0 forMainFrameOnly:YES]];
     else BKSay(@"FAIL: pads.js is missing from the app");
     [ucc addUserScript:[[NSClassFromString(@"WKUserScript") alloc] initWithSource:[self script] injectionTime:0 /* document start */ forMainFrameOnly:YES]];
@@ -400,7 +410,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo", @"shortcuts.state": @"shortcuts" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo", @"shortcuts.state": @"shortcuts", @"remote.steer": @"remoteSteer" };
     });
     NSString *cap = known[cmd];
     if (!cap && !rid && [_padHost take:cmd args:args]) return;   // pad.rumble, pad.stop, pad.light
@@ -462,6 +472,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         _keepAwake = [args[@"on"] boolValue];
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         BKSay(@"keepAwake: idle timer %@", _keepAwake ? @"disabled" : @"enabled");
+    } else if ([cmd isEqual:@"remote.steer"]) {
+        if (IsBool(args[@"on"])) [self thumbSteers:[args[@"on"] boolValue]];
     } else if ([cmd isEqual:@"shortcuts.state"]) {
         [BKLinks shortcuts:args];
     } else if ([cmd isEqual:@"device.info"]) {
@@ -627,6 +639,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     UIApplication.sharedApplication.idleTimerDisabled = NO;
     [self stopRepeat];
     [_swipe cancel];
+    [self thumbSteers:NO];
     [self stopTyping:NO];
     [_padHost pageChanged];       // nothing rumbles on for it, and the next page hears which controllers there are
 }
@@ -792,6 +805,9 @@ static BOOL IsRemote(GCController *c) {
 #if DEBUG
     if ([pretended containsObject:c]) return !c.extendedGamepad;
 #endif
+#if TARGET_OS_SIMULATOR
+    if ([c.vendorName isEqual:@"Gamepad"]) return YES;   // the Simulator's own, as in ../Shared/Pads.swift
+#endif
     return !c.extendedGamepad || [c.productCategory containsString:@"Remote"] || c.isSnapshot;
 }
 
@@ -812,7 +828,8 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
 
 - (void)controllerCame:(GCController *)c {
     BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
-    if (IsRemote(c) || [_pads containsObject:c]) return;
+    if (IsRemote(c)) { [_remotes addObject:c]; [self thumbSteers:_thumbWanted]; return; }
+    if ([_pads containsObject:c]) return;
     [_pads addObject:c];
     _origin.controllers = _pads.count;
     [_origin controller:c down:DownNow(c.extendedGamepad) time:Now()];
@@ -827,9 +844,28 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
 }
 - (void)controllerLeft:(GCController *)c {
     BKSay(@"controller: %@ (%@) disconnected", c.vendorName, c.productCategory);
+    [_remotes removeObject:c];
     [_pads removeObject:c];
     [_origin controllerGone:c];
     _origin.controllers = _pads.count;
+}
+
+/// The page asks for the thumb while a race is steered with it (src/platform/tv-remote.js), and hears where it goes.
+- (void)thumbSteers:(BOOL)on {
+    _thumbWanted = on;
+    _thumbSent = 0;
+    [_thumb reset];
+    __weak typeof(self) weakSelf = self;
+    for (GCController *c in _remotes) {
+        c.microGamepad.reportsAbsoluteDpadValues = on;   // where the thumb is on the surface, not how far it has moved
+        c.microGamepad.dpad.valueChangedHandler = !on ? nil : ^(GCControllerDirectionPad *d, float x, float y) { [weakSelf thumbAt:x y:y]; };
+    }
+}
+- (void)thumbAt:(double)x y:(double)y {
+    double steer = round([_thumb thumbAt:x y:y] * 50) / 50;
+    if (!_thumbWanted || steer == _thumbSent) return;
+    _thumbSent = steer;
+    [self send:@"remote.steer" data:@{ @"x": @(steer) }];
 }
 
 /// What the page can see of the controllers (pads.js), for the log: on a real Apple TV this is the proof that the remote is not one.

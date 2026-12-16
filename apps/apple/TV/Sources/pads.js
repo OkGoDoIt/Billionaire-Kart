@@ -12,7 +12,8 @@
   if (!proto || !all) return;
   var SETTLE = 60;                                // ms: pads that appear together are placed in the order they connected, not the order WebKit tells of them
   var place = {}, views = new WeakMap(), timer = 0, ours = new WeakSet();
-  var real = function (gp) { return !!gp && gp.connected && gp.mapping === 'standard'; };
+  var pretend = window.bkPretendPad;             // the Simulator's own pad, which is in nobody's hands (GameController.m)
+  var real = function (gp) { return !!gp && gp.connected && gp.mapping === 'standard' && gp.id !== pretend; };
   var list = function () { return Array.prototype.slice.call(all.call(navigator) || []); };
 
   /** The pad as the game sees it: itself, but with its place for an index. */

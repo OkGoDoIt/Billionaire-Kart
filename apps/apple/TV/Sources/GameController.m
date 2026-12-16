@@ -109,6 +109,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     // the page and the remote
     BOOL _backHandling, _keepAwake;
     NSMutableSet<UIPress *> *_ours;         // presses the game took when they went down (their end is ours too)
+    NSMutableSet<UIPress *> *_late;         // of those, the ones that ended for the game when the app left: their real end may still come
     NSString *_heldKey;                     // the arrow held down now, and the timer that repeats it
     NSTimer *_heldTimer;
     UIPanGestureRecognizer *_pan;           // a finger moving on the remote's touch surface
@@ -130,6 +131,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _loggedDrops = [NSMutableSet set];
     _crashes = [NSMutableArray array];
     _ours = [NSMutableSet set];
+    _late = [NSMutableSet set];
     _swipe = [BKSwipeSteps new];
     _text = [BKTextEntry new];
     _network = -1;
@@ -620,8 +622,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 #pragma mark - lifecycle
 
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason {
-    // tvOS does not cancel a press held while the app leaves, and its end goes to whatever is in front then
-    if (pause) for (UIPress *p in _ours.allObjects) [self pressUp:p];
+    // tvOS does not cancel a press held while the app leaves. Its end may go to whatever is in front then, or still
+    // come here: the game hears it end now, and takePresses: swallows the real end.
+    if (pause) for (UIPress *p in _ours.allObjects) { [self pressUp:p]; [_late addObject:p]; }
     [self send:pause ? @"app.pause" : @"app.resume" data:@{ @"reason": reason }];
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
@@ -762,6 +765,7 @@ static BOOL FromController(UIPress *p) {
 /// UIKit: then the event goes no further. A Menu press at the title is left to UIKit, which goes to the Home screen.
 /// While the keyboard is open every new press is the keyboard's, but one the game took before it opened (Select held
 /// on the name) still ends here: otherwise the game would count the clickpad as held for good, and ignore swipes.
+/// The end of a press the game took must never reach UIKit, which did not see it begin and throws.
 - (BOOL)takePresses:(UIPressesEvent *)event {
     BOOL all = YES;
 #if DEBUG
@@ -770,12 +774,15 @@ static BOOL FromController(UIPress *p) {
 #endif
     for (UIPress *p in event.allPresses) {
         if (p.phase == UIPressPhaseBegan) {
+            [_late removeObject:p];
             if (_text.open || ![self pressDown:p]) { all = NO; continue; }
             [_ours addObject:p];
             [_swipe clickDown];
         } else if ([_ours containsObject:p]) {
             if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
             [self pressUp:p];
+        } else if ([_late containsObject:p]) {
+            if (p.phase == UIPressPhaseEnded || p.phase == UIPressPhaseCancelled) [_late removeObject:p];
         } else {
             all = NO;
         }

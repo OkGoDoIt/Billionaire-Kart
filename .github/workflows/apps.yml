@@ -252,6 +252,7 @@ jobs:
           "out/Billionaire Kart-win32-${{ matrix.arch }}/Billionaire Kart.exe" --smoke="$(cygpath -w "$OUT/smoke.json")" --smoke-race --smoke-timeout=600 || code=$?
           cat "$OUT/smoke.json"   # a program with a window has no output of its own here
           [ "$code" = 0 ] || { echo "::error::the self-test ended with $code"; exit 1; }
+          grep -q '"helper":true' "$OUT/smoke.json" || { echo "::error::the native helper is not in the package, or does not load"; exit 1; }
       - name: The app's features on Windows
         if: ${{ !cancelled() && steps.game.outcome == 'success' }}
         timeout-minutes: 15

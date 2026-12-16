@@ -45,6 +45,7 @@ const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links',
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
 let logFile = null;           // log.js, once the app knows whose folder it is in
 const log = (...a) => { console.log('[bk]', ...a); logFile?.write(...a); };
+const helper = loadHelper({ dev: DEV, log });   // Windows' own calls (winhelp.js), or null
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
@@ -141,7 +142,7 @@ let awakeId = null;           // the powerSaveBlocker holding it
 const commands = new Map();
 const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
-  helper: loadHelper({ dev: DEV, log }),       // Windows' own calls (winhelp.js), or null
+  helper,
   get win() { return win; },
   details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
     session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
@@ -491,6 +492,7 @@ function takeLink(url, source) {
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */
 function smokeReport(line, code) {
+  if (OS === 'windows') line = { ...line, helper: !!helper };   // the native part is in the package and loads
   const text = JSON.stringify(line);
   if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
   try { fs.writeSync(1, text + '\n'); } catch {}

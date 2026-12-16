@@ -4,6 +4,7 @@
    always name the public site. Safe to import anywhere, including Node tools. */
 import P from '../platform/platform.js';
 import { shell, has } from '../platform/bridge.js';
+import { mirrorSet } from '../platform/store.js';
 import { readParty } from './party-code.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
@@ -28,20 +29,34 @@ export const keptAt = (P.mode !== 'bundled' && typeof location !== 'undefined' &
 /** Which other versions this device can load, as the server is told: 'any' that the site has, only the 'site's own, or 'none'. */
 export const canMove = () => (P.mode === 'web' ? 'any' : P.mode !== 'bundled' ? 'site' : !has('updates') ? 'none' : has('updates.kept') ? 'any' : 'site');
 
-const TOKEN = 'bk-player';
+/* Who plays online from an app is kept with the save, in the app's own store, which a phone's backup brings to a new phone and
+   to a game that is installed again; the web view's storage is lost with both. '' stands for a player who was deleted: not
+   the same as none, which would let an older note bring them back. A browser has its cookie, and none of this. */
+const TOKEN = 'bk-player', KEPT_TOKEN = 'billionaire-kart-v2:player';   // the first is where builds before this kept it, and still the second place to look
 let token = null;
+const tokenIn = text => { try { const t = JSON.parse(text)?.token; return typeof t === 'string' ? t : null; } catch { return null; } };
+function keepToken(value) {
+  token = value;
+  const text = JSON.stringify({ token: value });
+  for (const [k, v] of [[TOKEN, value], [KEPT_TOKEN, text]]) { try { localStorage.setItem(k, v); } catch { /* kept for this visit, and by the app */ } }
+  mirrorSet(KEPT_TOKEN, text);
+}
 if (onDevice) {
-  try { token = localStorage.getItem(TOKEN); } catch { /* no storage: a new guest each time */ }
-  // a player from a build of the app that still loaded the site: the app hands over the cookie it was given then
-  if (token === null && typeof shell?.player === 'string' && shell.player) token = shell.player;
+  token = tokenIn(shell?.save?.[KEPT_TOKEN]?.v);
+  if (token === null) {
+    try { token = localStorage.getItem(TOKEN); } catch { /* no storage: a new guest each time */ }
+    // a player from a build of the app that still loaded the site: the app hands over the cookie it was given then
+    if (token === null && typeof shell?.player === 'string' && shell.player) token = shell.player;
+    // the app takes it into its store as the game starts, with the save (store.js reconcile)
+    if (token !== null) try { localStorage.setItem(KEPT_TOKEN, JSON.stringify({ token })); } catch { /* the next session does it */ }
+  }
 }
 /** Who is playing, for a request that cannot carry a header (the tally's); null where the cookie says it. */
 export const playerToken = () => token;
 
 /** This player is gone from the server (src/core/erase.js): stop saying who it was. The next session makes a new one. */
 export function forgetPlayer() {
-  token = null;
-  try { if (onDevice) localStorage.setItem(TOKEN, ''); } catch { /* it names nobody any more */ }   // '' and not gone: else the app would hand the old one over again
+  if (onDevice) keepToken(''); else token = null;
 }
 
 /** fetch() on the server: '/api/…' or '/healthz'. */
@@ -55,7 +70,7 @@ export async function openSession(ms = 10000) {
   const res = await api('/api/session', { method: 'POST', signal: AbortSignal.timeout(ms) });
   if (!res.ok) throw new Error('session ' + res.status);
   const me = await res.json();
-  if (onDevice && typeof me.token === 'string') { token = me.token; try { localStorage.setItem(TOKEN, token); } catch { /* kept for this visit */ } }
+  if (onDevice && typeof me.token === 'string' && me.token !== token) keepToken(me.token);
   return me;
 }
 /** A room's code (src/ui/install.js has the same, with its letters). */

@@ -13,6 +13,9 @@
   <ItemGroup>
     <!-- reads the city database the analytics look visits up in (Analytics/Cities.cs); Apache 2.0 -->
     <PackageReference Include="MaxMind.Db" Version="5.3.0" />
+    <!-- writes the name and the code on a room link's picture (Web/InviteCard.cs); MIT -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <PrivateAssets>all</PrivateAssets>
@@ -29,6 +32,8 @@
     <EmbeddedResource Include="../../../src/race/items.js" LogicalName="items.js" />
     <!-- what phones and tablets are called (tools/gen-devices.mjs) -->
     <EmbeddedResource Include="Analytics/devices.tsv" LogicalName="devices.tsv" />
+    <!-- the invitation card without its words (tools/gen-invites.mjs), and the game's lettering (Apache 2.0) -->
+    <EmbeddedResource Include="Invites/*" LogicalName="invite/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../t/**/index.html" LogicalName="track/%(RecursiveDir)index.html" />
   </ItemGroup>
 

@@ -219,9 +219,11 @@ public sealed class TallyLimit
     static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
     readonly ConcurrentDictionary<string, (DateTimeOffset Start, int Count)> _seen = new();
 
-    public bool TryCount(string address, int perWindow)
+    /// <param name="count">false: only asks whether the address is still within the limit.</param>
+    public bool TryCount(string address, int perWindow, bool count = true)
     {
         var now = DateTimeOffset.UtcNow;
+        if (!count) return !_seen.TryGetValue(address, out var s) || now - s.Start > Window || s.Count <= perWindow;
         var entry = _seen.AddOrUpdate(address, _ => (now, 1),
             (_, e) => now - e.Start > Window ? (now, 1) : (e.Start, e.Count + 1));
         if (_seen.Count > 10_000)

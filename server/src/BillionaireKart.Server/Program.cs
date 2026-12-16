@@ -177,6 +177,7 @@ app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, I
     Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
+InviteApi.Map(app);
 TallyApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);

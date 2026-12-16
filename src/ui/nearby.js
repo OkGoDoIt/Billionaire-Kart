@@ -82,5 +82,5 @@ export class Nearby {
     this.lists.add(draw); this._look();
     return { el, close: () => { this.lists.delete(draw); if (!this.lists.size) { this.rooms = []; this._look(); } } };
   }
-  _join(code) { this.online.joinedBy = { how: 'near' }; this.online.join(code); }
+  _join(code) { const O = this.online, take = O.menus.screen?.take; if (take) take(code, { how: 'near' }); else { O.joinedBy = { how: 'near' }; O.join(code); } }
 }

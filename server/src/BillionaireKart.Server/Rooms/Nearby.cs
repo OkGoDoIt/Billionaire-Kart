@@ -49,7 +49,7 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
                 if (r.Closed || r.NearNetwork != here || r.NearHost(now) is not { } host || r.Find(c.PlayerId) != null) return Task.CompletedTask;
                 open++;
                 // a full one cannot be joined, and neither can one that this copy of the game can never race in
-                if (r.Members.Count >= rooms.Settings.Current.MaxMembersPerRoom || !r.CanSeat(c)) return Task.CompletedTask;
+                if (r.IsFull || !r.CanSeat(c)) return Task.CompletedTask;
                 found.Add((host.JoinedAt, new
                 {
                     code = r.Code, name = host.Name, handle = new { title = host.Player.HandleTitle, number = host.Player.HandleNumber },

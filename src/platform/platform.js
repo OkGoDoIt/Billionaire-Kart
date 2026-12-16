@@ -126,11 +126,11 @@ const P = {
       else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
     } catch { /* unsupported or denied */ }
   },
-  /** Share a link or a picture (image: a Blob or File; anchor: the button pressed). 'shared' | 'cancelled' | 'copied' | 'unavailable'.
+  /** Share a link or a picture (image: a Blob or File; thumb: a picture that only the share sheet itself shows, beside a link's title; anchor: the button pressed). 'shared' | 'cancelled' | 'copied' | 'unavailable'.
       The game's Share buttons (ui/share.js sharePrepared, the menus, the online room) each keep their own browser
       path, which differ from the plain fallback below in its words and its last resort: they call P.share only when
       P.has('share'). The fallback is for a caller with no browser path of its own. */
-  async share({ title, text, url, image, anchor } = {}) {
+  async share({ title, text, url, image, thumb, anchor } = {}) {
     if (has('share')) {
       const args = {};
       if (title) args.title = String(title); if (text) args.text = String(text); if (url) args.url = String(url);
@@ -138,6 +138,7 @@ const P = {
       const box = anchor?.getBoundingClientRect?.();
       if (box && box.width > 0) args.anchor = { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
+      if (thumb) { try { args.thumb = { mime: thumb.type || 'image/jpeg', base64: await toBase64(thumb) }; } catch { /* the sheet goes without */ } }
       const r = await request('share.open', args);
       P.sharedWith = r.ok && typeof r.value.via === 'string' ? r.value.via.slice(0, 100) : undefined;
       // 'menu': the app showed a menu and cannot know what was picked, so nothing is said of it, as when it was cancelled

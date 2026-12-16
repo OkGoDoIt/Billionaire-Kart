@@ -1,0 +1,86 @@
+using System.Collections.Concurrent;
+using System.Text;
+using SkiaSharp;
+
+namespace BillionaireKart.Server.Web;
+
+/// <summary>
+/// The picture on a room's link (Invites.cs): the host's racer in their kart, who invites, and the room's code. Everything but
+/// the words is made ahead of time (tools/gen-invites.mjs, which has the same measures); the only thing on it that a player
+/// can choose is the name, and that is drawn as letters, at the size that fits.
+/// </summary>
+public static class InviteCard
+{
+    const int Left = 56, NameWidth = 690, NameSize = 118;
+    static readonly SKColor Ink = new(0x12, 0x14, 0x2b), Gold = new(0xff, 0xd2, 0x3c), Mint = new(0x2e, 0xe6, 0xa6);
+    static readonly SKTypeface Face = SKTypeface.FromStream(Resource("invite/LuckiestGuy.ttf")) ?? throw new InvalidOperationException("The invitation's font is not in the build.");
+    static readonly string[] Racers = [.. typeof(InviteCard).Assembly.GetManifestResourceNames().Where(n => n.StartsWith("invite/") && n.EndsWith(".jpg")).Select(n => n[7..^4]).Order()];
+    /// <summary>The last card of each room: several apps ask for one link's picture.</summary>
+    static readonly ConcurrentDictionary<string, (string Key, byte[] Jpeg)> Made = new();
+
+    static Stream Resource(string name) => typeof(InviteCard).Assembly.GetManifestResourceStream(name)!;
+
+    /// <summary>What a card shows, as a short code for its address: another name or racer is another picture.</summary>
+    public static string Version(string code, string name, string? racer) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{code}\n{name}\n{racer}")))[..10];
+
+    public static byte[] Jpeg(string code, string name, string? racer)
+    {
+        var key = Version(code, name, racer);
+        if (Made.TryGetValue(code, out var last) && last.Key == key) return last.Jpeg;
+        if (Made.Count > 200) Made.Clear();
+        var jpeg = Draw(code, name, racer);
+        Made[code] = (key, jpeg);
+        return jpeg;
+    }
+
+    static byte[] Draw(string code, string name, string? racer)
+    {
+        // a host who has not chosen yet, or a racer newer than the pictures: anyone will do, and the same one each time
+        if (racer == null || !Racers.Contains(racer)) racer = Racers[code.Sum(c => c) % Racers.Length];
+        using var back = SKBitmap.Decode(Resource($"invite/{racer}.jpg"));
+        using var surface = SKSurface.Create(new SKImageInfo(back.Width, back.Height));
+        var canvas = surface.Canvas;
+        canvas.DrawBitmap(back, 0, 0);
+
+        if (Drawable(name) is { } shown)
+        {
+            float size = NameSize;
+            while (size > 24 && Width(shown, size) > NameWidth) size -= 2;
+            Write(canvas, shown, Left, 262, size, SKColors.White, 0.09f);
+            Write(canvas, "WANTS TO RACE YOU", Left, 336, 64, Mint, 0.12f);
+        }
+        else Write(canvas, "COME AND RACE", Left, 320, 88, SKColors.White, 0.09f);   // a name in letters that the font does not have: the link's title says it
+        for (int i = 0; i < code.Length; i++) Write(canvas, code[i..(i + 1)], Left + i * 154 + 68, 402 + 130, 128, Gold, 0.06f, SKTextAlign.Center);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 88);
+        return data.ToArray();
+    }
+
+    static float Width(string text, float size) { using var font = new SKFont(Face, size); return font.MeasureText(text); }
+
+    /// <summary>The part of a name that the game's lettering has (an emoji is left out), or null when that is not the name any more.</summary>
+    internal static string? Drawable(string name)
+    {
+        var sb = new StringBuilder();
+        int letters = 0, all = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            bool has = Face.GetGlyph(rune.Value) != 0;
+            if (Rune.IsLetterOrDigit(rune)) { all++; if (has) letters++; }
+            if (has) sb.Append(rune.ToString());
+        }
+        return letters > 0 && letters == all ? string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)) : null;
+    }
+
+    /// <summary>Outlined lettering, as on the result poster (stroked in src/ui/share.js).</summary>
+    static void Write(SKCanvas canvas, string text, float x, float y, float size, SKColor fill, float edge, SKTextAlign align = SKTextAlign.Left)
+    {
+        using var font = new SKFont(Face, size) { Edging = SKFontEdging.Antialias };
+        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = size * edge * 2, StrokeJoin = SKStrokeJoin.Round, Color = Ink };
+        canvas.DrawText(text, x, y, align, font, paint);
+        paint.Style = SKPaintStyle.Fill; paint.Color = fill;
+        canvas.DrawText(text, x, y, align, font, paint);
+    }
+}

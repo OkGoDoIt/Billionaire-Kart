@@ -121,6 +121,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public string? Party { get; init; }
     public Guid? PartyBy { get; init; }
 
+    /// <summary>No seat for anyone new.</summary>
+    public bool IsFull => Members.Count >= S.MaxMembersPerRoom;
+
     /// <summary>How long a member's seat is kept for them after their connection closes.</summary>
     public long HoldMs => Ms(S.SeatHoldSeconds);
 
@@ -152,7 +155,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             else Broadcast();
             return null;
         }
-        if (Members.Count >= S.MaxMembersPerRoom) return "full";
+        if (IsFull) return "full";
 
         m = new Member
         {

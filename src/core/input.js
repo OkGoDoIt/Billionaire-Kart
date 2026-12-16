@@ -3,7 +3,7 @@
 import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
-import { hasKeyboard, notePad } from '../platform/device.js';
+import { formFactor, hasKeyboard, notePad } from '../platform/device.js';
 import { padRumble, padStop, hapticStop, nativePadFor } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
@@ -211,6 +211,8 @@ export class Input {
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
   devices() { return ['kb1', 'kb2', ...this.pads()]; }
+  /** A TV app with no controller connected: the remote is all there is to drive with. */
+  remoteAlone() { return formFactor() === 'tv' && !this.pads().length; }
 
   _kb(layout, dt, out) {
     const K = this.keyBinds[layout], down = list => list.some(c => this.keys.has(c) || this.tapped.has(c));

@@ -44,15 +44,22 @@ test('F11 and Alt+Enter toggle on every OS; macOS edit keys go to the field; the
   assert.equal(keyAction(k('f', { meta: true, control: true }), 'darwin'), null);   // the menu's Enter Full Screen
 });
 
-test('the macOS menu: About, Hide, Hide Others, Show All, Quit, and the Window menu with Close and full screen; nothing else', () => {
-  const t = macMenuTemplate('Billionaire Kart', false);
-  assert.equal(t.length, 2);
+test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what the page says', () => {
+  const said = [], t = macMenuTemplate('Billionaire Kart', false, null, id => said.push(id));
+  const own = menu => Object.fromEntries(menu.flatMap(m => m.submenu).filter(i => i.id).map(i => [i.id, i]));
+  assert.deepEqual(t.map(m => m.label || m.role), ['Billionaire Kart', 'Game', 'View', 'windowMenu', 'help']);
   assert.deepEqual(t[0].submenu.filter(i => i.role).map(i => i.role), ['about', 'hide', 'hideOthers', 'unhide', 'quit']);
-  assert.deepEqual(t[0].submenu.filter(i => i.label).map(i => i.label), ['About Billionaire Kart', 'Hide Billionaire Kart', 'Quit Billionaire Kart']);
-  assert.equal(t[1].role, 'windowMenu');
-  assert.deepEqual(t[1].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'close', 'togglefullscreen', 'front']);
-  assert.equal(t[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Enter Full Screen');
-  assert.equal(macMenuTemplate('Billionaire Kart', true)[1].submenu.find(i => i.role === 'togglefullscreen').label, 'Exit Full Screen');
+  assert.deepEqual(t[3].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'close', 'front']);
+  const full = on => macMenuTemplate('Billionaire Kart', on)[2].submenu.find(i => i.role === 'togglefullscreen').label;
+  assert.deepEqual([full(false), full(true)], ['Enter Full Screen', 'Exit Full Screen']);
+  assert.ok(Object.values(own(t)).every(i => !i.enabled), 'nothing can be chosen before the page has spoken');
+  const race = own(macMenuTemplate('Billionaire Kart', false, { items: { pause: true, gp: false }, paused: true, sound: false }));
+  assert.deepEqual([race.pause.enabled, race.pause.label, race.gp.enabled, race.gp.visible, race.achievements.visible, race.sound.checked], [true, 'Resume', false, true, false, false]);
+  own(t).gp.click();
+  assert.deepEqual(said, ['gp']);
+  // the two Mac apps have one menu
+  const swift = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/Mac/MainMenu.swift'), 'utf8');
+  for (const i of Object.values(own(t))) assert.ok(swift.includes(`game("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
 });
 
 test('a remembered rectangle that sticks out of its display is moved inside it, title bar reachable', () => {

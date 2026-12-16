@@ -1,12 +1,18 @@
 import Foundation
 import Network
+#if os(macOS)
+import AppKit
+typealias DeviceScreen = NSScreen
+#else
 import UIKit
+typealias DeviceScreen = UIScreen
+#endif
 #if os(iOS)
 import CoreTelephony
 #endif
 
 /// What the game runs on, for its play statistics: the answer to `device.info`, and `device.changed` while something in
-/// it changes (docs/native/amendments.md, "What the game runs on"). The Apple TV app shares this file.
+/// it changes (docs/native/amendments.md, "What the game runs on"). The Apple TV and Mac apps share this file.
 ///
 /// Nothing here runs before a page first asks, so a player who turned statistics off costs nothing; the two exceptions
 /// are the clock at the first load and a web process that ended. Every field is optional: what cannot be known is left
@@ -76,8 +82,8 @@ import CoreTelephony
     // MARK: the answer
 
     /// On the main thread, and so is `reply`.
-    @objc func answer(screen: UIScreen?, reply: @escaping ([String: Any]) -> Void) {
-        var v: [String: Any] = ["maker": "Apple", "osVersion": UIDevice.current.systemVersion,
+    @objc func answer(screen: DeviceScreen?, reply: @escaping ([String: Any]) -> Void) {
+        var v: [String: Any] = ["maker": "Apple", "osVersion": DeviceInfo.systemVersion,
                                 "memoryMb": Int(ProcessInfo.processInfo.physicalMemory >> 20),
                                 "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped"]
         if let hz = screen?.maximumFramesPerSecond, hz > 0 { v["refreshHz"] = hz }
@@ -161,15 +167,29 @@ import CoreTelephony
 
     // MARK: single facts
 
-    /// "iPhone18,3": the hardware, not the name the player gave it.
+    private static var systemVersion: String {
+        #if os(macOS)
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
+        #else
+        return UIDevice.current.systemVersion
+        #endif
+    }
+
+    /// "iPhone18,3" or "Mac17,9": the hardware, not the name the player gave it.
     private static func model() -> String? {
         #if targetEnvironment(simulator)
         return ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
         #else
+        #if os(macOS)
+        let name = "hw.model"   // on a Mac, hw.machine is the processor's kind
+        #else
+        let name = "hw.machine"
+        #endif
         var size = 0
-        guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 1 else { return nil }
         var text = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("hw.machine", &text, &size, nil, 0) == 0 else { return nil }
+        guard sysctlbyname(name, &text, &size, nil, 0) == 0 else { return nil }
         return String(cString: text)
         #endif
     }

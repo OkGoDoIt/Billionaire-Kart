@@ -12,7 +12,7 @@ import { RaceSession } from './game/session.js';
 import { preloadFaces } from './models/driver.js';
 import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
-import { TRACKS, loadTrack } from './content/tracks.js';
+import { TRACKS, loadTrack, trackReady } from './content/tracks.js';
 import { makeRng } from './core/util.js';
 import { track, askApp } from './core/tally.js';
 import { markAddress } from './core/links.js';
@@ -39,7 +39,7 @@ if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k =>
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
 const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
-// the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest)
+// the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest).
 const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
   document.fonts.load('40px "Luckiest Guy"').catch(() => {}),
@@ -47,9 +47,10 @@ await Promise.all([
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
-/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth. */
+/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth, but
+    not in an app, whose files are on the device: there all of them together take a few frames. */
 async function runTheRest() {
-  for (const t of TRACKS) { await loadTrack(t.id).catch(() => {}); await new Promise(r => setTimeout(r, 50)); }
+  for (const t of TRACKS) if (!trackReady(t.id)) { await loadTrack(t.id).catch(() => {}); if (P.mode !== 'bundled') await new Promise(r => setTimeout(r, 50)); }
   await preloadFaces();
 }
 /** Ask for all their files together. Done once the files are in, which on a slow device is long before they have all run; a browser that does not say (Safari before 17) is done when they have. */
@@ -121,6 +122,7 @@ if (q.get('view') === 'kart') {
   boot.done();
 } else {
   app.toTitle(firstGrid);
+  if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   boot.step(5);
   app.run();
   // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does
@@ -144,8 +146,9 @@ if (q.get('view') === 'kart') {
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
   markAddress();
+  if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) app.titleUp(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
 }

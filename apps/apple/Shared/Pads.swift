@@ -270,6 +270,10 @@ final class Pads {
     private func connected(_ c: GCController) {
         // The pads WebKit offers the page as gamepads are the extended gamepads; the rest get no slot.
         guard c.extendedGamepad != nil else { return }
+        #if targetEnvironment(simulator)
+        // every Simulator has a pretend "Gamepad", which the game would take for a controller in somebody's hands
+        if c.vendorName == "Gamepad" { return }
+        #endif
         // WebKit names a pad "<vendorName> Extended Gamepad"; with no vendor name there is nothing the page could
         // match, so the name stays empty (the page then maps it only when it is the one pad) and the log says the
         // product category.

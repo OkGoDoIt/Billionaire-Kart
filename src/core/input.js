@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
 import { formFactor, hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop, hapticStop, nativePadFor } from '../platform/haptics.js';
+import { padRumble, padStop, hapticStop, nativePadFor, appPads } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -141,6 +141,7 @@ export class Input {
     this.touch = { active: false, steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 };
     this.tilt = { enabled: false, value: 0, available: false };
     // flick to trick: `seq` counts flicks; `dir` is the last one's spin (-1 left, 1 right, 0 flip)
+    this.heldSideways = null; this._heldFor = 0; this.onHeld = null;   // how a phone is held, from its motion sensor (see _hold)
     this.motion = { enabled: false, available: false, seq: 0, dir: 0, at: -1e9, peak: { turn: 0, twist: 0, jolt: 0 } };
     this._tiltHist = []; this._tiltHoldUntil = 0;
     this.onMenu = null;                    // (action, device) => void
@@ -216,6 +217,8 @@ export class Input {
 
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
+  /** Is there a controller to show and explain? An app hears of one as it connects, a browser at its first press; a Steam Deck is one. */
+  hasPad() { return this.pads().length > 0 || appPads().length > 0 || formFactor() === 'handheld'; }
   devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
   /** A TV app with no controller connected, and no phone that is there (one that has dropped out is not): the remote is all there is to drive with. */
   remoteAlone() { return formFactor() === 'tv' && !this.pads().length && !this.phones?.anyHere; }
@@ -298,8 +301,10 @@ export class Input {
     for (let i = 0; i < Math.min(4, gps.length); i++) if (gps[i]?.connected) now.add(i);
     // a page in the background may be shown no pads at all: only a page in front can tell a pad is gone
     const front = !globalThis.document || (!document.hidden && document.hasFocus?.() !== false);
-    if (front) for (const i of this.padsSeen) if (!now.has(i)) this._padGone(i);
-    for (const i of now) if (!this.padsSeen.has(i)) { this.padsSeen.add(i); this.onPadFound?.(i); }
+    let changed = false;
+    if (front) for (const i of this.padsSeen) if (!now.has(i)) { this._padGone(i); changed = true; }
+    for (const i of now) if (!this.padsSeen.has(i)) { this.padsSeen.add(i); this.onPadFound?.(i); changed = true; }
+    if (changed) this.onPads?.();
   }
   _padGone(index) {
     this._endPulse(index);
@@ -438,11 +443,23 @@ export class Input {
     } catch { return 'retry'; }   // NotAllowedError: not asked from a tap; ask again on the next one
   }
   disableMotion() { this.motion.enabled = false; }
+  /** The motion sensor has been asked for and is listened to, whether or not flicks are on. */
+  get motionHeard() { return !!this._motionBound; }
+
+  /** How the phone is held, by gravity, once it has been held that way for a moment; flat on a table it stays as it was.
+      The system's rotation lock does not change it, which is the point (App#_turnScreen). */
+  _hold(g) {
+    const x = Math.abs(g?.x || 0), y = Math.abs(g?.y || 0), side = x > y * 1.4 ? true : y > x * 1.4 ? false : null, now = performance.now();
+    if (side === null || Math.max(x, y) < 5 || side === this.heldSideways) { this._heldFor = 0; return; }
+    if (!this._heldFor) this._heldFor = now;
+    else if (now - this._heldFor > 400) { this._heldFor = 0; this.heldSideways = side; this.onHeld?.(); }
+  }
 
   _onMotion(e) {
     const r = e.rotationRate, a = e.acceleration, m = this.motion;
     if (r?.beta == null && a?.x == null) return;   // the browser fires empty events where there is no sensor
     m.available = true;
+    this._hold(e.accelerationIncludingGravity);
     if (!m.enabled) return;
     const side = screenTurn() % 180 !== 0;
     // twist: the same axis and sign tilt steering reads, so a twist right is positive

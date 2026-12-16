@@ -138,6 +138,9 @@ flick for a trick); the question itself is the game's and WebKit's.
 | `Store` | the archive that is uploaded | `BK_EDITION=store`, `BK_GAME_UPDATES=NO` |
 | `Store Debug` | trying the edition, with the debug switches | the same |
 
+The Mac app has the same two configurations, in the scheme **Billionaire Kart (Mac App Store)**. Its Help menu leaves out the link to the
+website (`src/platform/menubar.js`).
+
 `scripts/build-game.sh` builds the edition when `BK_EDITION` is set. It refuses one in an app that may update itself, and
 an archive also has to pass the quick check. The scheme `BillionaireKart-iOS` is unchanged.
 

@@ -40,9 +40,9 @@ export function formFactor() {
   } catch { return 'desktop'; }
 }
 
-/** Does this player have a keyboard to read key names from? */
+/** Does this player have a keyboard to read key names from? A phone or a tablet has one once a key is pressed. */
 export function hasKeyboard() {
-  if (!shell) return true;
+  if (!shell) return usedKeyboard || !g?.matchMedia?.('(pointer: coarse)').matches;
   const f = formFactor();
   if (f === 'desktop') return true;
   if (f === 'tv') return false;
@@ -65,6 +65,11 @@ export function primaryInput() {
   if (last === 'pad' || (last === null && (f === 'tv' || f === 'handheld'))) return 'pad';
   return 'keyboard';
 }
+
+/** A phone's screen: too small to race upright as well as sideways. An iPad mini and an opened folding phone are not, and a
+    folding phone that is closed is. Asked each time, because a phone can be opened; the window is
+    looked at too, in case the screen is still given as it was. */
+export const smallScreen = () => Math.max(Math.min(g.screen.width, g.screen.height), Math.min(g.innerWidth, g.innerHeight)) < 600;
 
 /** "phone" or "tablet", for words like "flick your phone". */
 export function handheldWord() {

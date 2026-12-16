@@ -1,4 +1,10 @@
+#if os(macOS)
+import AppKit
+typealias ScreenController = NSViewController
+#else
 import UIKit
+typealias ScreenController = UIViewController
+#endif
 import GameKit
 
 /// Web ids to Game Center ids and units (architecture 7.1). Only what BillionaireKart.gamekit defines is ever
@@ -75,7 +81,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     static let accessPointScreens: Set<String> = ["title", "main"]
 
     private weak var bridge: BridgeHost?
-    private weak var host: UIViewController?
+    private weak var host: ScreenController?
     #if DEBUG
     private let fake: Bool
     #endif
@@ -85,14 +91,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
     private var playerID: String?
     /// Game Center's sign-in screen, waiting for the title or main menu.
-    private var signInScreen: UIViewController?
+    private var signInScreen: ScreenController?
     private var screen: String?
     private var accessPointOn = false
     private var started = false
     /// False while something else owns the screen's corners (the game is on the TV).
     var overlaysAllowed: () -> Bool = { true }
 
-    private init(bridge: BridgeHost, host: UIViewController, fake: Bool) {
+    private init(bridge: BridgeHost, host: ScreenController, fake: Bool) {
         self.bridge = bridge
         self.host = host
         #if DEBUG
@@ -101,7 +107,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     /// Announces `services` with achievements and leaderboards, registers its commands, and starts signing in.
-    static func attach(to bridge: BridgeHost, host: UIViewController, fake: Bool) -> Services {
+    static func attach(to bridge: BridgeHost, host: ScreenController, fake: Bool) -> Services {
         let s = Services(bridge: bridge, host: host, fake: fake)
         bridge.addCaps(caps)
         bridge.onRequest("services.status", cap: "services") { [weak s] _, reply in
@@ -143,7 +149,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
     }
 
-    private func authenticated(_ vc: UIViewController?, _ error: Error?) {
+    private func authenticated(_ vc: ScreenController?, _ error: Error?) {
         if let vc {
             signInScreen = vc
             BKLog.say("services: Game Center has a sign-in screen; it waits for the title or main menu")
@@ -202,11 +208,11 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private func presentSignInIfOnMenu() {
         // the title or the main menu only: never over a race or any other screen, never while the game is on the TV
         guard let vc = signInScreen, Services.accessPointScreens.contains(screen ?? ""), let host,
-              host.presentedViewController == nil, UIApplication.shared.applicationState == .active, overlaysAllowed()
+              isFree(host), overlaysAllowed()
         else { return }
         signInScreen = nil
         BKLog.say("services: showing Game Center's sign-in screen on \(screen ?? "?")")
-        host.present(vc, animated: true)
+        present(vc, over: host)
     }
 
     // MARK: what the page is showing (app.state, from LoadController)
@@ -233,6 +239,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         #endif
         BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))")
         if on { GKAccessPoint.shared.location = .topLeading }
+        #if os(macOS)
+        GKAccessPoint.shared.parentWindow = host?.view.window
+        #endif
         GKAccessPoint.shared.isActive = on
     }
 
@@ -313,7 +322,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             lid = id
         }
         guard signedIn else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "signed out"))) }
-        guard let host, host.presentedViewController == nil, UIApplication.shared.applicationState == .active else {
+        guard let host, isFree(host) else {
             return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
         }
         #if DEBUG
@@ -332,10 +341,38 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
         vc.gameCenterDelegate = self
         BKLog.say("services: show \(view)\(lid.map { " \($0)" } ?? "")")
-        host.present(vc, animated: true) { reply(.success([:])) }
+        present(vc, over: host) { reply(.success([:])) }
     }
 
     func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
+        #if os(macOS)
+        GKDialogController.shared().dismiss(self)
+        #else
         gameCenterViewController.dismiss(animated: true)
+        #endif
+    }
+
+    /// The app is in front, with nothing of its own over the game.
+    private func isFree(_ host: ScreenController) -> Bool {
+        #if os(macOS)
+        return NSApp.isActive && host.view.window?.attachedSheet == nil
+        #else
+        return host.presentedViewController == nil && UIApplication.shared.applicationState == .active
+        #endif
+    }
+
+    private func present(_ vc: ScreenController, over host: ScreenController, done: (() -> Void)? = nil) {
+        #if os(macOS)
+        // On a Mac, Game Center's screens have a presenter of their own.
+        if let screen = vc as? NSViewController & GKViewController {
+            GKDialogController.shared().parentWindow = host.view.window
+            GKDialogController.shared().present(screen)
+        } else {
+            host.presentAsSheet(vc)
+        }
+        done?()
+        #else
+        host.present(vc, animated: true, completion: done)
+        #endif
     }
 }

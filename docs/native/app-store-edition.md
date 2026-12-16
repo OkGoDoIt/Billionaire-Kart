@@ -55,6 +55,7 @@ A track's scenery counts as race code: trees and pillars are solid, and drawing 
 `node tools/edition-check.mjs` builds both copies from the working tree, uncommitted edits included, and fails when the
 edition
 
+- shows a character that an iPhone draws as Apple's emoji: write U+FE0E after it
 - shows a banned word in anything to read, or carries a picture or a spoken line that is neither its own nor in `seen.json`
 - lacks a racer, a track, a sound, or a file, or carries one it should have left out
 - would race differently: other hashes, other code in a race file once every string is emptied, other numbers in a track,

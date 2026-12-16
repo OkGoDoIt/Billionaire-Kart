@@ -3,7 +3,7 @@
    for the purpose and says nothing about anyone; what it belongs to is only in the statistics. While a player has
    statistics turned off there are no codes, and links are as they were. */
 import P from '../platform/platform.js';
-import { keptAt } from './server.js';
+import { keptAt, roomOf } from './server.js';
 import { ownCode, newCode, track } from './tally.js';
 
 /** This address with a code in it, or as it is when there is none. */
@@ -39,6 +39,6 @@ export function markAddress() {
 export function linkOpened(url) {
   try {
     const u = new URL(url), share = /^\/s\/([A-Za-z0-9]{10,16})\/?$/.exec(u.pathname)?.[1] || u.searchParams.get('c') || undefined;
-    track('link_open', { code: codeIn(url), room: u.searchParams.get('room')?.slice(0, 8) || undefined, share: share?.slice(0, 16) });
+    track('link_open', { code: codeIn(url), room: roomOf(u.href) || undefined, share: share?.slice(0, 16) });
   } catch { /* not an address */ }
 }

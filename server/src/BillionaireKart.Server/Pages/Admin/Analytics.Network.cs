@@ -93,7 +93,7 @@ public sealed partial class AnalyticsModel
         JoinedHow = (await db.Database.SqlQuery<Counted>($"""
             SELECT coalesce(e.props->>'how', '') AS "K", count(*)::int AS "N" FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
             WHERE NOT v.automated AND e.at >= {Slice.From} AND e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false' GROUP BY 1
-            """).ToListAsync()).Select(c => (c.K switch { "link" => "A link", "scan" => "Scanning the QR code", "typed" => "Typing the four letters", "back" => "Coming back to the room", _ => "Not recorded" }, c.N)).OrderByDescending(x => x.N).ToList();
+            """).ToListAsync()).Select(c => (c.K switch { "link" => "A link", "scan" => "Scanning the QR code", "typed" => "Typing the four letters", "near" => "A room nearby", "paste" => "Pasting a message", "back" => "Coming back to the room", _ => "Not recorded" }, c.N)).OrderByDescending(x => x.N).ToList();
         int sent = (await db.Database.SqlQuery<int>($"SELECT count(DISTINCT props->>'code')::int AS \"Value\" FROM analytics_events WHERE at >= {Slice.From} AND name IN ('share', 'invite') AND coalesce(props->>'how', '') NOT IN ('cancelled', 'failed', 'preparing', 'again')").ToListAsync())[0];
         var followed = NetPeople.Where(p => p.Followed >= Slice.From).ToList(); var came = followed.Where(p => p.First >= Slice.From && p.By != null).ToList(); var raced = came.Where(p => p.Races > 0).ToList();
         Links = (sent, followed.Count, came.Count, raced.Count, raced.Count(p => p.Brought.Any(b => b.How != Told.Maybe)));

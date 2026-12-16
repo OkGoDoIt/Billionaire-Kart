@@ -1,0 +1,86 @@
+/* What a game that was closed comes back to: the cup that was under way, and the online room. A phone ends a game that is
+   in the background whenever it likes, a TV does too, and a page can crash or be reloaded.
+
+   The cup is kept under a save key of its own, at each race start and after each result, so inside an app the app holds it
+   too (src/platform/store.js; on an Apple TV nothing else lasts). A cup that is over is written as over, not removed,
+   because the app's copy of a key cannot be removed. The room is only a note that this player was in it a moment ago: the
+   server holds the seat, and knows the player. */
+import { mirrorSet } from '../platform/store.js';
+import { CUP_BY_ID, cupTracks, cupOrder } from '../content/cups.js';
+import { RACER_BY_ID } from '../content/racers.js';
+import { CLASSES } from '../race/kart.js';
+import P from '../platform/platform.js';
+
+const CUP = 'billionaire-kart-v2:cup', CUP_MS = 7 * 24 * 3600e3;   // a week: the next evening, or the next weekend
+const ROOM = 'bk-room', NOTE_MS = 5000;
+/* How long after the note was last written the seat is worth going back to: what the server holds it for (SeatHoldSeconds,
+   and FriendsSeatHoldMinutes in a friends' room), less a little for the way there. */
+const HELD_MS = { public: 110e3, friends: 19 * 60e3 };
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const text = v => (typeof v === 'string' ? v.slice(0, 40) : '');
+
+/* ---------- the cup ---------- */
+let kept;   // what was last written or read; undefined until asked
+const put = c => { kept = c; const json = JSON.stringify(c); try { localStorage.setItem(CUP, json); } catch { /* no storage: for this visit */ } mirrorSet(CUP, json); };
+
+/** Keep the cup as it stands: `raced` when the results of race `index` are in it, false while that race is on. */
+export function keepCup(app, raced) {
+  const g = app.gp, f = app.flow, c = f.challenge;
+  put({
+    at: Date.now(), cup: g.cup.id, index: g.index, raced: !!raced, cc: g.cc, level: g.level, grid: g.grid, order: g.order, totals: g.totals, places: g.places,
+    racers: f.racers, devices: f.devices, names: f.racers.map((_, i) => app.playerName(i)),
+    ...(c?.mode === 'cup' && { challenge: { id: c.id, mode: c.mode, cup: c.cup, points: c.points, cc: c.cc } }),
+  });
+}
+/** The cup has ended, or its player left before there was anything to come back to. */
+export function dropCup() { if (keptCup()) put({ at: Date.now(), over: true }); }
+
+/** The cup to go on with, or null: { cup, tracks, index, raced, next, racers, devices, names, … }, `next` being the race that
+    comes now (its place in the cup), or the number of races when only the final standings are left. */
+export function keptCup() {
+  if (kept === undefined) { kept = null; try { kept = JSON.parse(localStorage.getItem(CUP)); } catch { /* none */ } }
+  const c = kept, cup = isObj(c) && !c.over && CUP_BY_ID[c.cup], tracks = cup ? cupTracks(cup) : [];
+  // read as a stranger's: an old copy of the game, or a damaged one, may have written it
+  const racers = v => Array.isArray(v) && v.every(id => typeof id === 'string' && Object.hasOwn(RACER_BY_ID, id)), age = Date.now() - c?.at;
+  if (!cup || !(age < CUP_MS) || !Number.isInteger(c.index) || c.index < 0 || c.index >= tracks.length || !CLASSES[c.cc]) return null;
+  if (!racers(c.racers) || !racers(c.grid) || !c.racers.length || c.racers.length > 4 || (c.order && !racers(c.order))) return null;
+  const field = [...c.grid, ...c.racers], n = c.index + (c.raced ? 1 : 0);
+  if (field.length !== 8 || new Set(field).size !== 8 || !isObj(c.totals) || !isObj(c.places)) return null;
+  if (!field.every(id => Number.isFinite(c.totals[id]) && Array.isArray(c.places[id]) && c.places[id].every(p => Number.isInteger(p)))) return null;
+  const list = v => c.racers.map((_, i) => text(v?.[i]));
+  return { ...structuredClone(c), cup, tracks, next: n, level: ['easy', 'normal', 'hard'].includes(c.level) ? c.level : 'normal', devices: list(c.devices), names: list(c.names) };
+}
+/** "Seed Round Cup · Race 3 of 4 · 2nd", in parts: { title, race, races, place }. place: the best local player's, once a race has been run. */
+export function cupNow(c = keptCup()) {
+  if (!c) return null;
+  const order = cupOrder(c.totals, c.places);
+  return { title: c.cup.name, race: Math.min(c.next + 1, c.tracks.length), races: c.tracks.length, place: c.next ? Math.min(...c.racers.map(id => order.indexOf(id) + 1)) : null, over: c.next >= c.tracks.length };
+}
+
+/* ---------- the room ---------- */
+/* In a browser the note belongs to the tab, which is what reloads: another tab is another visit. */
+const store = () => (P.native ? localStorage : sessionStorage);
+let noted = false;
+const note = room => {
+  try {
+    if (room) store().setItem(ROOM, JSON.stringify({ code: room.code, public: !!room.public, at: Date.now() })); else if (noted) store().removeItem(ROOM);
+    noted = !!room;
+  } catch { /* no storage */ }
+};
+/** Note the room this player is in, every few seconds and as the page goes. */
+export function watchRoom(app) {
+  const tell = () => note(app.online?.room || null);
+  setInterval(tell, NOTE_MS);
+  for (const ev of ['pagehide', 'visibilitychange']) addEventListener(ev, tell, true);
+  P.on('pause', tell);
+}
+/** The code of the room this player was in a moment ago, once: whatever comes of it, it is not tried again. */
+export function roomBefore() {
+  let r = null;
+  try { r = JSON.parse(store().getItem(ROOM)); store().removeItem(ROOM); } catch { /* none */ }
+  const age = Date.now() - r?.at;
+  return isObj(r) && /^[A-Z]{4}$/.test(r.code) && age >= 0 && age < (r.public ? HELD_MS.public : HELD_MS.friends) ? r.code : null;
+}
+/** The player means to leave the game: nothing to come back to. */
+export const forgetRoom = () => { noted = true; note(null); };

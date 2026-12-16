@@ -1,10 +1,11 @@
 /* Your name on your own row in a friends' room (online.js memberList). It reads as a name, like everyone else's, and the
-   button beside Change racer turns it into a field. The save remembers what is typed; with nothing typed, or the field
-   left empty, it is the preset name. Public rooms have none of this: nobody types there. */
+   button beside Change racer turns it into a field. The save remembers what is typed; with nothing typed it is the name
+   the app suggests, if it does, and with that or the field left empty, the preset name. Public rooms have none of this: nobody types there. */
 import { h } from './menus.js';
 import P from '../platform/platform.js';
 import { primaryInput } from '../platform/device.js';
 import { keepInView } from './typing.js';
+import { roomNameOf, onSuggestedName } from '../platform/rooms.js';
 
 const MAX = 16, SEND_MS = 400;
 const tidy = text => text.replace(/\s+/g, ' ').trim();
@@ -22,7 +23,7 @@ export function roomName(M, { row, save, send }) {
   // the press that takes the keyboard from the field ends the typing; it must not start it again
   btn.addEventListener('pointerdown', () => { pressed = typing; });
 
-  const draw = name => { preset = name; shown.textContent = save.roomName || preset; box.dataset.preset = preset; fit(); };
+  const draw = name => { preset = name; shown.textContent = roomNameOf(save) || preset; box.dataset.preset = preset; fit(); };
   // a name of very wide letters is set a little smaller, so that it keeps to one line
   const ruler = document.createElement('canvas').getContext('2d');
   const fit = () => {
@@ -36,14 +37,14 @@ export function roomName(M, { row, save, send }) {
 
   const keep = () => {
     const name = tidy(field.value) === preset ? '' : tidy(field.value);
-    if (name !== save.roomName) save.roomName = name;
+    if (name !== roomNameOf(save)) save.roomName = name;   // a suggestion that was left as it is stays one
     return name;
   };
   const tell = () => { clearTimeout(timer); timer = null; send(keep()); };
   const start = () => {
     if (typing) return;
     M.focus(btn, false);
-    typing = true; field.value = save.roomName;
+    typing = true; field.value = roomNameOf(save);
     shown.replaceWith(box); label.textContent = 'Done'; row.classList.add('typing');
     view = keepInView(field, row);
     field.focus({ preventScroll: true }); field.select(); fit();
@@ -73,7 +74,7 @@ export function roomName(M, { row, save, send }) {
     if (!own || over) start();
     if (!own) return;
     const r = (over ? field : row).getBoundingClientRect();
-    const answer = await P.textInput({ title: 'Your name', value: over ? field.value : save.roomName, maxLength: MAX, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
+    const answer = await P.textInput({ title: 'Your name', value: over ? field.value : roomNameOf(save), maxLength: MAX, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
     if (answer.ok && typeof answer.value.value === 'string') { field.value = answer.value.value; field.value = field.value.slice(0, MAX); tell(); draw(preset); }
     done();
   };

@@ -80,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs)
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -114,7 +114,7 @@ function fakeShell(cfg) {
   window.BKShell = {
     v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
-    bundledBuild: '0'.repeat(40), kept: cfg.kept, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    bundledBuild: '0'.repeat(40), kept: cfg.kept, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets, ...cfg.more,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
@@ -794,11 +794,15 @@ async function menubarCases() {
 }
 
 const SKIP = Symbol('skip');
+/* cases in files of their own (tools/platform-cases/), handed the tools above */
+const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
+const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
+  if (ONLY === 'rooms') { await rooms(); throw SKIP; }
   if (!ONLY || ONLY === 'tv') { await (await import('./platform-cases/apple-tv.mjs')).appleTVCases({ open, ok, wait, posts, racing, clean, root: ROOT }); if (ONLY) throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -2171,6 +2175,7 @@ try {
     }
   }
   await nameCases();
+  await rooms();
   await servicesCases();
   await menubarCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }

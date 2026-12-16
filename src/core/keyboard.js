@@ -8,7 +8,28 @@ const defaults = {
   kb2: { left: ['ArrowLeft'], right: ['ArrowRight'], gas: ['ArrowUp'], brake: ['ArrowDown'], drift: ['ShiftRight', 'Slash'], item: ['Period', 'Enter'], rear: ['Comma'] },
 };
 const labels = { Space: 'Space', Enter: 'Enter', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Minus: '−', Equal: '=', Backquote: '`', IntlBackslash: 'Intl \\', IntlRo: 'Intl Ro', IntlYen: '¥', CapsLock: 'Caps Lock', Home: 'Home', End: 'End', PageUp: 'Page Up', PageDown: 'Page Down', Insert: 'Insert' };
+/* What is printed on this keyboard's keys. A key is known by its place, with the name an American keyboard gives it: the key
+   beside Tab is KeyQ, and says A in France. Empty until the browser or the app has said. */
+let printed = {};
+/** keys: { KeyW: 'z', … }. Letters and punctuation; a digit is on every number key, whatever else is. */
+export function setPrinted(keys) {
+  printed = {};
+  for (const [code, text] of Object.entries(keys || {})) {
+    if (typeof text !== 'string' || !/^(Key[A-Z]|Comma|Period|Slash|Backslash|BracketLeft|BracketRight|Semicolon|Quote|Minus|Equal|Backquote|Intl\w+)$/.test(code)) continue;
+    const up = text.trim().toLocaleUpperCase(), name = [...up].length === 1 ? up : text.trim();   // (ß has no capital of one letter)
+    if ([...name].length === 1 && !/\p{C}/u.test(name)) printed[code] = name;
+  }
+}
+/** Ask the browser, where it can say (Chromium), now and whenever the window comes back: the layout may have been changed
+    meanwhile. An app whose web view cannot sends 'keyboard.layout'. Nothing of this leaves the device. */
+export function readLayout(on) {
+  const ask = () => navigator.keyboard?.getLayoutMap?.().then(map => setPrinted(Object.fromEntries(map)), () => {});
+  on?.('keyboard.layout', d => setPrinted(d.keys));
+  if (!navigator.keyboard?.getLayoutMap) return;
+  ask(); addEventListener('focus', ask);
+}
 export function keyName(code) {
+  if (Object.hasOwn(printed, code)) return printed[code];
   if (Object.hasOwn(labels, code)) return labels[code];
   if (/^(Key[A-Z]|Digit[0-9])$/.test(code)) return code.slice(-1);
   if (/^Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Equal|Comma)$/.test(code)) return 'Num ' + code.slice(6);

@@ -117,6 +117,13 @@
 .pad-code { box-sizing: border-box; width: calc(var(--p) * 260); height: max(48px, var(--p) * 84); border: calc(var(--p) * 5) solid #fff; border-radius: calc(var(--p) * 20); background: rgba(18,20,43,0.9); color: var(--gold); font: normal calc(var(--p) * 54)/1 var(--display); letter-spacing: 0.12em; text-align: center; text-transform: uppercase; padding: 0.14em 0 0 0.12em; outline: none; touch-action: auto; user-select: text; -webkit-user-select: text; }
 .pad-code:focus { border-color: var(--gold); }
 
+/* inside our app the game's upright styles are here too (styles/portrait.css): the logo keeps the page's own sizes */
+.pad .logo-top { font-size: calc(var(--u) * 7.2); } .pad .logo-main { font-size: calc(var(--u) * 19); }
+/* what the screen calls this player. At the top: the keyboard has the rest */
+.pad.plain.called { justify-content: flex-start; padding-top: calc(var(--p) * 20 + var(--safe-t)); gap: calc(var(--p) * 16); } .pad.plain.called form { flex-direction: row; gap: calc(var(--p) * 14); } .pad.plain.called .btn { min-width: calc(var(--p) * 130); min-height: max(48px, var(--p) * 62); font-size: calc(var(--p) * 30); }
+.pad-code.pad-called { width: calc(var(--p) * 400); height: max(48px, var(--p) * 62); font-size: max(16px, var(--p) * 30); letter-spacing: 0; text-transform: none; color: #fff; padding: 0.14em 0.5em 0; appearance: none; -webkit-appearance: none; } .pad-called::-webkit-search-cancel-button { display: none; }
+@media (orientation: portrait) { .pad.plain.called { padding-top: calc(var(--p) * 74 + var(--safe-t)); } .pad.plain.called form { flex-direction: column; } .pad-code.pad-called { width: calc(var(--p) * 330); } }
+
 /* ---- pick your racer: everybody on one screen, every name whole ---- */
 .pad-pick { position: absolute; inset: 0; display: flex; flex-direction: column; gap: calc(var(--p) * 8); padding: calc(var(--p) * 10 + var(--safe-t)) calc(var(--p) * 12 + var(--safe-r)) calc(var(--p) * 8 + var(--safe-b)) calc(var(--p) * 12 + var(--safe-l)); }
 .pad-pick header { flex: none; display: flex; align-items: center; gap: calc(var(--p) * 14); } .pad-pick header b { font-size: calc(var(--p) * 44); } .pad-pick header h1 { font-size: calc(var(--p) * 32); } .pad .pad-pick .btn { flex: none; white-space: nowrap; width: calc(var(--p) * 350); margin-left: auto; min-height: max(48px, var(--p) * 54); font-size: calc(var(--p) * 27); }

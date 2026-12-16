@@ -194,12 +194,12 @@ export class RaceSession {
         if (e.type === 'finish') { app.input.stopRumble(p); this._slowMo(); }
         else if (!kart.finished) {
           if (e.type === 'hit') { const big = e.data.kind === 'tumble'; app.input.rumble(p, 1, big ? 1 : 0.8, big ? 520 : 380); this._hitStop(big ? 0.11 : e.data.kind === 'zap' ? 0.06 : 0.08); }
-          else if (e.type === 'miniTurbo') app.input.rumble(p, 0.2 + e.data * 0.15, 0.5, 90 + e.data * 40);
-          else if (e.type === 'wall') app.input.rumble(p, Math.min(1, e.data.v / 14), 0.3, 140);
+          else if (e.type === 'miniTurbo') app.input.rumble(p, 0.2 + e.data * 0.15, 0.5, 90 + e.data * 40, { right: 0.25 + e.data * 0.2 });
+          else if (e.type === 'wall') app.input.rumble(p, Math.min(1, e.data.v / 14), 0.3, 140, { left: Math.min(1, e.data.v / 14) });
           else if (e.type === 'land' && e.data > 9) app.input.rumble(p, 0.5, 0.2, 110);
-          else if (e.type === 'boost') app.input.rumble(p, 0.25, 0.6, 180);
+          else if (e.type === 'boost') app.input.rumble(p, 0.25, 0.6, 180, { right: 0.6 });
           else if (e.type === 'bump') app.input.rumble(p, 0.4, 0.3, 90);
-          else if (e.type === 'driftTier' && e.data > 0) app.input.rumble(p, 0.1, 0.5, 70);
+          else if (e.type === 'driftTier' && e.data > 0) app.input.rumble(p, 0.1, 0.5, 70, { right: 0.15 + e.data * 0.1 });
         }
       }
       const heard = !this.menuOpen && this.routeCues?.kartEvent(e, kart);
@@ -256,6 +256,7 @@ export class RaceSession {
         if (this.rec && !race.frozen) this.rec.sample(race.time, race.players[0]);
       }
       this._keepCarry(inputs, stepped);
+      this._brakeFeel(inputs);
       for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
       if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
       if (this.phase === 'racing' && race.state !== 'done') this.tally?.frame(frameTime);
@@ -280,6 +281,15 @@ export class RaceSession {
     const s = inputs[0];
     if (this.race.players.length === 1 && !s.brake && !this.race.frozen && this.app.input.remoteAlone?.()) s.throttle = 1;
     return inputs;
+  }
+
+  /** Braking hard from speed is felt in the trigger that does it, on a controller with motors in its triggers. */
+  _brakeFeel(inputs) {
+    this.race.players.forEach((k, i) => {
+      const hard = (inputs[i]?.brake || 0) > 0.6, was = this.braked?.[i];
+      if (hard && !was && k.grounded && !k.finished && k.speed > k.baseTop * 0.6) this.app.input.rumble(i, 0, 0, 160, { left: 0.45 }, true);
+      (this.braked ||= [])[i] = hard;
+    });
   }
 
   /** Buttons are read once a frame, but a frame can run no race step at all (a display faster than the
@@ -312,6 +322,7 @@ export class RaceSession {
     const n0 = net.n;
     while (net.n < target) { view.snapshot(); race.step(STEP, think()); this.routeCues?.step(!this.menuOpen); }
     this._keepCarry(inputs, net.n > n0);
+    this._brakeFeel(inputs);
     for (let i = 0; i < view.cams.length && i < race.players.length; i++) view.cams[i].rear = !!inputs[i]?.rear && !this.autopilots;
     if (this.phase === 'countdown' && !race.frozen) this.phase = 'racing';
     if (this.phase === 'racing' && net.phase === 'race') this.tally?.frame(dt);

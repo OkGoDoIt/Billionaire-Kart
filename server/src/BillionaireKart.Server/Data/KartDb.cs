@@ -165,6 +165,8 @@ public sealed class RoomStay
     public string Code { get; set; } = "";
     public bool Public { get; set; }
     public Guid PlayerId { get; set; }
+    /// <summary>What they called themselves in this friends' room, if they typed a name: the last one, when they changed it. For the admin's pages.</summary>
+    public string? Name { get; set; }
     /// <summary>They opened the room, or ended up running it.</summary>
     public bool Host { get; set; }
     public DateTimeOffset JoinedAt { get; set; }

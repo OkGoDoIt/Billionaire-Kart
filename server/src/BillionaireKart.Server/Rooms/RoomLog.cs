@@ -7,7 +7,7 @@ namespace BillionaireKart.Server.Rooms;
 /// <summary>
 /// Who was in a room together, and for how long: a row for each player's stay, for the admin's Network section. Rooms
 /// hand stays over and go on at once; they are written one after another in the background, and a database that is away
-/// costs the statistics, never a room. A name typed in a friends' room is not part of it.
+/// costs the statistics, never a room. A name they typed in a friends' room is kept with the stay, so the admin can tell who is who.
 /// </summary>
 public sealed class RoomLog(IServiceScopeFactory scopes, ILogger<RoomLog> log) : BackgroundService
 {
@@ -20,6 +20,9 @@ public sealed class RoomLog(IServiceScopeFactory scopes, ILogger<RoomLog> log) :
         _work.Writer.TryWrite(async db => { db.RoomStays.Add(stay); await db.SaveChangesAsync(); });
         return stay.Id;
     }
+
+    /// <summary>They typed a name for this friends' room.</summary>
+    public void Named(Guid stay, string name) => _work.Writer.TryWrite(db => db.RoomStays.Where(s => s.Id == stay && !s.Public).ExecuteUpdateAsync(u => u.SetProperty(s => s.Name, name)));
 
     /// <summary>They left. <paramref name="races"/> are the room's races they drove in, by number.</summary>
     public void Left(Guid stay, bool host, int[] races)

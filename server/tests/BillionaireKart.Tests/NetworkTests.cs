@@ -137,15 +137,33 @@ public sealed class NetworkTests(TestApp app)
             await again.Send(new { t = "create" });
             var mine = await again.Room(_ => true);
             Assert.DoesNotContain("Dana", mine.GetRawText());
-            // a name typed in a friends' room shows while they are there; only the room knows it
+            // the names they type with friends are kept too: the one used most, and all of them on their page
             await again.Send(new { t = "name", name = "Danimal" });
             await again.Room(m => m.MemberOf(friend.Id).Str("name") == "Danimal");
             Assert.Contains("as “Danimal”", await Page($"/person?id={friendAt}"));
             Assert.Contains("as “Danimal”", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin")));
             await again.Send(new { t = "leave" });
         }
-        for (int i = 0; i < 50 && (await Page($"/person?id={friendAt}")).Contains("Danimal"); i++) await Task.Delay(50);
-        Assert.DoesNotContain("Danimal", await Page($"/person?id={friendAt}"));
+        await using (var again = await app.NewGamer(friend.Cookie))
+            foreach (var typed in new[] { "danimal", "Dee" })
+            {
+                await again.Send(new { t = "create" });
+                await again.Room(m => m.GetProperty("members").GetArrayLength() == 1);
+                await again.Send(new { t = "name", name = typed });
+                await again.Room(m => m.MemberOf(friend.Id).Str("name") == typed);
+                await again.Send(new { t = "leave" });
+                await Task.Delay(100);
+            }
+        await app.Factory.Services.GetRequiredService<RoomLog>().FlushAsync();
+        var named = await Page($"/person?id={friendAt}");
+        Assert.Matches("danimal</b> <span class=\"sub\">2 rooms.*Dee</b> <span class=\"sub\">1 room", named.ReplaceLineEndings(" "));
+        Assert.Contains("★ Dana from climbing", named);   // the admin's own name still comes first
+        await Call(friendAt, "");
+        Assert.Contains("“danimal”", await Page("?days=7&view=people"));
+        Assert.Contains("“danimal”", WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/players")));
+        // nothing the game reads has any of it
+        Assert.DoesNotContain("animal", await app.Http().GetStringAsync("/api/stats"));
+        await Call(friendAt, "Dana from climbing");
         await Call(neighborAt, "");
         Assert.DoesNotContain("Dana’s neighbor", await Page("?days=7&view=people"));
 

@@ -76,6 +76,11 @@
     @if (Model.Player is { } p)
     {
       <dl class="facts-list">
+        @if (Model.Typed.Count > 0)
+        {
+          <dt>Calls themselves</dt>
+          <dd><ul class="typed">@foreach (var name in Model.Typed.Take(12)) { <li><b>@name.Name</b> <span class="sub">@(name.Rooms == 1 ? "1 room" : Fmt.Count(name.Rooms) + " rooms"), @(name.Rooms == 1 ? "" : "last ")@Fmt.When(name.Last)@(Model.Typed.Count > 1 && name.Last == Model.Typed.Max(x => x.Last) ? ", their latest" : "")</span></li> }</ul></dd>
+        }
         <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (p.BannedAt != null) { <span class="tag bad">Banned</span> }</dd>
         <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
         <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>

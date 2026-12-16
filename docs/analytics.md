@@ -16,7 +16,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 | The tables | `analytics_people` (a view) | One row per browser: how it first arrived and how much it has played since. |
 | The tables | `analytics_zones` | Which country each time zone is in. |
 | The functions | `analytics_referrer`, `analytics_channel`, `analytics_source`, `analytics_back` | What sent a visit and how it arrived, worked out in the database. |
-| The tables | `room_stays`, `link_views`, `known_people` | Who was in a room and when; each time a shared result's link was asked for; the admin's own names for people. See **Who told whom**. |
+| The tables | `room_stays`, `link_views`, `known_people` | Who was in a room and when, and the name they typed there; each time a shared result's link was asked for; the admin's own names for people. See **Who told whom**. |
 | The page | `server/.../Pages/Admin/Analytics.cshtml`, `server/.../Analytics/Queries.cs`, `wwwroot/admin/charts.js` | The figures, a visit's event list, and a CSV download. |
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
@@ -167,7 +167,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 
 The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists everyone named, whenever they last played. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
 
-A name typed in a friends' room shows on the dashboard and on the person's page while they are in the room. Only the room has it, and it is forgotten when they leave, as the privacy page says, so there is no list of past ones.
+A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. The App Store's edition has no typed names. Only the admin's pages read these; they go when the player's data is deleted.
 
 ### Small pictures
 

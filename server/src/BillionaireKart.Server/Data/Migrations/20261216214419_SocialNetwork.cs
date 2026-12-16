@@ -53,6 +53,7 @@ namespace BillionaireKart.Server.Data.Migrations
                     code = table.Column<string>(type: "character varying(8)", maxLength: 8, nullable: false),
                     @public = table.Column<bool>(name: "public", type: "boolean", nullable: false),
                     player_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: true),
                     host = table.Column<bool>(type: "boolean", nullable: false),
                     joined_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     left_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),

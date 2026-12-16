@@ -4,21 +4,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>What the admin calls somebody: the name it gave them, or their player name, or where they play from.
-/// <paramref name="Also"/> is what they go by otherwise, when the admin's own name stands in front.</summary>
-public readonly record struct Shown(string Name, string? Also, bool Mine)
+/// <summary>What the admin calls somebody: the name it gave them, or the one they type with friends, or their player name, or where they play from.
+/// <paramref name="Also"/> is what they go by otherwise, when one of the first two stands in front.</summary>
+public readonly record struct Shown(string Name, string? Also, bool Mine, bool Typed = false)
 {
-    /// <summary>A star marks the ones the admin named.</summary>
-    public string Text => Mine ? "★ " + Name : Name;
+    /// <summary>A star marks the names the admin gave, and quotes the ones people typed themselves.</summary>
+    public string Text => Mine ? "★ " + Name : Typed ? $"“{Name}”" : Name;
 }
 
-/// <summary>The admin's own names for people it knows (known_people). They are for the admin's pages only: nothing the
+/// <summary>A name somebody typed in friends' rooms, and how often.</summary>
+public sealed record TypedName(string Name, int Rooms, DateTimeOffset Last);
+
+/// <summary>The admin's own names for people it knows (known_people), and the ones people type in friends' rooms. Both are for the admin's pages only: nothing the
 /// game or the website reads has them.</summary>
 public sealed class NameBook
 {
     public const int MaxLength = 40;
     readonly Dictionary<Guid, string> _mine = [];
+    readonly Dictionary<Guid, List<TypedName>> _typed = [];
     sealed class Row { public Guid Id { get; set; } public string Name { get; set; } = ""; }
+    sealed class TypedRow { public Guid Id { get; set; } public string Name { get; set; } = ""; public int Rooms { get; set; } public DateTimeOffset Last { get; set; } }
 
     /// <summary>A name belongs to a person, so it holds for the browser it was given to, the player that browser carries, and every other browser of that player.</summary>
     public static async Task<NameBook> Load(KartDb db)
@@ -31,15 +36,25 @@ public sealed class NameBook
               UNION SELECT v.visitor_id FROM analytics_visits v WHERE v.player_id = k.player_id) x
             WHERE x.id IS NOT NULL ORDER BY k.set_at
             """).ToListAsync()) book._mine[r.Id] = r.Name;
+        // "dan" and "Dan" are one name, spelled as it was last
+        foreach (var who in (await db.Database.SqlQuery<TypedRow>($"""
+            SELECT player_id AS "Id", (array_agg(name ORDER BY joined_at DESC))[1] AS "Name", count(DISTINCT room)::int AS "Rooms", max(joined_at) AS "Last"
+            FROM room_stays WHERE name IS NOT NULL AND NOT public GROUP BY player_id, lower(name)
+            """).ToListAsync()).GroupBy(t => t.Id))
+            book._typed[who.Key] = who.OrderByDescending(t => t.Rooms).ThenByDescending(t => t.Last).Select(t => new TypedName(t.Name, t.Rooms, t.Last)).ToList();
         return book;
     }
+
+    /// <summary>Every name they have typed, the usual one first.</summary>
+    public IReadOnlyList<TypedName> Typed(Guid? player) => player is Guid p ? _typed.GetValueOrDefault(p) ?? [] : [];
 
     public Shown Of(Player? player, Guid? visitor = null, string? city = null, string? country = null)
     {
         var own = Who.Name(player, city, country);
         var mine = player != null ? _mine.GetValueOrDefault(player.Id) : null;
         mine ??= visitor is Guid v ? _mine.GetValueOrDefault(v) : null;
-        return mine != null ? new(mine, own, true) : new(own, null, false);
+        if (mine != null) return new(mine, own, true);
+        return Typed(player?.Id) is [var usual, ..] ? new(usual.Name, own, false, true) : new(own, null, false);
     }
 
     /// <summary>Gives a person a name, in place of any they had; an empty one takes it away.</summary>

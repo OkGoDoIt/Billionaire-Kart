@@ -19,7 +19,7 @@ else
     <tbody>
     @foreach (var r in Model.Rooms)
     {
-      <tr><td class="mono">@r.Code</td><td>@(r.Public ? "Public" : "Private")</td><td>@r.Phase</td><td><ul class="inside">@foreach (var m in r.Members) { var p = Model.Players.GetValueOrDefault(m.Id); <li class="@(m.Connected ? "" : "away")">@if (Names.IsRacer(m.Racer ?? "")) { <img class="face" src="/assets/portraits/@(m.Racer).webp" alt="" loading="lazy"> }<a href="/admin/analytics/person?player=@m.Id">@(p != null ? Model.Book.Of(p).Text : "A new player")</a>@if (m.Typed != null) { <span class="sub">as “@m.Typed”</span> }</li> }</ul></td></tr>
+      <tr><td class="mono">@r.Code</td><td>@(r.Public ? "Public" : "Private")</td><td>@r.Phase</td><td><ul class="inside">@foreach (var m in r.Members) { var p = Model.Players.GetValueOrDefault(m.Id); <li class="@(m.Connected ? "" : "away")">@if (Names.IsRacer(m.Racer ?? "")) { <img class="face" src="/assets/portraits/@(m.Racer).webp" alt="" loading="lazy"> }<a href="/admin/analytics/person?player=@m.Id">@(p != null ? Model.Book.Of(p).Text : "A new player")</a>@if (p != null && Model.Book.Of(p).Also is { } also) { <span class="sub">@also</span> }@if (m.Typed != null && (p == null || Model.Book.Of(p) is not { Typed: true } known || known.Name != m.Typed)) { <span class="sub">as “@m.Typed”</span> }</li> }</ul></td></tr>
     }
     </tbody>
   </table>

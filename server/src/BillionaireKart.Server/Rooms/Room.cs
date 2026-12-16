@@ -240,7 +240,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         var m = Find(id);
         if (m == null) return;
         if (IsPublic || name.ValueKind != JsonValueKind.String) { Err(m, "bad"); return; }
+        var was = m.Name;
         m.Name = CleanName(name.GetString());
+        if (m.Name != null && m.Name != was) manager.Stays.Named(m.Stay, m.Name);
         Broadcast();
     }
 

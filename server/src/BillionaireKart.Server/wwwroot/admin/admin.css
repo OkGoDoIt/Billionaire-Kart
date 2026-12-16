@@ -421,7 +421,8 @@ bk-chains .leaf:hover .who, bk-chains .leaf:focus-visible .who { fill: var(--acc
 td.closecell { min-width: 170px; white-space: nowrap; }
 .group .weeks { display: flex; margin: 0 0 12px; }
 table.people .place-line { width: 46px; } table.people .share-of { grid-template-columns: 34px auto; gap: 8px; } table.people td, table.people th { padding-left: 9px; padding-right: 9px; }
-table.people td.name small.sub { display: block; }
+table.pivot td.name small.sub:not(.mono) { display: block; }
+.typed { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 td.pull .meter { display: block; width: 110px; }
 td.closecell .meter { display: inline-block; width: 74px; vertical-align: middle; margin-right: 10px; }
 .chain { list-style: none; margin: 14px 0; padding: 0; }

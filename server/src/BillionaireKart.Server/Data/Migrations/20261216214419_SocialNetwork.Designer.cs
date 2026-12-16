@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BillionaireKart.Server.Data.Migrations
 {
     [DbContext(typeof(KartDb))]
-    [Migration("20261216211655_SocialNetwork")]
+    [Migration("20261216214419_SocialNetwork")]
     partial class SocialNetwork
     {
         /// <inheritdoc />
@@ -550,6 +550,10 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.Property<DateTimeOffset?>("LeftAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("left_at");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
 
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uuid")

@@ -185,8 +185,10 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public AnalyticsVisit Latest => Visits[0];
     public AnalyticsVisit? Placed => Visits.FirstOrDefault(v => v.City != null) ?? Visits.FirstOrDefault(v => v.Country != null);
     public Shown Shown { get; private set; }
+    /// <summary>The names they typed in friends' rooms, the usual one first.</summary>
+    public IReadOnlyList<TypedName> Typed { get; private set; } = [];
     public string Name => Shown.Text;
-    /// <summary>They are in a room this minute: its code, and in a friends' room the name they typed. Only the room itself knows that name, and only while they are there.</summary>
+    /// <summary>They are in a room this minute: its code, and in a friends' room the name they typed.</summary>
     public (string Code, bool Public, string? Typed)? Now { get; private set; }
     public int Seconds => Visits.Sum(v => v.ActiveSeconds);
     public int DaysPlayed => Visits.Where(v => v.Opened).Select(v => Local(v, v.StartedAt).Date).Distinct().Count();
@@ -268,7 +270,9 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
             .Select(s => new Share { Id = s.Id, TrackId = s.TrackId, CupId = s.CupId, Title = s.Title, CreatedAt = s.CreatedAt, Rank = s.Rank }).ToListAsync();
         Net = await networks.GetAsync();
         Node = Net.Of(Visitor);
-        Shown = (await NameBook.Load(db)).Of(Player, Visitor, Placed?.City, Placed?.Country);
+        var book = await NameBook.Load(db);
+        Shown = book.Of(Player, Visitor, Placed?.City, Placed?.Country);
+        Typed = book.Typed(Player?.Id);
         if (Player != null && rooms.MemberOf.TryGetValue(Player.Id, out var room))
             await Rooms.RoomManager.WithRoom(room, r => { if (r.Find(Player.Id) is { } m) Now = (r.Code, r.IsPublic, r.IsPublic ? null : m.Name); return Task.CompletedTask; });
         return Page();

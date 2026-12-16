@@ -10,10 +10,12 @@ export function trialBoards(M, track, cc) {
     S.canChallenge && M.btn('Challenge friends', () => S.challenge(board), { cls: 'small' })) : null;
 }
 
-/** Records, the Time Trial table: one more cell for a track, and one for the heading (no track). Null where there are no boards. */
+/** Records, the Time Trial table: one more cell for a track, and one for the heading (no track). The whole row opens the
+    track's board. Null where there are no boards. */
 export function recordsBoard(M, track) {
   const S = M.app.services;
-  if (!track) return S?.boardOf('silicon-valley') ? h('td', {}) : null;
+  if (!track) return S?.boardOf('silicon-valley') ? h('th', { scope: 'col', class: 'rec-board' }, h('span', {}, 'Leaderboard')) : null;
   const board = S?.boardOf(track.id);
-  return board ? h('td', { class: 'rec-board' }, h('button', { class: 'rec-btn', 'data-f': true, 'aria-label': `${track.name} leaderboard`, onclick: () => S.show('leaderboard', board) }, 'Leaderboard')) : null;
+  return board ? h('td', { class: 'rec-board' }, h('button', { class: 'rec-btn', 'data-f': true, 'aria-label': `${track.name} leaderboard`, onclick: () => S.show('leaderboard', board) },
+    h('img', { src: 'assets/ui/trophy-gold.webp', alt: '' }))) : null;
 }

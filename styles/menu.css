@@ -512,8 +512,13 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
   .panel.records { padding-block: calc(var(--u) * 0.9); }
   .records th, .records td { padding-block: calc(var(--u) * 0.2); }
 }
-/* the way to a track's board in a game service, at the end of its row */
-.rec-btn { font: 650 1em/1 var(--body); color: var(--gold); background: none; border: 0; border-radius: calc(var(--u) * 0.6); padding: 0.35em 0.5em; margin: -0.35em -0.5em; cursor: pointer; }
+/* the way to a track's board in a game service: the trophy at the end of its row, and the row itself */
+.records tr:has(.rec-btn) { position: relative; }
+.rec-btn { background: none; border: 0; padding: 0; cursor: pointer; border-radius: calc(var(--u) * 0.5); vertical-align: middle; }
+.rec-btn::after { content: ''; position: absolute; inset: 0; border-radius: calc(var(--u) * 0.8); }
+.rec-btn img { display: block; height: 1.25em; }
+.rec-btn.focus::after { outline: calc(var(--u) * 0.35) solid var(--gold); }
+@media (hover: hover) { .rec-btn:hover::after { background: rgba(255,255,255,0.08); } }
 .screen-setup .trial-classes { margin-block: auto; }
 
 button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; text-align: left; }

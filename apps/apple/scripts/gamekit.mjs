@@ -34,6 +34,7 @@ const BOARD_TRACK = { 'apple-park': 'cupertino', 'wework-memorial': 'coworking' 
 export const leaderboardId = track => `bk.${boardId(BOARD_TRACK[track] ?? track).replaceAll('-', '_')}`;   // App Store Connect takes letters, digits, underscores, and periods
 export const challengeId = track => leaderboardId(track).replace('bk.', 'bk.challenge.');
 export const ACTIVITY = { friends: 'bk.activity.friends', trial: 'bk.activity.trial' };
+const challengeName = t => `Challenge ${LEADERBOARD_CC}cc: ${t.name}`;
 const FALLBACK = 'https://billionaire-kart.okgodoit.com/play';   // Apple adds ?a=<activity>&c=<party code> for a device without activities
 const cs = ms => Math.round(ms / 10);
 
@@ -53,6 +54,7 @@ for (const a of ACHIEVEMENTS) {
 for (const t of TRACKS) {
   if (!/^[a-z0-9-]{1,60}$/.test(t.id)) fail(`track id "${t.id}"`);
   if (!Number.isFinite(TRIAL_FLOOR_MS[t.id])) fail(`track ${t.id} has no TRIAL_FLOOR_MS entry, so it never submits`);
+  if (challengeName(t).length > 40) fail(`"${challengeName(t)}": App Store Connect takes 40 characters`);
 }
 
 const achievements = ACHIEVEMENTS.map(a => ({
@@ -98,7 +100,7 @@ const resources = tracks => {
   const challenges = tracks.map(t => ({
     archived: false,
     challengeType: 'LEADERBOARD',
-    referenceName: `Challenge ${LEADERBOARD_CC}cc: ${t.name}`,
+    referenceName: challengeName(t),
     repeatable: true,
     vendorIdentifier: challengeId(t.id),
   }));

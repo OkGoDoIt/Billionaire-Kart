@@ -19,6 +19,7 @@ const { WindowControl } = require('./window');
 const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
+const { Graphics } = require('./graphics');
 const pkg = require('./package.json');
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
@@ -36,9 +37,10 @@ const FORM = (() => {
   }
   return 'desktop';
 })();
-const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
+const unitsChosen = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
+let units = null;             // BKShell.units, once known: before the first page loads
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'graphicsLost', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
@@ -100,6 +102,9 @@ const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
+app.disableDomainBlockingFor3DAPIs();   // else a second lost picture within two minutes is the last (graphics.js)
+const graphics = new Graphics({ file: path.join(app.getPath('userData'), 'graphics.json'), electron: process.versions.electron, status: () => app.getGPUFeatureStatus().webgl, log });
+if (!SMOKE) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
 
 let win = null;
 let store = null;
@@ -130,6 +135,7 @@ function start() {
   });
   app.on('open-url', (e, url) => { e.preventDefault(); if (!SMOKE) takeLink(links.fromScheme(url, liveOrigin), 'scheme'); });   // macOS; before ready
   app.on('window-all-closed', () => app.quit());
+  app.on('child-process-gone', (_e, d) => graphics.gone(d));
   app.on('web-contents-created', (_e, wc) => {
     wc.on('will-attach-webview', e => e.preventDefault());
     wc.setWindowOpenHandler(({ url }) => {
@@ -211,7 +217,7 @@ function ready() {
     smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
     smoke.attach(win);
     wc.on('did-finish-load', () => log('smoke: page loaded', wc.getURL()));
-    app.on('child-process-gone', (_e, d) => { log('smoke: child process gone', d.type, d.reason); if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
+    app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
     wc.on('console-message', e => smoke.onConsole(e.level, e.message, e.sourceId));
     Menu.setApplicationMenu(null);
   } else {
@@ -285,7 +291,10 @@ function ready() {
     },
     onStopped: askAfterCrashes,
   });
-  session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}).finally(() => ctl.start());
+  Promise.all([
+    session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
+    unitsChosen.then(u => { units = u; }),
+  ]).then(() => ctl.start());
 }
 
 /* ---- bridge -------------------------------------------------------------------------------------------------- */
@@ -302,7 +311,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units: UNITS,
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(),
   };
@@ -325,9 +334,11 @@ function onMessage(from, raw) {
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
       // only now has the page taken its launchUrl: a version that does not start leaves the link to the one before it
-      if (m.cmd === 'app.ready') launchDelivered();
+      if (m.cmd === 'app.ready') { launchDelivered(); graphics.ready(); }
       if (smoke) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
+      if (m.cmd === 'app.bootFailed' && !smoke && !graphics.canDraw) return noPicture();   // no version of the game could start
       return ctl.onMessage(m.cmd, `${args.reason || ''} ${args.detail || ''}`);
+    case 'app.graphicsLost': return noPicture();
     case 'app.quit':
       log('quit (from the game)');
       return app.quit();
@@ -379,6 +390,22 @@ function onMessage(from, raw) {
   }
 }
 
+/* The game has no picture and gets none by itself (graphics.js). */
+function noPicture() {
+  const what = graphics.lost();
+  if (what === 'reload') return ctl.start('graphics lost');
+  if (what === 'restart') return restart('graphics lost');
+  ctl.stop();   // asks, below
+}
+
+/* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
+function restart(why) {
+  log('starting again:', why);
+  app.relaunch({ args: process.argv.slice(1).filter(a => !links.isLink(a)) });
+  app.quit();
+  setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting
+}
+
 /* The page kept crashing and the app stopped reloading it (amendment 4): the window would be empty, so the player is
    asked, in the system's own dialog (there is no page to draw one), whether to reload or quit. DRAFT strings. */
 let stoppedAsk = null;
@@ -392,7 +419,7 @@ function askAfterCrashes() {
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
     // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Try again), so 1 is always a real press.
     if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
-    if (!ask.signal.aborted) ctl.reload();
+    if (!ask.signal.aborted) { if (graphics.canDraw) ctl.reload(); else restart('asked for'); }
   }, () => { stoppedAsk = null; });
 }
 

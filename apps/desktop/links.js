@@ -44,6 +44,9 @@ function fromArgv(argv, liveOrigin) {
   return null;
 }
 
+/* An argument that names a link: one that was followed is not followed again when the app starts itself again. */
+const isLink = a => typeof a === 'string' && (a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith('--room='));
+
 /* Linux: the system finds a bkart:// handler through a desktop entry (MimeType=x-scheme-handler/bkart), and a plain
    folder installs none. The packaged app writes its own, hidden from menus, pointing at wherever it was unpacked:
    ${XDG_DATA_HOME:-~/.local/share}/applications/billionaire-kart.desktop (package.json desktopName). Electron's
@@ -67,4 +70,4 @@ function installDesktopEntry({ env = {}, home, exe, icon, fs = require('node:fs'
   } catch (e) { return String(e && e.message || e); }
 }
 
-module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, fromPage, knownPath, desktopEntry, installDesktopEntry, DESKTOP_FILE };
+module.exports = { SCHEME, ROOM_RE, isLink, fromScheme, fromArgv, fromPage, knownPath, desktopEntry, installDesktopEntry, DESKTOP_FILE };

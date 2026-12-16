@@ -61,6 +61,7 @@ const app = new App(document.getElementById('game'), document.getElementById('ui
 const gfx = app.gfx;
 gfx.beat(cadence);
 window.BK = { app, gfx, THREE, RACERS };
+if (P.has('graphicsLost')) import('./platform/graphics.js').then(m => m.watchGraphics(gfx.canvas)).catch(() => {});   // an app that can load the game again
 if (q.get('debug') === 'audio') {
   const tag = Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:99;font:600 12px system-ui;color:#fff;background:#000a;padding:2px 8px;border-radius:8px;pointer-events:none' });
   document.body.appendChild(tag);

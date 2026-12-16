@@ -24,8 +24,8 @@ by the same calls a controller makes. A player on a phone gets what a touch play
 themselves unless the phone is being flicked. While no phone is paired, `input.phones` is null and none of this is loaded.
 
 **The phone runs the game's own touch controls and input layer** (`src/ui/touch.js`, `src/core/input.js`), so flicks are the
-game's, and a keyboard or a controller attached to the phone works too. It loads none of the 3D game: the two fonts, the
-styles, and about 35 KB of code. The portraits come once it has joined. The code in `src/pad/` is not part of the race version.
+game's, and a keyboard or a controller attached to the phone works too. It loads none of the 3D game: 101 KB as the live site
+sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB, come once it has joined. The code in `src/pad/` is not part of the race version.
 
 **When phones can play:** the game's server answers, and the game is not itself on a phone (`App.canPair`). Otherwise the
 Players and Join screens are what they were before.

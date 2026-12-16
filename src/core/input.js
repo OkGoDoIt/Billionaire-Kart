@@ -23,7 +23,7 @@ const screenTurn = () => ((Math.round((globalThis.screen?.orientation?.angle ?? 
 export const wheelAxis = (o, turn = screenTurn()) => (turn === 90 ? o?.beta : turn === 270 ? -o?.beta : turn === 180 ? -o?.gamma : o?.gamma) || 0;
 export const FLICK = { turn: 320, twist: 360, twistTilt: 520, jolt: 15, gap: 350, tiltHold: 300, tiltBack: 160 };
 
-export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', pad0: 'Controller 1', pad1: 'Controller 2', pad2: 'Controller 3', pad3: 'Controller 4', phone0: 'Phone', phone1: 'Phone', phone2: 'Phone', phone3: 'Phone' };
+export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', pad0: 'Controller 1', pad1: 'Controller 2', pad2: 'Controller 3', pad3: 'Controller 4' };
 
 /* ---------- gamepad bindings ----------
    One mapping for every connected pad (per-player maps are out of scope).

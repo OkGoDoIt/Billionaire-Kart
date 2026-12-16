@@ -70,11 +70,6 @@ test('a friend who joins: from a closed game, in the menus, and never with anyth
   assert.deepEqual(kit.links, [[LIVE + '/?room=XZWV', 'steam']]);
 });
 
-test('friends in a room that can be joined', () => {
-  const { kit } = up({ friends: [{ id: '1', name: 'Ana', connect: '+bkroom BCDF' }, { id: '2', name: 'Bo', connect: '' }, { id: '3', name: 'Cy', connect: 'rm -rf' }] });
-  assert.deepEqual(kit.page('services.friends').said.ok.friends, [{ id: '1', name: 'Ana', room: LIVE + '/?room=BCDF' }]);
-});
-
 test('invitations only where Steam can show its list, which may come up late', () => {
   const { steam, kit, told, waits } = up();
   assert.ok(kit.caps.includes('invite')); assert.deepEqual(kit.fields.invites, []);

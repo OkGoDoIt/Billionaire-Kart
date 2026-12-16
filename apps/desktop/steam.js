@@ -72,7 +72,7 @@ function saveFolder(base, opts) {
 function attach(kit, { steam = client, open = url => require('electron').shell.openExternal(url), every = setInterval, later = setTimeout, scaleOf = win => require('electron').screen.getDisplayMatching(win.getBounds()).scaleFactor } = {}) {
   if (!steam) return;
   const appId = Number(kit.pkg?.steamAppId) || 0;
-  kit.caps.push('services', 'services.achievements', 'services.leaderboards', 'services.friends', 'invite', 'textInput');
+  kit.caps.push('services', 'services.achievements', 'services.leaderboards', 'invite', 'textInput');
   kit.fields.invites = [];
 
   /* ---- the player ---- */
@@ -118,9 +118,6 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
     steam.invite(to);
     answer?.ok({ result: 'cancelled' });   // Steam's list is up, and never says whom the player picked: the page says nothing either
   });
-  kit.on('services.friends', (_a, answer) => answer?.ok({
-    friends: steam.friends().map(f => ({ id: f.id, name: f.name, room: fromConnect(f.connect, kit.liveOrigin) })).filter(f => f.room).slice(0, 50),
-  }));
 
   /* ---- Steam's overlay: the game waits under it, and only with it can Steam show whom to invite ---- */
   steam.on('overlay', on => kit.send(on ? 'app.pause' : 'app.resume', { reason: 'overlay' }));

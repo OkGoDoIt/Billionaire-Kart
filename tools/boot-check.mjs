@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* The short, blocking browser check: the page boots to the title screen, a key press reaches the main menu,
-   a race renders and follows viewport changes, and nothing errors or 404s on the way. CI runs it on every pull request and
+   a race renders and follows viewport changes, split screen leaves nothing between its panes, and nothing errors or 404s on the way. CI runs it on every pull request and
    again on the exact folder it is about to publish, so a broken import or a file left out of the deploy can't go
    live. The full menus-to-results bot stays the local gate.
    Usage: node tools/boot-check.mjs [--root dir] */
@@ -82,6 +82,26 @@ try {
   await checkViewport(844, 390, 'resize');
   await checkViewport(390, 760, 'pageshow');
   console.log('boot-check: canvas and UI follow the visible viewport on rotation and restore');
+
+  // Split screen with three players: the empty quarter and the gaps are black in every frame. What was left there once
+  // had bloom added to it frame after frame, until it overflowed and the whole picture went black. Fill the buffer with
+  // light, draw the panes, and read it back.
+  await page.setViewportSize({ width: 960, height: 540 });
+  await page.goto(base + '?track=silicon-valley&r=elon,sam,bezos&auto=1&intro=0&seed=4&q=medium', { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction(() => window.BK?.app?.session?.race?.time > 0 && BK.gfx.views.length === 3, null, { timeout: 150000 });
+  const left = await page.evaluate(() => {
+    const { gfx, THREE } = BK, r = gfx.renderer, rt = gfx.composer.readBuffer, W = rt.width, H = rt.height;
+    if (!rt.samples || !gfx.bloom.enabled) return { skipped: gfx.q.label };
+    rt.scissorTest = false; rt.viewport.set(0, 0, W, H); r.setRenderTarget(rt); r.setClearColor(0xffffff, 1); r.clear(); r.render(new THREE.Scene(), new THREE.Camera());
+    const at = (x, y) => { const px = new Uint16Array(4); r.readRenderTargetPixels(rt, Math.floor(x * W), Math.floor(y * H), 1, 1, px); return px[0] + px[1] + px[2]; };
+    const spots = [0.1, 0.3, 0.7, 0.9].flatMap(x => [0.1, 0.3, 0.7, 0.9].map(y => [x, y])).filter(([x, y]) => !gfx.views.some(({ rect: [a, b, w, h] }) => x >= a && x <= a + w && y >= b && y <= b + h));
+    const lit = spots.map(([x, y]) => at(x, y));
+    gfx.viewsPass.render(r, null, rt); r.setRenderTarget(null);
+    return { spots: spots.length, lit: Math.min(...lit), after: Math.max(...spots.map(([x, y]) => at(x, y))) };
+  });
+  if (left.skipped || !left.spots || !left.lit) throw new Error(`split screen: nothing to check (${JSON.stringify(left)})`);
+  if (left.after) throw new Error(`split screen: ${left.after} left outside the panes after a frame`);
+  console.log('boot-check: split screen leaves nothing outside its panes');
 } catch (e) { failed = true; console.error('boot-check: FAIL', e.message); }
 await browser.close(); server.close();
 // a favicon or an optional probe may 404 in a dev server; anything the game itself asked for may not

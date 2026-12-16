@@ -32,7 +32,7 @@ export function detectQuality() {
 
 /** Renders every view (one per local player) into the composer's buffer using scissored viewports. */
 class ViewsPass extends Pass {
-  constructor(gfx) { super(); this.gfx = gfx; this.needsSwap = false; this.clear = true; }
+  constructor(gfx) { super(); this.gfx = gfx; this.needsSwap = false; this.clear = true; this.nothing = new THREE.Scene(); this.nowhere = new THREE.Camera(); }
   render(renderer, writeBuffer, readBuffer) {
     const gfx = this.gfx, rt = this.renderToScreen ? null : readBuffer;
     const W = rt ? rt.width : renderer.domElement.width, H = rt ? rt.height : renderer.domElement.height;
@@ -41,6 +41,12 @@ class ViewsPass extends Pass {
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 1);
     renderer.clear(true, true, true);
+    /* With several samples a pixel, what is drawn reaches the picture only where the scissor lets it: here, inside the
+       panes. Everything outside them (the gaps, and the empty quarter with three players) would keep the last frame and
+       the glow bloom added to it, and grow every frame until the numbers overflowed and bloom spread that over every
+       pane. Drawing nothing over the whole buffer first brings the clear there. */
+    const [x0, y0, w0, h0] = gfx.views[0]?.drawRect || gfx.views[0]?.rect || [0, 0, 0, 0];
+    if (rt?.samples && (gfx.views.length !== 1 || x0 || y0 || w0 < 1 || h0 < 1)) renderer.render(this.nothing, this.nowhere);
     for (const view of gfx.views) {
       const [x, y, w, h] = view.drawRect || view.rect;   // drawRect: a pane on its way to its place
       const vx = Math.round(x * W), vy = Math.round(y * H), vw = Math.round(w * W), vh = Math.round(h * H);

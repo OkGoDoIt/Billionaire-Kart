@@ -325,9 +325,11 @@ try {
   await press(shop, 'Find a Race'); await shop.waitForFunction(() => BK.app.online.room?.public, null, { timeout: 20000 });
   await pal.waitForFunction(() => BK.app.onlineState === 'ok'); await press(pal, 'Online'); await ready(pal); pal.loads = 0;
   const pub = await shop.evaluate(() => BK.app.online.room.code);
+  await pal.route('**' + folder + 'vendor/three/build/three.core.js', async r => { await new Promise(t => setTimeout(t, 2500)); await r.continue(); });   // a slow line, so there is something to see
   await press(pal, 'Find a Race');
-  await pal.waitForFunction(() => /Updating the game/.test(document.querySelector('#ui')?.innerText || ''), null, { timeout: 5000 }).catch(() => {});
-  await pal.screenshot({ path: join(out, 'kept-public-moving.png'), timeout: 3000 }).catch(() => {});
+  ok(await pal.waitForFunction(() => /^Online Updating the game$/.test(document.querySelector('.menu-layer')?.innerText.replace(/\s+/g, ' ').trim() || '') && document.querySelector('.ol-update .ol-bar')?.getAttribute('aria-valuenow') > 50, null, { timeout: 10000 }).then(() => true, () => false), 'the move shows "Updating the game", and how far it is');
+  await pal.waitForTimeout(600); await shot(pal, 'kept-public-moving');
+  await pal.unrouteAll({ behavior: 'ignoreErrors' });
   ok(await moved(pal, K.race, folder) && await pal.waitForFunction(c => BK.app.online.room?.code === c && BK.app.online.mine()?.connected, pub, { timeout: 30000 }).then(() => true, () => false) && pal.loads === 1, 'K14: Find a Race leads to the store player who waits alone, after one move');
   ok(await shop.evaluate(() => BK.app.online.room.members.length === 2 && BK.app.online.room.phase !== 'race'), 'K15: whose race waited');
   await shot(shop, 'kept-public-store');

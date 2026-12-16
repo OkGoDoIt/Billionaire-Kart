@@ -293,8 +293,8 @@ Join to being back in the room. The two versions differed in one race file and o
 
 Real versions lie further apart. Comparing the last month of `main`: of the 976 KB of code that a page starts with, 574 KB was
 different after a week and 704 KB after four. That adds three to four seconds to the 2.7 (worked out, not measured). Every case
-stays inside the 30 seconds that a room waits. While it takes longer than a moment, the hub shows "Updating the game" with how
-far it is, and a room shows the usual note at the top.
+stays inside the 30 seconds that a room waits. Meanwhile the player sees "Updating the game" with how far it
+is; after a race, once the results have been up for five seconds.
 
 ### On the web page
 

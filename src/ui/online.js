@@ -261,11 +261,13 @@ export class Online {
     if (again) { lastMove.set(null); if (at) keptFailed(); else end('stuck'); return; }
     this.updating = true;
     if (this.room) this.setPill('Updating the game…', true);
-    if (!seated && !reading) {   // on the way in: the hub shows how far it is
-      this.state = 'updating'; this.progress = null;
+    const hub = () => {   // how far it is
+      this.state = 'updating'; this.progress = null; this.setPill(null);
       if (this.inRace()) this.toScene(() => this.show('online')); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
-    }
+    };
     const wait = new Promise(r => setTimeout(r, reading));
+    // on the way in, and whenever it is a kept version, which can take a while: not over results that are being read
+    if (at ? !reading : !seated && !reading) hub(); else if (at) wait.then(() => { if (!gone()) hub(); });
     // where to carry on, asked just before moving: the player may have left the room meanwhile, and a room from before
     // the server restarted has gone
     const arrive = () => {
@@ -418,6 +420,7 @@ export class Online {
     // a friends' room: the name this player typed last time goes with them, once per room
     if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.savedName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
+    if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
     // the racer we asked for: ours now (go back to where the player came from), or someone else's (stay and choose again)
     if (this.pendingRacer && me) {

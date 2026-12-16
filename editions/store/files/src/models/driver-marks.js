@@ -13,7 +13,7 @@ const line = (g, color, width, d) => { g.strokeStyle = color; g.lineWidth = widt
 const roll = tex(256, 256, g => {
   fill(g, '#ffffff', 'M22 138C20 84 74 54 130 54C188 54 236 84 234 138C232 184 190 200 128 200C64 200 24 182 22 138Z');
   g.globalCompositeOperation = 'destination-out';
-  line(g, '#000', 17, 'M72 92C88 100 95 118 95 138M124 82C140 90 147 110 147 130M176 90C190 98 197 114 197 132');
+  line(g, '#000', 25, 'M72 92C88 100 95 118 95 138M124 82C140 90 147 110 147 130M176 90C190 98 197 114 197 132');
   g.globalCompositeOperation = 'source-over';
 });
 

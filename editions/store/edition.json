@@ -47,6 +47,13 @@
       ["gloss(0, 220, '#b3f983', '#328522', '#104813')", "gloss(0, 220, '#ffcb94', '#dc5a20', '#82300e')"],
       ["fitText(g, 'start', 108", "fitText(g, 'START', 108"],
       ["gloss(505, 263, '#8cedff', '#167cb9', '#0b4e83')", "gloss(505, 263, '#a98cf0', '#412490', '#26125a')"]
+    ],
+    "src/models/props-apple-park-labs.js": [
+      ["['cyan', 'violet', 'aqua', 'red'].entries()", "['amber', 'orange', 'amber', 'orange'].entries()"]
+    ],
+    "src/models/props-international-waters.js": [
+      ["const coral = paint(0xf97070,", "const coral = paint(0x3fb8ab,"],
+      ["lip:paint(0xffb078,", "lip:paint(0xd8fff2,"]
     ]
   },
   "remove": [
@@ -57,7 +64,8 @@
   "draws": [
     {"file": "src/models/props-bliss-hills.js", "why": "the paper clips are red plastic with one eye, not the assistant everybody knows"},
     {"file": "src/models/props-mars-colony.js", "why": "a ringed planet on the headquarters in place of a company's letter, and a gold seal in place of a blue check mark"},
-    {"file": "src/tracks/mars-colony.js", "why": "a chat bubble in another color, and a face on the chatbot's picture in place of its logo"}
+    {"file": "src/tracks/mars-colony.js", "why": "a chat bubble in another color, and a face on the chatbot's picture in place of its logo"},
+    {"file": "src/models/props-international-waters.js", "why": "the scallop over the shell company is sea green, not an oil company's red and yellow"}
   ],
   "banned": [
     "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars",

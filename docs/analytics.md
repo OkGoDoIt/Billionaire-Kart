@@ -63,7 +63,7 @@ Search engines no longer pass on the words searched for. The rare referrer that 
 
 The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app`, may send `device` `tv` or `handheld` (Steam Deck), and add to `context`: `app` (`ios`, `ipados`, `android`, `windows`, `macos`, `linux`), `app_form`, `app_store` (`appstore`, `play`, `amazon`, `steam`, `direct`, `dev`), `app_version`, and `bundled`. The admin's **App** and **App from** cuts read `app` and `app_store`.
 
-An app with the `device.info` capability also says what no page can see. It is kept as sent in `context.hw`, every field optional: `model` (the hardware id), `maker`, `os_version`, `api_level`, `arch`, `memory_mb`, `refresh_hz`, `network`, `cellular` (`5g`, `lte`), `metered`, `data_saver`, `low_power`, `thermal` (`nominal` to `critical`), `launch_ms`, `last_exit` (`reason` and `at`: how the run before ended), and `installer`. No advertising or vendor id, device name, or precise location is asked for.
+An app with the `deviceInfo` capability also says what no page can see. The game asks once it is up, and never while statistics are turned off. It is kept as sent in `context.hw`, every field optional: `model` (the hardware id), `maker`, `osVersion`, `apiLevel`, `arch`, `memoryMb`, `refreshHz`, `network`, `cellular` (`5g`, `lte`), `metered`, `dataSaver`, `lowPower`, `thermal` (`nominal` to `critical`), `launchMs`, `lastExit` (`reason` and `at`: how the run before ended; the same for every visit of one opening, so count it once), `installer`, `copy` (`shipped`, `downloaded`, or `kept`: which copy of the game is running), `update` (`result` and `at` of the last background update), and `emulator` (a simulator: the visit is marked `automated`). An iPhone, iPad, or Apple TV only knows the `web_process` ending. No advertising or vendor id, device name, battery level, or precise location is asked for.
 
 ### Cities
 
@@ -87,7 +87,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 |---|---|---|
 | `page` | The website's front page is opened | `name` (`front`) |
 | `press` | A link on the front page is pressed | `to`, `play` (it leads to the game) |
-| `device` | The connection changes, or an app's device turns on Low Power Mode or runs hot | `network`, `low_power`, `thermal` |
+| `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
 | `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
 | `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`, or from the front page `part` and `deep` (how far down the reader got); `after` (seconds away) |
 | `screen` | A menu screen opens | `name`, `from`. Every screen, online ones included (`title`, `main`, `players`, `racers`, `setup`, `cups`, `tracks`, `pause`, `results`, `cupResults`, `options`, `howto`, `items`, `records`, `online`, `onlineRoom`, …) |

@@ -72,7 +72,7 @@ public static partial class Devices
 
     static string? SystemOf(JsonElement? app, JsonElement? hints, string userAgent, string platform, string device, string os)
     {
-        if (Text(app, "os_version") is { } version)
+        if (Text(app, "osVersion") is { } version)
             return $"{os switch { "ios" => "iOS", "ipados" => "iPadOS", "tvos" => "tvOS", "android" => "Android", "macos" => "macOS", "windows" => "Windows", "linux" => "Linux", _ => os }} {Short(version)}".Trim();
         if (Text(hints, "platform") is { } name)
         {

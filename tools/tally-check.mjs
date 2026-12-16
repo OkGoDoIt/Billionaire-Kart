@@ -158,6 +158,8 @@ const before = new Map(store);   // the checks after these two go on with the br
   track('boot', {}); await page.pass(15);
   const v = page.sent.at(-1).v;
   ok(v.ua.model === 'Pixel 10' && v.ua.version === '16.0.0' && v.net_type === 'wifi', 'the model, the system, and the connection go with the visit');
+  net.rtt = 90; changed(); await page.pass(15);
+  ok(!page.sent.some(b => b.e.some(e => e.n === 'device')), 'a slower moment on the same Wi-Fi is not a change');
   net.type = 'cellular'; changed(); await page.pass(15);
   ok(page.sent.at(-1).v.net_type === 'cellular' && page.sent.at(-1).e.some(e => e.n === 'device' && e.p.network === 'cellular'), 'going from Wi-Fi to mobile data is recorded when it happens');
   store.clear(); tab.clear();

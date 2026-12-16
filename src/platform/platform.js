@@ -206,10 +206,10 @@ const P = {
   /** The game services instance (Game Center and others), set by the game once it exists. */
   services: null,
   /** What the app knows of its device that a page cannot: the model, the system's version, Wi-Fi or mobile data, Low Power
-      Mode, how hot it runs, how the last run ended (apps with 'device.info'; docs/analytics.md lists the fields).
+      Mode, how hot it runs, how the last run ended (apps with 'deviceInfo'; docs/analytics.md lists the fields).
       Null in a browser and in an app without it. */
   async deviceInfo() {
-    if (!has('device.info')) return null;
+    if (!has('deviceInfo')) return null;
     const r = await request('device.info', {});
     return r.ok ? r.value : null;
   },

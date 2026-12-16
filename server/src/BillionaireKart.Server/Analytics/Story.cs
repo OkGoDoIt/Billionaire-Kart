@@ -89,7 +89,7 @@ public static class Story
     static string? DeviceChange(JsonElement p) => Str(p, "network") switch
     {
         "cellular" => "Switched to mobile data", "wifi" => "Switched to Wi-Fi", "none" => "Went offline",
-        _ => Flag(p, "low_power") ? "Low Power Mode came on" : Str(p, "thermal") is "serious" or "critical" ? "The device got hot" : null,
+        _ => Flag(p, "lowPower") ? "Low Power Mode came on" : Str(p, "thermal") is "serious" or "critical" ? "The device got hot" : null,
     };
 
     static string? CupDetail(JsonElement p) => Num(p, "cc") is double cc ? $"{cc:0}cc" : null;

@@ -109,7 +109,7 @@ public static partial class TallyApi
         // An app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for.
         // Either can outlive its player: another of their devices still has it after they deleted their data.
         if ((cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000))) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
-        visit.Automated = visit.Automated || Flag(v, "webdriver") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
+        visit.Automated = visit.Automated || Flag(v, "webdriver") || v.TryGetProperty("hw", out var hw) && hw.ValueKind == JsonValueKind.Object && Flag(hw, "emulator") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;
         visit.Platform = Text(v, "platform", 16) ?? visit.Platform;

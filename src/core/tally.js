@@ -85,20 +85,25 @@ function connection() {
   return c ? { net_type: short(c.type, 12), net: short(c.effectiveType, 12), down: Number.isFinite(c.downlink) ? c.downlink : undefined, rtt: Number.isFinite(c.rtt) ? c.rtt : undefined, saver: c.saveData || undefined } : {};
 }
 
-/** The details a browser or an app only gives when asked: the model and the system's version, and from an
-    app what no page can see. They arrive a moment after the visit begins; a device that gives none is none the worse. */
-function askDevice() {
+/** The details a browser only gives when asked: the model and the system's version. They arrive a moment after the visit
+    begins; a device that gives none is none the worse. */
+function askBrowser() {
   const brands = navigator.userAgentData;
   brands?.getHighEntropyValues?.(['model', 'platform', 'platformVersion', 'architecture', 'bitness'])
     .then(u => context({ ua: { model: short(u.model, 60), platform: short(u.platform, 24), version: short(u.platformVersion, 24), arch: short(`${u.architecture || ''}${u.bitness || ''}`, 12) } })).catch(() => {});
-  P.deviceInfo().then(hw => { if (hw) context({ hw }); }).catch(() => {});
+}
+/** What no page can see, from an app (P.deviceInfo). Called once the game is up, because an app is not to be asked while
+    it starts; and again when a player turns statistics back on. Nothing is asked while they are off. */
+let up = false;
+export function askApp() {
+  up = true;
+  if (on) P.deviceInfo().then(hw => { if (hw) context({ hw }); }).catch(() => {});
 }
 /** Wi-Fi to mobile data, Low Power Mode, a phone running hot: kept with the visit, and recorded when it happened. */
-let told = '';
-function deviceChanged(now) {
-  const text = JSON.stringify(now);
-  if (!on || text === told) return;
-  told = text; track('device', now);
+function deviceChanged(before, after) {
+  if (!before) return;   // the first word on it, not a change
+  const changed = Object.fromEntries(['network', 'metered', 'lowPower', 'thermal'].filter(k => after[k] !== undefined && after[k] !== before[k]).map(k => [k, after[k]]));
+  if (Object.keys(changed).length) track('device', changed);
 }
 
 /** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
@@ -152,7 +157,8 @@ function start() {
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
-  askDevice();
+  askBrowser();
+  if (up) askApp();
   // which build this is: the live site and an app's copy both name their commit
   if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
   if (listening) return;   // turned off and on again: the page is already watched
@@ -173,8 +179,8 @@ function start() {
   addEventListener('pagehide', leave);
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
   addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
-  navigator.connection?.addEventListener?.('change', () => { const c = connection(); context(c); if (c.net_type) deviceChanged({ network: c.net_type }); });
-  P.on('device', d => { context({ hw: { ...ctx?.hw, ...d } }); deviceChanged(d); });
+  navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
+  P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
   addEventListener('error', e => {
     if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error
     fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);

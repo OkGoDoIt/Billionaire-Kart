@@ -297,8 +297,12 @@ public sealed class AnalyticsTests(TestApp app)
             [Ev("boot", now - day + 900, 1, new { ms = 700 }), Ev("race_start", now - day + 9000, 2, Race(1, "bliss-hills")), Ev("race_end", now - day + 30_000, 3, new { race = 1, track = "bliss-hills", mode = "race", outcome = "quit", progress = 0.4 }), Ev("error", now - day + 31_000, 4, new { message = "{0} broke", where = "hud.js:1:1" })], iPhone, gamer.Cookie);
         // Bob never gets past the front page; Cat comes by Ann's shared result, on an app that knows its phone, and only looks around
         await Send(new { visitor = bob, visit = Guid.NewGuid(), started = now - day, landing = "home", utm_campaign = tag, site = true }, now, [Ev("page", now - day + 50, 1, new { name = "front" }), Ev("away", now - day + 4000, 2, new { screen = "front", part = "racers" })]);
-        await Send(new { visitor = cat, visit = Guid.NewGuid(), started = now - day, landing = "challenge", share = "ann" + tag, utm_campaign = tag, browser = "app", app = "android", app_version = "1.0", device = "phone", hw = new { model = "SM-S938B", os_version = "16", network = "cellular", launch_ms = 640, last_exit = new { reason = "crash" } } }, now,
+        await Send(new { visitor = cat, visit = Guid.NewGuid(), started = now - day, landing = "challenge", share = "ann" + tag, utm_campaign = tag, browser = "app", app = "android", app_version = "1.0", device = "phone", hw = new { model = "SM-S938B", osVersion = "16", network = "cellular", launchMs = 640, lastExit = new { reason = "crash", at = now - day } } }, now,
             [Ev("boot", now - day + 800, 1, new { ms = 800 }), Ev("screen", now - day + 2000, 2, new { name = "main" }), Ev("device", now - day + 9000, 3, new { network = "wifi" })]);
+        // an app in a simulator is one of our own tests
+        var simulated = Guid.NewGuid();
+        await Send(new { visitor = simulated, visit = Guid.NewGuid(), started = now - day, browser = "app", app = "ios", hw = new { model = "iPhone18,3", emulator = true } }, now, [Ev("boot", now - day + 800, 1, new { ms = 800 })]);
+        Assert.True(await Db(db => db.AnalyticsVisits.AnyAsync(v => v.VisitorId == simulated && v.Automated && v.Model == "iPhone 17")));
         var app_visit = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.VisitorId == cat));
         Assert.Equal(("Samsung Galaxy S25 Ultra", "Android 16", "cellular"), (app_visit.Model, app_visit.System, app_visit.Connection));
 

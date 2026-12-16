@@ -134,6 +134,9 @@ final class LoadController {
             launchUrl = nil
             bridge.rebuildScripts()   // at once: a reload the page starts next must not open the link again
         }
+        // WebKit lets a page ask for motion only under the player's finger, and counts a message from the app as that: from
+        // here the page has its motion sensors without waiting for a tap. (An older page does not know the event.)
+        bridge.send(event: "motion.ask")
         guard phase != .ready else { return }   // the page reloaded itself
         watch?.cancel()
         phase = .ready

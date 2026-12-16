@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
 import { formFactor, hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop, hapticStop, nativePadFor } from '../platform/haptics.js';
+import { padRumble, padStop, hapticStop, nativePadFor, appPads } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -216,6 +216,8 @@ export class Input {
 
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
+  /** Is there a controller to show and explain? An app hears of one as it connects, a browser at its first press; a Steam Deck is one. */
+  hasPad() { return this.pads().length > 0 || appPads().length > 0 || formFactor() === 'handheld'; }
   devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
   /** A TV app with no controller connected, and no phone that is there (one that has dropped out is not): the remote is all there is to drive with. */
   remoteAlone() { return formFactor() === 'tv' && !this.pads().length && !this.phones?.anyHere; }
@@ -298,8 +300,10 @@ export class Input {
     for (let i = 0; i < Math.min(4, gps.length); i++) if (gps[i]?.connected) now.add(i);
     // a page in the background may be shown no pads at all: only a page in front can tell a pad is gone
     const front = !globalThis.document || (!document.hidden && document.hasFocus?.() !== false);
-    if (front) for (const i of this.padsSeen) if (!now.has(i)) this._padGone(i);
-    for (const i of now) if (!this.padsSeen.has(i)) { this.padsSeen.add(i); this.onPadFound?.(i); }
+    let changed = false;
+    if (front) for (const i of this.padsSeen) if (!now.has(i)) { this._padGone(i); changed = true; }
+    for (const i of now) if (!this.padsSeen.has(i)) { this.padsSeen.add(i); this.onPadFound?.(i); changed = true; }
+    if (changed) this.onPads?.();
   }
   _padGone(index) {
     this._endPulse(index);

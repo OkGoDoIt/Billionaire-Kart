@@ -27,6 +27,9 @@ import { installBring } from '../ui/bring.js';
 const ONLINE_PROTO = 1;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
+/* Inside an app the first title goes on to the main menu by itself this long after it is drawn (App#titleUp). The loading
+   screen takes the first half second to lift, which leaves two to read it. */
+const TITLE_MS = 2500;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -230,14 +233,22 @@ export class App {
      from a tap: the first time, a card before the first touch race explains it and asks
      (s_flick in src/ui/menus.js); after that the first tap of each visit asks again,
      because iOS may forget between visits. Until motion is flowing, touch tricks stay
-     automatic, and so do the hints. */
+     automatic, and so do the hints.
+     An app with 'motionGranted' answers for the player: no card and no question, for tilt to
+     steer as well, which a browser starts only from its row in Options. The iPhone's app says
+     when the page may ask ('motion'), so there it does not even take a tap. */
   /** The touch player's tricks come from flicks right now. */
   flickReady() { const m = this.input.motion; return !!this.save.settings.flickTrick && m.enabled && m.available; }
   /** The touch player is set up to flick (it may still be waiting for this visit's first tap). */
   flickChosen() { const m = this.input.motion; return !!this.save.settings.flickTrick && Input.motionSupported() && (m.available || !m.enabled); }
   _motionStart() {
     const S = this.save.settings;
-    if (!S.flickTrick || !isTouchDevice() || !Input.motionSupported()) return;
+    if (!isTouchDevice() || !Input.motionSupported()) return;
+    if (P.has('motionGranted')) {
+      if (!S.motionAsked) { S.motionAsked = true; this.save.write(); }   // an earlier app grants only what the save says was answered
+      if (S.tilt) this.input.enableTilt().then(ok => { if (!ok) this._askOnFirstTap(); });
+    }
+    if (!S.flickTrick) return;
     this.input.enableMotion().then(r => {
       if (r === 'granted' || r === 'unavailable') return;
       this.motionNeedsTap = true;               // only a tap may ask (iOS)
@@ -246,19 +257,21 @@ export class App {
   }
   _askOnFirstTap() {
     if (this._tapAsk) return; this._tapAsk = true;
-    const S = this.save.settings;
+    const S = this.save.settings, input = this.input;
     let busy = false;
-    const off = () => { this._tapAsk = false; for (const ev of ['touchend', 'click']) removeEventListener(ev, ask, true); };
+    const off = () => { this._tapAsk = false; offApp(); for (const ev of ['touchend', 'click']) removeEventListener(ev, ask, true); };
     const ask = () => {
       if (busy) return;
-      if (this.input.motion.enabled || !S.flickTrick) { off(); return; }
+      const flick = S.flickTrick && !input.motion.enabled, tilt = P.has('motionGranted') && S.tilt && !input.tilt.enabled;
+      if (!flick && !tilt) { off(); return; }
       busy = true;
-      this.input.enableMotion().then(r => {
+      Promise.all([flick ? input.enableMotion() : 'granted', tilt ? input.enableTilt() : true]).then(([r, tilts]) => {
         busy = false;
         if (r === 'denied') { S.flickTrick = false; this.save.write(); this._redrawOptions(); }
-        if (r !== 'retry') off();
+        if (r !== 'retry' && tilts) off();
       });
     };
+    const offApp = P.on('motion', ask);
     for (const ev of ['touchend', 'click']) addEventListener(ev, ask, { capture: true, passive: true });
   }
   /** Before the first race on an iPhone or iPad, the flick card asks for motion. True when it took over. */
@@ -373,6 +386,18 @@ export class App {
   /* ---------- title and attract race ---------- */
   /** grid: the racers on it, or any eight. */
   toTitle(grid) { this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); }
+  /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
+      remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
+      link, which may have something to ask there. */
+  get titlePasses() { return P.native && !this.titled && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
+  /** The first title has been drawn (src/main.js). */
+  titleUp() {
+    const title = this.menus.screen;
+    setTimeout(() => {
+      const go = this.titlePasses; this.titled = true;
+      if (this.menus.screen === title) title.pass?.(go);
+    }, TITLE_MS);
+  }
   _attract(grid) {
     this._clearScene();
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived

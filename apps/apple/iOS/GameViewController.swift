@@ -648,12 +648,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return nil
     }
 
-    /// Motion is granted without WebKit's prompt only to our own page in the main frame, and only after the player
-    /// answered the game's own flick card (the native save has settings.motionAsked and settings.flickTrick true).
+    /// Motion (flick to trick, tilt to steer) is granted without WebKit's prompt, to our own page in the main frame only.
+    /// iOS itself asks nobody about it. The page may ask at any tap, and when it hears `motion.ask`.
     func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let o = origin.originString
-        let grant = frame.isMainFrame && config.isAllowed(origin: o) && flickCardAnswered()
+        let grant = frame.isMainFrame && config.isAllowed(origin: o)
         BKLog.say("permission: motion for \(o): \(grant ? "grant" : "prompt")")
         decisionHandler(grant ? .grant : .prompt)
     }
@@ -674,13 +674,6 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(.deny)
-    }
-
-    private func flickCardAnswered() -> Bool {
-        guard let v = store.get(SaveStore.mainKey)?.v, let data = v.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let settings = obj["settings"] as? [String: Any] else { return false }
-        return settings.bool("motionAsked") == true && settings.bool("flickTrick") == true
     }
 
     // MARK: debug self-test

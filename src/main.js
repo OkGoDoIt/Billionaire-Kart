@@ -120,6 +120,7 @@ if (q.get('view') === 'kart') {
   boot.done();
 } else {
   app.toTitle(firstGrid);
+  if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
   boot.step(5);
   app.run();
   // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does
@@ -145,5 +146,5 @@ if (q.get('view') === 'kart') {
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) app.titleUp(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

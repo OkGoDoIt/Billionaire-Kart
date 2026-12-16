@@ -40,9 +40,9 @@ export function formFactor() {
   } catch { return 'desktop'; }
 }
 
-/** Does this player have a keyboard to read key names from? */
+/** Does this player have a keyboard to read key names from? A phone or a tablet has one once a key is pressed. */
 export function hasKeyboard() {
-  if (!shell) return true;
+  if (!shell) return usedKeyboard || !g?.matchMedia?.('(pointer: coarse)').matches;
   const f = formFactor();
   if (f === 'desktop') return true;
   if (f === 'tv') return false;

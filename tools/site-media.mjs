@@ -83,14 +83,16 @@ async function karts(only) {
   const { RACERS } = await import('../src/content/racers.js');
   for (const { id } of RACERS) {
     if (only.length && !only.includes(id)) continue;
-    for (const [name, az, el, d, y] of [[`kart-${id}`, 0.62, 0.2, 4.6, 0.85], ...(id === 'elon' ? [['kart-behind', Math.PI, 0.3, 4.9, 0.8]] : [])]) {
+    for (const [name, az, el, d, y] of [[`kart-${id}`, id === 'larrysergey' ? 1.15 : 0.62, 0.2, 5.5, 0.98], ...(id === 'elon' ? [['kart-behind', Math.PI, 0.3, 5.2, 0.85]] : [])]) {
       await page.goto(`http://127.0.0.1:${server.address().port}/?view=kart&r=${id}&q=ultra&az=${az}&el=${el}&d=${d}`, { waitUntil: 'load' });
-      await page.waitForFunction('window.BK && BK.rigs', null, { timeout: 60000 });
+      await page.waitForFunction('window.BK && BK.rigs && !document.getElementById("boot")', null, { timeout: 60000 });
       await page.evaluate(y => { BK.st.y = y; const { scene } = BK.gfx, keep = new Set(BK.rigs.map(r => r.root)); for (const o of scene.children) if (!keep.has(o) && !o.isLight) o.visible = false; scene.fog = null; }, y);
       const shot = async (color, file) => { await page.evaluate(c => { const { scene } = BK.gfx; scene.background = new BK.THREE.Color(c); scene.backgroundIntensity = 1; }, color); await page.waitForTimeout(700); await page.screenshot({ path: file }); };
       const [b, w] = [join(dir, name + '-b.png'), join(dir, name + '-w.png')];
       await shot(0x000000, b); await shot(0xffffff, w);
-      execFileSync('magick', [b, w, '-alpha', 'off', '(', '-clone', '0,1', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '4%,96%', ')', '(', '-clone', '0,2', '+swap', '-compose', 'Divide', '-composite', ')', '-delete', '0,1', '+swap', '-compose', 'CopyOpacity', '-composite', '-trim', '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
+      const solid = join(dir, name + '-a.png');
+      execFileSync('magick', [b, w, '-alpha', 'off', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '4%,96%', solid]);
+      execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-trim', '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
       console.log('made', name);
     }
   }

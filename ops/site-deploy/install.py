@@ -10,12 +10,14 @@ appears; ops/deploy.sh can use it too. One commit, one go-live path:
 The server goes first: database dump, migrations as the migrate identity, symlink swap, restart, and a health
 check that must report this commit. If any of that fails, the previous server is put back and the game files are
 NOT swapped, so players never get a client ahead of its server. Then the game files go live. Each part that is
-already live at this commit is skipped, so a repeat request is harmless. Six releases of each are kept.
+already live at this commit is skipped, so a repeat request is harmless. Six releases of each are kept. A release that
+is here already is used as it is, except for its v/: that follows the list of store builds on main, not the commit, so
+it is brought up to date from the upload.
 Requests go in arrival order (the receiver's 'arrived' stamp, or the file's mtime): when several are queued, only
 the newest goes live and the older ones are reported as superseded.
 It takes /run/lock/billionaire-kart.lock, the same lock as ops/deploy.sh.
 Installed as /usr/local/libexec/billionaire-kart-site-install."""
-import fcntl, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
+import fcntl, filecmp, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
 
 APP = 'billionaire-kart'
 BASE = pathlib.Path(f'/var/lib/{APP}-deploy')
@@ -47,9 +49,16 @@ def copy_release(src, releases, sha):
     if dest.exists():
         return dest
     staging = releases / f'.{sha}.staging'
+    copy_tree(src, staging, {})
+    staging.rename(dest)
+    return dest
+
+
+def copy_tree(src, staging, copied):
+    """Copy a folder, owned by root and world-readable. Files that are one file in the upload (a version kept for the store
+    builds shares most of them) stay one. `copied`: where each went, by its inode in the upload; it may start with some that
+    are on the host already."""
     shutil.rmtree(staging, ignore_errors=True)
-    # files that were one file in the upload (a version kept for the store builds shares most of them) stay one
-    copied = {}
     def copy(a, b):
         info = os.lstat(a); first = copied.setdefault(info.st_ino, b)
         return shutil.copy2(a, b) if first == b else os.link(first, b) or b
@@ -58,8 +67,30 @@ def copy_release(src, releases, sha):
         os.chown(root, 0, 0); os.chmod(root, 0o755)
         for f in files:
             p = os.path.join(root, f); os.chown(p, 0, 0); os.chmod(p, 0o644)
-    staging.rename(dest)
-    return dest
+
+
+def kept(site):
+    """The versions a site keeps for the store builds: which, and which commit each was built from."""
+    return {b.parent.name: b.read_bytes() for b in (site / 'v').glob('*/bundle.json')}
+
+
+def renew_kept(src, dest):
+    """Give a release that was here already the v/ of this upload. Nothing else of it is touched: it may be live."""
+    if kept(src) == kept(dest): return False
+    staging, old = (dest.parent / f'.{dest.name}.{what}' for what in ('kept', 'old'))
+    for folder in (staging, old): shutil.rmtree(folder, ignore_errors=True)
+    if (src / 'v').is_dir():
+        shared = {}
+        for root, dirs, files in os.walk(src):
+            if root == str(src): dirs.remove('v')
+            for f in files:
+                a = pathlib.Path(root, f); b = dest / a.relative_to(src)
+                if os.lstat(a).st_nlink > 1 and b.is_file() and filecmp.cmp(a, b, shallow=False): shared[os.lstat(a).st_ino] = b
+        copy_tree(src / 'v', staging, shared)
+    if (dest / 'v').exists(): (dest / 'v').rename(old)
+    if staging.exists(): staging.rename(dest / 'v')
+    shutil.rmtree(old, ignore_errors=True)
+    return True
 
 
 def point(link, target):
@@ -119,15 +150,17 @@ def install_server(src, sha, log):
 
 
 def install_site(src, sha, log):
-    if (SRV / 'current').resolve().name == sha:
-        log.append('game files already live'); return True
     problem = plain_tree(src)
     if not problem and not (src / 'index.html').is_file(): problem = 'game upload has no index.html'
     if not problem and not ((src / 'version.txt').is_file() and (src / 'version.txt').read_text().strip() == sha):
         problem = 'version.txt does not name this commit'
     if problem:
         log.append(problem); return False
-    point(SRV / 'current', copy_release(src, SRV / 'releases', sha))
+    dest = copy_release(src, SRV / 'releases', sha)
+    renewed = renew_kept(src, dest)
+    if (SRV / 'current').resolve() == dest.resolve():
+        log.append('versions for the store builds renewed' if renewed else 'game files already live'); return True
+    point(SRV / 'current', dest)
     prune(SRV / 'releases', SRV / 'current'); log.append('game files live'); return True
 
 

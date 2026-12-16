@@ -51,7 +51,7 @@ public sealed class StatsService(IServiceScopeFactory scopes, SettingsService se
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<KartDb>();
-        string[] tracks = [.. settings.Current.Tracks, "apple-park"], racers = [.. settings.Current.Racers];
+        string[] tracks = [.. settings.Current.Tracks.Union(SettingDef.AllTracks)], racers = [.. settings.Current.Racers];
         // the game reports its own hits, so one race can only add a believable number of them
         var totals = await db.Database.SqlQuery<Totals>($"""
             SELECT (SELECT count(*) FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id WHERE NOT v.automated AND r.outcome = 'finished')::int AS "Finishes",

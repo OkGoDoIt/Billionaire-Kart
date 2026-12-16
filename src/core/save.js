@@ -129,11 +129,24 @@ export function cleanSave(raw) {
     stats,
     drivingGuide: table(r.drivingGuide, p => (isObj(p) ? table(p, cleanLesson) : undefined)),
   });
-  // online: the name when it is usable, and whatever else a newer copy keeps there (readers allow a missing name)
-  const name = isObj(r.online) ? text(r.online.name, 40) : undefined, online = unknown(r.online, ['name'], field);
+  // online: the name when it is usable, when it was typed, cleared, or forgotten, and whatever else a newer copy keeps there (readers allow a missing name)
+  const name = isObj(r.online) ? text(r.online.name, 40) : undefined, online = unknown(r.online, ['name', 'nameAt'], field);
   if (name !== undefined) online.name = name;
+  if (time(r.online?.nameAt)) online.nameAt = r.online.nameAt;
   if (Object.keys(online).length) data.online = online;
   return data;
+}
+
+/* The name typed for friends' rooms is the latest one, whichever copy of the save has it: two tabs, or an app's two copies.
+   A name from before it was stamped is older than any that is; a copy that never had one says nothing. */
+const nameAge = d => (!isObj(d?.online) ? -1 : time(d.online.nameAt) ?? (d.online.name ? 0 : -1));
+/** `d` takes the name of `other` if that one is later (or, with `ties`, as late); cleared and forgotten count as names. */
+export function laterName(d, other, ties = false) {
+  const a = nameAge(d), b = nameAge(other);
+  if (b < 0 || b < a || (b === a && !ties)) return;
+  const { name, nameAt } = other.online, online = d.online = { ...(d.online || {}) };
+  if (name === undefined) delete online.name; else online.name = name;
+  if (nameAt === undefined) delete online.nameAt; else online.nameAt = nameAt;
 }
 
 // Older time trials used the single 'tt' key and did not record the engine class.
@@ -144,12 +157,42 @@ export class Save {
     // inside an app: agree with the app's copy first, and read what was agreed (storage may have had no room for it);
     // in a browser this does nothing and returns undefined
     const settled = reconcile(this);
-    let raw = null;
-    try { const stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    let raw = null, stored = null;
+    try { stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
     this.data = cleanSave(raw);
+    this.seen = stored;   // the stored text that this copy has in it already
+  }
+  /** Another tab of the game may have saved since this one last read or wrote. Take that in first, so that a tab left open
+      from before writes only what it changed itself: the better of each record, the later name, and every setting and
+      choice that the other tab changed and this one did not. */
+  _catchUp() {
+    let stored = null;
+    try { stored = localStorage.getItem(KEY); } catch { return; }
+    if (!stored || stored === this.seen) return;
+    const read = s => { try { return cleanSave(JSON.parse(s)); } catch { return cleanSave(null); } }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const d = this.data, theirs = read(stored), before = read(this.seen);
+    this.seen = stored;
+    for (const part of ['settings', 'last', 'drivingGuide']) {
+      const ours = d[part], now = theirs[part], was = before[part];
+      for (const k of new Set([...Object.keys(now), ...Object.keys(was)])) {
+        if (same(now[k], was[k]) || !same(ours[k], was[k])) continue;
+        if (now[k] === undefined) delete ours[k]; else ours[k] = now[k];
+      }
+    }
+    laterName(d, theirs, true);
+    globalThis.BKSaveMerge?.better(d, theirs);
+    for (const k of Object.keys(theirs)) if (!(k in d)) d[k] = theirs[k];
   }
   // inside an app the write also goes to the app, even when this browser storage is full
-  write() { let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
+  write() { this._catchUp(); let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); this.seen = json; } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
+  /** The name typed for friends' rooms: '' for none (cleared, so the preset one), null to forget that there ever was one. */
+  get roomName() { this._catchUp(); return this.data.online?.name || ''; }
+  set roomName(name) {
+    this._catchUp();
+    const { name: _, ...rest } = this.data.online || {};
+    this.data.online = { ...rest, ...(name !== null && { name }), nameAt: Math.max(Date.now(), (rest.nameAt || 0) + 1) };
+    this.write();
+  }
   get settings() { return this.data.settings; }
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */

@@ -17,11 +17,12 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
+import { roomName } from './room-name.js';
 import { coded, codeIn, newCode } from '../core/links.js';
 import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
-import { primaryInput, handheldWord } from '../platform/device.js';
+import { handheldWord } from '../platform/device.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
 const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
@@ -115,8 +116,6 @@ export class Online {
   colorOf(id, room = this.room) { const i = room ? room.members.findIndex(m => m.id === id) : -1; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
   /** What a member is called here: a typed name in a friends' room, otherwise (and always in a public room) the handle. */
   nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : !room?.public && n.name ? n.name : handleName(n.handle); }
-  get savedName() { return this.app.save.data.online?.name || ''; }
-  saveName(name) { this.app.save.data.online = { ...(this.app.save.data.online || {}), name }; this.app.save.write(); }
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
@@ -444,7 +443,7 @@ export class Online {
     if (cs && Array.isArray(cs.tracks) && !cs.ended && cs.index < cs.tracks.length - 1) this.standingsSeen = null;
     const me = this.mine(room);
     // a friends' room: the name this player typed last time goes with them, once per room
-    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.savedName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
+    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.app.save.roomName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
@@ -794,55 +793,11 @@ export class Online {
 
   /** "Who is here": one row per member (color, face, name, tags), kept by member so that the name field on your own
       row in a friends' room keeps its focus and its text while the room updates around it. With changeRacer, your
-      own row is your whole card: your racer, your name, and the way to change racer. */
+      own row is your whole card: your racer, your name, and the buttons that change them. */
   memberList({ valuation = false, changeRacer = false } = {}) {
     const M = this.menus;
     const el = h('div', { class: 'join-list ol-members' }), rows = new Map();
-    let field = null, debounce = null, nameBtn = null, fit = null;
-    /* on a TV the remote's D-pad passes over your name without opening the on-screen keyboard: a button holds the
-       name, and only confirming it hands the field the keyboard; leaving the field puts the button back */
-    const tv = P.form === 'tv';
-    const showName = () => { if (!nameBtn) return; nameBtn.textContent = field.value || field.placeholder; nameBtn.classList.toggle('empty', !field.value); };
-    const nameField = () => {
-      if (field) return field;
-      field = h('input', { class: 'ol-name-in', type: 'text', 'data-f': !tv, 'data-nohover': true, maxlength: 16, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false', 'aria-label': 'Your name' });
-      field.value = this.savedName;
-      // a name of very wide letters is set a little smaller, so all of it stays in view
-      const ruler = document.createElement('canvas').getContext('2d');
-      fit = () => {
-        field.style.fontSize = '';
-        const cs = getComputedStyle(field), width = field.clientWidth - 2 * parseFloat(cs.paddingLeft);
-        ruler.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-        const over = ruler.measureText(field.value || field.placeholder).width / width;
-        if (width > 0 && over > 0.99) field.style.fontSize = 0.99 / over + 'em';
-      };
-      new ResizeObserver(fit).observe(field); field.addEventListener('input', fit);
-      const send = () => { clearTimeout(debounce); debounce = null; const v = field.value; if (v !== this.savedName) this.saveName(v); if (this.room && !this.room.public) this.conn?.send({ t: 'name', name: v }); };
-      field.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(send, 400); });
-      field.addEventListener('blur', send);
-      // while the field has the keyboard, keys type into it rather than drive the menu; Enter and Escape hand it back, and up and down move on
-      field.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); field.blur(); return; }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Tab') { if (tv) field.blur(); return; }
-        e.stopPropagation();
-      });
-      /* a Steam Deck and the like: the app's own keyboard over the field, once a controller's confirm button picks it
-         (the D-pad passing over the field moves focus onto it, and that alone must not open a keyboard) */
-      const ask = async from => {
-        const r = from.getBoundingClientRect();
-        const answer = await P.textInput({ title: 'Your name', value: field.value, maxLength: field.maxLength, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
-        // a keyboard over the whole screen (Apple TV) hands the name back; one over the field has typed it already
-        if (!answer.ok || typeof answer.value.value !== 'string') return;
-        field.value = answer.value.value;   // (the field makes it one line)
-        field.value = field.value.slice(0, field.maxLength); showName(); send();
-      };
-      field.addEventListener('click', () => { if (P.has('textInput') && M.keyClick && primaryInput() === 'pad') ask(field); });
-      if (tv) {
-        nameBtn = h('button', { class: 'ol-name-in ol-name-btn', 'data-f': true, 'data-nohover': true, 'aria-label': 'Your name', onclick: () => { if (P.has('textInput')) { ask(nameBtn); return; } nameBtn.replaceWith(field); field.focus(); } });
-        field.addEventListener('blur', () => { if (!field.isConnected) return; showName(); field.replaceWith(nameBtn); if (M.focusEl === nameBtn) nameBtn.focus({ preventScroll: true }); });
-      }
-      return field;
-    };
+    let name = null;   // your own, in a friends' room: what shows it, and the button that changes it
     const update = room => {
       const order = room.members.map(m => m.id);
       for (const id of [...rows.keys()]) if (!order.includes(id)) rows.delete(id);
@@ -857,28 +812,26 @@ export class Online {
         const away = !m.connected && room.phase !== 'race';
         row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', away);
         const card = me && changeRacer;
-        row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && tv);   // (Menus._move)
-        if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small ol-change' }); row.el.appendChild(row.btn); }
+        row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && P.form === 'tv');   // (Menus._move)
+        if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small' }); row.acts = h('div', { class: 'ol-acts' }, row.btn); row.el.appendChild(row.acts); }
         if (row.btn) row.btn.querySelector('.btn-label').textContent = racer ? 'Change racer' : 'Pick a racer';
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         if (row.faceKey !== m.racer) { row.face.replaceWith(face); row.face = face; row.faceKey = m.racer; }
-        if (me && !room.public) {
-          const f = nameField();
-          f.placeholder = handleName(m.handle);
-          const show = tv && !f.isConnected ? nameBtn : f;   // on a TV, the button unless the field is being typed in
-          showName();
-          if (!row.line.contains(show)) row.line.replaceChildren(show);
-          fit();
+        if (card && !room.public) {
+          if (!name) { name = roomName(M, { row: row.el, save: this.app.save, send: n => { if (this.room && !this.room.public) this.conn?.send({ t: 'name', name: n }); } }); row.line.append(name.el); row.acts.prepend(name.btn); }
+          name.draw(handleName(m.handle));
         } else row.line.textContent = this.nameOf(m.id, room);
         const second = card ? (racer ? `${racer.name} · ${racer.title}` : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
         row.sub.replaceChildren(second, row.tags);
         row.tags.replaceChildren(...[!room.public && room.host === m.id && h('span', { class: 'ol-tag' }, 'Host'),
           away && h('span', { class: 'ol-tag away' }, 'Reconnecting')].filter(Boolean));
       }
+      // (a row that stays is never taken out, not even for a moment: the field in it would lose the keyboard)
       const want = order.map(id => rows.get(id).el);
-      if (want.length !== el.children.length || want.some((r, i) => el.children[i] !== r)) el.replaceChildren(...want);
+      for (const r of [...el.children]) if (!want.includes(r)) r.remove();
+      want.forEach((r, i) => { if (el.children[i] !== r) el.insertBefore(r, el.children[i] || null); });
     };
-    return { el, update, flush: () => { if (debounce) field.dispatchEvent(new Event('blur')); } };
+    return { el, update, done: () => name?.done() };
   }
 
   /** The code in a room's QR code: one for each room, recorded the first time it is shown. */
@@ -953,7 +906,7 @@ export class Online {
         foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, wait));
         hostShown = amHost || wait; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
       }
-      // (never while the player types their name: on a TV the field stands in for the name button, which is off the page)
+      // (never while the player types their name)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);
       if (!typing && (M.focusEl?.disabled || (M.focusEl && (!M.focusEl.isConnected || M.focusEl.offsetParent === null) && M.focusEl !== big))) M.focus(M.screen?.el.querySelector('[data-f]:not(.back):not(:disabled)'), false);
       // a cup that just ended: its final standings over the room, until the player is done with them
@@ -976,7 +929,7 @@ export class Online {
       grid,
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
     update(room);
-    return { el, onRoom: update, onClose: list.flush, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
+    return { el, onRoom: update, onClose: list.done, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
   }
 
   /** Public race, waiting in the lobby: who is here, with their valuations, and the countdown. */

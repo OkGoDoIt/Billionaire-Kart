@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: more-checks-${{ github.ref }}
-  cancel-in-progress: true
+  # on main a run finishes, so that a busy day cannot keep the slow app check from ever giving an answer
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bot:

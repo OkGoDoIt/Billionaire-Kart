@@ -206,6 +206,7 @@ try {
   /* ---------- offline: the Home Screen game, installed before, opened on a plane ---------- */
   {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, userAgent: IPHONE });
+    ctx.setDefaultNavigationTimeout(120000);   // a runner with no GPU can take over 30 s to leave a page with the game running
     const first = await ctx.newPage();
     await first.goto(base + '/play', { waitUntil: 'load' });
     await first.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
@@ -217,6 +218,7 @@ try {
     down = false; await ctx.close();
     // and when this page was the last thing kept for that address
     const again = await browser.newContext({ viewport: { width: 844, height: 390 }, userAgent: IPHONE }), a = await again.newPage();
+    again.setDefaultNavigationTimeout(120000);
     await a.goto(base + '/play', { waitUntil: 'load' }); await a.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
     await a.goto(base + '/', { waitUntil: 'load' }); await a.close(); down = true;
     await again.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));

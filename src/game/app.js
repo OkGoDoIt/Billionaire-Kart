@@ -300,6 +300,10 @@ export class App {
   canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
+  /* src/ui/online.js still asks these two about an upright phone, which no longer stops a race. It counts as race code, so
+     taking the questions out would part online players by version: do it with the next change to that code. */
+  mustTurn() { return false; }
+  _onTurn() {}
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
   _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can

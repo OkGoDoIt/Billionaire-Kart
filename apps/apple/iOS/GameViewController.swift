@@ -166,6 +166,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.receiveLink(url, warm: true) }
         }
         if config.selfTest == "late-fade" { runLateFadeTest() }
+        if config.selfTest == "menu" {
+            Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated { BKLog.say("selftest: menu: \(MenuBar.shared.describe())") } }
+        }
         #endif
         loader.start(reason: "launch")
         // read beside the page's start, which takes longer; only an install that is older than the updates has one
@@ -277,6 +280,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     /// The icon's menu: two entries of Info.plist, and the two most pressing of what can be gone on with. The system shows four.
     private func showWays(_ ways: [WayIn]) {
+        BKLog.say("icon menu: \(ways.map(\.id).joined(separator: ", "))")
         UIApplication.shared.shortcutItems = ways.prefix(2).map {
             UIApplicationShortcutItem(type: $0.url.absoluteString, localizedTitle: $0.title, localizedSubtitle: $0.detail, icon: UIApplicationShortcutIcon(systemImageName: $0.symbol))
         }

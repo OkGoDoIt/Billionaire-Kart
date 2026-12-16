@@ -47,6 +47,17 @@ import UIKit
         builder.replaceChildren(ofMenu: .help) { _ in self.sections(MenuBar.help) }
     }
 
+    #if DEBUG
+    /// `-BKSelfTest menu`: what each item says on the screen the page is on, in the log.
+    func describe() -> String {
+        (MenuBar.game + MenuBar.help + [[Item(id: "settings", title: "Settings…", key: ","), Item(id: "sound", title: "Sound")]]).joined().map { i in
+            let c = command(i)
+            validate(c, busy: false)
+            return c.title + (c.attributes.contains(.hidden) ? " (hidden)" : c.attributes.contains(.disabled) ? " (gray)" : "") + (c.state == .on ? " (on)" : "")
+        }.joined(separator: " | ")
+    }
+    #endif
+
     private func sections(_ list: [[Item]]) -> [UIMenuElement] {
         list.map { UIMenu(options: .displayInline, children: $0.map(command)) }
     }

@@ -189,8 +189,6 @@ targets:
       - path: Widgets/RoomActivity.swift
       - path: iOS/RoomCall.swift
       - path: Shared/GameRoom.swift
-      - path: Shared/GameParty.swift
-        optional: true
       - path: iOS/TVSceneDelegate.swift
     settings:
       base:

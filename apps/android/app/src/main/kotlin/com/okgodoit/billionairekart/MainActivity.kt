@@ -953,6 +953,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         if (stoppedAt > 0) {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
+            if (PauseWhy.SOUND in pauseWhy) bridge.event("app.pause", JSONObject().put("reason", "inactive")) // back, but in the middle of a call
             shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop, or of a page that ended meanwhile
         }
     }

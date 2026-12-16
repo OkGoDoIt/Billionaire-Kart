@@ -4,6 +4,7 @@
    always name the public site. Safe to import anywhere, including Node tools. */
 import P from '../platform/platform.js';
 import { shell, has } from '../platform/bridge.js';
+import { readParty } from './party-code.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
 const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):52\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
@@ -57,15 +58,28 @@ export async function openSession(ms = 10000) {
   if (onDevice && typeof me.token === 'string') { token = me.token; try { localStorage.setItem(TOKEN, token); } catch { /* kept for this visit */ } }
   return me;
 }
-/** Straight on into online play, with no tap at the title: ?go=online, find, or create, with the room to go back to; or
-    just to the main menu (?go=menu). This is how a page carries on after it changed version (src/ui/online.js _old, exit).
-    { go, room } or null. */
+/** A room's code (src/ui/install.js has the same, with its letters). */
+export const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
+/** The room an address names, as ?room=BCDF or as a party code (?c=000-443, party-code.js), or ''. */
+export const roomIn = q => { const room = (q.get('room') || '').trim().toUpperCase(); return ROOM_RE.test(room) ? room : readParty(q.get('c'))?.room || ''; };
+/** The room an address or a scanned code names: https://…/r/BCDF (what Share sends), or one that roomIn reads. Any site's: the
+    same game is on a local server and in the apps. '' for none. */
+export function roomOf(url) {
+  try { const u = new URL(url), m = /^\/r\/([^/]+)\/?$/.exec(u.pathname), code = m ? m[1].toUpperCase() : ''; return ROOM_RE.test(code) ? code : roomIn(u.searchParams); } catch { return ''; }
+}
+/** Every place a ?go= link can name; src/platform/go.js opens them. 'create' is the website's word for 'friends'. */
+const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
+/** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
+    a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
+    Apple's Games app began (?c=) is a room to open. { go, room, party, track, cc } or null. */
 export function goLink(q) {
-  const go = q.get('go'), room = (q.get('room') || '').trim().toUpperCase();
-  return ['online', 'find', 'create', 'menu'].includes(go) ? { go, ...(/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(room) ? { room } : {}) } : null;
+  const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc');
+  if (!PLACES.includes(go)) return null;
+  return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party }),
+    ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
 /** The address goLink reads. */
-export const goQuery = ({ go, room } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room ? { room } : {}) });
+export const goQuery = ({ go, room, party } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room && { room }), ...(party && { c: party }) });
 
 /** A kept version keeps its way back into the room in the address, so a reload carries on there. */
 export const keepAddress = room => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room })); };

@@ -99,6 +99,7 @@ function heroFilm() {
     img.src = hero.dataset.small;
   }
   function rest() { moving?.remove(); if (moving) tried = false; moving = null; }
+  if ($('video', hero)) watch($('video', hero));   // it has usually started by now, before this script came in
   const apply = () => {
     if (wanted && near && !document.hidden) { if (!on()) watch(film(hero)).play().catch(e => { if (wanted && near && e.name === 'NotAllowedError') asPicture(); }).finally(say); }
     else { rest(); $('video', hero)?.pause(); }

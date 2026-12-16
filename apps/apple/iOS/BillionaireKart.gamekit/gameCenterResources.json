@@ -584,84 +584,84 @@
       }
     ],
     "leaderboardLocalizations": {
-      "bk.tt150_silicon-valley": [
+      "bk.tt150_silicon_valley": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_silicon-valley-en-US",
+          "localID": "bk.tt150_silicon_valley-en-US",
           "locale": "en-US",
-          "name": "Silicon Valley Circuit · 150cc Time Trial"
+          "name": "Silicon Valley Circuit · 150cc"
         }
       ],
-      "bk.tt150_bliss-hills": [
+      "bk.tt150_bliss_hills": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_bliss-hills-en-US",
+          "localID": "bk.tt150_bliss_hills-en-US",
           "locale": "en-US",
-          "name": "Bliss Hills · 150cc Time Trial"
+          "name": "Bliss Hills · 150cc"
         }
       ],
-      "bk.tt150_crypto-cove": [
+      "bk.tt150_crypto_cove": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_crypto-cove-en-US",
+          "localID": "bk.tt150_crypto_cove-en-US",
           "locale": "en-US",
-          "name": "Crypto Cove · 150cc Time Trial"
+          "name": "Crypto Cove · 150cc"
         }
       ],
-      "bk.tt150_datacenter-dash": [
+      "bk.tt150_datacenter_dash": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_datacenter-dash-en-US",
+          "localID": "bk.tt150_datacenter_dash-en-US",
           "locale": "en-US",
-          "name": "Datacenter Dash · 150cc Time Trial"
+          "name": "Datacenter Dash · 150cc"
         }
       ],
-      "bk.tt150_capitol-hill": [
+      "bk.tt150_capitol_hill": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_capitol-hill-en-US",
+          "localID": "bk.tt150_capitol_hill-en-US",
           "locale": "en-US",
-          "name": "Capitol Hill Climb · 150cc Time Trial"
+          "name": "Capitol Hill Climb · 150cc"
         }
       ],
-      "bk.tt150_burning-circuit": [
+      "bk.tt150_burning_circuit": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_burning-circuit-en-US",
+          "localID": "bk.tt150_burning_circuit-en-US",
           "locale": "en-US",
-          "name": "Burning Circuit · 150cc Time Trial"
+          "name": "Burning Circuit · 150cc"
         }
       ],
-      "bk.tt150_mars-colony": [
+      "bk.tt150_mars_colony": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_mars-colony-en-US",
+          "localID": "bk.tt150_mars_colony-en-US",
           "locale": "en-US",
-          "name": "Mars Colony · 150cc Time Trial"
+          "name": "Mars Colony · 150cc"
         }
       ],
-      "bk.tt150_singularity-speedway": [
+      "bk.tt150_singularity_speedway": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_singularity-speedway-en-US",
+          "localID": "bk.tt150_singularity_speedway-en-US",
           "locale": "en-US",
-          "name": "Singularity Speedway · 150cc Time Trial"
+          "name": "Singularity Speedway · 150cc"
         }
       ],
       "bk.tt150_davos": [
@@ -671,17 +671,17 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_davos-en-US",
           "locale": "en-US",
-          "name": "Davos Circuit · 150cc Time Trial"
+          "name": "Davos Circuit · 150cc"
         }
       ],
-      "bk.tt150_international-waters": [
+      "bk.tt150_international_waters": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_international-waters-en-US",
+          "localID": "bk.tt150_international_waters-en-US",
           "locale": "en-US",
-          "name": "International Waters · 150cc Time Trial"
+          "name": "International Waters · 150cc"
         }
       ],
       "bk.tt150_coworking": [
@@ -691,17 +691,17 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_coworking-en-US",
           "locale": "en-US",
-          "name": "WeWork Memorial · 150cc Time Trial"
+          "name": "WeWork Memorial · 150cc"
         }
       ],
-      "bk.tt150_boring-tunnel": [
+      "bk.tt150_boring_tunnel": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_boring-tunnel-en-US",
+          "localID": "bk.tt150_boring_tunnel-en-US",
           "locale": "en-US",
-          "name": "Boring Tunnel GP · 150cc Time Trial"
+          "name": "Boring Tunnel GP · 150cc"
         }
       ],
       "bk.tt150_cupertino": [
@@ -711,7 +711,7 @@
           "formatterSuffixSingular": null,
           "localID": "bk.tt150_cupertino-en-US",
           "locale": "en-US",
-          "name": "Apple Park · 150cc Time Trial"
+          "name": "Apple Park · 150cc"
         }
       ]
     },
@@ -725,7 +725,7 @@
         "scoreRangeStart": "8400",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_silicon-valley",
+        "vendorIdentifier": "bk.tt150_silicon_valley",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -737,7 +737,7 @@
         "scoreRangeStart": "7600",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_bliss-hills",
+        "vendorIdentifier": "bk.tt150_bliss_hills",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -749,7 +749,7 @@
         "scoreRangeStart": "7700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_crypto-cove",
+        "vendorIdentifier": "bk.tt150_crypto_cove",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -761,7 +761,7 @@
         "scoreRangeStart": "9700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_datacenter-dash",
+        "vendorIdentifier": "bk.tt150_datacenter_dash",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -773,7 +773,7 @@
         "scoreRangeStart": "7700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_capitol-hill",
+        "vendorIdentifier": "bk.tt150_capitol_hill",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -785,7 +785,7 @@
         "scoreRangeStart": "7700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_burning-circuit",
+        "vendorIdentifier": "bk.tt150_burning_circuit",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -797,7 +797,7 @@
         "scoreRangeStart": "9300",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_mars-colony",
+        "vendorIdentifier": "bk.tt150_mars_colony",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -809,7 +809,7 @@
         "scoreRangeStart": "8500",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_singularity-speedway",
+        "vendorIdentifier": "bk.tt150_singularity_speedway",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -833,7 +833,7 @@
         "scoreRangeStart": "7700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_international-waters",
+        "vendorIdentifier": "bk.tt150_international_waters",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -857,7 +857,7 @@
         "scoreRangeStart": "6900",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_boring-tunnel",
+        "vendorIdentifier": "bk.tt150_boring_tunnel",
         "visibility": "SHOW_FOR_ALL"
       },
       {

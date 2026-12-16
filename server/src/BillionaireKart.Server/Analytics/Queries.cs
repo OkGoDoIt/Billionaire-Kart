@@ -54,6 +54,8 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     {
         "invite" => "A room link",
         "share" => "A shared result",
+        "friend" => "A friend’s copy of the address",
+        "pad" => "A phone used as a controller",
         "resume" => "Back to an open game",
         "campaign" => "A tagged link",
         "page" => "A track’s page",

@@ -9,11 +9,13 @@ public sealed class RacesModel(KartDb db, ILogger<RacesModel> log) : PageModel
 {
     public List<Race> Rows { get; private set; } = [];
     public Dictionary<Guid, Player> Players { get; private set; } = [];
+    public Analytics.NameBook Book { get; private set; } = new();
 
     public async Task OnGetAsync()
     {
         Rows = await db.Races.AsNoTracking().Include(r => r.Results).OrderByDescending(r => r.Id).Take(100).ToListAsync();
         var ids = Rows.SelectMany(r => r.Results).Where(r => r.PlayerId != null).Select(r => r.PlayerId!.Value).Distinct().ToList();
+        Book = await Analytics.NameBook.Load(db);
         Players = await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
     }
 

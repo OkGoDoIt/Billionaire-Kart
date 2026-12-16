@@ -30,19 +30,7 @@
     @if (first == null) { <p class="empty">No first races in the last @range.</p> }
     else
     {
-      <div class="scroll plain">
-        <table class="pivot compare">
-          <thead><tr><th></th><th>First race</th><th>Later races</th></tr></thead>
-          <tbody>
-            <tr><td class="name">Races</td><td>@AnalyticsModel.Num(first.N)</td><td>@AnalyticsModel.Num(later?.N)</td></tr>
-            <tr><td class="name">Finished</td><td>@Fmt.Rate(first.A)</td><td>@Fmt.Rate(later?.A)</td></tr>
-            <tr><td class="name">Won</td><td>@Fmt.Rate(first.B)</td><td>@Fmt.Rate(later?.B)</td></tr>
-            <tr><td class="name">Average place</td><td>@Fmt.One(first.C)</td><td>@Fmt.One(later?.C)</td></tr>
-            <tr><td class="name">Quit</td><td class="@(first.D >= AnalyticsModel.HighQuitRate ? "watch" : "")">@Fmt.Rate(first.D)</td><td>@Fmt.Rate(later?.D)</td></tr>
-            <tr><td class="name">Went on to another race</td><td>@Fmt.Rate(first.E)</td><td>@Fmt.Rate(later?.E)</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <partial name="_Twins" model='new TwinList($"First race ({AnalyticsModel.Num(first.N)})", $"Later races ({AnalyticsModel.Num(later?.N)})", [new("Finished", first.A, later?.A), new("Won", first.B, later?.B), new("Average place", first.C, later?.C, true), new("Quit", first.D, later?.D), new("Went on to another race", first.E, later?.E)])' />
     }
   </div>
 </div>
@@ -82,16 +70,16 @@
     double top = Math.Max(1, Model.TrackBalance.Max(t => t.N));
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Track</th><th>Races</th><th class="num">Finished</th><th class="num">Quit</th><th class="num">Restarted</th><th class="num">Won</th><th class="num">Typical time</th><th class="num">A fast time</th><th class="num">Falls a race</th><th class="num">Wall hits a race</th></tr></thead>
+        <thead><tr><th>Track</th><th>Races</th><th><span class="ends-key"><i class="done"></i>Finished<i class="again"></i>Started over<i class="quit"></i>Quit<i class="shut"></i>Closed</span></th><th class="num">Quit</th><th>Won</th><th class="num">Typical time</th><th class="num">A fast time</th><th class="num">Falls a race</th><th class="num">Wall hits a race</th></tr></thead>
         <tbody>
         @foreach (var t in Model.TrackBalance)
         {
           <tr>
             <td class="name"><a href="@Model.Link(add: ("track", t.K))">@if (Names.IsTrack(t.K)) { <img class="thumb" src="/assets/tracks/@(t.K).webp" alt="" loading="lazy"> }@(t.K.Length == 0 ? "Not recorded" : Names.Track(t.K))</a></td>
             <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(t.N, top)"></span></span><span class="num">@AnalyticsModel.Num(t.N)</span></div></td>
-            <td class="num">@Fmt.Rate(t.A)</td>
+            <td>@Viz.Ends(t.A ?? 0, t.C ?? 0, t.B ?? 0)</td>
             <td class="num @(t.N >= AnalyticsModel.EnoughRaces && t.B >= AnalyticsModel.HighQuitRate ? "watch" : "")">@Fmt.Rate(t.B)</td>
-            <td class="num">@Fmt.Rate(t.C)</td><td class="num">@Fmt.Rate(t.G)</td>
+            <td>@Viz.Share(t.G ?? 0, 0.4, Fmt.Rate(t.G), "A full bar is 40%")</td>
             <td class="num">@Fmt.Time(t.D)</td><td class="num">@Fmt.Time(t.H)</td>
             <td class="num">@Fmt.One(t.E)</td><td class="num">@Fmt.One(t.F)</td>
           </tr>
@@ -112,13 +100,13 @@
       double picks = Math.Max(1, Model.RacerBalance.Sum(r => r.N));
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Racer</th><th class="num">Races</th><th class="num">Share of picks</th><th class="num">People</th><th class="num">Won</th><th class="num">Average place</th></tr></thead>
+          <thead><tr><th>Racer</th><th>Share of picks</th><th class="num">People</th><th class="num">Won</th><th>Average place</th></tr></thead>
           <tbody>
           @foreach (var r in Model.RacerBalance)
           {
             <tr>
               <td class="name"><a href="@Model.Link(add: ("racer", r.K))">@if (Names.IsRacer(r.K)) { <img class="face" src="/assets/portraits/@(r.K).webp" alt="" loading="lazy"> }@(r.K.Length == 0 ? "Not recorded" : Names.Racer(r.K))</a></td>
-              <td class="num">@AnalyticsModel.Num(r.N)</td><td class="num">@Fmt.Rate(r.N / picks)</td><td class="num">@AnalyticsModel.Num(r.A)</td><td class="num">@Fmt.Rate(r.B)</td><td class="num">@Fmt.One(r.C)</td>
+              <td>@Viz.Share(r.N, Model.RacerBalance.Max(x => x.N), Fmt.Rate(r.N / picks), Fmt.Races((int)r.N))</td><td class="num">@AnalyticsModel.Num(r.A)</td><td class="num">@Fmt.Rate(r.B)</td><td>@Viz.Place(r.C)</td>
             </tr>
           }
           </tbody>

@@ -30,6 +30,7 @@ import CoreTelephony
     private var networkKnown = false
     private lazy var lastExit: [String: Any]? = takeNote()
     #if os(iOS)
+    /// Made on a mobile network only: where there is no modem, asking for it can hang for seconds at a time.
     private var radio: CTTelephonyNetworkInfo?
     #endif
     #if DEBUG
@@ -119,7 +120,11 @@ import CoreTelephony
         s["network"] = kind
         if up { s["metered"] = path.isExpensive }
         #if os(iOS)
-        if kind == "cellular", let radio { s["cellular"] = DeviceInfo.generation(radio.dataServiceIdentifier.flatMap { radio.serviceCurrentRadioAccessTechnology?[$0] }) }
+        if kind == "cellular" {
+            let radio = self.radio ?? CTTelephonyNetworkInfo()
+            self.radio = radio
+            s["cellular"] = DeviceInfo.generation(radio.dataServiceIdentifier.flatMap { radio.serviceCurrentRadioAccessTechnology?[$0] })
+        }
         #endif
         return s
     }
@@ -139,7 +144,6 @@ import CoreTelephony
         networkKnown = first.wait(timeout: .now() + DeviceInfo.networkWait) == .success
         var names: [NSNotification.Name] = [ProcessInfo.thermalStateDidChangeNotification, .NSProcessInfoPowerStateDidChange]
         #if os(iOS)
-        radio = CTTelephonyNetworkInfo()
         names.append(.CTServiceRadioAccessTechnologyDidChange)
         #endif
         for name in names { NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in look() } }

@@ -29,7 +29,7 @@ html { scroll-behavior: smooth; }
 
 /* ---------- the top: a film of the game, with the first racers rising into it ---------- */
 .home .hero { --peek: clamp(170px, 25svh, 250px); position: relative; isolation: isolate; min-height: clamp(600px, 100svh, 1080px); padding: calc(clamp(24px, 4.6svh, 56px) + var(--safe-t)) calc(max(var(--gap), (100vw - var(--wide)) / 2) + var(--safe-r)) calc(var(--peek) + 28px) calc(max(var(--gap), (100vw - var(--wide)) / 2) + var(--safe-l)); }
-.hero-film { position: absolute; z-index: -1; inset: 0; background: #0b1026; } .hero-film img, .hero-film video { left: 18%; width: 82%; } .hero-film img { position: absolute; }
+.hero-film { position: absolute; z-index: -1; inset: 0; background: #0b1026; } .hero-film img, .hero-film video { left: 18%; width: 82%; } .hero-film img { position: absolute; } .hero-film .moving { inset-block: 0; }
 .hero-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0b1026 18%, rgba(11,16,38,0.86) 30%, rgba(11,16,38,0) 60%), linear-gradient(0deg, #0b1026 4%, rgba(11,16,38,0.72) 20%, rgba(11,16,38,0) 42%); }
 .lead { max-width: 660px; } .lead h1 { font-size: inherit; } .lead .logo { --ls: clamp(13px, 1.32vw, 20px); text-align: center; }
 .tag { display: block; margin-top: clamp(20px, 3.4svh, 38px); font-size: clamp(27px, 2.9vw, 42px); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }

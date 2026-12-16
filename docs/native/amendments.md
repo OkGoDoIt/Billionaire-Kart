@@ -191,7 +191,7 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 - **Android:** debug builds also take the overrides as intent extras. The version code is the commit count. `bundleRelease`
   fails without a signing key; `assembleRelease` does not. The TV banner is in `drawable-xhdpi` and `drawable-xxxhdpi`.
 - **Desktop:** a packaged app refuses 16 switches, not three (`BAD_SWITCHES` in `main.js`).
-- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `checks.yml`, and any of them can turn it red.
+- **CI (section 12, C1):** the bridge checks run in the job `app-bridge` of `more-checks.yml`, and any of them can turn it red.
   No deploy waits for the job.
 
 ## Settled from "Known items for the last wave"
@@ -344,3 +344,12 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
 Each app has it in one file: `apps/apple/Shared/DeviceInfo.swift` (Apple TV too), `DeviceInfo.kt`, and `apps/desktop/device.js`.
 Not seen yet, because it needs the real thing: `cellular`, `testflight`, and everything on Windows and
 Linux.
+
+46. **Where a share went, and screenshots** (added on 16 December 2026, for the same statistics). `share.open` may answer
+    `{result: 'shared', via}`: the app or action the player picked, in the system's own words. On iPhone and iPad it is the
+    activity type (`com.apple.UIKit.activity.Message`), and on Android the component (`com.whatsapp/.ContactPicker`). It never
+    names a person or a conversation. It is left out when the system does not say, when the share was cancelled, and on
+    desktop, which has no `share`. Capability `screenshots` and event `app.screenshot {}`: the player took a screenshot of
+    the game. Only the fact: no app sees the picture. It is announced on iPhone and iPad, and on phones and tablets from
+    Android 14, where it takes the permission `DETECT_SCREEN_CAPTURE`, granted at install with no question. Links may
+    carry who invited (`i=`), and every app passes a link's whole query on, as it always has.

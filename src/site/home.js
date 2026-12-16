@@ -3,6 +3,7 @@
 import { STORES } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
+import { warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
@@ -53,7 +54,7 @@ function start(frame) { playing.add(frame); frame.classList.add('wanted'); film(
 /** Back to the picture. */
 function stop(frame) { playing.delete(frame); frame.classList.remove('wanted', 'hovered', 'on'); $('video', frame)?.pause(); }
 /** One film at a time, besides the one behind the title. */
-function only(frame) { for (const f of [...playing]) if (f !== frame && !f.matches('.hero-film')) stop(f); start(frame); }
+function only(frame) { for (const f of [...playing]) if (f !== frame) stop(f); start(frame); }
 
 function films() {
   for (const frame of $$('.film')) {
@@ -68,16 +69,58 @@ function films() {
   }
   // out of sight, nothing plays
   const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (!isIntersecting && playing.has(target)) stop(target); });
-  for (const frame of $$('.film')) seen.observe(frame);
+  for (const frame of $$('.film:not(.hero-film)')) seen.observe(frame);
 
-  const hero = $('.hero-film'), pause = $('.hero-pause');
-  let held = calm || thrifty, near = false;
-  const apply = () => {
-    if (near && !held) start(hero); else stop(hero);
-    pause.hidden = false; pause.setAttribute('aria-label', held ? 'Play the film' : 'Pause the film'); pause.classList.toggle('held', held);
+  heroFilm();
+}
+
+/* The film behind the title. It is in the page itself and starts with it. A browser may still refuse (an iPhone in Low
+   Power Mode) or break it off (a tab opened in the background), so it is asked again whenever that may have changed. */
+function heroFilm() {
+  const hero = $('.hero-film'), pause = $('.hero-pause'), still = $('img', hero);
+  let wanted = !calm && !thrifty, near = true, moving = null;
+  const on = () => !!moving || (!!$('video', hero) && !$('video', hero).paused);
+  const say = () => { const is = on(); pause.hidden = false; pause.setAttribute('aria-label', is ? 'Pause the film' : 'Play the film'); pause.classList.toggle('held', !is); };
+  const watch = v => {
+    if (v.dataset.watched) return v;
+    v.dataset.watched = '1';
+    v.addEventListener('playing', () => { hero.classList.add('on'); rest(); say(); });
+    v.addEventListener('pause', say);
+    if (!v.paused && v.readyState > 2) hero.classList.add('on');
+    return v;
   };
-  pause.addEventListener('click', () => { held = !held; apply(); });
+  /* Safari can also show a film as a picture, and pictures move in Low Power Mode. A small one, to go easy on the battery. */
+  let tried = false;
+  function asPicture() {
+    if (tried || !/^Apple/.test(navigator.vendor)) return;
+    tried = true;
+    const img = new Image(); img.alt = ''; img.className = 'moving';
+    img.onload = () => { if (!wanted || on()) return; moving = img; still.after(img); say(); };
+    img.src = hero.dataset.small;
+  }
+  function rest() { moving?.remove(); if (moving) tried = false; moving = null; }
+  const apply = () => {
+    if (wanted && near && !document.hidden) { if (!on()) watch(film(hero)).play().catch(e => { if (wanted && near && e.name === 'NotAllowedError') asPicture(); }).finally(say); }
+    else { rest(); $('video', hero)?.pause(); }
+    say();
+  };
+  pause.addEventListener('click', () => { wanted = !on(); if (!wanted) hero.classList.remove('on'); apply(); });
   new IntersectionObserver(([e]) => { near = e.isIntersecting; apply(); }).observe(hero);
+  document.addEventListener('visibilitychange', apply);
+  addEventListener('pageshow', apply);
+  // a touch is permission: the real film takes over from the moving picture, or from none
+  for (const type of ['touchend', 'click', 'keydown']) document.addEventListener(type, e => { if (!pause.contains(e.target) && wanted && near && $('video', hero)?.paused) watch(film(hero)).play().catch(() => {}); });
+  apply();
+}
+
+/* ---------- the game, fetched ahead of time ---------- */
+/** Once the page is in and its film is moving, or at once when someone reaches for a way into the game. */
+function ahead() {
+  for (const type of ['pointerover', 'touchstart', 'focusin']) document.addEventListener(type, e => { if (e.target.closest?.('a[href^="play"]')) warm(); }, { passive: true });
+  // everything warm() asks for gives way to what the page itself still needs, so it need not wait for the whole page
+  const v = $('.hero-film video');
+  if (v && !v.paused && v.readyState > 2) warm(); else v?.addEventListener('playing', () => warm(), { once: true });
+  setTimeout(warm, 2500);
 }
 
 /* ---------- live numbers ---------- */
@@ -107,6 +150,7 @@ async function numbers() {
 
 waysIn();
 films();
+ahead();
 // the little bar with Play on it comes in once the big button has gone
 new IntersectionObserver(([e]) => $('.bar').classList.toggle('in', !e.isIntersecting && e.boundingClientRect.top < 0)).observe($('.hero .ways'));
 // asked for only when someone scrolls that way; the page says nothing about numbers it could not get
@@ -119,7 +163,8 @@ once('.rich', board);
    Asked for once the page has nothing better to do, and the page is the same without it. */
 function tally() {
   globalThis.BKTallyPage = 'site';
-  import('../core/tally.js').then(({ track, whenLeaving }) => {
+  Promise.all([import('../core/tally.js'), import('../core/links.js')]).then(([{ track, whenLeaving }, { markAddress }]) => {
+    markAddress();
     const parts = $$('.hero, main > section, .foot').map(part => ({ part, name: part.classList[0] }));
     let deepest = -1;
     const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.findIndex(p => p.part === target)); }, { threshold: 0.1 });

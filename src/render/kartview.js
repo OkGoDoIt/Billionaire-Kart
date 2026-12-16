@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { batchKart } from './kartbatch.js';
 import { buildKart, KART } from '../models/kart.js';
 import { buildItemModel, TRAIL_MODEL } from '../models/items.js';
-import { canvasTex } from './textures.js';
+import { canvasTex, whiteTex } from './textures.js';
 import { clamp, lerp, damp, wrapAngle, easeOutCubic, smoothstep } from '../core/util.js';
 import { rgbOf } from './particles.js';
 
@@ -33,12 +33,12 @@ const FLAME_GEO = (() => {
 /* Drift flare: a hot core with a four-point glint, sitting on each rear wheel while a drift charges. It carries the
    tier colour at a glance from any distance, where the sparks alone read as soft dots. Made once, shared. */
 let FLARE_TEX = null;
-const flareTex = () => FLARE_TEX || (FLARE_TEX = canvasTex(64, 64, (g, w) => {
+const flareTex = () => FLARE_TEX || (FLARE_TEX = whiteTex(64, 64, (g, w) => {
   const c = w / 2, gr = g.createRadialGradient(c, c, 0, c, c, c);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, w, w);
   for (const [sx, sy] of [[1, 0.09], [0.09, 1]]) { const s = g.createRadialGradient(c, c, 0, c, c, c); s.addColorStop(0, 'rgba(255,255,255,0.95)'); s.addColorStop(1, 'rgba(255,255,255,0)'); g.save(); g.translate(c, c); g.scale(sx, sy); g.translate(-c, -c); g.fillStyle = s; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill(); g.restore(); }
-}, { repeat: false, mip: false }));
+}));
 const MT_HEX = [0x66c2ff, 0xffa040, 0xff5cf0], MT_RGB = [[0.3, 0.65, 1], [1, 0.6, 0.15], [1, 0.36, 0.95]];
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 export const TAG_LAYER = 4;

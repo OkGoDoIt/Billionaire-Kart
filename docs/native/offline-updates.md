@@ -338,7 +338,9 @@ is; after a race, once the results have been up for five seconds.
 ```
 
 When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
-**before** the app is released. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
+**before** the app is released. The iPhone and iPad app is `appstore` and the Mac app `macappstore`: two lines, also for the
+same version. Two store builds with different race versions can never race each other (K12), so build a release for every
+store from one commit; the tool says when the newest ones differ. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
 again. Keep the build in the store and the one before it, because people update over days. Take a line out when hardly
 anyone has that build any more; its players are then told to update.
 
@@ -356,7 +358,7 @@ A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` 
   list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
 - With an empty list it does nothing.
 
-**The server must go on speaking to every version on the list,** and the site must go on answering its requests. Until a
+**The server must go on speaking to every version on the list** (a deploy stops when its protocol number is refused), and the site must go on answering its requests. Until a
 version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things. So may `/ws/pad` and the messages
 between a screen and its phones (`src/pad/screen.js`, `src/pad/phone.js`): a screen on a kept version runs the code of its day,
 and the phones that join it open the site's current `/pad/`.

@@ -4,7 +4,7 @@
    The page is plain HTML with every word in it; src/site/home.js adds the films and the live numbers.
    Usage: node tools/gen-home.mjs           write them (after changing a racer, track, cup, item, or this file)
           node tools/gen-home.mjs --check   say whether the files on disk are what this would write */
-import { readFile, writeFile, access } from 'node:fs/promises';
+import { readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RACERS } from '../src/content/racers.js';
@@ -18,9 +18,9 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 /** A cut-out's size, from its file (they are all the extended kind of WebP, which says so near the start). */
 const sizes = new Map(await Promise.all(RACERS.map(async ({ id }) => { const b = await readFile(join(ROOT, `assets/site/kart-${id}.webp`)); return [id, [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)]]; })));
 const dims = id => sizes.get(id);
-/* The faces people know best come first: the first four are what shows before anyone scrolls. Anyone not named here
-   follows in the game's own order. */
-const FIRST = ['elon', 'trump', 'zuck', 'jensen', 'cook', 'bezos', 'bill', 'sam', 'larrysergey', 'satya', 'murdoch', 'ellison', 'holmes', 'thiel', 'dario', 'demis'];
+/* Roger's order for the first five (16 December 2026), then the best known. Anyone not named here follows in the game's
+   own order. Four show before anyone scrolls on a computer. */
+const FIRST = ['jensen', 'elon', 'zuck', 'sam', 'trump', 'cook', 'bezos', 'bill', 'larrysergey', 'murdoch', 'satya', 'ellison', 'dario', 'holmes', 'demis', 'thiel'];
 const grid = [...RACERS].sort((a, b) => (FIRST.indexOf(a.id) + 1 || 99) - (FIRST.indexOf(b.id) + 1 || 99));
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const word = n => WORDS[n] || String(n), Word = n => word(n)[0].toUpperCase() + word(n).slice(1);
@@ -49,6 +49,8 @@ const cup = c => `
 <header><img src="${c.emblem}" width="512" height="512" alt="" loading="lazy" decoding="async"><div><h3 id="cup-${c.id}">${esc(c.name)}</h3><p>${esc(c.blurb)}</p></div></header>
 <div class="grid">${c.tracks.map(id => track(TRACK_BY_ID[id])).join('')}</div>
 </section>`;
+/** The tracks with a painted backdrop, the biggest picture the title waits for (src/site/warm.js). */
+const painted = new Set((await readdir(join(ROOT, 'assets/backdrops'))).map(f => f.replace(/\.webp$/, ''))), backdrops = TRACKS.map(t => t.id).filter(id => painted.has(id));
 const logo = (tag, cls, attrs = '') => `<${tag} class="logo ${cls}"${attrs}><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></${tag}>`;
 const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a><a class="btn gold friends" href="play?go=create">Race with friends<small>Opens a room and gives you a link</small></a></div><p class="also" hidden></p>`;
 
@@ -64,6 +66,7 @@ const data = {
       genre: ['Racing', 'Kart racing', 'Party', 'Parody'], applicationCategory: 'GameApplication', applicationSubCategory: 'Racing game',
       gamePlatform: ['Web browser', 'iPhone', 'iPad', 'Android', 'Windows', 'macOS', 'Linux', 'Steam Deck'], operatingSystem: 'Any', browserRequirements: 'Requires JavaScript and WebGL 2',
       playMode: ['SinglePlayer', 'MultiPlayer'], numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 8 },
+      author: { '@type': 'Person', name: 'Roger Pincombe', url: 'https://rogerpincombe.com/' },
       isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock', url: `${ORIGIN}/play` },
       potentialAction: { '@type': 'PlayAction', target: `${ORIGIN}/play` },
       trailer: { '@type': 'VideoObject', name: 'Billionaire Kart gameplay', description: 'Racing across six of the game’s tracks, captured from the game.', thumbnailUrl: `${ORIGIN}/assets/site/hero.webp`, contentUrl: `${ORIGIN}/assets/site/hero.mp4`, uploadDate: '2026-12-16T00:00:00Z', duration: 'PT16S' },
@@ -134,10 +137,10 @@ const page = `<!doctype html>
 <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
 <script type="module" src="src/site/home.js"></script>
 </head>
-<body class="home">
+<body class="home" data-backdrops="${backdrops.join(' ')}">
 <div class="bar"><a href="#top" aria-label="Back to the top">${logo('span', 'small', ' aria-hidden="true"')}</a><a class="btn go" href="play">Play now</a></div>
 <header class="hero" id="top">
-<div class="hero-film film" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4"><img src="assets/site/hero.webp" width="1280" height="720" alt="" fetchpriority="high"></div>
+<div class="hero-film film" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4" data-small="assets/site/hero-small.mp4"><img src="assets/site/hero.webp" width="1280" height="720" alt="" fetchpriority="high"><video autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/site/hero.av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'><source src="assets/site/hero.mp4" type="video/mp4"></video><script>if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData)) document.currentScript.previousElementSibling.remove();</script></div>
 <button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
 <div class="lead">
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
@@ -182,7 +185,7 @@ ${loose.length ? `<section class="cup solo" style="--cc:#c7ccd4" aria-label="Out
 ${ways}
 <div class="podium" aria-hidden="true">${['cook', 'zuck', 'trump', 'jensen', 'bezos'].filter(id => RACERS.some(r => r.id === id)).map(id => `<img src="assets/site/kart-${id}.webp" width="${dims(id)[0]}" height="${dims(id)[1]}" alt="" loading="lazy" decoding="async">`).join('')}</div>
 </section>
-<footer class="foot"><nav aria-label="More"><a href="privacy/">Privacy</a><a href="support/">Support</a></nav><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
+<footer class="foot"><nav aria-label="More"><a href="privacy/">Privacy</a><a href="support/">Support</a></nav><p class="by">Made by <a href="https://rogerpincombe.com/">Roger Pincombe</a></p><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
 </body>
 </html>
 `;
@@ -205,6 +208,6 @@ for (const [file, text] of [['home.html', page], ['sitemap.xml', sitemap]]) {
   else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }
 }
 // every picture and film the page names is there
-for (const [, src] of page.matchAll(/(?:src|data-film|data-av1)="([^"]+)"/g)) await access(join(ROOT, src)).catch(() => { stale = true; console.error(`gen-home: ${src} is missing`); });
+for (const [, src] of page.matchAll(/(?:src|data-film|data-av1|data-small)="([^"]+)"/g)) await access(join(ROOT, src)).catch(() => { stale = true; console.error(`gen-home: ${src} is missing`); });
 if (stale) process.exit(1);
 if (process.argv.includes('--check')) console.log('gen-home: ok');

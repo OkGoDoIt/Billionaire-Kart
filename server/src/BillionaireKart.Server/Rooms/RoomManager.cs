@@ -10,11 +10,12 @@ namespace BillionaireKart.Server.Rooms;
 /// Every room and connection, in memory (lost on restart, by design). Reads frames from each socket and hands them to
 /// the player's room, one at a time per room.
 /// </summary>
-public sealed class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, ILogger<RoomManager> log)
+public sealed class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, RoomLog stays, ILogger<RoomManager> log)
 {
     public RaceVersion Version { get; } = version;
     public SettingsService Settings { get; } = settings;
     public RatingService Rating { get; } = rating;
+    public RoomLog Stays { get; } = stays;
     public ILogger Log { get; } = log;
 
     public ConcurrentDictionary<string, Room> Rooms { get; } = new();

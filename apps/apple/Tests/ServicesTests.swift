@@ -26,13 +26,14 @@ final class ServicesTests: XCTestCase {
             XCTAssertLessThanOrEqual(id.count, 100, id)
             XCTAssertNotNil(id.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression), id)
         }
-        XCTAssertTrue(boards.allSatisfy { $0.hasPrefix("bk.tt150_") })
+        XCTAssertTrue(boards.allSatisfy { $0.range(of: "^bk\\.tt150_[a-z_]+$", options: .regularExpression) != nil })   // App Store Connect refuses a hyphen
         XCTAssertTrue(GameCenterIds.boardFloorMs.values.allSatisfy { $0 > 0 && $0 < GameCenterIds.boardMaxMs })
     }
 
     func testLeaderboardIdsAndScores() {
         XCTAssertEqual(GameCenterIds.boardFloorMs.count, 13)
         XCTAssertEqual(ServiceIds.leaderboard("tt150_davos"), "bk.tt150_davos")
+        XCTAssertEqual(ServiceIds.leaderboard("tt150_silicon-valley"), "bk.tt150_silicon_valley")
         XCTAssertEqual(ServiceIds.leaderboard("tt150_apple-park"), "bk.tt150_cupertino")   // no company's name in an id that can never change
         XCTAssertNil(ServiceIds.leaderboard("tt100_apple-park"))
         XCTAssertNil(ServiceIds.leaderboard("apple-park"))

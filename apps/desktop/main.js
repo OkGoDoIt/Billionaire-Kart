@@ -40,6 +40,8 @@ const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string')
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
 const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : [])];
 
+/* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };

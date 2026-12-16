@@ -147,7 +147,7 @@ public static partial class TallyApi
             UPDATE analytics_visits v SET
               country = coalesce(v.country, (SELECT z.country FROM analytics_zones z WHERE z.tz = v.context->>'tz')),
               source = analytics_source(v.referrer_host, v.utm_source, v.user_agent),
-              channel = analytics_channel(v.landing, v.referrer_host, v.utm_source, v.utm_medium, v.user_agent, v.standalone),
+              channel = CASE WHEN v.landing = 'pad' THEN 'pad' WHEN coalesce(v.context->>'via', '') <> '' AND v.landing IN ('home', 'track-page') THEN 'friend' ELSE analytics_channel(v.landing, v.referrer_host, v.utm_source, v.utm_medium, v.user_agent, v.standalone) END,
               back = analytics_back(v.context)
             WHERE v.id = {visitId}
             """, ctx.RequestAborted);
@@ -176,6 +176,9 @@ public static partial class TallyApi
         {
             await Prune(db, s, now, ctx.RequestAborted);
             await ShareApi.Prune(db, s, now, ctx.RequestAborted);
+            var old = now.AddDays(-s.AnalyticsKeepDays);
+            await db.RoomStays.Where(x => x.JoinedAt < old).ExecuteDeleteAsync(ctx.RequestAborted);
+            await db.LinkViews.Where(x => x.At < old).ExecuteDeleteAsync(ctx.RequestAborted);
         }
         return Results.NoContent();
     }

@@ -18,9 +18,12 @@ public static class InviteApi
 
     public static void Map(WebApplication app) => app.MapGet("/r/{key}", Page);
 
+    /// <summary>The picture of every other link to the site.</summary>
+    const string PlainPicture = "/assets/og.jpg";
+
     sealed record Invite(string Name, string? Racer);
 
-    static async Task<IResult> Page(string key, HttpContext ctx, RoomManager rooms)
+    static async Task<IResult> Page(string key, HttpContext ctx, RoomManager rooms, ILogger<RoomManager> log)
     {
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
         if (RoomHandoff.NormalizeCode(picture ? key[..^4] : key) is not { } code) return picture ? Results.NotFound() : Results.Redirect("/");
@@ -28,9 +31,14 @@ public static class InviteApi
         if (picture)
         {
             if (invite == null) return Results.NotFound();
+            if (await InviteCard.JpegAsync(code, invite.Name, invite.Racer, log) is not { } jpeg) return Results.Redirect(PlainPicture);
             ctx.Response.Headers.CacheControl = "public, max-age=86400";   // its address changes with what it shows
-            return Results.File(InviteCard.Jpeg(code, invite.Name, invite.Racer), "image/jpeg");
+            return Results.File(jpeg, "image/jpeg");
         }
+
+        bool previewer = LinkPage.IsPreviewer(ctx.Request);
+        // drawn before its address is given out, so that a page never names a picture that is not there
+        bool drawn = invite != null && previewer && await InviteCard.JpegAsync(code, invite.Name, invite.Racer, log) != null;
 
         var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
         var sent = LinkPage.SentCode(ctx.Request);
@@ -39,10 +47,10 @@ public static class InviteApi
         {
             Title = invite != null ? $"{invite.Name} wants to race you" : "That room has closed",
             Description = invite != null ? $"Join room {code} in Billionaire Kart." : "Open one of your own in Billionaire Kart.",
-            Image = invite != null ? $"{origin}/r/{code}.jpg?v={InviteCard.Version(code, invite.Name, invite.Racer)}" : $"{origin}/assets/og.jpg",
+            Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name, invite.Racer)}" : PlainPicture),
             Game = $"/play?room={code}{(sent != null ? "&i=" + sent : "")}",
             Button = invite != null ? "Join the race" : "Play now",
-            Redirect = !LinkPage.IsPreviewer(ctx.Request),
+            Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");
     }
 

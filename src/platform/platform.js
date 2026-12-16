@@ -12,7 +12,7 @@ const g = typeof window !== 'undefined' ? window : null;
 /* game-level event names -> the app's event names */
 const EVENTS = {
   pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask', otherAudio: 'audio.otherPlaying',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -53,12 +53,14 @@ const P = {
   version: shell ? (shell.shellVersion ?? null) : null,
   /** A game link opened the app (src/platform/links.js takes it once the title is up). */
   openedByLink: typeof shell?.launchUrl === 'string' && !!shell.launchUrl,
+  /** The player was listening to something of their own when the app opened ('otherAudio' says when that changes). */
+  otherAudio: has('audioMix') && shell.otherAudio === true,
   /** The site, which is also the game's server; '' in an app that has none to talk to (the desktop app's self-test). */
   liveOrigin: shell && shell.mode === 'bundled' ? String(shell.liveOrigin || '') : shell?.liveOrigin || g?.location?.origin || '',
   has,
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',
-      'pads', 'services', 'device', 'motion', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
+      'pads', 'services', 'device', 'motion', 'otherAudio', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
   on(name, fn) {
     if (name === 'saveChanged') return onRemoteSave(fn);
     const ev = EVENTS[name];

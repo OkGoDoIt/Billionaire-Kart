@@ -105,6 +105,9 @@ export class Online {
     P.on('resume', () => { if (this.inRace()) this.app.session.net.wake(); });
     // the name an app suggests can come late (its game service signs in): to the room, if it is still the player's name there
     onSuggestedName(() => { if (!this.room || this.room.public || this.app.save.nameTouched) return; this._sendName(); this.menus.screen?.onRoom?.(this.room); });
+    // back from another app, such as the one the invitation was sent in: the wait for the server starts again
+    const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.bye && !this.updating) this._reconnecting(this.conn); };
+    P.on('resume', back); document.addEventListener('visibilitychange', back);
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
     // (never on a TV: its app gives the game no camera)
@@ -194,10 +197,15 @@ export class Online {
     conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol', /^\/v\/[0-9a-f]+\/$/.test(m.at) ? m.at : null); });
   }
 
-  /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. */
+  /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. Time that nobody was
+      looking, or that the device had the page stopped (then the timer comes late), does not count. */
   _reconnecting(conn) {
     this.setPill('Reconnecting…');
-    clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => { if (conn === this.conn && !conn.ready && !this.bye) this.unreachable(); }, LOST_MS);
+    const due = Date.now() + LOST_MS;
+    clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => {
+      if (conn !== this.conn || conn.ready || this.bye) return;
+      if (document.hidden || Date.now() - due > 1000) this._reconnecting(conn); else this.unreachable();
+    }, LOST_MS);
   }
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
@@ -231,21 +239,31 @@ export class Online {
     if (updated && this.room) this.roomClosed(UPDATED);
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
     if (this._carryOn()) return;
-    // back after a drop: the server sends our room straight away if we still have a seat; if none comes, it has gone
+    // back after a drop: the server sends our room straight away if we still have a seat
     if (!first && this.room && !this.leaving) {
       clearTimeout(this.lostTimer);
-      this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn) this.roomClosed(); }, 2500);
+      this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn && conn.ready) this._rejoin(); }, 2500);
     }
+  }
+  /** Back, and our seat has gone. A friends' room may still be open: ask for it by its code, once, with the racer we had
+      (and, in route, our name). The answer is the room, or the error that says it has closed. */
+  _rejoin() {
+    const { code, public: strangers } = this.room, racer = this.mine()?.racer;
+    if (strangers) { this.roomClosed(); return; }
+    this.nameSentFor = null; this.join(code);
+    if (racer) this.conn.send({ t: 'racer', id: racer });
   }
 
   _err(code) {
     const s = this.menus.screen;
     if (this.joining && this.back && ['no_room', 'full'].includes(code)) { this.back = false; this.roomClosed(); return; }
+    if (this.room && this.joining === this.room.code && JOIN_ERRORS[code]) { this.roomClosed(code === 'no_room' ? CLOSED : JOIN_ERRORS[code]); return; }   // (_rejoin)
     if (this.joining && this.orFind && JOIN_ERRORS[code]) { this.orFind = false; this.find(); return; }
     if (this.joining && JOIN_ERRORS[code]) {
       const c = this.joining; this.joining = this.joinedBy = null;
       if (s?.spec.name === 'onlineJoin') s.onError(JOIN_ERRORS[code]); else this.noRoom(code, c);
-    } else if (code === 'full' && this.party && !this.room) this.noRoom(code, null);   // the party's room else if (code === 'no_room' && this.room) this.roomClosed();
+    } else if (code === 'full' && this.party && !this.room) this.noRoom(code, null);   // the party's room
+    else if (code === 'no_room' && this.room) this.roomClosed();
     else if (code === 'full' && !this.room) { this.notice = 'Every room is taken right now. Try again soon.'; if (s?.spec.name === 'online') this.refreshHub(); }
   }
 
@@ -942,21 +960,23 @@ export class Online {
     const foot = h('div', { class: 'foot ol-foot' });
     const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go' }), startLabel = start.querySelector('.btn-label');
     const standings = h('div', { style: 'display:contents' });
-    let hostShown = null;
+    let footShown;   // the line in place of Start, null for Start itself
     const update = r => {
       const racing = r.phase === 'race', amHost = r.host === this.you && !racing;   // a race that this device is not in: the host's turn comes after it
       list.update(r);
       instead.hidden = r.members.length > 1; grid.classList.toggle('alone', r.members.length < 2); members.classList.toggle('many', r.members.length > 4);
       rules.textContent = rulesLine(r.rules);
       rulesBtn.hidden = !amHost;
-      const ready = r.members.every(m => !m.connected || m.racer);
+      // alone, the next step is to share the code: a Start there would read as what opens the room to friends
+      const alone = r.members.length < 2, ready = !alone && r.members.every(m => !m.connected || m.racer);
       start.disabled = !ready; startLabel.textContent = ready ? 'Start' : 'Waiting for everyone to pick a racer';
+      share.toggleAttribute('data-default', alone);
       start.toggleAttribute('data-default', ready);
-      const wait = racing ? WATCHING : 'Waiting for the host to start.';
-      if (hostShown !== (amHost || wait)) {
+      const wait = racing ? WATCHING : !amHost ? 'Waiting for the host to start.' : alone ? 'Waiting for friends to join.' : null;
+      if (footShown !== wait) {
         const had = M.focusEl && foot.contains(M.focusEl);
-        foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, wait));
-        hostShown = amHost || wait; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
+        foot.replaceChildren(wait ? h('p', { class: 'ol-wait' }, wait) : start);
+        footShown = wait; if ((had && !wait) || (amHost && ready && !M.focusEl)) M.focus(start, false);
       }
       // (never while the player types their name)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);

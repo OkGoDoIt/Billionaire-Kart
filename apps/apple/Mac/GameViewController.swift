@@ -39,8 +39,8 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private var awake: NSObjectProtocol?
     private var blurredAt: Date?, unseenAt: Date?
     private var sharing: SharePicker?
-    /// "The game stopped." is being asked.
-    private var asking = false
+    /// The question that is up after the game stopped or did not load.
+    private var asking: NSWindow?
 
     private var shellVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
     private var shellBuild: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0" }
@@ -98,8 +98,11 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
                 modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.cover(true) }
-        loader.onCommit = { [weak self] in self?.cover(false) }
-        loader.onStopped = { [weak self] in self?.askAfterCrashes() }
+        loader.onCommit = { [weak self] in
+            self?.cover(false)
+            if let self, let asked = self.asking { self.view.window?.endSheet(asked, returnCode: .abort) }   // the page is here after all
+        }
+        loader.onStopped = { [weak self] in self?.askAfterStop(crashed: $0) }
         loader.onScreen = { [weak self] in self?.services.screenChanged($0) }
     }
 
@@ -171,7 +174,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private func focus(_ on: Bool) {
         bridge.send(event: on ? "app.resume" : "app.pause", data: ["reason": "blur"])
         guard on else { return blurredAt = Date() }
-        if !asking { loader.cameToForeground(after: blurredAt.map { Date().timeIntervalSince($0) } ?? 0) }
+        if asking == nil { loader.cameToForeground(after: blurredAt.map { Date().timeIntervalSince($0) } ?? 0) }
         blurredAt = nil
         services.refresh()
     }
@@ -182,7 +185,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             unseenAt = Date()
             return loader.wentToBackground()
         }
-        if !asking { loader.cameToForeground(after: unseenAt.map { Date().timeIntervalSince($0) } ?? 0) }
+        if asking == nil { loader.cameToForeground(after: unseenAt.map { Date().timeIntervalSince($0) } ?? 0) }
         unseenAt = nil
     }
 
@@ -197,17 +200,17 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
-    /// The page kept crashing and nothing reloads it any more: the desktop app's own question.
-    private func askAfterCrashes() {
-        guard !asking, let window = view.window else { return }
-        asking = true
+    /// The page kept crashing, or never came, and nothing loads it any more: the desktop app's own question.
+    private func askAfterStop(crashed: Bool) {
+        guard asking == nil, let window = view.window else { return }
         let alert = NSAlert()
-        alert.messageText = "The game stopped."
+        alert.messageText = crashed ? "The game stopped." : "The game didn't load."
+        asking = alert.window
         alert.addButton(withTitle: "Try again")
         alert.addButton(withTitle: "Quit")
         alert.beginSheetModal(for: window) { [weak self] answer in
-            self?.asking = false
-            if answer == .alertSecondButtonReturn { NSApp.terminate(nil) } else { self?.loader.reloadAfterStop() }
+            self?.asking = nil
+            if answer == .alertSecondButtonReturn { NSApp.terminate(nil) } else if answer == .alertFirstButtonReturn { self?.loader.reloadAfterStop() }
         }
     }
 
@@ -249,7 +252,8 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             }
             reply(NSWorkspace.shared.open(url) ? .success([:]) : .failure(BridgeHost.Failure(code: "failed", message: "open")))
         }
-        bridge.onRequest("share.open", cap: "share", maxBytes: Pictures.maxBytes + 4096, sideEffect: true) { [weak self] a, reply in
+        // one at a time (below), and only the player closes it: no gap
+        bridge.onRequest("share.open", cap: "share", maxBytes: Pictures.maxBytes + 4096, sideEffect: true, gap: 0) { [weak self] a, reply in
             self?.share(a, reply: reply)
         }
         bridge.onRequest("media.saveImage", cap: "saveImage", maxBytes: Pictures.maxBytes + 4096, sideEffect: true) { a, reply in

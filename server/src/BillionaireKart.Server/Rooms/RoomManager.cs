@@ -377,7 +377,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         code = code?.Trim().ToUpperInvariant();
         if (code == null || !Rooms.TryGetValue(code, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
         string? err = null;
-        await WithRoom(room, r => { err = !r.CanSeat(conn) ? "version" : r.Find(conn.PlayerId) == null && r.IsFull ? "full" : null; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
+        await WithRoom(room, r => { err = !r.CanSeat(conn) ? "version" : r.Find(conn.PlayerId) == null && r.IsFull(now) ? "full" : null; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
         if (err == null)
         {
             if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);

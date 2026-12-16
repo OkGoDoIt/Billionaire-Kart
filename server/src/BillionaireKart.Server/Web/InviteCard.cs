@@ -13,10 +13,16 @@ public static class InviteCard
 {
     const int Left = 56, NameWidth = 690, NameSize = 118;
     static readonly SKColor Ink = new(0x12, 0x14, 0x2b), Gold = new(0xff, 0xd2, 0x3c), Mint = new(0x2e, 0xe6, 0xa6);
-    static readonly SKTypeface Face = SKTypeface.FromStream(Resource("invite/LuckiestGuy.ttf")) ?? throw new InvalidOperationException("The invitation's font is not in the build.");
+    /// <summary>Made when first needed: it is the first thing here that asks for the drawing library itself.</summary>
+    static readonly Lazy<SKTypeface> Letters = new(() => SKTypeface.FromStream(Resource("invite/LuckiestGuy.ttf")) ?? throw new InvalidOperationException("The invitation's font cannot be read."));
+    static SKTypeface Face => Letters.Value;
     static readonly string[] Racers = [.. typeof(InviteCard).Assembly.GetManifestResourceNames().Where(n => n.StartsWith("invite/") && n.EndsWith(".jpg")).Select(n => n[7..^4]).Order()];
-    /// <summary>The last card of each room: several apps ask for one link's picture.</summary>
+    /// <summary>The last card of each room, about 100 KB each: an app asks for the page and then for its picture, and several apps may ask.</summary>
     static readonly ConcurrentDictionary<string, (string Key, byte[] Jpeg)> Made = new();
+    const int MostKept = 64;
+    /// <summary>One at a time: the host is small, and races come first.</summary>
+    static readonly SemaphoreSlim Drawing = new(1, 1);
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 
     static Stream Resource(string name) => typeof(InviteCard).Assembly.GetManifestResourceStream(name)!;
 
@@ -24,14 +30,28 @@ public static class InviteCard
     public static string Version(string code, string name, string? racer) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{code}\n{name}\n{racer}")))[..10];
 
-    public static byte[] Jpeg(string code, string name, string? racer)
+    /// <summary>The card, drawn once and kept. Null when it cannot be had (the drawing library does not load here, or too many
+    /// wait for it): the link then shows the site's own picture.</summary>
+    public static async Task<byte[]?> JpegAsync(string code, string name, string? racer, ILogger log)
     {
         var key = Version(code, name, racer);
-        if (Made.TryGetValue(code, out var last) && last.Key == key) return last.Jpeg;
-        if (Made.Count > 200) Made.Clear();
-        var jpeg = Draw(code, name, racer);
-        Made[code] = (key, jpeg);
-        return jpeg;
+        byte[]? Kept() => Made.TryGetValue(code, out var last) && last.Key == key ? last.Jpeg : null;
+        if (Kept() is { } ready) return ready;
+        if (!await Drawing.WaitAsync(Patience)) return null;
+        try
+        {
+            if (Kept() is { } meanwhile) return meanwhile;
+            var jpeg = Draw(code, name, racer);
+            if (Made.Count >= MostKept) Made.Clear();
+            Made[code] = (key, jpeg);
+            return jpeg;
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "A room's card was not drawn");
+            return null;
+        }
+        finally { Drawing.Release(); }
     }
 
     static byte[] Draw(string code, string name, string? racer)

@@ -82,6 +82,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKScript <file>` | Runs a JavaScript file from the Mac in each page after it loads |
 | `-BKFakeHaptics YES` | Offers haptics in the Simulator and logs each effect |
 | `-BKFakePad xb` | Adds a pretend controller (`xb`, `ps`, `nin`, or `other`) and logs its rumble |
+| `-BKOtherAudio YES` | Behaves as if the player's own music were playing, which the Simulator never reports |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
@@ -432,7 +433,8 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
 - Flick to trick and tilt to steer from the first race on, with nothing asked. The Simulator grants motion but has no sensor
-- What the title's music does to a podcast that is playing, and that the game is heard with the phone on silent
+- That a podcast or another app's music goes on at launch, on a return to the game, and in a race, with the game's effects over it; that the game's music is back once it ends; and that the game is heard with the phone on silent when nothing else plays
+- That taking AirPods out, or pulling a cable, pauses a race
 - The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done

@@ -255,7 +255,7 @@ else
 
   <div class="card section">
     <h2>Latest visits</h2>
-    <span class="sub">Open one to see everything it did, in order.</span>
+    <span class="sub">Open one to see the person behind it: how they came, and every visit since.</span>
     <div class="scroll plain">
       <table class="pivot">
         <thead><tr><th>Last seen</th><th>On</th><th>Came from</th><th class="num">Time in the game</th><th class="num">Races</th><th>Raced</th></tr></thead>
@@ -264,7 +264,7 @@ else
         {
           var v = row.Visit;
           <tr>
-            <td class="nowrap"><a href="/admin/analytics/visit?id=@v.Id">@Fmt.When(v.LastSeenAt)</a></td>
+            <td class="nowrap"><a href="@Who.Link(v.VisitorId)">@Fmt.When(v.LastSeenAt)</a></td>
             <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone && v.Browser != "app") { <span class="tag">Installed</span> }</td>
             <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span>@if (v.City != null) { <text>@v.City · </text> } }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
             <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>

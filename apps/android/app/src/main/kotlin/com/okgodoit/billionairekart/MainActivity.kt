@@ -402,6 +402,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("shellVersion", BuildConfig.VERSION_NAME)
         .put("shellBuild", BuildConfig.VERSION_CODE.toString())
         .put("caps", caps())
+        .put("units", chosenUnits() ?: JSONObject.NULL)
         .put("liveOrigin", cfg.liveOrigin)
         .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)

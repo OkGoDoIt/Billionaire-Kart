@@ -1,0 +1,49 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  int pages = (int)Math.Ceiling(Model.PeopleTotal / (double)AnalyticsModel.PeoplePerPage);
+  void Head(string label, string order, bool num = true) { <th class="@(num ? "num" : "") @(Model.Order == order ? "on" : "")"><a href="@Model.PeopleLink(order)">@label</a></th> }
+}
+<div class="card">
+  @if (Model.Stopped is int at)
+  {
+    <div class="card-head"><h2>@Fmt.People(Model.PeopleTotal) who stopped after “@Model.StepName(at)”</h2><a href="@Model.JourneyLink(steps: Model.FunnelSteps.Select(m => m.Key))">Back to the funnel</a></div>
+    <span class="sub">They never got to “@Model.StepName(at + 1)”. The figures are for everything they have done.</span>
+  }
+  else
+  {
+    <div class="card-head"><h2>@Fmt.People(Model.PeopleTotal)</h2><span class="sub">Open one to see how they came, every visit since, and how they race.</span></div>
+  }
+  @if (Model.PeopleRows.Count == 0) { <p class="empty">Nobody in the last @Model.RangeName.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot people">
+        <thead><tr><th>Who</th>@{ Head("Last seen", "last", false); Head("First came", "first", false); }<th>First arrived by</th>@{ Head("Days", "days"); Head("Visits", "visits"); Head("Time", "time"); Head("Races", "races"); Head("Wins", "wins"); Head("Average place", "place"); }<th>Plays on</th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.PeopleRows)
+        {
+          var player = p.PlayerId is Guid g ? Model.PlayersById.GetValueOrDefault(g) : null;
+          <tr>
+            <td class="name"><a href="@Who.Link(p.VisitorId)"><span>@(p.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span><span>@Who.Name(player, p.City, p.Country)@if (player == null) { <small class="mono sub"> @Who.Code(p.VisitorId)</small> }</span></a></td>
+            <td class="nowrap">@Fmt.When(p.Last)</td>
+            <td class="nowrap">@Fmt.When(p.First)</td>
+            <td>@(p.Source ?? (p.Channel is null or "direct" ? "Directly" : Dimension.Channel(p.Channel)))</td>
+            <td class="num">@Fmt.Count(p.Days)</td><td class="num">@Fmt.Count(p.Visits)</td><td class="num nowrap">@Fmt.Duration(p.Seconds)</td>
+            <td class="num">@Fmt.Count(p.Races)</td><td class="num">@Fmt.Count(p.Wins)</td><td class="num">@Fmt.One(p.Place)</td>
+            <td>@(p.Model ?? Dimension.ByKey["device"].NameOf(p.Device ?? ""))</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+    @if (pages > 1)
+    {
+      <nav class="pager" aria-label="Pages">
+        @if (Model.PageNumber > 1) { <a href="@Model.PeopleLink(page: Model.PageNumber - 1)">Newer</a> } else { <span></span> }
+        <span class="sub">Page @Model.PageNumber of @pages</span>
+        @if (Model.PageNumber < pages) { <a href="@Model.PeopleLink(page: Model.PageNumber + 1)">Next</a> } else { <span></span> }
+      </nav>
+    }
+  }
+</div>

@@ -5,7 +5,7 @@
   ViewData["Title"] = "Visit";
   var v = Model.Visit;
 }
-<p><a href="/admin/analytics">Analytics</a></p>
+<p><a href="@Who.Link(v.VisitorId)">Everything from this person</a></p>
 <h1>Visit</h1>
 <p class="lede">
   @Fmt.When(v.StartedAt) · @Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? " · installed game" : "") ·

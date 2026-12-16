@@ -15,6 +15,8 @@ import P from '../platform/platform.js';
 import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
+const HAND = 'bk-visit';                      // this tab's visit, on its way from one page of the site to the next
+const SITE = globalThis.BKTallyPage === 'site';   // the website's front page (src/site/home.js), not the game
 const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
 const SEND_MS = 10000;       // queued events wait at most this long
@@ -54,7 +56,7 @@ function describe() {
   const moved = q.has('go') && lastMove.get() !== null;   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
   let ref = document.referrer || '', came = null;
   // the website's front page stands between a link and the game: it notes who sent the visitor (src/site/home.js)
-  try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
+  try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); if (!SITE) sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
   const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
   if (typeof came?.ref === 'string') ref = came.ref;
   let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
@@ -68,10 +70,40 @@ function describe() {
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: P.native ? P.form : !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',   // an app says what it is
-    cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),
+    cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined,
+    platform: P.native ? undefined : P.os,   // the game says it again with what it knows (_describeVisit); the front page has only this
     webdriver: navigator.webdriver === true || undefined,
     cached: !!navigator.serviceWorker?.controller || undefined,   // the game's files came from this device, not the network
+    prefs: { dark: likes('(prefers-color-scheme: dark)'), calm: likes('(prefers-reduced-motion: reduce)'), hdr: likes('(dynamic-range: high)'), p3: likes('(color-gamut: p3)') },
+    ...connection(),
   };
+}
+const likes = query => matchMedia(query).matches || undefined;
+/** What the browser says of the connection: Wi-Fi or mobile data where it knows (Chrome on Android), how fast it seems. */
+function connection() {
+  const c = navigator.connection;
+  return c ? { net_type: short(c.type, 12), net: short(c.effectiveType, 12), down: Number.isFinite(c.downlink) ? c.downlink : undefined, rtt: Number.isFinite(c.rtt) ? c.rtt : undefined, saver: c.saveData || undefined } : {};
+}
+
+/** The details a browser only gives when asked: the model and the system's version. They arrive a moment after the visit
+    begins; a device that gives none is none the worse. */
+function askBrowser() {
+  const brands = navigator.userAgentData;
+  brands?.getHighEntropyValues?.(['model', 'platform', 'platformVersion', 'architecture', 'bitness'])
+    .then(u => context({ ua: { model: short(u.model, 60), platform: short(u.platform, 24), version: short(u.platformVersion, 24), arch: short(`${u.architecture || ''}${u.bitness || ''}`, 12) } })).catch(() => {});
+}
+/** What no page can see, from an app (P.deviceInfo). Called once the game is up, because an app is not to be asked while
+    it starts; and again when a player turns statistics back on. Nothing is asked while they are off. */
+let up = false;
+export function askApp() {
+  up = true;
+  if (on) P.deviceInfo().then(hw => { if (hw) context({ hw }); }).catch(() => {});
+}
+/** Wi-Fi to mobile data, Low Power Mode, a phone running hot: kept with the visit, and recorded when it happened. */
+function deviceChanged(before, after) {
+  if (!before) return;   // the first word on it, not a change
+  const changed = Object.fromEntries(['network', 'metered', 'lowPower', 'thermal'].filter(k => after[k] !== undefined && after[k] !== before[k]).map(k => [k, after[k]]));
+  if (Object.keys(changed).length) track('device', changed);
 }
 
 /** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
@@ -100,20 +132,33 @@ function start() {
   if (!sharing()) return forget();
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
-  const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
+  const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), before = known && Number.isFinite(me.visits) ? me.visits : 0;
+  // From one page of the site to the next in the same tab is one visit: the front page's carries on in the game.
+  const hand = SITE || P.mode !== 'bundled' ? takeHand(visitor) : null;
+  // only opening the game counts towards "has been here before"; reading the front page does not
+  const counts = !SITE && !hand?.v.game, visits = before + (counts ? 1 : 0);
   store(KEY, { visitor, first, visits });
-  ctx = { visitor, visit: uuid(), started: now(), nth: visits, first, ...describe() };
+  const page = describe();
+  if (hand) {
+    // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
+    const { ref, share, room, utm_source, utm_medium, utm_campaign } = hand.v;
+    ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, utm_source, utm_medium, utm_campaign, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
+    seq = hand.seq;
+    queue = (load(`${KEY}:${hand.v.visit}`)?.e || []).slice(-MAX_KEPT);
+  } else ctx = { ...page, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: !SITE || undefined, site: SITE || undefined };
   // what earlier visits could not send (closed mid-request, offline): each goes out as its own batch
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key || !key.startsWith(KEY + ':')) continue;
+      if (!key || !key.startsWith(KEY + ':') || key === `${KEY}:${ctx.visit}`) continue;
       const job = load(key);
       if (job && UUID.test(job.v?.visit || '') && Array.isArray(job.e) && job.e.length) older.push({ v: job.v, e: job.e.slice(-MAX_KEPT), a: job.a || 0, key });
       else store(key, null);
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
+  askBrowser();
+  if (up) askApp();
   // which build this is: the live site and an app's copy both name their commit
   if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
   if (listening) return;   // turned off and on again: the page is already watched
@@ -123,7 +168,7 @@ function start() {
   const leave = () => {
     clock();
     if (!hiddenAt) { hiddenAt = now(); let doing; try { doing = leaving?.(); } catch { /* goes without */ } track('away', doing); }
-    save(); flush();
+    save(); flush(); leaveHand();
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return leave();
@@ -132,6 +177,10 @@ function start() {
     if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
   });
   addEventListener('pagehide', leave);
+  // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
+  addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
+  navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
+  P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
   addEventListener('error', e => {
     if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error
     fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
@@ -141,15 +190,31 @@ function start() {
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
 }
 
+const readHand = () => { try { return JSON.parse(sessionStorage.getItem(HAND)); } catch { return null; } };
+/** Leave this tab's visit where the site's next page finds it. */
+function leaveHand() {
+  if (!on || !ctx || P.mode === 'bundled') return;
+  try { sessionStorage.setItem(HAND, JSON.stringify({ v: ctx, seq, at: now() })); } catch { /* no storage: the next page is a visit of its own */ }
+}
+/** The visit the page before this one left, when this page was opened from it just now: not a reload, not a new arrival. */
+function takeHand(visitor) {
+  const h = readHand();
+  try { sessionStorage.removeItem(HAND); } catch { /* no storage */ }
+  if (!h || h.v?.visitor !== visitor || !UUID.test(h.v.visit || '') || !Number.isFinite(h.v.started) || !Number.isInteger(h.seq) || !(now() - h.at < AWAY_MS)) return null;
+  // Back and Forward stay in the visit, whoever first linked to the page they land on
+  try { const how = performance.getEntriesByType('navigation')[0]?.type; if (how === 'reload' || (how !== 'back_forward' && new URL(document.referrer).host !== location.host)) return null; } catch { return null; }
+  return h;
+}
+
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
     earlier visit's) and a new one begins, so a game left open for days counts as a visit each time it is played. */
 function renew() {
   if (!on) return;
   const key = `${KEY}:${ctx.visit}`;
   if (queue.length) { const job = { v: ctx, e: queue, a: Math.round(active) }; store(key, job); older.push({ ...job, key }); } else store(key, null);
-  const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + 1;
+  const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits });
-  ctx = { ...ctx, visit: uuid(), started: now(), nth: visits, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined };
+  ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined };
   queue = []; seq = 0; active = 0; errors = 0; failures = 0;
 }
 
@@ -184,7 +249,7 @@ function tick() {
 function save() {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!ctx) return;
-  store(`${KEY}:${ctx.visit}`, queue.length ? { v: ctx, e: queue, a: Math.round(active) } : null);
+  store(`${KEY}:${ctx.visit}`, queue.length ? { v: ctx, e: queue, a: SITE ? 0 : Math.round(active) } : null);
 }
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 
@@ -201,7 +266,7 @@ async function flush() {
     const { visitor } = ctx;
     const job = older[0] || null, source = job ? job.e : queue;
     let events = source.slice(0, MAX_BATCH), body;
-    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
+    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : SITE ? 0 : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
     for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
     lastSend = now();
     let status = 0;

@@ -12,7 +12,7 @@ const g = typeof window !== 'undefined' ? window : null;
 /* game-level event names -> the app's event names */
 const EVENTS = {
   pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -56,7 +56,7 @@ const P = {
   has,
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',
-      'pads', 'services', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
+      'pads', 'services', 'device', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
   on(name, fn) {
     if (name === 'saveChanged') return onRemoteSave(fn);
     const ev = EVENTS[name];
@@ -205,6 +205,14 @@ const P = {
   },
   /** The game services instance (Game Center and others), set by the game once it exists. */
   services: null,
+  /** What the app knows of its device that a page cannot: the model, the system's version, Wi-Fi or mobile data, Low Power
+      Mode, how hot it runs, how the last run ended (apps with 'deviceInfo'; docs/analytics.md lists the fields).
+      Null in a browser and in an app without it. */
+  async deviceInfo() {
+    if (!has('deviceInfo')) return null;
+    const r = await request('device.info', {});
+    return r.ok ? r.value : null;
+  },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {
     if (!shell) return {};

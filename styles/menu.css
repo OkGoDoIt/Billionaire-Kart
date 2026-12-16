@@ -1,12 +1,11 @@
 /* Menus. --u scales everything to the screen so a phone in landscape and a
    desktop get the same layout. */
-.menu-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; --u: min(1vw, calc(var(--vh) * 1.78)); font-size: calc(var(--u) * 1.75); color: #fff; }
+.menu-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; --u: min(1vw, calc(var(--vh) * 1.78)); font-size: calc(var(--u) * 1.75); color: #fff; scrollbar-color: rgba(255,255,255,0.4) transparent; }   /* a list's scrollbar is part of its panel, not a white strip over it */
 .menu-screen { position: absolute; inset: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: center; padding: calc(var(--u) * 3 + var(--safe-t)) calc(var(--u) * 4 + var(--safe-r)) calc(var(--u) * 3 + var(--safe-b)) calc(var(--u) * 4 + var(--safe-l)); overflow: hidden auto; animation: menu-in 0.22s ease-out; background: linear-gradient(180deg, rgba(11,13,32,0.78), rgba(11,13,32,0.5) 32%, rgba(11,13,32,0.5) 70%, rgba(11,13,32,0.78)); }   /* dark enough that nothing in the scene behind competes with the words */
 /* a TV app: the menus fit inside the TV's own margins (the safe insets), so nothing scrolls or sits in them */
 .menu-layer.tv { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) * 0.0165)); }
 .menu-layer.tv .menu-screen { padding-top: calc(var(--u) + var(--safe-t)); padding-bottom: calc(var(--u) + var(--safe-b)); }
 .menu-layer.tv .scroll-fade { bottom: calc(var(--u) * -1 - var(--safe-b)); }
-.menu-layer.tv .btn.big { text-align: left; }   /* a big button's second line, once it wraps, stays under its label */
 /* while a screen has more below the fold, a fade at its bottom edge says so; menus.js adds the element
    and the more-below class, and takes the class away at the end of the scroll */
 .scroll-fade { flex: none; align-self: stretch; height: calc(var(--u) * 7); margin-top: calc(var(--u) * -7); margin-left: calc(var(--u) * -4 - var(--safe-l)); margin-right: calc(var(--u) * -4 - var(--safe-r)); position: sticky; bottom: calc(var(--u) * -3 - var(--safe-b)); background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.85)); pointer-events: none; opacity: 0; transition: opacity 0.25s; z-index: 5; }
@@ -32,7 +31,7 @@
 .btn.share { background: linear-gradient(180deg, #ffe58a, #ffd23c); }
 .btn.danger { background: linear-gradient(180deg, #ffb0be, #ff6f8a); }
 .btn.small { font-size: calc(var(--u) * 1.9); min-width: 0; padding: calc(var(--u) * 1.1) calc(var(--u) * 1) calc(var(--u) * 0.8); flex: 1; white-space: nowrap; }
-.btn.big { font-size: calc(var(--u) * 3.7); align-items: flex-start; padding: calc(var(--u) * 1.15) calc(var(--u) * 3) calc(var(--u) * 0.95); }
+.btn.big { font-size: calc(var(--u) * 3.7); align-items: flex-start; padding: calc(var(--u) * 1.15) calc(var(--u) * 3) calc(var(--u) * 0.95); text-align: left; }   /* its second line, once it wraps, stays under its label */
 .btn.c1 { background: linear-gradient(180deg, #ffe680, #ffd23c); } .btn.c2 { background: linear-gradient(180deg, #ff9db0, #ff5d7c); } .btn.c3 { background: linear-gradient(180deg, #9bdcff, #45b9ff); }
 .foot { display: flex; gap: calc(var(--u) * 2); justify-content: center; flex-wrap: wrap; margin-top: calc(var(--u) * 2.6); flex: none; }
 .panel .foot { margin-top: calc(var(--u) * 1.4); } .panel .foot .btn { font-size: calc(var(--u) * 2.4); min-width: 0; padding: calc(var(--u) * 1) calc(var(--u) * 2.6) calc(var(--u) * 0.7); }
@@ -148,6 +147,10 @@
 .screen-setup .sub-h { margin-top: calc(var(--u) * 1.6) !important; margin-bottom: calc(var(--u) * 0.8) !important; }
 .screen-setup .chip { padding-top: calc(var(--u) * 0.85); padding-bottom: calc(var(--u) * 0.85); }
 .screen-setup .foot { margin-top: calc(var(--u) * 1.6); }
+/* a TV's narrower column leaves this screen room to spare: the line stands clear of the chips and of the button's ring */
+.menu-layer.tv .screen-setup .sub-h { margin-top: calc(var(--u) * 3) !important; margin-bottom: calc(var(--u) * 1.2) !important; }
+.menu-layer.tv .screen-setup .lv-desc { margin-top: calc(var(--u) * 1.8); }
+.menu-layer.tv .screen-setup .foot { margin-top: calc(var(--u) * 3); }
 /* four engine classes in a row: the columns may shrink under their content (a 1fr column never goes below its widest word,
    which pushed the fourth card off the right edge), so the card type is sized to what four columns hold */
 @media (orientation: landscape) {
@@ -227,8 +230,8 @@
 .panel.narrow { display: flex; flex-direction: column; gap: calc(var(--u) * 1.15); margin: auto; text-align: center; }
 .panel.narrow h1 { margin-bottom: calc(var(--u) * 1); }
 .screen-pause { background: rgba(11,13,32,0.6); backdrop-filter: blur(4px); justify-content: center; }
-/* a short screen (a phone on its side, a 720p window): a pause panel with six buttons (Rescue kart in solo play) or a notice squeezes its chrome, never drops a button */
-@media (max-height: 820px) {
+/* a short screen (a phone on its side, a 720p window, or any wide one, a TV's included): a pause panel with six buttons (Rescue kart in solo play) or a notice squeezes its chrome, never drops a button */
+@media (max-height: 820px), (min-aspect-ratio: 3/2) {
   .screen-pause .panel.narrow:is(:has(> .btn:nth-of-type(6)), :has(> .turn-sub)) { gap: calc(var(--u) * 0.75); padding-block: calc(var(--u) * 1.8); }
   .screen-pause .panel.narrow:is(:has(> .btn:nth-of-type(6)), :has(> .turn-sub)) > .btn { padding-block: calc(var(--u) * 0.9) calc(var(--u) * 0.6); }
   .screen-pause .panel.narrow:is(:has(> .btn:nth-of-type(6)), :has(> .turn-sub)) > h1 { margin-bottom: 0; }
@@ -293,8 +296,9 @@
   --u: min(1vw, 1.5dvh);
   font-size: calc(var(--u) * 1.75);
   justify-content: center;
-  gap: 0.65em;
+  gap: 0.4em;
 }
+.menu-layer.tv .screen-pad { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) * 0.0157)); }
 .screen-pad .menu-head { margin: 0; }
 .screen-pad .scroll-fade { display: none; }
 .screen-pad .panel.pad {
@@ -460,8 +464,8 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
    the taller head still leaves room for all eight rows */
 .panel.results.podium .res-sub { display: block; margin-left: 0; }
 .panel.results.podium .cupres-head .trophy { width: calc(var(--u) * 6.5); height: calc(var(--u) * 6.5); }
-/* a phone in landscape is only ~56u tall: the final screen squeezes its chrome, never its rows */
-@media (max-height: 500px) and (orientation: landscape) {
+/* a phone in landscape is only ~56u tall, and so is any 16:9 window: the final screen squeezes its chrome, never its rows */
+@media (max-height: 500px) and (orientation: landscape), (min-aspect-ratio: 8/5) {
   .panel.results { padding: calc(var(--u) * 1) calc(var(--u) * 2.2); }
   .panel.results .res-table { margin-top: calc(var(--u) * 0.6); gap: calc(var(--u) * 0.3); }
   .panel.results .res-row { padding-top: calc(var(--u) * 0.05); padding-bottom: calc(var(--u) * 0.05); }
@@ -498,9 +502,21 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
   .panel.cupres .foot.five .btn { white-space: nowrap; font-size: calc(var(--u) * 1.55); padding-left: calc(var(--u) * 0.5); padding-right: calc(var(--u) * 0.5); }
 }
 
+/* what a Share button answers ("Saved to Downloads") stands in the button's own box (menus.js shareButtons), on two lines if need be */
+.panel .foot .btn.share.said { flex: none; justify-content: center; padding: 0; white-space: normal; text-wrap: balance; line-height: 1.05; font-size: calc(var(--u) * 1.35); }
+@media (orientation: portrait) { .panel.results .foot .btn.share.said { font-size: calc(var(--u) * 2.1); } }   /* a button there is as wide as the panel */
+
 .join-slot small { display: block; font-size: 0.72em; font-weight: 500; opacity: 0.8; margin-top: 0.2em; }
 
 .record-modes { justify-content: center; margin-bottom: calc(var(--u) * 1.2); }
+/* sideways the two choices stand at the end of the heading's line, so every track fits under it */
+@media (orientation: landscape) {
+  .record-modes { position: relative; align-self: flex-end; gap: calc(var(--u) * 1); margin: calc(var(--u) * -8.4) 0 calc(var(--u) * 4.6); }
+  .record-modes .chip { font-size: calc(var(--u) * 1.7); padding: calc(var(--u) * 0.55) calc(var(--u) * 1.8); border-width: calc(var(--u) * 0.3); box-shadow: 0 calc(var(--u) * 0.4) 0 rgba(0,0,0,0.4); }
+  .screen-records .menu-head { padding-right: calc(var(--u) * 28); }
+  .panel.records { padding-block: calc(var(--u) * 0.9); }
+  .records th, .records td { padding-block: calc(var(--u) * 0.2); }
+}
 .screen-setup .trial-classes { margin-block: auto; }
 
 button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; text-align: left; }

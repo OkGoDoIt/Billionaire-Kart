@@ -1310,6 +1310,13 @@ try {
       });
       await page.waitForFunction(() => document.querySelector('.panel.results .foot .btn'), null, { timeout: 30000 }); await wait(page, 300);
     };
+    const cupRace = async page => {
+      await results(page);
+      await page.evaluate(() => { const A = BK.app, { results, track } = A.menus.screen.spec.params; A.gp = { cc: 150 }; A.menus.reset('results', { results, gp: { totals: {}, index: 0, count: 4, last: false }, track, records: null, best: null }); });
+      await wait(page, 900);
+    };
+    const systemBack = page => page.evaluate(() => window.__deliver({ v: 1, ev: 'app.back', data: {} }));
+    const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + ': ' + BK.app.menus.focusEl?.querySelector('.btn-label')?.textContent);
     const footBtn = (page, word) => page.evaluate(w => [...document.querySelectorAll('.panel.results .foot .btn')].findIndex(b => b.querySelector('.btn-label').dataset.w === w || b.querySelector('.btn-label').textContent === w), word);
     /* press a results button and read what it then says; a card still being drawn ("One moment…") is pressed again, as a player would */
     const tap = async (page, i) => {
@@ -1391,7 +1398,12 @@ try {
       const after = { hid: Math.round(hid?.t - raceAt), hidAgain: Math.round(hidAgain?.t - movedAt) };   // ms from the race or the move to the hide
       ok(hid?.on && after.hid >= 2490 && back?.on === false && hidAgain?.on && after.hidAgain >= 2490 && paused.menu === 'pause' && !paused.idle,
         `W4b desktop app: the pointer hides 2.5 s into a race, comes back on a move, hides again, and stays while paused: ${JSON.stringify({ ...after, back: back?.on, paused })}`);
+      // Cmd+W: macOS's own in the menus (the window closes); while a race is on, the game's question first
+      const cmdW = async () => { const e = await page.evaluate(() => { const e = new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', metaKey: true, bubbles: true, cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); return `${e ? 'asked' : 'left to macOS'}, ${await at(page)}`; };
+      const inRace = [await cmdW()]; await page.evaluate(() => BK.app.menus.handle('confirm', 'kb')); inRace.push(await at(page));
       await page.evaluate(() => BK.app.quitToMenu()); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
+      await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn')].find(b => /^Quick/.test(b.textContent)), false); }); const inMenus = await cmdW();
+      ok(inRace.join() === 'asked, quit: Cancel,pause: Resume' && inMenus === 'left to macOS, main: Quick Race', `desktop app: Cmd+W asks during a race, and moves nothing in the menus: ${inRace.join('; ')}; ${inMenus}`);
       // a pad's Right from Time Trial stays among the modes (never onto Quit, at the end of the small row)
       await page.evaluate(() => { const M = BK.app.menus; M.focus([...document.querySelectorAll('.main-nav .btn.big')].find(b => b.querySelector('.btn-label').textContent === 'Time Trial'), false); M.handle('right'); });
       ok(await page.evaluate(() => BK.app.menus.focusEl?.querySelector('.btn-label')?.textContent === 'Time Trial'), 'W4b desktop app: Right from Time Trial goes nowhere (not onto Quit)');
@@ -1466,8 +1478,10 @@ try {
       await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: false, error: { code: 'denied', message: '' } } }; }); await wait(page, 2700);
       const denied = await tap(page, 2);
       const saves = (await posts(page)).filter(m => m.cmd === 'media.saveImage');
-      ok(saved === 'Saved to Photos' && denied === 'Not saved' && saves.length === 2 && saves[0].args.mime === 'image/jpeg' && saves[0].args.base64.length > 10000 && /\.jpg$/.test(saves[0].args.name),
+      ok(saved === 'Saved to Photos' && denied === 'Allow Photos in Settings' && saves.length === 2 && saves[0].args.mime === 'image/jpeg' && saves[0].args.base64.length > 10000 && /\.jpg$/.test(saves[0].args.name),
         `W4b phone app: Save picture sends media.saveImage and says "${saved}", then "${denied}" when Photos is refused`);
+      await wait(page, 600); await systemBack(page); await page.keyboard.press('Escape'); await wait(page, 900);
+      ok(await at(page) === 'results: Race again', 'iPhone app: Back on the results does nothing: ' + await at(page));
       await clean(c, 'W4b phone app');
     }
     // an Android tablet app with no vibrator (no 'haptics'): navigator.vibrate is there, but no Vibration row without a
@@ -1483,6 +1497,14 @@ try {
       await results(page); await wait(page, 1500);
       const saved = await tap(page, 2);
       ok(saved === 'Picture saved', `W4b Android tablet app: Save picture says "${saved}"`);
+      // Back is the device's own button here: between a cup's races it only moves to Main menu, after a single race it leaves
+      await cupRace(page); const cup = [await at(page)];
+      await systemBack(page); await wait(page, 900); cup.push(await at(page));
+      ok(cup.join() === 'results: Next race,results: Main menu', 'Android app: Back between a cup\'s races moves to Main menu and leaves nothing: ' + cup.join(', '));
+      await results(page); await wait(page, 900);
+      await page.evaluate(() => BK.app.menus.handle('pause', 'pad0')); const still = await at(page);
+      await systemBack(page); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      ok(still === 'results: Race again' && /^main/.test(await at(page)), `Android app: Back after a single race does what Main menu does (${still}, then ${await at(page)}); the pause button does nothing`);
       await clean(c, 'W4b Android tablet');
     }
     // a handheld app that offers its own keyboard (Steam Deck, prepared): the D-pad passing over your name opens nothing;

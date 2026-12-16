@@ -55,6 +55,7 @@ export class App {
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
+    this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = device => this.menus.screen?.spec.name === 'join' && device !== 'kb' && this.menus.handle('confirm', device);
     this.input.onAnyInput = () => this.audio?.unlock?.();
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
@@ -117,9 +118,18 @@ export class App {
       anywhere else in the menus it opens the room. */
   openRoomLink(room) {
     if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
-    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
+    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
+    this.titleOffers();
     this.goOnline({ room });
+  }
+  /** What the title's tap leads to: the room or the friend's challenge of the last link ({ room } or { c }, kept in the
+      address), or neither once another link was taken. */
+  titleOffers(offer = {}) {
+    const u = new URL(location.href);
+    for (const k of ['room', 'c']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
+    history.replaceState(history.state, '', u);
+    this.challengeAsk = null;
   }
 
   /* ---------- loop ---------- */
@@ -159,6 +169,15 @@ export class App {
     else if (action === 'reset') this.rescue(this.playerFor(device));
   }
 
+  /** Cmd+W in the Mac app closes the window, and with it the game. W also drives, so while a race is on the game's own
+      question comes first; Cancel goes back to the paused race. */
+  _systemKey(e) {
+    if (e.code !== 'KeyW' || !P.has('quit') || !this.session || this.attract || this.session.race.state === 'done') return;
+    e.preventDefault();
+    if (e.repeat || this.menus.screen?.spec.name === 'quit') return;
+    this.pause();
+    if (this.menus.visible) this.menus.open('quit');
+  }
   /** The local player a device drives: in solo play every device drives player 0; in split screen, whoever joined with it. -1 for nobody. */
   playerFor(device) { const a = this.input.assign; return a.length === 1 && a[0] === 'any' ? 0 : a.indexOf(device); }
   /** Rescue one local player's kart, under the kart's own guards (once per rescue, never past the line or before the start). */
@@ -344,6 +363,12 @@ export class App {
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
     this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
+  }
+  /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
+      menus again, under the wipe that brings the menu in. */
+  raceBehind() {
+    if (this.session) return;
+    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && s && !s.stage) this._attract(); }, { cover: 200, reveal: 240 });
   }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }

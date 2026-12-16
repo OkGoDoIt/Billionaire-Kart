@@ -13,6 +13,10 @@ import { canvasTex, loadTexture } from '../render/textures.js';
 import { tunnelWallLat } from '../track/trackmesh.js';
 import { ModelBuilder, cyl, box, plastic, paint } from '../models/build.js';
 
+// Each material of an instanced prop is a draw call of its own: these two leave one or two (props-capitol-hill.js).
+const solidParts = prop => partsOf(C.fewDraws(prop)), paintedParts = (prop, opts) => C.onePaint(partsOf(prop), opts);
+const CHEVRON_WHITE = { white: [3 / 256, 1 - 3 / 96] }, SIGN_WHITE = { white: [520 / 1024, 1 - 6 / 768] }, STRIPE_WHITE = { white: [24 / 128, 1 - 30 / 32] };   // white spots in those props' pictures
+
 export const CAPITOL = { x: -85, z: 147, y: 27, ax: 66, az: 34 };   // plateau (half-axes) the capitol stands on
 // #140 round 3: THE Reflecting Pool. A long, narrow basin (27 x 176 m) whose west coping is the
 // edge of the pool run, on one axis with the memorial at its head (north) and the monument at its foot (south)
@@ -211,6 +215,7 @@ export default {
     },
   },
   look: {
+    batchRaceMeshes: true,
     road: { base: 0x5d6373, line: 0xffffff, center: 0xffd23c },
     kerb: [0xb3122a, 0xf2efe6],
     groundTexture: 'meadow', groundScale: 0.35,                                           // one mown lawn everywhere (the blotchy default read as gravel up close)
@@ -226,7 +231,6 @@ export default {
   /** Dress the course. ctx: { THREE, track, group, gfx, anim, view } */
   decorate(ctx) {
     const { THREE, track, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng;
-    const civicStone = C.makeBaker(ctx.group, sc.shadows);
     const ds = doorSite(track), dcx = Math.cos(ds.yaw), dsx = Math.sin(ds.yaw);
     const taken = [[ds.x - dcx * DOOR.span / 2, ds.z + dsx * DOOR.span / 2, 14], [ds.x + dcx * DOOR.span / 2, ds.z - dsx * DOOR.span / 2, 14], [ds.x, ds.z, 12], [STATUE.x, STATUE.z, 15], [LECTERN.x, LECTERN.z, 16], [PERMIT.x, PERMIT.z, 16], [MAZE.x, MAZE.z, 26], [CANNON.x, CANNON.z, 9]];   // footprints of landmarks: [x, z, r]
     const free = (x, z, pad = 0) => !taken.some(([tx, tz, r]) => (tx - x) ** 2 + (tz - z) ** 2 < (r + pad) ** 2);
@@ -246,7 +250,7 @@ export default {
     // start/finish gantry
     const g0 = sc.beside(0, 1, -track.hwL[0]);
     const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'CAPITOL HILL CLIMB', { color: 0xf2efe6, color2: 0xd4af37 });
-    sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY, cast: false });
+    sc.place(C.fewDraws(gantry), g0.x, g0.z, { yaw: g0.along, y: g0.roadY, cast: false });
     view.startLights = gantry.userData.lights;
 
     // the capitol: its central hall straddles the red-carpet tunnel
@@ -255,8 +259,7 @@ export default {
       const cx = (track.px[i0] + track.px[i1]) / 2, cz = (track.pz[i0] + track.pz[i1]) / 2;
       const len = Math.hypot(track.px[i1] - track.px[i0], track.pz[i1] - track.pz[i0]);
       const cap = C.capitol({ len: len + 0.4, half: 20 });
-      sc.place(cap, cx, cz, { cast: false, yaw: Math.atan2(track.px[i1] - track.px[i0], track.pz[i1] - track.pz[i0]), y: track.py[i0] });
-      civicStone.add(cap, false);
+      sc.place(C.fewDraws(cap), cx, cz, { cast: false, yaw: Math.atan2(track.px[i1] - track.px[i0], track.pz[i1] - track.pz[i0]), y: track.py[i0] });
       taken.push([cx, cz, 30], [cx + (track.px[i1] - cx) * 0.7, cz, 26], [cx - (track.px[i1] - cx) * 0.7, cz, 26]);
     }
 
@@ -271,8 +274,7 @@ export default {
       site.add(C.collapsedRoof());
       const chand = C.crashedChandelier(); chand.position.set(2.6, 9.0, 1.9); chand.rotation.set(0.4, 0.5, 0.25); site.add(chand);
       const fb = C.fallenBoard(); fb.position.set(-3, 0.55, 10.1); site.add(fb);
-      sc.place(site, SX, SZ, { yaw, y: SY, scale });
-      civicStone.add(site, false);
+      sc.place(C.fewDraws(site), SX, SZ, { yaw, y: SY, scale, cast: false });
       taken.push([SX, SZ, 32]);
       // the wrecking crane, west of the site, its jib reaching over the demolished half
       const wc = C.wreckCrane(), swing = wc.userData.swing;
@@ -285,7 +287,7 @@ export default {
         const [x, z] = sitePoint(lx, lz);
         rubble.push({ x, z, y: SY + scale * 0.62, yaw: rng.range(0, 6.28) });
       }
-      sc.instances(partsOf(C.rubbleChunk()), rubble, { scale: [0.7, 1.7] });
+      sc.instances(solidParts(C.rubbleChunk()), rubble, { scale: [0.7, 1.7] });
       // the swing, and dust: two tan puffs a frame, one at the ball, one over the ruins
       const [dustX, dustZ] = sitePoint(-6, 0);
       const dustA = [dustX, SY + 4, dustZ], dustB = [cx, SY + 3, cz];
@@ -312,19 +314,19 @@ export default {
       for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2; const x = OBELISK.x + Math.cos(a) * 19, z = OBELISK.z + Math.sin(a) * 19; obeliskRing.push({ x, y: sc.y(x, z) - 0.1, z, yaw: -a }); }
       taken.push([OBELISK.x, OBELISK.z, 22]);
     }
-    civicStone.flush();
     ctx.monument = mon;
-    { const t = artTex(THREE, 'ashlar', 'monument'); t.repeat.set(3, OBELISK.h / 6); mon.traverse(o => { if (o.isMesh && o.material.color?.getHex() === 0xece6d6) { o.material = o.material.clone(); o.material.map = t; o.material.color.setHex(0xfaf6ee); o.material.flatShading = true; } }); }
+    { const t = artTex(THREE, 'ashlar', 'monument'); t.repeat.set(3, OBELISK.h / 6); mon.traverse(o => { if (o.isMesh && o.material.color?.getHex() === 0xece6d6) { o.material = o.material.clone(); o.material.map = t; o.material.color.setHex(0xfaf6ee); o.material.flatShading = true; } }); C.fewDraws(mon); }
     reflectingPool(ctx, sc, { taken, free, reach });
     const civicSigns = C.makeAtlas(ctx.group);
     filibuster(ctx, sc, { taken, atlas: civicSigns });
 
     // memorial halls round the district, and the fountain on the lawn
     const halls = [[114, 306, Math.PI], [-20, -72, 0]].map(([x, z, yaw]) => ({ x, z, yaw, y: sc.y(x, z) - 0.3 }));
-    sc.instances(partsOf(C.memorialHall({ w: 34, d: 22, h: 9 })), halls, { cast: false });
+    const copies = (prop, spots) => spots.forEach(p => sc.place(prop.clone(), p.x, p.z, { yaw: p.yaw, y: p.y, cast: false }));   // two, far apart: one batch would always draw both
+    copies(C.fewDraws(C.memorialHall({ w: 34, d: 22, h: 9 })), halls);
     halls.forEach(p => taken.push([p.x, p.z, 23]));
     const temples = [[22, 205], [-95, 225]].map(([x, z]) => ({ x, z, yaw: 0, y: sc.y(x, z) - 0.4 }));
-    sc.instances(partsOf(C.roundTemple({ r: 7.5, h: 8 })), temples, { cast: false });
+    copies(C.fewDraws(C.roundTemple({ r: 7.5, h: 8 })), temples);
     temples.forEach(p => taken.push([p.x, p.z, 14]));
     const fnt = C.fountain({ r: 7 }), FX = -8, FZ = 50;
     sc.place(fnt, FX, FZ, { cast: false, y: sc.y(FX, FZ) - 0.2 }); taken.push([FX, FZ, 11]);
@@ -349,21 +351,16 @@ export default {
     };
     sc.along({ from: 44.15, to: 1.0, side: -1, offset: 6.5, spacing: 34 }).forEach((p, i) => putStand(i % 2 ? standsB : standsA, i % 2 ? stand2 : stand, p));
     sc.along({ from: 44.3, to: 0.75, side: 1, offset: 18, spacing: 36, phase: 10 }).forEach((p, i) => putStand(i % 2 ? standsA : standsB, i % 2 ? stand : stand2, p));
-    sc.instances(partsOf(stand.group), standsA, { cast: false });
-    sc.instances(partsOf(stand2.group), standsB, { cast: false });
+    sc.instances(solidParts(stand.group), standsA, { cast: false });
+    sc.instances(solidParts(stand2.group), standsB, { cast: false });
     sc.instances(partsOf(C.crowdPerson()), seats, { scale: [0.95, 1.2], tints: P.CROWD_TINTS, cast: false });
 
     // flagpoles and lamps lining the Avenue
-    const flagA = partsOf(C.flagpole({ a: 0xb3122a, b: 0xd4af37 })), flagB = partsOf(C.flagpole({ a: 0x1f3f8a, b: 0xf2efe6 })), flagC = partsOf(C.flagpole({ a: 0xd4af37, b: 0x1f3f8a }));
-    const avFlags = sc.along({ from: 43.5, to: 2.0, side: 1, offset: 13.2, spacing: 12 });
-    sc.instances(flagA, avFlags.filter((_, i) => i % 3 === 0), { cast: false });
-    sc.instances(flagB, avFlags.filter((_, i) => i % 3 === 1), { cast: false });
-    sc.instances(flagC, avFlags.filter((_, i) => i % 3 === 2), { cast: false });
-    sc.instances(flagA, obeliskRing.filter((_, k) => k % 2 === 0), { cast: false });
-    sc.instances(flagB, obeliskRing.filter((_, k) => k % 2 === 1), { cast: false });
-    const southFlags = sc.along({ from: 43.7, to: 1.6, side: -1, offset: 1.4, spacing: 34, phase: 32 });
-    sc.instances(flagA, southFlags, { cast: false });
-    const lamp = partsOf(C.streetLamp());
+    const avFlags = sc.along({ from: 43.5, to: 2.0, side: 1, offset: 13.2, spacing: 12 }).map((p, i) => ({ ...p, flag: i % 3 }));
+    const southFlags = sc.along({ from: 43.7, to: 1.6, side: -1, offset: 1.4, spacing: 34, phase: 32 }).map(p => ({ ...p, flag: 0 }));
+    C.flyFlags(sc, partsOf, [...avFlags, ...southFlags]);
+    C.flyFlags(sc, partsOf, obeliskRing.map((p, k) => ({ ...p, flag: k % 2 })));
+    const lamp = solidParts(C.streetLamp());
     const lamps = [
       ...sc.along({ from: 43.5, to: 2.0, side: 1, offset: 13.2, spacing: 12, phase: 6 }),
       ...sc.along({ from: 11.7, to: 19.2, side: 1, offset: 4.8, spacing: 22 }), ...sc.along({ from: 11.7, to: 19.2, side: -1, offset: 4.8, spacing: 22, phase: 11 }),
@@ -375,7 +372,7 @@ export default {
     const mallSpots = [[104, 174], [125, 178], [113, 208], [99, 212], [135, 211], [138, 157]];
     const signSpots = [], topiSpots = [];
     mallSpots.forEach(([x, z], k) => { const spot = { x, z, y: sc.y(x, z), yaw: Math.atan2(150 - x, 178 - z) + rng.range(-0.22, 0.22) }; (k % 3 === 2 ? topiSpots : signSpots).push(spot); });
-    const signA = partsOf(C.signCluster(3)), signB = partsOf(C.signCluster(8));
+    const signA = paintedParts(C.signCluster(3), SIGN_WHITE), signB = paintedParts(C.signCluster(8), SIGN_WHITE);
     sc.instances(signA, signSpots.filter((_, k) => k % 2 === 0), { scale: 1.5, solid: 2.6 });
     sc.instances(signB, signSpots.filter((_, k) => k % 2 === 1), { scale: 1.5, solid: 2.6 });
     sc.instances(partsOf(P.bush(9, { color: 0x3f8a3a })), topiSpots, { scale: [2.0, 2.4], solid: 2.2 });
@@ -408,7 +405,7 @@ export default {
     sightlines.push([cafe.x, cafe.z, track.px[cafeApproach], track.pz[cafeApproach]]);
     const blocksBoard = (x, z) => sightlines.some(([bx, bz, ax, az]) => segDist(x, z, ax, az, bx, bz) < 7.4);
     const cherries = cherrySpots.filter(p => ok(p.x, p.z, 1.5) && !blocksBoard(p.x, p.z)).map(p => ({ ...p, y: sc.y(p.x, p.z) }));
-    const chA = partsOf(C.cherryTree(1, { h: 6.5 })), chB = partsOf(C.cherryTree(4, { h: 7.2, pinkA: 0xf9c7da, pinkB: 0xf2a2c2 })), chC = partsOf(C.cherryTree(7, { h: 5.8, pinkA: 0xf4a6c4, pinkB: 0xe57aa6 }));
+    const chA = paintedParts(C.cherryTree(1, { h: 6.5 })), chB = paintedParts(C.cherryTree(4, { h: 7.2, pinkA: 0xf9c7da, pinkB: 0xf2a2c2 })), chC = paintedParts(C.cherryTree(7, { h: 5.8, pinkA: 0xf4a6c4, pinkB: 0xe57aa6 }));
     sc.instances(chA, cherries.filter((_, i) => i % 3 === 0), { scale: [0.85, 1.25], yaw: 'random', tilt: 0.04, cast: false });
     sc.instances(chB, cherries.filter((_, i) => i % 3 === 1), { scale: [0.85, 1.25], yaw: 'random', tilt: 0.04, cast: false });
     sc.instances(chC, cherries.filter((_, i) => i % 3 === 2), { scale: [0.85, 1.25], yaw: 'random', tilt: 0.04, cast: false });
@@ -423,13 +420,13 @@ export default {
     sc.instances(partsOf(C.hedge(6)), hedges, { sink: 0.05 });
     const beds = [[FX + 14, FZ], [FX - 14, FZ], [FX, FZ + 14], [FX, FZ - 14], [70, 52], [10, 52], [-40, 200], [-130, 200], [-85, 192], [205, 40], [205, 238], [80, 300], [150, 300]]
       .map(([x, z]) => ({ x, z, y: sc.y(x, z), yaw: 0 })).filter(p => ok(p.x, p.z, 1));
-    sc.instances(partsOf(C.flowerBed(2)), beds.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.3] });
-    sc.instances(partsOf(C.flowerBed(5, { colors: [0xffffff, 0xf7b8d0, 0xd4af37] })), beds.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.3] });
+    sc.instances(solidParts(C.flowerBed(2)), beds.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.3] });
+    sc.instances(solidParts(C.flowerBed(5, { colors: [0xffffff, 0xf7b8d0, 0xd4af37] })), beds.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.3] });
 
     // woods everywhere outside the formal gardens, oaks dotted over the lawns
     const formal = (x, z) => (Math.abs(z) < 48 && x > -150 && x < 175) || (x > -45 && x < 140 && z > 20 && z < 95) || inMall(x, z) || (x > 150 && x < 245 && z > -20 && z < 312) || onPlateau(x, z, 1.2);
     const woods = sc.scatter({ count: 440, min: 13, max: 230, maxSlope: 0.8, minGap: 5.5, where: (x, z) => !formal(x, z) && !blocksBoard(x, z) && ok(x, z, 1.5) });
-    const oakA = partsOf(P.roundTree(1, { h: 8, leafA: 0x4f9e3f, leafB: 0x6fbf4a })), oakB = partsOf(P.roundTree(2, { h: 9.5, leafA: 0x3f8f3a, leafB: 0x5cae45 })), oakC = partsOf(P.roundTree(3, { h: 7, leafA: 0x6bb84a, leafB: 0x8fcc5a }));
+    const oakA = paintedParts(P.roundTree(1, { h: 8, leafA: 0x4f9e3f, leafB: 0x6fbf4a })), oakB = paintedParts(P.roundTree(2, { h: 9.5, leafA: 0x3f8f3a, leafB: 0x5cae45 })), oakC = paintedParts(P.roundTree(3, { h: 7, leafA: 0x6bb84a, leafB: 0x8fcc5a }));
     // The district's woods are a backdrop. Each species is one foliage batch.
     const oakOptions = { yaw: 'random', tilt: 0.04, cast: false };
     sc.instances(oakA, woods.filter((_, i) => i % 3 === 0), { ...oakOptions, scale: [0.85, 1.5] });
@@ -439,8 +436,8 @@ export default {
     sc.instances(oakB, lawnOaks, { scale: [1.0, 1.5], yaw: 'random', tilt: 0.03 });
     const low = sc.scatter({ count: 170, min: 12.5, max: 60, maxSlope: 0.7, minGap: 2.6, where: (x, z) => ok(x, z, 0.8) && !inMall(x, z) });
     sc.instances(partsOf(P.bush(1, { color: 0x4f9e3f })), low.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.6], yaw: 'random', cast: false });
-    sc.instances(partsOf(P.bush(2, { color: 0x5fae45, flower: 0xf7b8d0 })), low.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', cast: false });
-    sc.instances(partsOf(P.bush(3, { color: 0x478f3d, flower: 0xffffff })), low.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.5], yaw: 'random', cast: false });
+    sc.instances(paintedParts(P.bush(2, { color: 0x5fae45, flower: 0xf7b8d0 })), low.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', cast: false });
+    sc.instances(paintedParts(P.bush(3, { color: 0x478f3d, flower: 0xffffff })), low.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.5], yaw: 'random', cast: false });
 
     // arrow boards on the outside of every real corner
     const chevR = [], chevL = [];
@@ -454,8 +451,8 @@ export default {
       }
     }
     const chevMirror = P.chevronBoard(0xb3122a); chevMirror.scale.x = -1;    // mirrored once, then instanced
-    sc.instances(partsOf(P.chevronBoard(0xb3122a)), chevR, {});
-    const mirrored = partsOf(chevMirror);
+    sc.instances(paintedParts(P.chevronBoard(0xb3122a), CHEVRON_WHITE), chevR, {});
+    const mirrored = paintedParts(chevMirror, CHEVRON_WHITE);
     for (const part of mirrored) {                                        // a mirror flips the winding: put it back
       const g = part.geometry;
       if (g.index) { const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } g.index.needsUpdate = true; }
@@ -467,7 +464,7 @@ export default {
 
     // hot-air balloons over the district
     const cols = [[0xb3122a, 0xf2efe6], [0x1f3f8a, 0xf2efe6], [0xd4af37, 0xf2efe6], [0xf7b8d0, 0xffffff], [0xb3122a, 0x1f3f8a]];
-    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.5, r = 220 + (i % 2) * 80; b.position.set(Math.cos(a) * r, 62 + i * 8, 120 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); ctx.group.add(b); return b; });
+    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.5, r = 220 + (i % 2) * 80; b.position.set(Math.cos(a) * r, 62 + i * 8, 120 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); C.fewDraws(b).traverse(o => { o.castShadow = false; }); ctx.group.add(b); return b; });
     anim.push((dt, time) => { balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.rotation.y += dt * 0.05; }); });
   },
 };
@@ -548,7 +545,7 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
     });
   }
   // granite coping round the rim (tall enough to wall the water in), and the gravel walk on the far side
-  const cop = partsOf(C.coping(8)), copSpots = [];
+  const cop = paintedParts(C.coping(8), { rough: 0.6 }), copSpots = [];
   for (let z = POOL.z0 - 0.65 + 4; z < POOL.z1 + 0.65; z += 8) for (const x of [POOL.x0 - 0.65, POOL.x1 + 0.65]) copSpots.push({ x, z: Math.min(z, POOL.z1 + 0.65 - 4), y: Y - 0.65 + 0.32 - 0.33, yaw: Math.PI / 2 });
   // The racing line clips the north-west corner. Terminate the granite at the
   // causeway on both sides instead of drawing masonry across the asphalt.
@@ -559,7 +556,7 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
     const x = POOL.x0 - 1.3 + endLen * (j + 0.5);
     if (!reach(x, z, 0.25)) endSpots.push({ x, z, y: Y - 0.18, yaw: 0 });
   }
-  sc.instances(partsOf(C.coping(endLen)), endSpots, { cast: false });
+  sc.instances(paintedParts(C.coping(endLen), { rough: 0.6 }), endSpots, { cast: false });
   sc.instances(cop, copSpots.filter(p => !track.ground(p.x, p.z, -1, sc.hit).onRoad).map(p => ({ ...p, y: Y - 0.18 })), { cast: false });   // a low lip: anything taller hides the water from the karts
   {
     const b = new ModelBuilder(), walkW = 7;
@@ -567,7 +564,7 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
     const eastClipped = POOL.x0 + 14, eastEnd = POOL.x1 + 1.3 + walkW;
     b.add('walk', box(eastEnd - eastClipped, 0.3, 12, 0.05, 1), { p: [(eastClipped + eastEnd) / 2, Y - 0.12, POOL.z0 - 7.3] });   // across the head
     b.add('edge', box(0.3, 0.34, LEN + 30, 0.05, 1), { p: [POOL.x1 + 1.3 + walkW + 0.15, Y - 0.1, ZM] });
-    group.add(b.build({ walk: plastic(0xdcd2bc, 0.95), edge: plastic(0xbfb6a2, 0.8) }));
+    group.add(C.fewDraws(b.build({ walk: plastic(0xdcd2bc, 0.95), edge: plastic(0xbfb6a2, 0.8) }, { cast: false })));
   }
   // the near side: pale paving from the kerb to the coping at road height, so the road meets the pool in stone, not
   // lawn, and the water sits level with it: at kart height anything that stands up between the road and the water hides it
@@ -589,12 +586,12 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
   for (let z = POOL.z0 - 8; z <= POOL.z1 + 10; z += 9.5) for (const x of [POOL.x1 + 11.5, POOL.x1 + 19.5]) elmSpots.push({ x: x + rng.range(-0.6, 0.6), z: z + rng.range(-1, 1) });
   for (let z = 52; z <= 230; z += 9.5) { if (z > 172 && z < 204) continue; for (const x of [134, 126]) elmSpots.push({ x: x + rng.range(-0.6, 0.6), z: z + rng.range(-1, 1) }); }
   const elms = elmSpots.filter(p => !(p.x < POOL.x0 && p.z < 92) && free(p.x, p.z) && !reach(p.x, p.z, 0.4)).map(p => ({ ...p, y: sc.y(p.x, p.z) - 0.1 }));
-  sc.instances(partsOf(C.elm(3, { h: 15 })), elms.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.15], yaw: 'random', tilt: 0.02, solid: 0.9, cast: false });
-  sc.instances(partsOf(C.elm(8, { h: 16, leafA: 0x467f37, leafB: 0x58983f })), elms.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.15], yaw: 'random', tilt: 0.02, solid: 0.9, cast: false });
+  sc.instances(paintedParts(C.elm(3, { h: 15 })), elms.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.15], yaw: 'random', tilt: 0.02, solid: 0.9, cast: false });
+  sc.instances(paintedParts(C.elm(8, { h: 16, leafA: 0x467f37, leafB: 0x58983f })), elms.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.15], yaw: 'random', tilt: 0.02, solid: 0.9, cast: false });
   // lamps along the far walk
   const lamps = [];
   for (let z = POOL.z0 + 6; z < POOL.z1; z += 19) lamps.push({ x: POOL.x1 + 8.6, z, y: Y - 0.05, yaw: 0 });
-  sc.instances(partsOf(C.streetLamp()), lamps, { cast: false });
+  sc.instances(solidParts(C.streetLamp()), lamps, { cast: false });
   for (let z = POOL.z0 - 8; z <= POOL.z1 + 10; z += 9.5) taken.push([POOL.x1 + 15.5, z, 6]);
   taken.push([AXIS, ZM, LEN / 2 + 6]);
 
@@ -608,9 +605,8 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
       const inBasin = !ground.onRoad && ground.outside > 6.5;
       matSpots.push({ x, z, y: inBasin ? WY + 0.015 : POOL.floor - 1, yaw });
     }
-    sc.instances(partsOf(C.algaePatch(0x3e7a24)), matSpots.slice(0, 18), { scale: [1.0, 3.0], cast: false });
-    sc.instances(partsOf(C.algaePatch(0x639c33)), matSpots.slice(18, 36), { scale: [0.9, 2.6], cast: false });
-    sc.instances(partsOf(C.algaePatch(0x8aa832)), matSpots.slice(36), { scale: [0.8, 2.2], cast: false });
+    const [mats] = sc.instances(partsOf(C.algaePatch(0xffffff)), matSpots, { scale: [0.9, 2.6], cast: false }), green = new THREE.Color();
+    matSpots.forEach((_, k) => mats.setColorAt(k, green.set([0x3e7a24, 0x639c33, 0x8aa832][Math.floor(k / 18)])));
     const strips = [];
     for (let z = POOL.z0 + 5; z < POOL.z1 - 4; z += 9) {
       const ground = track.ground(POOL.x0 + 0.62, z, -1, sc.hit);
@@ -619,11 +615,14 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
       strips.push({ x: POOL.x1 - 0.62, z: z + 4.5, y: WY + 0.01, yaw: Math.PI / 2 });
     }
     sc.instances(partsOf(C.algaeStrip()), strips, { scale: [0.7, 1.2], cast: false });
-    const duckProto = C.duck(), ducks = [];
-    for (const [dx, dz, dyaw] of [[POOL.x0 + 3.2, 96, 2.6], [POOL.x0 + 4.5, 101, 2.2], [AXIS + 3, 150, -0.7], [POOL.x0 + 2.6, 186, 1.4], [AXIS + 5, 124, 0.4]]) {
-      const d = duckProto.clone(); sc.place(d, dx, dz, { yaw: dyaw, y: WY - 0.05, scale: 1.25, cast: false }); ducks.push(d);
-    }
-    anim.push((dt, time) => ducks.forEach((d, n) => { d.position.y = WY - 0.05 + Math.sin(time * 0.9 + n * 2.1) * 0.05; d.rotation.z = Math.sin(time * 0.7 + n * 1.7) * 0.05; d.position.x += Math.sin(time * 0.15 + n) * dt * 0.15; }));
+    const ducks = [[POOL.x0 + 3.2, 96, 2.6], [POOL.x0 + 4.5, 101, 2.2], [AXIS + 3, 150, -0.7], [POOL.x0 + 2.6, 186, 1.4], [AXIS + 5, 124, 0.4]].map(([x, z, yaw]) => {
+      const d = new THREE.Object3D(); d.position.set(x, WY - 0.05, z); d.rotation.y = yaw; d.scale.setScalar(1.25); return d;
+    });
+    const [flock] = sc.instances(solidParts(C.duck()), ducks.map(d => d.position), { cast: false });
+    anim.push((dt, time) => {
+      ducks.forEach((d, n) => { d.position.y = WY - 0.05 + Math.sin(time * 0.9 + n * 2.1) * 0.05; d.rotation.z = Math.sin(time * 0.7 + n * 1.7) * 0.05; d.position.x += Math.sin(time * 0.15 + n) * dt * 0.15; d.updateMatrix(); flock.setMatrixAt(n, d.matrix); });
+      flock.instanceMatrix.needsUpdate = true;
+    });
     // at the closest pass, on the far walk, angled to the karts coming down the run
     sc.place(C.poolSign(), POOL.x1 + 5.8, 152, { yaw: -Math.PI / 2 - 0.55, y: Y - 0.1 });
     sc.place(C.poolSignSmall(), POOL.x1 + 2, 97, { yaw: -Math.PI * 0.75, y: Y });
@@ -651,7 +650,7 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
       wings.add('limestone', new THREE.BoxGeometry(9.6, 2.8, 7.4), { p: [x, Y + 11.9, z] });
       wings.add('bronze', new THREE.BoxGeometry(8.6, .4, 6.6), { p: [x, Y + 13.5, z] });
     }
-    group.add(wings.build({ limestone: plastic(0xe2dcc5, .8), bronze: plastic(0x52786a, .58) }, { cast: false }));
+    group.add(C.fewDraws(wings.build({ limestone: plastic(0xe2dcc5, .8), bronze: plastic(0x52786a, .58) }, { cast: false })));
   }
 
   // the fountain plaza at the foot of the pool, on the axis, between the water and the monument
@@ -672,7 +671,7 @@ function reflectingPool(ctx, sc, { taken, free, reach }) {
 
   // the memorial at the head of the pool, facing down the axis; its name on the attic
   {
-    const mem = C.lincolnMemorial(), yaw = Math.atan2(AXIS - MEMORIAL.x, ZM - MEMORIAL.z);
+    const mem = C.fewDraws(C.lincolnMemorial()), yaw = Math.atan2(AXIS - MEMORIAL.x, ZM - MEMORIAL.z);
     sc.place(mem, MEMORIAL.x, MEMORIAL.z, { yaw, y: sc.y(MEMORIAL.x, MEMORIAL.z) - 0.4, cast: false });
     taken.push([MEMORIAL.x, MEMORIAL.z, 30]);
     const tex = canvasTex(1024, 96, (g, w, h) => { g.fillStyle = '#ede7da'; g.fillRect(0, 0, w, h); C.fitText(g, 'THE LOBBYIST MEMORIAL', w / 2, h * 0.56, w * 0.92, 72, C.SIGN_FONT, '#6f6553', { lines: 1 }); }, { repeat: false });
@@ -724,14 +723,14 @@ function filibuster(ctx, sc, { taken, atlas }) {
     const mesh = new THREE.Mesh(g, m); mesh.castShadow = sc.shadows; mesh.receiveShadow = true; group.add(mesh); return mesh;
   };
   mk(pos, uv, idx, mat); mk(cpos, null, cidx, capMat);
-  sc.instances(partsOf(C.balustrade(4)), balSpots, { cast: false });
-  sc.instances(partsOf(C.flagpole({ a: 0xb3122a, b: 0xf2efe6, h: 7 })), flagSpots, { cast: false });
-  sc.instances(partsOf(C.streetLamp()), lampSpots, { cast: false });
+  sc.instances(paintedParts(C.balustrade(4), { rough: 0.62 }), balSpots, { cast: false });
+  C.flyFlags(sc, partsOf, flagSpots.map(p => ({ ...p, flag: 3 })), { h: 7 });
+  sc.instances(solidParts(C.streetLamp()), lampSpots, { cast: false });
 
   // the cloture fence: barricades just off the inside edge from the middle leg round hairpin two and back along the
   // leg below, with a sign over the steps. They are solid until the race leader starts the final lap, then fold away.
   const fence = sc.along({ from: 29.48, to: 36.6, side: 1, offset: 2.4, spacing: 1.1 }).map(p => ({ ...p, y: sc.y(p.x, p.z) - 0.05, yaw: p.yaw + Math.PI / 2 }));
-  const fenceMeshes = sc.instances(partsOf(C.barricade()), fence, { cast: false, scale: 1.2 });
+  const fenceMeshes = sc.instances(paintedParts(C.barricade(), STRIPE_WHITE), fence, { cast: false, scale: 1.2 });
   // A zero-radius scenery collider still catches the kart's wheel envelope. Use the actual
   // drivable boundary at the barricades, then restore the authored infield width on opening.
   const first = track.indexAtCp(29.48), last = track.indexAtCp(36.6);
@@ -844,11 +843,11 @@ const MONO = '"Courier New", Courier, monospace';
 
 function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   const { THREE, track, anim, view } = ctx, rng = sc.rng, group = ctx.group;
-  const bake = C.makeBaker(group, false), F = C.SIGN_FONT, SANS = C.SANS, signDraw = C.signDraw, fitText = C.fitText;
+  const F = C.SIGN_FONT, SANS = C.SANS, signDraw = C.signDraw, fitText = C.fitText;
   const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
   const roadPt = cp => { const i = track.indexAtCp(cp); return { x: track.px[i], y: track.py[i], z: track.pz[i], i }; };
   const toWorld = (o, l) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw), k = o.scale ?? 1; return [o.x + (l[0] * c + l[2] * s) * k, o.y + l[1] * k, o.z + (-l[0] * s + l[2] * c) * k]; };
-  const posts = new ModelBuilder();
+  const posts = new ModelBuilder(), fixtures = new THREE.Group();   // the boards' frames and every sign's posts, all round the lap: one draw
   const pole = (x, z, y0, y1, r = 0.22) => posts.add('pole', cyl(r, r, Math.max(0.1, y1 - y0), 8), { p: [x, (y0 + y1) / 2, z] });
   const leaderLap = () => { const race = view.race; let lap = 1; if (race?.karts) for (const k of race.karts) if (Number.isFinite(k.lap)) lap = Math.max(lap, Math.min(k.lap, (race.laps ?? 3) + 1)); return lap; };
 
@@ -874,7 +873,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     stand.add('green', cyl(3.04, 3.11, .55, 20), { p: [-3.41, 11.34, 0], r: [0, 0, .1] });
     stand.add('green', box(13.4, 6.1, .28, .15), { p: [1.7, 5.3, 3.05] });
     const kiosk = stand.build({ green: plastic(0x17443d), cream: plastic(0xffeed5), sleeve: plastic(0xbd804d) });
-    sc.place(kiosk, p.x, p.z, { yaw, y: cup.y }); bake.add(kiosk);
+    sc.place(C.fewDraws(kiosk), p.x, p.z, { yaw, y: cup.y, cast: false });
     const menu = lapSigns.add(768, 352, (g, w, h) => {
       g.fillStyle = '#123e39'; g.fillRect(0, 0, w, h);
       fitText(g, 'FED CAFÉ', w / 2, h * .18, w * .9, 64, F, '#f3dd99', { lines: 1 });
@@ -893,10 +892,9 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
      the karts drive under the door while the suits go round over their heads, from one tower to the other. */
   const co = doorSite(track), cy = co.y;
   const cx = C.revolvingDoorBridge({ span: DOOR.span, deckY: DOOR.deckY });
-  sc.place(cx, co.x, co.z, { yaw: co.yaw, y: cy });
+  sc.place(cx, co.x, co.z, { yaw: co.yaw, y: cy, cast: false });
   const door = cx.userData.door, drum = toWorld(co, cx.userData.drum); door.removeFromParent();
-  door.position.set(drum[0], drum[1], drum[2]); door.rotation.y = co.yaw; group.add(door);
-  bake.add(cx);
+  door.position.set(drum[0], drum[1], drum[2]); door.rotation.y = co.yaw; group.add(door); C.fewDraws(cx);
   for (const s of [-1, 1]) { const t = toWorld(co, [s * DOOR.span / 2, 0, 0]); track.addCollider(t[0], t[2], 10.5); }
   const sg = cx.userData.signs;
   const sReg = atlas.add(1024, 240, (g, w, h) => { g.fillStyle = '#f2efe6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#d4af37'; g.lineWidth = 14; g.strokeRect(10, 10, w - 20, h - 20); fitText(g, 'REGULATOR', w / 2, h * 0.55, w * 0.88, 180, F, '#1f3f8a', { lines: 1 }); });
@@ -913,11 +911,12 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   atlas.place2(sDoor, toWorld(co, [sg.door[0], sg.door[1] + doorLift, sg.door[2]]), co.yaw, 21, 6.8);
   for (const k of ['reg', 'ind']) for (const d of [-7, 7]) { const p = toWorld(co, [sg[k][0] + d, 0, 0]); pole(p[0], p[2], cy + sg[k][1] - 7, cy + sg[k][1] - 2.4, 0.3); }
   for (const d of [-6, 6]) { const q = toWorld(co, [d, 0, 0]); pole(q[0], q[2], cy + DOOR.deckY + 11, cy + sg.door[1] + doorLift - 3.2, 0.3); }
-  // the suits, going round with the door
-  const SUITS = [0, 1, 2, 3].flatMap(k => [[2.6, k * Math.PI / 2 - 0.3], [5.1, k * Math.PI / 2 + 0.35]]);   // two per quarter of the door
-  const suits = sc.instances(partsOf(C.suit()), SUITS.map(() => ({ x: drum[0], y: drum[1], z: drum[2], yaw: 0 })), { tints: C.SUIT_TINTS, cast: false });
-  for (const m of suits) m.frustumCulled = false;
-  const Ms = new THREE.Matrix4(), Qs = new THREE.Quaternion(), Ps = new THREE.Vector3(), Ss = new THREE.Vector3(2.5, 2.5, 2.5), Ys = new THREE.Vector3(0, 1, 0);
+  // the suits, two per quarter of the door, standing in it as it goes round
+  for (const [r, a0] of [0, 1, 2, 3].flatMap(k => [[2.6, k * Math.PI / 2 - 0.3], [5.1, k * Math.PI / 2 + 0.35]])) {
+    const s = C.suit(C.SUIT_TINTS[Math.floor(rng() * C.SUIT_TINTS.length)]), a = a0 - co.yaw;
+    s.position.set(Math.sin(a) * r, 0.05, Math.cos(a) * r); s.rotation.y = a + Math.PI / 2; s.scale.setScalar(2.5); door.add(s);
+  }
+  C.fewDraws(door);
 
   /* ---- 2. the Avenue: the congressional portfolio, on a stock ticker you cannot miss ---- */
   const tickAt = sc.beside(44.15, -1, 29), tickYaw = yawTo(tickAt, roadPt(43.05)), tickY = tickAt.y + 13;   // 29 m out: at 23 its left post stood in the start grandstand (#389)
@@ -939,7 +938,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   /* ---- 3. at the head of the reflecting pool: a senator, on a flip phone ---- */
   {
     const yaw = yawTo(STATUE, { x: 155, z: 140 }), y = sc.y(STATUE.x, STATUE.z) - 0.3, st = C.phoneStatue(), S = 1.6;
-    sc.place(st, STATUE.x, STATUE.z, { yaw, y, scale: S }); bake.add(st);
+    sc.place(C.fewDraws(st), STATUE.x, STATUE.z, { yaw, y, scale: S, cast: false });
     const o = { x: STATUE.x, y, z: STATUE.z, yaw, scale: S };
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#e8e1d0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a7f6a'; g.lineWidth = 8; g.strokeRect(16, 16, w - 32, h - 32); fitText(g, 'HOW DO I EMAIL A PDF?', w / 2, h * 0.53, w * 0.86, 150, F, '#3a3328'); });
     atlas.place(s, toWorld(o, [0, 2.9, 4.03]), yaw, 9.4 * S, 2.75 * S);
@@ -969,9 +968,8 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   /* ---- 5. beside the Climb: the K Street cash cannon, firing at the dome ---- */
   const capTop = (() => { const i0 = track.indexAtCp(20), i1 = track.indexAtCp(22); return new THREE.Vector3((track.px[i0] + track.px[i1]) / 2, track.py[i0] + 40, (track.pz[i0] + track.pz[i1]) / 2); })();
   const can = C.cashCannon(), canYaw = yawTo(CANNON, { x: capTop.x, z: capTop.z }), canY = sc.y(CANNON.x, CANNON.z) - 0.2;
-  sc.place(can, CANNON.x, CANNON.z, { yaw: canYaw, y: canY, scale: 1.3 });
+  sc.place(C.fewDraws(can), CANNON.x, CANNON.z, { yaw: canYaw, y: canY, scale: 1.3, cast: false });
   const muzzle = new THREE.Vector3(...toWorld({ x: CANNON.x, y: canY, z: CANNON.z, yaw: canYaw, scale: 1.3 }, can.userData.muzzle));
-  bake.add(can);
   {
     const roadside = sc.beside(12.14, -1, 13), at = [roadside.x, roadside.y, roadside.z], y0 = roadside.y;
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#12142b'; g.fillRect(0, 0, w, h); g.fillStyle = '#d4af37'; g.fillRect(0, h * 0.84, w, h * 0.16); fitText(g, 'K STREET CASH CANNON', w / 2, h * 0.36, w * 0.9, 120, F, '#ffd23c', { lines: 1 }); fitText(g, "IT'S NOT A BRIBE, IT'S SPEECH", w / 2, h * 0.68, w * 0.84, 60, SANS, '#ffffff', { lines: 1 }); });
@@ -988,9 +986,8 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const i0 = track.indexAtCp(20), i1 = track.indexAtCp(22), x0 = (track.px[i0] + track.px[i1]) / 2, z0 = (track.pz[i0] + track.pz[i1]) / 2;
     const len = Math.hypot(track.px[i1] - track.px[i0], track.pz[i1] - track.pz[i0]), L = (len + 0.4) / 2, yaw = Math.atan2(track.px[i1] - track.px[i0], track.pz[i1] - track.pz[i0]);
     const o = { x: x0, y: track.py[i0], z: z0, yaw };
-    const mq = new ModelBuilder(), mc = toWorld(o, [0, 13.3, -(L + 2.2)]);
-    mq.add('box', box(26, 4.6, 2.4, 0.3, 2), { p: mc, r: [0, yaw, 0] });
-    bake.builder(mq, { box: plastic(0x12142b, 0.5, 0.3) }, false);
+    const rig = new ModelBuilder(), mc = toWorld(o, [0, 13.3, -(L + 2.2)]);
+    rig.add('marquee', box(26, 4.6, 2.4, 0.3, 2), { p: mc, r: [0, yaw, 0] });
 
     const hearings = [
       ['NOW IN SESSION', '“SENATOR, WE RUN ADS”'],
@@ -1014,9 +1011,9 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
       fitText(g, 'TO THE HIGHEST BIDDER', w * 0.58, h * 0.78, w * 0.74, 44, SANS, '#12142b', { lines: 1 });
     });
     atlas.place2(t, tc, tagYaw, 13, 8.4);
-    const str = new ModelBuilder(), top = new THREE.Vector3(x0 + dirX * 2.6, track.py[i0] + 47.5, z0 + dirZ * 2.6), hole = new THREE.Vector3(tc[0] - Math.cos(tagYaw) * 5.7, tc[1], tc[2] + Math.sin(tagYaw) * 5.7);
-    str.add('s', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([top, top.clone().lerp(hole, 0.5).add(new THREE.Vector3(dirX * 1.5, 0, dirZ * 1.5)), hole]), 12, 0.12, 5));
-    bake.builder(str, { s: plastic(0x7a6a4a, 0.8) }, false);
+    const top = new THREE.Vector3(x0 + dirX * 2.6, track.py[i0] + 47.5, z0 + dirZ * 2.6), hole = new THREE.Vector3(tc[0] - Math.cos(tagYaw) * 5.7, tc[1], tc[2] + Math.sin(tagYaw) * 5.7);
+    rig.add('string', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([top, top.clone().lerp(hole, 0.5).add(new THREE.Vector3(dirX * 1.5, 0, dirZ * 1.5)), hole]), 12, 0.12, 5));
+    group.add(C.fewDraws(rig.build({ marquee: plastic(0x12142b, 0.5, 0.3), string: plastic(0x7a6a4a, 0.8) }, { cast: false })));
   }
 
   /* ---- 6b. inside the capitol: the tunnel is a hearing-room corridor, with its own brighter atlas so it reads in the tunnel light ---- */
@@ -1076,11 +1073,11 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
 
   /* ---- 7. beyond hairpin one: the filibuster, live ---- */
   const LS = 1.0, lec = C.filibusterLectern(), lecYaw = yawTo(LECTERN, roadPt(22.4)), lecY = sc.y(LECTERN.x, LECTERN.z) - 0.4;
-  sc.place(lec, LECTERN.x, LECTERN.z, { yaw: lecYaw, y: lecY, scale: LS });
+  sc.place(lec, LECTERN.x, LECTERN.z, { yaw: lecYaw, y: lecY, scale: LS, cast: false });
   const page = lec.userData.page; lec.updateMatrixWorld(true);
   { const holder = new THREE.Group(); holder.applyMatrix4(lec.matrixWorld); page.removeFromParent(); holder.add(page); group.add(holder); }
   const lo = { x: LECTERN.x, y: lecY, z: LECTERN.z, yaw: lecYaw, scale: LS }, lf = lec.userData.face;
-  bake.add(lec);
+  C.fewDraws(lec);
   const fili = C.ledPanel(group, 640, 500, [{ c: toWorld(lo, [lf.c[0], lf.c[1], lf.c[2] + 0.1]), yaw: lecYaw }], lf.w * LS, lf.h * LS, { intensity: 1.1, back: false });
   const pageBase = page.rotation.x;
   let filiShown = -1;
@@ -1104,7 +1101,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   {
     const S = 4.6, yaw = yawTo(PERMIT, roadPt(36.9)), y = sc.y(PERMIT.x, PERMIT.z) - 0.3, rt = C.redTape();
     const px = PERMIT.x - Math.sin(yaw) * 4.5, pz = PERMIT.z - Math.cos(yaw) * 4.5;
-    sc.place(rt, px, pz, { yaw, y, scale: S }); bake.add(rt);
+    sc.place(rt, px, pz, { yaw, y, scale: S, cast: false });
     track.addCollider(px, pz, 4.5); track.addCollider(px + Math.sin(yaw) * 5, pz + Math.cos(yaw) * 5, 3);
     const at = toWorld({ x: px, y, z: pz, yaw }, [0, 0, -7]);
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#d0142f'; g.fillRect(0, 0, w, h * 0.22); fitText(g, 'PERMIT OFFICE', w / 2, h * 0.11, w * 0.6, 50, SANS, '#ffffff', { lines: 1 }); fitText(g, 'NOW SERVING: 1997', w / 2, h * 0.5, w * 0.86, 120, F, '#12142b', { lines: 1 }); fitText(g, 'PLEASE ALLOW 6 TO 8 YEARS', w / 2, h * 0.8, w * 0.8, 52, SANS, '#d0142f', { lines: 1 }); });
@@ -1118,7 +1115,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const tex = canvasTex(1024, 150, (g, w, h) => { g.fillStyle = '#1f3f8a'; g.fillRect(0, 0, w, h); fitText(g, '(FUNDED BY ONE GUY)', w / 2, h * 0.56, w - 60, 110, F, '#ffffff', { lines: 1 }); }, { repeat: false });
     const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
     { const q = new C.Quads(); for (const s of [1, -1]) q.panel([s * 0.05, -11.5, 0], s * Math.PI / 2, 26, 3.8, [0, 0, 1, 1]); pac.add(new THREE.Mesh(q.geometry(), m)); }
-    const rb = new ModelBuilder(); for (const z of [-10, 10]) rb.add('r', cyl(0.05, 0.05, 3, 4), { p: [0, -8.6, z] }); pac.add(rb.build({ r: plastic(0x23262e, 0.6) }));
+    const rb = new ModelBuilder(); for (const z of [-10, 10]) rb.add('r', cyl(0.05, 0.05, 3, 4), { p: [0, -8.6, z] }); pac.add(rb.build({ r: plastic(0x23262e, 0.6) })); C.fewDraws(pac);
   }
 
   /* ---- 10. the boards ---- */
@@ -1126,7 +1123,7 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   BOARDS.forEach(([cp, side, off, text, bg, fg, face]) => {
     const p = sc.beside(cp, side, off); if (reach(p.x, p.z, 1.5)) return;
     const i = p.i, fx = Math.sin(p.yaw) - 0.75 * track.tx[i], fz = Math.cos(p.yaw) - 0.75 * track.tz[i], yaw = face != null ? yawTo(p, roadPt(face)) : Math.atan2(fx, fz);
-    const f = frame.clone(); sc.place(f, p.x, p.z, { yaw }); bake.add(f);
+    const f = frame.clone(); sc.place(f, p.x, p.z, { yaw, cast: false }); fixtures.add(f);
     const r = atlas.add(768, 256, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       fitText(g, text, w / 2 + 3, h / 2 + 7, w - 56, 110, F, 'rgba(0,0,0,0.25)', { maxH: h * 0.9 }); fitText(g, text, w / 2, h / 2 + 4, w - 56, 110, F, fg, { maxH: h * 0.9 });
@@ -1143,29 +1140,20 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const lines = ["LOBBYISTS' BOX", 'DONOR SEATING ONLY', 'PLEASE CLAP'].map((t, k) => atlas.add(1024, 80, signDraw(t, { bg: k ? '#d4af37' : '#f2efe6', fg: '#12142b', font: SANS, size: 60, lines: 1 })));
     stands.forEach((o, k) => atlas.place(lines[k % lines.length], toWorld(o, [0, 6.75, -8.28]), o.yaw, 28, 2.2));
     const crowd = CROWD.map((t, k) => atlas.add(256, 150, signDraw(t, { bg: ['#ffffff', '#ffd23c', '#f7b8d0', '#e9f4ff', '#f2efe6'][k % 5], fg: ['#b3122a', '#1f3f8a', '#12142b'][k % 3], size: 64, border: '#12142b' })));
-    const sticks = new ModelBuilder();
     seats.forEach((st, k) => {
       if (rng() > 0.16 || st.end) return;
       atlas.place(crowd[k % crowd.length], [st.x, st.y + 1.95, st.z], st.face + rng.range(-0.15, 0.15), 1.4, 0.82, rng.range(-0.1, 0.1));   // squared to the stand: a placard turned with its holder's head swung into the neighbours (#389)
-      sticks.add('s', cyl(0.025, 0.025, 0.8, 4), { p: [st.x, st.y + 1.3, st.z] });
+      posts.add('stick', cyl(0.025, 0.025, 0.8, 4), { p: [st.x, st.y + 1.3, st.z] });
     });
-    bake.builder(sticks, { s: plastic(0x8a5a36, 0.8) }, false);
   }
 
-  bake.builder(posts, { pole: plastic(0x2a2d36, 0.5, 0.3) }, false);
-  bake.flush(); atlas.flush(); lapSigns.flush();
+  fixtures.add(posts.build({ pole: plastic(0x2a2d36, 0.5, 0.3), stick: plastic(0x8a5a36, 0.8) }, { cast: false })); group.add(C.fewDraws(fixtures));
+  atlas.flush(); lapSigns.flush();
 
   /* ---- motion ---- */
   const T = { tick: 0, ceilShown: -1 };
   anim.push((dt, time) => {
-    // the door turns, and the suits go round with it
-    door.rotation.y = co.yaw + time * 0.32;
-    SUITS.forEach(([r, a0], n) => {
-      const a = a0 + time * 0.32;
-      Ps.set(drum[0] + Math.sin(a) * r, drum[1] + 0.05, drum[2] + Math.cos(a) * r); Qs.setFromAxisAngle(Ys, a + Math.PI / 2);
-      Ms.compose(Ps, Qs, Ss); for (const m of suits) m.setMatrixAt(n, Ms);
-    });
-    for (const m of suits) m.instanceMatrix.needsUpdate = true;
+    door.rotation.y = co.yaw + time * 0.32;   // and the suits in it
     // the ticker
     T.tick += dt; if (T.tick > 0.08) { T.tick = 0; drawTicker(time); }
     // the debt ceiling goes up a notch every lap (and creeps between)

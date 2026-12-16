@@ -7,6 +7,7 @@
 import { clamp, fbm, ridged, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import { loadTexture, whenFontsArrive } from '../render/textures.js';
+import { joinSolids, matte } from '../render/solids.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as M from '../models/props-mars-colony.js';
@@ -236,14 +237,33 @@ function dress(ctx) {
   take(ROCKET.x, ROCKET.z, 26); take(CRATER.x, CRATER.z, 16); take(DOME.x, DOME.z, DOME.r + 4);
 
   // ---- the sign kit: lettering on a shared atlas, static props baked by material ----
-  // One packed roughness/metalness texture lets painted colony structures share draws
-  // while keeping their own pigment and finish. Textured glass, displays, and lamps stay independent.
-  const palette = M.colonyFinishes(), staticProps = makeBaker(ctx.group, sc.shadows);
+  // One packed finish texture lets colony structures share draws while keeping their own pigment, finish, and glow.
+  // Glass, lettering, and lights that blink stay independent. The town and the rest of the lap are two batches,
+  // so the town is skipped when it is out of view.
+  const palette = M.colonyFinishes(), town = makeBaker(ctx.group, sc.shadows), beyond = makeBaker(ctx.group, sc.shadows);
   ctx.group.userData.dispose = palette.dispose;
+  const bounds = new THREE.Box3(), middle = new THREE.Vector3(), tint = new THREE.Color(), tinted = new Map();
   const bake = {
     add(object, cast = true) {
-      palette.apply(object);
-      staticProps.add(object, cast);
+      palette.apply(object); object.updateMatrixWorld(true);
+      bounds.setFromObject(object).getCenter(middle);
+      (near(middle.x, middle.z, COLONY, COLONY.r + 20) ? town : beyond).add(object, cast);
+    },
+    /** Bake the copies sc.instances() has just placed: for small props, which are not worth a draw of their own. */
+    copies(meshes, cast = true) {
+      for (const im of meshes) {
+        for (let i = 0; i < im.count; i++) {
+          let material = im.material;
+          if (im.instanceColor) {
+            im.getColorAt(i, tint); const key = material.id + '/' + tint.getHex();
+            if (!tinted.has(key)) { const m = material.clone(); m.color.multiply(tint); m.userData = {}; tinted.set(key, m); }
+            material = tinted.get(key);
+          }
+          const copy = new THREE.Mesh(im.geometry, material); im.getMatrixAt(i, copy.matrix); copy.matrixAutoUpdate = false;
+          bake.add(copy, cast);
+        }
+        im.removeFromParent(); im.dispose();
+      }
     },
   };
   const atlas = K.makeAtlas(ctx.group, { glow: 0.5 });
@@ -326,7 +346,8 @@ function dress(ctx) {
   // ---- start/finish on Main Street: gantry, grandstands, a pale-suited crowd ----
   const g0 = sc.beside(0, 1, -track.hwL[0]);
   const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'MARS COLONY', { color: 0xc1440e, color2: 0xf2efe6 });
-  sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  sc.place(matte(gantry), g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
   view.startLights = gantry.userData.lights;
   {
     const span = track.hwL[0] + track.hwR[0] + 1.5, cx = Math.cos(g0.along), cz = -Math.sin(g0.along), mb = new ModelBuilder();
@@ -350,7 +371,9 @@ function dress(ctx) {
     bake.add(g);
   };
   sc.along({ from: 27.75, to: 1.2, side: -1, offset: 6.5, spacing: 34 }).forEach((p, i) => putStand(i % 2 ? stand2 : stand, p));
-  sc.instances(partsOf(P.spectator()), seats, { scale: [0.95, 1.2], tints: PALE_SUITS, cast: false });
+  const fan = P.spectator();
+  for (const o of fan.children) { o.material = o.material.clone(); o.material.userData.tintable = true; }   // one draw for head and suit: the tints are all near white, so a face takes one as well
+  sc.instances(palette.parts(fan), seats, { scale: [0.95, 1.2], tints: PALE_SUITS, cast: false });
   {
     const CROWD = ['I SOLD MY HOUSE FOR THIS', 'WHERE IS THE AIR?', 'IS THIS THE BETA?', 'I MISS TREES', 'WHEN DO WE GO HOME?', 'SEND OXYGEN'];
     const cols = [CREAM, '#ffd23c', '#7fd0ff', '#ff9ab0'];
@@ -425,8 +448,9 @@ function dress(ctx) {
   const domes = domeSpots.filter(([x, z, r]) => clear(x, z, r + 1)).map(([x, z, r]) => { take(x, z, r + 3); return { x, z, r, y: track.terrainHeight(x, z) - 0.2 }; });
   const facing = d => { const i = track.ground(d.x, d.z, -1, hit).i; return Math.atan2(track.px[i] - d.x, track.pz[i] - d.z); };
   const domeS = domes.filter(d => d.r < 10.5), domeL = domes.filter(d => d.r >= 10.5);
-  sc.instances(palette.parts(M.habitatDome(9, { seed: 3 })), domeS.map(d => ({ x: d.x, y: d.y, z: d.z, yaw: facing(d), sy: 1 })), { scale: [0.9, 1.1] });
-  sc.instances(palette.parts(M.habitatDome(12, { seed: 5, lit: 0xffc890 })), domeL.map(d => ({ x: d.x, y: d.y, z: d.z, yaw: facing(d) })), { scale: [0.95, 1.1] });
+  const domeParts = [...sc.instances(palette.parts(M.habitatDome(9, { seed: 3 })), domeS.map(d => ({ x: d.x, y: d.y, z: d.z, yaw: facing(d), sy: 1 })), { scale: [0.9, 1.1] }),
+    ...sc.instances(palette.parts(M.habitatDome(12, { seed: 5, lit: 0xffc890 })), domeL.map(d => ({ x: d.x, y: d.y, z: d.z, yaw: facing(d) })), { scale: [0.95, 1.1] })];
+  bake.copies(domeParts.filter(m => m.material.transparent));   // the glass goes with the tubes' and the greenhouses'
   const link = (a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), len = d - a.r - b.r + 1.5;
     if (len < 4 || len > 60) return;
@@ -443,7 +467,7 @@ function dress(ctx) {
   ghSpots.forEach(([x, z, yaw]) => { take(x, z, 12); bake.add(sc.place(M.greenhouse({ len: 22 }), x, z, { yaw, y: track.terrainHeight(x, z) - 0.2 })); });
   const modSpots = sc.scatter({ count: 10, min: 20, max: 90, maxSlope: 0.25, minGap: 22, where: (x, z) => near(x, z, COLONY, COLONY.r * 0.95) && clear(x, z, 4) && free(x, z, 8) });
   modSpots.forEach(p => take(p.x, p.z, 7));
-  sc.instances(palette.parts(M.habModule()), modSpots, { scale: [0.9, 1.15], yaw: 'random' });
+  bake.copies(sc.instances(partsOf(M.habModule()), modSpots, { scale: [0.9, 1.15], yaw: 'random' }));
 
   // ---- the airlock tube: white ribs and a glow strip on the outside of the tunnel shell ----
   {
@@ -458,7 +482,7 @@ function dress(ctx) {
     const ribGeo = new THREE.TorusGeometry(half, 0.45, 6, 24, Math.PI); ribGeo.scale(1, (H + 0.6) / half, 1);
     const rib = new THREE.Mesh(ribGeo, new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.45 }));
     const g = new THREE.Group(); g.add(rib);
-    sc.instances(partsOf(g), ribs, {});
+    bake.copies(sc.instances(partsOf(g), ribs, {}));
   }
 
   // ---- rim road and canyon: spires on the canyon floor, the launch pad on the mesa ----
@@ -472,8 +496,8 @@ function dress(ctx) {
       if (clear(x, z, 8) && track.terrainHeight(x, z) < 8) spires.push({ x, y: track.terrainHeight(x, z) - 1, z, yaw: rng() * 6.28 });
     }
   }
-  sc.instances(spireA, spires.filter((_, i) => i % 2 === 0), { scale: [0.8, 1.2], tints: ROCK_TINTS, sink: 0.5 });
-  sc.instances(spireB, spires.filter((_, i) => i % 2 === 1), { scale: [0.8, 1.2], tints: ROCK_TINTS, sink: 0.5 });
+  bake.copies(sc.instances(spireA, spires.filter((_, i) => i % 2 === 0), { scale: [0.8, 1.2], tints: ROCK_TINTS, sink: 0.5 }));
+  bake.copies(sc.instances(spireB, spires.filter((_, i) => i % 2 === 1), { scale: [0.8, 1.2], tints: ROCK_TINTS, sink: 0.5 }));
 
   // The colony's launch equipment shares a subdued graphite finish. The amber/light pairs,
   // the split lip height, and the suspended survey target identify the two flight paths.
@@ -605,13 +629,13 @@ function dress(ctx) {
     g2.fillStyle = gr; g2.fillRect(0, 0, 8, 128);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const geo = new THREE.ConeGeometry(1, 1, 10, 4, true); geo.translate(0, 0.5, 0);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2.2, 1.7, 1.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2.2, 1.7, 1.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     m.rotation.z = Math.PI; m.position.set(ROCKET.x, rocketY, ROCKET.z); m.visible = false; m.frustumCulled = false; m.renderOrder = 6; ctx.group.add(m);
     return m;
   })();
   // the dust column that hangs over the pad once it has blown
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(30, 6, 175, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x4a2c1c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  column.position.set(ROCKET.x, padY + 88, ROCKET.z); column.renderOrder = 5; ctx.group.add(column);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(30, 6, 175, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x4a2c1c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+  column.position.set(ROCKET.x, padY + 88, ROCKET.z); column.renderOrder = 5; column.visible = false; ctx.group.add(column);
   // the storm the bang leaves behind: thicker, browner, closer
   const DUST = { zenith: 0x6e3a22, horizon: 0xd98a52, ground: 0xc98a5e, sun: 0xffc9a0, cloud: 0xd9905f, cloudShade: 0x8a4f2c, cloudCover: 0.92, fog: 0xcf8850, fogNear: 45, fogFar: 400, sunLight: 0xffbe8a, sunIntensity: 2.0, hemiSky: 0xe8a878, hemiGround: 0x8a4a30, panoTint: [0.82, 0.6, 0.42] };
   const rst = { mode: '', sputter: 0, lit: 0, tF: 0, tL: -1, boomed: false, tBoom: -1, storm: 0, cd: -1, days: -1 };
@@ -696,7 +720,7 @@ function dress(ctx) {
         debris.forEach(m => { m.instanceMatrix.needsUpdate = true; });
       }
       column.material.opacity += ((rst.boomed ? 0.38 : 0) - column.material.opacity) * Math.min(1, dt * 0.5);
-      column.rotation.y = time * 0.05;
+      column.visible = rst.boomed; column.rotation.y = time * 0.05;
     }
     // after the bang the dust closes in for the rest of the race
     // lap 2 brings a dust storm in off the plains (half strength, blowing grit across the road); the bang finishes the job
@@ -723,7 +747,9 @@ function dress(ctx) {
   }
   // the hiring sign stands where the landing deck points, on the outside of the bend into the bowl, two lines tall
   const signP = sc.beside(12.75, -1, 17.5);
-  sc.place(M.hiringSign('NOW HIRING: EXTREMELY HARDCORE', { w: 24, h: 9, legs: 6, lines: 2 }), signP.x, signP.z, { yaw: signP.yaw + 0.6, y: signP.y - 0.3 });
+  const hiring = M.hiringSign('NOW HIRING: EXTREMELY HARDCORE', { w: 24, h: 9, legs: 6, lines: 2 });
+  sc.place(hiring, signP.x, signP.z, { yaw: signP.yaw + 0.6, y: signP.y - 0.3 }).updateMatrixWorld(true);
+  bake.add(hiring.children[1], false); bake.add(hiring);   // the board behind the lettering casts its shadow
   take(signP.x, signP.z, 15);
   const lander2 = sc.beside(21.6, 1, 46);
   if (clear(lander2.x, lander2.z, 8)) { bake.add(sc.place(M.lander({ h: 8 }), lander2.x, lander2.z, { yaw: 0.6 })); take(lander2.x, lander2.z, 12); }
@@ -745,7 +771,7 @@ function dress(ctx) {
       atlas.quad(glass, cw(-hw2, A[0] + 0.02, A[1] + 0.01), cw(hw2, A[0] + 0.02, A[1] + 0.01), cw(hw2, C[0] + 0.02, C[1] + 0.01), cw(-hw2, C[0] + 0.02, C[1] + 0.01));
       bake.add(tr); take(p.x, p.z, 16);
       const ring = []; for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, rr = 13; ring.push({ x: p.x + Math.cos(a) * rr, y: sc.y(p.x + Math.cos(a) * rr, p.z + Math.sin(a) * rr), z: p.z + Math.sin(a) * rr, yaw: a }); }
-      sc.instances(partsOf(M.boulder(4, { r: 1.3 })), ring.filter(q => clear(q.x, q.z, 1)), { scale: [1.2, 2.0], sink: 0.5, tints: ROCK_TINTS });
+      bake.copies(sc.instances(partsOf(M.boulder(4, { r: 1.3 })), ring.filter(q => clear(q.x, q.z, 1)), { scale: [1.2, 2.0], sink: 0.5, tints: ROCK_TINTS }));
       for (const d of [20, -20, 26]) { const sx = p.x + Math.cos(yaw) * d, sz = p.z - Math.sin(yaw) * d; if (clear(sx, sz, 6)) { signAt(sx, sz, faceIn(p.i, 1, 0.5), K.board('FULL SELF-DRIVING', { bg: INK, fg: '#ffffff', size: 150, sub: '(INTO A CRATER)', subFg: '#ff6a2a', subScale: 0.75, lines: 1 }), 16, 6.5, 8.5); break; } }
     }
     const f = sc.beside(4.3, 1, 32);
@@ -862,11 +888,18 @@ function dress(ctx) {
       spots.push({ x, y: track.terrainHeight(x, z), z, yaw: rng() * 6.28, room });
     }
     const tall = spots.filter(s => s.room > 14), low = spots.filter(s => s.room <= 14 && s.room > 5);
-    const leafy = [];
+    const leafy = [], browned = [], brown = new THREE.Color(0x8a5a2a);
     const grow = (proto, list, opts) => {
-      const parts = partsOf(proto);
-      for (const pt of parts) if (pt.material.color && pt.material.color.g > pt.material.color.r * 1.15) { pt.material = pt.material.clone(); leafy.push(pt.material); }
-      sc.instances(parts, list, opts);
+      for (const o of proto.children) {
+        // a round tree's greens are painted into its mesh, over a white material: what browns them is brown over their mean
+        const painted = o.geometry.attributes.color, mean = new THREE.Color(0, 0, 0), c = new THREE.Color();
+        if (painted) for (let i = 0; i < painted.count; i++) mean.add(c.fromBufferAttribute(painted, i).multiplyScalar(1 / painted.count)); else mean.setRGB(1, 1, 1);
+        const green = c.copy(o.material.color).multiply(mean);
+        if (green.g <= green.r * 1.15) continue;
+        o.material = o.material.clone(); o.material.userData.live = true; leafy.push(o.material);   // leaves that brown off keep a material of their own
+        browned.push(new THREE.Color(brown.r / mean.r, brown.g / mean.g, brown.b / mean.b));
+      }
+      sc.instances(palette.parts(proto), list, opts);
     };
     grow(P.roundTree(5, { h: 10, leafA: 0x3f9d3a, leafB: 0x6cc24a }), tall.filter((_, k) => k % 3 === 0), { scale: [0.9, 1.3] });
     grow(P.roundTree(9, { h: 8, leafA: 0x58b548, leafB: 0x8fd65a }), tall.filter((_, k) => k % 3 === 1), { scale: [0.9, 1.25] });
@@ -922,14 +955,14 @@ function dress(ctx) {
     whenFontsArrive(() => treeBoard(rst.boomed));
     sign(22.5, -1, 12.5, K.board('PLEASE DO NOT BREATHE THE TREES', { bg: CREAM, fg: '#1d7a3a', size: 130, border: '#1d7a3a' }), 14, 6, 6.5, { turn: 0.45 });
     // once the rocket has gone up, the dust gets in and the leaves brown off over a few seconds
-    const brown = new THREE.Color(0x8a5a2a), greens = leafy.map(m => m.color.clone());
+    const greens = leafy.map(m => m.color.clone());
     let wilt = 0, treeDead = false;
     anim.push(dt => {
       const want = rst.boomed ? 1 : 0;
       if (rst.boomed !== treeDead) { treeDead = rst.boomed; treeBoard(treeDead); }
       if (Math.abs(want - wilt) < 0.002) return;
       wilt += (want - wilt) * Math.min(1, dt * 0.25);
-      leafy.forEach((m, k) => m.color.copy(greens[k]).lerp(brown, wilt));
+      leafy.forEach((m, k) => m.color.copy(greens[k]).lerp(browned[k], wilt));
     });
     // the low-gravity hop over the lawn: posts and lamps along the ramp so it reads as built, not a slab
     const rmp = track.ramps.find(r => Math.abs(r.i0 - track.indexAtCp(21.8)) < 25);
@@ -993,8 +1026,8 @@ function dress(ctx) {
   // ---- rocks: boulders everywhere, solid ones around the dust cut, mesas and buttes on the skyline ----
   const bA = partsOf(M.boulder(2, { r: 1.5 })), bB = partsOf(M.boulder(7, { r: 2.2 }));
   const rocks = sc.scatter({ count: 240, min: 13, max: 160, maxSlope: 0.9, minGap: 5, where: (x, z) => clear(x, z, 1.5) && free(x, z, 2) });
-  sc.instances(bA, rocks.filter((_, i) => i % 2 === 0), { scale: [0.6, 1.8], yaw: 'random', sink: 0.3, tints: ROCK_TINTS });
-  sc.instances(bB, rocks.filter((_, i) => i % 2 === 1), { scale: [0.6, 1.6], yaw: 'random', sink: 0.4, tints: ROCK_TINTS });
+  bake.copies(sc.instances(bA, rocks.filter((_, i) => i % 2 === 0), { scale: [0.6, 1.8], yaw: 'random', sink: 0.3, tints: ROCK_TINTS }));
+  bake.copies(sc.instances(bB, rocks.filter((_, i) => i % 2 === 1), { scale: [0.6, 1.6], yaw: 'random', sink: 0.4, tints: ROCK_TINTS }));
   // the dust cut inside the west corner: clusters to thread between
   // the Dust Bowl cut across the hairpin's infield: boulder clusters either side of the line, marker cones, and the sign
   const CUT = track.def.shortcuts[0].path, cut = [], cones = [];
@@ -1009,7 +1042,7 @@ function dress(ctx) {
       if (k % 2 === 1 && d === 0) for (const sd of [-1, 1]) { const rx = x + nx * sd * 13, rz = z + nz * sd * 13; if (clear(rx, rz, -20) && !track.ground(rx, rz, -1, hit).onRoad) cut.push({ x: rx, y: track.terrainHeight(rx, rz), z: rz, yaw: rng() * 6.28 }); }
     }
   }
-  sc.instances(bB, cut, { scale: 1.3, sink: 0.4, tints: ROCK_TINTS, solid: 2.5 });
+  bake.copies(sc.instances(bB, cut, { scale: 1.3, sink: 0.4, tints: ROCK_TINTS, solid: 2.5 }));
   // rover ruts worn along the line, so the cut reads as a route
   {
     const pos = [], pts = [];
@@ -1023,21 +1056,22 @@ function dress(ctx) {
       pos.push(...Y(A), ...Y(C), ...Y(Bq), ...Y(A), ...Y(D), ...Y(C));
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x6a2c16, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x6a2c16, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.renderOrder = 1; ctx.group.add(m);
   }
-  sc.instances(partsOf(P.cone3d()), cones, { scale: 1.4 });
+  bake.copies(sc.instances(partsOf(P.cone3d()), cones, { scale: 1.4 }));
   {
     const [ax, az] = CUT[1], yaw = Math.atan2(CUT[0][0] - ax, CUT[0][1] - az) + 0.5, x = ax + Math.cos(yaw) * 9, z = az - Math.sin(yaw) * 9;
     signAt(x, z, yaw, K.board('SHORTCUT', { bg: '#ffd23c', fg: INK, size: 160, sub: 'PAVING: NEXT YEAR', subFg: '#c1440e', subScale: 0.7, lines: 1, border: INK }), 11, 5.5, 5.5);
   }
   // rocks beside the open edges that a kart can reach: solid so they read as real
   const edgeRocks = sc.scatter({ count: 50, min: 12, max: 40, maxSlope: 0.7, minGap: 9, where: (x, z) => { const g = track.ground(x, z, -1, hit); return (g.side > 0 ? g.edgeL : g.edgeR) === EDGE.OPEN && clear(x, z, -0.5) && !clear(x, z, 6) && free(x, z, 3); } });
-  sc.instances(bA, edgeRocks, { scale: [1.0, 1.4], yaw: 'random', sink: 0.3, tints: ROCK_TINTS, solid: 1.8 });
+  bake.copies(sc.instances(bA, edgeRocks, { scale: [1.0, 1.4], yaw: 'random', sink: 0.3, tints: ROCK_TINTS, solid: 1.8 }));
   const far = sc.scatter({ count: 34, min: 110, max: 420, maxSlope: 2, minGap: 55, where: (x, z) => free(x, z, 30) && !near(x, z, COLONY, 190) && canyonDist(x, z).d > 40 });
-  sc.instances(partsOf(M.mesa(4, { r: 20, h: 20 })), far.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.6], yaw: 'random', tints: ROCK_TINTS, sink: 2 });
-  sc.instances(partsOf(M.mesa(9, { r: 13, h: 26 })), far.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.4], yaw: 'random', tints: ROCK_TINTS, sink: 2 });
-  sc.instances(spireB, far.filter((_, i) => i % 3 === 2), { scale: [1.0, 1.6], yaw: 'random', tints: ROCK_TINTS, sink: 1 });
+  // no shadows from these: they stand too far out for one to be seen from the road
+  bake.copies(sc.instances(partsOf(M.mesa(4, { r: 20, h: 20 })), far.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.6], yaw: 'random', tints: ROCK_TINTS, sink: 2 }), false);
+  bake.copies(sc.instances(partsOf(M.mesa(9, { r: 13, h: 26 })), far.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.4], yaw: 'random', tints: ROCK_TINTS, sink: 2 }), false);
+  bake.copies(sc.instances(spireB, far.filter((_, i) => i % 3 === 2), { scale: [1.0, 1.6], yaw: 'random', tints: ROCK_TINTS, sink: 1 }), false);
 
   // ---- arrow boards on the outside of every real corner ----
   const arrowRight = P.chevronBoard(0xc1440e), arrowLeft = arrowRight.clone();
@@ -1052,7 +1086,8 @@ function dress(ctx) {
       if (track.tunnel[i] || track.bridge[i]) continue;
       const p = sc.beside(track.cp[i], side, (side > 0 ? track.outerL[i] : track.outerR[i]) + 1.2);
       const b = (c.dir > 0 ? arrowLeft : arrowRight).clone();
-      bake.add(sc.place(b, p.x, p.z, { yaw: p.yaw, lift: 0.9 }));
+      sc.place(b, p.x, p.z, { yaw: p.yaw, lift: 0.9 }).updateMatrixWorld(true);
+      beyond.add(b.children[0], false); bake.add(b);   // the arrows need no shadow: the board behind them casts it
     }
   }
 
@@ -1074,8 +1109,9 @@ function dress(ctx) {
   xGags({ ctx, sc, track, atlas, bake, faceIn });
   posters.flush();
 
-  staticProps.flush();
+  town.flush(); beyond.flush();
   atlas.flush();
+  joinSolids(ctx.group);
 }
 
 /* ---------- the X and Grok gags: five set pieces added on top of the finished track. They run last, draw no random

@@ -3,11 +3,12 @@
    Each builder returns a THREE.Group on y = 0, facing +Z, made of a few merged
    meshes. Nothing here touches the DOM at import time. */
 import * as THREE from 'three';
-import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
+import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT, isShared } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
 import { makeRng } from '../core/util.js';
+import { joinSolids, plant } from '../render/solids.js';
 
 const tintable = (color, rough = 0.85) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, envMapIntensity: 0.5 }); m.userData.tintable = true; return m; };
 const WOOD = plastic(0xb98250, 0.85), WOOD_DARK = plastic(0x7c4f2e, 0.9), WOOD_PALE = plastic(0xd8a96c, 0.85);
@@ -366,9 +367,8 @@ function roofSign(text, bg, fg, w = 2.6, h = 0.9, y = 3.9) {
     g.fillText(text, cw / 2, ch / 2 + 6);
   }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.6 });
-  const grp = new THREE.Group();
-  for (const r of [Math.PI / 2, -Math.PI / 2]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(r > 0 ? 0.06 : -0.06, y, 0); m.rotation.y = r; grp.add(m); }
-  return grp;
+  const q = new Quads(); for (const r of [1, -1]) q.panel([r * 0.06, y, 0], r * Math.PI / 2, w, h, [0, 0, 1, 1]);
+  return new THREE.Mesh(q.geometry(), mat);
 }
 
 /** Fur: a shell pushed in and out by noise, so it reads as shaggy. */
@@ -401,7 +401,7 @@ export function artcar(o = {}) {
     b.add('under', box(1.8, 0.1, 4.6, 0.04, 1), { p: [0, 0.3, 0] });
     b.add('dark', cyl(0.05, 0.05, 1.3, 5), { p: [0, 2.6, 0] });
     const g = b.build({ fur: plastic(0xff8ad0, 1.0), glass: plastic(0x14161c, 0.15, 0.3), chrome: MAT.chrome, lamp: glow(0xfff4d6, 3), tyre: MAT.rubber, under: glow(0xff4fa8, 2.5), dark: MAT.dark });
-    g.add(roofSign('ART CAR', '#ffd23c', '#1a1d29', 2.8, 0.95, 3.5));
+    joinSolids(g); g.add(roofSign('ART CAR', '#ffd23c', '#1a1d29', 2.8, 0.95, 3.5));
     return g;
   }
   b.add('dark', box(2.3, 0.55, 4.6, 0.15, 2), { p: [0, 0.75, 0] });
@@ -417,12 +417,12 @@ export function artcar(o = {}) {
   b.add('dark', cyl(0.05, 0.05, 1.5, 5), { p: [0, 3.75, 0] });
   b.add('disco', sphere(0.55, 10, 8), { p: [0, 4.55, 0] });
   const g = b.build({ dark: MAT.dark, tyre: MAT.rubber, under: glow(0x46d6ff, 2.5), body: plastic(0xff6fb5, 1.0), win: glow(0xffd28a, 1.8), eye: glow(0xfff4d6, 3), trim: glow(0xffd23c, 3), trim2: glow(0x7dff6a, 3), disco: plastic(0xe8eef6, 0.08, 1) });
-  g.add(roofSign('VC SHUTTLE', '#1a1d29', '#46d6ff', 3.4, 0.9, 3.6));
+  joinSolids(g); g.add(roofSign('VC SHUTTLE', '#1a1d29', '#46d6ff', 3.4, 0.9, 3.6));
   return g;
 }
 
-const DEVIL_MAT = new THREE.MeshStandardMaterial({ color: 0xe8c79a, roughness: 1, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-const DEVIL_MAT2 = new THREE.MeshStandardMaterial({ color: 0xd2a774, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+const DEVIL_MAT = new THREE.MeshStandardMaterial({ color: 0xe8c79a, roughness: 1, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+const DEVIL_MAT2 = new THREE.MeshStandardMaterial({ color: 0xd2a774, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 /** Dust devil: a tall tapered translucent swirl that spins itself. */
 export function dustdevil() {
   const grp = new THREE.Group(), b = new ModelBuilder(), H = 13;
@@ -431,12 +431,10 @@ export function dustdevil() {
   const spiral = (r0, r1, turns, ph) => { const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * turns * Math.PI * 2 + ph, r = r0 + (r1 - r0) * t * t; pts.push([Math.cos(a) * r, t * H * 0.95, Math.sin(a) * r]); } return pts; };
   b.add('band', tube(spiral(0.9, 4.0, 3.2, 0), 0.22, 120, 5));
   b.add('band', tube(spiral(0.7, 3.4, 2.6, 2.4), 0.18, 100, 5));
+  b.add('band', cyl(2.2, 2.8, 0.5, 14, true), { p: [0, 0.25, 0] });   // the ring of dust at its foot
   const swirl = b.build({ veil: DEVIL_MAT, band: DEVIL_MAT2 }, { cast: false });
   swirl.children.forEach(m => { m.renderOrder = 5; });
-  const base = new ModelBuilder();
-  base.add('d', cyl(2.2, 2.8, 0.5, 14, true), { p: [0, 0.25, 0] });
-  const ring = base.build({ d: DEVIL_MAT2 }, { cast: false });
-  grp.add(swirl, ring);
+  grp.add(swirl);
   swirl.children[0].onBeforeRender = () => { swirl.rotation.y = performance.now() * -0.006; };
   return grp;
 }
@@ -495,8 +493,10 @@ export class Quads {
   }
 }
 
-/** Text panels packed into a few big canvases, one mesh per canvas. Repaints once the web fonts arrive. */
-export function makeAtlas(group, { S = 2048, glow: gi = 0.32 } = {}) {
+/** Text panels packed into a few big canvases, one mesh per canvas. Repaints once the web fonts arrive.
+    around: the middle of the lap, [x, z]. The panels are then given their canvases at flush, in order round that point, so a
+    canvas holds signs that stand near each other and is skipped when they are all out of view. */
+export function makeAtlas(group, { S = 2048, glow: gi = 0.32, around = null } = {}) {
   const pages = [], newPage = (W = S, H = S) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
@@ -513,19 +513,38 @@ export function makeAtlas(group, { S = 2048, glow: gi = 0.32 } = {}) {
     if (!p || !fits(p)) p = live ? (changing = newPage(S, Math.min(S, 2 ** Math.ceil(Math.log2(Math.max(128, h)))))) : (main = newPage());
     const r = { p, x: p.x, y: p.y, w, h }; p.x += w + 2; p.row = Math.max(p.row, h); return r;
   };
+  const waiting = [];
+  /** A panel with no canvas yet: note where it stands, and place it once it has one. */
+  const hold = (r, at, place) => { if (r.p) return false; r.at ??= at; r.held.push(place); return true; };
+  /** Pack panels into one canvas, tallest first. False when they do not all fit. */
+  const pack = list => {
+    let x = 0, y = 0, row = 0;
+    for (const r of [...list].sort((a, b) => b.h - a.h)) { if (x + r.w > S) { x = 0; y += row + 2; row = 0; } if (y + r.h > S) return false; r.x = x; r.y = y; x += r.w + 2; row = Math.max(row, r.h); }
+    return true;
+  };
+  const settle = () => {
+    const angle = r => Math.atan2(r.at[2] - around[1], r.at[0] - around[0]), left = waiting.splice(0).filter(r => r.at).sort((a, b) => angle(a) - angle(b));
+    while (left.length) {
+      let n = 1; while (n < left.length && pack(left.slice(0, n + 1))) n++;
+      const list = left.splice(0, n); pack(list);
+      const p = main.items.length ? (main = newPage()) : main; p.items = list;
+      for (const r of list) { r.p = p; r.held.forEach(place => place()); }
+    }
+  };
   const api = {
     /** live: this panel's picture changes during a race (it reads a variable); repaint() redraws only those. */
-    add(w, h, draw, live = false) { const r = alloc(w, h, live); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
-    place(r, c, yaw, w, h, tilt = 0) { r.p.q.panel(c, yaw, w, h, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H], tilt); },
+    add(w, h, draw, live = false) { if (around && !live) { const r = { w, h, draw, held: [] }; waiting.push(r); return r; } const r = alloc(w, h, live); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
+    place(r, c, yaw, w, h, tilt = 0) { if (hold(r, c, () => api.place(r, c, yaw, w, h, tilt))) return; r.p.q.panel(c, yaw, w, h, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H], tilt); },
     /** Lettering on both faces of a board `depth` thick whose front face is at c: the back reads correctly from behind. */
     both(r, c, yaw, w, h, depth) { api.place(r, c, yaw, w, h); api.place(r, [c[0] - Math.sin(yaw) * depth, c[1], c[2] - Math.cos(yaw) * depth], yaw + Math.PI, w, h); },
     /** Place a region on an arbitrary quad: a, b, c, d are bottom-left, bottom-right, top-right, top-left as seen from the front. */
-    quad(r, a, b, c, d) { r.p.q.quad(a, b, c, d, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
+    quad(r, a, b, c, d) { if (hold(r, a, () => api.quad(r, a, b, c, d))) return; r.p.q.quad(a, b, c, d, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
     /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
     paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, p.W, p.H); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
     repaint() { for (const p of pages) if (p.items.some(r => r.live)) later(() => { for (const r of p.items) if (r.live) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); p.g.clearRect(0, 0, r.w, r.h); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
     flush() {
+      if (around) settle();
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(), p.mat); m.matrixAutoUpdate = false; group.add(m); }
       whenFontsArrive(() => api.paint());
@@ -534,31 +553,75 @@ export function makeAtlas(group, { S = 2048, glow: gi = 0.32 } = {}) {
   return api;
 }
 
-/** Merges static props into one mesh per material, so a dozen landmarks cost a dozen draw calls. */
-export function makeBaker(group, shadows) {
-  const buckets = new Map();
-  const push = (mat, g, cast) => { let b = buckets.get(mat); if (!b) buckets.set(mat, b = [[], []]); b[cast && !mat.transparent ? 0 : 1].push(g); };
+/** Merges static props by `cell` metres of land. The plain colors of a cell are one group, which joinSolids makes a mesh or
+    two, skipped when out of view; clear-coated paint goes matte to join them. Pictures, wireframes, and see-through parts
+    stay one mesh per material. */
+export function makeBaker(group, shadows, { cell = 120 } = {}) {
+  const cells = new Map();   // '' (the whole lap) or a cell's number -> material -> [casting a shadow, not]
+  const put = (key, mat, g, cast) => {
+    if (!cells.has(key)) cells.set(key, new Map());
+    const buckets = cells.get(key); if (!buckets.has(mat)) buckets.set(mat, [[], []]);
+    buckets.get(mat)[cast ? 0 : 1].push(g);
+  };
+  const plain = m => isShared(m) ? m : m.isMeshStandardMaterial && !m.map && !m.transparent && m.side === THREE.FrontSide && !m.emissive.getHex() ? plastic(m.color.getHex(), m.roughness, m.metalness) : null;
+  const at = (x, z) => `${Math.round(x / cell)} ${Math.round(z / cell)}`;   // rounded, so a straight down an axis is not split lengthwise
+  const push = (mat, g, cast) => {
+    const m = plain(mat);
+    if (!m) { put('', mat, g, cast && !mat.transparent && !mat.map && !mat.wireframe); return; }   // the board behind a picture, or the skin under a frame, casts the same shadow
+    g.computeBoundingSphere(); const { center, radius } = g.boundingSphere;
+    if (radius < cell / 4) { put(at(center.x, center.z), m, g, cast); return; }
+    // a long run (string lights, rope, a net) is cut up where it crosses from cell to cell
+    const p = g.attributes.position, parts = new Map();
+    for (let i = 0; i < p.count; i += 3) { const key = at((p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3); if (!parts.has(key)) parts.set(key, []); parts.get(key).push(i); }
+    for (const [key, tris] of parts) {
+      const part = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) { const n = a.itemSize * 3, to = new Float32Array(tris.length * n); tris.forEach((i, k) => to.set(a.array.subarray(i * a.itemSize, i * a.itemSize + n), k * n)); part.setAttribute(name, new THREE.BufferAttribute(to, a.itemSize)); }
+      put(key, m, part, cast);
+    }
+  };
   const norm = (geo, matrix) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
-    g.clearGroups();
-    if (matrix) g.applyMatrix4(matrix);
+    g.clearGroups(); g.applyMatrix4(matrix);
+    if (matrix.determinant() < 0) for (const { array: arr, itemSize: s, count } of Object.values(g.attributes)) for (let i = 0; i < count; i += 3) for (let k = 0; k < s; k++) { const t = arr[(i + 1) * s + k]; arr[(i + 1) * s + k] = arr[(i + 2) * s + k]; arr[(i + 2) * s + k] = t; }   // a mirrored prop keeps its faces outward
     return g;
   };
   return {
     /** Bake a placed object (and take it out of the scene). */
     add(obj, cast = true) { obj.updateMatrixWorld(true); obj.traverse(o => { if (o.isMesh && !o.isInstancedMesh) push(o.material, norm(o.geometry, o.matrixWorld), cast); }); obj.removeFromParent(); },
+    /** Bake what Scenery.instances placed, tints and all: for a few copies that stand together. */
+    copies(meshes) {
+      const M = new THREE.Matrix4(), tint = new THREE.Color();
+      for (const im of meshes) {
+        for (let i = 0; i < im.count; i++) {
+          im.getMatrixAt(i, M); let mat = im.material;
+          if (im.instanceColor) { im.getColorAt(i, tint); mat = plastic(tint.multiply(mat.color).getHex(), mat.roughness, mat.metalness); }
+          push(mat, norm(im.geometry, M), im.castShadow);
+        }
+        im.removeFromParent(); im.dispose();
+      }
+    },
     flush() {
-      for (const [mat, lists] of buckets) lists.forEach((list, k) => {
-        if (!list.length) return;
-        const geo = mergeGeometries(list, false); list.forEach(g => g.dispose()); geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.matrixAutoUpdate = false; group.add(m);
-      });
-      buckets.clear();
+      for (const [key, buckets] of cells) {
+        const into = key ? new THREE.Group() : group; if (key) group.add(into);
+        for (const [mat, lists] of buckets) lists.forEach((list, k) => {
+          if (!list.length) return;
+          const geo = mergeGeometries(list, false); list.forEach(g => g.dispose()); geo.computeBoundingSphere();
+          const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.matrixAutoUpdate = false; m.userData.part = !!key; into.add(m);
+        });
+      }
+      cells.clear();
     },
   };
+}
+
+/** A tent as one instancing part: its door, trim, and poles take the canvas tint too, which is close to white. */
+export function camp(tent) {
+  const [part] = plant(tent);
+  part.material = part.material.clone(); part.material.userData.tintable = true;
+  return [part];
 }
 
 /* ---------- landmark props ---------- */
@@ -876,7 +939,7 @@ export function ledBus() {
   for (const sx of [-1, 1]) b.add('lamp', sphere(0.19, 8, 6), { p: [sx * 0.8, 1.45, 4.02] });
   const mats = { dark: MAT.dark, tyre: MAT.rubber, body: plastic(0x232838, 0.5), win: glow(0xbfe8ff, 1.8), bar: glow(0xffffff, 2.4), lamp: glow(0xfff4d6, 3) };
   [0xff4fa8, 0x46d6ff, 0xffd23c, 0x7dff6a, 0xff7a1e].forEach((c, k) => { mats['p' + k] = glow(c, 2.8); });
-  return b.build(mats);
+  const g = b.build(mats); joinSolids(g); return g;
 }
 
 /** A greeter booth: a little hut with a counter and a glowing trim strip. Front faces +Z. */

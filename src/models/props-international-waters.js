@@ -12,9 +12,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, capsule, plastic, glow, paint, MAT } from './build.js';
 import { canvasTex, fitText, loadTexture, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
+import { joinSolids, matte } from '../render/solids.js';
 
 const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
 const CREAM = 0xf3ead2, NAVY = 0x10222e;
+/** A small prop's plain colors as one mesh: for what moves, and for what is instanced. */
+export const joined = root => { joinSolids(matte(root)); return root; };
 
 /** A harbour notice board texture: cream letters on deep navy, thin gold rule. */
 export function boardTex(lines, { w = 1024, h = 256, bg = '#10222e', fg = '#f3ead2', accent = '#e8b64c' } = {}) {
@@ -56,7 +59,7 @@ export function channelBuoy(color = 0xd9403a) {
   b.add('lamp', sphere(0.21, 12, 10), { p: [0, 2.62, 0] });
   const mats = { base: MAT.dark, body: paint(color, { rough: 0.42, clear: 0.5 }), dark: MAT.dark, lamp: glow(0xffd9a0, 2.2) };
   grp.add(b.build(mats));
-  return grp;
+  return joined(grp);
 }
 
 /** The start-line buoy sign: a floating notice board on two drum floats. */
@@ -305,7 +308,7 @@ export function dishArray() {
   }
   spin.add(d.build({ dish: paint(0xf2f0e9, { rough: 0.35, clear: 0.5 }), dark: MAT.dark, lamp: glow(0xff5f4a, 2) }));
   grp.add(spin); grp.userData.spin = spin;
-  return grp;
+  return joined(grp);
 }
 
 /* ---------- ambient water traffic ---------- */
@@ -382,7 +385,7 @@ export function navMine() {
   }
   b.add('lamp', sphere(0.13, 10, 8), { p: [0, 2.05, 0] });
   grp.add(b.build({ body: plastic(0x2b3440, 0.45, 0.6), ring: MAT.dark, dark: MAT.dark, lamp: glow(0xff4a3d, 2.6) }));
-  return grp;
+  return joined(grp);
 }
 
 /* =====================================================================
@@ -395,7 +398,7 @@ export function navMine() {
 const WHITE = paint(0xf7f6f2, { rough: 0.22, clear: 0.9 });
 const SMOKE = paint(0x14263a, { rough: 0.08, metal: 0.5, clear: 1 });
 const GOLDP = paint(0xe9b443, { rough: 0.25, metal: 0.75, clear: 0.6 });
-const CHROME = MAT.chrome;
+const CHROME = MAT.chrome, POOL = glow(0x29d9f4, 1.4);
 let teakTex = null;
 /** Teak deck planks with black caulking lines, tiling along the length. */
 export function teakMat() {
@@ -582,8 +585,8 @@ export function hopYacht({ L = 74, B = 12, D = 10.5, name = 'YACHT', boot = 0xc8
   grp.add(b.build({
     hull: WHITE, bottom: paint(0x10233f, { rough: 0.35, clear: 0.5 }), boot: paint(boot, { rough: 0.3, clear: 0.6 }), gold: GOLDP,
     glass: SMOKE, deck: teakMat(), cut: WHITE, house: WHITE, chrome: CHROME,
-    ceiling: new THREE.MeshStandardMaterial({ color: 0x7a5236, roughness: 0.55 }),
-    tally: glow(0xe12922, 1.7), chand: glow(0xffe2a8, 2.2), pool: new THREE.MeshStandardMaterial({ color: 0x0aa7c6, emissive: 0x29d9f0, emissiveIntensity: 0.8, roughness: 0.1 }),
+    ceiling: plastic(0x7a5236, 0.55),
+    tally: glow(0xe12922, 1.7), chand: glow(0xffe2a8, 2.2), pool: POOL,
     cushion: plastic(0xf3ead2, 0.8),
   }));
   // the inner windows: the salon interior, seen from the road through floor-to-ceiling glass
@@ -633,7 +636,7 @@ export function hopYacht({ L = 74, B = 12, D = 10.5, name = 'YACHT', boot = 0xc8
   }
   // Everything here is rigid with its yacht. Merge repeated material passes
   // (interior walls, both sides of a sign, and the white deckhouse/hull).
-  const rigid = new THREE.Group(), baker = makeBaker(rigid, true);
+  const rigid = new THREE.Group(), baker = makeBaker(rigid, true, { solid: true });
   baker.add(grp); baker.flush(); grp.clear(); grp.add(rigid);
   grp.userData.station = z => station(z, o);
   grp.userData.o = o;
@@ -729,7 +732,7 @@ export function marinaLettering(atlas, tile, hull, x, z) {
 
 export const YACHT_MATS = () => ({
   hull: WHITE, bottom: paint(0x10233f, { rough: 0.35, clear: 0.5 }), gold: GOLDP, glass: SMOKE, deck: teakMat(),
-  cut: WHITE, house: WHITE, chrome: CHROME, pool: new THREE.MeshStandardMaterial({ color: 0x0aa7c6, emissive: 0x29d9f0, emissiveIntensity: 0.7, roughness: 0.1 }),
+  cut: WHITE, house: WHITE, chrome: CHROME, pool: POOL,
   bootRed: paint(0xc8323a, { rough: 0.3, clear: 0.6 }), bootBlue: paint(0x2456a6, { rough: 0.3, clear: 0.6 }), bootGold: paint(0xd9a63a, { rough: 0.3, metal: 0.5, clear: 0.6 }), bootTeal: paint(0x1b9aa6, { rough: 0.3, clear: 0.6 }),
 });
 
@@ -743,7 +746,7 @@ export function jetSki(color = 0xe2603d) {
   b.add('rider', capsule(0.26, 0.55, 4, 8), { p: [0, 1.4, -0.35], r: [0.35, 0, 0] });
   b.add('skin', sphere(0.2, 10, 8), { p: [0, 1.92, -0.15] });
   b.add('vest', box(0.6, 0.45, 0.4, 0.15, 2), { p: [0, 1.35, -0.38], r: [0.35, 0, 0] });
-  return b.build({ body: paint(color, { rough: 0.3, clear: 0.7 }), seat: MAT.black, dark: MAT.dark, rider: plastic(0x23252c, 0.6), skin: plastic(0xe0ac85, 0.7), vest: plastic(0xff7a1a, 0.6) });
+  return joined(b.build({ body: paint(color, { rough: 0.3, clear: 0.7 }), seat: MAT.black, dark: MAT.dark, rider: plastic(0x23252c, 0.6), skin: plastic(0xe0ac85, 0.7), vest: plastic(0xff7a1a, 0.6) }));
 }
 
 /** A gull: two wing panels in a shallow V, body between. Facing +Z, about 1.6 m span. */
@@ -754,7 +757,7 @@ export function gull() {
   b.add('w', sphere(0.14, 8, 6), { p: [0, 0, 0.05], s: [1, 0.9, 2.4] });
   b.add('tip', box(0.26, 0.05, 0.3, 0.02, 1), { p: [0.82, 0.21, -0.02], r: [0, 0, 0.25] });
   b.add('tip', box(0.26, 0.05, 0.3, 0.02, 1), { p: [-0.82, 0.21, -0.02], r: [0, 0, -0.25] });
-  return b.build({ w: plastic(0xf4f4f0, 0.7), tip: plastic(0x2a2d33, 0.7) });
+  return joined(b.build({ w: plastic(0xf4f4f0, 0.7), tip: plastic(0x2a2d33, 0.7) }));
 }
 
 /** A beach bar on the sand spit: thatched hut, counter, stools. Facing +Z. */
@@ -799,14 +802,28 @@ class Quads {
   }
 }
 
-/** Merge placed objects by material: one mesh per material for the whole course. */
-export function makeBaker(group, shadows) {
+/** The back of a sheet seen from both sides, as faces of its own: joined parts are all drawn one-sided. */
+const backOf = geo => {
+  const g = geo.clone();
+  for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) { const t = a.getComponent(i + 1, k); a.setComponent(i + 1, k, a.getComponent(i + 2, k)); a.setComponent(i + 2, k, t); }
+  const n = g.attributes.normal.array; for (let i = 0; i < n.length; i++) n[i] = -n[i];
+  return g;
+};
+
+/** Merge placed objects by material: one mesh per material for the whole course.
+    solid: plain colors are made matte, and what each flush() adds stands in a group of its own, so joinSolids draws a whole set piece at once. */
+export function makeBaker(group, shadows, { solid = false } = {}) {
   const buckets = new Map();
   // Paint colors do not need their own draw call. Preserve the actual
   // lighting model and finish, moving only its diffuse color to the vertices.
   const finishes = new Map();
   const push = (mat, g, cast) => {
-    if (mat.isMeshStandardMaterial && !mat.map && !mat.transparent && !mat.vertexColors && !mat.emissive.getHex()) {
+    if (solid) {
+      if (mat.isMeshStandardMaterial && !mat.map && !mat.transparent && !mat.vertexColors) {
+        if (mat.side === THREE.DoubleSide) g = mergeGeometries([g, backOf(g)]);
+        if (!mat.emissive.getHex()) mat = plastic(mat.color.getHex(), mat.roughness, mat.metalness);
+      }
+    } else if (mat.isMeshStandardMaterial && !mat.map && !mat.transparent && !mat.vertexColors && !mat.emissive.getHex()) {
       const key = [mat.type, mat.side, mat.roughness, mat.metalness, mat.clearcoat, mat.clearcoatRoughness, mat.envMapIntensity].join('/');
       let finish = finishes.get(key);
       if (!finish) {
@@ -844,11 +861,12 @@ export function makeBaker(group, shadows) {
     /** Bake a ModelBuilder's buckets (geometry already in world space). */
     builder(b, mats, cast = true) { const grp = b.build(mats); grp.traverse(o => { if (o.isMesh) push(o.material, norm(o.geometry, null), cast); }); },
     flush() {
+      const into = solid ? new THREE.Group() : group; if (solid) group.add(into);
       for (const [mat, lists] of buckets) lists.forEach((list, k) => {
         if (!list.length) return;
         const geo = mergeGeometries(list, false); list.forEach(g => g.dispose());
         geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; m.renderOrder = mat.transparent ? 2 : 0; group.add(m);
+        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; m.renderOrder = mat.transparent ? 2 : 0; m.userData.part = solid; into.add(m);
       });
       buckets.clear();
     },
@@ -930,8 +948,8 @@ export function registryDesk() {
   plunger.add('brass', cyl(0.95, 1.3, 2.25, 18), { p: [0, 2.28, 0] });
   plunger.add('red', sphere(2.85, 20, 12), { p: [0, 4.15, 0], s: [1.35, 0.66, 0.76] });
   const mats = { ink: MAT.dark, green: paint(0x115947), paper: WHITE, brass: GOLDP, red: paint(0xc72f3d) };
-  root.add(bed.build(mats, { cast: false }));
-  const handle = plunger.build(mats, { cast: false }); root.add(handle);
+  root.add(matte(bed.build(mats, { cast: false })));
+  const handle = matte(plunger.build(mats, { cast: false })); root.add(handle);
   const states = ['PENDING', 'ELSEWHERE', 'CLASSIFIED'];
   const draw = lap => (g, w, h) => {
     g.fillStyle = '#f5e3af'; g.fillRect(0, 0, w, h);
@@ -978,13 +996,13 @@ export function deckMarshal() {
     geo.computeVertexNormals(); return geo;
   };
   const a = [0, 1.82, 0], b = [0.86, 1.82, -0.09], c = [0.86, 1.12, -0.09], d = [0, 1.12, 0];
-  limb.add('red', tri([a, b, c])); limb.add('yellow', tri([a, c, d]));
-  const red = paint(0xf03834, { rough: 0.7 }), yellow = paint(0xffbd27, { rough: 0.7 });
-  red.side = yellow.side = THREE.DoubleSide;
+  // each half is drawn from both sides
+  limb.add('red', tri([a, b, c])); limb.add('red', tri([a, c, b])); limb.add('yellow', tri([a, c, d])); limb.add('yellow', tri([a, d, c]));
+  const red = plastic(0xf03834, 0.7), yellow = plastic(0xffbd27, 0.7);
   const left = limb.build({ white, skin, gold: GOLDP, red, yellow }), right = left.clone();
   left.position.set(-0.36, 1.54, 0); right.position.set(0.36, 1.54, 0);
   left.rotation.z = 0.85; right.rotation.z = -0.85;
-  root.add(left, right); return { root, left, right };
+  root.add(left, right); return { root: joined(root), left, right };
 }
 
 /** Each owner has a different roofline visible when arriving from the

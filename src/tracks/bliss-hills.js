@@ -10,6 +10,8 @@ import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import * as P from '../models/props.js';
 import * as B from '../models/props-bliss-hills.js';
 import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas, baker, text fitting
+import { joinSolids } from '../render/solids.js';
+import { plastic } from '../models/build.js';
 import { bakeSkyDome, farHills } from '../render/cloudcard.js';
 import { VIEW, HILL, SKY, CLOUD_COVER, FAR_HILLS, dipRadius, wallpaperHeight, wallpaperWeight, wallpaperPaint, toPicture } from '../content/bliss-wallpaper.js';
 
@@ -66,6 +68,24 @@ const BOARDS = [
 ];
 const STANDS = ['ADMINISTRATORS ONLY', 'GUEST ACCOUNT SEATING', 'SAFE MODE SECTION', 'DIAL-UP SECTION (PLEASE WAIT)'];
 const PLACARDS = ['I MISS CLIPPY', 'A/S/L?', 'Y2K READY', "YOU'VE GOT MAIL", 'BRB', 'CTRL+ALT+DEL', 'LOL', 'MOM, GET OFF THE PHONE'];
+
+/** An obstacle model with its plain colors joined. */
+const joined = model => { joinSolids(model); return model; };
+/** A baker whose plain colors end up in one mesh, for props that stand still near each other (or are too few to matter).
+    Shared props come in clear-coated paint, which cannot join: at trackside distance the same color without the coat looks alike. */
+function makeYard({ THREE, group, shadows }) {
+  const yard = new THREE.Group(), bake = S.makeBaker(yard, shadows); group.add(yard);
+  const plain = m => (m.map || m.transparent || m.emissive.getHex() ? m : plastic(m.color.getHex(), m.roughness, m.metalness));
+  return {
+    add(obj, cast = true) { obj.traverse(o => { if (o.isMesh) o.material = plain(o.material); }); bake.add(obj, cast); },
+    /** Take a handful of instanced copies (from sc.instances) into the bake. */
+    copies(meshes) {
+      const at = Array.from({ length: meshes[0]?.count ?? 0 }, (_, i) => new THREE.Matrix4().fromArray(meshes[0].instanceMatrix.array, i * 16));
+      for (const m of meshes) { bake.copies([{ geometry: m.geometry, material: plain(m.material) }], at, !m.material.map); m.removeFromParent(); m.dispose(); }
+    },
+    flush() { bake.flush(); for (const m of yard.children) m.userData.part = true; },   // parts, so joinSolids takes them
+  };
+}
 
 export default {
   id: 'bliss-hills',
@@ -201,6 +221,7 @@ export default {
     },
   },
   look: {
+    batchRaceMeshes: true,
     groundTexture: 'meadow', groundScale: 0.142, groundMatte: true,                        // mown grass, one tile to 64 m, so the mower's rows read on the far hill                                                // smooth, mown grass: the hills here are the star
     road: { base: 0x5d6373, line: 0xffffff, center: 0xffd23c },
     kerb: [0xe23b3b, 0xf7f7f2],
@@ -211,11 +232,14 @@ export default {
     ads: ['HAVE YOU TRIED REBOOTING', 'NOT RESPONDING', '640K IS ENOUGH', 'DEFRAG TODAY', 'PRESS ANY KEY', 'ABORT RETRY FAIL', 'INSERT DISK 2', 'DIAL-UP SPEEDS', 'CTRL ALT DELIGHT', 'SAFE MODE', 'SCREENSAVER INC', 'PLUG AND PRAY'],
   },
   LAKE,
-  models: { dialog: () => B.errorDialog(), bale: () => B.mine() },   // the meadow's hay bales are Minesweeper mines now (same spots, same bump)
+  models: { dialog: () => joined(B.errorDialog()), bale: () => joined(B.mine()) },   // the meadow's hay bales are Minesweeper mines now (same spots, same bump)
 
   /** Dress the course. ctx: { THREE, track, group, gfx, anim, view } */
   decorate(ctx) {
     const { THREE, track, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng;
+    // Bushes and sheep are one draw each in a solo race. Split screen's simplifier works on whole meshes, and joined it
+    // spends a bush's flowers and a sheep's legs to save the rest, so there their parts stay apart.
+    const smallParts = view.race.players.length > 1 ? partsOf : B.onePart;
     const inMeadow = (x, z) => Math.hypot((x - MEADOW.x) / 1.6, z - MEADOW.z) < MEADOW.r * 1.15;
     const nearLake = (x, z) => Math.hypot((x - LAKE.x) / 1.35, z - LAKE.z) < LAKE.r * 1.05;
     const nearFarm = (x, z) => Math.hypot(x - FARM.x, z - FARM.z) < FARM.r * 1.1;
@@ -281,17 +305,21 @@ export default {
         for (let u = 60; u < 420; u += 2) { const e = (wallpaperHeight(u, u * t) - VIEW.eye) / u; if (e > be) { be = e; bu = u; } }
         shoulder.push({ x: VIEW.x + bu, z: VIEW.z + bu * t, y: wallpaperHeight(bu, bu * t) - 0.3, yaw: rng() * 6.28 });
       }
-      sc.instances(partsOf(P.bush(3, { color: 0xa3a13c })), shoulder, { scale: [1.3, 2.0], cast: false });
+      sc.instances(smallParts(P.bush(3, { color: 0xa3a13c })), shoulder, { scale: [1.3, 2.0], cast: false });
     }
     // start/finish gantry and grandstands along the main straight
     const g0 = sc.beside(0, 1, -track.hwL[0]);
     const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'CLICK START TO SHUT DOWN', { color: 0x2f6bff, color2: 0xffd23c });
-    const atlas = S.makeAtlas(ctx.group), bake = S.makeBaker(ctx.group, sc.shadows), signs = new Map();
+    const atlas = S.makeAtlas(ctx.group), signs = new Map();
+    // what stands still is drawn in three pieces: round the start, along the turbines' ridge, and everywhere else
+    const yard = () => makeYard({ THREE, group: ctx.group, shadows: sc.shadows }), bake = yard(), startYard = yard(), ridgeYard = yard();
     const board = (text, opts = {}, w = 768, h = 256) => { const k = text + JSON.stringify(opts) + w + 'x' + h; if (!signs.has(k)) signs.set(k, atlas.add(w, h, S.signDraw(text, opts))); return signs.get(k); };
     const local = (p, u, v, y) => [p.x + Math.cos(p.yaw) * u + Math.sin(p.yaw) * v, y, p.z - Math.sin(p.yaw) * u + Math.cos(p.yaw) * v];
     let nStand = 0;
     sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
     view.startLights = gantry.userData.lights;
+    gantry.updateMatrixWorld(true); startYard.add(gantry.children[0]);
+    gantry.traverse(o => { o.castShadow = false; });   // the signs and lights left behind lie flat against the beam, which casts for them
     const stand = P.grandstand({ w: 30, rows: 6, color: 0x2f6bff }), stand2 = P.grandstand({ w: 30, rows: 6, color: 0x2fae4a });
     // one stand on the pit side is the blue screen of death itself (#113): every surface recoloured to the
     // error blue, an error-screen fascia front and back, and a crowd all in white
@@ -318,14 +346,14 @@ export default {
       g.updateMatrixWorld(true); M.copy(g.matrixWorld);
       for (const s of proto.seats) if (rng() < 0.82) { V.set(s[0], s[1], s[2]).applyMatrix4(M); (bsod ? whiteSeats : seats).push({ x: V.x, y: V.y, z: V.z, yaw: p.yaw + rng.range(-0.4, 0.4) }); }
       taken.push([p.x, p.z, 22]);
-      bake.add(g);
+      startYard.add(g);
       // a banner under the roof, and the front row holding up placards
       const k = nStand++;
       if (bsod) {
         atlas.place(bsodFront, local(p, 0, 2.32, p.y + 6.9), p.yaw, 28, 3.0);
         atlas.place(bsodBack, local(p, 0, -8.95, p.y + 4.2), p.yaw + Math.PI, 26, 4.6);
       } else {
-        atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#0a4fd6' : '#ece9d8', fg: k % 2 ? '#ffffff' : '#12142b', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.3, p.y + 7.9), p.yaw, 28, 2.6);
+        atlas.place(board(STANDS[k % STANDS.length], { bg: k % 2 ? '#0a4fd6' : '#ece9d8', fg: k % 2 ? '#ffffff' : '#12142b', size: 120, lines: 1 }, 1024, 96), local(p, 0, 2.34, p.y + 7.38), p.yaw, 28, 2.6);   // just under the yellow trim and 4 cm off it: flush with its face, the two flickered
       }
       [-10, 0.5, 10.5].forEach((u, j) => {
         const at = local(p, u + rng.range(-1.5, 1.5), 0.4, p.y + 3.9), yw = p.yaw + rng.range(-0.15, 0.15);
@@ -359,28 +387,36 @@ export default {
     }
 
     // wind turbines along the southern ridge, turning slowly
-    const rotors = [];
+    const rotors = [], hubs = [];
     for (let k = 0; k < 8; k++) {
       const x = RIDGE.x0 + (k + 0.5) * ((RIDGE.x1 - RIDGE.x0) / 8) + rng.range(-8, 8), z = RIDGE.z + rng.range(-8, 8);
       const t = B.windTurbine({ h: 32 + rng.range(-3, 4) });
       sc.place(t, x, z, { yaw: Math.PI + rng.range(-0.25, 0.25), y: sc.y(x, z) - 0.3 });
-      t.userData.rotor.rotation.z = rng() * 6.28; rotors.push([t.userData.rotor, 0.55 + rng() * 0.3]);
+      const { rotor } = t.userData;
+      t.updateMatrixWorld(true); hubs.push(rotor.matrixWorld.clone()); rotors.push([rotor.children[0], rng() * 6.28, 0.55 + rng() * 0.3]);
+      rotor.removeFromParent(); ridgeYard.add(t, false);   // the sun is behind the road here: their shadows fall on the far side of the ridge
       taken.push([x, z, 10]);
     }
-    anim.push(dt => { for (const [r, w] of rotors) r.rotation.z += dt * w; });
+    {
+      const blades = new THREE.InstancedMesh(rotors[0][0].geometry, rotors[0][0].material, rotors.length), turn = new THREE.Matrix4();
+      const spin = dt => { rotors.forEach((r, i) => { r[1] += dt * r[2]; blades.setMatrixAt(i, turn.makeRotationZ(r[1]).premultiply(hubs[i])); }); blades.instanceMatrix.needsUpdate = true; };
+      spin(0); blades.computeBoundingSphere(); blades.boundingSphere.radius += 8;   // room for any angle of the blades
+      ctx.group.add(blades); anim.push(spin);
+    }
 
     // the farm: red-roofed house and barn on a flat yard beyond the pit straight
     const fh = B.farmhouse(), bn = B.barn();
     sc.place(fh, FARM.x - 14, FARM.z + 4, { yaw: 0.3, y: FARM.y - 0.1 });
     sc.place(bn, FARM.x + 14, FARM.z - 6, { yaw: -0.2 + Math.PI * 0.08, y: FARM.y - 0.1 });
+    startYard.add(fh); startYard.add(bn);
     taken.push([FARM.x, FARM.z, FARM.r]);
     // a second, smaller homestead on the far side of the lake
     const fh2 = B.farmhouse(); fh2.scale.setScalar(0.85);
     {
-      const x = -150, z = 150; sc.place(fh2, x, z, { yaw: 1.2, scale: 0.85, y: sc.y(x, z) - 0.2 }); taken.push([x, z, 16]);
+      const x = -150, z = 150; sc.place(fh2, x, z, { yaw: 1.2, scale: 0.85, y: sc.y(x, z) - 0.2 }); bake.add(fh2); taken.push([x, z, 16]);
     }
 
-    gags({ THREE, track, group: ctx.group, sc, rng, atlas, bake, taken, free, local, board, anim, view });
+    gags({ THREE, track, group: ctx.group, sc, rng, atlas, bake, startYard, taken, free, local, board, anim, view });
 
     // oversized beige computers as roadside boulders, in clusters
     const mons = [], towers = [];
@@ -392,8 +428,8 @@ export default {
       for (const d of [-5.5, 5.8]) { if (rng() < 0.25) continue; const x = p.x + tx * d + rng.range(-1.5, 1.5), z = p.z + tz * d + rng.range(-1.5, 1.5); towers.push({ x, z, y: sc.y(x, z), yaw: p.yaw + rng.range(-0.6, 0.6) }); }
       taken.push([p.x, p.z, 12]);
     }
-    sc.instances(partsOf(B.crtMonitor({ h: 4.2 })), mons, { scale: [0.95, 1.25], sink: 0.1 });
-    sc.instances(partsOf(B.desktopTower({ h: 4 })), towers, { scale: [0.9, 1.15], sink: 0.1, tilt: 0.06 });
+    bake.copies(sc.instances(partsOf(B.crtMonitor({ h: 4.2 })), mons, { scale: [0.95, 1.25], sink: 0.1 }));
+    bake.copies(sc.instances(partsOf(B.desktopTower({ h: 4 })), towers, { scale: [0.9, 1.15], sink: 0.1, tilt: 0.06 }));
 
     // white picket fences along the straights
     const fence = partsOf(B.picketFence(6));
@@ -416,8 +452,7 @@ export default {
         sheepSpots.push({ x, y: h, z, yaw: rng() * 6.28 });
       }
     }
-    sc.instances(partsOf(B.sheep(1)), sheepSpots.filter((_, i) => i % 2 === 0), { scale: [1.2, 1.55], yaw: 'random', tilt: 0.05 });
-    sc.instances(partsOf(B.sheep(4)), sheepSpots.filter((_, i) => i % 2 === 1), { scale: [1.2, 1.55], yaw: 'random', tilt: 0.05 });
+    sc.instances(smallParts(B.sheep(1)), [0, 1].flatMap(k => sheepSpots.filter((_, i) => i % 2 === k)), { scale: [1.2, 1.55], yaw: 'random', tilt: 0.05 });
 
     // the big billboards' spots, claimed before the trees go in so none grows through a board (they are built further down)
     const boardSpots = BOARDS.map(b => [b, sc.beside(b[0], b[1], b[2])]).filter(([, p]) => free(p.x, p.z) && p.x <= 100);
@@ -430,23 +465,23 @@ export default {
     for (const [cx, cz] of [[-90, 146], [-98, 136], [-30, 118], [-40, 124]]) for (let k = 0; k < 4; k++) treeSpots.push({ x: cx + rng.range(-5, 5), z: cz + rng.range(-5, 5), y: 0, yaw: 0 });
     treeSpots.forEach(t => { t.y = track.terrainHeight(t.x, t.z); });
     treeSpots.push(...sc.scatter({ count: 42, min: 40, max: 230, maxSlope: 0.55, minGap: 12, where: clear }));
-    const oakA = partsOf(P.roundTree(1, { h: 8, leafA: 0x5f9e22, leafB: 0x86c02e })), oakB = partsOf(P.roundTree(2, { h: 9.5, leafA: 0x4f8a1e, leafB: 0x74ae2a })), oakC = partsOf(P.roundTree(3, { h: 6.5, leafA: 0x7fb62c, leafB: 0xa0cf3a }));
+    const oakA = B.onePart(P.roundTree(1, { h: 8, leafA: 0x5f9e22, leafB: 0x86c02e })), oakB = B.onePart(P.roundTree(2, { h: 9.5, leafA: 0x4f8a1e, leafB: 0x74ae2a })), oakC = B.onePart(P.roundTree(3, { h: 6.5, leafA: 0x7fb62c, leafB: 0xa0cf3a }));
     sc.instances(oakA, treeSpots.filter((_, i) => i % 3 === 0), { scale: [0.85, 1.45], yaw: 'random', tilt: 0.04 });
     sc.instances(oakB, treeSpots.filter((_, i) => i % 3 === 1), { scale: [0.85, 1.5], yaw: 'random', tilt: 0.04 });
     sc.instances(oakC, treeSpots.filter((_, i) => i % 3 === 2), { scale: [0.85, 1.35], yaw: 'random', tilt: 0.04 });
 
     // flowering bushes everywhere close to the road, and wildflowers in the meadow
     const low = sc.scatter({ count: 250, min: 14.5, max: 60, maxSlope: 0.7, minGap: 2.6, where: (x, z) => free(x, z) && !nearLake(x, z) && !inMeadow(x, z) });
-    sc.instances(partsOf(P.bush(1, { color: 0x5a9a22, flower: 0xffe04a })), low.filter((_, i) => i % 4 === 0), { scale: [0.8, 1.6], yaw: 'random' });
-    sc.instances(partsOf(P.bush(2, { color: 0x70ae2a, flower: 0xffffff })), low.filter((_, i) => i % 4 === 1), { scale: [0.8, 1.5], yaw: 'random' });
-    sc.instances(partsOf(P.bush(3, { color: 0x528f20, flower: 0xff8ac4 })), low.filter((_, i) => i % 4 === 2), { scale: [0.8, 1.5], yaw: 'random' });
-    sc.instances(partsOf(P.bush(5, { color: 0x68a628, flower: 0xffe04a })), low.filter((_, i) => i % 4 === 3), { scale: [0.7, 1.3], yaw: 'random' });
+    sc.instances(smallParts(P.bush(1, { color: 0x5a9a22, flower: 0xffe04a })), low.filter((_, i) => i % 4 === 0), { scale: [0.8, 1.6], yaw: 'random' });
+    sc.instances(smallParts(P.bush(2, { color: 0x70ae2a, flower: 0xffffff })), low.filter((_, i) => i % 4 === 1), { scale: [0.8, 1.5], yaw: 'random' });
+    sc.instances(smallParts(P.bush(3, { color: 0x528f20, flower: 0xff8ac4 })), low.filter((_, i) => i % 4 === 2), { scale: [0.8, 1.5], yaw: 'random' });
+    sc.instances(smallParts(P.bush(5, { color: 0x68a628, flower: 0xffe04a })), low.filter((_, i) => i % 4 === 3), { scale: [0.7, 1.3], yaw: 'random' });
     const meadowFlowers = sc.scatter({ count: 50, min: 8, max: 40, maxSlope: 0.5, minGap: 4, where: (x, z) => inMeadow(x, z) });
-    sc.instances(partsOf(P.bush(7, { color: 0x86bc30, flower: 0xffffff })), meadowFlowers, { scale: [0.4, 0.7], yaw: 'random', cast: false });
+    sc.instances(smallParts(P.bush(7, { color: 0x86bc30, flower: 0xffffff })), meadowFlowers, { scale: [0.4, 0.7], yaw: 'random', cast: false });
     // reeds and rocks round the lake
     const shore = sc.scatter({ count: 40, min: 12, max: 90, maxSlope: 0.9, minGap: 3, where: (x, z, h) => h > track.water + 0.2 && h < track.water + 1.6 });
     sc.instances(partsOf(P.rock(2, { r: 1.1 })), shore.filter((_, i) => i % 3 === 0), { scale: [0.6, 1.6], yaw: 'random', sink: 0.2, tints: [0xb8b0a4, 0xa39c92, 0xc7bfb2] });
-    sc.instances(partsOf(P.bush(6, { color: 0x4a8420 })), shore.filter((_, i) => i % 3 !== 0), { scale: [0.7, 1.2], yaw: 'random' });
+    sc.instances(smallParts(P.bush(6, { color: 0x4a8420 })), shore.filter((_, i) => i % 3 !== 0), { scale: [0.7, 1.2], yaw: 'random' });
 
     // arrow boards on the outside of every real corner
     const chev = P.chevronBoard();
@@ -470,17 +505,18 @@ export default {
 
     // hot-air balloons drifting over the hills
     const cols = [[0xff4d6d, 0xffd23c], [0x38b6ff, 0xffffff], [0x2ee6a6, 0xffd23c], [0x9b6bff, 0xff7eb6], [0xff8a3c, 0xffffff]];
-    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = 1.5 + (i / (cols.length - 1)) * 3.3, r = 210 + (i % 2) * 80;   /* over the west and south, clear of the wallpaper */ b.position.set(-10 + Math.cos(a) * r, 60 + i * 8, 130 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); ctx.group.add(b); return b; });
+    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = 1.5 + (i / (cols.length - 1)) * 3.3, r = 210 + (i % 2) * 80;   /* over the west and south, clear of the wallpaper */ b.position.set(-10 + Math.cos(a) * r, 60 + i * 8, 130 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); b.traverse(o => { o.castShadow = false; }); ctx.group.add(b); return b; });
     anim.push((dt, time) => { balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.position.x += Math.sin(time * 0.05 + i) * dt * 0.6; b.rotation.y += dt * 0.05; }); });
     giantZune({ THREE, track, sc, bake, anim });   // last, and with no rng, so nothing above moves
-    bake.flush();
+    for (const b of [bake, startYard, ridgeYard]) b.flush();
     atlas.flush();
     restartSky(ctx);
+    joinSolids(ctx.group);   // last, once everything is placed
   },
 };
 
 /* ---------- the gags ---------- */
-function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, board, anim, view }) {
+function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, free, local, board, anim, view }) {
   const { FONT, SANS, fitText } = S;
   const facing = (p, x, z) => Math.atan2(x - p.x, z - p.z);
   const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.redraw = () => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }; whenFontsArrive(t.redraw); return t; };
@@ -507,7 +543,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
     for (const u of [-W / 2, W / 2]) {
       const [x, , z] = local(p, u, 0, 0), foot = sc.y(x, z) - 0.35;
       const post = S.post(y + H / 2 - foot, 0.56, 0x2757aa);
-      sc.place(post, x, z, { y: foot }); bake.add(post);
+      sc.place(post, x, z, { y: foot }); startYard.add(post);
     }
     let lap = 1;
     const tex = canvasTex(768, 96, (g, w, h) => {
@@ -524,10 +560,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
       fitText(g, `LAP ${lap}/${view.race.laps}`, 634, 49, 236, 62, XP, '#ffffff', { lines: 1 });
     });
     const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-    for (const side of [1, -1]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
-      m.position.set(...local(p, 0, 0.1 * side, y)); m.rotation.y = p.yaw + (side < 0 ? Math.PI : 0); group.add(m);
-    }
+    group.add(B.panels(W, H, mat, [1, -1].map(side => [...local(p, 0, 0.1 * side, y), p.yaw + (side < 0 ? Math.PI : 0)])));
     anim.push(() => { if (view.showLap && lap !== view.showLap) { lap = view.showLap; tex.redraw(); } });
   }
 
@@ -559,6 +592,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
   {
     const p = { x: CLIPPY.x, z: CLIPPY.z, yaw: CLIPPY.yaw }; p.y = sc.y(p.x, p.z) - 0.3;
     const c = B.clippy({ H: CLIPPY.H }); sc.place(c, p.x, p.z, { yaw: p.yaw, y: p.y });
+    c.updateMatrixWorld(true); startYard.add(c.userData.paper);
     taken.push([p.x, p.z, 26]);
     const r = atlas.add(1024, 600, (g, w, h) => {
       const pad = 18, bw = w - pad * 2, bh = h * 0.78;
@@ -619,8 +653,9 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
   {
     const p = spot(11.5, 1, 24); p.y = sc.y(p.x, p.z) - 0.4;
     const m = B.modem({ W: 26, D: 14, Hh: 6 }); sc.place(m, p.x, p.z, { yaw: p.yaw, y: p.y });
-    const leds = m.userData.leds;
-    anim.push((dt, time) => { leds.forEach((l, k) => { l.visible = Math.sin(time * (5 + k * 1.7) + k * 2.1) > -0.2; }); });
+    m.updateMatrixWorld(true); bake.add(m.children[0]);
+    m.traverse(o => { o.castShadow = false; });   // the lights
+    anim.push((dt, time) => m.userData.blink(k => Math.sin(time * (5 + k * 1.7) + k * 2.1) > -0.2));
     atlas.place(board('56K', { bg: '#e6dcc0', fg: '#8f8a7c', size: 140, lines: 1, shadow: false }, 256, 128), local(p, 9.5, 7.08, p.y + 4.2), p.yaw, 3.6, 1.8);
     const sp = { ...p }; legs(sp, 24, 19, 0x8f8a7c);
     atlas.place(board("GET OFF THE PHONE, I'M ONLINE", { bg: '#12142b', fg: '#37ff6a', size: 120, kicker: 'CONNECTING AT 28.8K...', kfg: '#ffffff', font: SANS }, 768, 300), local(sp, 0, 0, p.y + 16), p.yaw, 22, 8.6);
@@ -654,7 +689,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
       fitText(g, updates[state][0] + '%', w * .88, by + bh / 2, w * .15, 60, SANS, '#12142b', { lines: 1 });
     }));
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6 });
-    for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); m.position.set(...local(p, 0, s > 0 ? 0.05 : -0.35, y + H / 2)); m.rotation.y = p.yaw + (s > 0 ? 0 : Math.PI); group.add(m); }
+    group.add(B.panels(W, H, mat, [[...local(p, 0, 0.05, y + H / 2), p.yaw], [...local(p, 0, -0.35, y + H / 2), p.yaw + Math.PI]]));
     const approach = track.sAtCp(22.9) - 74;
     anim.push((dt, time) => {
       const next = view.finalLap ? 2 : view.showLap >= 2 ? 1 : 0;
@@ -753,12 +788,14 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, taken, free, local, b
     const TRAIL = 28, meshes = faces.map((_, k) => {
       const g = new THREE.PlaneGeometry(3.2, 4.5), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, (k + (uv.getX(i) ? 0.99 : 0.01)) / 4);
-      const m = new THREE.InstancedMesh(g, mat, TRAIL * 2); m.frustumCulled = false; m.count = 0; group.add(m); return m;
+      const m = new THREE.InstancedMesh(g, mat, TRAIL * 2); m.count = 0; group.add(m); return m;
     });
     // a bounce, worked out once: height above the roofline over 13 seconds
     const DT = 0.02, N = 650, Y = new Float32Array(N); { let y = 9, vy = 0; for (let i = 0; i < N; i++) { Y[i] = y; vy -= 22 * DT; y += vy * DT; if (y < 0) { y = -y * 0.5; vy = -vy * 0.78; } } }
     const g0 = sc.beside(0, 1, 0), z0 = g0.z - 4, x0 = g0.x + 2, y0 = track.py[g0.i] + 10.5;   // just behind the gantry, over the pit-side stands
     const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.5, 0)), Sv = new THREE.Vector3(1, 1, 1), Pv = new THREE.Vector3();
+    // they move every frame, so give them the whole stretch they bounce along
+    for (const m of meshes) m.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + 95) / 2, y0 + 5, z0 - 8), Math.hypot((95 - x0) / 2, 14));
     anim.push((dt, time) => {
       for (const m of meshes) m.count = 0;
       for (let s = 0; s < 6; s++) {

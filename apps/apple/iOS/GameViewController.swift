@@ -140,16 +140,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained)
-                self.startOnce()
             }
         }
         pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
-        // The first network answer normally arrives within milliseconds; never wait long for it.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startOnce() }
+        start()
     }
 
-    private func startOnce() {
-        guard !started else { return }
+    /// The game is on the device: nothing is waited for.
+    private func start() {
         started = true
         #if DEBUG
         if config.selfTest == "foreign-origin" { return runForeignOriginTest() }
@@ -162,11 +160,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if config.selfTest == "late-fade" { runLateFadeTest() }
         #endif
+        loader.start(reason: "launch")
+        // read beside the page's start, which takes longer; only an install that is older than the updates has one
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             guard let self else { return }
             let host = URL(string: self.config.liveOrigin)?.host
-            self.player = cookies.first { $0.name == "bk_player" && $0.domain == host }?.value
-            self.loader.start(reason: "launch")
+            guard let old = cookies.first(where: { $0.name == "bk_player" && $0.domain == host })?.value else { return }
+            self.player = old
+            self.bridge.rebuildScripts()
         }
     }
 

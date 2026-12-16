@@ -206,10 +206,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         GCController *c = n.object;
         BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
     }];
+    [self startReason:@"launch" shippedOnly:NO];
+    // read beside the page's start, which takes longer; only an install that is older than the updates has one
     [[[cfg websiteDataStore] httpCookieStore] getAllCookies:^(NSArray<NSHTTPCookie *> *cookies) {
         NSString *host = [NSURL URLWithString:self->_liveOrigin].host;
-        for (NSHTTPCookie *c in cookies) if ([c.name isEqual:@"bk_player"] && [c.domain isEqual:host]) self->_player = c.value;
-        [self startReason:@"launch" shippedOnly:NO];
+        for (NSHTTPCookie *c in cookies) if ([c.name isEqual:@"bk_player"] && [c.domain isEqual:host]) { self->_player = c.value; [self rebuildScript]; }
     }];
 #if DEBUG
     if (_cmdPath) [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(pollCommands) userInfo:nil repeats:YES];

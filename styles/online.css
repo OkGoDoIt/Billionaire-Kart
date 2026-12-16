@@ -25,6 +25,7 @@
 .ol-pill.calm { border-color: var(--sky); animation: none; white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
 /* the server is updating: nothing moves on until it is back, so the room's countdown means nothing */
 body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
+.menu-head.ol-late p { color: var(--gold); opacity: 1; font-weight: 700; }   /* nearly out of time, and no track picked */
 /* "Andy left": below the banner while watching, in place of the header's second line on the track pick, and on the top edge of the results */
 .ol-note { border-color: var(--sky); animation: none; } .ol-note b { color: var(--gold); }
 .menu-head > div:has(> .ol-note) { min-width: 0; }   /* a long name takes two lines, and the clock beside it stays */

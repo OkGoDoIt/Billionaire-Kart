@@ -80,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only away: leaving the game for another app and coming back
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -241,6 +241,49 @@ async function nameCases() {
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
   }
   await clean(c, 'the name in a room');
+}
+
+/* ---------- what was tapped is what is chosen, and stays so: the track pick and the rules ---------- */
+async function pickCases() {
+  const c = await open({ phone: true });
+  const { page } = c;
+  // as in Safari: a tap does not give a button the focus
+  await page.evaluate(() => addEventListener('mousedown', e => e.preventDefault(), true));
+  const room = (o = {}, track = null, other = null) => page.evaluate(async ([o, track, other]) => {
+    const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
+    if (!window.__said) { window.__said = []; O.me = { id: 'm1', rating: {} }; O.conn = { you: 'm1', ready: true, now: () => 0, send: m => __said.push(JSON.parse(JSON.stringify(m))), close() {} }; }
+    O.leaving = false;
+    O.route({ code: 'BCDF', public: false, host: 'm1', phase: 'track', until: 15000, rules: { mode: 'single', cup: null, cc: 150, cpus: true, level: 'normal', pick: 'vote' }, members: ['elon', 'sam', 'zuck'].map((racer, i) => ({ id: 'm' + (i + 1), handle: { title: i, number: i }, racer, connected: true, track: [track, other, null][i] })), ...o });
+  }, [o, track, other]);
+  const look = () => page.evaluate(() => { const name = s => [...document.querySelectorAll(`.card.track${s}`)].map(e => e.querySelector('h2').textContent).join('+'), e = document.querySelector('.card.track.sel'), r = e?.getBoundingClientRect();
+    return { sel: name('.sel'), ring: name('.focus'), seen: !r || (r.top >= 0 && r.bottom <= innerHeight + 1), line: document.querySelector('.menu-head p').textContent, sent: __said.filter(m => m.t === 'track').map(m => m.id).join() }; });
+  const tap = async i => { await page.locator('.card.track').nth(i).tap(); await wait(page, 60); };
+  const later = () => page.evaluate(() => { const t = BK.app.online.chosen.track; if (t) t.at -= 10000; });
+  await toMain(page);
+  for (const [w, h] of [[402, 714], [375, 553], [844, 330], [834, 1112]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.evaluate(() => { window.__said &&= (__said.length = 0, __said); }); await room(); await wait(page, 300);
+    await tap(8); const one = await look(); await tap(12); const two = await look();
+    ok(one.sel === 'Davos Circuit' && one.ring === one.sel && two.sel === 'Apple Park' && two.ring === two.sel && one.seen && two.seen && two.sent === 'davos,apple-park', `${w}×${h}, track pick: the card that was tapped is marked, has the ring, and is in view, and another tap changes it: ` + JSON.stringify([one, two]));
+    await room({}, 'davos', 'bliss-hills'); await wait(page, 60); const stale = await look();
+    ok(stale.sel === 'Apple Park' && stale.ring === 'Apple Park', `${w}×${h}, track pick: a room message from before the last tap does not bring the first pick back: ` + JSON.stringify(stale));
+    await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  }
+  // lost with the connection: sent once more, then the server's word counts
+  await page.evaluate(() => { __said.length = 0; }); await room(); await tap(3); await later(); await room({}); const again = await look(); await later(); await room({}); const given = await look();
+  ok(again.sel === 'Datacenter Dash' && again.sent === 'datacenter-dash,datacenter-dash' && given.sel === '' && given.sent === again.sent, 'track pick: one that the server never got is sent once more, and after that the server is believed: ' + JSON.stringify([again, given]));
+  await room({ until: 5000 }); await wait(page, 300); const late = await look(); await tap(3); const done = await look();
+  ok(late.line === 'You haven’t picked yet.' && done.line === 'Everyone picks. The roulette decides.', 'track pick: nearly out of time, the line says that there is no pick, until there is: ' + JSON.stringify([late.line, done.line]));
+  // the rules: each change is sent whole, so a late message must not put the one before it back
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); __said.length = 0; }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.menus.open('onlineRules')); await wait(page, 200);
+  await page.locator('.ol-cc .card.cc').nth(3).tap(); await room({ phase: 'lobby' }); await page.locator('.chips.lv .chip').nth(2).tap(); await wait(page, 60);
+  const rules = await page.evaluate(() => ({ last: __said.filter(m => m.t === 'rules').at(-1)?.rules, cc: document.querySelector('.ol-cc .sel .cc-n')?.textContent, rings: [...document.querySelectorAll('.screen-onlineRules .focus')].map(e => e.textContent) }));
+  ok(rules.last?.cc === 200 && rules.last.level === 'hard' && /200/.test(rules.cc || '') && rules.rings.length === 1 && rules.rings[0] !== 'Single races', 'rules: two quick changes with a late message between them both count, and the ring is on the last one tapped: ' + JSON.stringify(rules));
+  // the racers: somebody else taking one leaves the one being looked at
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.online.openRacers()); await wait(page, 200);
+  await page.locator('.racer-tile').nth(9).tap(); const seen = () => page.evaluate(() => [document.querySelector('.r-title')?.textContent, document.querySelectorAll('.racer-tile.sel').length, document.querySelectorAll('.racer-tile.taken').length]);
+  const before = await seen(); await page.evaluate(() => { const O = BK.app.online, r = structuredClone(O.room); r.members[1].racer = 'bezos'; r.members.push({ id: 'm4', handle: { title: 4, number: 4 }, racer: 'thiel', connected: true, track: null }); O.route(r); }); await wait(page, 200); const after = await seen();
+  ok(before[0] && after[0] === before[0] && after[1] === 1 && after[2] === before[2] + 1, 'racers: when a friend takes one, the one being looked at stays: ' + JSON.stringify([before, after]));
+  await clean(c, 'track pick, rules, and racers');
 }
 
 async function servicesCases() {
@@ -899,6 +942,7 @@ try {
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
+  if (ONLY === 'pick') { await pickCases(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -2273,6 +2317,7 @@ try {
     }
   }
   await nameCases();
+  await pickCases();
   await servicesCases();
   await menubarCases();
   await awayCases();

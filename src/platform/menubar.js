@@ -12,7 +12,7 @@ const MODES = { gp: '.c1', quick: '.c2', trial: '.c3', online: '.c4' };
 /** The website's pages about the game. The App Store's edition has no way to the website itself. */
 const PAGES = { support: 'support/', privacy: 'privacy/', ...(P.edition === 'store' ? {} : { website: '' }) };
 /** Screens another one can be opened over, and come back to, without losing anything. */
-const OPEN = new Set(['title', 'main', 'options', 'keyboard', 'pad', 'howto', 'items', 'records', 'players', 'join', 'racers', 'setup', 'cups', 'tracks', 'online', 'pause', 'onlinePause']);
+const OPEN = new Set(['title', 'main', 'options', 'keyboard', 'pad', 'howto', 'items', 'records', 'players', 'join', 'racers', 'setup', 'cups', 'tracks', 'online', 'onlineJoin', 'onlineBoard', 'pause', 'onlinePause']);
 
 /** The race on screen, past its flyover and not yet over; null for none (the race behind the title is none). */
 const raceOn = app => { const s = app.session; return s && !app.attract && s.phase !== 'intro' && s.race.state !== 'done' ? s : null; };
@@ -40,8 +40,9 @@ export function menuState(app) {
 /** A main menu button, from any screen without a race: what is open is left as its Back leaves it. */
 function mode(app, id) {
   const M = app.menus, name = M.screen?.spec.name;
-  if (id === 'online' && name === 'online') return;
-  if (name === 'online') app.online?.exit();
+  const hub = /^online/.test(name);
+  if (id === 'online' && hub) return;
+  if (hub) app.online?.exit();
   if (name === 'title') app.titleOffers();   // a link's room or challenge is not what was asked for
   if (name !== 'main') M.reset('main');
   const b = button(app, id);

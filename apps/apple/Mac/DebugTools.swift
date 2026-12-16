@@ -41,7 +41,15 @@ enum DebugTools {
                 BKLog.say("menu: \(top.submenu?.title ?? ""): " + (top.submenu?.items ?? []).map { $0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)") + ($0.isHidden ? " (hidden)" : $0.isAlternate ? " (alternate)" : "") + " [\($0.keyEquivalentModifierMask.rawValue >> 16) \($0.keyEquivalent)]" }.joined(separator: " | "))
             }
         }
+        // debug.open {menu: "Game"}: shows one menu for two seconds, to take a picture of it
+        bridge.onNotice("debug.open") { a in
+            guard let m = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == a.string("menu", max: 40) }), let frame = window.contentView.map({ window.convertToScreen($0.frame) }) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { m.cancelTracking() }
+            m.popUp(positioning: nil, at: NSPoint(x: frame.minX + 40, y: frame.maxY - 40), in: nil)
+        }
+        // debug.size {w, h, bare: no title bar and square corners, for the store's pictures}
         bridge.onNotice("debug.size") { a in
+            if a.bool("bare") == true { window.styleMask = .borderless }
             if let w = a.number("w"), let h = a.number("h") { window.setContentSize(NSSize(width: w, height: h)) }
         }
         bridge.onNotice("debug.restore") { _ in window.deminiaturize(nil) }

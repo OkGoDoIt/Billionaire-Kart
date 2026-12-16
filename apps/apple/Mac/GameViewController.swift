@@ -286,22 +286,24 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
     private func share(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         guard sharing == nil else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy"))) }
-        var items: [Any] = []
-        let text = a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 }
+        var text = a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 }, link: URL?, picture: Any?, icon: NSImage?
         let title = a.string("title", max: 400) ?? "Billionaire Kart"
-        if let img = a.object("image") {
-            guard let picture = Pictures.decode(img), let file = try? SharePicker.file(picture.data, name: picture.name) else {
-                return reply(.failure(.invalid("image")))
-            }
-            let image = NSImage(data: picture.data)
-            items.append(NSPreviewRepresentingActivityItem(item: file as NSURL, title: text ?? title, image: image, icon: image))
-        }
-        if let text { items.append(text) }
         if let u = a.string("url", max: 4000) {
             guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
+            link = url
+        }
+        if let img = a.object("image") {
+            guard let p = Pictures.decode(img), let file = try? SharePicker.file(p.data, name: p.name) else { return reply(.failure(.invalid("image"))) }
+            icon = NSImage(data: p.data)
+            picture = NSPreviewRepresentingActivityItem(item: file as NSURL, title: text ?? title, image: icon, icon: icon)
+            // the link goes in the words: beside a picture, the menu's heading would only count the two
+            text = [text, link?.absoluteString].compactMap { $0 }.joined(separator: " ")
+        }
+        var items = [picture, text].compactMap { $0 }
+        if picture == nil, let link {
             // with a title and an icon of its own, or the system asks the website for them
-            let icon = NSImage(contentsOf: gameRoot.appendingPathComponent("assets/icons/icon-180.png"))
-            items.append(NSPreviewRepresentingActivityItem(item: url as NSURL, title: title, image: nil, icon: icon))
+            items.append(NSPreviewRepresentingActivityItem(item: link as NSURL, title: title, image: nil,
+                                                           icon: NSImage(contentsOf: gameRoot.appendingPathComponent("assets/icons/icon-180.png"))))
         }
         guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
         // the button that was pressed; the web view counts from the top, as the page does

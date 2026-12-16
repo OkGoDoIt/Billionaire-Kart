@@ -6,6 +6,7 @@ import WebKit
 final class GameWindow: NSWindow {
     override func keyDown(with event: NSEvent) {}
     override func cancelOperation(_ sender: Any?) {}
+    override var canBecomeKey: Bool { true }   // also without a title bar (debug.size)
 }
 
 /// A web view that behaves as a game: no menu on a right click, no word looked up on a hard press. With no Edit menu to

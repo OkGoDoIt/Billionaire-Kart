@@ -9,8 +9,9 @@ Each app is a small hand-written shell around the same web game. The shell shows
 | App | Folder | Made of | Runs on |
 |---|---|---|---|
 | iPhone and iPad | `apps/apple/` | Swift, WKWebView, XcodeGen | iOS and iPadOS 17 and later |
+| Mac App Store | `apps/apple/Mac/` | Swift, AppKit, WKWebView, in the iPhone app's Xcode project | macOS 14 and later |
 | Android | `apps/android/` | Kotlin, Android WebView, Gradle | Phones, tablets, and TVs, Android 8 and later |
-| Desktop | `apps/desktop/` | Electron, `@electron/packager` | Windows, macOS, Linux, and Steam Deck |
+| Desktop, outside the stores | `apps/desktop/` | Electron, `@electron/packager` | Windows, macOS, Linux, and Steam Deck |
 | Apple TV, personal only | `apps/apple/TV/` | Objective-C and the WebKit inside tvOS, loaded at run time | The owner's own Apple TV, installed from Xcode |
 
 The Apple TV app uses private API. It can never go to the App Store or TestFlight. [Its README](../apps/apple/TV/README.md) covers it.
@@ -93,6 +94,35 @@ xcrun simctl io "BK Native iPhone" screenConfig --display=external power on     
 ```
 
 Build output is in `apps/apple/build/`: the stamped game in `Game/`, Xcode's output in `DerivedData/`.
+
+### Mac App Store
+
+The target `BillionaireKart-macOS` in the same `project.yml`. It shares `apps/apple/Shared/` with the iPhone app (not its haptics, controllers, or Play on TV) and has the iPhone app's bundle id, because App Store Connect keeps both in one record. It behaves as the Electron app does, which is the Mac app to download outside the store: one window, the same menu bar, a pause when another app takes the keyboard.
+
+```sh
+cd apps/apple
+xcodegen generate --spec project.yml
+
+# Debug build with the normal game; the scheme "Billionaire Kart (Mac App Store)" has the store's edition (Store Debug, Store)
+node ../../tools/with-slot.mjs xcodebuild -project BillionaireKart.xcodeproj -scheme BillionaireKart-macOS \
+  -configuration Debug -destination "generic/platform=macOS" -derivedDataPath build/DerivedData -allowProvisioningUpdates build
+
+# Unit tests, on this Mac
+node ../../tools/with-slot.mjs xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-macOS \
+  -destination "platform=macOS" -derivedDataPath build/DerivedData -allowProvisioningUpdates
+
+# Run it, with a file for its log lines
+open -n "build/DerivedData/Build/Products/Debug/Billionaire Kart.app" --stdout /tmp/bk-mac.log \
+  --args -BKLiveURL http://localhost:5210 -BKFakeGameCenter YES
+```
+
+The launch arguments are the iPhone app's: `-BKLiveURL`, `-BKGameDir`, `-BKGameUpdates`, `-BKStartPath`, `-BKTestLink`, `-BKScript`, and `-BKFakeGameCenter`. A folder or a script must be under `/Users` or `/private/tmp`: a Debug build may read those (`Mac/Debug.entitlements`), a Store build nothing outside its own container. A script can press real keys, click, and use the menu bar through the notices in `Mac/DebugTools.swift`.
+
+- **The save** is in `~/Library/Containers/com.okgodoit.billionairekart/Data/Library/Application Support/save/`, apart from the Electron app's. All builds of this app share it, and the window's place (`window.json`) is beside it.
+- **What it may do** is in `Mac/BillionaireKart.entitlements`, with the reason for each line. Controllers need none.
+- **The icon** is `Mac/AppIcon.icon`, an Icon Composer file with the square 1024-pixel picture in it. macOS 26 and later give it their own shape, and Xcode draws the rounded icon with its margin for macOS 14 and 15. The picture is a copy of the iPhone app's: the icon compiler does not follow a link.
+- **Frame rate:** WebKit draws a page at no more than 60 frames a second, on a 120 Hz display too, and has no public switch for it. The Electron app follows the display.
+- **Links:** every build makes itself known to the system for `bkart://`. Afterwards, forget a copy with `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u <the app>`.
 
 ### Apple TV
 
@@ -245,6 +275,7 @@ Where each side lives:
 |---|---|
 | Web | `src/platform/bridge.js` (messages), `src/platform/platform.js` (`P`, what the game calls), and the feature's own module beside them |
 | iPhone and iPad | `apps/apple/iOS/GameViewController.swift` (`registerCommands`), `apps/apple/Shared/BridgeHost.swift` |
+| Mac App Store | `apps/apple/Mac/GameViewController.swift` (`registerCommands`), `apps/apple/Shared/BridgeHost.swift` |
 | Android | `MainActivity.kt` (`caps()`, `onCommand`) and `Bridge.kt`, under `apps/android/app/src/main/kotlin/com/okgodoit/billionairekart/` |
 | Desktop | `apps/desktop/main.js` (`CAPS`, `onMessage`), `apps/desktop/message.js` (size limits), `apps/desktop/preload.js` |
 | Apple TV | `apps/apple/TV/Sources/GameController.m` |
@@ -254,7 +285,7 @@ A new web module also goes in `offline-shell.js`.
 Extend these checks with the feature:
 
 - `tools/platform-check.mjs`: a case with the capability and a case without it, using its stand-in app.
-- The unit tests of each shell that gains it: `apps/apple/Tests/`, `apps/android/app/src/test/`, and `apps/desktop/test/`. A Swift file under test must be listed for `BillionaireKartTests` in `apps/apple/project.yml`.
+- The unit tests of each shell that gains it: `apps/apple/Tests/`, `apps/apple/MacTests/`, `apps/android/app/src/test/`, and `apps/desktop/test/`. A Swift file under test must be listed for `BillionaireKartTests` in `apps/apple/project.yml`.
 - `apps/shared/probe.html`: a row in `COMMANDS`.
 
 Then record the addition in the amendments.
@@ -267,7 +298,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, `--only device` the ones about the copy on the device, and `--only menubar` the ones about a Mac's menu bar. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
@@ -325,6 +356,34 @@ node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcode
 PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/Store.xcarchive \
   -exportOptionsPlist AppStore/upload.plist -exportPath build/upload -allowProvisioningUpdates
 ```
+
+### Mac App Store
+
+The same App Store Connect record as the iPhone app, with its own build, screenshots, and review.
+
+- [x] Sandbox, hardened runtime, privacy manifest, icon, and the store's edition of the game
+- [ ] Owner: screenshots for the Mac, 2880 by 1800. See "Pictures for the store" below.
+- [ ] With every build that goes to review: add it to `apps/store-versions.json`, as for the iPhone.
+- [ ] For each upload, from `apps/apple`. The first two commands need a person signed in to the team in Xcode's settings.
+
+```sh
+xcodegen generate --spec project.yml
+node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcodeproj -scheme "Billionaire Kart (Mac App Store)" \
+  -destination "generic/platform=macOS" -archivePath build/StoreMac.xcarchive -derivedDataPath build/DerivedData \
+  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
+PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/StoreMac.xcarchive \
+  -exportOptionsPlist AppStore/upload.plist -exportPath build/upload-mac -allowProvisioningUpdates
+```
+
+To look at the package without sending it, use a copy of `upload.plist` whose `destination` is `export`.
+
+**Pictures for the store.** Build the scheme "Billionaire Kart (Mac App Store)" (Store Debug) and start it on a Retina screen with `-BKScript <file>`. The file makes the window 1440 by 900 points, with no title bar and square corners, which is 2880 by 1800 pixels:
+
+```js
+BKShell.post(JSON.stringify({ v: 1, cmd: 'debug.size', args: { w: 1440, h: 900, bare: true } }));
+```
+
+Play to the moment you want, and take the window's picture with Command-Shift-4, Space, and an Option-click (Option leaves out the shadow). From a shell it is `screencapture -x -o -l <window id> picture.png`. To start in a race, add `-BKStartPath "/?track=crypto-cove&r=elon&cc=150&auto=1&intro=0&q=ultra"`: the autopilot drives. Without `auto=1` an app goes to the title.
 
 ### Google Play (phones, tablets, and TVs)
 

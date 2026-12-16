@@ -118,7 +118,7 @@ const visible = text => text.replace(/<[a-z!/][^>]*>/gi, tag => ' ' + [...tag.ma
 /** An id, a path, or a key, not a word: no spaces and no capitals. The save and the wire use them, so they stay. */
 const isId = text => /^[a-z0-9_$./:#?=&*{}~,()[\]-]+$/.test(text.trim());
 
-/* A banned entry with a capital is a name that is also an ordinary word ("Bill", "Windows"): it counts as written or all
+/* A banned entry with a capital is a name that is also an ordinary word ("Bill", "Mac"): it counts as written or all
    in capitals. An entry in lower case counts however it is written. A plural or a possessive counts too. */
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/\s+/g, '[\\s-]+');
 const words = banned.map(w => ({ word: w, re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${w === w.toLowerCase() ? escape(w) : `${escape(w)}|${escape(w.toUpperCase())}`})(?:['’]?s)?(?![\\p{L}\\p{N}])`, w === w.toLowerCase() ? 'iu' : 'u') }));

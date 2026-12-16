@@ -1,5 +1,7 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using BillionaireKart.Server.Rooms;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BillionaireKart.Tests;
 
@@ -32,6 +34,16 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
     Task<Gamer> Mover(string race = Now) => New(race, "any");
     /// <summary>The same player on another copy of the game, as after a move.</summary>
     async Task<Gamer> Back(Gamer g, string race) { g.Abort(); return await New(race, g.Move, g.Cookie); }
+
+    /// <summary>The connection drops, and the server has seen it. During a race the others' screens cannot tell: someone on
+    /// another version shows as not here to them, connected or not.</summary>
+    async Task Drop(Gamer g)
+    {
+        g.Abort();
+        var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
+        for (var until = DateTime.UtcNow.AddSeconds(5); rooms.MemberOf.GetValueOrDefault(g.Id)?.Find(g.Id)?.Conn != null; await Task.Delay(5))
+            Assert.True(DateTime.UtcNow < until, "the server did not notice a dropped connection");
+    }
 
     static async Task<string> Create(Gamer g, string racer = "elon")
     {
@@ -166,7 +178,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await Join(other, code, "sam");
         await Join(store, code);
         await Told(other, Kept);
-        other.Abort();
+        await Drop(other);
         var back = await New(Now, "site", other.Cookie);
         var room = await store.Room(r => r.Arr("members").Count() == 2);
         Assert.DoesNotContain(room.Arr("members"), m => m.Str("id") == back.Id.ToString());
@@ -278,7 +290,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         host.KeepAlive(); friend.KeepAlive();
         var store = await Store();
         await Join(store, code, "zuck");
-        store.Abort();
+        await Drop(store);
         await host.Room(r => r.Arr("members").Count() == 3 && !Here(r, store));
         await Finish(host, room, 0.2); await Finish(friend, room, 0.3);
         await host.Room(r => r.Str("phase") == "results");
@@ -288,7 +300,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         store = await New(Kept, "none", store.Cookie);
         await Told(host, Kept); await Told(friend, Kept);
         host = await Back(host, Kept);
-        store.Abort();
+        await Drop(store);
         await host.Room(r => r.Arr("members").Any(m => m.Str("id") == store.Id.ToString()) && !Here(r, store));
         Assert.True(await NotTold(host));
         Assert.True(Here(host.LastRoom, host));

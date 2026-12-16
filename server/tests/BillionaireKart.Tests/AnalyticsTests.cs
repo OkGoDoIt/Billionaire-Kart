@@ -360,6 +360,26 @@ public sealed class AnalyticsTests(TestApp app)
                 Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = new { visitor, visit, started = sent }, sent, live = true, e = Events(i * 60, 60) }))).StatusCode);
             Assert.Equal(100, await Db(db => db.AnalyticsEvents.CountAsync(e => e.VisitId == visit)));
 
+            // the website's front page leaves its totals out until enough races have been finished, then shows them by itself
+            async Task<JsonElement> Stats(int from)
+            {
+                await app.UseSettings(new() { ["FrontPageTotalsFrom"] = from.ToString() });
+                app.Factory.Services.GetRequiredService<StatsService>().Forget();
+                return JsonDocument.Parse(await http.GetStringAsync("/api/stats")).RootElement;
+            }
+            var race = new object[]
+            {
+                new { n = "race_start", t = sent, s = 1, p = new { race = 1, track = "davos", mode = "race", racers = new[] { "elon" } } },
+                new { n = "race_end", t = sent, s = 2, p = new { race = 1, track = "davos", mode = "race", outcome = "finished", rank = 1, time = 90.5, progress = 1 } },
+            };
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v = new { visitor, visit = Guid.NewGuid(), started = sent }, sent, live = true, e = race }))).StatusCode);
+            var shown = await Stats(1);
+            Assert.True(shown.Int("finishes") >= 1);
+            Assert.NotNull(shown.Str("track"));
+            var held = await Stats(1_000_000);
+            Assert.Equal((0, 0, 0), (held.Int("finishes"), held.Int("laps"), held.Int("hits")));
+            Assert.Equal((null, null), (held.Str("track"), held.Str("racer")));
+
             // an address sends only so many reports
             await app.UseSettings(new() { ["AnalyticsBatchesPerAddress"] = "10" });
             var statuses = new List<HttpStatusCode>();

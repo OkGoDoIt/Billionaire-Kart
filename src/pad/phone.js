@@ -58,7 +58,7 @@ export class PadPhone {
   /** Join the screen that shows this code, in the place this phone had there if it had one. */
   join(code) {
     let kept = null; try { kept = JSON.parse(localStorage.getItem(STORE)); } catch { /* none */ }
-    this.link.close();
+    this.link.close(); this.sender = new Sender();   // a new place: what was pressed in the last one is over
     this.ask = code; this.key = kept?.code === code ? kept.key : undefined; this.lostAt = 0;
     this._set({ link: 'joining', why: null, code, game: {} });
     P.keepAwake(true);

@@ -27,7 +27,7 @@ const isPhone = d => typeof d === 'string' && d.startsWith('phone');
 
 class Seat {
   constructor(i) {
-    this.device = 'phone' + i; this.i = i; this.rx = new Receiver(); this.now = null; this.silent = 0; this.presses = []; this.pulses = []; this.t = 0; this.shown = ''; this.felt = 0;
+    this.device = 'phone' + i; this.i = i; this.rx = new Receiver(); this.now = null; this.silent = 0; this.presses = []; this.pulses = []; this.t = 0; this.shown = ''; this.felt = 0; this.hard = 0;
     this.racer = null; this.chosen = false;   // the racer held for this phone, and whether its player has picked one
     this.place = 0;                           // where it finished, until the screen moves on
   }
@@ -192,8 +192,8 @@ export class Phones {
   /** A controller's rumble, sent to the phone that drives this player ('any': solo play, the phone last used). */
   rumble(device, strong, weak, ms) {
     const s = this.seat(device === 'any' ? this.app.input.lastDevice : device);
-    if (!s || (ms && this.clock - s.felt < 1 / RUMBLES)) return;
-    if (ms) s.felt = this.clock; else if (this.clock - s.felt > 1) return;   // nothing is still rumbling
+    if (!s || (ms && this.clock - s.felt < 1 / RUMBLES && strong <= s.hard)) return;   // (a hit right after a bump is still felt)
+    if (ms) { s.felt = this.clock; s.hard = strong; } else if (this.clock - s.felt > 1) return;   // nothing is still rumbling
     this.relay.text({ t: 'fx', seat: s.i, m: { r: [+strong.toFixed(2), +weak.toFixed(2), Math.round(ms)] } });
   }
 

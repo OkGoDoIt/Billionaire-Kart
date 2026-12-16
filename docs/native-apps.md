@@ -383,7 +383,7 @@ To look at the package without sending it, use a copy of `upload.plist` whose `d
 BKShell.post(JSON.stringify({ v: 1, cmd: 'debug.size', args: { w: 1440, h: 900, bare: true } }));
 ```
 
-Play to the moment you want, and take the window's picture with Command-Shift-4, Space, and an Option-click (Option leaves out the shadow). From a shell it is `screencapture -x -o -l <window id> picture.png`. To start in a race, add `-BKStartPath "/?track=crypto-cove&r=elon&cc=150&auto=1&intro=0&q=ultra"`: the autopilot drives. Without `auto=1` an app goes to the title.
+Play to the moment you want, and take the window's picture with Command-Shift-4, Space, and an Option-click (Option leaves out the shadow). From a shell it is `screencapture -x -o -l <window id> picture.png`. App Store Connect takes no transparency, so make it a JPEG: `sips -s format jpeg picture.png --out picture.jpg`. To start in a race, add `-BKStartPath "/?track=crypto-cove&r=elon&cc=150&auto=1&intro=0&q=ultra"`: the autopilot drives. Without `auto=1` an app goes to the title.
 
 ### Google Play (phones, tablets, and TVs)
 

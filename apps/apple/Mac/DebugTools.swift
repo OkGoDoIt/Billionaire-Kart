@@ -52,6 +52,11 @@ enum DebugTools {
             if a.bool("bare") == true { window.styleMask = .borderless }
             if let w = a.number("w"), let h = a.number("h") { window.setContentSize(NSSize(width: w, height: h)) }
         }
+        // debug.forget: as on a new Mac at the next start (the page clears its own storage first)
+        bridge.onNotice("debug.forget") { _ in
+            try? FileManager.default.removeItem(at: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("save"))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }
+        }
         bridge.onNotice("debug.restore") { _ in window.deminiaturize(nil) }
         bridge.onNotice("debug.focus") { a in
             if a.bool("on") == false { NSApp.deactivate() } else { NSApp.activate() }

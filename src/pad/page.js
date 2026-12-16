@@ -16,7 +16,7 @@ const named = (b, label, act) => { b.setAttribute('aria-label', label); b.onclic
 const back = act => h('div', 'pad-back', named(h('button', 'back', svg(CHEVRON.left)), 'Back', act));
 const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div', 'logo-main', ...'KART'.split('').map(c => h('span', '', c))));
 
-let view = '', el = document.querySelector('.pad'), picking = false, looking = null, leaving = false, shownLost = 0;
+let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
 const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = `assets/portraits/${id}.webp`; return i; };
@@ -51,8 +51,9 @@ const ENDED = {
   replaced: () => plain(out('Open in another tab'), btn('Play here', again)),
   ended: () => ask('That race has ended', 'Enter a new code, or scan one.'),
 };
-const aside2 = (...kids) => pad('aside', card(), h('div', 'pad-side', ...kids));
-const aside = (...kids) => { const e = aside2(...kids); e.append(back(() => { leaving = true; draw(); })); return e; };
+/** The card, and beside it the one or two things there are to do; `aside` has a way out as well. */
+const beside = (...kids) => pad('aside', card(), h('div', 'pad-side', ...kids));
+const aside = (...kids) => { const e = beside(...kids); e.append(back(() => { leaving = true; draw(); })); return e; };
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
 const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
 const VIEWS = {
@@ -64,15 +65,15 @@ const VIEWS = {
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
     return pad('picking', h('div', 'pad-pick', h('header', '', h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
   },
-  wait: g => aside(g.acts ? acts(g) : h('p', '', g.out ? 'You’re in the next race.' : g.start ? 'Waiting for Player 1 to start.' : 'Player 1 is choosing the next race.'), !g.fixed && change()),
+  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? 'Waiting for Player 1 to start.' : 'Player 1 is choosing the next race.'), !g.fixed && change()),
   done: g => {
     const won = g.rank === 1 && h('h2', 'pad-out', g.cup ? 'Champion!' : 'You win!');
     const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', 'Player 1 is choosing the next race.'));
     if (!g.acts) e.querySelector('.pad-side').classList.add('told');
     return e;
   },
-  paused: () => aside2(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', () => { leaving = true; draw(); }, 'danger')),
-  leave: () => aside2(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
+  paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', () => { leaving = true; draw(); }, 'danger')),
+  leave: () => beside(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
   nav: () => pad('nav', card(), back(() => phone.press('back')),
     h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
     (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
@@ -87,25 +88,26 @@ function hold(b, name) {
 
 const lost = g => h('div', 'pad-ask', out('Reconnecting…'), g.phase === 'race' && h('p', '', 'Your kart is on autopilot.'));
 
-/** Which view this state asks for, and whether the link is down over it. */
+/** Which view this state asks for, whether the link is down, and, in a race, the question that stands in front of it. */
 function choose(s) {
   const g = s.game;
-  if (s.link === 'ended') { picking = leaving = false; return [ENDED[s.why] ? s.why : 'ended', false]; }
-  if (!g.phase || !s.roster.length) return ['connecting', false];
+  if (s.link === 'ended') { picking = leaving = false; return [ENDED[s.why] ? s.why : 'ended']; }
+  if (!g.phase || !s.roster.length) return ['connecting'];
   const free = g.phase === 'menu' || g.phase === 'done', away = s.link !== 'on' || !s.screen;
   if (!free || g.fixed) picking = false;
   if (!free && !g.paused) leaving = false;   // somebody else pressed Resume: the race is on again
   // a moment without the link is nobody's business: the card waits for half a second
   if (!away) shownLost = 0; else if (!shownLost) { shownLost = Date.now(); setTimeout(() => draw(), 520); }
   const over = away && Date.now() - shownLost >= 500;
-  const name = leaving ? 'leave' : g.paused ? 'paused' : !free ? 'road' : g.phase === 'done' ? 'done' : (picking || !g.chosen) && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
+  if (!free) return ['road', over, leaving ? 'leave' : g.paused ? 'paused' : ''];
+  const name = leaving ? 'leave' : g.phase === 'done' ? 'done' : (picking || !g.chosen) && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
   return [name, over];
 }
 
 function draw(s = phone.state) {
-  const [name, over] = choose(s), g = s.game, r = me();
+  const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
+  const key = [name, over, front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
   if (key !== view) {
     view = key;
     if (name !== 'road') phone.drive(null);
@@ -114,8 +116,11 @@ function draw(s = phone.state) {
     next.dataset.who = r.p + r.id;
     next.querySelector(':scope > .pad-ask')?.remove();
     next.classList.toggle('away', over);
-    if (over) next.append(lost(g));
     if (next !== el) { el.replaceWith(next); el = next; }
+    // a pause stands in front of the controls and does not take them away: a thumb still on GO goes on when the race does
+    ahead?.remove(); ahead = front ? VIEWS[front](g) : null;
+    el.style.visibility = ahead ? 'hidden' : ''; if (ahead) { ahead.classList.toggle('away', over); el.before(ahead); }
+    if (over) (ahead || el).append(lost(g));
   }
   update();
 }

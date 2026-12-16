@@ -240,6 +240,7 @@ try {
   await sleep(600);
   ok(await tv.evaluate(() => window.__paused === 1), 'once');
   ok(await C.sees(/Paused Resume Leave race/i) && await C.press('Resume') && await until(tv, () => !BK.app.session.paused), 'and Resume on another goes on');
+  ok(await inputIs(0, 'v.throttle === 1'), 'with the thumbs that never let go of GO');
 
   /* ---------- a phone locks and comes back ---------- */
   const lockTime = Date.now();

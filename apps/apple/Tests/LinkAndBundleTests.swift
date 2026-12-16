@@ -13,6 +13,15 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertNil(r.translate(URL(string: "https://example.com/?room=BCDF")!))
     }
 
+    func testWhoInvitedSurvives() {
+        let site = "https://billionaire-kart.okgodoit.com", r = LinkRouter(liveOrigin: site)
+        for rest in ["/?room=BCDF&i=abcdefghij", "/s/abcdefghij?i=abcdefghij"] {
+            XCTAssertEqual(r.translate(URL(string: site + rest)!)?.url, site + rest)
+            XCTAssertEqual(r.translate(URL(string: "bkart://open" + rest)!)?.url, site + rest)
+            XCTAssertEqual(r.fromPage(site + rest), site + rest)
+        }
+    }
+
     func testUniversalLinksFollowTheDebugOrigin() {
         let r = LinkRouter(liveOrigin: "http://localhost:5210")
         let t = r.translate(URL(string: "https://billionaire-kart.okgodoit.com/s/abc123?x=1")!)

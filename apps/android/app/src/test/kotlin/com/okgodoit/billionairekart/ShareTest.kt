@@ -44,6 +44,12 @@ class ShareTest {
         assertEquals(84, Share.fileName("a".repeat(500), "jpg").length)
     }
 
+    @Test fun theReplySaysWhereItWentOnlyWhenThatIsKnown() {
+        val known = Share.Outcome("shared", via = "com.whatsapp/.ContactPicker").value()
+        assertEquals("shared", known.getString("result")); assertEquals("com.whatsapp/.ContactPicker", known.getString("via"))
+        for (r in listOf("shared", "cancelled", "saved")) assertEquals("{\"result\":\"$r\"}", Share.Outcome(r).value().toString())
+    }
+
     @Test fun theTextCarriesTheLink() {
         assertEquals("Join my room: BCDF\nhttps://x.example/?room=BCDF", Share.shareText("Join my room: BCDF", "https://x.example/?room=BCDF"))
         assertEquals("https://x.example/s/abc", Share.shareText(null, "https://x.example/s/abc"))

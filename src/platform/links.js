@@ -128,7 +128,7 @@ export function routeLink(app, link) {
   if (link.go) {
     app.titleOffers();
     if (M.screen?.spec.name === 'title') M.reset('main');
-    app.goOnline(link);
+    if (link.go !== 'menu') app.goOnline(link);
     return true;
   }
   return false;

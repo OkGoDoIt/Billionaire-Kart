@@ -11,7 +11,7 @@ const os = require('node:os');
 const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
 const { LoadController, origin, allowedSender, shellUserAgent } = require('./load');
-const { GameVersions } = require('./versions');
+const { GameVersions, keptRace } = require('./versions');
 const links = require('./links');
 const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
@@ -35,7 +35,7 @@ const FORM = (() => {
   return 'desktop';
 })();
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates'] : []), 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -286,7 +286,7 @@ function bootData() {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
-    player, bundledBuild: BUNDLED_BUILD, launchUrl, save: store.snapshot(),
+    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(),
   };
 }
 
@@ -331,8 +331,10 @@ function onMessage(from, raw) {
     case 'update.get': {
       if (!id) return;
       if (!UPDATES) return fail(id, 'unsupported', m.cmd);
+      const kept = keptRace(args);
+      if (kept === undefined) return fail(id, 'invalid', m.cmd);
       let told = 0;
-      ctl.get((done, total) => { const now = Date.now(); if (now - told >= 100 || done === total) { told = now; send('update.progress', { done, total }); } })
+      ctl.get((done, total) => { const now = Date.now(); if (now - told >= 100 || done === total) { told = now; send('update.progress', { done, total }); } }, kept)
         .then(result => reply(id, { result }));
       return;
     }

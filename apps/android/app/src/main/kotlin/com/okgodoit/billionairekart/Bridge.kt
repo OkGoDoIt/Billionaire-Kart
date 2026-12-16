@@ -204,7 +204,7 @@ class Bridge(
     v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
     shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps,
     mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
-    bundledBuild: s.bundledBuild, launchUrl: s.launchUrl, save: s.save, insets: s.insets,
+    bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: s.save, insets: s.insets,
     post: function (m) { nat.postMessage(String(m)); },
     listen: function (f) { fn = f; while (q.length) give(q.shift()); }
   };

@@ -1,5 +1,6 @@
 'use strict';
-/* The copies of the game on this device: the one the app shipped with, and at most two downloaded ones
+/* The copies of the game on this device: the one the app shipped with, at most two downloaded ones, and one that Online
+   asked for because a store player is on it (a kept version: it runs while the player is in Online, and no launch picks it)
    (docs/native/offline-updates.md has the rules; GameVersions.swift and GameVersions.kt are the same thing for the
    other apps). A version is its bundle.json plus files found by their SHA-256, in the shipped copy or in f/, so an
    update is only the files that changed, and nothing the network says ever becomes a path on disk.
@@ -39,6 +40,13 @@ function readManifest(text) {
   return { sha: m.sha, at: m.at, contract: m.contract, race: m.race, files };
 }
 
+/** What update.get names: null for the version the site serves now, the race version of a kept one, or undefined when it is
+    neither (then nothing is fetched). */
+function keptRace({ race, at } = {}) {
+  if (race == null && at == null) return null;
+  return typeof race === 'string' && RACE.test(race) && at === `/v/${race}/` ? race : undefined;
+}
+
 class GameVersions {
   constructor({ shipped, dir, enabled = true, origin = '', fetch = null, metered = () => false, log = () => {}, now = Date.now }) {
     Object.assign(this, { root: shipped, dir, origin, fetch, metered, log, now });
@@ -50,7 +58,9 @@ class GameVersions {
     if (!m) log('versions: the shipped copy has no list of files, so it cannot be updated');
     this.running = this.shipped;
     this.job = null;                    // the check or download that is under way: { stop, done }
-    this.state = { next: null, good: null, bad: [], later: null };
+    this.state = { next: null, good: null, kept: null, bad: [], later: null };
+    this.coming = null;                 // a kept version that is ready, for wanted()
+    this.visiting = null;               // the kept version that is running, if one is
     this.benched = new Set();           // versions that did not start since this launch: not again by themselves until the next one
     if (!this.enabled) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to remove */ } return; }
     let s = null;
@@ -59,7 +69,8 @@ class GameVersions {
       const one = v => (v && SHA1.test(v.sha) ? { sha: v.sha, tries: Number(v.tries) || 0, asked: v.asked === true } : null);
       // the app itself was updated: it starts over from its own copy, unless the download is newer still
       const same = s.shipped === this.shipped.sha;
-      this.state = { next: one(s.next), good: one(s.good), bad: same && Array.isArray(s.bad) ? s.bad.filter(b => SHA1.test(b)).slice(-5) : [],
+      const k = s.kept && SHA1.test(s.kept.sha) && RACE.test(s.kept.race) ? { sha: s.kept.sha, race: s.kept.race, started: s.kept.started === true } : null;
+      this.state = { next: one(s.next), good: one(s.good), kept: k, bad: same && Array.isArray(s.bad) ? s.bad.filter(b => SHA1.test(b)).slice(-5) : [],
         later: same && s.later && SHA1.test(s.later.sha) && Number.isFinite(s.later.at) ? { sha: s.later.sha, at: s.later.at } : null };
       if (!same) { for (const v of [this.state.next, this.state.good]) if (v) v.asked = false; this._save(); }
     }
@@ -67,7 +78,7 @@ class GameVersions {
 
   /* ---------- which version loads ---------- */
 
-  /** The version to load now. Anything that cannot be used is dropped on the way. */
+  /** The version to load now: never a kept one. Anything that cannot be used is dropped on the way. */
   pick() {
     if (!this.enabled) return this.shipped;
     for (const which of ['next', 'good']) {
@@ -82,8 +93,11 @@ class GameVersions {
     }
     return this.shipped;
   }
+  /** The version the page asked for: the kept one that is ready, else the usual one. That is also the way back from a kept one. */
+  wanted() { return this.coming || this.pick(); }
   /** A page is being loaded from this version. */
   loading(v) {
+    if (v === this.coming) { this.visiting = v; this.coming = null; } else if (v !== this.visiting) this.visiting = null;
     this.running = v;
     if (this.state.next?.sha === v.sha) { this.state.next.tries++; this._save(); }
   }
@@ -94,8 +108,9 @@ class GameVersions {
   }
   /** It reached the title: the one to go back to from now on. */
   booted(v) {
-    const { next, good } = this.state;
+    const { next, good, kept } = this.state;
     this.benched.delete(v.sha);
+    if (kept?.sha === v.sha && !kept.started) { kept.started = true; this._save(); }
     if (next?.sha === v.sha) { Object.assign(this.state, { good: { ...next, tries: 0 }, next: null, later: null }); this._save(); this._clean(); }
     else if (good?.sha === v.sha && good.tries) { good.tries = 0; this._save(); }
   }
@@ -104,11 +119,13 @@ class GameVersions {
       process) may be this device's moment: it gets another try at the next launch, and after two in a row a day later,
       or whenever a player goes online. */
   failed(v, why, broken = false) {
-    if (!v.downloaded) return;
-    const { good } = this.state, proven = good?.sha === v.sha, damaged = this._sweep(v), out = !damaged && broken && !proven;
+    if (v === this.visiting) this.visiting = null;
+    if (!v.downloaded) return this.log(`versions: ${v.sha.slice(0, 7)}, the copy the app came with, would not start (${why})`);
+    const { good, kept } = this.state, proven = good?.sha === v.sha || (kept?.sha === v.sha && kept.started), damaged = this._sweep(v), out = !damaged && broken && !proven;
     this.log(`versions: ${v.sha.slice(0, 7)} would not start (${why}${damaged ? `; ${damaged} damaged files removed` : ''})`);
     if (out) this.state.bad = [...this.state.bad, v.sha].slice(-5);
-    else if (!damaged) { this.benched.add(v.sha); if (proven) good.tries++; }
+    else if (!damaged) { this.benched.add(v.sha); if (good?.sha === v.sha) good.tries++; }
+    if (kept?.sha === v.sha && (out || damaged)) this.state.kept = null;   // else the player may try it again
     for (const which of ['next', 'good']) {
       const it = this.state[which];
       if (it?.sha !== v.sha || !(out || damaged || it.tries >= TRIES)) continue;
@@ -160,8 +177,9 @@ class GameVersions {
   /** Bring the version the site serves onto the device. 'ready' (pick() now gives it), 'current' (nothing to do),
       'failed', or 'store' (only a new app can run it, or this app may not update itself). `online`: a player is
       waiting to race, so any version the site serves will do, newer or older, and changed pictures may follow later.
+      `kept`: not the site's version but the one it keeps for store builds with this race version, for wanted() only.
       onProgress(done, total) in bytes. */
-  async update({ online = false, onProgress = () => {} } = {}) {
+  async update({ online = false, kept = null, onProgress = () => {} } = {}) {
     if (!this.enabled) return online ? 'store' : 'current';
     while (this.job) {
       if (!online) return this.job.done;
@@ -170,15 +188,18 @@ class GameVersions {
     }
     const control = new AbortController();
     const job = this.job = { stop: () => control.abort(), done: null };
-    job.done = this._update(online, onProgress, control.signal).catch(e => { this.log('versions: not updated:', control.signal.aborted ? 'stopped' : e.message); return 'failed'; }).finally(() => { if (this.job === job) this.job = null; });
+    job.done = (kept ? this._bringKept(kept, onProgress, control.signal) : this._update(online, onProgress, control.signal)).catch(e => { this.log('versions: not updated:', control.signal.aborted ? 'stopped' : e.message); return 'failed'; }).finally(() => { if (this.job === job) this.job = null; });
     return job.done;
   }
   /** A race began: nothing may compete with it. True if something was stopped. */
   stop() { if (!this.job) return false; this.job.stop(); return true; }
 
   async _update(online, onProgress, signal) {
-    const run = this.running, live = (await this._get('version.txt', 100, signal)).toString('utf8').trim();
+    if (online) this.coming = null;
+    const live = (await this._get('version.txt', 100, signal)).toString('utf8').trim();
     if (!SHA1.test(live)) throw new Error('the site did not answer with a version');   // a sign-in page, an error page
+    const away = !!this.visiting && !(online && live === this.running.sha), run = away ? this.pick() : this.running;   // on a kept version, the usual one is what may be behind
+    if (away && online && live === run.sha) return 'ready';   // it never left the device
     if (live === run.sha && !run.missing.length) return 'current';
     if (this.state.bad.includes(live)) throw new Error(`${live.slice(0, 7)} does not work on this device`);
     const later = this.state.later;
@@ -190,6 +211,43 @@ class GameVersions {
     // by itself the app only moves forward, or back when the site went back from a version it got here
     if (!online && m.sha !== run.sha && m.at <= run.at && !run.downloaded) return 'current';
 
+    await this._bring(m, '', online, onProgress, signal);
+    if (m.sha === run.sha) { this.log('versions: the rest of the pictures are here'); return 'current'; }
+    this._write(m.sha + '.json', text);
+    if (!this._open(m.sha)) throw new Error('not complete after all');
+    this.state.next = { sha: m.sha, tries: 0, asked: m.at <= this.shipped.at };
+    this.benched.delete(m.sha);         // only a player going online gets here with one of those
+    this._save();                       // the switch: from here on pick() gives the new version
+    this.log(`versions: ${m.sha.slice(0, 7)} is ready`);
+    return 'ready';
+  }
+
+  /** The version that the site keeps for store builds with this race version. It stands beside the usual ones and replaces
+      none of them, so the way back needs no download. The last one stays on the device for the next time. */
+  async _bringKept(race, onProgress, signal) {
+    this.coming = null;
+    if (this.running.race === race) return 'current';
+    if (this.pick().race === race) return 'ready';            // an update that has not loaded yet
+    const had = this.state.kept, v = this.shipped.race === race ? this.shipped : had?.race === race ? this._open(had.sha) : null;
+    if (v) { this.coming = v; this.log(`versions: ${v.sha.slice(0, 7)}, kept for store builds, is here already`); return 'ready'; }
+    const folder = `v/${race}/`, text = await this._get(folder + 'bundle.json', MAX.manifest, signal), m = readManifest(text);
+    if (!m || m.race !== race) throw new Error('the site does not keep that version');
+    if (this.state.bad.includes(m.sha)) throw new Error(`${m.sha.slice(0, 7)} does not work on this device`);
+    if (m.contract > CONTRACT) return 'store';
+    this.state.kept = null;             // one at a time
+    await this._bring(m, folder, true, onProgress, signal);
+    this._write(m.sha + '.json', text);
+    const got = this._open(m.sha);
+    if (!got) throw new Error('not complete after all');
+    this.state.kept = { sha: m.sha, race, started: false };
+    this._save();
+    this.coming = got;
+    this.log(`versions: ${m.sha.slice(0, 7)}, kept for store builds, is ready`);
+    return 'ready';
+  }
+
+  /** Fetch every file of `m` that is not here yet from the site's `folder`. */
+  async _bring(m, folder, online, onProgress, signal) {
     const need = [...m.files].filter(([, f]) => !this._have(f)), rank = ([p]) => (!MEDIA.test(p) ? 0 : this._standIn(p) ? 2 : 1);
     const list = [...new Map(need.map(e => [e[1][0], e])).values()].sort((a, b) => rank(a) - rank(b)).filter(e => !online || rank(e) < 2);
     const total = list.reduce((n, [, f]) => n + f[1], 0);
@@ -203,25 +261,17 @@ class GameVersions {
     // that a race could not stop
     const halt = new AbortController(), either = AbortSignal.any([signal, halt.signal]);
     const worker = async () => {
-      try { for (let e; !trouble && (e = list.shift());) { await this._fetchFile(e, either); done += e[1][1]; onProgress(done, total); } } catch (e) { trouble ??= e; halt.abort(); }
+      try { for (let e; !trouble && (e = list.shift());) { await this._fetchFile(folder, e, either); done += e[1][1]; onProgress(done, total); } } catch (e) { trouble ??= e; halt.abort(); }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
     signal.throwIfAborted();
     if (trouble) throw trouble;
-    if (m.sha === run.sha) { this.log('versions: the rest of the pictures are here'); return 'current'; }
-    this._write(m.sha + '.json', text);
-    if (!this._open(m.sha)) throw new Error('not complete after all');
-    this.state.next = { sha: m.sha, tries: 0, asked: m.at <= this.shipped.at };
-    this.benched.delete(m.sha);         // only a player going online gets here with one of those
-    this._save();                       // the switch: from here on pick() gives the new version
-    this.log(`versions: ${m.sha.slice(0, 7)} is ready`);
-    return 'ready';
   }
 
-  async _fetchFile([p, [hash, size]], signal) {
+  async _fetchFile(folder, [p, [hash, size]], signal) {
     for (let n = 1; ; n++) {
       try {
-        const data = await this._get(`${p}?v=${hash.slice(0, 12)}`, size, signal);
+        const data = await this._get(`${folder}${p}?v=${hash.slice(0, 12)}`, size, signal);
         if (data.length !== size || createHash('sha256').update(data).digest('hex') !== hash) throw new Error(`${p} is not the file that was promised`);
         this._write(path.join('f', hash), data);
         return;
@@ -260,7 +310,7 @@ class GameVersions {
     const keep = new Set(), names = new Set(['state.json', 'f']);
     const use = m => { if (m?.files) for (const [hash] of m.files.values()) keep.add(hash); };
     use(coming); if (this.running.downloaded) { use(this.running); names.add(this.running.sha + '.json'); }
-    for (const v of [this.state.next, this.state.good]) if (v) { names.add(v.sha + '.json'); try { use(readManifest(fs.readFileSync(path.join(this.dir, v.sha + '.json'), 'utf8'))); } catch { /* dropped by pick() */ } }
+    for (const v of [this.state.next, this.state.good, this.state.kept]) if (v) { names.add(v.sha + '.json'); try { use(readManifest(fs.readFileSync(path.join(this.dir, v.sha + '.json'), 'utf8'))); } catch { /* dropped by pick() */ } }
     try {
       for (const n of fs.readdirSync(this.dir)) if (!names.has(n)) fs.rmSync(path.join(this.dir, n), { recursive: true, force: true });
       for (const n of fs.readdirSync(path.join(this.dir, 'f'))) if (!keep.has(n)) fs.rmSync(path.join(this.dir, 'f', n), { force: true });
@@ -268,4 +318,4 @@ class GameVersions {
   }
 }
 
-module.exports = { GameVersions, readManifest, CONTRACT };
+module.exports = { GameVersions, readManifest, keptRace, CONTRACT };

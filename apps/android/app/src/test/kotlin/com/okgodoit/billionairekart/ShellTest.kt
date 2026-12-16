@@ -8,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** What the WebView loads: always something that can play, and never in circles (docs/native/offline-updates.md). */
 class ShellTest {
@@ -47,6 +49,30 @@ class ShellTest {
         File(dir, "state.json").writeText(JSONObject().put("v", 1).put("shipped", "1".repeat(40)).put("good", kept('2')).put("next", if (fresh) kept('3') else JSONObject.NULL).toString())
         return GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {})
     }
+
+    @Test fun aKeptVersionLoadsOnlyWhenAsked() {
+        versions(fresh = false) // on disk: the usual ones, and a kept one from before
+        val state = File(dir, "state.json"); File(dir, "${"2".repeat(40)}.json").let { it.writeText(it.readText().replace("aaaaaaaa", "bbbbbbbb")) }
+        File(dir, "${"5".repeat(40)}.json").writeText(bundle('5', 50).replace("aaaaaaaa", "cccccccc"))
+        state.writeText(JSONObject(state.readText()).put("kept", JSONObject().put("sha", "5".repeat(40)).put("race", "cccccccc")).toString())
+        val f = Fake(); val v = GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {}); val s = Shell(v, "", f)
+        fun up() { s.onMessage("app.boot"); s.onMessage("app.ready") }
+        fun get(race: String = "cccccccc") = CountDownLatch(1).let { done -> v.update(true, race, { _, _ -> }) { done.countDown() }; assertTrue(done.await(10, TimeUnit.SECONDS)) }
+        s.onNetwork(false); s.start(); up(); assertEquals('2', v.now)
+        get(); assertTrue(s.use {}); up(); assertEquals('5', v.now) // asked for
+        assertTrue(s.use {}); up(); assertEquals('2', v.now); assertFalse(s.use {}) // and left again
+        get(); s.use {}; up(); s.onRendererGone(); up(); assertEquals('2', v.now) // a crash
+        get(); s.onRendererGone(); up(); assertEquals('2', v.now) // ready, but the page never went
+        get(); s.use {}; assertEquals('5', v.now); f.advance(Shell.BOOT_MS); assertEquals('2', v.now) // it does not start
+        // the kept version is the copy the app came with: the usual one is there to fall back to, so it is on the clock too
+        for (go in listOf<() -> Unit>({ f.advance(Shell.BOOT_MS) }, { s.onMessage("app.bootFailed", "module x") }, { s.onRendererGone() })) {
+            up(); get("aaaaaaaa"); s.use {}; assertEquals('1', v.now); go(); assertEquals('2', v.now)
+        }
+        // and if that has gone meanwhile, it is the last resort again, and never loads itself over and over
+        up(); get("aaaaaaaa"); s.use {}; File(dir, "${"2".repeat(40)}.json").delete()
+        f.advance(Shell.BOOT_MS); assertEquals('1', v.now); val n = f.loads.size; f.advance(3_600_000); assertEquals(n, f.loads.size)
+    }
+
     private val GameVersions.now get() = running.sha.first()
 
     @Test fun aVersionThatStartsIsLeftAlone() {

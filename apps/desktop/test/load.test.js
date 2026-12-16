@@ -24,9 +24,9 @@ function rig(have = []) {
   const shipped = { sha: 'shipped', downloaded: false };
   const list = have.map(sha => ({ sha, downloaded: true }));
   const versions = { enabled: true, shipped, running: shipped, job: null, answer: 'current',
-    pick: () => list[0] || shipped, loading(v) { this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
-    failed(v, why, broken) { blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); list.splice(list.indexOf(v), 1); },
-    update(o = {}) { updates.push(o.online ? 'online' : 'quiet'); return Promise.resolve(this.answer); } };
+    coming: null, pick: () => list[0] || shipped, wanted() { return this.coming || this.pick(); }, loading(v) { this.visiting = v === this.coming ? v : null; this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
+    visiting: null, failed(v, why, broken) { this.visiting = null; blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); if (list.includes(v)) list.splice(list.indexOf(v), 1); },
+    update(o = {}) { updates.push(o.kept || (o.online ? 'online' : 'quiet')); return Promise.resolve(this.answer); } };
   const c = new LoadController({ versions, origin: B, timers: timersApi, now: () => t, load: () => loads.push(versions.running.sha), onStopped: () => { stopped++; } });
   const boot = () => { c.onMessage('app.boot'); c.onMessage('app.ready'); };
   return { c, versions, list, loads, blamed, updates, tries, advance, boot, stops: () => stopped };
@@ -124,6 +124,24 @@ test('a newer version is taken on a menu after a long time away, and when the pa
   assert.deepEqual(loads, ['shipped', 'new']);
   boot(); list.unshift({ sha: 'newer', downloaded: true });
   assert.equal(c.use(), true); assert.equal(loads.at(-1), 'newer');
+});
+
+test('a kept version loads only when the page asks; leaving it, a crash, or a bad start leads to the usual one', async () => {
+  const { c, versions, loads, updates, boot, advance } = rig(['usual']), kept = { sha: 'kept', downloaded: true };
+  c.start(); boot(); c.onScreen('onlineJoin');
+  await c.get(() => {}, 'cccccccc'); assert.equal(updates.at(-1), 'cccccccc');
+  const go = () => { versions.coming = kept; assert.equal(c.use(), true); versions.coming = null; assert.equal(loads.at(-1), 'kept'); };
+  go(); boot(); assert.equal(c.use(), true); assert.equal(loads.at(-1), 'usual'); boot();
+  assert.equal(c.use(), false);
+  go(); boot(); c.onCrash('crashed'); assert.equal(loads.at(-1), 'usual'); boot();
+  go(); await advance(10000); assert.equal(loads.at(-1), 'usual'); boot();
+  // the kept version is the copy the app came with: the usual one is there to fall back to, so it is on the clock too
+  for (const bad of [() => advance(10000), () => c.onMessage('app.bootFailed', 'module x'), () => c.onCrash('crashed')]) {
+    versions.coming = versions.shipped; c.use(); versions.coming = null; assert.equal(loads.at(-1), 'shipped');
+    await bad(); assert.equal(loads.at(-1), 'usual'); boot();
+  }
+  // ready, but the page never went: no other start loads it
+  versions.coming = kept; c.onCrash('crashed'); assert.equal(loads.at(-1), 'usual');
 });
 
 test('IPC senders: the main frame of an allowed origin only', () => {

@@ -150,6 +150,9 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     app.Use((ctx, next) =>
     {
         if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
+        // a version kept for the store builds, opened at its folder; one that is gone leads to the game as it is now
+        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value!.Count(c => c == '/') == 2 && inKept.Value.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
+        { ctx.Response.Redirect("/play" + ctx.Request.QueryString); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
         return next(ctx);
@@ -167,7 +170,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);

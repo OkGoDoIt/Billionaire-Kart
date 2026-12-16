@@ -17,6 +17,8 @@ The owner asked for two things:
   the SHA-256 and size of every game file. The copy inside an app carries the same file for itself.
 - **An update is the files that changed.** The app reads the site's `bundle.json`, downloads the files whose hashes it
   does not hold, checks each one, and only then names the new version in its state file. That one write is the switch.
+- **A race can need another version.** A store build cannot change its version, so for a race with such a player the app
+  loads that player's version, kept on the site, and goes back to its usual one afterwards.
 - **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
   the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
@@ -74,7 +76,7 @@ than that. Without the file (a site from before this change) the server checks n
 
 ```
 game/state.json      {"v":1,"shipped":sha,"next":{"sha","tries","asked"}|null,"good":{"sha","tries","asked"}|null,
-                      "bad":[sha],"later":{"sha","at"}|null}
+                      "kept":{"sha","race","started"}|null,"bad":[sha],"later":{"sha","at"}|null}
 game/<sha>.json      that version's bundle.json
 game/f/<sha256>      one downloaded file, named by its hash
 ```
@@ -87,12 +89,19 @@ changes, so every version reads and writes the same save.
 complete; else the shipped copy. A download older than the shipped copy counts only when it was `asked` for (below).
 When the app itself has been updated, `asked` is cleared first, so a newer shipped copy wins.
 
+**A kept version** (`kept`) is one that Online asked for because a store player is on it. It has a place of its own and
+replaces neither `next` nor `good`, so `pick` never gives it and no file of the usual version goes. `wanted` does, once: for
+the `update.use` that follows the `update.get` that fetched it. Whatever loads next is the usual version again: the next
+`update.use` (Online needs the site's version, or the player left Online), a launch, or a start after a crash. So the way
+back asks the site for its `version.txt` at most, unless a deploy came meanwhile. The last one stays on the device, one at a
+time, and the next race on it needs no download. If the shipped copy has that race version already, it is used as it is.
+
 **When it changes:** at launch; when the app comes back after ten minutes or more away and is on the title or the main
 menu; and when the page asks, which it does only on the way into Online.
 
 **When it checks:** three seconds after the title is up, on a return to the front, when the network comes back, and on
-leaving a race, at most every ten minutes (one minute after a failure). Never during a race: entering one stops a
-download where it is, and files already fetched are kept.
+leaving a race, at most every ten minutes (one minute after a failure). While a kept version runs, it looks for what is
+newer than the usual one. Never during a race: entering one stops a download where it is, and files already fetched are kept.
 
 **What it takes by itself:** a version newer than the one running, or any different one when the running version was
 itself a download (the site was rolled back). On a metered connection it leaves more than 10 MB for later.
@@ -108,7 +117,7 @@ may take ten minutes.
 
 **Did it boot?** For a downloaded version the app expects `app.boot` within 10 seconds and `app.ready` within 60. At
 `app.bootFailed`, a renderer crash before `app.ready`, or either limit, the one before it loads. The shipped copy has no
-clock: nothing is left to fall back to.
+clock: nothing is left to fall back to. The one exception is a kept version that is the shipped copy: then the usual one is there.
 
 **What becomes of a version that did not boot** depends on why:
 
@@ -120,6 +129,9 @@ clock: nothing is left to fall back to.
 - *Anything else* (a slow start, a lost process, or a version that has booted before): it is not loaded again until the
   next launch. Two in a row, and it is left alone for a day (`later`). A launch that ends before the title counts as one.
   Going Online, and Try again there, take it at once in every case.
+
+A kept version that does not boot gives way to the usual one in the same way. One whose code fails the first time is ruled
+out for good, a damaged file is fetched again, and anything else gets another try whenever the player asks.
 
 **While nobody can see the game** nothing counts. Leaving a phone or TV app, minimizing or covering the desktop window, or
 sleep stops the clock, and it starts over on return. Closing the app from there is not a failed launch. A web process the
@@ -144,6 +156,13 @@ Added (contract still version 1): capability `updates`; request `update.get {}`,
 `current`, `failed`, or `store` (only a new app from the store can help); event `update.progress {done, total}` in
 bytes; notice `update.use {url?}`, which loads the version that is ready, with `url` as its launch link; and the optional
 field `BKShell.player`, the `bk_player` cookie an earlier build of the app was given, so its player keeps their rating.
+
+For the kept versions (below): capability `updates.kept`, and the optional arguments `update.get {race, at}`. With them the app
+fetches the version in the site's folder `at` (`/v/<race version>/`, with a `bundle.json` of its own) in place of the one the
+site serves now. The answer, the progress, and `update.use` are the same. The page sends them only to an app that has the
+capability. An app answers `invalid` to a `race` that is not 8 to 64 hex digits, or an `at` that is not its folder. While a
+kept version runs, `BKShell.kept` is true, and `update.use` with nothing new asked for goes back to the usual version. The
+page sends that, with `?go=menu`, when the player leaves Online.
 
 Retired in new apps: `live`, `liveLink`, `nav.goLive`, `app.liveAvailable`. `mode` stays `bundled` for a page that runs
 from the device. App builds from before this change still load the website, and that keeps working.
@@ -185,67 +204,159 @@ Then both carry on to what was asked for, with no extra tap.
 | 7c | A page that has just moved is told again | It does not move a second time by itself. It shows 7a | `version-check` |
 | 8a | An old open tab, or a copy from the service worker | Told, then a reload. The worker is network-first, so the reload is current. A tab that the new online module does not even load into reloads the same way | `version-check` |
 | 8b | Pages from before this change send no version | Told. They already answer `old` with a reload, after which they are current. They land on the title. One that opens Online only after the deploy gets today's online module, reports `mixed`, and moves as in 8a | `VersionTests`, `version-check` |
-| 9 | A build with updates off | Offline unaffected. Online says "Update needed" once the site's race version moves on. See below | `platform-check`, symbol check in the report |
+| 9 | A build with updates off | Offline unaffected. Online as in the second state table, below | `platform-check`, symbol check in the report |
 | 10a | The version changes again between races | 1a to 1c again. Each race records the version it began with | `VersionTests` |
 | 10b | Several players on one device | One connection and one copy of the game, so one version. Nothing to do | none needed |
 
 ## A build that may not update itself
 
-The first App Store version may ship without automatic updates, as an edition of its own with other names and fewer
-tracks. The build setting leaves the updater out of the iPhone and iPad app altogether: no downloading, no hashing, no state file, and
-no `updates` capability in the binary. The app then runs the copy it shipped with, and everything offline is
-unaffected.
+The App Store build ships without automatic updates, as an edition of its own with other names. The build setting leaves the
+updater out of the iPhone and iPad app altogether: no downloading, no hashing, no state file, and no `updates` capability
+in the binary. The app runs the copy it shipped with, and everything offline is unaffected.
 
-Online is another matter. About 80% of deploys change race code, so such a build falls behind the site within a day, and
-the owner's rule is that everyone in a race runs the same version. What is built today is the safe default: the server
-turns the old version away, and the app says "Update needed". The options:
+About 80% of deploys change race code, so such a build falls behind the site within a day. Everyone in a race still runs the
+same version. So **a room with such a player runs on that player's version, and everyone who can change version loads it
+first.** Below, a *store player* is someone whose copy cannot change, a *mover* is a browser or an app that can load any
+version it is told to, and a *kept version* is one that the site still carries for the store builds.
 
-1. **Say so, and stop there** (built). Honest, but a dead end for days at a time.
-2. **Release in step.** Hold race changes on the site until the store build is out. No code, but every track and balance
-   fix waits for store review.
-3. **Let only equal versions meet.** Rooms take the version of whoever opens them, and nobody changes version. Small,
-   but a store player could race only other store players and CPUs.
-4. **Rooms that run the store version** (recommended, not built). The site keeps the race files of the version the
-   current store build carries. A room with a store player runs on that version, and everyone who can change version
-   loads it first. All other rooms use the current version.
+(Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple has
+never reviewed.)
 
-Loading the website for Online inside a store build is not an option on Apple platforms: it would show content Apple
-has never reviewed.
+### The rules
 
-### Option 4 in detail
+1. **The list.** `apps/store-versions.json` names every store build in use: the store, the app's version, the commit it was
+   built from, and the race version that commit has. A deploy builds each one again from its commit, with that commit's own
+   lockfile and builder, and publishes it under `/v/<race version>/`.
+2. **A kept version is the normal website's copy**, with the original names. Only the store app shows altered ones. The
+   edition's checks prove that both have the same race version.
+3. **The server follows the site.** It reads the kept versions from the same folder as `race.txt`, every two seconds. A kept
+   folder counts only if its own `race.txt` agrees with its name.
+4. **A room's version** is that of its store player. With none, it is the version the site serves now. With several, it is
+   that of the one who came first, and nobody with a copy that cannot run it gets in. A race always ends on the version it
+   began on.
+5. **Nobody changes version unless a store player is in the room** (or the site was updated, as before). Moving happens
+   between races. The room holds its timers for each one who is moving (`UpdateWaitSeconds`). Until the page has left, the
+   move is called off as soon as it has no point any more: the store player has gone, or this player has left the room.
+6. **Find a Race** keeps store players company and leaves everyone else alone where it can. The order is below.
+7. **Going back is automatic.** When the last store player has left, the room moves back to the current version. Someone who
+   leaves Online on a kept version is taken back to the current one, at the main menu.
+8. **A kept version has the tracks and racers of its day.** The room offers only what its version has, so a track added since
+   is not picked there.
 
-It holds, with one condition: **an edition must not differ in the files that decide a race.** If the store edition changed
-`src/content/racers.js` or left out track modules, its race version would never match any site version. Every browser that
-joined a store player would then have to load the edition itself, altered names included. So what makes an edition
-different (names, pictures, which tracks and racers are listed) has to live in files outside the race version, for
-example an `edition.js` that the lists are filtered through. Then a store build and the site at the same commit have the
-same race version.
+**Where Find a Race leads**, best first. Among equals, the closest rating wins, as before.
 
-- **On the site.** A deploy also publishes each kept version under `/v/<race version>/`: that version's complete copy with
-  its own `bundle.json`. Files that did not change are hard links, so a kept version costs a few megabytes on disk. The
-  owner, or the release script, names the versions to keep. A short list in `/admin` fits, because a version must stay as
-  long as its store build is in use.
-- **A browser** told `{t:"old", race, at:"/v/<race>/"}` opens that folder with `?go=online&room=CODE`, plays, and returns to
-  `/` when it leaves Online. The origin is the same, so the save, the player, and the service worker carry on. It
-  costs one page load, about 1.6 MB when nothing is cached and far less when most files are unchanged.
-- **An updating app** does what it does for a rollback (`asked`), with the folder's `bundle.json`. Most files are on the
-  device already. It goes back to the current version through its normal check.
-- **In a friends' room** the room takes the store version when a store player joins, between races only, with the
-  same wait as for a deploy. It goes back when the last store player has left.
-- **In public matchmaking** a store player is placed first in an open room that already runs their version. Otherwise they
-  open one. Others are sent to a waiting store player only when no current room has company, so most players never
-  change version, and a store player is not left alone while anyone is looking for a race.
-- **How many versions.** The one in the store and the one before it, because people update over days. Beyond that the
-  answer is "Update needed", which by then is true and can be acted on.
-- **Two store versions in one room** cannot be solved by loading files, because neither device can change. The second
-  player is told that the room runs another version.
-- **Racers and tracks the edition lacks.** The store build names what it has in its `hello`. The room offers only what every
-  member has: tracks on the ballot, racers in the picker, and CPU racers. A racer whose name differs is the same
-  id on the wire, so each device shows its own name for it.
+| A mover, or anyone on the current version | A store player whose version is not the current one |
+|---|---|
+| 1. A store player waiting alone, who is not in the middle of a race | 1. A room on their version |
+| 2. A room on the current version | 2. A current room still in its lobby, the one with the fewest people |
+| 3. Any other room with a store player | 3. A current room with one person in it |
+| 4. A new room | 4. A new room. The next person who looks for a race is sent there |
 
-**What it needs from today's design, and has:** the server compares versions in one place per room (`Room.Present`) and
-already pins a race to the version it began on. `{t:"old"}` already names the version to move to. The apps already take
-any version the site names, older ones included, and files are found by content. **Rough size:** about a third of this
-change. The server part is the largest (a version per room, matchmaking, and the shared content lists, perhaps 200 lines
-and their tests). The site builder, the deploy scripts, the page, and each app's updater need a few dozen lines each.
-Splitting the edition's content out of the race files comes first, and it belongs to the edition work.
+A store player therefore never interrupts a group that is already racing together, and never waits while somebody else is
+looking. A store player on the current version is matched like anyone else.
+
+### State table for kept versions
+
+"Current" is the version the site serves now, and K is the store player's version, which the site keeps. "Told" and "moves"
+are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`. An app fetches what it lacks of K, and comes back with
+no download. "Real apps" here: the App Store edition on an iPhone, left behind by a deploy, with the Android, iPad, Apple TV, and
+Mac apps one after the other (simulators, 16 December 2026).
+
+| # | Situation | What happens | Proof |
+|---|---|---|---|
+| K0 | Nobody in the room has a copy that cannot change | As before. No kept version is ever mentioned | `VersionTests`, `KeptVersionTests` |
+| K1 | A store player goes Online on K | Straight in, with nothing to do or to see | `KeptVersionTests`, `version-check`, real apps |
+| K2 | The same, but the site does not keep K, or its folder is damaged | "Update needed", as before. It is true by then: a newer app is in the store | `KeptVersionTests`, `version-check` |
+| K3 | The store player's version is also the current one | One version for all, and nobody moves | `KeptVersionTests` |
+| K4 | A store player makes a friends' room; a mover on the current version joins | The mover gets the seat at once, moves, and is back in it. The store player sees them as reconnecting meanwhile | `KeptVersionTests`, `version-check`, real apps |
+| K5 | A mover is the host, in the lobby or picking a track; a store player joins | The room changes to K. Everyone else is told and moves. The host keeps the room, the racer, and the host's seat | `KeptVersionTests`, `version-check` |
+| K6 | A store player joins while a race is on | The race ends as it began. The store player waits and is told a race is on. At the results the others see them for five seconds, move, and are back at the same results. Someone who leaves the room before that stays on the current version | `KeptVersionTests`, `version-check` |
+| K7 | The same in the middle of a cup | As K6. The cup's points, places, and next track are kept | `KeptVersionTests` |
+| K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
+| K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check`, real apps |
+| K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`). One that does not moves only once they are back | `KeptVersionTests` |
+| K11 | A second store player on K joins | One room, on K | `KeptVersionTests` |
+| K12 | A second store player, on another version, joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
+| K13 | An app or page that can only move to the current version | In a room on K: not let in, as K12. When it is there first: the store player is not let in. Find a Race never brings the two together | `KeptVersionTests` |
+| K14 | Find a Race, every combination | The two lists above | `KeptVersionTests`, `version-check`, real apps |
+| K15 | The store player waits alone in public and a mover is sent there | The seat is taken at once, so the race waits for the mover, and the next person is not sent there as well | `KeptVersionTests` |
+| K16 | Deploy while a room runs on K | Nothing. Its people stay on K, and the race goes on. New ones move from the new current version to K | `KeptVersionTests` |
+| K17 | Deploy while a store player on the then current version is in a room | That version is on the list already, so the room stays on it and nobody moves | `KeptVersionTests` |
+| K18 | Deploy that takes K off the list, with people on it | As for any deploy: told after the race. The others move to the current version, and the store player sees "Update needed" | `KeptVersionTests` |
+| K19 | Rollback | Kept versions are the ones on `main`'s list, whichever commit is deployed, so they stay. That holds for a commit that is still on the host too: its release gets the `v/` of the new upload | the list: tried on a clone, with an older commit and the list on `main`. The installer: its own functions on scratch folders, with a rollback, a repeat, and a changed list |
+| K20 | Server restart | As 1e. Rooms are gone. Pages on K say so at their hub, and find, create, or join from there as usual | as 1e; not tried from a page on K |
+| K21 | An old open tab whose version happens to be K | It is let in, and can race a store player without moving. It moves to the current version when it asks for anything that needs it | `KeptVersionTests` |
+| K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests` |
+| K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check`, unit tests, real apps |
+| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again. It is tried once, however it fails (broken code, a hang, or a lost process), and again only when the player asks | `version-check`, also with a stand-in for an app; unit tests; real apps for broken code |
+| K25 | An old address of a kept version that is gone | Leads to the current version | `version-check` |
+| K26 | A page reloads while on K | Back into the same room on K, with no tap. An app that starts over there (a crash, or closed and opened again) is on its usual version, at the title | `version-check`, unit tests, real apps |
+| K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |
+| K28 | The store player leaves while the others read the results, or while a mover still fetches K | The move is called off with no page load: they stay in the room, on the version they have. A mover whose page has left already arrives, is told, and goes back | `KeptVersionTests`, `version-check` |
+| K29 | The mover reloads into the current version during a race on K | Told K, moves, and drives their kart again if the race is still on | `KeptVersionTests` |
+| K30 | Leave Online on K | The current version loads, at its main menu | `version-check`, real apps |
+| K31 | Several players on one device | One connection and one copy. Nothing to do | none needed |
+
+### What a move costs
+
+Measured on 16 December 2026 in Chrome at 1.5 Mbit/s with 100 ms of delay, through the site's own nginx rules, from pressing
+Join to being back in the room. The two versions differed in one race file and one screen.
+
+| On the device already | To the kept version | Back to the current one |
+|---|---|---|
+| Nothing | 14.6 to 16.0 s, 2.2 to 2.6 MB | 11.2 to 13.3 s, 1.7 to 2.1 MB |
+| The current version, in the browser's cache only | 13.1 to 14.0 s, 1.9 to 2.2 MB | 2.4 s, 32 KB |
+| The current version, kept by the service worker (anyone who has played before) | 2.7 s, 71 KB | 2.5 s, 32 KB |
+
+Real versions lie further apart. Comparing the last month of `main`: of the 976 KB of code that a page starts with, 574 KB was
+different after a week and 704 KB after four. That adds three to four seconds to the 2.7 (worked out, not measured). Every case
+stays inside the 30 seconds that a room waits. Meanwhile the player sees "Updating the game" with how far it
+is; after a race, once the results have been up for five seconds.
+
+### On the web page
+
+- A browser says `move: "any"` in its `hello`, and a copy in an app without updates `move: "none"` (`canMove` in
+  `src/core/server.js`). An app that updates says `"any"` if its shell has the capability `updates.kept`. Every app
+  built since has it. Older ones say `"site"`.
+- Before it leaves for `/v/K/`, the page asks for every file that version starts with (`fetchKept`), behind the usual
+  "Updating the game". It then opens `/v/K/?go=online&room=CODE`.
+- Over there it is an ordinary copy of the game, with the same save and the same player. Its address keeps the way back into
+  the room. Links it shares name the site's own address, installing it installs the game itself, and it has no service
+  worker of its own.
+- The site's service worker serves it. A file that the device already holds, going by the hash in the kept version's
+  `bundle.json`, is not fetched again.
+- It works from `/play`, where the game lives, and from `/`, which opens the game for a link such as `/?room=CODE`.
+
+### The list and the deploy
+
+`apps/store-versions.json`, one line for each store build that people may still have:
+
+```json
+[
+  {"store":"appstore","version":"1.0","commit":"<40 digits>","race":"<14 digits>"}
+]
+```
+
+When a build goes to review: `node tools/keep-versions.mjs --add appstore 1.0 <commit>`, commit the file, and let it deploy
+**before** the app is released. The commit has to be on GitHub, on `main` or under a tag, because the deploy builds it
+again. Keep the build in the store and the one before it, because people update over days. Take a line out when hardly
+anyone has that build any more; its players are then told to update.
+
+A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` after it has built the site:
+
+- It builds every commit on the list from nothing but that commit, and stops the deploy if one no longer comes out with the
+  race version the list names.
+- It puts the files that version's `bundle.json` names into `v/<race version>/`. Files that the site has too are hard links,
+  on the way up (`rsync -H`) and on the host. So the folder is part of the release: it goes live, is replaced, and is
+  rolled back with it.
+- The list is the one of the commit being deployed and the one on `origin/main` together, so deploying an older commit
+  forgets no store build.
+- The host keeps six releases and uses one again when its commit is deployed again. The installer then replaces that
+  release's `v/` with the uploaded one. **The installer on the host has to know this before the first line goes on the
+  list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
+- With an empty list it does nothing.
+
+**The server must go on speaking to every version on the list,** and the site must go on answering its requests. Until a
+version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things. So may `/ws/pad` and the messages
+between a screen and its phones (`src/pad/screen.js`, `src/pad/phone.js`): a screen on a kept version runs the code of its day,
+and the phones that join it open the site's current `/pad/`.

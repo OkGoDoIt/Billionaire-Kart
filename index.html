@@ -82,7 +82,11 @@
    track of the thirteen, picked here; main.js asks for the others' files (BKBoot.more) once the title is up. */
 const STARTUP = (() => {
   const all = typeof SHELL !== 'undefined' ? SHELL : [], ids = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
-  const track = new URLSearchParams(location.search).get('track') || ids[Math.floor(Math.random() * ids.length)];
+  // a page that has just moved to another version (?go=) shows the track that the one before it did: its pictures are here already
+  const q = new URLSearchParams(location.search), LAST = 'bk-title-track';
+  let last = null; try { last = sessionStorage.getItem(LAST); } catch {}
+  const track = q.get('track') || (q.has('go') && ids.includes(last) ? last : ids[Math.floor(Math.random() * ids.length)]);
+  try { sessionStorage.setItem(LAST, track); } catch {}
   const later = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
   const ask = list => Promise.all(list.filter(path => path.endsWith('.js')).map(path => new Promise(done => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path, onload: done, onerror: done })))));
   const files = all.filter(p => !later(p));
@@ -121,9 +125,12 @@ window.BKBoot = (() => {
     if (now - heard > 20000) fail('silence');
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) news(); });
+  // a version kept for the store builds (/v/<race version>/): if it does not start, the game as it is now does, and
+  // knows that it failed (lastMove in src/core/server.js), so that it is not tried again by itself
+  const kept = !window.BKShell && /^\/v\/([0-9a-f]+)\/$/.exec(location.pathname)?.[1];
   // in an app, a broken update has to be noticed at once, not after 20 s of silence: a script that cannot even be read
   // reports here and nowhere else
-  if (window.BKShell) addEventListener('error', e => { if (e.error || e.message) fail('module', `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`); });
+  if (window.BKShell || kept) addEventListener('error', e => { if (e.error || e.message) fail('module', `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`); });
   for (const [id, color] of racers) {
     const img = new Image();
     img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'low'; img.style.setProperty('--rc', '#' + color);
@@ -140,7 +147,9 @@ window.BKBoot = (() => {
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
   function fail(reason, detail = '') {
-    if (over) return; clearInterval(watch); root.classList.add('failed');
+    if (over) return; clearInterval(watch);
+    if (kept) { let way = ''; try { sessionStorage.setItem('bk-moved-to', 'failed:' + kept); way = location.search; } catch {} location.replace('/play' + way); return; }
+    root.classList.add('failed');
     if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: String(detail).slice(0, 200) } }); }
   }
   return {
@@ -166,11 +175,11 @@ window.BKBoot = (() => {
 // offline copy, which would compete with the game's own first load.
 if ('serviceWorker' in navigator) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || window.BKShell?.mode === 'bundled';
-  const gameScope = new URL('./', location.href).href;
+  const gameScope = new URL('./', location.href).href, kept = /\/v\/[0-9a-f]+\/$/.test(gameScope);   // a kept version has no worker of its own: the site's serves it too
   if (local) navigator.serviceWorker.getRegistration(gameScope).then(r => {
     if (r?.scope === gameScope) return r.unregister();
   }).catch(() => {});
-  else BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
+  else if (!kept) BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
 }
 </script>
 </body>

@@ -14,9 +14,22 @@
      - Safari, which reuses scripts the page before had preloaded, is current after one reload as well;
      - a page that keeps getting one old file never loops and never gets in: it says so, and Try again works once the
        file is right.
+   Then the same server with two real versions side by side: the site's, and the one a store build carries, which cannot
+   change (the second state table in the same document; the numbers there are K1 and so on):
+     - a store player, left behind by a deploy, makes a friends' room; a browser joins by link, moves, and they race, each
+       on files of the same version; when the store player leaves, the browser is back on the site's version;
+     - a store player joins a browser's room; leaving Online leads back to the main menu of the current game;
+     - Find a Race brings the two together, in whichever order they come;
+     - a page that is reloaded, or that is closed and opened again, on a kept version;
+     - two store builds of different versions; a store build whose version is no longer kept;
+     - a move that has lost its point is called off: the store player leaves while the others read the results or fetch the
+       version, or one of the others leaves the room;
+     - a kept version that lacks a file, that does not start, or that has gone; with strangers and with friends;
+     - an app that updates, whose kept version does not start: it is tried once, and again only when asked;
+     - Safari there and back.
    Builds and starts the server itself, on its own port (BK_PORT, 5213) and database, and removes both. Needs Playwright's
    Chromium and WebKit (npx playwright install chromium webkit).
-   Usage: node tools/version-check.mjs [--out dir] */
+   Usage: node tools/version-check.mjs [--out dir] [--kept: only the second part] */
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, openSync, symlinkSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -25,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
 import { takeSlot } from './slot.mjs';
 import { siteMaker } from './site-variants.mjs';
+import { keep } from './keep-versions.mjs';
 
 await takeSlot('version check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,10 +74,11 @@ try {
   const serverHas = async race => { for (let n = 0; n < 40; n++) { if ((await health())?.race === race) return true; await new Promise(r => setTimeout(r, 250)); } return false; };
   ok(await serverHas(A.race), 'the server takes its race version from the site');
 
-  try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
-  catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }); }
-  const player = async (name, at = browser) => {
-    const ctx = await at.newContext({ viewport: { width: 1280, height: 720 } });
+  const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
+    .catch(() => chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }));
+  browser = await launch();
+  const player = async (name, on = null) => {
+    const ctx = await (on || browser).newContext({ viewport: { width: 1280, height: 720 } });
     await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
     const page = await ctx.newPage();
     page.loads = 0; page.who = name;
@@ -72,8 +87,9 @@ try {
     return page;
   };
   const screen = (p, name, ms = 60000) => p.waitForFunction(n => window.BK?.app?.menus?.screen?.spec.name === n, name, { timeout: ms }).then(() => true, () => false);
-  const title = async (p, url = '') => { await p.goto(BASE + 'play' + url); await screen(p, 'title'); await p.waitForTimeout(700); p.loads = 0; await p.keyboard.press('Enter'); };
-  const version = p => p.evaluate(async () => (await import('/src/core/version.js')).raceVersion());
+  const title = async (p, url = '') => { await p.goto(BASE + (url ? '' : 'play') + url);   // a link opens the game at /, as links always have; without one the game is at /play
+    await screen(p, 'title'); await p.waitForTimeout(700); p.loads = 0; await p.keyboard.press('Enter'); };
+  const version = p => p.evaluate(async () => (await import(new URL('src/core/version.js', location.href).href)).raceVersion());
   const inRoom = (p, code, name) => p.waitForFunction(([c, n]) => { const o = window.BK?.app?.online; return o?.conn?.ready && !o.updating && o.room?.code === c && o.mine()?.connected && BK.app.menus.screen?.spec.name === n; }, [code, name], { timeout: 60000 }).then(() => true, () => false);
   const words = p => p.evaluate(() => document.querySelector('.menu-layer')?.innerText.replace(/\s+/g, ' ').trim());
   const press = (p, label) => p.evaluate(l => [...document.querySelectorAll('.menu-layer .btn')].find(b => b.querySelector('.btn-label')?.textContent === l).click(), label);
@@ -81,6 +97,11 @@ try {
   const ready = p => p.waitForFunction(() => window.BK?.app?.online?.state === 'ready', null, { timeout: 60000 }).then(() => true, () => false);
   const shot = (p, name) => p.screenshot({ path: join(out, name + '.png') });
 
+  const pick = async p => { if (await screen(p, 'onlineRacers', 10000)) await p.evaluate(() => document.querySelector('.r-go').click()); };
+  const racing = p => p.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.time > 3, null, { timeout: 60000 }).then(() => true, () => false);
+  let code = null;
+
+  if (!process.argv.includes('--kept')) {
   // current already: straight in, the page never reloads
   const one = await player('one'), two = await player('two');
   await title(one); await screen(one, 'main');
@@ -101,8 +122,7 @@ try {
   // the first page has been in the hub all along: it is moved when it asks for a room, and gets the room
   await press(one, 'Race with Friends');
   ok(await one.waitForFunction(() => window.BK?.app?.online?.room && BK.app.online.conn.ready, null, { timeout: 60000 }).then(() => true, () => false) && await version(one) === B.race, 'a page in the hub across a deploy asks for a room, moves, and gets its room with no second tap');
-  let code = await one.evaluate(() => BK.app.online.room.code);
-  const pick = async p => { if (await screen(p, 'onlineRacers', 10000)) await p.evaluate(() => document.querySelector('.r-go').click()); };
+  code = await one.evaluate(() => BK.app.online.room.code);
   await pick(one);
 
   // an old tab with a friend's link
@@ -122,7 +142,6 @@ try {
   await one.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
   await one.waitForTimeout(500);
   await one.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
-  const racing = p => p.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.time > 3, null, { timeout: 60000 }).then(() => true, () => false);
   ok((await Promise.all([one, two].map(racing))).every(Boolean), 'a race starts');
   one.loads = two.loads = 0;
   deploy(A); await serverHas(A.race);
@@ -212,6 +231,275 @@ try {
     ok(await inRoom(four, code, 'onlineRoom') && four.loads === 1 && await version(four) === site.race, `Safari: a deploy in the lobby, and back in the room after one reload (${four.loads} reloads, ${await version(four)})`);
   }
   await shot(four, 'safari');
+  await four.context().close();
+  }
+
+  // ---------- two versions side by side ----------
+  if (!browser.isConnected()) browser = await launch();
+  safari ||= await webkit.launch({ headless: true });
+  const step = msg => console.log(`     ${msg}`);
+  const K = A, N = B;   // the store build's version, and the site's
+  const keptStats = keep(N.dir, K.dir), folder = `/v/${K.race}/`;
+  deploy(N);
+  const keeps = async (...races) => { for (let n = 0; n < 40; n++) { if (JSON.stringify((await health())?.kept) === JSON.stringify(races)) return true; await new Promise(r => setTimeout(r, 250)); } return false; };
+  ok(await serverHas(N.race) && await keeps(K.race), `the site serves ${N.race} and keeps ${K.race}: ${keptStats.files} files, ${keptStats.linked} of them shared, ${Math.round(keptStats.bytes / 1024)} KB more`);
+
+  /* A store build as the server sees it: the game from its own files at an app's own address, with no way to update them. */
+  const APP = 'https://appassets.androidplatform.net', TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', webp: 'image/webp', png: 'image/png', mp3: 'audio/mpeg', woff2: 'font/woff2' };
+  const storeApp = async (name, site, shell = {}) => {
+    const page = await player(name), files = page.runs = { site };
+    await page.context().route(APP + '/**', r => {
+      const path = new URL(r.request().url()).pathname.slice(1) || 'index.html';
+      if (files.hang && path === 'src/main.js') { r.fulfill({ contentType: 'text/javascript', body: 'await new Promise(() => {});' }); return; }
+      try { r.fulfill({ contentType: TYPES[path.split('.').pop()] || 'application/octet-stream', body: readFileSync(join(files.site.dir, path)) }); } catch { r.fulfill({ status: 404 }); }
+    });
+    await page.context().addInitScript(([site, more]) => {
+      if (!location.host.startsWith('appassets.')) return;
+      window.BKShell = { v: 1, platform: 'ios', os: 'ios', form: 'desktop', store: 'appstore', shellVersion: '1.0.0', shellBuild: '1', caps: [], mode: 'bundled', liveOrigin: site, bundledBuild: '', launchUrl: null, save: {}, post() {}, listen() {},
+        ...more, ...JSON.parse(sessionStorage.getItem('test-shell') || '{}') };
+      if (more.caps) Object.assign(window.BKShell, { post: text => window.__post(text), listen: fn => { window.__hear = fn; } });
+    }, [BASE.slice(0, -1), shell]);
+    await page.context().grantPermissions(['local-network-access'], { origin: APP }).catch(() => {});   // Chrome asks before a page of a public address talks to this machine
+    page.on('console', m => { if (m.type() === 'error') console.log(`     ${name}: ${m.text()}`); });
+    await page.goto(APP + '/'); await screen(page, 'title'); await page.waitForTimeout(700); page.loads = 0; await page.keyboard.press('Enter'); await screen(page, 'main');
+    await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 20000 });
+    await press(page, 'Online');
+    return page;
+  };
+  /* An app that updates, as its page sees it: it fetches the kept version at once, loads it when asked, and goes back to its
+     usual one when told, or when the kept one `hangs` (here after a second, not ten). page.runs.starts counts the loads. */
+  const updatingApp = async name => {
+    let page, coming = false;
+    const load = async (kept, url) => {
+      Object.assign(page.runs, { site: kept ? K : N, hang: kept && page.runs.hangs, starts: (page.runs.starts || 0) + (kept ? 1 : 0) });
+      await page.evaluate(s => sessionStorage.setItem('test-shell', s), JSON.stringify({ kept, launchUrl: url }));
+      await page.goto(APP + '/', { waitUntil: 'commit' }).catch(() => {});
+      if (page.runs.hang) setTimeout(() => load(false, url), 1000);
+    };
+    const context = browser.contexts().length;
+    const opened = storeApp(name, N, { store: null, caps: ['updates', 'updates.kept'] });
+    for (let n = 0; browser.contexts().length === context && n < 100; n++) await new Promise(r => setTimeout(r, 10));
+    await browser.contexts().at(-1).exposeBinding('__post', ({ page: p }, text) => {
+      const m = JSON.parse(text);
+      if (m.cmd === 'update.get') { coming = !!m.args.race; p.evaluate(id => window.__hear(JSON.stringify({ re: id, ok: true, value: { result: 'ready' } })), m.id).catch(() => {}); }
+      else if (m.cmd === 'update.use') { const kept = coming; coming = false; setTimeout(() => load(kept, m.args.url ?? null)); }
+    });
+    page = await opened;
+    return page;
+  };
+  const at = p => new URL(p.url()).pathname;
+  const ranOn = p => p.evaluate(() => Object.values(globalThis.BKR).length && [...new Set(performance.getEntriesByType('resource').map(e => e.name).filter(n => /\.js$/.test(n)).map(n => (/\/v\/[0-9a-f]+\//.exec(n) || ['/'])[0]))].join());
+  const friendsRoom = async p => { await press(p, 'Race with Friends'); await p.waitForFunction(() => BK.app.online.room && BK.app.online.conn.ready, null, { timeout: 20000 }); await pick(p); return p.evaluate(() => BK.app.online.room.code); };
+  const others = (p, n) => p.waitForFunction(n => BK.app.online.room?.members.filter(m => m.connected).length === n, n, { timeout: 60000 }).then(() => true, () => false);
+  const moved = async (p, race, path) => (await p.waitForFunction(([path, r]) => location.pathname === path && window.BK?.app?.online?.conn?.ready && !BK.app.online.updating && BK.app.online.conn.opts.race === r, [path, race], { timeout: 60000 }).then(() => true, () => false)) && await version(p) === race;
+
+  // K1, K4: the store player's room, and a friend's link opened at the site's front door
+  const shop = await storeApp('store app', K);
+  ok(await ready(shop) && await shop.evaluate(() => BK.app.online.conn.opts.move === 'none') && await version(shop) === K.race, 'K1: a store build from before the deploy goes straight into Online');
+  code = await friendsRoom(shop);
+  const pal = await player('friend');
+  await title(pal, `?room=${code}`);
+  const palMoved = await moved(pal, K.race, folder); await pick(pal);
+  ok(palMoved && await inRoom(pal, code, 'onlineRoom'), 'K4: a friend on the current version opens the link, moves, and is in the store player’s room');
+  ok(pal.loads === 1, `with one page load (${pal.loads})`);
+  ok(await others(shop, 2) && shop.loads === 0 && await ranOn(pal) === folder, `every script of the friend’s page is the kept version’s (${await ranOn(pal)})`);
+  ok(await pal.evaluate(c => location.search === `?go=online&room=${c}` && document.querySelector('link[rel=manifest]').href === location.origin + '/manifest.webmanifest', code), 'its address holds the way back, and installing it would install the game itself');
+  await shot(pal, 'kept-room-friend'); await shot(shop, 'kept-room-store');
+  // K26
+  pal.loads = 0; await pal.reload();
+  ok(await inRoom(pal, code, 'onlineRoom') && at(pal) === folder && pal.loads === 1, 'K26: a reload there is back in the room, with no tap');
+  // they race, on the same files
+  for (const p of [shop, pal]) await p.evaluate(() => { BK.app.online.auto = true; });
+  await shop.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
+  await shop.waitForTimeout(500); await press(shop, 'Start');
+  ok((await Promise.all([shop, pal].map(racing))).every(Boolean), 'the two race');
+  const karts = await Promise.all([shop, pal].map(p => p.evaluate(() => { const kv = BK.app.session.race.karts; return kv.length; })));
+  ok(karts.join() === '2,2' && await version(pal) === await version(shop), `on one version (${await version(shop)})`);
+  await shot(pal, 'kept-race-friend'); await shot(shop, 'kept-race-store');
+  // K10, K9: the store player goes in the middle of it
+  pal.loads = 0;
+  await shop.evaluate(() => BK.app.online.leaveRace());
+  await pal.waitForTimeout(4000);
+  ok(pal.loads === 0, 'K10: the store player leaves during the race, and the friend’s race goes on');
+  await pal.evaluate(() => { const A = BK.app; A.online.leaveRoom(); A.online.toScene(() => A.online.show('online')); });
+  await screen(pal, 'online');
+  ok(at(pal) === folder && pal.loads === 0, 'a hub on the kept version: nothing to load until it is needed');
+  await press(pal, 'Race with Friends');
+  ok(await moved(pal, N.race, '/play') && await pal.waitForFunction(() => BK.app.online.room, null, { timeout: 20000 }).then(() => true, () => false) && pal.loads === 1, 'a room of their own is on the current version, with no second tap');
+  await pick(pal);
+
+  // K5, K9: the other way round
+  code = await pal.evaluate(() => BK.app.online.room.code); pal.loads = 0;
+  await shop.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 });
+  await shop.evaluate(c => BK.app.online.join(c), code); await pick(shop);
+  ok(await inRoom(pal, code, 'onlineRoom') && await moved(pal, K.race, folder) && await pal.evaluate(() => BK.app.online.room.host === BK.app.online.you && !!BK.app.online.mine().racer), 'K5: a store player joins a browser’s room, and the host is back in it on their version, still the host');
+  await shop.evaluate(() => BK.app.online.leaveRoom());
+  ok(await moved(pal, N.race, '/play') && await inRoom(pal, code, 'onlineRoom') && pal.loads === 2, 'K9: they leave, and the room goes back by itself');
+
+  // K28: the store player is gone again before the host's page has left
+  await pal.route('**' + folder + 'vendor/three/build/three.core.js', async r => { await new Promise(t => setTimeout(t, 2500)); await r.continue().catch(() => {}); });
+  await pal.waitForTimeout(500); pal.loads = 0;
+  await shop.evaluate(c => BK.app.online.join(c), code);
+  ok(await pal.waitForFunction(() => /Updating the game/.test(document.querySelector('.menu-layer')?.innerText || ''), null, { timeout: 5000 }).then(() => true, () => false), 'a store player comes into the lobby, and the host’s page gets ready to move');
+  await shop.evaluate(() => BK.app.online.leaveRoom());
+  ok(await inRoom(pal, code, 'onlineRoom'), 'K28: they go before it has moved: the host is back in the lobby');
+  await pal.waitForTimeout(4000);
+  ok(pal.loads === 0 && at(pal) === '/play' && await inRoom(pal, code, 'onlineRoom') && !(await pal.evaluate(() => document.querySelector('.ol-pill'))), 'and stays there, without one page load');
+  await pal.unrouteAll({ behavior: 'ignoreErrors' });
+  await pal.evaluate(() => BK.app.online.conn.t.close());
+  ok(await pal.waitForFunction(() => !BK.app.online.conn.ready, null, { timeout: 3000 }).then(() => true, () => false) && await inRoom(pal, code, 'onlineRoom') && pal.loads === 0, 'a connection that drops after that comes back as usual');
+  await shop.evaluate(c => BK.app.online.join(c), code);
+  ok(await moved(pal, K.race, folder) && await inRoom(pal, code, 'onlineRoom') && pal.loads === 1, 'the next store player to come is met as ever');
+  await shop.evaluate(() => BK.app.online.leaveRoom()); await moved(pal, N.race, '/play'); await inRoom(pal, code, 'onlineRoom');
+
+  // K6, K28: a store player comes during a race. At the results one friend leaves, the store player goes, and another comes
+  const guest = await player('guest');
+  await title(guest, `?room=${code}`); await pick(guest); await inRoom(guest, code, 'onlineRoom');
+  for (const p of [pal, guest]) await p.evaluate(() => { BK.app.online.auto = true; BK.app.online.laps = 1; });
+  await pal.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
+  await pal.waitForTimeout(500); await pal.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+  ok((await Promise.all([pal, guest].map(racing))).every(Boolean), 'two friends on the current version race');
+  await shop.evaluate(c => BK.app.online.join(c), code); pal.loads = guest.loads = 0;
+  ok((await Promise.all([pal, guest].map(p => p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults', null, { timeout: 240000 }).then(() => true, () => false)))).every(Boolean) && pal.loads + guest.loads === 0, 'K6: a store player comes meanwhile, and the race goes on to its results');
+  await guest.waitForTimeout(1200); await press(guest, 'Leave'); await guest.waitForTimeout(800);
+  await shop.evaluate(() => BK.app.online.leaveRoom());
+  ok(await inRoom(pal, code, 'onlineResults') && !(await pal.evaluate(() => document.querySelector('.ol-pill'))), 'K28: the store player leaves while the results are being read: the one who stayed goes on reading');
+  await pal.waitForTimeout(5500);
+  ok(pal.loads === 0 && await pal.evaluate(() => BK.app.menus.screen?.spec.name === 'onlineResults'), 'and is not moved when the time is up');
+  ok(guest.loads === 0 && at(guest) === '/play' && await online(guest) === 'ready' && await screen(guest, 'online', 100), 'the one who left is at the hub, and not moved either');
+  await press(guest, 'Race with Friends');
+  ok(await guest.waitForFunction(() => BK.app.online.room && BK.app.online.mine()?.connected, null, { timeout: 10000 }).then(() => true, () => false) && guest.loads === 0, 'and has a room of their own at once');
+  await guest.context().close();
+  await shop.evaluate(c => BK.app.online.join(c), code);
+  ok(await moved(pal, K.race, folder) && await inRoom(pal, code, 'onlineResults') && pal.loads === 1, 'K6: one who comes and stays: after five seconds the move, and the same results');
+  await shop.evaluate(() => BK.app.online.leaveRoom()); await moved(pal, N.race, '/play');
+  ok(await inRoom(pal, code, await pal.evaluate(() => BK.app.online.room.phase === 'results' ? 'onlineResults' : 'onlineRoom')), 'K9: and back again after they leave');
+
+  // K30
+  await shop.evaluate(() => BK.app.online.show('online'));
+  code = await friendsRoom(shop);
+  await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await pal.evaluate(c => BK.app.online.join(c), code);
+  await moved(pal, K.race, folder); await inRoom(pal, code, 'onlineRoom');
+  await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await pal.waitForTimeout(300); await pal.keyboard.press('Escape');
+  ok(await pal.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'), null, { timeout: 60000 }).then(() => true, () => false) && await version(pal) === N.race && await pal.evaluate(() => !location.search), 'K30: leaving Online on the kept version leads to the main menu of the current game');
+  await shot(pal, 'back-at-the-menu');
+
+  // K14: strangers, the store player first. (The waits are long enough for this machine to load a page.)
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await press(shop, 'Find a Race'); await shop.waitForFunction(() => BK.app.online.room?.public, null, { timeout: 20000 });
+  await pal.waitForFunction(() => BK.app.onlineState === 'ok'); await press(pal, 'Online'); await ready(pal); pal.loads = 0;
+  const pub = await shop.evaluate(() => BK.app.online.room.code);
+  await pal.route('**' + folder + 'vendor/three/build/three.core.js', async r => { await new Promise(t => setTimeout(t, 2500)); await r.continue(); });   // a slow line, so there is something to see
+  await press(pal, 'Find a Race');
+  ok(await pal.waitForFunction(() => /^Online Updating the game$/.test(document.querySelector('.menu-layer')?.innerText.replace(/\s+/g, ' ').trim() || '') && document.querySelector('.ol-update .ol-bar')?.getAttribute('aria-valuenow') > 50, null, { timeout: 10000 }).then(() => true, () => false), 'the move shows "Updating the game", and how far it is');
+  await pal.waitForTimeout(600); await shot(pal, 'kept-public-moving');
+  await pal.unrouteAll({ behavior: 'ignoreErrors' });
+  ok(await moved(pal, K.race, folder) && await pal.waitForFunction(c => BK.app.online.room?.code === c && BK.app.online.mine()?.connected, pub, { timeout: 30000 }).then(() => true, () => false) && pal.loads === 1, 'K14: Find a Race leads to the store player who waits alone, after one move');
+  ok(await shop.evaluate(() => BK.app.online.room.members.length === 2 && BK.app.online.room.phase !== 'race'), 'K15: whose race waited');
+  await shot(shop, 'kept-public-store');
+  for (const p of [pal, shop]) await p.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await press(pal, 'Find a Race');
+  ok(await moved(pal, N.race, '/play') && await pal.waitForFunction(() => BK.app.online.room?.public, null, { timeout: 30000 }).then(() => true, () => false), 'with nobody on that version left, the next race is on the current one');
+  pal.loads = 0;
+  await press(shop, 'Find a Race');
+  ok(await moved(pal, K.race, folder) && await others(shop, 2) && pal.loads === 1, 'K14: and a store player who comes second gets that company too');
+  for (const p of [pal, shop]) await p.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+
+  // K12: another store build, on a third version
+  code = await friendsRoom(shop);
+  const K2 = make('k2', 'race', 5);   // the same change as N with another page around it would be the same race version: so N itself stands in
+  ok(K2.race === N.race, 'two commits with the same race code have one race version');
+  const shop2 = await storeApp('store app 2', N);
+  await ready(shop2); await shop2.evaluate(c => BK.app.online.join(c), code);
+  ok(await shop2.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineJoin' && /That room is on a different version of the game\./.test(document.querySelector('.menu-layer').innerText), null, { timeout: 20000 }).then(() => true, () => false), `K12: two store builds that cannot meet: "${await words(shop2)}"`);
+  await shop2.waitForTimeout(800); await shot(shop2, 'another-version');
+  await shop2.keyboard.press('Escape');
+  ok(await screen(shop2, 'online', 5000), 'and Back leads to the hub');
+  await shop2.context().close();
+
+  // K23: a file of the kept version is missing. Friends are told; strangers get a race without it
+  const hidden = join(N.dir, folder, 'src/race/kart.js');
+  renameSync(hidden, hidden + '.gone');
+  const lost = await player('lost');
+  await title(lost, `?room=${code}`);
+  ok(await lost.waitForFunction(() => BK.app.online?.state === 'stuck', null, { timeout: 60000 }).then(() => true, () => false) && lost.loads === 0 && at(lost) === '/play' && /Couldn’t update the game/.test(await words(lost)), `K23: a kept version that lacks a file, on the way to a friend: "${await words(lost)}", and the page is still there`);
+  ok(await shop.waitForFunction(() => BK.app.online.room.members.length === 1, null, { timeout: 3000 }).then(() => true, () => false), 'and the friend is not kept waiting');
+  renameSync(hidden + '.gone', hidden);
+  await press(lost, 'Try again');
+  const lostMoved = await moved(lost, K.race, folder); await pick(lost);
+  ok(lostMoved && await inRoom(lost, code, 'onlineRoom'), 'Try again goes for the same room, and gets in once the file is there');
+  await lost.context().close();
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await press(shop, 'Find a Race'); await shop.waitForFunction(() => BK.app.online.room?.public, null, { timeout: 20000 });
+  renameSync(hidden, hidden + '.gone');
+  const stranger = await player('stranger');
+  await title(stranger); await screen(stranger, 'main'); await stranger.waitForFunction(() => BK.app.onlineState === 'ok'); await press(stranger, 'Online'); await ready(stranger);
+  await press(stranger, 'Find a Race');
+  ok(await stranger.waitForFunction(r => BK.app.online?.conn?.ready && BK.app.online.room?.public && BK.app.online.mine()?.connected && BK.app.online.conn.opts.race === r, N.race, { timeout: 60000 }).then(() => true, () => false) && stranger.loads === 0, 'K23: with strangers, the player gets a race on the current version instead, without a word');
+  renameSync(hidden + '.gone', hidden);
+
+  // K24: it loads and does not start. (Served broken by the network: the files on disk stay right.)
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  code = await friendsRoom(shop);
+  const broken = await player('broken');
+  await broken.route('**' + folder + 'src/game/app.js', r => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("not today")' }));
+  broken.removeAllListeners('pageerror');
+  await title(broken, `?room=${code}`);
+  ok(await broken.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.online?.state === 'stuck', null, { timeout: 60000 }).then(() => true, () => false) && await version(broken) === N.race && /Couldn’t update the game/.test(await words(broken)), 'K24: a kept version that does not start: the current game loads, and says so');
+  await broken.waitForTimeout(3000);
+  ok(broken.loads <= 2 && await online(broken) === 'stuck', `and does not go round in circles (${broken.loads} page loads)`);
+  await broken.unrouteAll(); await press(broken, 'Try again');
+  ok(await moved(broken, K.race, folder), 'Try again takes it there once it starts');
+  await broken.evaluate(() => { BK.app.online.leaveRoom(); });
+  await broken.context().close(); await stranger.context().close();
+
+  // K24 in an app. It goes back to its usual version by itself, and nobody tells the page why
+  const native = await updatingApp('app'); await ready(native);
+  ok(await native.evaluate(() => BK.app.online.conn.opts.move === 'any') && await version(native) === N.race, 'an app that updates is current, and can load any version');
+  native.runs.hangs = true;
+  code = await shop.evaluate(() => BK.app.online.room.code);
+  await native.evaluate(c => BK.app.online.join(c), code);
+  ok(await native.waitForFunction(() => window.BK?.app?.online?.state === 'stuck', null, { timeout: 60000 }).then(() => true, () => false) && native.runs.starts === 1, `K24: an app’s kept version does not start: "${await words(native)}"`);
+  await native.waitForTimeout(5000);
+  ok(native.runs.starts === 1 && await online(native) === 'stuck', `and it is not started again by itself (${native.runs.starts})`);
+  native.runs.hangs = false; await press(native, 'Try again');
+  ok(await native.waitForFunction(() => window.BKShell?.kept && window.BK?.app?.online?.conn?.ready, null, { timeout: 60000 }).then(() => true, () => false) && await version(native) === K.race && await native.evaluate(c => BK.app.online.room?.code === c, code), 'Try again takes it there once it starts');
+  await native.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); }); await native.waitForTimeout(300); await native.keyboard.press('Escape');
+  ok(await native.waitForFunction(() => window.BKShell?.kept === false && window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot') && BK.app.onlineState === 'ok', null, { timeout: 60000 }).then(() => true, () => false), 'K30: and leaving Online takes it back');
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  await press(shop, 'Find a Race'); await shop.waitForFunction(() => BK.app.online.room?.public, null, { timeout: 20000 });
+  native.runs.hangs = true; native.runs.starts = 0;
+  await press(native, 'Online'); await ready(native); await press(native, 'Find a Race');
+  ok(await native.waitForFunction(() => window.BK?.app?.online?.conn?.ready && BK.app.online.room?.public && BK.app.online.mine()?.connected, null, { timeout: 60000 }).then(() => true, () => false) && native.runs.starts === 1 && await version(native) === N.race, `K24: with strangers, one try, and then a race on the current version (${native.runs.starts})`);
+  await native.context().close();
+
+  // K25: an address that was kept somewhere
+  await pal.goto(BASE + `v/${'0'.repeat(14)}/?go=online`);
+  ok(await moved(pal, N.race, '/play') && await screen(pal, 'online'), 'K25: the address of a kept version that is gone leads to the current game, and into Online');
+  await pal.goto(BASE + folder.slice(1));
+  ok(await screen(pal, 'title') && at(pal) === '/play', 'and a kept version opened for anything but a race does too');
+
+  // K2: the store build's version is dropped
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  rmSync(join(N.dir, 'v'), { recursive: true }); await keeps();
+  await press(shop, 'Race with Friends');
+  ok(await shop.waitForFunction(() => BK.app.online?.state === 'store', null, { timeout: 20000 }).then(() => true, () => false), `K2: no longer kept: "${await words(shop)}"`);
+  await shot(shop, 'update-needed');
+  keep(N.dir, K.dir); await keeps(K.race);
+  await shop.keyboard.press('Escape'); await screen(shop, 'main'); await press(shop, 'Online'); await ready(shop);
+
+  // Safari there and back
+  code = await friendsRoom(shop);
+  const five = await player('five', safari);
+  await title(five, `?room=${code}`);
+  const fiveMoved = await moved(five, K.race, folder); await pick(five);
+  ok(fiveMoved && await inRoom(five, code, 'onlineRoom') && five.loads === 1, 'Safari: to the store player’s room, with one page load');
+  await shot(five, 'safari-kept');
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  ok(await moved(five, N.race, '/play') && await inRoom(five, code, 'onlineRoom') && five.loads === 2, 'Safari: and back in the same room on the current version');
+  step(`pictures in ${out}`);
 } catch (e) { ok(false, e.stack || String(e)); }
 finally { await browser?.close().catch(() => {}); await safari?.close().catch(() => {}); }
 console.log(fails ? `version-check: ${fails} failed` : 'version-check: ok');

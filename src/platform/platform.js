@@ -177,15 +177,19 @@ const P = {
   /** A newer copy of the game for the device (apps with 'updates'; docs/native/offline-updates.md). */
   update: {
     /** Fetch the version the site serves now. 'ready' (use() loads it), 'current' (this is it), 'failed', or 'store'
-        (only a new app can help). onProgress(done, total) in bytes. A download may take minutes; the app itself gives
-        up on a connection that stops. */
-    async get(onProgress) {
+        (only a new app can help). With `kept` ({ race, at }), not that one but the version the site keeps in the folder
+        `at` (apps with 'updates.kept'). onProgress(done, total) in bytes. A download may take minutes; the app itself
+        gives up on a connection that stops. */
+    async get(onProgress, kept = null) {
       if (!has('updates')) return 'store';
+      if (kept && !has('updates.kept')) return 'failed';
       const off = onProgress ? P.on('updateProgress', d => onProgress(+d.done || 0, +d.total || 0)) : () => {};
-      const r = await request('update.get', {}, { timeout: 15 * 60000 });
+      const r = await request('update.get', kept || {}, { timeout: 15 * 60000 });
       off();
       return r.ok && ['ready', 'current', 'store'].includes(r.value.result) ? r.value.result : 'failed';
     },
+    /** This page is a kept version, loaded for a race online: use() with nothing new asked for goes back to the usual one. */
+    kept: shell?.kept === true,
     /** Load the version that is ready, opening `url` (a game link) in it. */
     use(url = null) { notify('update.use', url ? { url: String(url) } : {}); },
   },

@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private fun caps(): JSONArray {
         val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake")
-        if (versions.enabled) caps.put("updates")
+        if (versions.enabled) caps.put("updates").put("updates.kept")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
@@ -400,6 +400,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("liveOrigin", cfg.liveOrigin)
         .put("player", oldPlayer ?: JSONObject.NULL)
         .put("bundledBuild", bundledBuild)
+        .put("kept", versions.visiting != null)
         .put("launchUrl", launchUrl ?: JSONObject.NULL)
         .put("save", store.snapshotJson())
         .put("insets", insetsCss)
@@ -474,8 +475,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (!versions.enabled) return false
                 val reply = bridge.current ?: return true
                 if (id == null) return true
+                val kept = GameVersions.keptRace(args)
+                if (kept == null) {
+                    bridge.error(reply, id, "invalid", cmd)
+                    return true
+                }
                 var told = 0L
-                versions.update(online = true, progress = { done, total ->
+                versions.update(online = true, kept = kept.ifEmpty { null }, progress = { done, total ->
                     val now = SystemClock.elapsedRealtime()
                     if (done == total || now - told >= 100) {
                         told = now

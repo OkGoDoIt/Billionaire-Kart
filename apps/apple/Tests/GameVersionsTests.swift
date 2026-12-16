@@ -23,6 +23,8 @@ final class GameVersionsTests: XCTestCase {
     private let home = FileManager.default.temporaryDirectory.appendingPathComponent("versions-\(UUID().uuidString)")
     private var root: URL!
     private var site: Build?
+    /// Versions kept for store builds, by race version.
+    private var keeps: [String: Build] = [:]
     private var alter: ((String, Data?) async throws -> Data?)?
     private var asked: [String] = []
     private var time = Date(timeIntervalSince1970: 1_000_000_000)
@@ -51,7 +53,9 @@ final class GameVersionsTests: XCTestCase {
             let path = name.components(separatedBy: "?")[0]
             self.lock.withLock { self.asked.append(path) }
             try Task.checkCancellation()
-            let plain = self.site.flatMap { path == "version.txt" ? Data(($0.sha + "\n").utf8) : path == "bundle.json" ? $0.bundle : $0.files[path].map { Data($0.utf8) } }
+            let parts = path.split(separator: "/", maxSplits: 2).map(String.init), folder = parts.count == 3 && parts[0] == "v"
+            let name = folder ? parts[2] : path, from = !folder ? self.site : self.site == nil ? nil : self.keeps[parts[1]]
+            let plain = from.flatMap { path == "version.txt" ? Data(($0.sha + "\n").utf8) : name == "bundle.json" ? $0.bundle : $0.files[name].map { Data($0.utf8) } }
             let body = self.alter == nil ? plain : try await self.alter!(path, plain)
             guard let body, body.count <= max else { throw URLError(.networkConnectionLost) }
             return body
@@ -69,8 +73,8 @@ final class GameVersionsTests: XCTestCase {
         let url = v.running.downloaded ? v.downloadedFile(path) : root.appendingPathComponent(path)
         return url.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
-    private func update(_ v: GameVersions, online: Bool = false) async -> String {
-        await withCheckedContinuation { c in DispatchQueue.main.async { v.update(online: online, progress: { _, _ in }, done: { c.resume(returning: $0) }) } }
+    private func update(_ v: GameVersions, online: Bool = false, kept: String? = nil) async -> String {
+        await withCheckedContinuation { c in DispatchQueue.main.async { v.update(online: online, kept: kept, progress: { _, _ in }, done: { c.resume(returning: $0) }) } }
     }
     private func expect(_ got: String?, _ want: String?, line: UInt = #line) { XCTAssertEqual(got, want, line: line) }
 
@@ -224,6 +228,120 @@ final class GameVersionsTests: XCTestCase {
         expect(read(boot()), "one")
     }
 
+    // MARK: versions kept for store builds: `store` is what a store player has, `two` what the site serves
+
+    private let store = Build("5", at: 150, ["src/main.js": "kept", "src/old.js": "old", "assets/b.webp": "b"], race: "cccccccc")
+    private func getKept(_ v: GameVersions, _ race: String = "cccccccc") async -> String { await update(v, online: true, kept: race) }
+    /// What update.use does, to the title.
+    private func use(_ v: GameVersions) {
+        let w = v.wanted()
+        v.loading(w)
+        v.booted(w)
+    }
+    /// A device that is up to date, and a site that keeps `store`.
+    private func current() async -> GameVersions {
+        site = two; keeps["cccccccc"] = store
+        _ = await update(boot())
+        let v = boot()
+        asked = []
+        return v
+    }
+    private func clear() { try? FileManager.default.removeItem(at: home.appendingPathComponent("game")) }
+
+    func testAKeptVersionIsNeverWhatALaunchPicksAndTheWayBackNeedsNothing() async {
+        let v = await current()
+        var r = await getKept(v); expect(r, "ready")
+        XCTAssertEqual(asked.sorted(), ["v/cccccccc/assets/b.webp", "v/cccccccc/bundle.json", "v/cccccccc/src/main.js", "v/cccccccc/src/old.js"])
+        expect(read(v), "two"); XCTAssertFalse(v.onKept); expect(read(boot()), "two")
+        use(v)
+        expect(read(v), "kept"); expect(read(v, "src/old.js"), "old"); expect(read(v, "src/new.js"), nil); XCTAssertTrue(v.onKept); expect(read(boot()), "two")
+        v.loading(v.running); XCTAssertTrue(v.onKept); expect(v.pick().sha, two.sha)   // waking up is not a change
+        asked = []
+        r = await update(v, online: true); expect(r, "ready"); XCTAssertEqual(asked, ["version.txt"])
+        use(v); expect(read(v), "two"); XCTAssertFalse(v.onKept)
+        site = nil                                               // the next time it is here already, also after a restart of the app
+        for x in [v, boot()] {
+            r = await getKept(x); expect(r, "ready")
+            use(x); expect(read(x), "kept"); use(x); expect(read(x), "two")
+        }
+    }
+
+    func testAKeptVersionTheAppCameWithIsNotFetched() async {
+        let v = await current()
+        var r = await getKept(v, "bbbbbbbb"); expect(r, "current"); r = await getKept(v, "aaaaaaaa"); expect(r, "ready")
+        XCTAssertEqual(asked, [])
+        use(v); expect(read(v), "one"); XCTAssertTrue(v.onKept); use(v); expect(read(v), "two"); XCTAssertFalse(v.onKept)
+        clear()
+        let w = boot(); _ = await update(w)                      // an update that has not loaded yet is an update, not a visit
+        r = await getKept(w, "bbbbbbbb"); expect(r, "ready"); use(w); expect(read(w), "two"); XCTAssertFalse(w.onKept)
+    }
+
+    func testADeployWhileOnAKeptVersion() async {
+        let v = await current()
+        _ = await getKept(v); use(v); asked = []
+        var r = await update(v); expect(r, "current"); XCTAssertEqual(asked, ["version.txt"])
+        site = Build("4", at: 400, ["src/main.js": "four"], race: "dddddddd")
+        r = await update(v); expect(r, "ready"); expect(read(v), "kept"); expect(read(v, "src/old.js"), "old")
+        r = await update(v, online: true); expect(r, "ready"); use(v); expect(read(v), "four")
+        asked = []; r = await getKept(v); expect(r, "ready"); XCTAssertEqual(asked, []); use(v)
+        site = Build("6", at: 500, ["src/main.js": "six"], race: "eeeeeeee")
+        r = await update(v, online: true); expect(r, "ready"); use(v); expect(read(v), "six")
+    }
+
+    func testFromOneKeptVersionStraightToAnother() async {
+        let v = await current()
+        keeps["ffffffff"] = Build("8", at: 120, ["src/main.js": "other"], race: "ffffffff")
+        _ = await getKept(v); use(v)
+        let r = await getKept(v, "ffffffff"); expect(r, "ready"); expect(read(v), "kept")
+        use(v); expect(read(v), "other"); use(v); expect(read(v), "two")
+        site = Build("4", at: 400, ["src/main.js": "four"]); _ = await update(v)   // (a download tidies up)
+        func has(_ sha: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent("game/\(sha).json").path) }
+        XCTAssertFalse(has(store.sha)); XCTAssertTrue(has(GameVersionsTests.id("8")))
+    }
+
+    func testAKeptVersionThatCannotBeHadChangesNothing() async {
+        let v = await current(), other = two.bundle
+        let troubles: [(String, (String, Data?) async throws -> Data?)] = [
+            ("gone", { _, _ in nil }), ("sign-in page", { _, _ in Data("<html>".utf8) }),
+            ("another version", { $0.hasSuffix("bundle.json") ? other : $1 }), ("missing", { $0.hasSuffix("old.js") ? nil : $1 }),
+        ]
+        var r = ""
+        for (what, trouble) in troubles {
+            alter = trouble; r = await getKept(v)
+            XCTAssertEqual(r, "failed", what); XCTAssertEqual(v.wanted().sha, two.sha, what)
+        }
+        alter = nil
+        r = await getKept(v); expect(r, "ready")
+        site = Build("4", at: 400, ["src/main.js": "four"]); r = await update(v, online: true); expect(r, "ready"); expect(v.wanted().sha, site?.sha)
+        clear(); keeps["cccccccc"] = Build("5", at: 150, race: "cccccccc", contract: 2)
+        r = await getKept(boot()); expect(r, "store")
+    }
+
+    func testAKeptVersionThatDoesNotStartGivesWayToTheUsualOne() async throws {
+        for broken in [true, false] {
+            clear()
+            let v = await current()
+            _ = await getKept(v); v.loading(v.wanted()); expect(read(v), "kept")
+            v.failed(v.running, why: "test", broken: broken); v.loading(v.pick()); v.booted(v.running)
+            expect(read(v), "two"); XCTAssertFalse(v.onKept)
+            var r = await getKept(v); expect(r, broken ? "failed" : "ready"); expect(read(boot()), "two")
+            if broken { continue }
+            use(v); v.failed(v.running, why: "test", broken: true); use(v)
+            r = await getKept(v); expect(r, "ready")             // it has started before
+            try Data("kepX".utf8).write(to: home.appendingPathComponent("game/f/" + GameVersionsTests.hash("kept")))
+            v.loading(v.wanted()); v.failed(v.running, why: "test", broken: true); use(v); asked = []
+            r = await getKept(v); expect(r, "ready"); XCTAssertEqual(asked, ["v/cccccccc/bundle.json", "v/cccccccc/src/main.js"])
+        }
+    }
+
+    func testWhatUpdateGetMayName() {
+        expect(GameVersions.keptRace([:]), ""); expect(GameVersions.keptRace(["race": "0123456789abcd", "at": "/v/0123456789abcd/"]), "0123456789abcd")
+        let bad: [[String: Any]] = [["race": "0123456789abcd"], ["at": "/v/0123456789abcd/"], ["race": "0123456789abcd", "at": "/v/aaaaaaaaaaaaaa/"],
+            ["race": "0123456789abcd", "at": "https://evil/v/0123456789abcd/"], ["race": "../../etc", "at": "/v/../../etc/"], ["race": "0123456789abcd\n", "at": "/v/0123456789abcd\n/"],
+            ["race": 7, "at": "/v/7/"], ["race": NSNull(), "at": NSNull()]]
+        for args in bad { XCTAssertNil(GameVersions.keptRace(args), "\(args)") }
+    }
+
     func testOnlyASafeListIsAccepted() throws {
         let good = try XCTUnwrap(JSONSerialization.jsonObject(with: two.bundle) as? [String: Any])
         func with(_ change: [String: Any]) -> GameManifest? { GameManifest(try! JSONSerialization.data(withJSONObject: good.merging(change) { $1 })) }
@@ -263,6 +381,57 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertEqual(loads.count, 6); XCTAssertEqual(loader.phase, .stopped)
             loader.cameToForeground(after: 1)
             XCTAssertEqual(loader.phase, .loading)
+        }
+    }
+
+    func testAKeptVersionLoadsWhenThePageAsksAndTheUsualOneAfterIt() async {
+        _ = await current()
+        let v = boot(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        var loads: [String] = [], timers: [(TimeInterval, DispatchWorkItem)] = []
+        let loader = await MainActor.run { () -> LoadController in
+            let l = LoadController(config: ShellConfig(), bridge: bridge, versions: v)
+            l.load = { _, _ in loads.append(String(v.running.sha.prefix(1))) }
+            l.later = { timers.append(($0, $1)) }
+            return l
+        }
+        @MainActor func page(_ cmd: String, _ args: String = "{}", id: Int? = nil, _ answer: @escaping (String?) -> Void = { _ in }) {
+            bridge.handle("{\"v\":1,\(id.map { "\"id\":\($0)," } ?? "")\"cmd\":\"\(cmd)\",\"args\":\(args)}", origin: ShellConfig.bundledOrigin, answer: answer)
+        }
+        @MainActor func up() { page("app.boot"); page("app.ready") }
+        func get(_ race: String) async -> String? {
+            await withCheckedContinuation { c in DispatchQueue.main.async { page("update.get", "{\"race\":\"\(race)\",\"at\":\"/v/\(race == "dddddddd" ? "cccccccc" : race)/\"}", id: 1) { c.resume(returning: $0) } } }
+        }
+        await MainActor.run { XCTAssertTrue(bridge.caps.contains("updates.kept")); loader.start(reason: "test"); up() }
+        var r = await get("dddddddd"); XCTAssertTrue(r?.contains("invalid") == true, r ?? "nil")
+        r = await get("cccccccc"); XCTAssertTrue(r?.contains("ready") == true, r ?? "nil")
+        await MainActor.run {
+            loader.webContentCrashed(); up(); XCTAssertEqual(loads, ["2", "2"])   // ready, but the page never went
+        }
+        r = await get("cccccccc")
+        await MainActor.run {
+            page("update.use"); up(); XCTAssertEqual(loads.last, "5")             // asked for
+            page("update.use"); up(); XCTAssertEqual(loads.last, "2")             // and left again
+            let n = loads.count; page("update.use"); XCTAssertEqual(loads.count, n)
+        }
+        r = await get("cccccccc")
+        await MainActor.run { page("update.use"); up(); loader.webContentCrashed(); up(); XCTAssertEqual(loads.suffix(2), ["5", "2"]) }
+        r = await get("cccccccc")
+        await MainActor.run {                                                     // it does not start
+            page("update.use"); XCTAssertEqual(loads.last, "5")
+            timers.last { !$0.1.isCancelled && $0.0 == LoadController.bootTimeout }?.1.perform()
+            XCTAssertEqual(loads.last, "2"); up()
+        }
+        // the kept version is the copy the app came with: the usual one is there to fall back to, so it is on the clock too
+        @MainActor func late() { timers.last { !$0.1.isCancelled && $0.0 == LoadController.bootTimeout }?.1.perform() }
+        for go in [{ @MainActor in late() }, { @MainActor in page("app.bootFailed", "{\"reason\":\"module\"}") }, { @MainActor in loader.webContentCrashed() }] {
+            r = await get("aaaaaaaa")
+            await MainActor.run { page("update.use"); XCTAssertEqual(loads.last, "1"); go(); XCTAssertEqual(loads.last, "2"); up() }
+        }
+        // and if that has gone meanwhile, it is the last resort again, and never loads itself over and over
+        r = await get("aaaaaaaa")
+        await MainActor.run {
+            page("update.use"); try? FileManager.default.removeItem(at: home.appendingPathComponent("game/\(two.sha).json"))
+            late(); XCTAssertEqual(loads.last, "1"); let n = loads.count; late(); XCTAssertEqual(loads.count, n)
         }
     }
 

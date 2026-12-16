@@ -6,7 +6,7 @@ guideline 2.5.1). It is for the owner's own Apple TV, installed from Xcode. Neve
 `SKIP_INSTALL`, so an archive holds no app), never upload it, and never add it to a CI upload lane.
 
 It runs the same web game as the iPhone app, through the same bridge contract (`docs/native/architecture.md`
-section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `updates`, `keepAwake`,
+section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`, `updates`, `updates.kept`, `keepAwake`,
 `insets`, and `textInput`.
 
 ## What it does

@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { GameVersions, readManifest } = require('../versions.js');
+const { GameVersions, readManifest, keptRace } = require('../versions.js');
 
 const hash = s => createHash('sha256').update(s).digest('hex'), id = c => c.repeat(40);
 /** A build of the game: its files, and bundle.json for them. */
@@ -19,7 +19,7 @@ function build(sha, at, files, race = 'aaaaaaaa', contract = 1) {
 function device(t, shipped) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-versions-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const asked = [], world = { site: null, alter: null, home, asked, metered: false, time: 1e12 };
+  const asked = [], world = { site: null, kept: {}, alter: null, home, asked, metered: false, time: 1e12 };
   const install = b => {
     world.root = path.join(home, 'app-' + b.sha.slice(0, 4));
     for (const [p, d] of [...Object.entries(b.files), ['bundle.json', b.bundle]]) { fs.mkdirSync(path.dirname(path.join(world.root, p)), { recursive: true }); fs.writeFileSync(path.join(world.root, p), d); }
@@ -28,8 +28,8 @@ function device(t, shipped) {
   const fetch = async (url, { signal }) => {
     const p = url.slice('https://site/'.length).replace(/\?.*/, ''); asked.push(p);
     signal.throwIfAborted();
-    const b = world.site;
-    const plain = !b ? null : p === 'version.txt' ? b.sha + '\n' : p === 'bundle.json' ? b.bundle : b.files[p];
+    const folder = /^v\/(\w+)\//.exec(p), b = folder ? world.kept[folder[1]] : world.site, name = folder ? p.slice(folder[0].length) : p;
+    const plain = !b || !world.site ? null : folder ? (name === 'bundle.json' ? b.bundle : b.files[name]) : p === 'version.txt' ? b.sha + '\n' : p === 'bundle.json' ? b.bundle : b.files[p];
     const body = world.alter ? await world.alter(p, plain, signal) : plain;
     if (body == null) throw new TypeError('network');
     return { status: 200, body: new Blob([body]).stream() };
@@ -194,6 +194,114 @@ test('files lost or cut short on the device: the version is not used', async t =
   fs.writeFileSync(f, 't'); assert.equal(d.read(d.boot()), 'one');
   assert.equal(await d.boot().update(), 'ready'); assert.equal(d.read(d.boot()), 'two');
   fs.writeFileSync(path.join(d.home, 'game', 'state.json'), '{"v":1,"nex'); assert.equal(d.read(d.boot()), 'one');
+});
+
+/* Versions kept for store builds: KEPT is what a store player has, TWO what the site serves. */
+const KEPT = build(id('5'), 150, { 'src/main.js': 'kept', 'src/old.js': 'old', 'assets/b.webp': 'b' }, 'cccccccc');
+const online = { online: true }, toKept = { online: true, kept: 'cccccccc' };
+/** A device that is up to date, and a site that keeps KEPT. */
+async function current(t) { const d = device(t, ONE); d.site = TWO; d.kept = { cccccccc: KEPT }; await d.boot().update(); d.v = d.boot(); d.asked.length = 0; return d; }
+/** What update.use does, to the title. */
+const use = v => { const w = v.wanted(); v.loading(w); v.booted(w); };
+
+test('a kept version is fetched from its folder, is never what a launch picks, and the way back needs nothing from the site', async t => {
+  const d = await current(t), { v } = d;
+  assert.equal(await v.update(toKept), 'ready');
+  assert.deepEqual(d.asked.sort(), ['v/cccccccc/assets/b.webp', 'v/cccccccc/bundle.json', 'v/cccccccc/src/main.js', 'v/cccccccc/src/old.js']);
+  assert.deepEqual([d.read(v), v.visiting], ['two', null]);       // the page that asked goes on as it was
+  assert.equal(d.read(d.boot()), 'two');                          // and so does a launch from here
+  use(v);
+  assert.deepEqual([d.read(v), d.read(v, 'src/old.js'), v.file('src/new.js'), v.visiting?.sha], ['kept', 'old', null, KEPT.sha]);
+  assert.equal(d.read(d.boot()), 'two');
+  // a reload after a crash, or a start the app makes by itself, is the usual one; waking up is not a change
+  v.loading(v.running); assert.equal(v.visiting?.sha, KEPT.sha); assert.equal(v.pick().sha, TWO.sha);
+  d.asked.length = 0;
+  assert.equal(await v.update(online), 'ready');                  // the site's version is needed again: asked only which one that is
+  assert.deepEqual(d.asked, ['version.txt']);
+  use(v); assert.deepEqual([d.read(v), v.visiting], ['two', null]);
+  // the next time it is here already, with no connection at all, also after a restart of the app; leaving Online just goes back
+  d.site = null;
+  for (const x of [v, d.boot()]) { assert.equal(await x.update(toKept), 'ready'); use(x); assert.equal(d.read(x), 'kept'); use(x); assert.deepEqual([d.read(x), d.read(x, 'assets/a.webp')], ['two', 'PIC']); }
+});
+
+test('a kept version the app came with, or runs already, is not fetched', async t => {
+  const d = device(t, ONE); d.site = TWO;
+  await d.boot().update(); const v = d.boot(); d.asked.length = 0;
+  assert.equal(await v.update({ online: true, kept: 'bbbbbbbb' }), 'current');
+  assert.equal(await v.update({ online: true, kept: 'aaaaaaaa' }), 'ready');
+  assert.deepEqual(d.asked, []);
+  use(v); assert.deepEqual([d.read(v), v.visiting?.sha], ['one', ONE.sha]);
+  use(v); assert.deepEqual([d.read(v), v.visiting], ['two', null]);
+  // that copy does not start: nothing is held against it, and the usual one is next
+  await v.update({ online: true, kept: 'aaaaaaaa' }); use(v); v.failed(v.running, 'slow');
+  assert.deepEqual([v.visiting, v.pick().sha, v.state.bad], [null, TWO.sha, []]);
+  // an update that is ready but not loaded yet: that is an update, not a visit
+  const e = device(t, ONE); e.site = TWO; const w = e.boot(); await w.update();
+  assert.equal(await w.update({ online: true, kept: 'bbbbbbbb' }), 'ready'); use(w);
+  assert.deepEqual([e.read(w), w.visiting], ['two', null]);
+});
+
+test('a deploy while on a kept version: the quiet check gets it, and the way back leads to it', async t => {
+  const d = await current(t), { v } = d;
+  await v.update(toKept); use(v); d.asked.length = 0;
+  assert.equal(await v.update(), 'current'); assert.deepEqual(d.asked, ['version.txt']);   // the usual one is up to date
+  d.site = build(id('4'), 400, { 'src/main.js': 'four' }, 'dddddddd');
+  assert.equal(await v.update(), 'ready'); assert.equal(d.read(v), 'kept');
+  assert.equal(d.read(v, 'src/old.js'), 'old');                   // its files stay while it runs
+  assert.equal(await v.update(online), 'ready'); use(v); assert.equal(d.read(v), 'four');
+  // and without the quiet check in between; the last kept version is still here after all that
+  await v.update(toKept); use(v); d.site = build(id('6'), 500, { 'src/main.js': 'six' }, 'eeeeeeee'); d.asked.length = 0;
+  assert.equal(await v.update(online), 'ready'); use(v); assert.equal(d.read(v), 'six');
+  d.asked.length = 0; assert.equal(await v.update(toKept), 'ready'); assert.deepEqual(d.asked, []);
+});
+
+test('from one kept version straight to another: one at a time on the device', async t => {
+  const d = await current(t), { v } = d, OTHER = build(id('8'), 120, { 'src/main.js': 'other' }, 'ffffffff'); d.kept.ffffffff = OTHER;
+  await v.update(toKept); use(v);
+  assert.equal(await v.update({ online: true, kept: 'ffffffff' }), 'ready'); assert.equal(d.read(v), 'kept');
+  use(v); assert.deepEqual([d.read(v), v.visiting?.sha], ['other', OTHER.sha]);
+  use(v); assert.equal(d.read(v), 'two');
+  d.site = build(id('4'), 400, { 'src/main.js': 'four' }); await v.update();   // (a download tidies up)
+  assert.ok(!fs.existsSync(path.join(d.home, 'game', KEPT.sha + '.json')) && fs.existsSync(path.join(d.home, 'game', OTHER.sha + '.json')));
+});
+
+test('a kept version that cannot be had changes nothing', async t => {
+  const d = await current(t), { v } = d;
+  for (const [what, alter] of [['gone', () => null], ['a sign-in page', () => '<html>Welcome</html>'], ['another version', (p, b) => (p.endsWith('bundle.json') ? TWO.bundle : b)], ['a missing file', (p, b) => (p.endsWith('old.js') ? null : b)], ['a wrong file', (p, b) => (p.endsWith('old.js') ? 'bad' : b)]]) {
+    d.alter = alter;
+    assert.equal(await v.update(toKept), 'failed', what);
+    assert.deepEqual([v.wanted().sha, v.pick().sha], [TWO.sha, TWO.sha], what);
+  }
+  d.alter = null;
+  assert.equal(await v.update(toKept), 'ready');                  // ready, and then the site's own was asked for after all
+  d.site = build(id('4'), 400, { 'src/main.js': 'four' }); assert.equal(await v.update(online), 'ready'); assert.equal(v.wanted().sha, id('4'));
+  d.kept.cccccccc = build(id('5'), 150, {}, 'cccccccc', 2);       // needs a newer app
+  const e = device(t, ONE); e.site = TWO; e.kept = d.kept; assert.equal(await e.boot().update(toKept), 'store');
+  assert.equal(await e.boot({ enabled: false }).update(toKept), 'store');
+});
+
+test('a kept version that does not start: the usual one loads; broken code is not tried again, a slow start is', async t => {
+  for (const broken of [true, false]) {
+    const d = await current(t), { v } = d;
+    await v.update(toKept); v.loading(v.wanted()); assert.equal(d.read(v), 'kept');
+    v.failed(v.running, 'test', broken); v.loading(v.pick()); v.booted(v.running);
+    assert.deepEqual([d.read(v), v.visiting], ['two', null]);
+    assert.equal(await v.update(toKept), broken ? 'failed' : 'ready');
+    assert.equal(d.read(d.boot()), 'two');
+    if (broken) continue;
+    // one that has started before is not ruled out by one bad start, and a damaged file is fetched again
+    use(v); v.failed(v.running, 'test', true); use(v); assert.equal(await v.update(toKept), 'ready');
+    fs.writeFileSync(path.join(d.home, 'game', 'f', hash('kept')), 'kepX');
+    v.loading(v.wanted()); v.failed(v.running, 'test', true); use(v); d.asked.length = 0;
+    assert.equal(await v.update(toKept), 'ready'); assert.deepEqual(d.asked, ['v/cccccccc/bundle.json', 'v/cccccccc/src/main.js']);
+  }
+});
+
+test('what update.get may name: nothing, or a race version with its own folder', () => {
+  assert.equal(keptRace({}), null); assert.equal(keptRace(), null);
+  assert.equal(keptRace({ race: '0123456789abcd', at: '/v/0123456789abcd/' }), '0123456789abcd');
+  for (const bad of [{ race: '0123456789abcd' }, { at: '/v/0123456789abcd/' }, { race: '0123456789abcd', at: '/v/aaaaaaaaaaaaaa/' }, { race: '0123456789abcd', at: 'https://evil/v/0123456789abcd/' }, { race: '../../etc', at: '/v/../../etc/' }, { race: 7, at: '/v/7/' }, { race: ['0123456789abcd'], at: '/v/0123456789abcd/' }])
+    assert.equal(keptRace(bad), undefined, JSON.stringify(bad));
 });
 
 test('one file that cannot be had ends the whole download before it is reported', async t => {

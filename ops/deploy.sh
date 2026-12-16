@@ -62,13 +62,17 @@ else
   node "$WORK/tree/tools/build-site.mjs" "$WORK/up/site" >/dev/null
   printf '%s\n' "$SHA" > "$WORK/up/site/version.txt"
 fi
+# The versions that store builds carry, under /v/: the ones on this commit's list and on main's, so that deploying an older
+# commit forgets none of them. With an empty list this does nothing.
+node tools/keep-versions.mjs "$WORK/up/site" "$SHA"
+LINKS=(); if [[ -d $WORK/up/site/v ]]; then LINKS=(-H); fi   # files they share with the site go up once
 if [[ $MODE == full ]]; then
   ( cd "$WORK/tree" && node tools/with-slot.mjs dotnet publish server/src/BillionaireKart.Server -c Release -o "$WORK/up/server" --nologo -v quiet )
 fi
 
 INCOMING=/var/lib/billionaire-kart-deploy/incoming/$SHA
 "${SSH[@]}" "mkdir -p $INCOMING"
-rsync -rt --delete -e 'ssh -o BatchMode=yes' "$WORK/up/" "$HOST:$INCOMING/"
+rsync -rt ${LINKS[@]+"${LINKS[@]}"} --delete -e 'ssh -o BatchMode=yes' "$WORK/up/" "$HOST:$INCOMING/"
 "${SSH[@]}" "SSH_ORIGINAL_COMMAND='activate $SHA' /usr/local/libexec/billionaire-kart-site-ssh"
 
 # --- check from outside -----------------------------------------------------------------------

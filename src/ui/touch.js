@@ -100,6 +100,8 @@ export class TouchControls {
       $.foot.style.transform = 'translate(-50%, -50%)'; $.right.classList.remove('on');
     };
     $.right.addEventListener('pointerup', endPedal); $.right.addEventListener('pointercancel', endPedal);
+    // hidden while a thumb was down, the controls may never hear it lift: the next touch is a new one
+    this._forget = () => { sid = pid = null; $.left.classList.remove('on'); $.right.classList.remove('on'); };
 
     $.pause.addEventListener('click', () => onPause?.());
     root.addEventListener('contextmenu', e => e.preventDefault());
@@ -161,7 +163,7 @@ export class TouchControls {
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
   setAway(away) { this.root.classList.toggle('away', !!away); if (away) this._let(); }
   /** Let go of everything the thumbs were holding. */
-  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; }
+  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
   dispose() { this.setVisible(false); this.root.remove(); }
 }
 /** What the player is holding, for words like "flick your phone": a tablet once its short side is tablet-sized. */

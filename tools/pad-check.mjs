@@ -191,7 +191,7 @@ try {
   ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].map(e => e.textContent).join() === 'Dario,Bezos,Jensen,Larry & Sergey'), 'each picks a racer on the phone, and the screen shows it');
   ok(await byPlayer[1].sees(/Waiting for Player 1 to start/i) && await byPlayer[1].evaluate(() => document.querySelector('.pad .btn').textContent === 'Change racer'), 'the others wait, and can change their racer');
   await byPlayer[1].press('Change racer');
-  ok(await byPlayer[1].evaluate(() => document.querySelector('.racer-tile[data-id="dario"]').disabled && document.querySelector('.racer-tile[data-id="dario"] em').textContent === 'P1'), 'a racer somebody has is marked with their number');
+  ok(await until(byPlayer[1], () => document.querySelector('.racer-tile[data-id="dario"]')?.disabled && document.querySelector('.racer-tile[data-id="dario"] em').textContent === 'P1', null, 4000), 'a racer somebody has is marked with their number');
   await byPlayer[1].press('Choose Bezos');
   ok(await byPlayer[0].press('Start') && await on('setup'), 'Start on Player 1\'s phone starts');
   ok(await byPlayer[0].evaluate(() => new Promise(r => { const t = setInterval(() => { if (document.querySelector('.pad-keys')) { clearInterval(t); r(true); } }, 50); setTimeout(() => r(false), 4000); })) && await byPlayer[2].sees(/Player 1 is choosing the next race/i), 'then it has arrows and OK for the screen, and the others are told who chooses');
@@ -320,7 +320,7 @@ try {
   await join4(3);
   await A.evaluate(c => BKPad.join(c), code); await until(tv, () => BK.app.flow.devices.length === 1); await padPress(0); await until(tv, () => BK.app.flow.devices.length === 2);
   await B.evaluate(c => BKPad.join(c), code); await until(tv, () => BK.app.flow.devices.length === 3);
-  ok(await tv.evaluate(() => BK.app.flow.devices[1] === 'pad0' && BK.app.flow.devices.filter(d => d.startsWith('phone')).length === 2), 'two phones and a controller join in the order they come');
+  ok(await tv.evaluate(() => BK.app.flow.devices[1] === 'pad0' && BK.app.flow.devices.filter(d => d.startsWith('phone')).length === 2), `two phones and a controller join in the order they come (${await tv.evaluate(() => BK.app.flow.devices.join())}; ${await A.evaluate(() => BKPad.state.link + ' ' + BKPad.state.why)}; ${await B.evaluate(() => BKPad.state.link + ' ' + BKPad.state.why)})`);
   await tv.screenshot({ path: join(out, 'join-three.png') });
   await A.sees(/Pick your racer/i); await A.evaluate(() => document.querySelector('.pad .btn.go').click()); await A.sees(/Start/i); await A.press('Start');
   ok(await on('racers') && await tv.evaluate(() => /Player 2/.test(document.querySelector('.menu-head h1').textContent)), 'Start: the player with the controller picks a racer on the screen');

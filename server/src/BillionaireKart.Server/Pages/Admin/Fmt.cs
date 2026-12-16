@@ -39,13 +39,13 @@ public static class Fmt
     public static string Time(double? seconds) =>
         seconds is double s ? TimeSpan.FromSeconds(s).ToString(s >= 3600 ? @"h\:mm\:ss\.ff" : @"m\:ss\.ff", Us) : "—";
 
-    /// <summary>"45 s", "12 min", "1 h 5 min".</summary>
+    /// <summary>"45 s", "12 min", "1 h 5 min", and from two days up "3 days".</summary>
     public static string Duration(double seconds)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
         if (t < TimeSpan.FromMinutes(1)) return $"{t.Seconds} s";
         if (t < TimeSpan.FromHours(1)) return $"{(int)Math.Round(t.TotalMinutes)} min";
-        return $"{(int)t.TotalHours} h {t.Minutes} min";
+        return t.TotalDays >= 2 ? $"{Math.Round(t.TotalDays):0} days" : $"{(int)t.TotalHours} h {t.Minutes} min";
     }
 
     /// <summary>"42%" of a whole; "0%" when there is no whole.</summary>

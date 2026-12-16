@@ -21,11 +21,12 @@ function release(v) {
 
 class AppUpdate {
   /* feed: the file's address. build: this app's own. read(url) -> the parsed file, null for a 404, or it throws.
-     install(release) -> settles once the new app waits for the player to quit. busy(): a race is on. */
+     install(release) -> settles once the new app waits for the player to quit, or with 'told' where nothing can be
+     installed and the player only hears of it (Linux). busy(): a race is on. */
   constructor({ feed, build, read, install, busy = () => false, changed = () => {}, log = () => {}, now = Date.now, later = (fn, ms) => setTimeout(fn, ms).unref?.() }) {
     Object.assign(this, { feed, build, read, install, busy, changed, log, now, later });
-    this.state = 'idle';       // idle | looking | fetching | ready
-    this.found = null;         // the release that is being fetched, or is ready
+    this.state = 'idle';       // idle | looking | fetching | ready | told
+    this.found = null;         // the release that is being fetched, is ready, or was told of
     this.due = 0;
   }
   _is(state) { if (state !== this.state) { this.state = state; this.changed(this); } }
@@ -33,41 +34,44 @@ class AppUpdate {
   start() { this.later(() => this._tick(), FIRST_MS); }
   async _tick() {
     if (this.state !== 'ready') this.later(() => this._tick(), AGAIN_MS);
-    if (this.state === 'idle' && this.now() >= this.due && !this.busy()) await this.look();
+    if (this.state !== 'fetching' && this.state !== 'looking' && this.state !== 'ready' && this.now() >= this.due && !this.busy()) await this.look();
   }
 
-  /* -> 'current', 'failed', 'fetching' (a new app is on its way), or 'ready'. */
+  /* -> 'current', 'failed', 'fetching' (a new app is on its way), 'ready', or 'told'. */
   async look() {
     if (this.state === 'ready' || this.state === 'fetching') return this.state;
     if (this.state === 'looking') return this._looking;
     this._is('looking');
     return (this._looking = this._look());
   }
+  _rest() { this._is(this.found ? 'told' : 'idle'); }
   async _look() {
     let v;
-    try { v = await this.read(this.feed); } catch (e) { this.log('app update: no answer:', String(e?.message || e).slice(0, 200)); this._is('idle'); return 'failed'; }
+    try { v = await this.read(this.feed); } catch (e) { this.log('app update: no answer:', String(e?.message || e).slice(0, 200)); this._rest(); return 'failed'; }
     this.due = this.now() + DAY_MS;
     const r = release(v);
     if (v && !r) this.log('app update: the file is not one this app reads');
-    if (!r || r.build <= this.build) { this._is('idle'); return v && !r ? 'failed' : 'current'; }
+    if (!r || r.build <= this.build) { this.found = null; this._is('idle'); return v && !r ? 'failed' : 'current'; }
+    if (this.found?.build === r.build) { this._rest(); return 'told'; }   // once is enough
     this.log(`app update: ${r.version} (${r.build}), this is ${this.build}`);
     this.found = r; this._is('fetching');
-    this._fetching = Promise.resolve().then(() => this.install(r)).then(() => { this.log('app update: installs at quit'); this._is('ready'); },
+    this._fetching = Promise.resolve().then(() => this.install(r)).then(how => { this.log(how === 'told' ? 'app update: told' : 'app update: installs at quit'); this._is(how === 'told' ? 'told' : 'ready'); },
       e => { this.log('app update: not installed:', String(e?.message || e).slice(0, 300)); this.found = null; this._is('idle'); });
     return 'fetching';
   }
 }
 
 /* How each system installs a release: async (release, kit) => {}. Windows adds its own (installers.windows = …); a system
-   without one never looks here. `restart` puts the new app in place now, at the player's word. */
+   without one never looks here. One that resolves to 'told' has only said that there is a new version; found.version and `onUpdate` are there for it. `restart` puts the new app in place now, at the player's word. */
 const installers = { macos: require('./mac-update').install };
 
 let update = null;
 function attach(kit) {
   const { net } = require('electron'), install = installers[kit.os];
-  // only a package that was made to update itself (scripts/package.mjs); in development, with a file of one's own
-  const test = kit.dev && /^http:\/\/localhost:\d+\//.test(kit.env.BK_APP_FEED || '') ? kit.env.BK_APP_FEED : null;
-  if (!install || !(test || kit.pkg.appUpdates === true)) return;
+  // only a package that was made to update itself (scripts/package.mjs). A test names a file on this computer: in the
+  // package, or for an unpackaged run in BK_APP_FEED
+  const own = kit.dev ? kit.env.BK_APP_FEED : kit.pkg.appUpdates, test = /^http:\/\/localhost:\d+\//.test(own || '') ? own : null;
+  if (!install || !(test || own === true)) return;
   update = new AppUpdate({
     feed: test || `${kit.liveOrigin}/download/${kit.os === 'macos' ? 'mac' : kit.os}.json`, build: Number(kit.pkg.buildNumber) || 0, log: kit.log,
     read: async url => {

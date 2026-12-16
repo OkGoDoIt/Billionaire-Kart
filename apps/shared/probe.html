@@ -66,7 +66,7 @@ if (!shell) {
 
 /* ---------- events: every name in contract v1 ---------- */
 const EVENTS = ['app.pause', 'app.resume', 'app.back', 'update.progress', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
-  'pads.changed', 'services.changed', 'display.changed'];
+  'pads.changed', 'services.changed', 'display.changed', 'device.changed'];
 for (const ev of EVENTS) on(ev, data => {
   probe.events.push({ ev, data, t: Date.now() });
   if (probe.events.length === 1) $('events').replaceChildren();
@@ -105,6 +105,12 @@ async function checks() {
   { const [r, ms] = await timed('window.get', { pad: 'x'.repeat(70000) }); result('oversize request refused in the page', !r.ok && r.error.code === 'invalid', ms, r); }
   if (has('window')) { const [r, ms] = await timed('window.get', {}); result('window.get', r.ok && ['windowed', 'fullscreen'].includes(r.value.mode), ms, r); }
   if (has('services')) { const [r, ms] = await timed('services.status', {}); result('services.status', r.ok && typeof r.value.signedIn === 'boolean', ms, r); }
+  if (has('deviceInfo')) {
+    const [r, ms] = await timed('device.info', {});
+    result('device.info answers within a second, with nothing empty in it', r.ok && ms < 1000 && Object.values(r.value).every(v => v !== null && v !== ''), ms, r);
+    const [no, ms2] = await timed('device.info', { more: true });
+    result('device.info takes no arguments', !no.ok && no.error.code === 'invalid', ms2, no);
+  }
   if (has('store')) await storeChecks();
 }
 
@@ -151,6 +157,7 @@ const COMMANDS = [
   ['Get the site\'s version', 'updates', 'R', 'update.get', {}],
   ['Get a kept version', 'updates.kept', 'R', 'update.get', async () => { const { kept: [race] = [] } = await (await fetch(shell.liveOrigin + '/healthz')).json(); return race ? { race, at: `/v/${race}/` } : {}; }],
   ['Load the version that is ready', 'updates', 'N', 'update.use', {}],
+  ['What this device is', 'deviceInfo', 'R', 'device.info', {}],
   ['Open example.com', 'openExternal', 'R', 'app.openExternal', { url: 'https://example.com/' }],
   ['Share a link', 'share', 'R', 'share.open', () => ({ title: 'Bridge probe', text: 'Bridge probe', url: (shell?.liveOrigin || location.origin) + '/' })],
   ['Share a picture', 'share', 'R', 'share.open', async () => ({ text: 'Bridge probe', image: await jpeg() })],

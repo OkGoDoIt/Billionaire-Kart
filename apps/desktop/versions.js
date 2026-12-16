@@ -58,6 +58,7 @@ class GameVersions {
     if (!m) log('versions: the shipped copy has no list of files, so it cannot be updated');
     this.running = this.shipped;
     this.job = null;                    // the check or download that is under way: { stop, done }
+    this.checked = null;                // what the last quiet check came to, for device.info: { result, at }
     this.state = { next: null, good: null, kept: null, bad: [], later: null };
     this.coming = null;                 // a kept version that is ready, for wanted()
     this.visiting = null;               // the kept version that is running, if one is
@@ -189,6 +190,7 @@ class GameVersions {
     const control = new AbortController();
     const job = this.job = { stop: () => control.abort(), done: null };
     job.done = (kept ? this._bringKept(kept, onProgress, control.signal) : this._update(online, onProgress, control.signal)).catch(e => { this.log('versions: not updated:', control.signal.aborted ? 'stopped' : e.message); return 'failed'; }).finally(() => { if (this.job === job) this.job = null; });
+    if (!online) job.done.then(result => { if (!control.signal.aborted) this.checked = { result, at: this.now() }; });
     return job.done;
   }
   /** A race began: nothing may compete with it. True if something was stopped. */

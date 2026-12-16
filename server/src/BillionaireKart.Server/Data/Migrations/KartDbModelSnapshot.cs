@@ -71,6 +71,9 @@ namespace BillionaireKart.Server.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_analytics_events_visit_id_seq");
 
+                    b.HasIndex("VisitorId", "At")
+                        .HasDatabaseName("ix_analytics_events_visitor_id_at");
+
                     b.ToTable("analytics_events", (string)null);
                 });
 
@@ -113,6 +116,11 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("city");
 
+                    b.Property<string>("Connection")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("connection");
+
                     b.Property<string>("Context")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -154,6 +162,17 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("longitude");
 
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<bool>("Opened")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("opened");
+
                     b.Property<string>("Platform")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -162,6 +181,11 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.Property<Guid?>("PlayerId")
                         .HasColumnType("uuid")
                         .HasColumnName("player_id");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("provider");
 
                     b.Property<string>("Referrer")
                         .HasMaxLength(300)
@@ -190,6 +214,11 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");
+
+                    b.Property<string>("System")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("system");
 
                     b.Property<string>("UserAgent")
                         .HasMaxLength(300)
@@ -220,6 +249,9 @@ namespace BillionaireKart.Server.Data.Migrations
 
                     b.HasIndex("LastSeenAt")
                         .HasDatabaseName("ix_analytics_visits_last_seen_at");
+
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_analytics_visits_player_id");
 
                     b.HasIndex("StartedAt")
                         .HasDatabaseName("ix_analytics_visits_started_at");

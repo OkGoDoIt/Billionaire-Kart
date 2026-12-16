@@ -23,8 +23,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- MaxMind's own small test database (github.com/maxmind/MaxMind-DB, Apache 2.0 or MIT): a few addresses with known cities -->
+    <!-- MaxMind's own small test databases (github.com/maxmind/MaxMind-DB, Apache 2.0 or MIT): a few addresses with known cities and networks -->
     <None Include="cities-test.mmdb" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="networks-test.mmdb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

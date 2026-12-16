@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var haptics: Haptics
     private lateinit var pads: Pads
     private lateinit var share: Share
+    private lateinit var device: DeviceInfo
     private lateinit var cameraAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
     /** Reload, on its screen while the load controller is stopped after repeated crashes (amendment 4). */
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
         share = Share(this, BuildConfig.DEBUG)
+        device = DeviceInfo(applicationContext, versions) { state -> if (webView != null) bridge.event("device.changed", state) }
         // A link opens once. The activity rebuilt after process death or a configuration change, or relaunched from
         // Recents, gets the original VIEW intent back: that link was already handled (or is long gone).
         if (Links.isNewLaunch(savedInstanceState != null, intent.flags)) {
@@ -254,6 +256,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             if (view !== webView) return
             currentOrigin = Origins.of(url)
             bridge.pageStarted()
+            device.pageStarted()
             haptics.stop("new page")
             pads.stopAll("new page")
             back.isEnabled = false
@@ -368,7 +371,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake")
+        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo")
         if (versions.enabled) caps.put("updates").put("updates.kept")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
@@ -470,6 +473,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "pad.stop" -> {
                 val slot = (args.opt("slot") as? Number)?.toInt()
                 if (slot == null) pads.stopAll("pad.stop") else if (slot in 0..3) pads.stop(slot)
+            }
+            "device.info" -> {
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                if (args.length() > 0) bridge.error(reply, id, "invalid", cmd)
+                else device.answer(ViewCompat.getDisplay(root)?.let { d -> d.supportedModes.maxOfOrNull { it.refreshRate } }) { if (webView != null) bridge.reply(reply, id, it) }
             }
             "update.get" -> {
                 if (!versions.enabled) return false
@@ -706,6 +715,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             scriptStale = false
             committed = false
             bridge.installScript()
+            device.loading()
             wv.loadUrl(url)
         }
         override fun after(ms: Long, fn: () -> Unit): () -> Unit {
@@ -812,6 +822,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onDestroy() {
         destroyed = true
         if (::share.isInitialized) share.close()
+        if (::device.isInitialized) device.close()
         pendingCamera = null
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }

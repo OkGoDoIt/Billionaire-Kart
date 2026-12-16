@@ -126,9 +126,19 @@ public sealed class AnalyticsVisit
     public string? City { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    /// <summary>Whose network that address is on ("Comcast Cable Communications, LLC").</summary>
+    public string? Provider { get; set; }
     public string? Source { get; set; }
     public string? Channel { get; set; }
     public bool Back { get; set; }
+    /// <summary>What it was played on, in words (Analytics/Devices.cs): the model, the system and its version, and how it
+    /// was connected ("wifi", "cellular", "wired", or "cellular?" for a guess from the network).</summary>
+    public string? Model { get; set; }
+    public string? System { get; set; }
+    public string? Connection { get; set; }
+    /// <summary>The visit got as far as the game. False for one that only read the website's front page: those are in the
+    /// funnels and on a person's own page, and in no figure about playing.</summary>
+    public bool Opened { get; set; } = true;
     /// <summary>Everything the game said about the visit, as sent (screen, GPU, settings, progress, and the fields above).</summary>
     public string Context { get; set; } = "{}";
 }
@@ -218,6 +228,12 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.Property(x => x.City).HasMaxLength(80);
             e.Property(x => x.Source).HasMaxLength(80);
             e.Property(x => x.Channel).HasMaxLength(16);
+            e.Property(x => x.Provider).HasMaxLength(80);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.Property(x => x.System).HasMaxLength(100);
+            e.Property(x => x.Connection).HasMaxLength(12);
+            e.Property(x => x.Opened).HasDefaultValue(true).HasSentinel(true);
+            e.HasIndex(x => x.PlayerId);
             e.Property(x => x.Context).HasColumnType("jsonb");
             e.HasIndex(x => x.StartedAt);
             e.HasIndex(x => x.LastSeenAt);
@@ -231,6 +247,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasOne<AnalyticsVisit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.VisitId, x.Seq }).IsUnique();
             e.HasIndex(x => new { x.Name, x.At });
+            e.HasIndex(x => new { x.VisitorId, x.At });
             e.HasIndex(x => x.At);
         });
         b.Entity<SettingRow>(e =>

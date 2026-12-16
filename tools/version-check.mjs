@@ -373,10 +373,12 @@ try {
   renameSync(hidden + '.gone', hidden);
 
   // K24: it loads and does not start. (Served broken by the network: the files on disk stay right.)
+  await shop.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
+  code = await friendsRoom(shop);
   const broken = await player('broken');
   await broken.route('**' + folder + 'src/game/app.js', r => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("not today")' }));
   broken.removeAllListeners('pageerror');
-  await title(broken, `?room=${await shop.evaluate(() => BK.app.online.room.code)}`);
+  await title(broken, `?room=${code}`);
   ok(await broken.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.online?.state === 'stuck', null, { timeout: 60000 }).then(() => true, () => false) && await version(broken) === N.race && /Couldn’t update the game/.test(await words(broken)), 'K24: a kept version that does not start: the current game loads, and says so');
   await broken.waitForTimeout(3000);
   ok(broken.loads <= 2 && await online(broken) === 'stuck', `and does not go round in circles (${broken.loads} page loads)`);

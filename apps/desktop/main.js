@@ -25,7 +25,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./mac', './name', './pads', './steam', './shortcuts', './details'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -109,6 +109,10 @@ const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
+if (process.platform === 'win32' && !DEV && !process.windowsStore) {   // what the installer's shortcut says too (scripts/installer.iss): notifications and the jump list go by it
+  app.setAppUserModelId('OkGoDoIt.BillionaireKart');
+  app.setToastActivatorCLSID('{A5856508-F16C-4D5E-98AB-F3D59072ED1D}');
+}
 app.disableDomainBlockingFor3DAPIs();   // else a second lost picture within two minutes is the last (graphics.js)
 const graphics = new Graphics({ file: path.join(app.getPath('userData'), 'graphics.json'), electron: process.versions.electron, status: () => app.getGPUFeatureStatus().webgl, log });
 if (!SMOKE) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
@@ -145,6 +149,12 @@ const kit = {
   on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },
   link: (url, source = 'menu') => takeLink(url, source),   // a game link, by default from the app's own menus
 };
+
+/* The friends' room the player is in, as a link: a page or an app that has to start again goes back to it, and the server still
+   holds the seat. */
+let friends = null;
+kit.on('room.state', a => { friends = a.room && !a.room.public ? links.fromPage(a.room.url, liveOrigin) : null; });
+const backToRoom = () => { if (friends) launchUrl = friends; };
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
@@ -276,7 +286,7 @@ function ready() {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
-    if (d.reason !== 'clean-exit') { device.webProcessEnded(); ctl.onCrash(d.reason); }
+    if (d.reason !== 'clean-exit') { device.webProcessEnded(); backToRoom(); ctl.onCrash(d.reason); }
   });
 
   let blurredAt = 0;
@@ -423,6 +433,7 @@ function onMessage(from, raw) {
 /* The game has no picture and gets none by itself (graphics.js). */
 function noPicture() {
   const what = graphics.lost();
+  backToRoom();
   if (what === 'reload') return ctl.start('graphics lost');
   if (what === 'restart') return restart('graphics lost');
   ctl.stop();   // asks, below
@@ -431,7 +442,7 @@ function noPicture() {
 /* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
 function restart(why) {
   log('starting again:', why);
-  app.relaunch({ args: links.withoutLinks(process.argv.slice(1)) });
+  app.relaunch({ args: [...links.withoutLinks(process.argv.slice(1)), ...(friends ? [friends.replace(liveOrigin, links.SCHEME + '://open')] : [])] });
   app.quit();
   setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting
 }

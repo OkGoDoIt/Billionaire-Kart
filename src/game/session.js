@@ -267,7 +267,7 @@ export class RaceSession {
       as Automatic accelerate does on touch (src/ui/touch.js): from the start signal, whenever the brake is up. */
   _remoteGas(inputs) {
     const s = inputs[0];
-    if (this.race.players.length === 1 && !s.brake && !this.race.frozen && this.app.input.remoteAlone()) s.throttle = 1;
+    if (this.race.players.length === 1 && !s.brake && !this.race.frozen && this.app.input.remoteAlone?.()) s.throttle = 1;
     return inputs;
   }
 

@@ -923,10 +923,11 @@ try {
       const list = pad ? [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 1 }] : [];
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
       const k = BK.app.session.race.players[0], seen = new Set();
+      const want = pad ? 'LB Use item' : 'Select Use item';   // (a card already up takes the controller's button a moment later)
       for (let i = 0; i < 600; i++) {   // a hint rests 6 s of race time after the one before it: up to 60 s to see one
         k.item = 'boost'; k.itemUses = 1; k.rouletteT = 0;
         const card = document.querySelector('.hint-card');
-        if (card && !card.hidden) { seen.add(card.innerText.replace(/\s+/g, ' ').trim()); if (/Use item/.test(card.innerText)) break; }
+        if (card && !card.hidden) { const says = card.innerText.replace(/\s+/g, ' ').trim(); seen.add(says); if (says === want) break; }
         await new Promise(r => setTimeout(r, 100));
       }
       k.item = null;

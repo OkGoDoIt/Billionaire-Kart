@@ -154,6 +154,12 @@ try {
     const oldArt = await (await fetch('assets/old.webp')).text();
     return { oldArt, type: module.headers.get('content-type'), missing, menu: document.querySelector('nav')?.innerText };
   });
+  const dead = await cold.evaluate(async () => {
+    const { TRACKS, loadTrack } = await import('./src/content/tracks.js'), out = [];
+    for (const t of TRACKS) await loadTrack(t.id).catch(e => out.push(`${t.id} (${e.message})`));
+    return out;
+  });
+  check('every track loads offline after one visit' + (dead.length ? ': ' + dead.join(', ') : ''), !dead.length);
   check('first-visit offline relaunch renders the playable menu', !bootErrors.length && offline.menu?.includes('Grand Prix'));
   check('an offline cache hit survives a failed background refresh', offline.oldArt === 'old art');
   check('offline JS retains its MIME type; missing module cannot receive the HTML shell', offline.type === 'text/javascript' && offline.missing === 'network error');

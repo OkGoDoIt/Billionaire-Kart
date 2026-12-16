@@ -17,7 +17,7 @@
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TRACKS } from '../src/content/tracks.js';
+import { TRACKS } from './tracks.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'https://billionaire-kart.okgodoit.com';

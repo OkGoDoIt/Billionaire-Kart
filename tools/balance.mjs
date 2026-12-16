@@ -7,7 +7,7 @@ import { Track } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
 import { AIDriver, AI_LEVELS } from '../src/race/ai.js';
 import { RACERS } from '../src/content/racers.js';
-import { TRACKS } from '../src/content/tracks.js';
+import { TRACKS } from './tracks.mjs';
 import { makeRng } from '../src/core/util.js';
 import { takeSlot } from './slot.mjs';
 

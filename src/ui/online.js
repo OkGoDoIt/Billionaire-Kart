@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
-import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
+import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
 import { CLASSES } from '../race/kart.js';
 import { RaceSession } from '../game/session.js';
@@ -329,8 +329,10 @@ export class Online {
 
   /* ---------- the race ---------- */
 
-  startRace() {
-    const A = this.app;
+  async startRace() {
+    const A = this.app, id = this.room?.race?.trackId;
+    // nearly always in long before this; the server gives everyone time to load
+    while (id && !trackReady(id) && this.room?.race?.trackId === id) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
     A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
     this.clearRace();
     return A.transition(() => {

@@ -9,7 +9,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { TRACKS } from '../src/content/tracks.js';
+import { TRACKS } from './tracks.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('track-og-shots');   // two heavy jobs at a time on this machine: see slot.mjs

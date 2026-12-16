@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { takeSlot } from './slot.mjs';
 import { Race } from '../src/race/race.js';
 import { AIDriver } from '../src/race/ai.js';
-import { getTrack } from '../src/content/tracks.js';
+import { getTrack } from './tracks.mjs';
 import { RACERS, RACER_BY_ID } from '../src/content/racers.js';
 import { makeRng, mod } from '../src/core/util.js';
 import { Conn } from '../src/net/conn.js';
@@ -534,11 +534,12 @@ function checkFullRace() {
    guards any branch that touches them. */
 async function offlineRuns(root) {
   const at = p => new URL(p, root).href;
-  const [{ Race }, { AIDriver }, { getTrack }, { RACERS }, { makeRng }] = await Promise.all([import(at('src/race/race.js')), import(at('src/race/ai.js')), import(at('src/content/tracks.js')), import(at('src/content/racers.js')), import(at('src/core/util.js'))]);
+  const [{ Race }, { AIDriver }, { getTrack, loadTrack }, { RACERS }, { makeRng }] = await Promise.all([import(at('src/race/race.js')), import(at('src/race/ai.js')), import(at('src/content/tracks.js')), import(at('src/content/racers.js')), import(at('src/core/util.js'))]);
   const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
   const mix = (h, v) => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619); return Math.imul(h ^ u32[1], 16777619); };
   const out = {};
   for (const trackId of ['silicon-valley', 'mars-colony']) for (const humans of [0, 2]) {
+    await loadTrack?.(trackId);   // a ref from before tracks were fetched one by one has them already
     const track = getTrack(trackId), rng = makeRng(4242);
     const fieldR = rng.shuffle(RACERS.slice()).slice(0, 8);
     const entries = fieldR.map((racer, i) => i >= 8 - humans ? { racer, player: i - (8 - humans), assist: {} } : { racer, player: -1, level: 'normal' });

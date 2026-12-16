@@ -89,6 +89,8 @@ builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
 builder.Services.AddHostedService<CityRefresh>();
+builder.Services.AddSingleton<RoomNews>();
+builder.Services.AddHostedService(s => s.GetRequiredService<RoomNews>());
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain
 // plus closing sockets, and stays under systemd's TimeoutStopSec=30.
@@ -179,6 +181,7 @@ ShareApi.Map(app);
 TallyApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
+RoomNews.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers
 app.MapRazorPages();

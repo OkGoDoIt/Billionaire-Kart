@@ -10,6 +10,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         let vc = GameViewController()
         for ctx in options.urlContexts { vc.receiveLink(ctx.url, warm: false) }
+        if let item = options.shortcutItem { vc.receive(item, warm: false) }
         for activity in options.userActivities where activity.activityType == NSUserActivityTypeBrowsingWeb {
             if let url = activity.webpageURL { vc.receiveLink(url, warm: false) }
         }
@@ -25,15 +26,24 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         for ctx in URLContexts { game?.receiveLink(ctx.url, warm: true) }
     }
 
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        game?.receive(shortcutItem, warm: true)
+        completionHandler(true)
+    }
+
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL else { return }
         game?.receiveLink(url, warm: true)
     }
 
-    func sceneWillResignActive(_ scene: UIScene) { game?.lifecycle(pause: true, reason: "inactive") }
+    func sceneWillResignActive(_ scene: UIScene) {
+        game?.lifecycle(pause: true, reason: "inactive")
+        RoomCall.shared.leaving()
+    }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         backgroundedAt = Date()
+        RoomCall.shared.left()
         game?.lifecycle(pause: true, reason: "background")
     }
 
@@ -44,5 +54,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         game?.cameToForeground(after: away)
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) { game?.lifecycle(pause: false, reason: "inactive") }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        game?.lifecycle(pause: false, reason: "inactive")
+        RoomCall.shared.back()
+    }
 }

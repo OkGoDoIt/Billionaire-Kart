@@ -41,8 +41,12 @@ struct LinkRouter {
     }
 
     /// The paths a game link can have (5.6): `/` and the game's own address `/play` (room, challenge, online, race,
-    /// progress), `/s/<id>` (a challenge), and `/t/<id>/` (a track).
-    static let pathRegex = try! NSRegularExpression(pattern: #"^(/|/play/?|/s/[A-Za-z0-9_-]{1,64}/?|/t/[A-Za-z0-9_-]{1,64}/?)\z"#)
+    /// progress), `/r/<code>` (a room's invitation), `/s/<id>` (a challenge), `/t/<id>/` (a track), and `/pad/#<code>`, the code
+    /// that a screen shows for a phone to drive with.
+    static let pathRegex = try! NSRegularExpression(pattern: #"^(/|/play/?|/r/[A-Za-z]{4}/?|/[st]/[A-Za-z0-9_-]{1,64}/?|/pad/?)\z"#)
+
+    /// A phone as a controller: only a phone or a tablet can be one.
+    static func isPad(_ url: URL) -> Bool { ["/pad", "/pad/"].contains(url.path(percentEncoded: true)) }
 
     static func isGamePath(_ path: String) -> Bool {
         pathRegex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil

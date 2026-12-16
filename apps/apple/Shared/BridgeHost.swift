@@ -138,6 +138,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
               for (var i = 0; i < q.length; i++) deliver(q[i]);
             }
           };
+          for (var k in f) if (!(k in shell)) shell[k] = f[k];   // what came later: invites, suggestedName
           Object.defineProperty(window, 'BKShell', { value: shell, writable: false, configurable: false, enumerable: true });
         })();
         """

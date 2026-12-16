@@ -33,10 +33,17 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
     private var pads: Pads!
+    private var padLights: PadLights!
     /// Play on TV (3.6.14); nil where the system has no external display scenes.
     private var display: ExternalDisplay?
     /// Game Center (3.6.12).
     private var services: Services!
+    /// The online room, and the app's own ways to invite friends into it (GameRoom.swift).
+    private(set) lazy var rooms = RoomWatch.attach(to: bridge)
+    private(set) lazy var invites = Invites.attach(to: bridge)
+
+    /// iCloud, the ways in from outside, and SharePlay.
+    private var system: SystemFeatures!
 
     private var webView: WKWebView!
     private let splash = UIView()
@@ -244,7 +251,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
             "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
-        ]
+        ].merging(invites.shellFields) { mine, _ in mine }
     }
 
     // MARK: links and lifecycle (from SceneDelegate)
@@ -263,6 +270,25 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.send(event: "link.open", data: ["url": link, "source": source])
     }
 
+    /// An entry of the icon's menu: its type is the link.
+    func receive(_ item: UIApplicationShortcutItem, warm: Bool) {
+        if let url = URL(string: item.type) { receiveLink(url, warm: warm) }
+    }
+
+    /// The icon's menu: two entries of Info.plist, and the two most pressing of what can be gone on with. The system shows four.
+    private func showWays(_ ways: [WayIn]) {
+        UIApplication.shared.shortcutItems = ways.prefix(2).map {
+            UIApplicationShortcutItem(type: $0.url.absoluteString, localizedTitle: $0.title, localizedSubtitle: $0.detail, icon: UIApplicationShortcutIcon(systemImageName: $0.symbol))
+        }
+    }
+
+    @objc func menuChosen(_ sender: UICommand) { MenuBar.shared.chosen(sender) }
+
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        if command.action == #selector(menuChosen(_:)) { MenuBar.shared.validate(command, busy: presentedViewController != nil) }
+    }
+
     func lifecycle(pause: Bool, reason: String) {
         bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
         if pause {
@@ -276,6 +302,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if pause && reason == "background" {
             UIApplication.shared.isIdleTimerDisabled = false
             store.flush()
+            system.flush()
             loader.wentToBackground()
         }
         if !pause && reason == "inactive" {
@@ -298,12 +325,25 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #if DEBUG
         haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
         pads = Pads.attach(to: bridge, pretend: config.pretendPad)
-        services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
+        padLights = PadLights.attach(to: bridge)
+        let fakeGameCenter = config.fakeGameCenter
         #else
         haptics = Haptics.attach(to: bridge, logOnly: false)
         pads = Pads.attach(to: bridge, pretend: nil)
-        services = Services.attach(to: bridge, host: self, fake: false)
+        padLights = PadLights.attach(to: bridge)
+        let fakeGameCenter = false
         #endif
+        _ = (rooms, invites)
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
+
+        system = SystemFeatures(bridge: bridge, config: config, rooms: rooms, invites: invites, icon: gameIcon) { [weak self] url in
+            guard let self else { return }
+            self.receiveLink(url, warm: self.started)
+        }
+        system.onWays = { [weak self] in self?.showWays($0) }
+        system.sharePlay.attach(to: self)
+        RoomCall.shared.attach(rooms: rooms, server: config.liveOrigin) { [store] in store.playerToken }
+        if isPad { MenuBar.shared.attach(to: bridge) }
 
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
@@ -387,6 +427,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
+    private var gameIcon: URL { gameRoot.appendingPathComponent("assets/icons/icon-180.png") }
+
     private static func decodeImage(_ a: [String: Any]) -> (Data, String)? {
         guard let mime = a.string("mime", max: 40), mime == "image/jpeg" || mime == "image/png",
               let b64 = a.string("base64", max: 4 * 1024 * 1024), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
@@ -428,7 +470,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard presentedViewController == nil else {
             return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
         }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // a room's link is SharePlay too
+        let sheet = a.object("image") == nil ? system.sharePlay.sheet(link: a.string("url", max: 4000), text: text, title: a.string("title", max: 400), items: items) : UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = webView
             if display?.isUsingExternal == true {   // the game is on the TV: the sheet comes from the phone screen
@@ -587,6 +630,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
         display?.pageChanged()
+        MenuBar.shared.update(nil)
         resetScreenState(reason: "page changed")
         loader.didCommit()
     }

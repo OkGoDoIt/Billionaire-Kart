@@ -22,6 +22,7 @@ if [ ! -d "$REPO/node_modules/three" ]; then
   exit 1
 fi
 node "$APPLE/scripts/gamekit.mjs" --check
+node "$APPLE/scripts/tracks.mjs" --check   # and the names that Siri and Spotlight know
 
 if [ -n "${BK_EDITION:-}" ]; then
   # an update would bring the website's copy into the edition

@@ -1,0 +1,32 @@
+import Foundation
+
+/// The changing part of the icon's menu and the Dock's (capability `shortcuts`).
+extension WayIn {
+    /// What can be gone on with, as the page last said (`shortcuts.state`), the most pressing first: the room, the cup that
+    /// was left half way, and the last Time Trial with the time to beat.
+    static func current(_ a: [String: Any]) -> [WayIn] {
+        var out: [WayIn] = []
+        if let r = a.object("room"), let code = r.string("code", max: 4), code.range(of: #"^[A-Z]{4}\z"#, options: .regularExpression) != nil {
+            out.append(WayIn(id: "room", title: "Back to the Room", detail: r.string("title", max: 80), symbol: "arrow.uturn.backward", url: WaysIn.room(code)))
+        }
+        if let c = a.object("cup"), let title = c.string("title", max: 80) {
+            var detail = title
+            if let race = c.number("race"), let races = c.number("races") { detail += ", race \(Int(race)) of \(Int(races))" }
+            out.append(WayIn(id: "cup", title: "Continue Cup", detail: detail, symbol: "trophy", url: WaysIn.go("cup")))
+        }
+        if let t = a.object("track"), let id = t.string("id", max: 60), id.range(of: #"^[a-z0-9-]+\z"#, options: .regularExpression) != nil,
+           let name = t.string("name", max: 80) {
+            let best = t.number("best").map { ", \(time($0)) to beat" } ?? ""
+            out.append(WayIn(id: "trial", title: "Time Trial", detail: name + best, symbol: "stopwatch", url: WaysIn.trial(id)))
+        } else {
+            out.append(trial)
+        }
+        return out
+    }
+
+    /// As the game writes times (src/core/util.js): 1:23.456.
+    static func time(_ seconds: Double) -> String {
+        let ms = Int((max(0, min(seconds, 35_999)) * 1000).rounded())
+        return String(format: "%d:%02d.%03d", ms / 60_000, ms / 1000 % 60, ms % 1000)
+    }
+}

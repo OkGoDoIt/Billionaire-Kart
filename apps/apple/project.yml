@@ -47,6 +47,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Shared
+      - path: Widgets/RoomActivity.swift
       - path: iOS
         excludes:
           - "DebugPages/**"
@@ -62,6 +63,8 @@ targets:
         type: folder
         buildPhase: resources
         optional: true
+    dependencies:
+      - target: BillionaireKart-Widgets
     preBuildScripts: &assemble
       - name: Assemble game
         script: 'bash "$SRCROOT/scripts/build-game.sh"'
@@ -90,6 +93,25 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: YES
+  # The iPhone and iPad app's Live Activity (a friends' room) and its buttons for Control Center.
+  BillionaireKart-Widgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Widgets
+      - path: Shared/WaysIn.swift
+      - path: Shared/Intents.swift
+      - path: Shared/TrackChoice.swift
+    settings:
+      base:
+        PRODUCT_NAME: BillionaireKartWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.okgodoit.billionairekart.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(BK_EDITION_$(BK_EDITION))"
   # The Mac App Store's app: AppKit and the same web view code. It has the iPhone app's bundle id, because App Store Connect
   # keeps both in one record. (The Mac app that is downloaded from outside the store is apps/desktop.)
   BillionaireKart-macOS:
@@ -160,6 +182,13 @@ targets:
       - path: Shared/ExternalDisplay.swift
       - path: Shared/Services.swift
       - path: Shared/GameCenterIds.swift
+      - path: Shared/CloudSave.swift
+      - path: Shared/WaysIn.swift
+      - path: Shared/IconMenu.swift
+      - path: Shared/PadLights.swift
+      - path: Widgets/RoomActivity.swift
+      - path: iOS/RoomCall.swift
+      - path: Shared/GameRoom.swift
       - path: iOS/TVSceneDelegate.swift
     settings:
       base:

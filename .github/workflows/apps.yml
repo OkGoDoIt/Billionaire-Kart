@@ -40,7 +40,7 @@ on:
       only:
         description: What to build
         type: choice
-        options: [all, windows, desktop, android, apple]
+        options: [all, windows, microsoft-store, desktop, android, apple]
         default: all
 
 permissions:
@@ -195,7 +195,7 @@ jobs:
   # after it, so one run says everything.
   windows:
     name: Windows (${{ matrix.name }})
-    if: ${{ contains(fromJSON('["", "all", "windows"]'), inputs.only || '') }}
+    if: ${{ contains(fromJSON('["", "all", "windows", "microsoft-store"]'), inputs.only || '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
@@ -273,9 +273,9 @@ jobs:
           path: apps/desktop/out/Billionaire-Kart-Setup.exe
           compression-level: 0
           retention-days: 7
-      # last, because it packages another edition of the game into the same folders
+      # only when asked for by name, and last, because it packages another edition of the game into the same folders
       - name: Package for the Microsoft Store, installed and started
-        if: ${{ !cancelled() && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.only == 'microsoft-store' && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
         timeout-minutes: 15
         env:
           BK_STORE: microsoft

@@ -15,13 +15,18 @@ public sealed class StatsService(IServiceScopeFactory scopes, SettingsService se
     static readonly TimeSpan Keep = TimeSpan.FromMinutes(5);
     readonly SemaphoreSlim _gate = new(1, 1);
     (DateTimeOffset At, string Json)? _last;
+    int _forgotten;
 
     sealed record Totals(int Finishes, int Laps, int Hits);
     sealed record Favorite(string Id);
     sealed record Best(string Track, int Cc, double Seconds, int Title, int Number, string Racer);
 
     /// <summary>Counted afresh next time: someone deleted their data, and their name must not linger on the front page.</summary>
-    public void Forget() => _last = null;
+    public void Forget()
+    {
+        Interlocked.Increment(ref _forgotten);   // a count under way began before the deletion: it is not kept either
+        _last = null;
+    }
 
     public async Task<string> GetAsync()
     {
@@ -30,9 +35,14 @@ public sealed class StatsService(IServiceScopeFactory scopes, SettingsService se
         try
         {
             if (_last is { } made && DateTimeOffset.UtcNow - made.At < Keep) return made.Json;
-            var json = await CountAsync();
-            _last = (DateTimeOffset.UtcNow, json);
-            return json;
+            while (true)
+            {
+                int at = Volatile.Read(ref _forgotten);
+                var json = await CountAsync();
+                _last = (DateTimeOffset.UtcNow, json);
+                if (at == Volatile.Read(ref _forgotten)) return json;
+                _last = null;   // someone deleted their data meanwhile: count again
+            }
         }
         finally { _gate.Release(); }
     }

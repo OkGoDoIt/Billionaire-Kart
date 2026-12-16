@@ -133,6 +133,9 @@ jobs:
           code=0
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a "$APP" --smoke="$result" --smoke-timeout=300 || code=$?
+          elif [ "$RUNNER_OS" = macOS ]; then
+            # the last switch: without it macOS asks whether to reopen windows after a run that was cut off, and waits
+            "$APP" --smoke="$result" --smoke-timeout=300 -ApplePersistenceIgnoreState YES || code=$?
           else
             "$APP" --smoke="$result" --smoke-timeout=300 || code=$?
           fi

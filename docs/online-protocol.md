@@ -20,7 +20,7 @@ One WebSocket per device: `wss://<host>/ws`. The player is identified by the `bk
 - **Binary frames** are kart snapshots. The server reads only the fixed header and relays the frame unchanged to every other device in the room.
 - Size limits: text 4 KB, binary 256 bytes. The server drops the connection on a larger frame or on more than 400 frames a second.
 - `PROTO = 1`. The client sends it in `hello`; a server that does not support it answers `{t:"old"}` and the client must reload itself to update.
-- `hello` also names the client's **race version**, and the server admits only the one the site serves ("One version per race" below).
+- `hello` also names the client's **race version**, and the server admits only one that the site has ("One version per race" below).
 
 ### One version per race
 
@@ -28,7 +28,7 @@ Everyone in a race must run the same version of the code that decides it: tracks
 
 - The **race version** is 14 hex digits, a fingerprint of those files. The site publishes its own in `race.txt`, and the server reads it from there every two seconds. A page works out its own from the files it has loaded (`src/core/version.js`). A change to menus, pictures, or sound does not change it.
 - The server compares for equality with what the site serves **now**, so a rollback moves everyone back. While the site names no version, nothing is compared. A client that names none does not match a site that does.
-- → `{t:"hello", proto, build, race}`. If `race` is not the site's, the answer is ← `{t:"old", race: <the site's>}` and the server closes the socket. One exception: a player with a kart in a race that is still running may come back on the version that race began on.
+- → `{t:"hello", proto, build, race, move, to}`. If `race` is not the site's (or a kept one, next section), the answer is ← `{t:"old", race: <the site's>}` and the server closes the socket. One exception: a player with a kart in a race that is still running may come back on the version that race began on.
 - → `create`, `join`, or `find` from a connection that has fallen behind since its `hello` gets ← `{t:"old", race}` too. The socket stays open.
 - **A race is never interrupted.** When the site's version changes, rooms in **lobby**, **track**, or **results** are told at once, and a room in **race** when it reaches **results**: every member on another version gets ← `{t:"old", race}`, and the socket stays open.
 - A member who has been told keeps their seat, host powers, racer, and pick, but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
@@ -38,6 +38,23 @@ Everyone in a race must run the same version of the code that decides it: tracks
 On `old` the client gets the site's version and carries on to what it was doing, with no tap. An installed app downloads the files that changed and loads them. A web page reloads at `/?go=online`, `find`, or `create`, with `&room=CODE` if it was in a room or on its way to one. It shows results for five seconds first. Told again about the version it has just loaded, it stops and says so, so it never loops.
 
 Pages from before race versions also answer `old` by reloading, and are then current.
+
+#### Versions kept for store builds
+
+A store build cannot change its version, so the site keeps the versions such builds carry, each in `/v/<race version>/`, and a room with such a player runs on theirs. The rules and every case are in [native/offline-updates.md](native/offline-updates.md), "A build that may not update itself". On the wire:
+
+- `hello` carries `move`: `"any"` (this device can load any version the site has), `"site"` (only the one the site serves now), or `"none"` (a store build). Left out, it means `"site"`.
+- `hello` may carry `to`: the room code this device is headed for, or `"find"`. It only helps a device on a wrong version to be sent to the right one at once.
+- The server admits the site's version, and a kept one from a device with `move` `"any"` or `"none"`.
+- A room's version is that of its first member with `"none"`, otherwise the site's.
+- ← `{t:"old", race, at}`: `at` is the folder, `"/v/<race>/"`, when the version needed is a kept one. Only a device with `"any"` is ever sent one. Without `at`, it is the site's own version, as before.
+- `join` and `find` give a device on another version its seat first (`connected: false`), then `old`. The socket stays open. The seat, the wait, and the way back are those of an update between races. Someone who comes while a race is on is told at once and can watch it.
+- The wait (`UpdateWaitSeconds`) runs for each member from when they were first told, and a second connection does not start it over.
+- ← `{t:"err", code:"version"}` to `join`: this device and that room can never be on one version. A client that sent no `move` gets `no_room`.
+- → `{t:"find", stay: true}`: this device failed to load a kept version, so it is matched as `"site"` from here on.
+- In a room on a kept version, the tracks and racers added to the game since are refused, not offered, and not given to CPUs.
+
+**The server has to go on speaking to every kept version.** Until a version is off the list, changes to this protocol may only add to it.
 
 ### Binary snapshot
 
@@ -77,7 +94,7 @@ All under `/api`, JSON, same origin. The pages of the native apps may also call 
 | `GET /api/app` | The phone's browser asks whether the installed game has been opened by this player (cookie) or on this device within AppSeenDays. `{ app: true\|false }`. A room link then says to open the game rather than install it. |
 | `GET /api/stats` | The website's numbers (`Web/Stats.cs`), counted at most every five minutes: `{ finishes, laps, hits, track, racer, records: [{track, cc, seconds, racer, handle}] }`. `track` and `racer` are the most finished, or null before there are any. `records` has the fastest rated finish on each track raced in public. |
 | `POST /api/player/delete` `{visitor}` | Deletes the caller's online data for good, in one transaction (`Web/Erase.cs`). The player is whoever the cookie names; `visitor` is the random id this device keeps for its statistics (`src/core/tally.js`), and either may be missing. Gone: the player and their rating, their shared results, and their visits and events on every device that carried the cookie. In races with other people, their row keeps the racer and the place and names nobody. 204 always, with the cookie cleared; asking again does nothing. A room they are in sees them leave, and their socket closes. The next `POST /api/session` makes a new player. |
-| `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, rooms, players }`. `race` is the race version the site serves, or null. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
+| `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, kept, rooms, players }`. `race` is the race version the site serves, or null, and `kept` lists the ones it keeps for store builds. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
 
 The handoff exists because on iPhone a link always opens in Safari, never in the Home Screen game, and the two keep separate cookies. So the handoff routes take no player cookie: "the same device" means the same network address (an IPv6 address by its /64) and the same hardware and OS version from the User-Agent (`iPhone 18_6`, `iPad 18_6`, `Android 14 Pixel 8`; anything else is a hash of the whole UA), which Safari and the installed game share. Codes wait in memory only and are lost on restart. `/api/app` uses the same device key; since iOS 17.2, adding the game to the Home Screen copies Safari's cookies into it, so the player cookie also ties the two, across networks and restarts.
 
@@ -89,8 +106,8 @@ Client to server is marked →, server to client ←.
 
 ### Connecting
 
-- → `{t:"hello", proto, build, race}` first message.
-- ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?}`.
+- → `{t:"hello", proto, build, race, move?, to?}` first message.
+- ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
 - `hello` and `ping` may also carry `drive: bool`, about who drives this device's karts: see "Ownership" below. A `pong` arrives after everything the server sent before it.
@@ -110,7 +127,7 @@ Shutdown, in order:
 
 - → `{t:"create"}` makes a private room. → `{t:"join", code}` joins one. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
 - ← `{t:"room", room}` the full room state, sent on join and after **every** change (rooms are small; no deltas).
-- ← `{t:"err", code}` with `code` one of `no_room`, `full`, `bad`, `rate`.
+- ← `{t:"err", code}` with `code` one of `no_room`, `full`, `version`, `bad`, `rate`.
 
 Room codes are 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words; no easily confused letters).
 

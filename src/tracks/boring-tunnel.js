@@ -15,6 +15,9 @@ const BREAKTHROUGH = [[227, -49], [227, -36], [227, -23], [228, -9], [228, 5], [
 /** An obstacle's model with its plain colors drawn at once (nothing in one moves on its own). */
 const joined = model => { joinSolids(model); return model; };
 
+/** Instancing parts with materials of their own: one shared with ordinary meshes has its shader worked out again at every switch. */
+const ownParts = prop => partsOf(prop).map(({ geometry, material }) => ({ geometry, material: material.clone() }));
+
 const SIGN_FONT = '"Luckiest Guy", "Arial Black", sans-serif';
 /** A worksite sign texture: fitted text (never squashed, via fitText), drawn
     again once the display font arrives so it never stays on the fallback. */
@@ -351,7 +354,7 @@ export default {
       const y = sc.y(p.x, p.z) - 0.25;
       stationColumns.push({ x: p.x, z: p.z, y, yaw: p.yaw, sy: Math.max(1.5, p.y + 3.15 - y) / 4 });
     }
-    sc.instances(partsOf(T.columnPost(4)), stationColumns);
+    sc.instances(ownParts(T.columnPost(4)), stationColumns);
     const clock = T.stationClock(), clockP = atPos(7.17, -10.9);
     sc.place(clock, clockP.x, clockP.z, { yaw: clockP.yaw + Math.PI - 0.30, y: clockP.y + 6.1 });
     anim.push((dt) => { clock.userData.hand.rotation.z += dt * 1.1; });
@@ -502,7 +505,7 @@ export default {
     sc.instances([{ geometry: clampGeo, material: new TH.MeshStandardMaterial({ color: 0x333e4a }) }], conduitClamps, { cast: false });
 
     // chevron boards on the outside wall of every real corner, inside the bore
-    const chevron = partsOf(P.chevronBoard()), mirrored = chevron.map(({ geometry, material }) => {
+    const chevron = ownParts(P.chevronBoard()), mirrored = chevron.map(({ geometry, material }) => {
       const g = geometry.clone(), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));   // the arrows point the other way; the frame is the same both ways round
       return { geometry: g, material };

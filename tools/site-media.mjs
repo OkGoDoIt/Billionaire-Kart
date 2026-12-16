@@ -95,7 +95,7 @@ async function karts(only) {
       const [b, w] = [join(dir, name + '-b.png'), join(dir, name + '-w.png')];
       await shot(0x000000, b); await shot(0xffffff, w);
       const solid = join(dir, name + '-a.png');
-      execFileSync('magick', [b, w, '-alpha', 'off', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '4%,96%', solid]);
+      execFileSync('magick', [b, w, '-alpha', 'off', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '42%,90%', solid]);   // the faint outer glow of a lamp or a flame would be a dark haze on a bright card
       // cut to the kart itself, with a little room: a headlamp's or a flame's glow reaches much further and would make it look small
       const [, kw, kh, kx, ky] = /(\d+)x(\d+)\+(\d+)\+(\d+)/.exec(execFileSync('magick', [solid, '-threshold', '60%', '-format', '%@', 'info:']).toString()).map(Number), m = 14;
       execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-crop', `${kw + 2 * m}x${kh + 2 * m}+${kx - m}+${ky - m}`, '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);

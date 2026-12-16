@@ -1,0 +1,73 @@
+import Foundation
+
+/// Turns every inbound link into an https URL on the live origin (3.6.3, 5.6):
+/// - universal link `https://billionaire-kart.okgodoit.com/<path>?<query>#<fragment>` → same path on `liveOrigin`
+///   (identical in Release; a Debug build pointed at a local server maps it there);
+/// - `bkart://open/<path>?<query>#<fragment>` → `<liveOrigin>/<path>?<query>#<fragment>`.
+/// Anything else is ignored. The page decides what the link means (`parseGameLink` in the web layer).
+struct LinkRouter {
+    let liveOrigin: String
+    var releaseHost = ShellConfig.releaseLiveHost
+
+    /// (url on liveOrigin, source) or nil.
+    func translate(_ url: URL) -> (url: String, source: String)? {
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = comps.scheme?.lowercased()
+        else { return nil }
+        let source: String
+        switch scheme {
+        case "bkart":
+            guard comps.host?.lowercased() == "open" else { return nil }
+            source = "scheme"
+        case "https":
+            guard comps.host?.lowercased() == releaseHost, comps.port == nil else { return nil }
+            source = "universal"
+        default:
+            return nil
+        }
+        guard let out = onLiveOrigin(comps) else { return nil }
+        return (out, source)
+    }
+
+    /// The `url` of `update.use`: where the new version of the game should carry on. It
+    /// passes the same checks as a link from outside: the app's live origin or the production origin, and a path the
+    /// game knows. Returns it on `liveOrigin`, or nil.
+    func fromPage(_ s: String) -> String? {
+        guard s.utf8.count <= 60_000, let comps = URLComponents(string: s), let scheme = comps.scheme?.lowercased(),
+              let host = comps.host?.lowercased() else { return nil }
+        let origin = comps.port.map { "\(scheme)://\(host):\($0)" } ?? "\(scheme)://\(host)"
+        let release = "https://" + releaseHost
+        guard origin == liveOrigin || origin == release, comps.user == nil, comps.password == nil else { return nil }
+        return onLiveOrigin(comps)
+    }
+
+    /// The paths a game link can have (5.6): `/` and the game's own address `/play` (room, challenge, online, race,
+    /// progress), `/s/<id>` (a challenge), and `/t/<id>/` (a track).
+    static let pathRegex = try! NSRegularExpression(pattern: #"^(/|/play/?|/s/[A-Za-z0-9_-]{1,64}/?|/t/[A-Za-z0-9_-]{1,64}/?)\z"#)
+
+    static func isGamePath(_ path: String) -> Bool {
+        pathRegex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
+    }
+
+    /// The link's path, query, and fragment on `liveOrigin`, if the path is one the game knows.
+    private func onLiveOrigin(_ comps: URLComponents) -> String? {
+        var path = comps.percentEncodedPath
+        if path.isEmpty { path = "/" }
+        guard LinkRouter.isGamePath(path) else { return nil }
+        var out = liveOrigin + path
+        if let q = comps.percentEncodedQuery { out += "?" + q }
+        if let f = comps.percentEncodedFragment { out += "#" + f }
+        guard out.utf8.count <= 60_000, URL(string: out) != nil else { return nil }
+        return out
+    }
+
+    /// For the log: scheme, host, path, and the names of the query items, never their values or the fragment (a
+    /// `#moved=` link carries the player's save; room codes stay out of the log too).
+    static func describe(_ url: URL) -> String {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "(unreadable)" }
+        let names = (c.queryItems ?? []).map(\.name)
+        var out = "\(c.scheme ?? "?")://\(c.host ?? "")\(c.path.isEmpty ? "/" : String(c.path.prefix(80)))"
+        if !names.isEmpty { out += " [\(names.prefix(8).joined(separator: ","))]" }
+        if c.fragment != nil { out += " #…" }
+        return out
+    }
+}

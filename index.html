@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>window.BKShell&&BKShell.post('{"v":1,"cmd":"app.boot","args":{"step":0}}')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0b1026">
@@ -32,6 +33,7 @@
 <link rel="stylesheet" href="styles/main.css">
 <link rel="stylesheet" href="styles/hud.css">
 <link rel="stylesheet" href="styles/menu.css">
+<link rel="stylesheet" href="styles/join.css">
 <link rel="stylesheet" href="styles/touch.css">
 <link rel="stylesheet" href="styles/portrait.css">
 <link rel="stylesheet" href="styles/install.css">
@@ -80,7 +82,11 @@
    track of the thirteen, picked here; main.js asks for the others' files (BKBoot.more) once the title is up. */
 const STARTUP = (() => {
   const all = typeof SHELL !== 'undefined' ? SHELL : [], ids = all.map(p => /^src\/tracks\/(.+)\.js$/.exec(p)?.[1]).filter(Boolean);
-  const track = new URLSearchParams(location.search).get('track') || ids[Math.floor(Math.random() * ids.length)];
+  // a page that has just moved to another version (?go=) shows the track that the one before it did: its pictures are here already
+  const q = new URLSearchParams(location.search), LAST = 'bk-title-track';
+  let last = null; try { last = sessionStorage.getItem(LAST); } catch {}
+  const track = q.get('track') || (q.has('go') && ids.includes(last) ? last : ids[Math.floor(Math.random() * ids.length)]);
+  try { sessionStorage.setItem(LAST, track); } catch {}
   const later = p => /^src\/(tracks\/|models\/props-)/.test(p) && p !== `src/tracks/${track}.js` && !p.startsWith(`src/models/props-${track}`);
   const ask = list => Promise.all(list.filter(path => path.endsWith('.js')).map(path => new Promise(done => document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: path, onload: done, onerror: done })))));
   const files = all.filter(p => !later(p));
@@ -96,7 +102,9 @@ window.BKBoot = (() => {
   const grid = root.querySelector('.boot-grid');
   const racers = [['elon', 'd8322a'], ['sam', '10a37f'], ['zuck', '1877f2'], ['bezos', 'ff9900'], ['jensen', '76b900'], ['satya', '00a4ef'], ['dario', 'd97757'], ['demis', '7b4fd0'],
     ['trump', 'f2b01e'], ['cook', 'c7ccd4'], ['larrysergey', '4285f4'], ['bill', '00adef'], ['thiel', '3a3d48'], ['holmes', 'f2f2f0'], ['ellison', 'c8222a'], ['murdoch', '7a1626']];
-  let shown = 0, lit = 1, over = false, lift = null;
+  let shown = 0, lit = 1, over = false, told = false, lift = null;
+  // inside one of the game's apps (src/platform/): the app watches these two to know the page loaded or failed
+  const tell = msg => { try { window.BKShell?.post(JSON.stringify(Object.assign({ v: 1, args: {} }, msg))); } catch {} };
   const ready = new Promise(res => { lift = res; });   // the title is up, and the files it did without have come in behind it
   /* How often this screen (or this browser, just now) hands out frames: the shortest gap between frames while the
      game is still loading and nothing is being drawn. An iPhone in Low Power Mode hands out 30 a second however
@@ -112,11 +120,17 @@ window.BKBoot = (() => {
   const news = () => { heard = performance.now(); };
   const watch = setInterval(() => {
     const now = performance.now();
-    if (now - tick > 3000) heard = now;
+    if (document.hidden || now - tick > 3000) heard = now;   // (a hidden page draws nothing, so it cannot get to the title)
     tick = now;
-    if (now - heard > 20000) fail();
+    if (now - heard > 20000) fail('silence');
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) news(); });
+  // a version kept for the store builds (/v/<race version>/): if it does not start, the game as it is now does, and
+  // knows that it failed (lastMove in src/core/server.js), so that it is not tried again by itself
+  const kept = !window.BKShell && /^\/v\/([0-9a-f]+)\/$/.exec(location.pathname)?.[1];
+  // in an app, a broken update has to be noticed at once, not after 20 s of silence: a script that cannot even be read
+  // reports here and nowhere else
+  if (window.BKShell || kept) addEventListener('error', e => { if (e.error || e.message) fail('module', `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`); });
   for (const [id, color] of racers) {
     const img = new Image();
     img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'low'; img.style.setProperty('--rc', '#' + color);
@@ -132,11 +146,16 @@ window.BKBoot = (() => {
     const count = list => { if (list.length) news(); for (const e of list) if (want.has(e.name)) got.add(e.name); if (total) step(1 + Math.floor(got.size / total * 2.999)); };
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
-  function fail() { if (over) return; clearInterval(watch); root.classList.add('failed'); }
+  function fail(reason, detail = '') {
+    if (over) return; clearInterval(watch);
+    if (kept) { let way = ''; try { sessionStorage.setItem('bk-moved-to', 'failed:' + kept); way = location.search; } catch {} location.replace('/play' + way); return; }
+    root.classList.add('failed');
+    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: String(detail).slice(0, 200) } }); }
+  }
   return {
     step, track: STARTUP.track, more: STARTUP.more,
     done(rest) {
-      if (over) return; over = true; clearInterval(watch); step(5); lift(rest);
+      if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready' });
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);
     },
     fail, ready,
@@ -149,17 +168,18 @@ window.BKBoot = (() => {
   };
 })();
 </script>
-<script type="module" src="src/main.js" onerror="BKBoot.fail()"></script>
+<script type="module" src="src/main.js" onerror="BKBoot.fail('module')"></script>
 <script>
-// Offline support on the live site. Left off on localhost so development never sees a stale file. It waits for the
-// title and the tracks behind it: it fetches every file for the offline copy, which would compete with the game's own first load.
+// Offline support on the live site. Left off on localhost so development never sees a stale file, and in an app's own
+// copy, which is already on the device. It waits for the title and the tracks behind it: it fetches every file for the
+// offline copy, which would compete with the game's own first load.
 if ('serviceWorker' in navigator) {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  const gameScope = new URL('./', location.href).href;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || window.BKShell?.mode === 'bundled';
+  const gameScope = new URL('./', location.href).href, kept = /\/v\/[0-9a-f]+\/$/.test(gameScope);   // a kept version has no worker of its own: the site's serves it too
   if (local) navigator.serviceWorker.getRegistration(gameScope).then(r => {
     if (r?.scope === gameScope) return r.unregister();
   }).catch(() => {});
-  else BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
+  else if (!kept) BKBoot.ready.then(() => navigator.serviceWorker.register(new URL('sw.js', gameScope))).catch(() => {});
 }
 </script>
 </body>

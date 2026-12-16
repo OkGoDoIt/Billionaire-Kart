@@ -1,7 +1,10 @@
-/* Saved data: settings, unlocks, trophies, best times. One localStorage key. */
+/* Saved data: settings, unlocks, trophies, best times. One localStorage key. Inside an app the same keys are also
+   kept by the app, so its live and bundled copies of the game share one save (src/platform/store.js). */
+import { reconcile, mirrorSet } from '../platform/store.js';
+
 const KEY = 'billionaire-kart-v2';
 const DEFAULTS = {
-  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true },   // padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered
+  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true, rumble: true },   // rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered
   last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
   trophies: {},      // `${cupId}:${cc}` -> { rank, points, stars }
   best: {},          // `${trackId}:${cc}` -> { race, lap, racer }
@@ -24,9 +27,15 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const CCS = [50, 100, 150, 200];                          // the engine classes (CLASSES in src/race/kart.js)
 const LEVEL_IDS = ['easy', 'normal', 'hard'], QUALITIES = ['auto', 'low', 'medium', 'high', 'ultra'], PAD_STEERS = ['both', 'stick', 'dpad'];
 const MAX_ID = 120, MAX_ENTRIES = 2000, MAX_TEXT = 200;
-// Limits for unknown data, sizes in characters of JSON: 16 sections of 64 K at most, 32 fields of 4 K per object, 512
-// stats counters, and 256 K in all (keys included) across one save, so a hand-made save cannot outgrow storage.
+// Limits for unknown data, sizes in characters of JSON: 16 sections of 64 K at most, 32 fields of 4 K per object, and
+// 256 K in all (keys included) across one save, so a hand-made save cannot outgrow storage. Unknown stats counters
+// have their own room (512 of them, names like `ach:first_race`, about 70 K at most) and are kept before anything
+// else unknown: they hold what a player must never lose (unlocks, racer counts), so other data can never crowd them out.
 const KEEP = { sections: 16, sectionKey: 40, sectionJson: 65536, fields: 32, fieldJson: 4096, stats: 512, total: 262144 };
+/** A stats counter's name: a word, then optionally `:` and an id (`ach:first_race`, `racer:elon`). Never a number. */
+const STAT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}(:[A-Za-z0-9._-]{1,100})?$/;
+/** Counters kept first: achievement unlocks and racer counts. */
+const DURABLE = /^(ach|racer):/;
 const RETIRED = { sections: ['seenHowTo', 'touchRaces'], settings: ['autoGas'] };   // names old versions wrote
 let room = 0;   // what is left of KEEP.total during one cleanSave
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -99,20 +108,25 @@ const cleanBest = b => {
 const cleanTrophy = t => (isObj(t) && Number.isInteger(t.rank) && t.rank >= 1 && t.rank <= 99 ? keep(t, { rank: t.rank, points: count(t.points), stars: Math.min(3, count(t.stars)) }) : undefined);
 const cleanLesson = l => (isObj(l) && text(l.binding, MAX_TEXT) !== undefined ? keep(l, { binding: l.binding, uses: count(l.uses), shows: count(l.shows) }) : undefined);
 function cleanStats(raw) {
-  const r = isObj(raw) ? raw : {}, out = Object.fromEntries(Object.keys(DEFAULTS.stats).map(k => [k, count(r[k])]));
-  return Object.assign(out, unknown(r, Object.keys(DEFAULTS.stats), v => count(v) || undefined, KEEP.stats));
+  const r = isObj(raw) ? raw : {}, known = Object.keys(DEFAULTS.stats), out = Object.fromEntries(known.map(k => [k, count(r[k])]));
+  const extra = Object.keys(r).filter(k => !known.includes(k) && k.length <= MAX_ID && STAT_NAME.test(k) && count(r[k]) > 0);
+  // unlocks and racer counts first, then the rest in their stored order (sort is stable)
+  extra.sort((a, b) => DURABLE.test(b) - DURABLE.test(a));
+  for (const k of extra.slice(0, KEEP.stats)) out[k] = count(r[k]);
+  return out;
 }
 const SECTION_NAMES = [...Object.keys(DEFAULTS), 'online', ...RETIRED.sections];
 /** A whole save as the game may use it, from whatever was stored (anything at all, or nothing). */
 export function cleanSave(raw) {
   const r = isObj(raw) ? raw : {};
   room = KEEP.total;
+  const stats = cleanStats(r.stats);   // its own room, so nothing else unknown can push it out
   const data = Object.assign(unknown(r, SECTION_NAMES, v => json(v, KEEP.sectionJson), KEEP.sections, KEEP.sectionKey), {
     settings: cleanSettings(r.settings),
     last: cleanLast(r.last),
     trophies: table(r.trophies, cleanTrophy),
     best: table(r.best, cleanBest),
-    stats: cleanStats(r.stats),
+    stats,
     drivingGuide: table(r.drivingGuide, p => (isObj(p) ? table(p, cleanLesson) : undefined)),
   });
   // online: the name when it is usable, and whatever else a newer copy keeps there (readers allow a missing name)
@@ -127,11 +141,15 @@ export const trialKey = cc => `tt:${cc}`;
 
 export class Save {
   constructor() {
+    // inside an app: agree with the app's copy first, and read what was agreed (storage may have had no room for it);
+    // in a browser this does nothing and returns undefined
+    const settled = reconcile(this);
     let raw = null;
-    try { const stored = localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
+    try { const stored = settled ?? localStorage.getItem(KEY); if (stored) raw = JSON.parse(stored); } catch { /* private mode or bad data: start fresh */ }
     this.data = cleanSave(raw);
   }
-  write() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* storage unavailable */ } }
+  // inside an app the write also goes to the app, even when this browser storage is full
+  write() { let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
   get settings() { return this.data.settings; }
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */
@@ -152,5 +170,5 @@ export class Save {
   trophy(cupId, cc) { return this.data.trophies[`${cupId}:${cc}`] || null; }
   /* Time-trial ghosts are stored one per track and engine class under their own keys, so a full storage quota cannot break the main save. */
   ghost(trackId, cc) { try { const raw = localStorage.getItem(`${KEY}:ghost:${trackId}:${cc}`); return raw ? JSON.parse(raw) : null; } catch { return null; } }
-  setGhost(trackId, cc, ghost) { try { localStorage.setItem(`${KEY}:ghost:${trackId}:${cc}`, JSON.stringify(ghost)); } catch { /* out of space: keep the old one */ } }
+  setGhost(trackId, cc, ghost) { const key = `${KEY}:ghost:${trackId}:${cc}`; let json; try { json = JSON.stringify(ghost); localStorage.setItem(key, json); } catch { /* out of space: keep the old one */ } mirrorSet(key, json); }
 }

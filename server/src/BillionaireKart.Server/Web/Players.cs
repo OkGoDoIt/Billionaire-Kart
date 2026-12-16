@@ -8,18 +8,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Web;
 
-/// <summary>The bk_player cookie: a Data-Protected player id.</summary>
+/// <summary>The bk_player cookie: a Data-Protected player id. A native app's page is on another origin, where the cookie is
+/// never sent, so it gets the same value as a token and sends it back in a header, or as a WebSocket subprotocol.</summary>
 public sealed class PlayerCookie(IDataProtectionProvider dp, IHostEnvironment env)
 {
-    public const string Name = "bk_player";
+    public const string Name = "bk_player", Header = "X-BK-Player";
+    /// <summary>The WebSocket subprotocol an app names, followed by its token as a second one with this prefix.</summary>
+    public const string Protocol = "bk", TokenPrefix = "bk.";
     readonly IDataProtector _protector = dp.CreateProtector("bk_player.v1");
 
     public Guid? Read(HttpRequest req)
     {
-        if (!req.Cookies.TryGetValue(Name, out var raw) || string.IsNullOrEmpty(raw)) return null;
+        var raw = OriginPolicy.IsApp(req.Headers.Origin)
+            ? req.Headers[Header].FirstOrDefault()
+              ?? req.HttpContext.WebSockets.WebSocketRequestedProtocols.FirstOrDefault(p => p.StartsWith(TokenPrefix, StringComparison.Ordinal))?[TokenPrefix.Length..]
+            : req.Cookies[Name];
+        return ReadToken(raw);
+    }
+
+    /// <summary>The player a token names, or null for anything this server did not make.</summary>
+    public Guid? ReadToken(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw) || raw.Length > 1000) return null;
         try { return Guid.TryParse(_protector.Unprotect(raw), out var id) ? id : null; }
         catch (CryptographicException) { return null; }
     }
+
+    public string Token(Guid id) => _protector.Protect(id.ToString());
 
     public void Write(HttpContext ctx, Guid id) =>
         ctx.Response.Cookies.Append(Name, _protector.Protect(id.ToString()), new CookieOptions
@@ -39,6 +54,13 @@ public sealed class PlayerCookie(IDataProtectionProvider dp, IHostEnvironment en
 /// <summary>Which browser origins may open /ws and call /api.</summary>
 public sealed class OriginPolicy
 {
+    /// <summary>The native apps' own origins (docs/native/offline-updates.md): iPhone, iPad, Apple TV, and desktop, then
+    /// Android. No page in a normal browser can have either: the first is not a web address, and the second is a host
+    /// name Google reserves for files inside an app.</summary>
+    static readonly HashSet<string> Apps = new(StringComparer.Ordinal) { "bkapp://game", "https://appassets.androidplatform.net" };
+
+    public static bool IsApp(string? origin) => origin != null && Apps.Contains(origin);
+
     readonly HashSet<string> _allowed;
     readonly bool _allowLocal;
 
@@ -54,7 +76,7 @@ public sealed class OriginPolicy
     public bool IsAllowed(string? origin)
     {
         if (string.IsNullOrEmpty(origin)) return false;
-        if (_allowed.Contains(origin.TrimEnd('/'))) return true;
+        if (IsApp(origin) || _allowed.Contains(origin.TrimEnd('/'))) return true;
         return _allowLocal && Uri.TryCreate(origin, UriKind.Absolute, out var u) && u.Scheme == "http" &&
                u.Host is "localhost" or "127.0.0.1";
     }
@@ -86,6 +108,7 @@ public static class PlayerApi
             }
             else p.LastSeenAt = now;
             await db.SaveChangesAsync();
+            if (OriginPolicy.IsApp(ctx.Request.Headers.Origin)) return Results.Json(SessionView(p, settings.Current, cookie.Token(p.Id)));
             cookie.Write(ctx, p.Id);
             return Results.Json(SessionView(p, settings.Current));
         });
@@ -200,9 +223,11 @@ public static class PlayerApi
         });
     }
 
-    static object SessionView(Player p, KartSettings s) => new
+    /// <param name="token">For an app's page only, which keeps it in place of the cookie; a browser's page never sees one.</param>
+    static object SessionView(Player p, KartSettings s, string? token = null) => new
     {
         id = p.Id,
+        token,
         handle = new { title = p.HandleTitle, number = p.HandleNumber },
         rating = new { valuation = s.Valuation(p.Mu, p.Sigma), races = p.Races },
     };
@@ -210,7 +235,7 @@ public static class PlayerApi
     public sealed record HandleRequest(int? Title);
     public sealed record HandoffRequest(string? Code);
 
-    /// <summary>The WebSocket handshake: an allowed origin, a valid player cookie, and no ban.</summary>
+    /// <summary>The WebSocket handshake: an allowed origin, a valid player cookie (or an app's token), and no ban.</summary>
     public static async Task HandleSocket(HttpContext ctx, KartDb db, PlayerCookie cookie, OriginPolicy origins, RoomManager rooms)
     {
         if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
@@ -223,7 +248,8 @@ public static class PlayerApi
         p.LastSeenAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         var info = new PlayerInfo { Id = p.Id, HandleTitle = p.HandleTitle, HandleNumber = p.HandleNumber, Mu = p.Mu, Sigma = p.Sigma };
-        using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+        // a browser drops a socket whose subprotocols go unanswered; only the plain name is echoed, never the token
+        using var ws = await ctx.WebSockets.AcceptWebSocketAsync(ctx.WebSockets.WebSocketRequestedProtocols.Contains(PlayerCookie.Protocol) ? PlayerCookie.Protocol : null);
         await rooms.RunAsync(ws, info, ctx.RequestAborted);
     }
 }

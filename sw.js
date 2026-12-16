@@ -45,9 +45,34 @@ async function fetchAndStore(request, cache) {
   return response;
 }
 
+/* A version kept for the store builds of the game, in v/<race version>/ (docs/native/offline-updates.md), is mostly the
+   same files as here. One that this device holds already, going by its hash in that version's bundle.json, is not fetched
+   a second time. The rest come from the network and are not kept: the page is only there for an online race. */
+const KEPT = /^(v\/[0-9a-f]+\/)(.*)$/;
+const lists = new Map();   // folder -> the files in its bundle.json, while this worker lives
+async function keptFile(request, [, folder, path]) {
+  try {
+    if (!lists.has(folder)) lists.set(folder, fetch(new URL(folder + 'bundle.json', scope), { cache: 'no-cache' }).then(r => r.json()).then(b => b.files));
+    const want = (await lists.get(folder))[path]?.[0], hit = want && await (await caches.open(CACHE)).match(new URL(path, scope).href);
+    if (hit) {
+      const data = await hit.arrayBuffer(), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('');
+      // a response of our own: a module takes its address from where it was asked for, not from where it was first found
+      if (hash === want) return new Response(data, { headers: { 'Content-Type': hit.headers.get('Content-Type') || '' } });
+    }
+  } catch { lists.delete(folder); }
+  return fetch(request);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || !inScope(request.url) || request.headers.has('range')) return;
+  const path = request.url.slice(scope.length).split(/[?#]/)[0], kept = KEPT.exec(path);
+  if (kept) {
+    if (!kept[2] || kept[2] === 'race.txt') lists.clear();   // a page looks there first, before it moves
+    if (!kept[2]) event.respondWith(fetch(request).catch(() => Response.redirect(new URL('play', scope).href)));   // no connection: the game as it is here
+    else if (!/^(bundle\.json|race\.txt)$/.test(kept[2])) event.respondWith(keptFile(request, kept));
+    return;
+  }
   const cache = caches.open(CACHE);
   if (ASSET.test(new URL(request.url).pathname)) {
     const hit = cache.then(c => c.match(request));

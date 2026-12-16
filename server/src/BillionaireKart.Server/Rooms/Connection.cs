@@ -42,6 +42,11 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log)
     public PlayerInfo Player { get; } = player;
     public Guid PlayerId => Player.Id;
     public bool HasSaidHello { get; set; }
+    /// <summary>The race version its hello named ("" from a page that names none). It cannot change without a new page.</summary>
+    public string Version { get; set; } = "";
+    /// <summary>Which other versions it can load, and whether its hello said so (a page from before that does not know the newer error codes).</summary>
+    public Moves Moves { get; set; }
+    public bool SaidMoves { get; set; }
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
     /// <summary>When this device last drove its karts: it sent a snapshot, or said so (0: not since it connected, or it
     /// said it stopped). Null for a page from before pages said: any frame from it counts (docs/online-protocol.md, "Ownership").</summary>

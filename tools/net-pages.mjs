@@ -1,13 +1,13 @@
 /* Coming back to an online race, on two real pages and the real server: node tools/net-check.mjs --pages
    (docs/online-protocol.md, "Ownership"). Two players race with CPUs. Once each, the guest and the host close the page
-   mid-race and open it again, and go out of sight for 13 s; and the host's page stalls for 2.6 s. The other player's
+   mid-race and open it again, and go out of sight for 13 s, and lose the network for 10 s while the page runs on; and the host's page stalls for 2.6 s. The other player's
    page records every kart ten times a second. It fails when a kart there goes back or stands still again, or when the
    player does not carry on from where the stand-in had the kart.
    Then a page is closed and opened again with nobody there to stand in: one player with CPUs, the host after the guest
    has left, and the guest while the host is out of sight. It fails when a kart is not where it was last seen, or behind it.
    Builds and starts the server itself on its own database, and stops and removes both.
 
-   Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,lone-reload,left-reload,unseen-reload]
+   Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,guest-cut,host-cut,lone-reload,left-reload,unseen-reload]
             [--hidden 13] [--port 5211] [--out dir] [--site dir] [--server dir] [--report]
      --hidden           seconds out of sight
      --site, --server   another checkout to take the game, or the (built) server, from: an older copy of either must
@@ -47,6 +47,15 @@ async function player(name) {
     window.requestAnimationFrame = fn => hidden ? held.push(fn) : raf(t => { if (hidden) held.push(fn); else fn(t); });
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' });
+    // the network goes without a word: what either side sends waits, and arrives in one go when it is back. A new socket
+    // waits for that too.
+    let cut = false; const waiting = [], Real = window.WebSocket, now = fn => cut ? waiting.push(fn) : fn();
+    window.WebSocket = class extends Real {
+      constructor(...a) { super(...a); for (const ev of ['open', 'message', 'close']) super.addEventListener(ev, e => now(() => this['on' + ev + '_']?.(e))); }
+      send(d) { now(() => { if (this.readyState === 1) super.send(d); }); }
+    };
+    for (const ev of ['open', 'message', 'close']) Object.defineProperty(window.WebSocket.prototype, 'on' + ev, { set(fn) { this['on' + ev + '_'] = fn; }, get() { return this['on' + ev + '_']; } });
+    window.cutOff = on => { cut = on; if (!on) for (const fn of waiting.splice(0)) fn(); };
     window.outOfSight = on => { hidden = on; document.dispatchEvent(new Event('visibilitychange')); if (!on) for (const fn of held.splice(0)) raf(fn); };
   });
   page.who = name;
@@ -102,6 +111,8 @@ const CASES = {
   'host-reload': { who: 0, go: async p => { await p.goto('about:blank'); await sleep(5000); await online(p); }, back: p => until(p, () => BK.app.session?.net && !BK.app.attract) },
   'guest-hidden': { who: 1, go: async p => { await setHidden(p, true); await sleep(HIDDEN); }, back: p => setHidden(p, false) },
   'host-hidden': { who: 0, go: async p => { await setHidden(p, true); await sleep(HIDDEN); }, back: p => setHidden(p, false) },
+  'guest-cut': { who: 1, go: async p => { await p.evaluate(() => cutOff(true)); await sleep(10000); }, back: p => p.evaluate(() => cutOff(false)) },
+  'host-cut': { who: 0, go: async p => { await p.evaluate(() => cutOff(true)); await sleep(10000); }, back: p => p.evaluate(() => cutOff(false)) },
   'host-stall': { who: 0, go: p => p.evaluate(() => { const t = performance.now(); while (performance.now() - t < 2600); }), back: async () => {} },
 };
 
@@ -129,6 +140,7 @@ async function run(name, pages) {
   await record(seer); await sleep(500);
   const left = await state(seer);
   await c.go(p); await c.back(p);
+  if (name.endsWith('-cut')) await until(p, i => BK.app.session.race.karts[i].puppet, own, 20000).catch(() => console.log('      the page never let go of its kart'));
   // the moment the kart is in its player's hands again, on both screens
   await until(p, i => { const s = BK.app.session, net = s?.net; return net && !s.race.karts[i].puppet && (net.conn.now() - net.startAt) * 0.06 - net.n < 15; }, own, 20000);
   const [got, shown] = await Promise.all([state(p), state(seer)]);
@@ -142,9 +154,9 @@ async function run(name, pages) {
   console.log(`\n${name}: ${slots.length} kart${slots.length > 1 ? 's' : ''} recorded on the other screen, ${seen.length} samples`);
   console.log(`      the player's kart: ${f1(left.rd)} m, lap ${left.lap}, ${left.rank} when it left at ${f1(left.t)} s; taken over at ${f1(got.rd)} m, lap ${got.lap}, ${got.rank}, ${f1(got.v)} m/s at ${f1(got.t)} s (the other screen: ${f1(shown.rd)} m, lap ${shown.lap}); ${f1(after.rd)} m 7 s later`);
   console.log(`      furthest back between two samples ${f1(s.back)} m; stood still ${s.stills.length} times${times.length ? ': ' + times.slice(0, 8).join(', ') : ''}; ${s.moves} changes of hands`);
-  if (p.errs.length || (name === 'host-stall' && p.sockets !== sockets)) console.log(`      errors from the server: ${p.errs.join(' ') || 'none'}; connections opened: ${p.sockets - sockets}`);
+  if (p.errs.length || (/stall|cut/.test(name) && p.sockets !== sockets)) console.log(`      errors from the server: ${p.errs.join(' ') || 'none'}; connections opened: ${p.sockets - sockets}`);
   ok(s.back < 5, `${name}: no kart goes back on the other screen`);
-  ok(worst < (name === 'host-stall' ? 2.6 : 1), `${name}: no kart stands still there`);
+  ok(worst < (/stall|cut/.test(name) ? 2.6 : 1), `${name}: no kart stands still there`);
   ok(got.rd > left.rd && got.lap >= left.lap && Math.abs(got.rd - shown.rd) < 25 && got.v > 3, `${name}: the player carries on from where the kart had got to`);
   ok(after.rd > got.rd + 60, `${name}: and drives on`);
   if (name === 'host-stall') ok(p.sockets === sockets && !p.errs.some(e => e.includes('rate')), `${name}: the server keeps the connection`);
@@ -179,8 +191,9 @@ async function runLone(name, pages) {
   console.log(`      the player's kart: ${f1(last.k[own][0])} m, lap ${last.k[own][3]}, place ${place(last, own)}, item ${last.k[own][4]} at ${f1(last.t)} s; back at ${f1(first.k[own][0])} m, lap ${first.k[own][3]}, place ${place(first, own)}, item ${first.k[own][4]} at ${f1(first.t)} s; ${f1(end.k[own][0])} m at ${f1(end.t)} s`);
   console.log(`      before: ${row(last)}\n      back:   ${row(first)}`);
   ok(first.k.every((k, i) => k[0] > last.k[i][0] - 2 && k[3] >= last.k[i][3]), `${name}: no kart is behind where it was last seen`);
-  // the player's own kart has rolled out and is in its driver's hands again; the CPU karts have never stopped
-  ok(first.k.every((k, i) => k[0] > last.k[i][0] + (i === own ? 0 : gone * 10) && k[0] < last.k[i][0] + gone * 50), `${name}: every kart has gone on from there for as long as the page was away`);
+  // the player's own kart has rolled out and is in its driver's hands again; the CPU karts have never stopped (one that was
+  // hit on the way has still gone a little further)
+  ok(first.k.every((k, i) => k[0] > last.k[i][0] + (i === own ? 0 : gone * 3) && k[0] < last.k[i][0] + gone * 50), `${name}: every kart has gone on from there for as long as the page was away`);
   // it may have rolled into the wall of a bend, and has to back away first
   const best = Math.max(...after.slice(10).map((a, i) => a.k[own][0] - after[i].k[own][0]));
   console.log(`      furthest back between two samples ${f1(s.back)} m; the player's kart covers ${f1(best)} m in its best second`);

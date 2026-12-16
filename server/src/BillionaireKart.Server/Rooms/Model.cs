@@ -4,6 +4,9 @@ public enum Phase { Lobby, Track, Race, Results }
 public enum RaceMode { Single, Cup }
 public enum CpuLevel { Easy, Normal, Hard }
 public enum PickMode { Vote, Host }
+/// <summary>Which other versions of the game a device can load (hello's "move"): only the one the site serves now (also
+/// any page or app that does not say), any the site has, or none (a store build).</summary>
+public enum Moves { Current, Any, None }
 
 public static class Wire
 {
@@ -87,6 +90,14 @@ public sealed class Member
     public long ConnectedSince { get; set; }
     public long DisconnectedAt { get; set; }
     public long LastFrameAt { get; set; }
+    /// <summary>The race version of their copy of the game, and which others it can load, as their latest connection said.</summary>
+    public string Version { get; set; } = "";
+    public Moves Moves { get; set; }
+    /// <summary>Told to load this version, and not back with it yet: the room waits for them until <see cref="MoveBy"/>.</summary>
+    public string? MovingTo { get; set; }
+    public long MoveBy { get; set; }
+    /// <summary>The connection that was told: a new one (a page that came back on yet another version) is told again.</summary>
+    public Connection? Told { get; set; }
     /// <summary>In a race with their pause menu open (or the game in the background): their kart drives itself. Shown to the others.</summary>
     public bool Away { get; set; }
 }

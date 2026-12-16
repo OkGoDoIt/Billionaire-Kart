@@ -111,10 +111,17 @@ public sealed class DrivingTests(TestApp app)
         a.KeepAlive();
         Assert.True(await b.Quiet(f => f.Text?.Contains("\"t\":\"room\"") == true, 1.5));
 
-        // a snapshot of its kart is driving: everything goes back to the host
-        await a.SendBinary(Gamer.Snapshot(aSlot, 300, 90f));
+        // snapshots of a kart that B drives by now are the host's old copy of it (a page whose connection was gone has driven
+        // on alone, or the network delivers what it held back): they take nothing back, and nobody sees them
+        for (uint step = 60; step < 80; step++) await a.SendBinary(Gamer.Snapshot(aSlot, step, 12f));
+        Assert.True(await b.Quiet(f => f.Text?.Contains("\"t\":\"room\"") == true || f.Text == null, 0.5));
+
+        // it says that it drives: everything goes back to the host, and its snapshots keep it there
+        await a.Send(new { t = "ping", c = 2, drive = true });
         var back = await b.Room(r => Owner(r, aSlot) == a.Id.ToString());
         Assert.Equal(7, back.GetProperty("race").Arr("slots").Count(s => s.Str("owner") == a.Id.ToString()));
+        for (int i = 0; i < 10; i++) { await a.SendBinary(Gamer.Snapshot(aSlot, (uint)(300 + i), 90f)); await Task.Delay(100); }
+        Assert.True(await b.Quiet(f => f.Text?.Contains("\"t\":\"room\"") == true, 0.1));
         // and then it falls silent without a word, pings aside
         await b.Room(r => Owner(r, aSlot) == b.Id.ToString(), 2);
     }

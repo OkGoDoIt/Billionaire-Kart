@@ -20,6 +20,8 @@
    (An earlier version used swtest.local plus --unsafely-treat-insecure-origin-as-secure; that flag did
    not take effect in the headless build here — the page loaded but navigator.serviceWorker and
    crypto.subtle were both undefined — so the check now relies on the localhost rule instead.)
+   Last, a version kept for the store builds (v/<race version>/): a file it shares with the game comes from this
+   device, a file that differs and one that the list does not know come from the network, and none of it is kept.
    The fixture serves changed bytes from memory. Source assets are untouched.
    Usage: node tools/sw-check.mjs [--out dir] */
 import http from 'node:http';
@@ -49,6 +51,7 @@ if (H_ORIG === H_NEW) { console.error('sw-check: donor art is identical to the a
 const HOST = 'swtest.localhost', PORT = 8931, ORIGIN = `http://${HOST}:${PORT}`;
 const PREFIX = '/Billionaire-Kart/', GAME = ORIGIN + PREFIX;
 let replacement = false, disconnected = false;
+const KEPT = 'v/aaaaaaaaaaaaaa/', asked = [];
 const HARNESS = `<!doctype html><meta charset="utf-8"><title>sw-check</title>
 <style>html,body{margin:0;height:100%;background:#111}img{width:100%;height:100%;object-fit:cover;display:block}
 #cap{position:fixed;top:14px;left:14px;background:rgba(0,0,0,.78);color:#fff;font:16px/1.5 monospace;
@@ -83,6 +86,11 @@ const server = http.createServer(async (req, res) => {
   if (path === '/neighbor/sw.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end('self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));'); return; }
   if (path === '/neighbor/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>Sibling app</title>'); return; }
   if (!path.startsWith(PREFIX)) { res.writeHead(404); res.end(); return; }
+  if (path.startsWith(PREFIX + KEPT)) {
+    const file = path.slice((PREFIX + KEPT).length); asked.push(file);
+    const body = file === 'bundle.json' ? JSON.stringify({ files: { 'src/core/util.js': [sha(await readFile(join(ROOT, 'src/core/util.js'))), 1], 'src/core/ghost.js': [sha('of another time'), 1] } }) : 'export const from = "the kept version";';
+    res.writeHead(200, { 'Content-Type': file.endsWith('.json') ? 'application/json' : 'text/javascript', 'Cache-Control': 'no-cache' }); res.end(body); return;
+  }
   if (path === PREFIX + '__swcheck.html') { res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); res.end(HARNESS); return; }
   try {
     let p = normalize(join(ROOT, decodeURIComponent(path.slice(PREFIX.length)))); if (p === ROOT || p === ROOT + '/') p = join(ROOT, 'index.html');
@@ -213,6 +221,18 @@ try {
 
   const v3 = await visit('3 — returning load 2', '03-return-new');
   check('visit 3: served the new art — a replaced file shows up by the second returning load', v3.hash === H_NEW);
+
+  const kept = await probePage.evaluate(async folder => {
+    const load = async path => { const m = await import(new URL(folder + path, location.href).href); return m.from || Object.keys(m).length > 3; };
+    const out = { same: await load('src/core/util.js'), other: await load('src/core/ghost.js'), unlisted: await load('src/new.js') };
+    const cache = await caches.open('billionaire-kart:' + new URL('./', location.href).href);
+    return { ...out, stored: (await cache.keys()).filter(r => r.url.includes(folder)).length };
+  }, KEPT);
+  check('a kept version: a file it shares comes from this device, the others from its folder', kept.same === true && kept.other === 'the kept version' && kept.unlisted === 'the kept version' && asked.join() === 'bundle.json,src/core/ghost.js,src/new.js');
+  check('and none of it is stored again', kept.stored === 0);
+  disconnected = true; await ctx.setOffline(true);
+  await probePage.goto(GAME + KEPT + '?go=online&room=BCDF', { waitUntil: 'load' });
+  check('with no connection, a kept version\'s address leads to the game on this device', await probePage.waitForFunction(() => window.BK?.app?.menus?.screen && location.pathname.endsWith('/play'), null, { timeout: 60000 }).then(() => true, () => false));
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.close();

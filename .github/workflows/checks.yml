@@ -81,7 +81,7 @@ jobs:
 
       # The exact folder that will be published, booted the same way, so a file left out of the site fails here.
       - name: Assemble and boot the site
-        run: npm run site && node tools/boot-check.mjs --root _site
+        run: npm run site -- --stamp && node tools/boot-check.mjs --root _site
 
       - name: Upload the site for Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -109,6 +109,66 @@ jobs:
           path: bot-shots/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The native apps' web half (src/platform/): without an app the game must not change, and with one the save, links,
+  # haptics, and achievements keep their contract. Also: a controller can scroll every list, and the iPhone app's Game
+  # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). A job of its own that
+  # no deploy waits for, because the bridge check is slow.
+  app-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 125   # more than the steps' own limits together
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Game Center configuration
+        run: node apps/apple/scripts/gamekit.mjs --check
+
+      - name: Install Chromium
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+
+      # The runner has no GPU and draws a few frames a second, so both tools wait for frames and events, not for the
+      # clock. BK_SOFTWARE_GL=1 runs them the same way on a machine that has a GPU (tools/browser.mjs).
+      - name: Controller scrolling
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: node tools/pad-scroll-check.mjs
+
+      - name: Native app bridge
+        if: ${{ !cancelled() }}
+        timeout-minutes: 90
+        run: node tools/platform-check.mjs
+
+  # The App Store's edition of the game (docs/native/app-store-edition.md): it builds, shows none of the names and
+  # pictures it must not carry, and races exactly as the website does. It belongs here and not with the apps because any
+  # edit to a line the edition changes can break it. No deploy waits for it.
+  store-edition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and check the App Store edition
+        run: node tools/edition-check.mjs store
 
   deploy:
     needs: sim-and-bot
@@ -170,7 +230,11 @@ jobs:
           head=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$head" != "$SHA" ]; then echo "main has moved on to $head; skipping $SHA"; exit 0; fi
           mkdir -p _upload
-          node tools/build-site.mjs _upload/site && echo "$SHA" > _upload/site/version.txt
+          # --stamp: the checked-out commit, with version.txt, and race.txt and bundle.json for the online server and the apps
+          node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]
+          # the versions that store builds carry, under /v/ (apps/store-versions.json); with an empty list this does nothing
+          node tools/keep-versions.mjs _upload/site
+          links=""; if [ -d _upload/site/v ]; then links="-H"; fi   # files they share with the site go up once
           # The server ships only when what it is built from changed since the commit it reports, because a restart
           # drops live online rooms. Its inputs: server/src and the handle list it embeds. Unknown? Ship it.
           server=""
@@ -186,7 +250,7 @@ jobs:
           fi
           install -m 600 /dev/null ~/deploy_key && printf '%s\n' "$DEPLOY_KEY" > ~/deploy_key
           ssh_cmd="ssh -i $HOME/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/ops/site-deploy/known_hosts"
-          rsync -rt --chmod=D755,F644 -e "$ssh_cmd" _upload/ "billionaire-kart-deploy@178.128.11.103:$SHA/"
+          rsync -rt $links --chmod=D755,F644 -e "$ssh_cmd" _upload/ "billionaire-kart-deploy@178.128.11.103:$SHA/"
           # The installer goes live with the newest request only; one that a later push overtook reports "superseded".
           result=$($ssh_cmd billionaire-kart-deploy@178.128.11.103 "activate $SHA") || status=$?
           echo "$result"

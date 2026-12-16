@@ -2,6 +2,8 @@ import { describePadBind, padFamily } from '../core/input.js';
 import { keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
+import { hasKeyboard } from '../platform/device.js';
+import P from '../platform/platform.js';
 
 // Each pane learns its own controls. Successful uses retire a lesson sooner;
 // the exposure limit also gives players who choose not to drift some peace.
@@ -19,13 +21,25 @@ export class DrivingGuide {
     const i = this.input, assigned = i.assign[this.kart.playerIndex];
     let device = assigned === 'any' ? i.lastDevice : assigned;
     let family = '';
+    // a phone as a controller has the touch controls
+    if (device.startsWith('phone')) return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
     if (device.startsWith('pad')) {
       const pad = navigator.getGamepads?.()[+device.slice(3)];
-      if (pad?.connected) family = padFamily(pad.id);
+      if (pad?.connected) family = padFamily(pad.id, pad.index);
       else if (assigned === 'any') device = 'kb';
       else return null;
     }
-    if (this.touch && device === 'kb' && !i.kbUsed) device = 'touch';
+    // the thumbs' controls, unless the game is on a TV (Play on TV), where nobody steers by the glass
+    if (this.touch && device === 'kb' && !i.kbUsed && P.display.using !== 'external') device = 'touch';
+    // inside an app with no keyboard (a TV's remote sends arrow keys; a phone or tablet nobody typed on): never key
+    // names. A TV remote's own buttons, the first connected controller's, or no hint at all.
+    if (device === 'kb' && !hasKeyboard()) {
+      // the kart accelerates by itself (RaceSession#_remoteGas), and no button of a remote drifts or tricks
+      if (assigned === 'any' && i.remoteAlone()) return { profile: 'remote', auto: true, gas: '', steer: 'Left or Right', item: 'Select' };
+      const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.connected);
+      if (!pad || assigned !== 'any') return null;
+      family = padFamily(pad.id, pad.index);
+    }
     if (device === 'touch') return { profile: 'touch', touch: true, gas: 'Hold right', steer: i.tilt.enabled ? 'Tilt' : 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: `Flick your ${handheldWord()}` };
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
@@ -64,7 +78,7 @@ export class DrivingGuide {
     if (!c || k.finished || k.rescueT > 0 || k.hitT > 0 || k.bulletT > 0 || k.wrongWayT > 0.6 || this.hud.$.warn.classList.contains('show')) { this.hide(); return; }
     if (!this.launched && !race.frozen && drive?.throttle > 0.3 && k.speed > 5) {
       this.launched = true;
-      if (!(c.touch && this.touch.autoGo && !this.touch.pedal)) this.learned('start');
+      if (!c.auto && !(c.touch && this.touch?.autoGo && !this.touch.pedal)) this.learned('start');
     }
     const tr = race.track;
     const ahead = s => loopDelta(k.s, s, tr.length);
@@ -79,8 +93,8 @@ export class DrivingGuide {
     });
     const candidates = [
       ['start', race.frozen || (!this.launched && race.time < 3)],
-      ['release', k.drifting && k.driftTier > 0],
-      ['trick', ramp], ['item', !!k.item && !k.rouletteT], ['drift', corner],
+      ['release', c.drift && k.drifting && k.driftTier > 0],
+      ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
     ];
     if (this.active) {
       if (this.clock >= this.until || !candidates.some(([skill, yes]) => yes && skill === this.active)) this.hide();
@@ -103,8 +117,9 @@ export class DrivingGuide {
     let parts;
     switch (skill) {
       case 'start':
-        if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
-        else if (this.touch.autoGo) parts = [c.steer, ' to steer'];
+        if (c.auto) parts = [c.steer, ' Steer'];
+        else if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
+        else if (this.touch?.autoGo) parts = [c.steer, ' to steer'];
         else parts = [c.gas, ' to go  ·  ', c.steer, ' to steer'];
         break;
       case 'item': parts = c.touch ? [c.item, ' or ', 'Flick up', ' to use item'] : [c.item, ' Use item']; break;   // touch: both ways How to Play teaches (src/ui/touch.js)

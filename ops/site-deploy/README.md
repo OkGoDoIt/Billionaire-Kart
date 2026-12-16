@@ -3,7 +3,7 @@
 After the checks pass on `main`, CI publishes the same tested commit to GitHub Pages and to the game's home on the shared host: the online server (when the commit has `server/`) and the game files, in one request. The `deploy-okgodoit` job in `.github/workflows/checks.yml` does this:
 
 1. It skips the run if `main` has already moved on, so a slow run can never roll anything back.
-2. It builds the game files into `_upload/site` (`tools/build-site.mjs`, plus `version.txt`). It `dotnet publish`es the server into `_upload/server` only when the server's inputs (`server/src` and the embedded `src/content/handles.js`) changed since the commit the live `/healthz` reports. A restart drops live online rooms, so a game-only change never restarts the server. If that commit can't be found, the server ships.
+2. It builds the game files into `_upload/site` (`tools/build-site.mjs`, plus `version.txt`), and the versions that store builds carry into `_upload/site/v/` (`tools/keep-versions.mjs`; nothing while `apps/store-versions.json` is empty). It `dotnet publish`es the server into `_upload/server` only when the server's inputs (`server/src` and the embedded `src/content/handles.js`) changed since the commit the live `/healthz` reports. A restart drops live online rooms, so a game-only change never restarts the server. If that commit can't be found, the server ships.
 3. It rsyncs `_upload/` to `billionaire-kart-deploy@178.128.11.103:<sha>/`, then sends `activate <sha>`.
 4. It waits until `version.txt`, and `/healthz` when a server was included, report the new commit (fetched with a cache-busting query), and fails the run if they don't within a minute.
 
@@ -13,10 +13,12 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
 
 - **`billionaire-kart-deploy`:** a system account. Its only key has `restrict,command="/usr/local/libexec/billionaire-kart-site-ssh"` (`receive.py`). That key can upload into `/var/lib/billionaire-kart-deploy/incoming` (write-only, no deletes) and request an install by SHA, nothing else. It has no shell and no sudo, and it can't write to the public folder.
 - **`billionaire-kart-site.path`:** starts the root-owned installer, `/usr/local/libexec/billionaire-kart-site-install` (`install.py`), when a request appears. The installer:
+  - keeps files that were hard links in the upload as one file;
   - refuses symlinks, special files, uploads over 600 MB, a server without `BillionaireKart.Server.dll`, and game files without `index.html` or a matching `version.txt`;
   - installs the server under `/opt/billionaire-kart/releases/<sha>` and the game files under `/srv/billionaire-kart/releases/<sha>`, both as root;
   - swaps each `current` link and keeps six releases of each;
   - skips any part that's already live at that commit;
+  - uses a release again when its commit is still there, and gives it the `v/` of the new upload, because the versions kept for store builds follow the list on `main` and not the commit;
   - goes by arrival, not by SHA: the receiver stamps each request, and when several are queued only the newest goes live. The older ones are reported as superseded and their uploads deleted, so an older commit never lands on top of a newer one;
   - writes `/var/lib/billionaire-kart-deploy/results/<sha>.json`.
 
@@ -37,3 +39,5 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
   ```bash
   ln -sfn /srv/billionaire-kart/releases/<sha> /srv/billionaire-kart/current
   ```
+
+  An older release keeps the versions for store builds (`v/`) it had when it was last deployed. Once `apps/store-versions.json` has entries, roll back with `ops/deploy.sh <commit>` instead, which brings them up to date.

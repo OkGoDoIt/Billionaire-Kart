@@ -190,6 +190,37 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_visit_from_the_native_app_counts_and_the_admin_names_it()
+    {
+        await app.UseSettings();
+        var http = app.Http();
+        // the shells append to the web view's own user agent (docs: native apps architecture 4.5); it must not read as a robot
+        const string AndroidTv = "Mozilla/5.0 (Linux; Android 14; BRAVIA 4K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 BillionaireKart/1.0.0 (android; tv)";
+        Guid visitor = Guid.NewGuid(), visit = Guid.NewGuid();
+        long sent = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var batch = new
+        {
+            v = new { visitor, visit, started = sent - 60_000, landing = "home", device = "tv", platform = "android", browser = "app", standalone = true, app = "android", app_form = "tv", app_store = "play", app_version = "1.0.0", bundled = false },
+            sent, active = 50, live = true,
+            e = new object[] { new { n = "screen", t = sent - 50_000, s = 1, p = new { name = "main" } } },
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(batch, AndroidTv))).StatusCode);
+        var stored = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == visit));
+        Assert.False(stored.Automated);
+        Assert.Equal("app", stored.Browser);
+
+        var admin = await AdminTests.SignedIn(app);
+        foreach (var (by, label) in new[] { ("app", "Android"), ("store", "Google Play"), ("browser", "The app"), ("installed", "The app"), ("device", "TV") })
+        {
+            var html = await admin.GetStringAsync($"/admin/analytics?days=1&by={by}");
+            Assert.Contains($">{label}<", html);
+        }
+        var narrowed = await admin.GetStringAsync("/admin/analytics?days=1&app=android&store=play&device=tv");
+        Assert.Contains("Stop filtering by App from", narrowed);
+        Assert.DoesNotContain("Nothing matches", narrowed);
+    }
+
+    [Fact]
     public async Task A_visit_is_placed_in_its_city_and_its_address_is_not_kept()
     {
         await app.UseSettings();

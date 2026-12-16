@@ -20,11 +20,11 @@ It is best effort on purpose. The game never waits on it and never fails because
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
 
-Tracking runs only where the game has its server beside it (`SERVER_HOSTS` in `src/core/tally.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
+Tracking runs only where the game has its server beside it (`hasServer` in `src/core/server.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
 
 ## What a visit records
 
-A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`). The browser keeps a random **visitor** id in its own storage, so visits by the same browser can be counted as one person; the installed game on an iPhone has its own storage, so it counts as another. When the browser has an online player's cookie, the visit also carries that player's id.
+A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). The browser keeps a random **visitor** id in its own storage, so visits by the same browser can be counted as one person; the installed game on an iPhone has its own storage, so it counts as another. When the browser has an online player's cookie, the visit also carries that player's id.
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
@@ -42,6 +42,8 @@ Four more columns are worked out by the database as each report arrives, from th
 To teach the functions a new site, replace the function in a migration and run the `source`, `channel`, and `back` parts of the `UPDATE` in the `AnalyticsDepth` migration; history is read again with the new rule. Leave `country` out of it: it may have come from an address that is no longer known.
 
 Search engines no longer pass on the words searched for. The rare referrer that still carries them is shown on the page; for Google's, its Search Console is the only source.
+
+The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app`, may send `device` `tv` or `handheld` (Steam Deck), and add to `context`: `app` (`ios`, `ipados`, `android`, `windows`, `macos`, `linux`), `app_form`, `app_store` (`appstore`, `play`, `amazon`, `steam`, `direct`, `dev`), `app_version`, and `bundled`. The admin's **App** and **App from** cuts read `app` and `app_store`.
 
 ### Cities
 
@@ -66,7 +68,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
 | `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`; `after` (seconds away) |
 | `screen` | A menu screen opens | `name`, `from`. Every screen, online ones included (`title`, `main`, `players`, `racers`, `setup`, `cups`, `tracks`, `pause`, `results`, `cupResults`, `options`, `howto`, `items`, `records`, `online`, `onlineRoom`, …) |
-| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad` per player), `cup`, `cup_race`, `public`, `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
+| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad`, or `phone`, a phone used as a controller, per player), `cup`, `cup_race`, `public`, `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
 | `lap` | A local player completes a lap | the race's fields, plus `racer`, `lap`, `time`, `rank`, `at` (race clock) |
 | `race_end` | The race finishes, or is left or restarted | the race's fields, plus `outcome` (`finished`, `quit`, `restart`), `race_time`, and for the screen's best player `rank`, `finished`, `time`, `best_lap`, `progress` (0 to 1), `gap` (seconds behind the winner; for the winner, seconds ahead of second, as a negative); totals `rescues`, `walls`, `hits_taken`, `hits_given`; `fps`, `slow_frames` (share of frames slower than 30 a second), `pauses`, `quality`; and `p`, one entry per local player with `racer`, `rank`, `finished`, `time`, `best_lap`, `lap_times`, `progress`, `hits_given`, `hits_taken`, `drifts`, `boosts`, `coins`, `items`, `overtakes`, `top_speed`, `airtime`, `rescues`, `walls`, `tricks`, `ranks` (place at the end of each lap), `used` (items used, by id), `hit_by` and `hit_with` (hits, by item), `rating_change` (online) |
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |
@@ -163,6 +165,12 @@ SELECT v.started_at, v.visitor_id AS new_visitor, s.visitor_id AS shared_by
 FROM analytics_visits v JOIN analytics_events s ON s.name = 'share' AND s.props->>'id' = v.context->>'share'
 WHERE NOT v.automated AND NOT v.back;
 ```
+
+## The App Store's edition
+
+In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are on, as everywhere else, and the player can turn them off: **Share play statistics** in Options. Nothing asks about it at launch. A visit's `context` has `"edition": "store"`. Off means nothing is recorded, kept, or sent, script errors included. Turning it off also drops whatever had not been sent and forgets the visitor id, so turning it on again begins a new visitor's first visit. The answer is kept in the browser's storage and in the save (`settings.statistics`), because the app keeps the save even when the web view's storage is emptied.
+
+What was sent before stays on the server under the old visitor id. Every other copy of the game has no switch.
 
 ## Limits
 

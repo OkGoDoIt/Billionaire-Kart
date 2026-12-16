@@ -176,6 +176,8 @@
 /* three or four players: the shared field map (the board, or the hub where the panes meet) shows the whole field, so a pane's own map steps aside */
 .hud-nomap .hud-map { display: none; }
 .hud-nomap .hud-speed { top: calc(var(--edge) + var(--safe-t)); }
+/* in a very narrow pane, the speed the hub has moved inward goes below the feed instead of into it */
+@container (max-width: 340px) { .hud-nomap .hud-speed { top: calc(var(--edge) + var(--safe-t) + min(var(--hub-tr), var(--u) * 14)); } }
 
 /* split screen: the HUDs and the board fade in as the panes land after the flyover */
 .hud-enter { animation: hud-enter 0.3s ease-out both; }
@@ -227,8 +229,8 @@
 .board-list li.me { background: var(--pc); color: var(--ink); }
 .board-list b { font-family: var(--display); font-weight: normal; font-size: calc(var(--u) * 5); text-align: center; padding-top: 0.12em; }
 .board-list img { width: calc(var(--u) * 6.4); height: calc(var(--u) * 6.4); border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: calc(var(--u) * 0.45) solid var(--ink); background: var(--rc); }
-.board-list span { overflow: hidden; text-overflow: ellipsis; }
-.board-list em { font-style: normal; font-family: var(--display); font-size: 0.8em; margin-left: 0.6em; background: var(--ink); color: #fff; border-radius: 1em; padding: 0.2em 0.7em 0.05em; }
+.board-list span { white-space: normal; text-wrap: balance; }   /* a long name takes two lines of its row */
+.board-list em { display: inline-block; font-style: normal; font-family: var(--display); font-size: 0.8em; margin-left: 0.6em; background: var(--ink); color: #fff; border-radius: 1em; padding: 0.2em 0.7em 0.05em; }
 /* an upright cell: the map on top, the order under it */
 @container (aspect-ratio < 1.15) {
   .board-in { flex-direction: column; --u: min(0.75cqh, 1.15cqw); --pad: calc(var(--u) * 4); }
@@ -248,7 +250,7 @@
    coins and lap, speed, rivals' bubbles, and control reminders. The place, the time, the map, and the feed stay. */
 .hud-after .hud-item, .hud-after .hud-item-info, .hud-after .hud-bl, .hud-after .hud-speed, .hud-after .hud-draft, .hud-after .hud-talk, .hud-after .hint-card, .hud-after .hud-warn, .hud-after .hud-wrong, .hud-after .hud-ink { display: none; }
 /* online: who is on screen, bottom-centre, with arrows to switch (the arrows are real buttons: tap or click) */
-.wa-card { position: absolute; left: 50%; bottom: calc(var(--edge) + var(--safe-b)); transform: translate(-50%, calc(var(--u) * 3)); display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 0.9); border-radius: calc(var(--u) * 6); background: rgba(11,13,32,0.78); box-shadow: inset 0 0 0 calc(var(--u) * 0.45) rgba(255,255,255,0.75), 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.25s, transform 0.3s cubic-bezier(.2,1.6,.4,1); max-width: calc(100cqw - var(--u) * 70); }
+.wa-card { position: absolute; left: 50%; bottom: calc(var(--edge) + var(--safe-b)); transform: translate(-50%, calc(var(--u) * 3)); display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 0.9); border-radius: calc(var(--u) * 6); background: rgba(11,13,32,0.78); box-shadow: inset 0 0 0 calc(var(--u) * 0.45) rgba(255,255,255,0.75), 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.25s, transform 0.3s cubic-bezier(.2,1.6,.4,1); width: max-content; max-width: calc(100cqw - var(--u) * 70); }
 .wa-card.show { opacity: 1; transform: translate(-50%, 0); }
 .hud .wa-card.show .wa-step { pointer-events: auto; }
 .wa-step { flex: none; width: max(40px, calc(var(--u) * 8.5)); height: max(40px, calc(var(--u) * 8.5)); border-radius: 50%; border: none; background: rgba(255,255,255,0.14); color: #fff; font: normal calc(var(--u) * 3.4)/1 var(--display); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: background 0.15s, transform 0.1s; }
@@ -258,7 +260,7 @@
 .wa-face { flex: none; width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 50%; object-fit: cover; object-position: 50% 20%; background: var(--wc, #444); box-shadow: 0 0 0 calc(var(--u) * 0.5) var(--ink), 0 0 0 calc(var(--u) * 1) var(--wc, #fff); }
 .wa-who { min-width: 0; padding: 0 calc(var(--u) * 1.2) 0 calc(var(--u) * 0.6); line-height: 1.05; }
 .wa-who > small { display: block; font: 700 max(10px, calc(var(--u) * 2.1))/1.2 var(--body); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
-.wa-who b { display: block; font-size: calc(var(--u) * 4.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--wc, #fff); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); padding-top: calc(var(--u) * 0.3); }
+.wa-who b { display: block; font-size: calc(var(--u) * 4.8); text-wrap: balance; overflow-wrap: anywhere; color: var(--wc, #fff); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); padding-top: calc(var(--u) * 0.3); }
 .wa-who span { display: block; font-size: calc(var(--u) * 3.6); color: #fff; white-space: nowrap; }
 .wa-who span small, .wa-rank small { font-size: 0.7em; }
 /* online: every human's race, top-left where the item slot was. Place, face, name, and a bar for how far through the
@@ -266,14 +268,14 @@
 .wa-board { position: absolute; left: calc(var(--edge) + var(--safe-l) + var(--hub-tl)); top: calc(var(--edge) + var(--safe-t)); width: calc(var(--u) * 60); opacity: 0; transform: translateX(calc(var(--u) * -3)); transition: opacity 0.25s, transform 0.3s ease-out; }
 .wa-board.show { opacity: 1; transform: none; }
 .wa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--u) * 0.8); }
-.wa-row { display: grid; grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 6) minmax(0, 1fr) calc(var(--u) * 14); align-items: center; gap: calc(var(--u) * 1.2); height: calc(var(--u) * 7); padding: 0 calc(var(--u) * 1.6) 0 calc(var(--u) * 1); border-radius: calc(var(--u) * 3.5); background: rgba(11,13,32,0.72); box-shadow: inset calc(var(--u) * 0.9) 0 0 var(--wc, #fff); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.wa-row { display: grid; grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 6) minmax(0, 1fr) calc(var(--u) * 14); align-items: center; gap: calc(var(--u) * 1.2); min-height: calc(var(--u) * 7); padding: calc(var(--u) * 0.2) calc(var(--u) * 1.6) calc(var(--u) * 0.2) calc(var(--u) * 1); border-radius: calc(var(--u) * 3.5); background: rgba(11,13,32,0.72); box-shadow: inset calc(var(--u) * 0.9) 0 0 var(--wc, #fff); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
 .hud .wa-board.show .wa-row { pointer-events: auto; }
 .wa-row:hover { background: rgba(30,34,70,0.85); }
 .wa-row.on { background: rgba(11,13,32,0.9); box-shadow: inset calc(var(--u) * 0.9) 0 0 var(--wc, #fff), 0 0 0 calc(var(--u) * 0.45) var(--gold); }
 .wa-rank { font-style: normal; font-size: calc(var(--u) * 4.4); text-align: center; paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .wa-rank[data-r="1"] { color: var(--gold); } .wa-rank[data-r="2"] { color: #dfe7f2; } .wa-rank[data-r="3"] { color: #f0a25a; }
 .wa-row img { width: calc(var(--u) * 6); height: calc(var(--u) * 6); border-radius: 50%; object-fit: cover; object-position: 50% 20%; box-shadow: 0 0 0 calc(var(--u) * 0.4) var(--ink); }
-.wa-row b { font: 700 max(11px, calc(var(--u) * 3))/1.1 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-row b { font: 700 max(11px, calc(var(--u) * 3))/1.05 var(--body); overflow-wrap: anywhere; text-wrap: balance; }
 .wa-row.me b { color: var(--gold); }
 .wa-bar { position: relative; height: calc(var(--u) * 2.6); border-radius: calc(var(--u) * 1.3); background: rgba(255,255,255,0.16); overflow: hidden; }
 /* one segment per lap, so where someone is reads at a glance */
@@ -285,6 +287,14 @@
 .wa-until { margin: calc(var(--u) * 1.2) 0 0 calc(var(--u) * 1); font: 700 max(11px, calc(var(--u) * 2.7))/1.2 var(--body); color: #fff; text-shadow: 0 1px 3px var(--ink); }
 .wa-until:empty { display: none; }
 .hud-compact .wa-board { width: calc(var(--u) * 64); }
+/* an upright pane is narrow and has height to spare: a larger board below the top lane, and a larger card above the place */
+@container (aspect-ratio < 1) {
+  .wa-board, .wa-card { --u: min(1cqh, 0.9cqw); }
+  .wa-board { top: calc(var(--edge) + var(--safe-t) + var(--u) * 20); }
+  .wa-card { bottom: calc(var(--edge) + var(--safe-b) + var(--u) * 14); max-width: calc(100cqw - var(--edge) * 2); }
+}
+/* on a touch screen the place moves out of the board's corner, to where a desktop has it: past the line no thumb is there */
+.hud.hud-touch.hud-board .hud-rank { left: auto; top: auto; right: calc(var(--edge) + var(--safe-r) + var(--u)); bottom: calc(var(--edge) + var(--safe-b) - var(--u) * 1.5); transform-origin: 80% 90%; }
 /* the board has everyone's time, yours included: the clock in the corner would say it twice */
 .hud-board .hud-time { display: none; }
 @media (prefers-reduced-motion: reduce) { .wa-card, .wa-board { transition: opacity 0.2s; } .wa-bar i { transition: none; } }

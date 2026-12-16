@@ -264,11 +264,12 @@ public sealed class RoomTests(TestApp app)
         var taken = await a.Room(r => r.Str("phase") == "race" && r.GetProperty("race").Arr("slots").ElementAt(bSlot).Str("owner") == a.Id.ToString(), 4);
         Assert.Equal("davos", taken.GetProperty("race").Str("trackId"));
 
-        // B comes back: its kart returns and its snapshot is accepted.
-        await b.SendBinary(Gamer.Snapshot(bSlot, 100, 42.5f));
+        // B comes back (a page from before `drive`: any frame will do): its kart returns, and from then on its snapshots are accepted.
+        await b.SendBinary(Gamer.Snapshot(bSlot, 90, 40f));
         await a.Room(r => r.Str("phase") == "race" && r.GetProperty("race").Arr("slots").ElementAt(bSlot).Str("owner") == b.Id.ToString());
-        var bin = await a.NextBinary();
-        Assert.Equal(bSlot, bin[1]);
+        var snapshot = Gamer.Snapshot(bSlot, 100, 42.5f);
+        await b.SendBinary(snapshot);
+        Assert.Equal(snapshot, await a.NextBinary());
         b.KeepAlive();
 
         // The host leaves: B is host and drives every kart.

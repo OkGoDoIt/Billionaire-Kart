@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/* The versions of the game that store builds carry, kept beside the site so that everyone can race with them
+   (docs/native/offline-updates.md, "The list and the deploy"). A deploy runs this on the site it has just built:
+
+     node tools/keep-versions.mjs <site folder> [<git ref> …]
+
+   It takes the list, apps/store-versions.json, from each ref named (default: HEAD) and from origin/main when there is one,
+   builds every commit on it with that commit's own lockfile and builder, and puts the files that an app of that version
+   runs into <site folder>/v/<race version>/. A file that the site, or another kept version, has already is a hard link.
+   With nothing on the list it does nothing at all.
+
+   A build that does not come out with the race version the list names would be of no use to the store build, so it stops the
+   deploy. Other uses:
+
+     node tools/keep-versions.mjs --add <store> <app version> [<commit>]     puts a store build on the list: do this when it
+                                                                             goes to review, and deploy before it is released
+     node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing */
+import { execFileSync } from 'node:child_process';
+import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), LIST = 'apps/store-versions.json';
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+/** The entries of one list, checked. */
+export function readList(text, from = LIST) {
+  const list = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error(`${from} is not a list`);
+  for (const e of list) {
+    if (!/^[a-z]+$/.test(e?.store || '') || !/^[\w.-]+$/.test(e.version || '') || !/^[0-9a-f]{40}$/.test(e.commit || '') || !/^[0-9a-f]{14}$/.test(e.race || ''))
+      throw new Error(`${from}: each entry needs "store", "version", "commit" (40 digits), and "race" (14 digits), and this one does not: ${JSON.stringify(e)}`);
+  }
+  return list;
+}
+
+/** Puts a built copy of the game into `site` as the version it is: every file its bundle.json names, and nothing that only
+    the website has. Returns { race, files, linked, bytes }: how many files, how many of them cost nothing, and what the rest weigh. */
+export function keep(site, built) {
+  const bundle = JSON.parse(readFileSync(join(built, 'bundle.json'), 'utf8')), race = readFileSync(join(built, 'race.txt'), 'utf8').trim();
+  if (!/^[0-9a-f]{14}$/.test(race) || bundle.race !== race) throw new Error(`${built} does not say which race version it is`);
+  const to = join(site, 'v', race);
+  rmSync(to, { recursive: true, force: true });
+  // what is there already, by content: the site's own files, and the versions kept before this one
+  const have = new Map(), known = (folder, files) => { for (const [path, [hash]] of Object.entries(files)) if (!have.has(hash)) have.set(hash, join(folder, path)); };
+  const others = existsSync(join(site, 'v')) ? readdirSync(join(site, 'v')).map(v => join(site, 'v', v)) : [];
+  for (const folder of [site, ...others]) if (existsSync(join(folder, 'bundle.json'))) known(folder, JSON.parse(readFileSync(join(folder, 'bundle.json'), 'utf8')).files);
+  let linked = 0, bytes = 0;
+  for (const [path, [hash, size]] of Object.entries(bundle.files)) {
+    const dest = join(to, path), same = have.get(hash);
+    mkdirSync(dirname(dest), { recursive: true });
+    if (same && sha256(same) === hash) { try { linkSync(same, dest); linked++; continue; } catch { /* another disk: a copy does as well */ } }
+    copyFileSync(join(built, path), dest); bytes += size;
+    if (sha256(dest) !== hash) throw new Error(`${path} is not what ${built}/bundle.json says`);
+  }
+  // race.txt last: a folder without it counts for nothing
+  for (const f of ['bundle.json', 'race.txt']) copyFileSync(join(built, f), join(to, f));
+  return { race, files: Object.keys(bundle.files).length, linked, bytes };
+}
+
+/** The site of one commit, built in a scratch folder from nothing but that commit. Returns the folder. */
+function build(commit, scratch) {
+  try { git('cat-file', '-e', `${commit}^{commit}`); } catch { git('fetch', '-q', '--depth=1', 'origin', commit); }   // CI has the newest commit only
+  const tree = join(scratch, commit, 'tree'), out = join(scratch, commit, 'site');
+  mkdirSync(tree, { recursive: true });
+  git('archive', '--format=tar', '-o', join(scratch, commit, 'tree.tar'), commit);
+  execFileSync('tar', ['-xf', '../tree.tar', '--exclude', 'screenshots', '--exclude', 'docs'], { cwd: tree });
+  execFileSync('npm', ['ci', '--ignore-scripts', '--silent', '--no-audit', '--no-fund'], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
+  execFileSync(process.execPath, ['tools/build-site.mjs', out, '--commit', commit, '--time', git('show', '-s', '--format=%ct', commit)], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'] });
+  return out;
+}
+
+const listAt = ref => { try { return readList(git('show', `${ref}:${LIST}`), `${LIST} at ${ref}`); } catch (e) { if (/does not exist|exists on disk|invalid object|unknown revision|bad revision/.test(String(e.stderr || ''))) return []; throw e; } };
+
+function main(args) {
+  const scratch = mkdtempSync(join(tmpdir(), 'bk-keep-'));
+  try {
+    if (args[0] === '--add') {
+      const [, store, version, ref = 'HEAD'] = args;
+      if (!store || !version) throw new Error('usage: node tools/keep-versions.mjs --add <store> <app version> [<commit>]');
+      const commit = git('rev-parse', '--verify', `${ref}^{commit}`), file = join(ROOT, LIST);
+      if (!git('branch', '-r', '--contains', commit) && !git('tag', '--contains', commit)) console.error(`keep-versions: ${commit.slice(0, 7)} is on no remote branch and under no tag yet. Push it, or a deploy cannot build it.`);
+      const race = readFileSync(join(build(commit, scratch), 'race.txt'), 'utf8').trim();
+      const list = [...readList(readFileSync(file, 'utf8')).filter(e => !(e.store === store && e.version === version)), { store, version, commit, race }];
+      readList(JSON.stringify(list));
+      writeFileSync(file, `[\n${list.map(e => '  ' + JSON.stringify(e)).join(',\n')}\n]\n`);
+      console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. Commit ${LIST}, and deploy before the app is released.`);
+      return;
+    }
+    const check = args[0] === '--check', site = check ? null : args[0] && resolve(args[0]);
+    if (!check && !(site && existsSync(join(site, 'index.html')))) throw new Error('usage: node tools/keep-versions.mjs <site folder> [<git ref> …]');
+    // the list is about the apps in people's hands, not about the commit being deployed: an older commit, deployed to take
+    // a bad one back, must not forget the apps released since. One build does for every entry with the same race version.
+    const kept = new Map();
+    for (const ref of [...(check || args.length < 2 ? ['HEAD'] : args.slice(1)), 'origin/main']) for (const e of listAt(ref)) kept.set(e.race, e);
+    for (const e of kept.values()) {
+      const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = `${e.store} ${e.version} (${e.commit.slice(0, 7)})`;
+      if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
+      const done = site && keep(site, built);
+      console.log(`keep-versions: ${name}, race version ${race}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+    }
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { main(process.argv.slice(2)); } catch (e) { console.error('keep-versions: ' + (e.stderr ? `${e.message}\n${e.stderr}` : e.message)); process.exit(1); }
+}

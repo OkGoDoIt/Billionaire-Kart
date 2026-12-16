@@ -20,6 +20,7 @@ public sealed record KartSettings
     public double RaceMaxSeconds { get; init; }
     public double OwnerSilenceSeconds { get; init; }
     public double SeatHoldSeconds { get; init; }
+    public double UpdateWaitSeconds { get; init; }
     public double RoomIdleMinutes { get; init; }
     public double HandoffMinutes { get; init; }
     public double AppSeenDays { get; init; }
@@ -40,6 +41,9 @@ public sealed record KartSettings
     public int AnalyticsKeepDays { get; init; }
     public int AnalyticsEventsPerVisit { get; init; }
     public int AnalyticsBatchesPerAddress { get; init; }
+    public int MaxPairings { get; init; }
+    public int WrongCodesPerAddress { get; init; }
+    public double PairingIdleMinutes { get; init; }
 
     public double CpuMu(CpuLevel level) => level switch
     {
@@ -75,6 +79,7 @@ public sealed record SettingDef(
         new("MaxRooms", "Rooms", "Most rooms at once", "New rooms are refused once this many are open.", SettingKind.Integer, "200", 1, 10000),
         new("MaxMembersPerRoom", "Rooms", "Most people in a room", "Includes people watching. A race has 8 karts at most.", SettingKind.Integer, "8", 1, 8),
         new("SeatHoldSeconds", "Rooms", "Seat hold after a drop", "How long someone who lost their connection keeps their place.", SettingKind.Number, "120", 0, 3600, Unit: "seconds"),
+        new("UpdateWaitSeconds", "Rooms", "Wait for updates between races", "When the game is updated while a room is open, the room waits this long for its players to get the new version and come back.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
         new("RoomIdleMinutes", "Rooms", "Empty room lifetime", "An empty room is closed after this long.", SettingKind.Number, "5", 0, 1440, Unit: "minutes"),
         new("HandoffMinutes", "Rooms", "Room link handoff", "A room link opened in Safari waits this long for the game on the Home Screen to pick it up.", SettingKind.Number, "10", 0, 1440, Unit: "minutes"),
         new("AppSeenDays", "Rooms", "Installed game memory", "A room link opened in the browser offers to open the installed game, not to install it, if the game was opened on that phone within this long.", SettingKind.Number, "30", 0, 3650, Unit: "days"),
@@ -100,6 +105,10 @@ public sealed record SettingDef(
         new("CpuMuHard", "Ratings", "Hard CPU rating", "The fixed skill a hard CPU counts as.", SettingKind.Number, "27", 0, 50),
         new("CpuSigma", "Ratings", "CPU uncertainty", "How unsure the rating is about a CPU. Smaller is surer.", SettingKind.Number, "1.5", 0.1, 10),
         new("TrackMinRaceSeconds", "Ratings", "Fastest believable race", "A finish faster than this on a track is left out of the rating. Leave a track empty for no check.", SettingKind.TrackSeconds, "", Unit: "seconds"),
+
+        new("MaxPairings", "Phone controllers", "Most screens at once", "New screens are refused once this many have phones paired or a code showing.", SettingKind.Integer, "300", 1, 10000),
+        new("WrongCodesPerAddress", "Phone controllers", "Wrong codes in 10 minutes", "After this many wrong codes, phones on one network cannot join a screen until the 10 minutes are up.", SettingKind.Integer, "40", 1, 10000),
+        new("PairingIdleMinutes", "Phone controllers", "Code lifetime with no phones", "A screen gets a new code after this long without a phone.", SettingKind.Number, "60", 0, 1440, Unit: "minutes"),
 
         new("ShareKeepDays", "Sharing", "Share link lifetime", "A shared result's link and picture are kept this long. Older links open the game's home.", SettingKind.Integer, "60", 1, 3650, Unit: "days"),
         new("SharesPerHour", "Sharing", "Shares per player per hour", "More shares than this from one player in an hour are refused.", SettingKind.Integer, "30", 1, 10000),
@@ -214,6 +223,7 @@ public sealed record SettingDef(
             RaceMaxSeconds = D("RaceMaxSeconds"),
             OwnerSilenceSeconds = D("OwnerSilenceSeconds"),
             SeatHoldSeconds = D("SeatHoldSeconds"),
+            UpdateWaitSeconds = D("UpdateWaitSeconds"),
             RoomIdleMinutes = D("RoomIdleMinutes"),
             HandoffMinutes = D("HandoffMinutes"),
             AppSeenDays = D("AppSeenDays"),
@@ -233,6 +243,9 @@ public sealed record SettingDef(
             AnalyticsKeepDays = I("AnalyticsKeepDays"),
             AnalyticsEventsPerVisit = I("AnalyticsEventsPerVisit"),
             AnalyticsBatchesPerAddress = I("AnalyticsBatchesPerAddress"),
+            MaxPairings = I("MaxPairings"),
+            WrongCodesPerAddress = I("WrongCodesPerAddress"),
+            PairingIdleMinutes = D("PairingIdleMinutes"),
             TrackMinRaceSeconds = ParseMap(S("TrackMinRaceSeconds"), out _)
                 .ToDictionary(kv => kv.Key, kv => double.Parse(kv.Value[0], Inv)),
         };

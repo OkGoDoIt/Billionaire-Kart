@@ -14,7 +14,9 @@ import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, loadTrack } from './content/tracks.js';
 import { makeRng } from './core/util.js';
-import { track, SERVER_HOSTS } from './core/tally.js';
+import { track } from './core/tally.js';
+import P from './platform/platform.js';
+import { goLink, hasServer, keptAt, keepAddress } from './core/server.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -28,7 +30,14 @@ function loadTimes() {
 }
 boot.step(3);                                                   // the code has arrived
 addEventListener('error', () => boot.fail(), { once: true });   // anything thrown before the title still says so
-const q = new URLSearchParams(location.search), toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
+const q = new URLSearchParams(location.search);
+// inside an app there is no address bar to leave the development race loop by: only the apps' own smoke test (auto=1)
+// may start it, and a shared track page's forward (/t/<id>/ → ?track=) goes to the title instead
+if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k => q.has(k))) {
+  for (const k of ['track', 'r', 'fly', 'auto']) q.delete(k);
+  history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+}
+const toTitle = !['view', 'track', 'auto', 'r', 'fly'].some(k => q.get(k));
 // the title shows one track and eight drivers: wait for those, and bring in the others behind it (theRest)
 const firstTrack = q.get('track') || (toTitle && boot.track) || TRACKS[0].id, firstGrid = toTitle ? makeRng(Date.now() & 0xffff).shuffle([...RACERS]).slice(0, 8).map(r => r.id) : undefined;
 await Promise.all([
@@ -113,9 +122,15 @@ if (q.get('view') === 'kart') {
   app.toTitle(firstGrid);
   boot.step(5);
   app.run();
-  // ?go=create (a room to share), find (a race with strangers), or online: the website's links, straight on from here
-  const go = q.get('go'), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
-  if (['online', 'find', 'create'].includes(go)) { app.menus.reset('main'); app.goOnline({ go }); }
+  // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does
+  // a page that has just reloaded itself for a new version (Online#_old), with the room to go back to.
+  const go = goLink(q), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
+  if (go) {
+    q.delete('room');
+    app.menus.reset('main'); if (go.go !== 'menu') app.goOnline(go);
+    // a reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
+    if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
+  }
   // ?race=<track> and ?racer=<id> (its racers and tracks): choose a racer, then the race
   else if (race || racer) {
     app.menus.reset('main');
@@ -125,7 +140,10 @@ if (q.get('view') === 'kart') {
   for (const used of ['go', 'race', 'racer', 'get', 'app']) q.delete(used);
   // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
-  history.replaceState(history.state, '', (location.pathname === '/' && SERVER_HOSTS.includes(location.host) ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
+  history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
+  keepAddress(go?.room);
+  // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
+  if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

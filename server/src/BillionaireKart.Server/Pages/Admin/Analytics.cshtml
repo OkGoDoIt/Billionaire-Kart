@@ -265,7 +265,7 @@ else
           var v = row.Visit;
           <tr>
             <td class="nowrap"><a href="/admin/analytics/visit?id=@v.Id">@Fmt.When(v.LastSeenAt)</a></td>
-            <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone) { <span class="tag">Installed</span> }</td>
+            <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone && v.Browser != "app") { <span class="tag">Installed</span> }</td>
             <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span>@if (v.City != null) { <text>@v.City · </text> } }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
             <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>
             <td class="num">@Fmt.Count(row.Races)</td>

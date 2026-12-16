@@ -94,19 +94,21 @@ function declutter(renderer, scene, cam) {
   this.material.opacity = this.userData.base * next;
 }
 
+let RULER = null;   // measures a name before its tag is drawn
 function nameTag(racer, isPlayer, pIndex) {
-  const text = isPlayer ? `P${pIndex + 1}` : racer.name;
-  let pill = 1;
-  const tex = canvasTex(256, 72, (g, w, h) => {
-    g.font = '40px "Luckiest Guy", "Arial Black", sans-serif';
-    const tw = Math.min(w - 36, g.measureText(text).width), bw = tw + 44, x = (w - bw) / 2; pill = bw / w;
+  const text = isPlayer ? `P${pIndex + 1}` : racer.name, font = '40px "Luckiest Guy", "Arial Black", sans-serif';
+  const ruler = (RULER ||= document.createElement('canvas').getContext('2d')); ruler.font = font;
+  const tw = ruler.measureText(text).width, bw = tw + 44, width = Math.max(256, Math.ceil(bw) + 8);   // as wide as the name needs
+  const tex = canvasTex(width, 72, (g, w, h) => {
+    g.font = font;
+    const x = (w - bw) / 2;
     g.fillStyle = 'rgba(14,16,34,0.78)'; g.beginPath(); g.roundRect(x, 8, bw, 50, 25); g.fill();
     g.fillStyle = '#' + new THREE.Color(racer.color).getHexString(); g.beginPath(); g.roundRect(x, 8, 12, 50, [25, 0, 0, 25]); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2 + 4, 35, w - 40);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2 + 4, 35);
   }, { repeat: false, mip: true });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, sizeAttenuation: true }));
-  s.scale.set(2.3, 0.65, 1); s.renderOrder = 30;
-  s.userData = { wFrac: pill, hFrac: 50 / 72, base: 0, fade: new WeakMap(), last: new WeakMap() };
+  s.scale.set(2.3 * width / 256, 0.65, 1); s.renderOrder = 30;
+  s.userData = { wFrac: bw / width, hFrac: 50 / 72, base: 0, fade: new WeakMap(), last: new WeakMap() };
   s.onBeforeRender = declutter;
   return s;
 }

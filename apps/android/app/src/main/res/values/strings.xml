@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Billionaire Kart</string>
+    <!-- DRAFT for the owner: shown only when the app that draws web pages on this device (Android System WebView, or
+         Chrome on Android 8 and 9) is too old to run the game. %1$s is that app's own name as the device shows it. -->
+    <string name="update_heading">Update needed</string>
+    <string name="update_line">Billionaire Kart needs a newer version of %1$s.</string>
+    <string name="update_provider_fallback" translatable="false">Android System WebView</string>
+    <string name="update_button">Update</string>
+    <!-- Shown when the game keeps crashing and nothing reloads by itself: the words of the game's own boot failure
+         (index.html .boot-fail) and of the iPhone app. -->
+    <string name="stopped_heading">The game didn\'t load.</string>
+    <string name="stopped_button">Reload</string>
+    <!-- DRAFT: replaces the button when the device has no store and no browser to open. -->
+    <string name="update_no_store">Update %1$s in this device’s app store.</string>
+</resources>

@@ -1,5 +1,6 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pads;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
@@ -53,6 +54,10 @@ builder.Services.AddAuthentication(AdminAuth.Scheme).AddCookie(AdminAuth.Scheme,
     o.AccessDeniedPath = "/admin/signin";
 });
 builder.Services.AddAuthorization();
+// The native apps run the game from the device, so their pages call this server from their own origins. No credentials:
+// they send the player's token in a header (PlayerCookie), never a cookie.
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(OriginPolicy.IsApp)
+    .WithMethods("GET", "POST", "DELETE").WithHeaders("Content-Type", PlayerCookie.Header).SetPreflightMaxAge(TimeSpan.FromHours(1))));
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AuthorizeFolder("/Admin");
@@ -67,6 +72,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<RatingService>();
+builder.Services.AddSingleton<RaceVersion>();
 builder.Services.AddSingleton<RoomManager>();
 builder.Services.AddSingleton<PlayerCookie>();
 builder.Services.AddSingleton<OriginPolicy>();
@@ -77,6 +83,7 @@ builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
 builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
+builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
@@ -107,6 +114,7 @@ if (env.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<KartDb>().Database.MigrateAsync();
 }
 await app.Services.GetRequiredService<SettingsService>().LoadAsync();
+app.Services.GetRequiredService<RaceVersion>().Refresh(force: true);
 
 // ---------- pipeline ----------
 
@@ -142,6 +150,9 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     app.Use((ctx, next) =>
     {
         if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
+        // a version kept for the store builds, opened at its folder; one that is gone leads to the game as it is now
+        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value!.Count(c => c == '/') == 2 && inKept.Value.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
+        { ctx.Response.Redirect("/play" + ctx.Request.QueryString); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
         return next(ctx);
@@ -154,17 +165,19 @@ app.UseStaticFiles();
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", (RoomManager rooms, Cities cities, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
+app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, IConfiguration c) =>
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
+app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers
 app.MapRazorPages();
 
 app.Run();

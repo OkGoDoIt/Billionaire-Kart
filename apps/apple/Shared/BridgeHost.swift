@@ -128,6 +128,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), units: f.units || null,
             mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,
             bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {}, otherAudio: f.otherAudio === true,
+            problems: f.problems || [], trail: f.trail || null,
             post: function (msg) {
               if (typeof msg !== 'string') msg = JSON.stringify(msg);
               h.postMessage(msg).then(deliver, function () {});

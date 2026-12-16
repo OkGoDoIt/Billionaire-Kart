@@ -40,6 +40,7 @@ final class ProblemLog {
         trailFile = folder.appendingPathComponent("trail.txt")
         address = URL(string: server + "/api/problem")
         self.facts = facts
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let saved = (try? Data(contentsOf: file)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
             sharing = saved["sharing"] as? Bool ?? true
             pending = saved["list"] as? [[String: Any]] ?? []
@@ -130,10 +131,7 @@ final class ProblemLog {
 
     private func save() {
         let data = try? JSONSerialization.data(withJSONObject: ["sharing": sharing, "list": pending])
-        disk.async { [file] in
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data?.write(to: file, options: .atomic)
-        }
+        disk.async { [file] in try? data?.write(to: file, options: .atomic) }
     }
 
     // MARK: without a page

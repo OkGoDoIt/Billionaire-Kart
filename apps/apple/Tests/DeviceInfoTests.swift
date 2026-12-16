@@ -51,8 +51,9 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual(Double(told ?? 0) / 1000, Date().timeIntervalSince1970, accuracy: 60)
         XCTAssertEqual(at(a), told, "the same for every page until the next one ends")
         XCTAssertNil(at(launch()), "told already")
-        launch().webProcessEnded()   // nobody asked any more
-        XCTAssertTrue(told != nil && info(launch())["lastExit"] != nil)
+        let b = launch()
+        b.webProcessEnded(); Thread.sleep(forTimeInterval: 0.3)   // nobody asked any more: the next launch hears of it
+        XCTAssertNotNil(at(launch()))
     }
 
     /// What went wrong waits on disk until a page takes it, says how the run before ended, and keeps to the player's switch.

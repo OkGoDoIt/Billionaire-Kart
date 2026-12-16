@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var pads: Pads
     private lateinit var share: Share
     private lateinit var device: DeviceInfo
+    private lateinit var problems: ProblemLog
     private lateinit var cameraAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
     /** Reload, on its screen while the load controller is stopped after repeated crashes (amendment 4). */
@@ -188,6 +189,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             Log.i(TAG, "link: not reopened (${if (savedInstanceState != null) "restored" else "from Recents"})")
             consumeLink()
         }
+        problems = Problems.start(applicationContext, cfg, versions, form, saveWriter, main) { bridge.installScriptSoon() }
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
@@ -291,6 +293,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             Log.e(TAG, "renderer gone: crashed=${detail.didCrash()} priorityAtExit=${detail.rendererPriorityAtExit()}")
             if (view !== webView) return true
+            val screen = shell.lastScreen
             haptics.stop("renderer gone")
             pads.stopAll("renderer gone")
             back.isEnabled = false
@@ -313,6 +316,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 webView?.onPause()
                 Log.i(TAG, "renderer gone in the background: reload when the app comes back")
             }
+            problems.pageEnded(Problems.renderer(this@MainActivity, detail, away = !started, screen)) // before the next page is loaded, which is told
             shell.onRendererGone(detail.didCrash())
             return true
         }
@@ -372,7 +376,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     // ---- Bridge host ------------------------------------------------------------------------------------------------
 
     private fun caps(): JSONArray {
-        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo")
+        val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems")
         if (versions.enabled) caps.put("updates").put("updates.kept")
         if (form != "tv") caps.put("openExternal").put("share").put("chrome")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
@@ -410,6 +414,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("launchUrl", launchUrl ?: JSONObject.NULL)
         .put("save", store.snapshotJson())
         .put("insets", insetsCss)
+        .put("problems", problems.pending())
+        .put("trail", problems.lastTrail ?: JSONObject.NULL)
 
     override fun onCommand(cmd: String, args: JSONObject, id: Long?, origin: String): Boolean {
         when (cmd) {
@@ -435,6 +441,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     bridge.installScriptSoon()
                 }
             }
+            "problems.taken", "problems.trail", "problems.sharing" -> problems.onCommand(cmd, args)
             "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
             "screen.orientation" -> orientation(args.opt("lock") as? String ?: return true)
             "screen.chrome" -> chrome(args.opt("racing") as? Boolean ?: return true)
@@ -726,7 +733,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             main.postDelayed(r, ms)
             return { main.removeCallbacks(r) }
         }
-        override fun stopped(on: Boolean) = showStopped(on)
+        override fun stopped(on: Boolean) {
+            showStopped(on)
+            if (on) problems.send() // no page is coming to take them
+        }
+        override fun problem(kind: String, message: String) = problems.note(kind, JSONObject().put("message", message).put("ran", versions.running.sha).put("copy", DeviceInfo.copy(versions)))
         override fun log(message: String) { Log.i(TAG, "load: $message") }
     }
 
@@ -808,6 +819,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun pauseInactive() {
         if (webView == null || inactivePaused) return
         inactivePaused = true
+        problems.state("inactive")
         haptics.stop("pause")
         pads.stopAll("pause")
         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
@@ -816,6 +828,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun resumeInactive() {
         if (webView == null || !inactivePaused) return
         inactivePaused = false
+        problems.state("active")
         bridge.event("app.resume", JSONObject().put("reason", "inactive"))
     }
 
@@ -826,6 +839,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
             stoppedAt = SystemClock.elapsedRealtime()
+            problems.state("background")
             shell.onBackground()
         }
         super.onStop()

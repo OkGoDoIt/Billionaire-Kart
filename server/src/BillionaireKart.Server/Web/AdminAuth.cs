@@ -41,7 +41,8 @@ public sealed class AdminAuth(IConfiguration config)
 /// <summary>A generous cap on how many new guest players one address can create, so a script cannot fill the players table.</summary>
 public sealed class NewPlayerLimit
 {
-    const int PerWindow = 40;
+    /// <summary>The tests, which all come from one address, raise it.</summary>
+    internal static int PerWindow = 40;
     static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
     readonly ConcurrentDictionary<string, (DateTimeOffset Start, int Count)> _made = new();
 

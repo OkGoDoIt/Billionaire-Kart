@@ -118,7 +118,8 @@ export class Menus {
   open(name, params = {}, { replace = false } = {}) {
     if (this.screen && !replace) {
       // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
-      const spec = this.screen.spec, at = [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
+      // (never moved, the ring still marks the screen's own first choice, which may be another by then: a room's Start)
+      const spec = this.screen.spec, at = this.focusEl === this.screen.first ? -1 : [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
       if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
       this.stack.push(spec);
     }
@@ -154,6 +155,7 @@ export class Menus {
     const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
     delete spec.focusAt;
     const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
+    def.first = first === was ? null : first;
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them

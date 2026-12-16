@@ -122,8 +122,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
     private var pendingCamera: PermissionRequest? = null
     private var racing = false
-    /** The page asked for the screen sideways (a race). */
-    private var wantsLandscape = false
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -376,8 +374,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
             caps.put("orientation")
-            // Held whatever way up the device is, on phones only. An upright tablet would show the race as a band across a
-            // black screen, so there the game asks the player to turn it. A window beside another app is never held.
+            // Phones only, and never a window beside another app. The game asks the player to turn a tablet.
             if (form == "phone" && !isInMultiWindowMode) caps.put("orientation.lock")
         }
         if (haptics.available) caps.put("haptics")
@@ -643,18 +640,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Screen commands (3.6.8) ------------------------------------------------------------------------------------
 
-    /** `screen.orientation`: held sideways for a race on phones, and on tablets once they are sideways (an iPad does the
-        same); never on TV, ChromeOS, or beside another app. */
+    /**
+     * `screen.orientation`: held sideways for a race on phones; never on TV, ChromeOS, or beside another app. Nor on a
+     * tablet: Android does not turn a large screen for an app, so one that is held upright shows the race as a band
+     * across a black screen.
+     */
     private fun orientation(lock: String) {
-        if (form != "phone" && form != "tablet") return
-        wantsLandscape = lock == "landscape"
-        holdOrientation()
-    }
-
-    private fun holdOrientation() {
-        val hold = wantsLandscape && !isInMultiWindowMode &&
-            (form == "phone" || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-        val want = if (hold) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (form != "phone") return
+        val want = if (lock == "landscape" && !isInMultiWindowMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (requestedOrientation != want) {
             requestedOrientation = want
             Log.i(TAG, "orientation ${if (want == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) "free" else "landscape"}")
@@ -877,7 +871,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         immersive()
-        holdOrientation()
     }
 
     /**

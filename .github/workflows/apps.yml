@@ -1,5 +1,5 @@
 # Builds and tests the native apps (apps/): the desktop app on Windows, macOS, and Linux (packaged and smoke-tested),
-# the Android app (JVM unit tests and a debug APK), and the iPhone and iPad app (Simulator build and unit tests).
+# the Android app (JVM unit tests and a debug APK), and the iPhone and iPad app and the Mac App Store's app (builds and unit tests).
 # It never gates the site: checks.yml and its deploy jobs do not depend on it, and nothing here deploys or signs.
 # Packages are unsigned and uploaded as short-lived artifacts so a run can be downloaded and tried.
 name: Apps
@@ -324,6 +324,12 @@ jobs:
           xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS \
             -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/DerivedData \
             -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
+
+      # the Mac App Store's app: same project, same shared code
+      - name: Mac app, build and unit tests
+        run: |
+          xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-macOS -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
 
       - name: Upload the test results
         if: failure()

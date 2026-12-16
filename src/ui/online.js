@@ -430,18 +430,21 @@ export class Online {
 
   /** One human's name tag: their name on their color, and a pause sign while their menu is open (their kart is driving itself). */
   drawTag(kv, text, color, away) {
-    const c = document.createElement('canvas'); c.width = 384; c.height = 72;
-    const g = c.getContext('2d');
-    g.font = '34px "Luckiest Guy", "Arial Black", sans-serif';
-    const icon = away ? 26 : 0, tw = Math.min(c.width - 44 - icon, g.measureText(text).width), bw = tw + 44 + icon, x = (c.width - bw) / 2;
+    const c = document.createElement('canvas'), g = c.getContext('2d'), font = px => `${px}px "Luckiest Guy", "Arial Black", sans-serif`;
+    // the tag is as wide as the name; a very long one is set a little smaller, never squeezed or cut
+    g.font = font(34);
+    const px = Math.min(34, Math.floor(34 * 400 / g.measureText(text).width)); g.font = font(px);
+    const icon = away ? 26 : 0, tw = g.measureText(text).width, bw = tw + 44 + icon;
+    c.width = Math.ceil(bw) + 8; c.height = 72; g.font = font(px);
+    const x = (c.width - bw) / 2;
     g.fillStyle = away ? 'rgba(14,16,34,0.6)' : 'rgba(14,16,34,0.82)'; g.beginPath(); g.roundRect(x, 8, bw, 50, 25); g.fill();
     g.fillStyle = color; g.beginPath(); g.roundRect(x, 8, 12, 50, [25, 0, 0, 25]); g.fill();
-    g.fillStyle = away ? 'rgba(255,255,255,0.7)' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + 28 + tw / 2, 35, tw);
+    g.fillStyle = away ? 'rgba(255,255,255,0.7)' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + 28 + tw / 2, 35);
     if (away) { g.fillStyle = '#fff'; const ix = x + 28 + tw + 8; g.beginPath(); g.roundRect(ix, 21, 6, 24, 2); g.roundRect(ix + 12, 21, 6, 24, 2); g.fill(); }
     const old = kv.tag.material.map, tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = old.anisotropy; tex.minFilter = old.minFilter; tex.generateMipmaps = old.generateMipmaps;
     kv.tag.material.map = tex; kv.tag.material.needsUpdate = true; old.dispose();
-    if (!kv.tag.userData.wide) { kv.tag.scale.x *= c.width / 256; kv.tag.userData.wide = true; }
+    kv.tag.scale.x = kv.tag.scale.y * c.width / c.height; kv.tag.userData.wide = true;
     kv.tag.userData.wFrac = bw / c.width; kv.tag.userData.away = away;
   }
 
@@ -640,7 +643,7 @@ export class Online {
   memberList({ valuation = false, changeRacer = false } = {}) {
     const M = this.menus;
     const el = h('div', { class: 'join-list ol-members' }), rows = new Map();
-    let field = null, debounce = null, nameBtn = null;
+    let field = null, debounce = null, nameBtn = null, fit = null;
     /* on a TV the remote's D-pad passes over your name without opening the on-screen keyboard: a button holds the
        name, and only confirming it hands the field the keyboard; leaving the field puts the button back */
     const tv = P.form === 'tv';
@@ -649,6 +652,16 @@ export class Online {
       if (field) return field;
       field = h('input', { class: 'ol-name-in', type: 'text', 'data-f': !tv, 'data-nohover': true, maxlength: 16, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false', 'aria-label': 'Your name' });
       field.value = this.savedName;
+      // a name of very wide letters is set a little smaller, so all of it stays in view
+      const ruler = document.createElement('canvas').getContext('2d');
+      fit = () => {
+        field.style.fontSize = '';
+        const cs = getComputedStyle(field), width = field.clientWidth - 2 * parseFloat(cs.paddingLeft);
+        ruler.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const over = ruler.measureText(field.value || field.placeholder).width / width;
+        if (width > 0 && over > 0.99) field.style.fontSize = 0.99 / over + 'em';
+      };
+      new ResizeObserver(fit).observe(field); field.addEventListener('input', fit);
       const send = () => { clearTimeout(debounce); debounce = null; const v = field.value; if (v !== this.savedName) this.saveName(v); if (this.room && !this.room.public) this.conn?.send({ t: 'name', name: v }); };
       field.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(send, 400); });
       field.addEventListener('blur', send);
@@ -678,7 +691,7 @@ export class Online {
         let row = rows.get(m.id);
         if (!row) {
           row = { el: h('div', { class: 'join-slot in ol-member' }), face: h('span'), who: h('span', { class: 'ol-who' }), line: h('b'), sub: h('small'), tags: h('span', { style: 'display:contents' }) };
-          row.who.append(row.line, row.sub); row.el.append(row.face, row.who, row.tags); rows.set(m.id, row);
+          row.who.append(row.line, row.sub); row.el.append(row.face, row.who); rows.set(m.id, row);   // the tags end the second line, so a name has the whole first line
         }
         const color = this.colorOf(m.id, room), racer = RACER_BY_ID[m.racer], me = m.id === this.you;
         row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', !m.connected);
@@ -694,8 +707,10 @@ export class Online {
           const show = tv && !f.isConnected ? nameBtn : f;   // on a TV, the button unless the field is being typed in
           showName();
           if (!row.line.contains(show)) row.line.replaceChildren(show);
+          fit();
         } else row.line.textContent = this.nameOf(m.id, room);
-        row.sub.textContent = card ? (racer ? `${racer.name} · ${racer.title}` : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
+        const second = card ? (racer ? `${racer.name} · ${racer.title}` : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
+        row.sub.replaceChildren(second, row.tags);
         row.tags.replaceChildren(...[!room.public && room.host === m.id && h('span', { class: 'ol-tag' }, 'Host'),
           !m.connected && h('span', { class: 'ol-tag away' }, 'Reconnecting')].filter(Boolean));
       }

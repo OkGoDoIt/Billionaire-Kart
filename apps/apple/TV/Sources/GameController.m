@@ -34,7 +34,7 @@ static const NSTimeInterval kLongAway = 600;                                    
 static const NSTimeInterval kRepeatDelay = 0.38, kRepeatEvery = 0.12;   // a held direction, as src/core/input.js repeats a controller's
 static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 + 4096;
 
-typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseLoading, BKPhaseBooting, BKPhaseReady };
+typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseLoading, BKPhaseBooting, BKPhaseReady, BKPhaseStopped };
 
 static BOOL IsRemote(GCController *c);
 static UIColor *Night(void) { return [UIColor colorWithRed:0x0b / 255.0 green:0x10 / 255.0 blue:0x26 / 255.0 alpha:1]; }
@@ -364,7 +364,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     } else if ([cmd isEqual:@"app.boot"]) {
         if (_phase == BKPhaseLoading) { _phase = BKPhaseBooting; [self expectWithin:kReadyTimeout why:@"no app.ready in 60 s"]; }
     } else if ([cmd isEqual:@"app.bootFailed"]) {
-        [self bootFailed:[NSString stringWithFormat:@"app.bootFailed %@", args[@"reason"]]];
+        [self bootFailed:[NSString stringWithFormat:@"app.bootFailed %@ %@", args[@"reason"], args[@"detail"] ?: @""]];
     } else if ([cmd isEqual:@"app.ready"]) {
         [self pageReady];
     } else if ([cmd isEqual:@"app.state"]) {
@@ -447,6 +447,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 /// Every launch, every recovery after a crash, and every change of version.
 - (void)startReason:(NSString *)reason shippedOnly:(BOOL)shippedOnly {
     BKGameVersion *v = shippedOnly || _startPath ? _versions.shipped : [_versions pick];
+    BOOL changed = _phase != BKPhaseIdle && ![v.sha isEqual:_versions.running.sha];
     [_versions loading:v];
     _phase = BKPhaseLoading;
     _startedAt = [NSDate date];
@@ -454,7 +455,12 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKSay(@"load: %@: %@ version %@", reason, v.downloaded ? @"downloaded" : @"shipped", [v.sha substringToIndex:MIN(7, v.sha.length)]);
     [self expectWithin:kBootTimeout why:@"no app.boot in 10 s"];
     [self rebuildScript];
-    [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[kBundledOrigin stringByAppendingString:_startPath ?: @"/"]]]];
+    NSURLRequest *page = [NSURLRequest requestWithURL:[NSURL URLWithString:[kBundledOrigin stringByAppendingString:_startPath ?: @"/"]]];
+    if (!changed) { [_web loadRequest:page]; return; }
+    // WebKit hands a new page the scripts the one before it had preloaded, whatever their headers say: without this, one
+    // version that cannot start would take the next ones down with it. Caches only, never the storage.
+    [[[_web configuration] websiteDataStore] removeDataOfTypes:[NSSet setWithArray:@[ @"WKWebsiteDataTypeMemoryCache", @"WKWebsiteDataTypeDiskCache", @"WKWebsiteDataTypeFetchCache" ]]
+        modifiedSince:NSDate.distantPast completionHandler:^{ [self->_web loadRequest:page]; }];
 }
 
 /// Only a downloaded version is on the clock: the copy the app came with has nothing left to fall back to.
@@ -575,7 +581,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (_bundledAfterCrashes || _stopped) {
         _stopped = YES;
         [self cancelTimer];
-        _phase = BKPhaseIdle;
+        _phase = BKPhaseStopped;
         [self showSplash:YES];
         BKSay(@"load: stopped after crashes; next start when the app comes back to the foreground");
         return;

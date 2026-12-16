@@ -104,9 +104,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.allowedOriginsForScript = config.allowedOrigins
         bridge.shellFields = { [unowned self] in self.shellFields() }
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
-        loader.load = { [weak self] address in
+        loader.load = { [weak self] address, changed in
             guard let self, let url = URL(string: address) else { return }
-            self.webView.load(URLRequest(url: url))
+            let go = { [weak self] in _ = self?.webView.load(URLRequest(url: url)) }
+            guard changed else { return go() }
+            // WebKit hands a new page the scripts the one before it had preloaded, whatever their headers say: without
+            // this, one version that cannot start would take the next ones down with it. Caches only, never the storage.
+            self.webView.configuration.websiteDataStore.removeData(
+                ofTypes: [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeFetchCache],
+                modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.showSplash(true) }
         loader.onStopped = { [weak self] in self?.showStopped() }

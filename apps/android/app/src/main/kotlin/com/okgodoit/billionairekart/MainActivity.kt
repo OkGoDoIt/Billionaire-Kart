@@ -406,7 +406,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         when (cmd) {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
-                shell.onMessage(cmd)
+                shell.onMessage(cmd, args.optString("reason") + " " + args.optString("detail"))
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
@@ -672,8 +672,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private val effects = object : Shell.Effects {
         override fun now() = SystemClock.elapsedRealtime()
-        override fun load(url: String) {
+        override fun load(url: String, changed: Boolean) {
             val wv = webView ?: return
+            if (changed) wv.clearCache(true) // caches only, never the storage
             scriptStale = false
             committed = false
             bridge.installScript()

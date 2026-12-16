@@ -58,6 +58,7 @@
 // WKWebViewConfiguration, WKWebsiteDataStore, WKHTTPCookieStore
 - (id)websiteDataStore;
 - (id)httpCookieStore;
+- (void)removeDataOfTypes:(NSSet<NSString *> *)types modifiedSince:(NSDate *)date completionHandler:(void (^)(void))done;
 - (void)getAllCookies:(void (^)(NSArray<NSHTTPCookie *> *cookies))done;
 @end
 

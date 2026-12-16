@@ -28,11 +28,12 @@ class LoadController {
 
   start(reason = 'launch') {
     const v = this.crashLoop || this.startPath ? this.versions.shipped : this.versions.pick();
+    const changed = this.state !== 'idle' && v.sha !== this.versions.running.sha;
     this.versions.loading(v);
     this.state = 'loading'; this.screen = null;
     this.log(`load: ${reason}: ${v.downloaded ? 'downloaded' : 'shipped'} version ${v.sha.slice(0, 7)}`);
     this._watch(BOOT_MS, 'no app.boot in 10 s');
-    this.load(this.origin + (this.startPath || '/'));
+    this.load(this.origin + (this.startPath || '/'), changed);
   }
   _bootFailed(why) {
     this._clear();
@@ -42,9 +43,9 @@ class LoadController {
   }
 
   /** The page's own boot messages, already checked for sender and origin. */
-  onMessage(cmd) {
+  onMessage(cmd, detail = '') {
     if (cmd === 'app.boot' && this.state === 'loading') { this.state = 'booting'; this._watch(READY_MS, 'no app.ready in 60 s'); }
-    else if (cmd === 'app.bootFailed') this._bootFailed('app.bootFailed');
+    else if (cmd === 'app.bootFailed') this._bootFailed(('app.bootFailed ' + detail).trim());
     else if (cmd === 'app.ready' && this.state !== 'ready') {
       this._clear(); this.state = 'ready';
       this.versions.booted(this.versions.running);

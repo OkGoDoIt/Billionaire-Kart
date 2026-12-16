@@ -15,8 +15,9 @@ package com.okgodoit.billionairekart
 class Shell(private val versions: GameVersions, private val startPath: String, private val fx: Effects) {
     interface Effects {
         fun now(): Long
-        /** Load a URL in the main frame (the document-start snapshot is refreshed first). */
-        fun load(url: String)
+        /** Load a URL in the main frame (the document-start snapshot is refreshed first). [changed]: from another version
+            than the page before it, so nothing the WebView kept of that page may be used again. */
+        fun load(url: String, changed: Boolean)
         /** Run [fn] after [ms] on the main thread; the returned function cancels it. */
         fun after(ms: Long, fn: () -> Unit): () -> Unit
         /** Repeated crashes: nothing loads by itself any more, show the screen with Reload (true); starting again (false). */
@@ -45,12 +46,13 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
 
     fun start(reason: String = "launch") {
         val v = if (crashLoop || startPath.isNotEmpty()) versions.shipped else versions.pick()
+        val changed = phase != Phase.IDLE && v.sha != versions.running.sha
         versions.loading(v)
         phase = Phase.LOADING
         lastScreen = null
         fx.log("$reason: ${if (v.downloaded) "downloaded" else "shipped"} version ${v.sha.take(7)}")
         expect(BOOT_MS, "no app.boot in 10 s")
-        fx.load(Origins.BUNDLED + startPath.ifEmpty { "/" })
+        fx.load(Origins.BUNDLED + startPath.ifEmpty { "/" }, changed)
     }
 
     /** Only a downloaded version is on the clock. */
@@ -69,13 +71,13 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     }
 
     /** A core message from the page. */
-    fun onMessage(cmd: String) {
+    fun onMessage(cmd: String, detail: String = "") {
         when (cmd) {
             "app.boot" -> if (phase == Phase.LOADING) {
                 phase = Phase.BOOTING
                 expect(READY_MS, "no app.ready in 60 s")
             }
-            "app.bootFailed" -> bootFailed("app.bootFailed")
+            "app.bootFailed" -> bootFailed("app.bootFailed $detail")
             "app.ready" -> if (phase == Phase.LOADING || phase == Phase.BOOTING) {
                 watch?.invoke()
                 watch = null

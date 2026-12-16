@@ -257,8 +257,13 @@ function ready() {
 
   ctl = new LoadController({
     versions, origin: BUNDLED, startPath, log,
-    // the current document is on its way out: events and links wait for the next one's snapshot
-    load: url => { if (win && !win.isDestroyed()) { booted = false; wc.loadURL(url).catch(() => {}); } },
+    // the current document is on its way out: events and links wait for the next one's snapshot. From another version,
+    // nothing Chromium kept of the last one may be used again (caches only, never the storage).
+    load: async (url, changed) => {
+      booted = false;
+      if (changed) await session.defaultSession.clearCache().catch(() => {});
+      if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {});
+    },
     onStopped: askAfterCrashes,
   });
   session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}).finally(() => ctl.start());
@@ -302,7 +307,7 @@ function onMessage(from, raw) {
       // only now has the page taken its launchUrl: a version that does not start leaves the link to the one before it
       if (m.cmd === 'app.ready') launchDelivered();
       if (smoke) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
-      return ctl.onMessage(m.cmd);
+      return ctl.onMessage(m.cmd, `${args.reason || ''} ${args.detail || ''}`);
     case 'app.quit':
       log('quit (from the game)');
       return app.quit();

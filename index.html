@@ -111,7 +111,7 @@ window.BKBoot = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) news(); });
   // in an app, a broken update has to be noticed at once, not after 20 s of silence: a script that cannot even be read
   // reports here and nowhere else
-  if (window.BKShell) addEventListener('error', e => { if (e.error || e.message) fail('module'); });
+  if (window.BKShell) addEventListener('error', e => { if (e.error || e.message) fail('module', `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`); });
   for (const [id, color] of racers) {
     const img = new Image();
     img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'low'; img.style.setProperty('--rc', '#' + color);
@@ -127,9 +127,9 @@ window.BKBoot = (() => {
     const count = list => { if (list.length) news(); for (const e of list) if (want.has(e.name)) got.add(e.name); if (total) step(1 + Math.floor(got.size / total * 2.999)); };
     count(performance.getEntriesByType('resource')); new PerformanceObserver(l => count(l.getEntries())).observe({ type: 'resource', buffered: true });
   } catch {}
-  function fail(reason) {
+  function fail(reason, detail = '') {
     if (over) return; clearInterval(watch); root.classList.add('failed');
-    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module' } }); }
+    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: String(detail).slice(0, 200) } }); }
   }
   return {
     step,

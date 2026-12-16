@@ -17,8 +17,9 @@ final class LoadController {
     let config: ShellConfig
     let bridge: BridgeHost
     let versions: GameVersions
-    /// Load the game's address in the web view.
-    var load: (String) -> Void = { _ in }
+    /// Load the game's address in the web view. The flag: from another version than the page before it, so nothing WebKit
+    /// kept of that page may be used again.
+    var load: (String, Bool) -> Void = { _, _ in }
 
     private(set) var phase = Phase.idle
     /// A deep link for the next page (BKShell.launchUrl); cleared once a page that started has it, at `app.ready`.
@@ -47,7 +48,7 @@ final class LoadController {
         self.bridge = bridge
         self.versions = versions
         bridge.onNotice("app.boot") { [weak self] _ in self?.pageBoot() }
-        bridge.onNotice("app.bootFailed") { [weak self] a in self?.bootFailed("app.bootFailed \(a.string("reason", max: 40) ?? "")") }
+        bridge.onNotice("app.bootFailed") { [weak self] a in self?.bootFailed("app.bootFailed \(a.string("reason", max: 40) ?? "") \(a.string("detail", max: 400) ?? "")") }
         bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
         bridge.onNotice("app.state") { [weak self] a in
             if let s = a.string("screen", max: 60) { self?.screenChanged(s) }
@@ -64,6 +65,7 @@ final class LoadController {
 
     func start(reason: String, shippedOnly: Bool = false) {
         let v = shippedOnly || config.startPath != nil ? versions.shipped : versions.pick()
+        let changed = phase != .idle && v.sha != versions.running.sha
         versions.loading(v)
         phase = .loading
         startedAt = Date()
@@ -71,7 +73,7 @@ final class LoadController {
         BKLog.say("load: \(reason): \(v.downloaded ? "downloaded" : "shipped") version \(v.sha.prefix(7))")
         expect(within: LoadController.bootTimeout, "no app.boot in 10 s")
         bridge.rebuildScripts()
-        load(ShellConfig.bundledOrigin + (config.startPath ?? "/"))
+        load(ShellConfig.bundledOrigin + (config.startPath ?? "/"), changed)
     }
 
     /// Only a downloaded version is on the clock.

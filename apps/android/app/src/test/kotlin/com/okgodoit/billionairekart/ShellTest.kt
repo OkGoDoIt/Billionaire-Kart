@@ -17,7 +17,7 @@ class ShellTest {
         val timers = mutableListOf<Triple<Long, () -> Unit, BooleanArray>>()
         val stoppedScreen = mutableListOf<Boolean>()
         override fun now() = t
-        override fun load(url: String) { loads += url }
+        override fun load(url: String, changed: Boolean) { loads += url }
         override fun after(ms: Long, fn: () -> Unit): () -> Unit {
             val cancelled = BooleanArray(1)
             timers += Triple(t + ms, fn, cancelled)

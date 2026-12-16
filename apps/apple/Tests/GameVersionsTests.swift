@@ -188,7 +188,8 @@ final class GameVersionsTests: XCTestCase {
             let v = launch(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
             let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: v)
             var loads: [String] = [], timers: [(TimeInterval, DispatchWorkItem)] = []
-            loader.load = { _ in loads.append(String(v.running.sha.prefix(1))) }
+            var changes: [Bool] = []
+            loader.load = { loads.append(String(v.running.sha.prefix(1))); changes.append($1) }
             loader.later = { timers.append(($0, $1)) }
             func page(_ cmd: String) { bridge.handle("{\"v\":1,\"cmd\":\"\(cmd)\",\"args\":{}}", origin: ShellConfig.bundledOrigin) { _ in } }
             loader.launchUrl = "https://site/?room=BCDF"
@@ -197,6 +198,7 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertEqual(loads, ["2"]); XCTAssertEqual(timers.filter { !$0.1.isCancelled }.map(\.0), [60])
             timers.last!.1.perform()                             // 60 s without app.ready
             XCTAssertEqual(loads, ["2", "1"])
+            XCTAssertEqual(changes, [false, true])               // what WebKit kept of the first one is cleared
             XCTAssertNotNil(loader.launchUrl)                    // the link is still for the page that starts
             page("app.boot"); page("app.ready")
             XCTAssertNil(loader.launchUrl); XCTAssertEqual(loader.phase, .ready)

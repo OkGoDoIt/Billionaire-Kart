@@ -227,13 +227,14 @@ class Quads {
     for (const p of [a, b, c, d]) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(...rgba); }
     this.uv.push(0, 0, u, 0, u, v, 0, v); this.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
-  /** Four sides + top of an axis-aligned box (no bottom). */
+  /** An axis-aligned box. One that hangs clear of the floor has an underside too: without it the road looks up into an empty shell. */
   box(x0, y0, z0, x1, y1, z1, t = 0xffffff) {
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], (x1 - x0) / 3, (y1 - y0) / 3, t);
     this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], (x1 - x0) / 3, (y1 - y0) / 3, t);
     this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], (z1 - z0) / 3, (y1 - y0) / 3, t);
     this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], (z1 - z0) / 3, (y1 - y0) / 3, t);
     this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], (x1 - x0) / 3, (z1 - z0) / 3, t);
+    if (y0 > 0.5) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], (x1 - x0) / 3, (z1 - z0) / 3, t);
   }
   mesh(material, shadow = false) {
     const T = this.T, g = new T.BufferGeometry();

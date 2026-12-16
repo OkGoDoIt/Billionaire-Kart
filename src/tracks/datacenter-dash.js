@@ -861,12 +861,12 @@ function trainingHall({ THREE, track, ctx, sc, rng, bake, atlas, view, rackSys, 
   wbox(HB.x1 - T, HB.x1, -1, H, HB.z0, HB.z1);
   wbox(HB.x0, HB.x1, -1, H, HB.z1 - T, HB.z1);
   wbox(HB.x0, EXIT.x0, -1, H, HB.z0, HB.z0 + T); wbox(EXIT.x1, HB.x1, -1, H, HB.z0, HB.z0 + T); wbox(EXIT.x0, EXIT.x1, HB.door, H, HB.z0, HB.z0 + T);
-  // doorway reveals: dark steel frames
+  // doorway reveals: dark steel frames, 3 cm proud of the walls' inner faces
   const trim = new ModelBuilder();
-  for (const z of [ENTRY.z0, ENTRY.z1]) trim.add('frame', box(1.4, HB.door + 0.6, 0.6, 0.1, 1), { p: [HB.x0 - 0.1, HB.door / 2 - 0.2, z] });
-  trim.add('frame', box(1.4, 0.8, ENTRY.z1 - ENTRY.z0 + 0.6, 0.1, 1), { p: [HB.x0 - 0.1, HB.door + 0.1, (ENTRY.z0 + ENTRY.z1) / 2] });
-  for (const x of [EXIT.x0, EXIT.x1]) trim.add('frame', box(0.6, HB.door + 0.6, 1.4, 0.1, 1), { p: [x, HB.door / 2 - 0.2, HB.z0 - 0.1] });
-  trim.add('frame', box(EXIT.x1 - EXIT.x0 + 0.6, 0.8, 1.4, 0.1, 1), { p: [(EXIT.x0 + EXIT.x1) / 2, HB.door + 0.1, HB.z0 - 0.1] });
+  for (const z of [ENTRY.z0, ENTRY.z1]) trim.add('frame', box(1.46, HB.door + 0.6, 0.6, 0.1, 1), { p: [HB.x0 - 0.1, HB.door / 2 - 0.2, z] });
+  trim.add('frame', box(1.46, 0.8, ENTRY.z1 - ENTRY.z0 + 0.6, 0.1, 1), { p: [HB.x0 - 0.1, HB.door + 0.1, (ENTRY.z0 + ENTRY.z1) / 2] });
+  for (const x of [EXIT.x0, EXIT.x1]) trim.add('frame', box(0.6, HB.door + 0.6, 1.46, 0.1, 1), { p: [x, HB.door / 2 - 0.2, HB.z0 - 0.1] });
+  trim.add('frame', box(EXIT.x1 - EXIT.x0 + 0.6, 0.8, 1.46, 0.1, 1), { p: [(EXIT.x0 + EXIT.x1) / 2, HB.door + 0.1, HB.z0 - 0.1] });
   // the roof and parapet
   trim.add('roof', box(HB.x1 - HB.x0 + 0.4, 0.5, HB.z1 - HB.z0 + 0.4, 0.1, 1), { p: [(HB.x0 + HB.x1) / 2, H - 0.2, (HB.z0 + HB.z1) / 2] });
   for (const z of [HB.z0, HB.z1]) trim.add('cap', box(HB.x1 - HB.x0 + 0.8, 1.2, 0.8, 0.1, 1), { p: [(HB.x0 + HB.x1) / 2, H + 0.5, z] });

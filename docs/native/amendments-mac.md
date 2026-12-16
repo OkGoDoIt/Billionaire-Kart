@@ -9,8 +9,8 @@ Written on 16 December 2026, for the Mac App Store app (`apps/apple/Mac/`) and t
   without the permission that Electron's documentation asks for (seen on macOS 27).
 - **Share starts with Copy Link (3.6.5).** The App Store app answers `copied`, `shared`, or `cancelled`. The download shows a menu with Copy Link
   and the system's Share menu beneath it, and answers `copied` or `menu`, because Electron does not say what was picked there. A picture
-  is a file in a temporary folder, and its link is in the words. The App Store app hands the system the plain address: it no longer wraps
-  it in a preview, because Messages, Mail, and AirDrop each say that they cannot take one.
+  is a file in a temporary folder, and its link is in the words. The App Store app shows the link's `title` and
+  `thumb` above the menu, and sends neither.
 - **Behind other windows the picture holds still.** `src/platform/quiet.js`, in every app with the capability `window`. From half a second after
   `app.pause {reason: 'blur'}` until `app.resume {reason: 'blur'}`, the race behind the menus, the turntable, and the flyover stand
   still, and nothing is drawn but four pictures a second. Never in a race online, nor while a result is still to be saved. The frame loop goes on, so

@@ -5,12 +5,16 @@ import AppKit
 final class ShareMenu: NSObject, NSSharingServicePickerDelegate {
     /// What goes out: words, a link, and a picture as a file.
     struct Content {
-        var text: String?, link: URL?, picture: URL?, title = "Billionaire Kart"
+        var text: String?, link: URL?, picture: URL?
+        /// What the menu itself shows above a link: its name, and a picture. Neither is sent.
+        var title = "Billionaire Kart", icon: NSImage?
 
         /// What the system is given. Beside a picture the link goes into the words: the menu's heading would only count the two.
         var items: [Any] {
             if let picture { return [picture as NSURL, [text, link?.absoluteString].compactMap { $0 }.joined(separator: " ") as NSString].filter { ($0 as? NSString)?.length != 0 } }
-            return [text.map { $0 as NSString }, link.map { $0 as NSURL }].compactMap { $0 }
+            // the system takes the link out of its preview; without one it would ask the website for a heading
+            let preview = link.map { NSPreviewRepresentingActivityItem(item: $0 as NSURL, title: title, image: icon, icon: icon) }
+            return [text.map { $0 as NSString }, preview].compactMap { $0 }
         }
     }
 

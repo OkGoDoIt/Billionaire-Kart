@@ -70,10 +70,12 @@ What the edition does differently, all of it through `P.edition`:
 | The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
 | Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |
+| The share sheet for a room or a track | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
 
 **No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
 (`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's
-own files. Shared links do lead to the website, for the friend who gets them.
+own files. Shared links do lead to the website, for the friend who gets them, and a chat app's preview of a room or track
+link shows the website's title and picture. A shared result's preview is the edition's own picture.
 
 **What the app sends with statistics off:** a check that the server is there, and a question whether a room link opened in
 Safari a moment ago is waiting for this device. Going online or sharing a result makes a player on the server.

@@ -103,6 +103,8 @@ public sealed class Slot
     public bool HasSnapshot { get; set; }
     public float Distance { get; set; }
     public uint Step { get; set; }
+    /// <summary>The latest snapshot as it arrived, for a device that comes into the race later.</summary>
+    public byte[]? Frame { get; set; }
 }
 
 public sealed record FinishEntry(int Slot, double Time)

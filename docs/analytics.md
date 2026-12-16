@@ -20,7 +20,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
 
-Tracking runs only where the game has its server beside it (`SERVER_HOSTS` in `src/core/tally.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
+Tracking runs only where the game has its server beside it (`hasServer` in `src/core/server.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
 
 ## What a visit records
 
@@ -55,6 +55,10 @@ The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app
 - Visits from before this was added have no city, because their addresses were never kept.
 - Locally, set `Kart__CityDirectory` to a folder to turn it on.
 
+### Deleting a visitor
+
+"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit and event of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
+
 ## Events
 
 Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number within the visit), `at`, `name`, and `props` (JSON).
@@ -64,7 +68,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
 | `away`, `back` | The game leaves the screen (a tab switch, the phone locked, the page closed); it returns within 30 minutes | `screen`, `racing`, `track`; `after` (seconds away) |
 | `screen` | A menu screen opens | `name`, `from`. Every screen, online ones included (`title`, `main`, `players`, `racers`, `setup`, `cups`, `tracks`, `pause`, `results`, `cupResults`, `options`, `howto`, `items`, `records`, `online`, `onlineRoom`, …) |
-| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad` per player), `cup`, `cup_race`, `public`, `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
+| `race_start` | A race someone on this screen drives begins | `race` (this visit's race number; the race's laps and end carry the same one), `track`, `mode` (`race`, `cup`, `timetrial`), `online`, `cc`, `level`, `laps`, `players` (on this screen), `racers`, `field`, `humans`, `controls` (`touch`, `keyboard`, `pad`, or `phone`, a phone used as a controller, per player), `cup`, `cup_race`, `public`, `challenge`, `career` (races the save had finished before), `settings` (`quality`, `tilt`, `auto_go`, `flick`, `smart_steer`, `auto_trick`, `shake`, `map`, `portrait`); online also `room` (its code), `with` (the other people's player ids), `host` |
 | `lap` | A local player completes a lap | the race's fields, plus `racer`, `lap`, `time`, `rank`, `at` (race clock) |
 | `race_end` | The race finishes, or is left or restarted | the race's fields, plus `outcome` (`finished`, `quit`, `restart`), `race_time`, and for the screen's best player `rank`, `finished`, `time`, `best_lap`, `progress` (0 to 1), `gap` (seconds behind the winner; for the winner, seconds ahead of second, as a negative); totals `rescues`, `walls`, `hits_taken`, `hits_given`; `fps`, `slow_frames` (share of frames slower than 30 a second), `pauses`, `quality`; and `p`, one entry per local player with `racer`, `rank`, `finished`, `time`, `best_lap`, `lap_times`, `progress`, `hits_given`, `hits_taken`, `drifts`, `boosts`, `coins`, `items`, `overtakes`, `top_speed`, `airtime`, `rescues`, `walls`, `tricks`, `ranks` (place at the end of each lap), `used` (items used, by id), `hit_by` and `hit_with` (hits, by item), `rating_change` (online) |
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |

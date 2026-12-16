@@ -12,7 +12,7 @@ const MPH_PER_MS = 2.23694;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 export const itemIcon = id => { const d = ITEMS[id]; return d ? `assets/items/${d.img}.webp` : ''; };
-const ROULETTE = ['boost', 'leak', 'subpoena', 'tweet', 'star', 'pr', 'pinkslip', 'golden', 'crash', 'insider', 'smear', 'antitrust'];
+export const ROULETTE = ['boost', 'leak', 'subpoena', 'tweet', 'star', 'pr', 'pinkslip', 'golden', 'crash', 'insider', 'smear', 'antitrust'];
 
 /** Position a layer over a screen-fraction rect [x, y (from the bottom), w, h]. A pane edge inside the screen is not next
     to a notch or a rounded corner, so it takes no safe-area inset. inset: true (a HUD) puts the layer itself inside the

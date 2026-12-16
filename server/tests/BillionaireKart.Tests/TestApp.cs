@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -9,11 +10,11 @@ using Npgsql;
 
 namespace BillionaireKart.Tests;
 
-/// <summary>One app for the whole run, on a fresh billionaire_kart_test database, with timers made tiny through the settings service.</summary>
+/// <summary>One app for the whole run, on a fresh database of its own, with timers made tiny through the settings service.</summary>
 public sealed class TestApp : IAsyncLifetime
 {
-    /// <summary>The run drops and makes this database. BK_TEST_DB names another, so two checkouts can test at once.</summary>
-    public static readonly string Database = Environment.GetEnvironmentVariable("BK_TEST_DB") is { Length: > 0 } db ? db : "billionaire_kart_test";
+    /// <summary>Named after this checkout's folder, so that two worktrees can run the tests at once. Dropped at the end.</summary>
+    public static readonly string Database = "billionaire_kart_test_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AppContext.BaseDirectory)))[..8];
     /// <summary>BK_TEST_PG names the database server (CI: "Host=localhost;Username=postgres;Password=postgres"); a developer machine needs nothing.</summary>
     static readonly string Server = Environment.GetEnvironmentVariable("BK_TEST_PG") is { Length: > 0 } s ? s.TrimEnd(';') : "Host=localhost";
     public static readonly string ConnectionString = $"{Server};Database={Database}";
@@ -42,8 +43,7 @@ public sealed class TestApp : IAsyncLifetime
         await using (var conn = new NpgsqlConnection($"{Server};Database=postgres"))
         {
             await conn.OpenAsync();
-            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Database} WITH (FORCE)", conn);
-            await drop.ExecuteNonQueryAsync();
+            await Drop(conn);
             await using var create = new NpgsqlCommand($"CREATE DATABASE {Database}", conn);
             await create.ExecuteNonQueryAsync();
         }
@@ -63,7 +63,20 @@ public sealed class TestApp : IAsyncLifetime
         await UseSettings();
     }
 
-    public async Task DisposeAsync() { await Factory.DisposeAsync(); SiteRoot.Delete(true); }
+    public async Task DisposeAsync()
+    {
+        await Factory.DisposeAsync();
+        SiteRoot.Delete(true);
+        await using var conn = new NpgsqlConnection($"{Server};Database=postgres");
+        await conn.OpenAsync();
+        await Drop(conn);
+    }
+
+    static async Task Drop(NpgsqlConnection conn)
+    {
+        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Database} WITH (FORCE)", conn);
+        await drop.ExecuteNonQueryAsync();
+    }
 
     /// <summary>The folder the site would be served from. A deploy is a new race.txt.</summary>
     static readonly DirectoryInfo SiteRoot = Directory.CreateTempSubdirectory("bk-site-");
@@ -181,6 +194,16 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
         Ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None);
 
     public Task SendBinary(byte[] data) => Ws.SendAsync(data, WebSocketMessageType.Binary, true, CancellationToken.None);
+
+    /// <summary>The same player on a new page that says whether it drives its karts (docs/online-protocol.md, "Ownership").</summary>
+    public async Task<Gamer> NewPage(TestApp app, bool drive)
+    {
+        var g = new Gamer(Id, Cookie) { Ws = await app.OpenSocket(Cookie) };
+        _ = Task.Run(g.ReceiveLoop);
+        await g.Send(new { t = "hello", proto = 1, build = "test", drive });
+        await g.Next("welcome");
+        return g;
+    }
 
     public static byte[] Snapshot(int slot, uint step, float distance)
     {

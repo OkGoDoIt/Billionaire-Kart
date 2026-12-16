@@ -30,6 +30,7 @@
           <td>
             @if (p != null) { <a href="/admin/players?number=@p.HandleNumber">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a> }
             else if (r.CpuLevel is { } lvl) { <span class="sub">CPU (@Fmt.Level(lvl).ToLowerInvariant())</span> }
+            else { <span class="sub">Deleted player</span> }
             @if (r.Absent) { <span class="tag">Left</span> }
             @if (r.Voided) { <span class="tag bad">Too fast</span> }
           </td>

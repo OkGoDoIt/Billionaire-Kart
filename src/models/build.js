@@ -32,7 +32,7 @@ export class ModelBuilder {
       for (const g of list) g.dispose();
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, materials[name] || materials.default);
-      mesh.name = name; mesh.castShadow = cast; mesh.receiveShadow = receive;
+      mesh.name = name; mesh.castShadow = cast; mesh.receiveShadow = receive; mesh.userData.part = true;
       group.add(mesh);
     }
     this.buckets.clear();
@@ -108,6 +108,9 @@ export function lathe(profile, seg = 28) {
 
 /* ---------- materials ---------- */
 const matCache = new Map();
+const shared = new WeakSet();
+/** Is this a plastic or a glow from below? Everything of that color shares it, so nothing may change it. */
+export const isShared = m => shared.has(m);
 export function paint(color, { rough = 0.32, metal = 0.0, clear = 0.6, key = '' } = {}) {
   const k = `paint:${color}:${rough}:${metal}:${clear}:${key}`;
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: metal, clearcoat: clear, clearcoatRoughness: 0.12, envMapIntensity: 1.1 }));
@@ -116,11 +119,13 @@ export function paint(color, { rough = 0.32, metal = 0.0, clear = 0.6, key = '' 
 export function plastic(color, rough = 0.5, metal = 0) {
   const k = `plastic:${color}:${rough}:${metal}`;
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: 0.9 }));
+  shared.add(matCache.get(k));
   return matCache.get(k);
 }
 export function glow(color, intensity = 2.5) {
   const k = `glow:${color}:${intensity}`;
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: 0x111111, emissive: color, emissiveIntensity: intensity, roughness: 0.4 }));
+  shared.add(matCache.get(k));
   return matCache.get(k);
 }
 export const MAT = {
@@ -129,5 +134,6 @@ export const MAT = {
   chrome: plastic(0xdfe5ee, 0.16, 1),
   steel: plastic(0x8d96a6, 0.35, 0.85),
   white: plastic(0xf4f4f0, 0.5),
+  concrete: plastic(0xb9b3a7, 0.9),
   black: plastic(0x0e0f12, 0.5),
 };

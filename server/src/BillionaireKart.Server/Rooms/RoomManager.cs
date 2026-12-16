@@ -142,7 +142,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                     var frame = buf.AsMemory(0, len);
                     await WithRoom(room, rm =>
                     {
-                        rm.Touch(conn.PlayerId, now);
+                        rm.Touch(conn.PlayerId, now, driving: true);
                         rm.RelaySnapshot(conn.PlayerId, frame.Span);
                         return Task.CompletedTask;
                     });
@@ -195,6 +195,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 if (old != conn) old.Close(WebSocketCloseStatus.PolicyViolation, "replaced");
                 return conn;
             });
+            if (Flag(msg, "drive") is bool driving) conn.DroveAt = driving ? now : 0;
             conn.SendText(JsonSerializer.Serialize(new { t = "welcome", you = id, now }, RoomView.Json));
             if (_draining) SendBye(conn, now);
             if (MemberOf.TryGetValue(id, out var seat))
@@ -206,7 +207,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         {
             var c = msg.TryGetProperty("c", out var cp) && cp.ValueKind == JsonValueKind.Number ? cp.GetRawText() : "0";
             conn.SendText($$"""{"t":"pong","c":{{c}},"now":{{now}}}""");
-            if (MemberOf.TryGetValue(id, out var pr)) await WithRoom(pr, r => { r.Touch(id, now); return Task.CompletedTask; });
+            if (MemberOf.TryGetValue(id, out var pr)) await WithRoom(pr, r => { r.Touch(id, now, Flag(msg, "drive")); return Task.CompletedTask; });
             return;
         }
 
@@ -238,7 +239,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 case "start": r.Start(id, now); break;
                 case "track": await r.PickTrackAsync(id, Str(msg, "id"), now); break;
                 case "ready": await r.ReadyAsync(id, now); break;
-                case "loaded": break;
+                case "loaded": r.SendKarts(id); break;
                 case "away":
                     if (msg.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) r.SetAway(id, on.GetBoolean());
                     else conn.SendText("""{"t":"err","code":"bad"}""");
@@ -256,6 +257,9 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
             }
         });
     }
+
+    static bool? Flag(JsonElement msg, string name) =>
+        msg.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : null;
 
     static string? Str(JsonElement msg, string name) =>
         msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
@@ -360,6 +364,13 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     public void Kick(Guid id)
     {
         if (Connections.TryGetValue(id, out var c)) c.Close(WebSocketCloseStatus.PolicyViolation, "banned");
+    }
+
+    /// <summary>The player no longer exists: out of any room, and the connection closed.</summary>
+    public async Task ForgetAsync(Guid id)
+    {
+        await LeaveCurrentAsync(id, Clock.Now);
+        if (Connections.TryGetValue(id, out var c)) c.Close(WebSocketCloseStatus.NormalClosure, "deleted");
     }
 
     public async Task TickAsync()

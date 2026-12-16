@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+/* Writes the website's front page (home.html) and sitemap.xml from the game's own lists: the racers, tracks, cups, and
+   items are whatever the game says they are, so the page can never name one that is gone or miss a new one.
+   The page is plain HTML with every word in it; src/site/home.js adds the films and the live numbers.
+   Usage: node tools/gen-home.mjs           write them (after changing a racer, track, cup, item, or this file)
+          node tools/gen-home.mjs --check   say whether the files on disk are what this would write */
+import { readFile, writeFile, access } from 'node:fs/promises';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RACERS } from '../src/content/racers.js';
+import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
+import { CUPS } from '../src/content/cups.js';
+import { ITEMS } from '../src/race/items.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+/** A cut-out's size, from its file (they are all the extended kind of WebP, which says so near the start). */
+const sizes = new Map(await Promise.all(RACERS.map(async ({ id }) => { const b = await readFile(join(ROOT, `assets/site/kart-${id}.webp`)); return [id, [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)]]; })));
+const dims = id => sizes.get(id);
+/* The faces people know best come first: the first four are what shows before anyone scrolls. Anyone not named here
+   follows in the game's own order. */
+const FIRST = ['elon', 'trump', 'zuck', 'jensen', 'cook', 'bezos', 'bill', 'sam', 'larrysergey', 'satya', 'murdoch', 'ellison', 'holmes', 'thiel', 'dario', 'demis'];
+const grid = [...RACERS].sort((a, b) => (FIRST.indexOf(a.id) + 1 || 99) - (FIRST.indexOf(b.id) + 1 || 99));
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const word = n => WORDS[n] || String(n), Word = n => word(n)[0].toUpperCase() + word(n).slice(1);
+
+const items = Object.values(ITEMS).filter(i => !i.base);   // Triple Round and Class Action are three of something already here
+const TITLE = 'Billionaire Kart: a free kart racer starring tech’s biggest egos';
+const DESC = `A free parody kart racer that plays in your browser. ${Word(RACERS.length)} tech moguls, ${word(TRACKS.length)} tracks, and no account. Race online, or four on one screen.`;
+
+/* ---------- pieces ---------- */
+const STATS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
+const racer = (r, i) => `
+<li><a class="racer" id="racer-${r.id}" href="play?racer=${r.id}" style="--rc:${hex(r.color)}">
+<img src="assets/site/kart-${r.id}.webp" width="${dims(r.id)[0]}" height="${dims(r.id)[1]}" alt="${esc(r.name)}’s kart"${i < 4 ? '' : ' loading="lazy"'} decoding="async">
+<h3>${esc(r.name)}</h3><p class="title">${esc(r.title)}</p>
+<q>${esc(r.quote)}</q>
+<dl>${STATS.map(([k, label]) => `<div><dt>${label}</dt><dd style="--n:${r.stats[k]}"><span>${r.stats[k]} of 5</span></dd></div>`).join('')}</dl>
+</a></li>`;
+const track = t => `
+<article class="track" id="track-${t.id}">
+<div class="film" data-film="assets/site/track-${t.id}.mp4"><img src="assets/site/track-${t.id}.webp" width="960" height="540" alt="Racing on ${esc(t.name)}" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of ${esc(t.name)}"><i></i></button></div>
+<div class="about"><div><h4>${esc(t.name)}</h4><p>${esc(t.tagline)}</p><p class="record" hidden></p></div><a class="btn" href="play?race=${t.id}" aria-label="Race ${esc(t.name)}">Race it</a></div>
+</article>`;
+const loose = TRACKS.filter(t => !CUPS.some(c => c.tracks.includes(t.id)));
+const cup = c => `
+<section class="cup" style="--cc:${hex(c.color)}" aria-labelledby="cup-${c.id}">
+<header><img src="${c.emblem}" width="512" height="512" alt="" loading="lazy" decoding="async"><div><h3 id="cup-${c.id}">${esc(c.name)}</h3><p>${esc(c.blurb)}</p></div></header>
+<div class="grid">${c.tracks.map(id => track(TRACK_BY_ID[id])).join('')}</div>
+</section>`;
+const logo = (tag, cls, attrs = '') => `<${tag} class="logo ${cls}"${attrs}><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></${tag}>`;
+const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a><a class="btn gold friends" href="play?go=create">Race with friends<small>Opens a room and gives you a link</small></a></div><p class="also" hidden></p>`;
+
+/* ---------- for search engines and link previews ---------- */
+const data = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', '@id': `${ORIGIN}/#site`, url: `${ORIGIN}/`, name: 'Billionaire Kart', description: DESC, inLanguage: 'en-US' },
+    {
+      '@type': ['VideoGame', 'WebApplication'], '@id': `${ORIGIN}/#game`, name: 'Billionaire Kart', url: `${ORIGIN}/`, description: DESC, inLanguage: 'en-US',
+      image: [`${ORIGIN}/assets/site/og.jpg`, ...['items', 'split', 'phone'].map(n => `${ORIGIN}/assets/site/${n}.webp`)],
+      screenshot: ['items', 'split', 'phone'].map(n => `${ORIGIN}/assets/site/${n}.webp`),
+      genre: ['Racing', 'Kart racing', 'Party', 'Parody'], applicationCategory: 'GameApplication', applicationSubCategory: 'Racing game',
+      gamePlatform: ['Web browser', 'iPhone', 'iPad', 'Android', 'Windows', 'macOS', 'Linux', 'Steam Deck'], operatingSystem: 'Any', browserRequirements: 'Requires JavaScript and WebGL 2',
+      playMode: ['SinglePlayer', 'MultiPlayer'], numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 8 },
+      isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock', url: `${ORIGIN}/play` },
+      potentialAction: { '@type': 'PlayAction', target: `${ORIGIN}/play` },
+      trailer: { '@type': 'VideoObject', name: 'Billionaire Kart gameplay', description: 'Racing across six of the game’s tracks, captured from the game.', thumbnailUrl: `${ORIGIN}/assets/site/hero.webp`, contentUrl: `${ORIGIN}/assets/site/hero.mp4`, uploadDate: '2026-12-16T00:00:00Z', duration: 'PT16S' },
+    },
+  ],
+};
+
+const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+/* The game itself is at /play. Anyone who means the game goes straight on to it, before anything here shows: a game
+   already on the Home Screen or installed (those open this address), progress arriving from the old address
+   (src/moved.js), and a link that names a room, a challenge, or a track, where the server has not sent it there already. */
+(function () {
+  var mode = function (m) { return matchMedia('(display-mode: ' + m + ')').matches; }, q = location.search, h = location.hash;
+  var installed = navigator.standalone === true || mode('standalone') || mode('minimal-ui') || (mode('fullscreen') && matchMedia('(pointer: coarse)').matches);
+  if (!installed && h.indexOf('#moved=') !== 0 && !/[?&](room|c|track|race|racer|go|get|app|view|r|fly|auto|debug|install)=/.test(q)) return;
+  document.documentElement.style.cssText = 'background:#0b1026;visibility:hidden';
+  location.replace('play' + q + h);
+})();
+</script>
+<!-- Written by tools/gen-home.mjs from the game's own lists. Change that, not this. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(TITLE)}</title>
+<meta name="description" content="${esc(DESC)}">
+<link rel="canonical" href="${ORIGIN}/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1">
+<meta name="theme-color" content="#0b1026">
+<meta name="color-scheme" content="dark">
+<meta name="application-name" content="Billionaire Kart">
+<meta name="apple-mobile-web-app-title" content="Billionaire Kart">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Billionaire Kart">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Billionaire Kart: eight egos, one trophy">
+<meta property="og:description" content="${esc(DESC)}">
+<meta property="og:url" content="${ORIGIN}/">
+<meta property="og:image" content="${ORIGIN}/assets/site/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Billionaire Kart: tech moguls on the starting grid in their karts">
+<meta property="og:video" content="${ORIGIN}/assets/site/hero.mp4">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1280">
+<meta property="og:video:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Billionaire Kart: eight egos, one trophy">
+<meta name="twitter:description" content="${esc(DESC)}">
+<meta name="twitter:image" content="${ORIGIN}/assets/site/og.jpg">
+<meta name="twitter:image:alt" content="Billionaire Kart: tech moguls on the starting grid in their karts">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-48.png" sizes="48x48">
+<link rel="icon" href="assets/icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+<link rel="preload" href="assets/fonts/luckiestguy-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/site/hero.webp" as="image" fetchpriority="high">
+<link rel="stylesheet" href="styles/main.css">
+<link rel="stylesheet" href="styles/site.css">
+<link rel="stylesheet" href="styles/home.css">
+<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
+<script type="module" src="src/site/home.js"></script>
+</head>
+<body class="home">
+<div class="bar"><a href="#top" aria-label="Back to the top">${logo('span', 'small', ' aria-hidden="true"')}</a><a class="btn go" href="play">Play now</a></div>
+<header class="hero" id="top">
+<div class="hero-film film" data-av1="assets/site/hero.av1.mp4" data-film="assets/site/hero.mp4"><img src="assets/site/hero.webp" width="1280" height="720" alt="" fetchpriority="high"></div>
+<button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
+<div class="lead">
+<h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
+<p class="pitch">Tech moguls race karts through the worlds they built, and nobody plays fair. <span>Free, with no account and no ads.</span></p>
+${ways}
+</div>
+</header>
+<main>
+<section class="racers" aria-labelledby="racers">
+<h2 id="racers">Pick your billionaire</h2>
+<ul class="lineup">${grid.map(racer).join('')}
+</ul>
+</section>
+<section class="chaos" aria-labelledby="chaos">
+<div class="pair"><div class="film frame" data-film="assets/site/items.mp4"><img src="assets/site/items.webp" width="960" height="540" alt="A race on Burning Circuit, three karts side by side heading for a jump" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of a race"><i></i></button></div>
+<div><h2 id="chaos">Nobody plays fair</h2><p>Drift through the corners for a boost, then throw whatever you find. ${Word(items.length)} items, most of them legal.</p></div></div>
+<ul class="items">${items.map(i => `
+<li><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p></li>`).join('')}
+</ul>
+</section>
+<section class="tracks" aria-labelledby="tracks">
+<h2 id="tracks">${Word(TRACKS.length)} tracks, and none of them are zoned for this</h2>
+${CUPS.map(cup).join('\n')}
+${loose.length ? `<section class="cup solo" style="--cc:#c7ccd4" aria-label="Outside the cups"><div class="grid">${loose.map(track).join('')}</div></section>` : ''}
+</section>
+<section class="together" aria-labelledby="together">
+<h2 id="together">Better with rivals</h2>
+<div class="pair"><div class="film frame" data-film="assets/site/split.mp4"><img src="assets/site/split.webp" width="1120" height="630" alt="Four players racing on one screen" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of four players on one screen"><i></i></button></div>
+<div><h3>Four on one couch</h3><p>Connect controllers, split the screen, and find out who your friends are.</p></div></div>
+<div class="pair flip"><div class="phone"><img src="assets/site/phone.webp" width="1200" height="555" alt="The game on a phone held sideways" loading="lazy" decoding="async"></div>
+<div><h3>Eight online</h3><p>Send a link and they’re in, on a phone, a tablet, or a computer. Empty seats go to CPUs with opinions.</p><a class="btn gold" href="play?go=create">Race with friends</a></div></div>
+</section>
+<section class="rich" aria-labelledby="rich">
+<div class="pair"><div><h2 id="rich">The Rich List</h2><p>Win public races and your valuation goes up. Lose, and it’s a learning experience.</p>
+<div class="facts" hidden></div><p class="likes" hidden></p>
+<a class="btn sky" href="play?go=find">Find a race</a></div>
+<div class="panel"><ol class="rich-list"></ol><div class="vacant"><img src="assets/ui/trophy-gold.webp" width="256" height="256" alt="" loading="lazy" decoding="async"><h3>First place is open</h3><p>Nobody has raced in public yet. One good race puts you at the top.</p></div></div></div>
+</section>
+</main>
+<section class="end" aria-labelledby="end">
+<h2 id="end">Your kart is ready</h2>
+${ways}
+<div class="podium" aria-hidden="true">${['cook', 'zuck', 'trump', 'jensen', 'bezos'].filter(id => RACERS.some(r => r.id === id)).map(id => `<img src="assets/site/kart-${id}.webp" width="${dims(id)[0]}" height="${dims(id)[1]}" alt="" loading="lazy" decoding="async">`).join('')}</div>
+</section>
+<footer class="foot"><nav aria-label="More"><a href="privacy/">Privacy</a><a href="support/">Support</a></nav><p>A parody. Not affiliated with, or endorsed by, anyone in it.</p></footer>
+</body>
+</html>
+`;
+
+/* A page for each thing worth finding. The per-track pages (t/) send people on into a race, and shared results come
+   and go, so neither belongs here. */
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
+<url><loc>${ORIGIN}/</loc><image:image><image:loc>${ORIGIN}/assets/site/og.jpg</image:loc></image:image>${['items', 'split', 'phone', ...TRACKS.map(t => 'track-' + t.id)].map(n => `<image:image><image:loc>${ORIGIN}/assets/site/${n}.webp</image:loc></image:image>`).join('')}
+<video:video><video:thumbnail_loc>${ORIGIN}/assets/site/hero.webp</video:thumbnail_loc><video:title>Billionaire Kart gameplay</video:title><video:description>Racing across six of the game’s tracks, captured from the game.</video:description><video:content_loc>${ORIGIN}/assets/site/hero.mp4</video:content_loc><video:duration>16</video:duration></video:video></url>
+<url><loc>${ORIGIN}/support/</loc></url>
+<url><loc>${ORIGIN}/privacy/</loc></url>
+</urlset>
+`;
+
+let stale = false;
+for (const [file, text] of [['home.html', page], ['sitemap.xml', sitemap]]) {
+  const path = join(ROOT, file), was = await readFile(path, 'utf8').catch(() => '');
+  if (process.argv.includes('--check')) { if (was !== text) { stale = true; console.error(`gen-home: ${file} is out of date. Run node tools/gen-home.mjs and commit it.`); } }
+  else { await writeFile(path, text); console.log('wrote', file, Math.round(text.length / 1024) + ' KB'); }
+}
+// every picture and film the page names is there
+for (const [, src] of page.matchAll(/(?:src|data-film|data-av1)="([^"]+)"/g)) await access(join(ROOT, src)).catch(() => { stale = true; console.error(`gen-home: ${src} is missing`); });
+if (stale) process.exit(1);
+if (process.argv.includes('--check')) console.log('gen-home: ok');

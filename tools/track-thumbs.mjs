@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 import { TRACKS } from './tracks.mjs';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('track-thumbs');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('track-thumbs');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), e = args.indexOf('--edition'), EDITION = e < 0 ? '' : args.splice(e, 2)[1];

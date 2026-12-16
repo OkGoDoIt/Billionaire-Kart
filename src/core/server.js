@@ -6,7 +6,7 @@ import P from '../platform/platform.js';
 import { shell } from '../platform/bridge.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
-const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):521\d$/;   // 5210 and 5212 by hand; the tools that start a server of their own take the others
+const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):52\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
 /** The game runs from inside an app, not from the site. */
 const onDevice = P.mode === 'bundled';
 /** The server's address: '' for this page's own, null when there is none (a plain file server, the old address). */
@@ -23,10 +23,16 @@ let token = null;
 if (onDevice) {
   try { token = localStorage.getItem(TOKEN); } catch { /* no storage: a new guest each time */ }
   // a player from a build of the app that still loaded the site: the app hands over the cookie it was given then
-  if (!token && typeof shell?.player === 'string' && shell.player) token = shell.player;
+  if (token === null && typeof shell?.player === 'string' && shell.player) token = shell.player;
 }
 /** Who is playing, for a request that cannot carry a header (the tally's); null where the cookie says it. */
 export const playerToken = () => token;
+
+/** This player is gone from the server (src/core/erase.js): stop saying who it was. The next session makes a new one. */
+export function forgetPlayer() {
+  token = null;
+  try { if (onDevice) localStorage.setItem(TOKEN, ''); } catch { /* it names nobody any more */ }   // '' and not gone: else the app would hand the old one over again
+}
 
 /** fetch() on the server: '/api/…' or '/healthz'. */
 export function api(path, { headers, ...init } = {}) {

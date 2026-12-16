@@ -4,7 +4,7 @@
    and the PR screenshots (hundreds of megabytes) stay in the repository and off the site.
    assets/bliss.jpg (a private reference photo, gitignored but present in working trees) is never copied.
 
-   Usage: node tools/build-site.mjs [out] [--stamp | --commit <sha> --time <unix seconds>] [--edition <name>]
+   Usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name>]
    (default out: _site)
 
    A copy that names its commit also gets what the apps and the online server go by (docs/native/offline-updates.md):
@@ -19,8 +19,9 @@
    tools fetch. The race version is taken from the compact files, so a comment does not change it.
 
    --stamp copies from the committed HEAD (git archive), never from the working tree, so uncommitted edits and ignored
-   files cannot ship. The apps and CI use it. --commit and --time name the commit of a tree that is already an exact
-   export of it (ops/deploy.sh).
+   files cannot ship. The apps and CI use it. --app leaves out what only the website has (its pages and films, source
+   maps), for the copy inside an app. --commit and --time name the commit of a tree that is already an exact export of it
+   (ops/deploy.sh).
 
    --edition <name> builds one of the editions in editions/ (docs/native/app-store-edition.md): the same game with other
    words and pictures, for an app that may not carry the originals. The race version and its hashes are the normal
@@ -37,23 +38,25 @@ import { raceFingerprint } from '../src/core/version.js';
 const { transform } = await import('esbuild').catch(() => { console.error('build-site: esbuild is not installed. Run npm ci first.'); process.exit(1); });
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp | --commit <sha> --time <unix seconds>] [--edition <name>])`); process.exit(2); };
-let STAMP = false, EDITION = null, sha = null, at = 0, out = null;
+const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name>])`); process.exit(2); };
+let STAMP = false, APP = false, EDITION = null, sha = null, at = 0, out = null;
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--stamp') STAMP = true;
+  else if (a === '--app') APP = true;
   else if (a === '--commit') sha = process.argv[++i];
   else if (a === '--time') at = Number(process.argv[++i]);
   else if (a === '--edition') EDITION = process.argv[++i];
   else if (a.startsWith('-')) usage(`unknown option ${a}`);
   else out = a;
 }
+if (APP && !STAMP) usage('--app goes with --stamp');
 if (STAMP && sha) usage('--stamp names the commit itself');
 if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a full commit and --time its time');
 if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs a name');
 const OUT = resolve(out || join(ROOT, '_site'));
-const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
-const DIRS = ['src', 'styles', 'assets', 't', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
+const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
+const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */
@@ -71,8 +74,10 @@ const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
 /* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
    outside them, and no app would ever update again. */
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
-/* On the site, but nothing an app runs: link pages, the service worker, the association file, and source maps. */
-const NOT_IN_APP = p => p === 'sw.js' || p.endsWith('.map') || p.startsWith('t/') || p.startsWith('.well-known/');
+/* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
+   worker, the association file, and source maps. */
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/'];
+const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -123,9 +128,13 @@ if (STAMP) {
   execFileSync('tar', ['-xf', 'head.tar', '-C', 'tree'], { cwd: scratch, stdio: 'inherit' });
 } else if (EDITION) for (const p of SOURCES) await cp(join(ROOT, p), join(from, p), { recursive: true });   // a copy to change
 
+// the privacy and support pages are no use without a way to write to us, and the stores link to them
+for (const page of ['privacy', 'support']) if (readFileSync(join(from, page, 'index.html'), 'utf8').includes('CONTACT ADDRESS GOES HERE')) { console.error(`build-site: /${page}/ still has the placeholder where the contact address goes.`); process.exit(1); }
+
+const rel = src => relative(from, src).split(sep).join('/');
 const keep = src => {
-  const name = basename(src), rel = relative(from, src).split(sep).join('/');
-  return !name.endsWith('.md') && (!name.startsWith('.') || name === '.well-known') && !NEVER.includes(rel.toLowerCase());
+  const name = basename(src);
+  return !name.endsWith('.md') && (!name.startsWith('.') || name === '.well-known') && !NEVER.includes(rel(src).toLowerCase());
 };
 const compact = (code, options) => transform(code, { target: 'esnext', minify: true, legalComments: 'inline', ...options });
 
@@ -135,7 +144,7 @@ async function assemble(edition) {
   await mkdir(OUT, { recursive: true });
   const wanted = p => !edition || !NOT_IN_APP(p);
   for (const f of FILES.filter(wanted)) await cp(join(from, f), join(OUT, f));
-  for (const d of DIRS.filter(d => wanted(d + '/'))) await cp(join(from, d), join(OUT, d), { recursive: true, filter: keep });
+  for (const d of DIRS.filter(d => wanted(d + '/'))) await cp(join(from, d), join(OUT, d), { recursive: true, filter: src => keep(src) && wanted(rel(src)) && wanted(rel(src) + '/') });
   let before = 0, after = 0;
   for (const f of await list()) {
     if (!/\.(js|css)$/.test(f)) continue;
@@ -211,6 +220,7 @@ try {
     await writeFile(join(OUT, 'race.txt'), race + '\n');
     await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(EDITION && { edition: EDITION }), files }) + '\n');
   }
+  if (APP) for (const p of await list()) if (NOT_IN_APP(p)) await rm(join(OUT, p));
   if (existsSync(join(OUT, 'assets', 'bliss.jpg'))) throw new Error('the private photo was copied');
 } catch (e) {
   console.error('build-site:', e.message);

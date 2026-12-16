@@ -45,6 +45,9 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log)
     /// <summary>The race version its hello named ("" from a page that names none). It cannot change without a new page.</summary>
     public string Version { get; set; } = "";
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
+    /// <summary>When this device last drove its karts: it sent a snapshot, or said so (0: not since it connected, or it
+    /// said it stopped). Null for a page from before pages said: any frame from it counts (docs/online-protocol.md, "Ownership").</summary>
+    public long? DroveAt { get; set; }
 
     public void SendText(string json) => Enqueue(Frame.Text(json));
     public void SendBinary(ReadOnlyMemory<byte> data) => Enqueue(Frame.Binary(data));

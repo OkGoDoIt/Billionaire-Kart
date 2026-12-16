@@ -18,6 +18,8 @@ import P from '../platform/platform.js';
 import { siteOrigin } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
+import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
+import { joinScreen, KINDS } from './join.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -391,19 +393,23 @@ export class Menus {
   /* ---------- how many players, and who holds what ---------- */
   s_players() {
     const A = this.app;
+    // one player with nothing to drive with here (a TV, and no controller) joins with a phone
+    const bare = () => !A.input.pads().length && !hasKeyboard() && !(P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
     const pick = n => {
       A.flow.players = n;
-      if (n === 1) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
+      if (n === 1 && !(A.canPair() && bare())) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
     };
     const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
-    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards));
+    const kinds = h('div', { class: 'pj-with' }, h('span', {}, h('i', { html: KINDS.phone }), h('b', {}, 'Phones')), h('span', {}, h('i', { html: KINDS.pad }), h('b', {}, 'Controllers')));
+    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), kinds);
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
       // one player only when nobody else has anything to hold: no controllers, and no keyboard (in a browser, a touch screen)
-      const touchOnly = !A.input.pads().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
+      const touchOnly = !A.canPair() && !A.input.pads().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
+      kinds.hidden = !A.canPair(); head.classList.toggle('pj-head', A.canPair());
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
     };
@@ -413,11 +419,13 @@ export class Menus {
     // in an app a keyboard counts from its first key press: open the cards then, before the press itself moves the focus
     const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); refresh(); };
     addEventListener('keydown', onKey, true);
+    A.onOnlineState = refresh; A.checkOnline();
     refresh();
     return { el, onClose: () => { removeEventListener('keydown', onKey, true); if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
   }
 
   s_join({ n }) {
+    if (this.app.canPair()) return joinScreen(this, h, PLAYER_COLORS);   // phones can play too
     const A = this.app, joined = [];
     const list = h('div', { class: 'join-list' });
     const draw = () => {
@@ -467,7 +475,7 @@ export class Menus {
       A.audio?.racerPicked?.(r);
       if (onChoose) onChoose(r);
       else if (player + 1 < n) this.open('racers', { player: player + 1 });
-      else if (flow.challenge) A.startChallenge(); else this.open('setup');
+      else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
     const go = this.btn('', () => choose(current), { cls: 'go r-go' }), goLabel = go.querySelector('.btn-label');
@@ -492,7 +500,7 @@ export class Menus {
       el, onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
       // on a short upright screen the portraits and the card take the height; the turntable steps aside rather than show as a sliver
       stage: true, onLayout: () => { const r = stage.getBoundingClientRect(), room = r.height >= 90 && r.width >= 90; A.showroom?.setShown(room); if (room) A.showroom?.setStage(r); },
-      onBack: () => { flow.racers.length = player; },
+      onBack: () => { if (!onChoose) flow.racers.length = player; },
     };
   }
 
@@ -791,12 +799,38 @@ export class Menus {
       cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
       store && statsRow(),
+      // only where there is something to delete, and not from a race's pause menu
+      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
       store && pageRow('Privacy policy', 'privacy'), store && pageRow('Support', 'support')));
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;
     offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
+  }
+
+  /** Delete my online data: asks once, then says it is done. */
+  s_erase() {
+    const A = this.app, title = h('h1', {}, 'Delete your online data?'), line = h('p', { role: 'status' }, 'Your online name, valuation, shared results, and play statistics will be gone for good. Trophies and best times stay on this device.');
+    let busy = false;
+    const no = this.btn('Cancel', () => this.back(), { def: true });
+    const yes = this.btn('Delete my data', async () => {
+      if (busy) return;
+      busy = true; no.disabled = true; yes.querySelector('.btn-label').textContent = 'Deleting…';
+      try {
+        await deleteOnlineData(A);
+        title.textContent = 'Your online data is deleted';
+        line.textContent = 'Race online again whenever you like. You’ll start as a new player.';
+        yes.remove(); no.disabled = false; no.querySelector('.btn-label').textContent = 'Done';
+      } catch {
+        line.textContent = 'Can’t reach the online server. Try again in a moment.';
+        no.disabled = false; yes.querySelector('.btn-label').textContent = 'Try again';
+      }
+      busy = false;
+      if (this.screen?.el === el) this.focus(no, false);
+    }, { cls: 'danger' });
+    const el = h('div', {}, h('div', { class: 'panel narrow erase' }, title, line, yes, no));
+    return { el, onBack: () => (busy ? false : undefined) };
   }
 
   s_keyboard() {

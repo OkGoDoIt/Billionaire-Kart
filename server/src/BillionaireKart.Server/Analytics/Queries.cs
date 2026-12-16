@@ -23,7 +23,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("cc", "Engine class", true, "r.cc", v => v + "cc"),
         new("level", "CPU skill", true, "r.level", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
         new("players", "Players", true, "r.players", v => v == "1" ? "1 player" : v + " players"),
-        new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", _ => v }),
+        new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", "phone" => "Phone", _ => v }),
         new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", "tv" => "TV", "handheld" => "Handheld", _ => v }),
         new("system", "System", false, "v.platform", v => v switch { "ios" => "iPhone or iPad", "android" => "Android", "desktop" => "Computer", _ => v }),
         new("browser", "Browser", false, "v.browser", v => v switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", "other" => "Another browser", "app" => "The app", _ => v }),

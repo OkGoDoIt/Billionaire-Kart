@@ -11,7 +11,7 @@ import { takeSlot } from './slot.mjs';
 
 const [id, nr = '3'] = process.argv.slice(2);
 if (!id) { console.error('usage: wall-map.mjs <track-id> [races]'); process.exit(2); }
-await takeSlot('wall-map');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('wall-map');   // a few heavy jobs at a time on this machine: see slot.mjs
 const def = (await import(`../src/tracks/${id}.js`)).default;
 const track = new Track(def);
 const bins = new Map(), hitsAt = new Map();

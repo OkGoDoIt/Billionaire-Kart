@@ -354,8 +354,10 @@ export function dysonSphere({ R = 240, panels = 460, fill = 0.62, text = 'MINIMU
   };
   setBuilt(0.55);
   // construction rings and the name band round the equator
-  const ringM = glow(0xff5cc8, 2.4); ringM.fog = false;
-  const rings = [0.25, -0.5, 1.1].map((tilt, k) => { const m = new THREE.Mesh(new THREE.TorusGeometry(R * (1.18 + k * 0.08), R * 0.006, 6, 160), ringM); m.rotation.set(Math.PI / 2 + tilt, 0, k * 0.7); grp.add(m); return m; });
+  const ringM = glow(0xff5cc8, 2.4).clone(); ringM.fog = false;   // its own: the shared glow keeps its fog
+  const rings = new ModelBuilder();
+  [0.25, -0.5, 1.1].forEach((tilt, k) => rings.add('ring', new THREE.TorusGeometry(R * (1.18 + k * 0.08), R * 0.006, 6, 160), { r: [Math.PI / 2 + tilt, 0, 0] }));
+  grp.add(rings.build({ ring: ringM }, { cast: false }));
   const band = canvasTex(4096, 256, (g, w, h) => {
     g.fillStyle = '#12142b'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23c'; g.fillRect(0, 10, w, 10); g.fillRect(0, h - 20, w, 10);
     let fs = 190; const font = () => { g.font = `${fs}px "Luckiest Guy", "Arial Black", sans-serif`; }; font();
@@ -365,7 +367,7 @@ export function dysonSphere({ R = 240, panels = 460, fill = 0.62, text = 'MINIMU
   }, { repeat: true, aniso: 4 });
   const bm = new THREE.MeshBasicMaterial({ map: band, side: THREE.FrontSide, fog: false });
   const bandMesh = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.06, R * 1.06, R * 0.24, 128, 1, true), bm); grp.add(bandMesh);
-  grp.userData = { setBuilt, update: time => { im.rotation.y = time * 0.01; bandMesh.rotation.y = -time * 0.02; rings.forEach((r, k) => { r.rotation.z = time * 0.006 * (k + 1); }); } };
+  grp.userData = { setBuilt, update: time => { im.rotation.y = time * 0.01; bandMesh.rotation.y = -time * 0.02; } };
   return grp;
 }
 
@@ -422,17 +424,17 @@ function chipTextures() {
 export function chip({ size = 20 } = {}) {
   const t = chipTextures(), grp = new THREE.Group(), th = size * 0.07;
   const top = new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissive, emissive: 0xffffff, emissiveIntensity: 2.4, roughness: 0.5, metalness: 0.3 });
-  const side = plastic(0x161a24, 0.5, 0.4);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(size, th, size), [side, side, top, top, side, side]); grp.add(body);
   const b = new ModelBuilder(), n = 12, pitch = size / (n + 1);
+  for (const s of [1, -1]) b.add('top', new THREE.PlaneGeometry(size, size), { p: [0, s * th / 2, 0], r: [-s * Math.PI / 2, 0, 0] });
   for (let s = 0; s < 4; s++) {
     const a = s * Math.PI / 2;
+    b.add('side', new THREE.PlaneGeometry(size, th), { p: [Math.sin(a) * size / 2, 0, Math.cos(a) * size / 2], r: [0, a, 0] });
     for (let k = 1; k <= n; k++) {
       const u = -size / 2 + k * pitch, o = size / 2 + size * 0.04;
       b.add('pin', box(pitch * 0.42, th * 0.35, size * 0.1, 0.03, 1), { p: [Math.cos(a) * u - Math.sin(a) * o, -th * 0.1, Math.sin(a) * u + Math.cos(a) * o], r: [0, -a, 0] });
     }
   }
-  grp.add(b.build({ pin: plastic(0xd9a93a, 0.25, 1) }, { cast: false }));
+  grp.add(b.build({ top, side: plastic(0x161a24, 0.5, 0.4), pin: plastic(0xd9a93a, 0.25, 1) }, { cast: false }));
   return grp;
 }
 
@@ -528,11 +530,18 @@ export function moon({ r = 60, seed = 1, tint = 0xb8b4c8 } = {}) {
   return new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), m);
 }
 
-/* ---------- data streams ---------- */
-/** Geometry and material for one data-stream cube (instance it). */
-export function dataCube(color = 0x35e0ff, size = 0.9) {
-  return { geometry: box(size, size, size, size * 0.15, 1), material: glow(color, 2.4) };
+/* ---------- glowing things drawn many at a time ---------- */
+/** A glow() for instanced copies of different colors: each copy's instance color is what it gives off, so one draw
+    covers them all. The same for another material whose glow should be tinted copy by copy, with `base`. */
+export function glowByCopy(base = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, roughness: 0.4 })) {
+  base.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
+  };
+  return base;
 }
+/** One data-stream cube (instance it). */
+export const dataCube = (size = 0.9) => box(size, size, size, size * 0.15, 1);
 
 /* ---------- obstacle: laser gate ---------- */
 /** A small two-sided label texture (cached by text), for the obstacles' name plates. */
@@ -682,19 +691,19 @@ export function paperclipFactory() {
   return grp;
 }
 
-/* ---------- raw materials for the factory: big, simple, readable at 400 m ---------- */
+/* ---------- raw materials for the factory: big, simple, readable at 400 m (plain colors only, so joinSolids can draw each kind at once) ---------- */
 export function junkTree() {
   const b = new ModelBuilder();
   b.add('bark', cyl(0.5, 0.7, 4, 7), { p: [0, 2, 0] });
   b.add('leaf', cone(3.2, 6, 9), { p: [0, 6.5, 0] }); b.add('leaf', cone(2.4, 4.5, 9), { p: [0, 9.2, 0] });
-  return b.build({ bark: plastic(0x8a5a3a, 0.9), leaf: new THREE.MeshStandardMaterial({ color: 0x3fae4f, roughness: 0.8, emissive: 0x0f3a18, emissiveIntensity: 0.6 }) }, { cast: false });
+  return b.build({ bark: plastic(0x8a5a3a, 0.9), leaf: plastic(0x45ba56, 0.8) }, { cast: false });
 }
 export function junkCar() {
   const b = new ModelBuilder();
   b.add('paint', box(4.4, 1.1, 2, 0.3, 1), { p: [0, 0.9, 0] }); b.add('paint', box(2.4, 0.9, 1.8, 0.3, 1), { p: [-0.2, 1.8, 0] });
   b.add('glass', box(2.2, 0.6, 1.86, 0.2, 1), { p: [-0.2, 1.85, 0] });
   for (const [x, z] of [[1.4, 1], [-1.4, 1], [1.4, -1], [-1.4, -1]]) b.add('tyre', cyl(0.45, 0.45, 0.35, 10), { p: [x, 0.45, z], r: [Math.PI / 2, 0, 0] });
-  return b.build({ paint: new THREE.MeshStandardMaterial({ color: 0xe23b3b, roughness: 0.4, emissive: 0x501010, emissiveIntensity: 0.6 }), glass: plastic(0x9fd8ff, 0.2, 0.3), tyre: MAT.rubber }, { cast: false });
+  return b.build({ paint: plastic(0xf04040, 0.4), glass: plastic(0x9fd8ff, 0.2, 0.3), tyre: MAT.rubber }, { cast: false });
 }
 export function junkHouse() {
   const b = new ModelBuilder();
@@ -702,7 +711,7 @@ export function junkHouse() {
   b.add('roof', cyl(3.3, 3.3, 5.4, 3), { p: [0, 4.0, 0], r: [-Math.PI / 2, 0, Math.PI / 2], s: [1, 1, 0.6] });
   b.add('door', box(0.9, 1.8, 0.1, 0.05, 1), { p: [0, 0.9, 2.02] });
   for (const x of [-1.6, 1.6]) b.add('win', box(0.9, 0.9, 0.1, 0.05, 1), { p: [x, 2.0, 2.02] });
-  return b.build({ wall: new THREE.MeshStandardMaterial({ color: 0xf4ead8, roughness: 0.8, emissive: 0x403828, emissiveIntensity: 0.5 }), roof: plastic(0xb5452f, 0.7), door: plastic(0x5a3a2a, 0.8), win: glow(0xffd27a, 1.2) }, { cast: false });
+  return b.build({ wall: plastic(0xfaf0de, 0.8), roof: plastic(0xb5452f, 0.7), door: plastic(0x5a3a2a, 0.8), win: glow(0xffd27a, 1.2) }, { cast: false });
 }
 export function junkStand() {
   const b = new ModelBuilder();
@@ -710,7 +719,7 @@ export function junkStand() {
   b.add('wall', box(8.2, 3.6, 0.3, 0.05, 1), { p: [0, 1.8, -4.4] });
   b.add('roof', box(8.6, 0.25, 5.4, 0.05, 1), { p: [0, 4.1, -2.0], r: [0.12, 0, 0] });
   for (let k = 0; k < 18; k++) b.add('fan', new THREE.BoxGeometry(0.4, 0.4, 0.4), { p: [-3.6 + (k % 6) * 1.4, 1.05 + Math.floor(k / 6) * 0.6, -Math.floor(k / 6) * 1.2] });
-  return b.build({ a: plastic(0xd9dde6, 0.8), b: plastic(0xc6ccd8, 0.8), wall: new THREE.MeshStandardMaterial({ color: 0x2f6bff, roughness: 0.6, emissive: 0x10245a, emissiveIntensity: 0.7 }), roof: plastic(0xf4f4f0, 0.5), fan: glow(0xffd23c, 0.9) }, { cast: false });
+  return b.build({ a: plastic(0xd9dde6, 0.8), b: plastic(0xc6ccd8, 0.8), wall: plastic(0x3472ff, 0.6), roof: plastic(0xf4f4f0, 0.5), fan: glow(0xffd23c, 0.9) }, { cast: false });
 }
 
 /* ---------- the crowd: robots ---------- */
@@ -784,8 +793,10 @@ export function alignmentOffice({ w = 16, h = 7, d = 10 } = {}) {
   b.add('leg', cyl(0.05 * C, 0.05 * C, 0.5 * C, 6), { p: [cx, 0.33 * C, cz] });
   for (let k = 0; k < 5; k++) { const a = k * 1.2566; b.add('leg', box(0.5 * C, 0.05 * C, 0.07 * C, 0.01, 1), { p: [cx + Math.cos(a) * 0.25 * C, 0.06 * C, cz + Math.sin(a) * 0.25 * C], r: [0, -a, 0] }); }
   grp.add(b.build({ slab: plastic(0x2a2d4a, 0.5, 0.4), floor: glow(0xd8dcf0, 0.55), back: new THREE.MeshStandardMaterial({ color: 0xe8ebf4, roughness: 0.8, emissive: 0xc8ccdc, emissiveIntensity: 0.45 }), frame: plastic(0x1a1d29, 0.4, 0.6), light: glow(0xffffff, 1.6), chair: plastic(0x16181f, 0.5), leg: plastic(0x5a6070, 0.4, 0.7) }, { cast: false }));
-  const glass = new THREE.MeshStandardMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
-  for (const [x, z, ry, len] of [[0, d / 2, 0, w], [-w / 2, 0, Math.PI / 2, d], [w / 2, 0, Math.PI / 2, d]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(len, h), glass); p.position.set(x, h / 2, z); p.rotation.y = ry; grp.add(p); }
+  const glass = new THREE.MeshStandardMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  const panes = new ModelBuilder();
+  for (const [x, z, ry, len] of [[0, d / 2, 0, w], [-w / 2, 0, Math.PI / 2, d], [w / 2, 0, Math.PI / 2, d]]) panes.add('glass', new THREE.PlaneGeometry(len, h), { p: [x, h / 2, z], r: [0, ry, 0] });
+  grp.add(panes.build({ glass }, { cast: false }));
   return grp;
 }
 

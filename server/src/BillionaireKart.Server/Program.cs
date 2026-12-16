@@ -1,5 +1,6 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Pads;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
@@ -80,6 +81,9 @@ builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
+builder.Services.AddScoped<PlayerEraser>();
+builder.Services.AddSingleton<StatsService>();
+builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
@@ -140,6 +144,16 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     types.Mappings[".webmanifest"] = "application/manifest+json";
     types.Mappings[".glb"] = "model/gltf-binary";
     types.Mappings[".mjs"] = "text/javascript";
+    // As nginx does in production (ops/nginx/billionaire-kart.conf): the website's front page at /, the game at /play,
+    // and the game at / too for a link that names a room, a challenge, a track, or anything else of the game's.
+    string[] gameLinks = ["room", "c", "track", "race", "racer", "go", "get", "app", "view", "r", "fly", "auto", "debug", "install"];
+    app.Use((ctx, next) =>
+    {
+        if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
+        if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
+        else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
+        return next(ctx);
+    });
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
     // always asked for again, as nginx has it for code: a browser's own guess would mix files from before and after an edit
     app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = types, OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
@@ -157,7 +171,10 @@ app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, I
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
+EraseApi.Map(app);
+StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
+app.Map("/ws/pad", (HttpContext ctx, PadRelay pads) => pads.HandleAsync(ctx));   // phones as controllers
 app.MapRazorPages();
 
 app.Run();

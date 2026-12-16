@@ -8,7 +8,6 @@
                   the player has flick to trick; otherwise they are automatic.
    Writes into input.touch. */
 import { clamp, lerp } from '../core/util.js';
-import { itemIcon } from './hud.js';
 import { shell } from '../platform/bridge.js';
 import { hasTouchScreen, handheldWord as deviceWord } from '../platform/device.js';
 
@@ -26,10 +25,13 @@ const FLICK_AGAIN = 0.4;                // seconds before the same thumb can fli
 const GAS_GRACE = 0.22;                 // seconds the throttle holds after the thumb lifts, so re-gripping does not stall the kart
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 
+/** How far the left thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
+export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
+
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '' } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
-    this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; const t = this.t = input.touch;
+    this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
     this.raw = 0; this.pedal = false; this.braking = false; this.gasT = 0; this.itemT = 0; this.trickT = 0; this.flickSeq = input.motion.seq;
     this.vd = 0; this.vdT = 0; this.hardT = 0; this.lowT = 0; this.needCentre = false;
@@ -44,7 +46,7 @@ export class TouchControls {
     this.lastItem = undefined;
 
     // ---- left thumb: steering, and tap for the item
-    const R = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
+    const R = thumbTravel;
     let sid = null, ox = 0, sx = 0, sy = 0, st0 = 0, smax = 0;
     this.tapWatch = null;   // { at, moved }: a touch that may still turn out to be a tap
     const placeStick = (x, y) => { const r = $.left.getBoundingClientRect(); $.stick.style.left = clamp(x - r.left, R() + 8, r.width - 8) + 'px'; $.stick.style.top = clamp(y - r.top, 40, r.height - 30) + 'px'; };
@@ -100,6 +102,8 @@ export class TouchControls {
       if (e.type === 'pointercancel') this._rest();
     };
     $.right.addEventListener('pointerup', endPedal); $.right.addEventListener('pointercancel', endPedal);
+    // hidden while a thumb was down, the controls may never hear it lift: the next touch is a new one
+    this._forget = () => { sid = pid = null; $.left.classList.remove('on'); $.right.classList.remove('on'); };
 
     $.pause.addEventListener('click', () => onPause?.());
     root.addEventListener('contextmenu', e => e.preventDefault());
@@ -152,7 +156,7 @@ export class TouchControls {
     const id = k.item || '';
     if (id !== this.lastItem) {
       this.lastItem = id; this.root.classList.toggle('has-item', !!id);
-      if (id) { $.tapImg.src = $.upImg.src = itemIcon(id); }
+      if (id) { $.tapImg.src = $.upImg.src = this.icon(id); }
     }
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);
@@ -163,7 +167,7 @@ export class TouchControls {
   /** Put the stick and the pedal back where the stylesheet rests them. */
   _rest() { for (const e of [this.$.stick, this.$.pedal]) e.style.left = e.style.top = ''; }
   /** Let go of everything the thumbs were holding. */
-  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; }
+  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
   dispose() { this.setVisible(false); this.root.remove(); }
 }
 /** Online, someone watching a race has no kart to drive: the pause button alone, where a racer has it. */

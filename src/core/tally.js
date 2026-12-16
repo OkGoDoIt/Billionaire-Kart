@@ -12,7 +12,7 @@
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
-import { hasServer, onLiveSite, api, playerToken } from './server.js';
+import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
@@ -50,8 +50,13 @@ const store = (key, value) => { try { if (value == null) localStorage.removeItem
 
 /** What can be known about this visit without asking the game: where it came from and what it is running on. */
 function describe() {
-  const q = new URLSearchParams(location.search), ref = document.referrer || '';
-  const moved = q.has('go');   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
+  const q = new URLSearchParams(location.search);
+  const moved = q.has('go') && lastMove.get() !== null;   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
+  let ref = document.referrer || '', came = null;
+  // the website's front page stands between a link and the game: it notes who sent the visitor (src/site/home.js)
+  try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
+  const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
+  if (typeof came?.ref === 'string') ref = came.ref;
   let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
   try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
@@ -59,7 +64,7 @@ function describe() {
     landing, ref: moved ? undefined : short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
     share: short(q.get('c'), 16), room: moved ? undefined : short(q.get('room'), 8),
-    utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
+    utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: P.native ? P.form : !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',   // an app says what it is
@@ -132,6 +137,8 @@ function start() {
     fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
   }, true);
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
+  // the player deleted their online data in another tab: this one has nothing left to say for that visitor either
+  addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
 }
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
@@ -243,6 +250,19 @@ export function whenLeaving(fn) { leaving = fn; }
 export function context(more) {
   if (!on) return;
   try { Object.assign(ctx, JSON.parse(JSON.stringify(more))); saveSoon(); } catch { /* never the game's problem */ }
+}
+
+/** This device's statistics may be on the server (src/core/erase.js asks, to know whether there is anything to delete). */
+export const hasVisitor = () => typeof location !== 'undefined' && hasServer() && UUID.test(load(KEY)?.visitor || '');
+
+/** Delete this device's statistics: `ask(visitor)` has the server do it, and throws if it did not, which leaves all as
+    it was. Nothing is sent meanwhile, or a batch on its way could arrive after the deletion and be kept. */
+export async function eraseVisitor(ask) {
+  const visitor = load(KEY)?.visitor, was = on;
+  on = false;
+  for (let i = 0; sending && i < 50; i++) await new Promise(r => setTimeout(r, 100));
+  try { await ask(visitor); } catch (error) { on = was; throw error; }
+  forget();
 }
 
 try { start(); } catch { on = false; }

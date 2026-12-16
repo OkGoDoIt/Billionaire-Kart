@@ -1,6 +1,6 @@
 #!/bin/bash
 # Assemble the game copy the app ships (apps/apple/build/Game), run by Xcode before every build of the app.
-# `tools/build-site.mjs --stamp` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
+# `tools/build-site.mjs --stamp --app` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
 # and writes version.txt and bundle.json. BK_EDITION (project.yml) builds an edition of the game instead.
 # Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
 # /apps/shared/probe.html (never in Release).
@@ -30,7 +30,7 @@ if [ -n "${BK_EDITION:-}" ]; then
   # An archive is what gets uploaded: never one with a word or a picture the edition must not carry. CI runs the whole check.
   if [ "${ACTION:-}" = install ]; then node "$REPO/tools/edition-check.mjs" "$BK_EDITION" --quick --built "$OUT" 2>&1; fi
 else
-  node "$BUILD_SITE" "$OUT" --stamp
+  node "$BUILD_SITE" "$OUT" --stamp --app
 fi
 
 # The owner's private reference photo must never ship, whatever build-site does.

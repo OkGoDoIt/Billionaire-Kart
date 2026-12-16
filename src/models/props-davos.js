@@ -10,11 +10,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, capsule, cone, lathe, torus, plastic, glow, paint } from './build.js';
 import { canvasTex, fitText } from '../render/textures.js';
 import { makeRng } from '../core/util.js';
+import { joinSolids, matteOf } from '../render/solids.js';
 
 const WHITE = paint(0xf4f6f8, { rough: 0.35, clear: 0.7 });
 const NAVY = paint(0x1f2a44, { rough: 0.4, clear: 0.5 });
 const GOLD = paint(0xc9a227, { rough: 0.35, metal: 0.6, clear: 0.4 });
-const GLASS = new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.12, metalness: 0.4, envMapIntensity: 1.6 });
+const GLASS = plastic(0x18222e, 0.12, 0.4);
 const WOOD = plastic(0x7a5230, 0.8), WOOD_D = plastic(0x5d3d22, 0.85);
 const STONE = plastic(0x9a938a, 0.95);
 const SNOW = plastic(0xf6fafc, 0.9);
@@ -107,7 +108,8 @@ export function delegatePass(clearWidth) {
   b.add('fabric', box(17.7, 1.1, 0.45, 0.2, 2), { p: [0, 26, -1] });
   b.add('ink', box(4.6, 1.2, 0.14, 0.45, 2), { p: [0, 13.8, 0.59] });
   b.add('foil', torus(1.3, 0.3, 8, 24), { p: [0, 15.2, 0.7], s: [0.83, 1.25, 1] });
-  return b.build({ card: WHITE, ink: NAVY, foil: GOLD, fabric: RED, hem: WHITE });
+  // karts drive right under it, so the card keeps its gloss
+  return b.build({ card: WHITE, ink: matteOf(NAVY), foil: matteOf(GOLD), fabric: matteOf(RED), hem: matteOf(WHITE) });
 }
 
 /** A hotel conference entrance. The rope closes the red carpet across both doors. */
@@ -233,7 +235,7 @@ export function watchtower({ h = 13 } = {}) {
   const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.7, 12), glow(0xfff3c0, 3));
   lamp.rotation.x = Math.PI / 2; pivot.add(lamp);
   const beamGeo = new THREE.ConeGeometry(3.4, 26, 18, 1, true); beamGeo.translate(0, -13, 0);
-  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
   beam.rotation.x = -Math.PI / 2 - 0.42; beam.position.set(0, 0, 0.4);
   pivot.add(beam);
   grp.add(pivot);
@@ -248,7 +250,7 @@ export function fencePanel() {
   b.add('rail', box(4.4, 0.09, 0.09, 0.02, 1), { p: [0, 2.2, 0] });
   b.add('rail', box(4.4, 0.09, 0.09, 0.02, 1), { p: [0, 0.5, 0] });
   const g = b.build({ post: STEEL, rail: STEEL });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.1), new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: 0.6, metalness: 0.5, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.1), new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: 0.6, metalness: 0.5, transparent: true, opacity: 0.4, side: THREE.DoubleSide, forceSinglePass: true }));
   mesh.position.y = 1.15;
   g.add(mesh);
   return g;
@@ -434,8 +436,9 @@ export function checkpoint(span = 26) {
   b.add('beam', box(span + 1.5, 1.5, 0.7, 0.12, 2), { p: [0, 6.15, -1.4] });
   b.add('trim', box(span + 1.7, 0.3, 0.8, 0.06, 1), { p: [0, 5.3, -1.4] });
   grp.add(b.build({ booth: NAVY, glass: GLASS, roof: GOLD, post: STEEL, beam: NAVY, trim: RED }));
+  const face = signPanel('AGENDA INSPECTION', { w: 13, h: 1.35, bg: '#8a2f2a', fg: '#f4f6f8' });
   for (const s of [1, -1]) {
-    const panel = signPanel('AGENDA INSPECTION', { w: 13, h: 1.35, bg: '#8a2f2a', fg: '#f4f6f8' });
+    const panel = face.clone();
     panel.position.set(0, 6.15, -1.4 + s * 0.38); panel.rotation.y = s > 0 ? 0 : Math.PI;
     grp.add(panel);
   }
@@ -466,8 +469,9 @@ export function securityVan() {
   b.add('bar', box(1.7, 0.22, 0.5, 0.05, 1), { p: [0, 2.56, 0.4] });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add('wheel', cyl(0.52, 0.52, 0.35, 12), { p: [sx * 1.05, 0.52, sz > 0 ? 1.75 : -1.75], r: [0, 0, Math.PI / 2] });
   grp.add(b.build({ body: NAVY, glass: GLASS, stripe: GOLD, bar: RED, wheel: STEEL }));
+  const face = signPanel('SECURITY', { w: 3.4, h: 0.8, bg: '#1f2a44', fg: '#f4f6f8', font: 90 });
   for (const s of [1, -1]) {
-    const panel = signPanel('SECURITY', { w: 3.4, h: 0.8, bg: '#1f2a44', fg: '#f4f6f8', font: 90 });
+    const panel = face.clone();
     panel.position.set(s * 1.19, 1.66, -0.4); panel.rotation.y = s * Math.PI / 2;
     grp.add(panel);
   }
@@ -513,7 +517,7 @@ export function crestJump({ L, R, pillars = [], towers = [], travelYaw = 0, sign
 export function plow() {
   const b = new ModelBuilder();
   b.add('body', box(2.2, 1.1, 3.4, 0.15, 2), { p: [0, 1.15, -0.3] });
-  b.add('cab', box(2.0, 1.1, 1.5, 0.15, 2), { p: [0, 2.2, -0.9] });
+  b.add('body', box(2.0, 1.1, 1.5, 0.15, 2), { p: [0, 2.2, -0.9] });
   b.add('glass', box(2.05, 0.6, 1.55, 0.08, 1), { p: [0, 2.35, -0.9] });
   b.add('blade', box(3.6, 1.1, 0.3, 0.08, 1), { p: [0, 0.75, 2.0], r: [0.5, 0, 0] });
   b.add('arm', box(0.3, 0.3, 1.4, 0.05, 1), { p: [0.7, 0.8, 1.2], r: [0.4, 0, 0] });
@@ -521,7 +525,8 @@ export function plow() {
   b.add('lamp', box(0.4, 0.25, 0.15, 0.05, 1), { p: [0.7, 2.9, -0.9] });
   b.add('lamp', box(0.4, 0.25, 0.15, 0.05, 1), { p: [-0.7, 2.9, -0.9] });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add('wheel', cyl(0.55, 0.55, 0.4, 12), { p: [sx * 1.05, 0.55, sz > 0 ? 1.1 : -1.5], r: [0, 0, Math.PI / 2] });
-  return b.build({ body: ORANGE, cab: ORANGE, glass: GLASS, blade: STEEL, arm: STEEL, lamp: glow(0xffc23c, 2.2), wheel: STEEL });
+  const grp = b.build({ body: ORANGE, glass: GLASS, blade: STEEL, arm: STEEL, lamp: glow(0xffc23c, 2.2), wheel: STEEL });
+  joinSolids(grp); return grp;
 }
 
 /* ---------- quality pass (Nov 2026): the town in the bowl, the slopes, the jokes ---------- */
@@ -670,7 +675,7 @@ export function raceBell() {
   bell.add('inside', cyl(4.0, 4.0, 0.12, 28), { p: [0, -7.44, 0], s: [1, 1, 0.83] });
   bell.add('band', cyl(2.98, 3.17, 0.55, 28, true), { p: [0, -5.45, 0], s: [1, 1, 0.84] });
   bell.add('brass', sphere(0.78, 12, 8), { p: [0, -7.73, 0] });
-  const swing = bell.build({ strap: RED, brass: paint(0xf6ac31, { metal: 0.32, rough: 0.28 }), band: RED, inside: WOOD_D });
+  const swing = bell.build({ strap: matteOf(RED), brass: paint(0xf6ac31, { metal: 0.32, rough: 0.28 }), band: matteOf(RED), inside: WOOD_D });
   swing.position.y = 12.8;
   group.add(swing); group.userData.swing = swing;
   return group;

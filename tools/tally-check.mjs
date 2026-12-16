@@ -188,5 +188,30 @@ let visitor;
   P.edition = '';
 }
 
+// 7. the player deletes their online data: the server is told who, this device forgets, and nothing more is said this visit
+{
+  const v = await visit();
+  ok(v.hasVisitor(), 'a device with statistics has something to delete');
+  const me = JSON.parse(store.get('billionaire-kart-tally')).visitor;
+  v.track('screen', { name: 'options' });
+  await v.page.pass(60);
+  const before = v.page.sent.length;
+  v.track('screen', { name: 'erase' });
+  let refused = false;
+  try { await v.eraseVisitor(async () => { throw new Error('offline'); }); } catch { refused = true; }
+  ok(refused && v.hasVisitor(), 'a deletion that did not happen leaves everything as it was');
+  let asked = null;
+  await v.eraseVisitor(async id => { asked = id; });
+  ok(asked === me, 'the server is told which device it is');
+  ok(!v.hasVisitor() && ![...store.keys()].some(k => k.startsWith('billionaire-kart-tally')), 'the device keeps no trace of the visitor');
+  v.track('screen', { name: 'main' });
+  v.page.listeners.visibilitychange();
+  v.page.listeners.pagehide();
+  await v.page.pass(3600);
+  ok(v.page.sent.length === before && !v.hasVisitor(), 'nothing is recorded or sent for the rest of the visit');
+  const next = await visit();
+  ok(next.hasVisitor() && JSON.parse(store.get('billionaire-kart-tally')).visitor !== me, 'the next visit is a new visitor');
+}
+
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');
 process.exit(fails ? 1 : 0);

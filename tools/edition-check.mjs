@@ -150,7 +150,8 @@ const text = (root, p) => readFileSync(join(root, p), 'utf8');
 
 /* ---------- what is in it ---------- */
 const FILES = 'Files';
-const notInApp = p => p === 'sw.js' || p.endsWith('.map') || p.startsWith('t/') || p.startsWith('.well-known/');   // as build-site.mjs
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/'];   // as build-site.mjs
+const notInApp = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 const removed = p => remove.some(r => p === r || p.startsWith(r.replace(/\/*$/, '/')));
 const bundle = JSON.parse(text(copy, 'bundle.json'));
 if (bundle.edition !== NAME || !text(copy, 'src/core/edition.js').includes(JSON.stringify(NAME))) bad(FILES, `the copy does not say that it is the ${NAME} edition`);

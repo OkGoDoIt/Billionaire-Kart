@@ -81,9 +81,7 @@ public static partial class ShareApi
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (await db.Shares.AnyAsync(x => x.Id == id)) return Results.Conflict(new { error = "That id is taken." });
 
-        // Old shares go as new ones arrive: no timer to run, and the table never holds more than the lifetime's worth.
-        var expiry = now.AddDays(-s.ShareKeepDays);
-        await db.Shares.Where(x => x.CreatedAt < expiry).ExecuteDeleteAsync(ctx.RequestAborted);
+        await Prune(db, s, now, ctx.RequestAborted);   // the table never holds more than the lifetime's worth
 
         db.Shares.Add(new Share
         {
@@ -93,6 +91,14 @@ public static partial class ShareApi
         await db.SaveChangesAsync(ctx.RequestAborted);
         log.LogInformation("Share {ShareId} by player {PlayerId}: {Mode} {Where}, {Bytes} bytes", id, pid, mode, track ?? cup, image.Length);
         return Results.Created($"/s/{id}", new { id, url = $"/s/{id}" });
+    }
+
+    /// <summary>Deletes the shares older than the lifetime in the settings, pictures and all. Runs as new ones arrive, and
+    /// hourly while anyone plays (Web/Tally.cs): the privacy page says when they go.</summary>
+    internal static Task<int> Prune(KartDb db, KartSettings s, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var expiry = now.AddDays(-s.ShareKeepDays);
+        return db.Shares.Where(x => x.CreatedAt < expiry).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>The challenge a shared link carries, for the game.</summary>

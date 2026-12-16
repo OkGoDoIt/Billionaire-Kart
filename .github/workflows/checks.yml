@@ -75,6 +75,10 @@ jobs:
       - name: Service worker updates and offline start
         run: node tools/sw-check.mjs --out bot-shots/sw
 
+      # The front page at every size, and the way through it to the game: old Home Screen installs, invitations, offline.
+      - name: Front page
+        run: node tools/home-check.mjs --shots bot-shots/home
+
       # The exact folder that will be published, booted the same way, so a file left out of the site fails here.
       - name: Assemble and boot the site
         run: npm run site -- --stamp && node tools/boot-check.mjs --root _site

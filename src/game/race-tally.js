@@ -20,7 +20,7 @@ export class RaceTally {
     const cup = net ? (net.room.rules?.mode === 'cup' ? net.room.rules.cup : null) : app.gp?.cup.id ?? null;
     const cupRace = net ? net.room.cupState?.index : app.gp?.index;
     // what the player holds: the touch screen, or whichever of keyboard and controller they last used
-    const solo = race.players.length === 1, pad = d => (String(d).startsWith('pad') ? 'pad' : 'keyboard');
+    const solo = race.players.length === 1, pad = d => (/^(pad|phone)/.exec(d)?.[0] || 'keyboard');
     this.base = {
       race: ++races, track: cfg.trackId, mode: cfg.mode === 'timetrial' ? 'timetrial' : cup ? 'cup' : 'race', online: !!net,
       cc: cfg.cc || 150, level: cfg.level || 'normal', laps: race.laps, players: race.players.length,
@@ -37,7 +37,7 @@ export class RaceTally {
       humans: net ? race.karts.filter(k => k.isPlayer || k.human).length : race.players.length,
       with: others, host: net ? net.room.host === me : undefined,
       career: app.save?.data?.stats?.races,   // races this save had finished before this one
-      controls: solo ? [session.touch ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
+      controls: solo ? [session.touch && !app.input.phones ? 'touch' : pad(app.input.lastDevice)] : cfg.players.map(p => pad(p.device)),
       settings: { quality: app.gfx.qualityName, tilt: !!S.tilt, auto_go: !!S.autoGo, flick: !!app.flickReady?.(), smart_steer: !!S.smartSteer, auto_trick: !!S.autoTrick, shake: S.shake !== false, map: S.hudMap !== false, portrait: innerHeight > innerWidth },
     });
   }

@@ -144,6 +144,6 @@ export class Showroom {
     // three.js frees nothing by itself: give back every mesh and texture, on the turntables and put away
     const all = new THREE.Group(); all.add(this.root); for (const made of this.rigs.values()) for (const rig of made) if (!rig.root.parent) all.add(rig.root);
     all.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.geometry?.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });
-    releaseCanvases(all);
+    return releaseCanvases(all);
   }
 }

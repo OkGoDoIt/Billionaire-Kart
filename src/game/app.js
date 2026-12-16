@@ -1,6 +1,6 @@
 /* The app shell: owns the renderer, input, saved data, and menus, and moves
    between the title's attract race, the showroom, races, and results. */
-import { Gfx, detectQuality } from '../render/gfx.js';
+import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { keyboardBindings } from '../core/keyboard.js';
@@ -151,7 +151,8 @@ export class App {
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
       const began = performance.now();
       this.inputs = this.input.poll(dt);
-      if (this.session) {
+      if (this.staging) { /* the next scene is being made (_stage): nothing is drawn until it is whole */ }
+      else if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
       } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
@@ -367,15 +368,37 @@ export class App {
 
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
+  /** Take down what is on the stage. Its memory is free when `this.freed` resolves. */
   _clearScene() {
-    this.session?.dispose(); this.session = null; this.attract = false; this.padsLost = [];
-    this.showroom?.dispose(); this.showroom = null;
+    this.staging = null;
+    if (this.session || this.showroom) this.freed = Promise.all([this.freed, this.session?.dispose(), this.showroom?.dispose()]);
+    this.session = null; this.attract = false; this.padsLost = [];
+    this.showroom = null;
     this.trackCard?.remove(); this.trackCard = null;
+  }
+  /** Put a race on the stage in place of what is there, in steps: take the old scene down, wait until its memory is free,
+      `build` the new one (it returns the session, or null for none), then send it to the graphics card bit by bit. Two
+      scenes at once, and a whole race made in one go, took more memory than an iPhone gives a page. Nothing is drawn
+      meanwhile, so it belongs under the wipe, which stays until this resolves: to the session, or to null when something
+      else has taken the stage. */
+  async _stage(build) {
+    const had = this.session || this.showroom;
+    this._clearScene();
+    const turn = this.staging = {};
+    if (had) { await this.freed; await breath(50); }
+    if (this.staging !== turn) return null;
+    try {
+      const session = this.session = build();
+      if (!session) return null;
+      await breath();
+      await session.view.warm();
+      return this.staging === turn ? session : null;
+    } finally { if (this.staging === turn) this.staging = null; }
   }
 
   /* ---------- title and attract race ---------- */
   /** grid: the racers on it, or any eight. */
-  toTitle(grid) { this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); }
+  toTitle(grid) { const up = this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); return up; }
   /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
       remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
       link, which may have something to ask there. */
@@ -389,16 +412,19 @@ export class App {
     }, TITLE_MS);
   }
   _attract(grid) {
-    this._clearScene();
+    return this._stage(() => this._attractRace(grid));
+  }
+  _attractRace(grid) {
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
-    this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
+    const session = new RaceSession(this, { staged: true, trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
+    return session;
   }
   /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
       menus again, under the wipe that brings the menu in. */
   raceBehind() {
-    if (this.session) return;
-    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && s && !s.stage) this._attract(); }, { cover: 200, reveal: 240 });
+    if (this.session || this.staging) return;
+    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && !this.staging && s && !s.stage) return this._attract(); }, { cover: 200, reveal: 240 });
   }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }
@@ -461,7 +487,7 @@ export class App {
 
   /* ---------- showroom ---------- */
   showRoomFor(racers, opts) {
-    if (!this.showroom) { this.session?.dispose(); this.session = null; this.attract = false; this.showroom = new Showroom(this.gfx); }
+    if (!this.showroom) { this._clearScene(); this.showroom = new Showroom(this.gfx); }
     this.showroom.setRacers(racers, opts);
   }
 
@@ -523,15 +549,17 @@ export class App {
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine;
     this.menus.close(); this._wake(true); this._lockLandscape(true);
-    return this.transition(() => {
-      this._clearScene();
-      config.seed = Math.floor(this.rng() * 1e6);
-      this.session = new RaceSession(this, config);
+    return this.transition(async () => {
+      const session = await this._stage(() => {
+        config.seed = Math.floor(this.rng() * 1e6); config.staged = true;
+        return new RaceSession(this, config);
+      });
+      if (!session) return;
       const def = TRACK_BY_ID[config.trackId];
       const card = this.trackCard = el('div', 'track-card');
       card.innerHTML = `${cupLine ? `<div class="cup-line">${cupLine}</div>` : ''}<h1>${def.name}</h1><p>${def.tagline || ''}</p>`;
       this.ui.appendChild(card);
-      if (this.session.phase !== 'intro') setTimeout(() => this.onCountdown(), 1400);
+      if (session.phase !== 'intro') setTimeout(() => this.onCountdown(), 1400);
       this.audio?.music?.(def.music || def.id);
       this.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
     });
@@ -551,9 +579,9 @@ export class App {
   /* Run the finished cup again from race 1: same cup, class, level, racer picks, and rival grid; the
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */
   restartCup() { const g = this.gp; if (g) this.startCup(g.cup, g.grid); }
-  backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); }); }
-  backToTracks() { if (P.native) this._wake(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
-  quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
+  backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); return up; }); }
+  backToTracks() { if (P.native) this._wake(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('tracks'); return up; }); }
+  quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); return up; }); }
 
   /* ---------- pause ---------- */
   pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }

@@ -8,6 +8,7 @@
    instead of stacking; and a watchdog forces the board away if anything
    stalls, so the screen is never left covered. */
 
+const HELD_MS = 15000;   // a race is built in a second or two; a slow phone takes several
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Wipe {
@@ -20,6 +21,7 @@ export class Wipe {
     this.state = 'idle';           // idle | covering | covered | revealing
     this.gen = 0;                  // bumped whenever a cycle is superseded or cancelled
     this.pendingFn = null;         // the swap to run at full cover
+    this.held = 0;                 // swaps that are still at work: the reveal waits for them
     this.waiters = [];             // promise resolvers waiting for the reveal
     this.timers = new Set();
     this.onSound = null;           // (kind) => void, set by the app: 'cover' as the tiles flip in, 'reveal' as they flip away
@@ -73,23 +75,23 @@ export class Wipe {
    * and flips away again. fn never runs twice and never gets dropped.
    */
   through(fn, { cover = 300, reveal = 340, sound = false } = {}) {
-    if (REDUCED.matches) { try { fn?.(); } catch (e) { console.error(e); } return Promise.resolve(); }
+    if (REDUCED.matches) { let work; try { work = fn?.(); } catch (e) { console.error(e); } return Promise.resolve(work).catch(e => console.error(e)); }
     return new Promise(resolve => {
       this.waiters.push(resolve);
       if (this.state === 'covered') {           // re-entrant call from inside a swap: the board is up, swap now
-        try { fn?.(); } catch (e) { console.error(e); }
+        this._swap(fn);
         return;
       }
       if (this.state === 'covering') {          // fold into the running cover, in order
         const prev = this.pendingFn;
-        this.pendingFn = () => { prev?.(); fn?.(); };
+        this.pendingFn = () => { this._swap(prev); this._swap(fn); };
         return;
       }
       if (this.state === 'revealing') {         // snap back to covered and go again
         const gen = ++this.gen; this._clearTimers(); this._snapCovered();
         this.state = 'covered'; this.pendingFn = fn;
         this._swapAndReveal(reveal);
-        this._later(() => { if (gen === this.gen && this.state !== 'idle') this.cancel(); }, reveal + 2500);
+        this._watch(gen, reveal + 2500);
         return;
       }
       // idle: a fresh cycle
@@ -102,14 +104,35 @@ export class Wipe {
       this._animate(true, cover);
       this._later(() => { if (gen === this.gen && this.state === 'covering') { this.state = 'covered'; this._swapAndReveal(reveal); } }, cover + 30);
       // watchdog: whatever went wrong, the board comes down
-      this._later(() => { if (gen === this.gen && this.state !== 'idle') this.cancel(); }, cover + reveal + 2500);
+      this._watch(gen, cover + reveal + 2500);
     });
+  }
+
+  /** Run a swap. One that returns a promise has more to do, and the board stays up until it is done. */
+  _swap(fn) {
+    let work; try { work = fn?.(); } catch (e) { console.error(e); }   // a failed swap must not strand the board
+    if (typeof work?.then !== 'function') return;
+    const gen = this.gen, done = () => { if (gen === this.gen && !--this.held) this._reveal(); };
+    this.held++;
+    work.then(done, e => { console.error(e); done(); });
+  }
+  /** Take the board down after `ms` whatever happens; a swap that is still at work gets up to HELD_MS more. */
+  _watch(gen, ms, until = performance.now() + ms + HELD_MS) {
+    this._later(() => {
+      if (gen !== this.gen || this.state === 'idle') return;
+      if ((this.held || this.state === 'revealing') && performance.now() < until) this._watch(gen, 1000, until); else this.cancel();
+    }, ms);
   }
 
   _swapAndReveal(reveal) {
     const gen = this.gen, fn = this.pendingFn; this.pendingFn = null;
-    try { fn?.(); } catch (e) { console.error(e); }   // a failed swap must not strand the board
-    if (gen !== this.gen) return;                    // the swap itself started a new cycle
+    this.revealMs = reveal;
+    this._swap(fn);
+    if (gen !== this.gen || this.held) return;        // the swap itself started a new cycle, or is still at work
+    this._reveal();
+  }
+  _reveal() {
+    const gen = this.gen, reveal = this.revealMs;
     this.state = 'revealing';
     this.sound?.('reveal');
     this._unsnap();
@@ -119,7 +142,7 @@ export class Wipe {
 
   /** Force the board away now. Any queued swap runs first, so nothing is lost. */
   cancel() {
-    this.gen++; this._clearTimers();
+    this.gen++; this.held = 0; this._clearTimers();
     const fn = this.pendingFn; this.pendingFn = null;
     if (fn) try { fn(); } catch (e) { console.error(e); }
     this._hide(); this.state = 'idle'; this._settle();

@@ -12,7 +12,8 @@
 const KEYS = ['map', 'emissiveMap', 'alphaMap', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'lightMap', 'displacementMap', 'specularMap', 'gradientMap'];
 const states = new WeakMap();   // Source -> { canvas, w, h, bmp, released }
 
-function textures(root) {
+/** Every texture that the materials under `root` draw with. */
+export function sceneTextures(root) {
   const out = new Set();
   const add = t => { if (t && t.isTexture) out.add(t); };
   root.traverse(o => {
@@ -46,11 +47,11 @@ function release(texs, minPx) {
   const src = texs[0].source, c = src.data;
   const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
   const known = states.get(src);
-  if (known?.released) return;
-  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return; }
+  if (known?.released) return null;
+  if (!known && (typeof HTMLCanvasElement === 'undefined' || !(c instanceof HTMLCanvasElement) || c.width * c.height < minPx)) { free(); return null; }
   const st = known || { canvas: c, w: c.width, h: c.height, bmp: null, released: false };
   if (known) { st.w = c.width; st.h = c.height; }
-  createImageBitmap(c).then(bmp => {
+  return createImageBitmap(c).then(bmp => {
     if (st.released || (states.get(src) && states.get(src) !== st)) { bmp.close?.(); free(); return; }
     st.bmp?.close?.(); st.bmp = bmp;
     free();                              // free the GPU copy first, so nothing reads the image while it shrinks
@@ -60,11 +61,12 @@ function release(texs, minPx) {
   }).catch(() => { /* leave the canvas as it was */ });
 }
 
-/** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand. */
-export function releaseCanvases(root, minPx = 32768) {
+/** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand.
+    One canvas after another, because each is copied first. Resolves when all of it is free: the next scene waits for that. */
+export async function releaseCanvases(root, minPx = 32768) {
   try {
     const pictures = new Map();   // Source -> the textures that show it
-    for (const t of textures(root)) { const list = pictures.get(t.source); if (list) list.push(t); else pictures.set(t.source, [t]); }
-    for (const texs of pictures.values()) release(texs, minPx);
+    for (const t of sceneTextures(root)) { const list = pictures.get(t.source); if (list) list.push(t); else pictures.set(t.source, [t]); }
+    for (const texs of pictures.values()) await release(texs, minPx);
   } catch { /* memory housekeeping must never break a race */ }
 }

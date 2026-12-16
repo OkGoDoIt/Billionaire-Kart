@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sky, SKY_PRESETS } from './sky.js';
 import { drain } from './uploads.js';
+import { sceneTextures } from './canvasmem.js';
 import { clamp } from '../core/util.js';
 
 /* maxPixelRatio caps sharpness; pixels is a budget of rendered pixels, so a small, dense phone screen can
@@ -17,6 +18,10 @@ export const QUALITY = {
   high:   { label: 'High',   maxPixelRatio: 2,   pixels: 2.6e6, msaa: 4, bloom: true,  shadow: 2048, shadowRange: 55, particles: 1,   aniso: 8, scenery: 1 },
   ultra:  { label: 'Ultra',  maxPixelRatio: 3,   pixels: 5e6,   msaa: 4, bloom: true,  shadow: 4096, shadowRange: 75, particles: 1,   aniso: 16, scenery: 1 },
 };
+
+const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
+/** Let the browser finish what it has on hand, and take back what is no longer used. */
+export const breath = (ms = 0) => new Promise(r => setTimeout(r, ms));
 
 export function detectQuality() {
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -341,6 +346,23 @@ export class Gfx {
   }
 
   setViews(views) { this.views = views; this.grade.uniforms.uSingle.value = views.length === 1 ? 1 : 0; }
+
+  /** Send the textures under `root` to the graphics card, with a pause after every few. Each is copied on its way there, and
+      a page gets such copies back only between its tasks: a track's sheets all at once held over half a gigabyte more than
+      they take, which is how an iPhone came to end the page as a race began. Stops when `gone()` says the scene has. */
+  async sendTextures(root, gone = () => false) {
+    const seen = new Set(), r = this.renderer;
+    let pixels = 0;
+    for (const t of sceneTextures(root)) {
+      const image = t.image, n = image ? image.width * image.height : 0;
+      if (!n || t.isRenderTargetTexture || seen.has(t.source)) continue;
+      seen.add(t.source); r.initTexture(t);
+      if ((pixels += n) < STEP_PIXELS) continue;
+      pixels = 0; r.getContext().flush();
+      await breath();
+      if (gone()) return;
+    }
+  }
 
   /**
    * Draw the whole scene once, off screen: every object, shown or hidden, in view or not, shadows included.

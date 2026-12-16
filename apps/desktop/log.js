@@ -16,7 +16,7 @@ function clean(text, home = os.homedir()) {
   let s = String(text).replace(/[\r\n]+\s*/g, ' | ');
   if (home && home.length > 2) for (const h of [home, home.replace(/\\/g, '/'), home.replace(/\\/g, '\\\\'), encodeURI(home.replace(/\\/g, '/'))]) s = s.split(h).join('~');
   s = s.replace(/([?&#](?:room|i|c|moved)=)[^\s&#'")]*/gi, '$1…').replace(/(--room=|\bbkart:\/\/)\S*/gi, '$1…')
-    .replace(/(https?:\/\/[^\s?#'")]*)[?#][^\s'")]*/gi, '$1').replace(/(\/s\/)[A-Za-z0-9]{8,}/g, '$1…');
+    .replace(/(https?:\/\/[^\s?#'")]*)[?#][^\s'")]*/gi, '$1').replace(/(\/[rs]\/)[A-Za-z0-9]{4,}/g, '$1…');
   return s.length > LINE_MAX ? s.slice(0, LINE_MAX) + '…' : s;
 }
 

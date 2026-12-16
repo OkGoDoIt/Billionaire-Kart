@@ -108,8 +108,8 @@ final class ServicesTests: XCTestCase {
         func link(_ id: String, _ code: String? = nil, _ p: [String: String] = [:]) -> String? {
             GameParty.link(activity: id, partyCode: code, properties: p)?.absoluteString.replacingOccurrences(of: GameParty.site, with: "")
         }
-        XCTAssertEqual(link("bk.activity.friends", "000-443"), "?room=BCDF")
-        XCTAssertEqual(link("bk.activity.friends", "2MP4-9CMF"), "?c=2MP4-9CMF")   // begun in the Games app
+        XCTAssertEqual(link("bk.activity.friends", "000-443"), "?a=bk.activity.friends&c=000-443")
+        XCTAssertEqual(link("bk.activity.friends", "2MP4-9CMF"), "?a=bk.activity.friends&c=2MP4-9CMF")   // begun in the Games app
         XCTAssertEqual(link("bk.activity.friends"), "?go=friends")
         XCTAssertNil(link("bk.activity.friends", "x&go=menu"))
         XCTAssertEqual(link("bk.activity.trial", nil, ["board": "bk.tt150_cupertino"]), "?go=trial&track=apple-park&cc=150")

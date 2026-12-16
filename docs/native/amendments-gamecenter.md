@@ -18,9 +18,14 @@ is in `src/platform/services.js` and `src/ui/boards.js`, with cases in `tools/pl
 - **The party code is the room's number.** Apple takes two equal parts of 2 to 6 with a dash, either all digits or all from
   `23456789CFGHJMPQRVWX`. Eight of our twenty letters (B, D, K, L, N, S, T, and Z) are not in it, so BC-DF is refused. The four letters read in base 20 give at
   most 159,999, which is six digits: BCDF is `000-443`. The page reads the same number (`src/core/party-code.js`).
-- A party that began in the Games app has Apple's own code, such as `2MP4-9CMF`. It arrives as `/play?c=2MP4-9CMF`, and the server keeps one room for it.
-- An invitation and a challenge arrive as game links (`?room=`, `?c=`, `?go=trial&track=&cc=150`) and follow the rules of every link. The fallback
-  address for older systems is `/play`, to which Apple adds `?a=<activity>&c=<party code>`.
+- A party that began in the Games app has Apple's own code, such as `2MP4-9CMF`. The server keeps one room for it.
+- An invitation arrives as the link that Apple itself gives to older systems, `/play?a=bk.activity.friends&c=<party code>`, and a challenge as
+  `/play?go=trial&track=<id>&cc=150`. Both follow the rules of every link.
+- **Who invited whom** needs no Game Center id. The inviter's `invite {room, via: 'gamecenter'}` and the friend's `room_enter {room, how: 'gamecenter'}`
+  (from `a=` in the link) name the same room, each with our own player id. A Game Center id would add nothing, because Apple does not say who sent an
+  invitation.
+- **No Game Center id leaves the device.** `gamePlayerID` is compared, and kept in `scores.json`, only to tell that another player signed in. The page gets the
+  nickname, as a suggestion that the player sees and can change. Neither is logged.
 - The activity begins with the first invitation, not with the room: Apple hears of a room only when the player invites somebody.
 - The listener is registered **after** sign-in. Apple's engineers say that activities wait for that, and that registering earlier does not work
   ([forum, 813396](https://developer.apple.com/forums/thread/813396)). The plan said the opposite.

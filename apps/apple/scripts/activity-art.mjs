@@ -22,16 +22,17 @@ const { TRACKS } = await import(join(REPO, 'src/content/tracks.js'));
 const NEUTRAL = { 'apple-park': 'cupertino', 'wework-memorial': 'coworking' };   // as in gamekit.mjs, which writes its files when it is imported
 const challengeId = track => `bk.challenge.tt150_${(NEUTRAL[track] ?? track).replaceAll('-', '_')}`;
 
-/* Race seconds, racer, and seed of each picture. `front`: from ahead of the kart, this many meters, looking back at it. */
+/* Race seconds, racer, and seed of each picture. `front`: from this many meters ahead of the middle of the field, looking back;
+   `h` and `lat` say how high and how far to the side the camera is. */
 const SHOTS = {
-  friends: { track: 'bliss-hills', r: 'elon', seed: 4, at: 4.2, front: 11, h: 3.4 },
-  trial: { track: 'davos', r: 'elon', seed: 4, at: 29.5 },
+  friends: { track: 'silicon-valley', r: 'elon', seed: 4, at: 0.02, front: 13, h: 2.8, lat: 1 },
+  trial: { track: 'burning-circuit', r: 'murdoch', seed: 9, at: 27 },
   'silicon-valley': { r: 'larrysergey', seed: 4, at: 35.4 }, 'bliss-hills': { r: 'bill', seed: 4, at: 13.5 },
   'crypto-cove': { r: 'jensen', seed: 4, at: 18 }, 'datacenter-dash': { r: 'satya', seed: 4, at: 11.1 },
   'capitol-hill': { r: 'trump', seed: 4, at: 20.1 }, 'burning-circuit': { r: 'murdoch', seed: 9, at: 16.6 },
   'mars-colony': { r: 'elon', seed: 4, at: 17.9 }, 'singularity-speedway': { r: 'sam', seed: 4, at: 6.6 },
-  davos: { r: 'elon', seed: 4, at: 29.5 }, 'international-waters': { r: 'bezos', seed: 4, at: 29.4 },
-  'wework-memorial': { r: 'holmes', seed: 4, at: 5.5 }, 'boring-tunnel': { r: 'elon', seed: 4, at: 24 },
+  davos: { r: 'elon', seed: 4, at: 29.5 }, 'international-waters': { r: 'bezos', seed: 4, at: 24 },
+  'wework-memorial': { r: 'holmes', seed: 4, at: 7 }, 'boring-tunnel': { r: 'elon', seed: 4, at: 24 },
   'apple-park': { r: 'cook', seed: 4, at: 5.5 },
 };
 for (const t of TRACKS) if (!SHOTS[t.id]) { console.error(`activity-art: no picture for the track "${t.id}": add one to SHOTS`); process.exit(1); }
@@ -63,9 +64,9 @@ try {
     const at = () => page.evaluate('BK.race.time');
     for (const time of tries ?? [s.at]) {
       while (await at() < time) await page.clock.runFor(Math.max(16, Math.min(400, Math.round((time - await at()) * 1000))));
-      await page.evaluate(({ front, h }) => {
-        const me = BK.race.players[0], cam = BK.session.view.views[0].camera;
-        if (front) Object.assign(BK.fly, { s: me.s ?? me.raceDistance, lat: 0, h, back: -front, look: 0 });
+      await page.evaluate(({ front, h, lat }) => {
+        const cam = BK.session.view.views[0].camera, list = BK.race.karts;
+        if (front) Object.assign(BK.fly, { s: list.reduce((n, k) => n + k.raceDistance, 0) / list.length, lat, h, back: -front, look: 0 });
         cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.1, innerWidth, innerHeight);   // up by a tenth
       }, s);
       await page.clock.runFor(34);
@@ -77,9 +78,8 @@ try {
     await ctx.close();
   }
   if (sheet) {
-    const cut = join(dir, 'cut.png'), small = join(dir, 'small-%02d.png'), files = Object.keys(SHOTS).map(k => join(OUT, idOf(k) + '.jpg'));
-    execFileSync('magick', ['-size', '640x360', 'xc:none', '-fill', 'none', '-stroke', '#ffffffb0', '-strokewidth', '2', '-draw', 'rectangle 76,52 564,308', cut]);
-    execFileSync('magick', [...files, '-resize', '640x360', 'null:', cut, '-layers', 'composite', small]);
-    execFileSync('magick', ['montage', join(dir, 'small-*.png'), '-tile', '4x', '-geometry', '480x270+6+6', '-background', '#12142b', '-quality', '82', join(OUT, '..', 'game-center-sheet.jpg')]);
+    const tile = k => ['(', join(OUT, idOf(k) + '.jpg'), '-resize', '480x270!', '-fill', 'none', '-stroke', 'white', '-draw', 'rectangle 57,39 423,231', '-bordercolor', '#12142b', '-border', '5', ')'];
+    const all = Object.keys(SHOTS), rows = Array.from({ length: Math.ceil(all.length / 4) }, (_, i) => ['(', ...all.slice(i * 4, i * 4 + 4).flatMap(tile), '+append', ')']).flat();
+    execFileSync('magick', [...rows, '-background', '#12142b', '-append', '-quality', '62', join(OUT, '..', 'game-center-sheet.jpg')]);
   }
 } finally { await browser.close(); server.close(); await rm(dir, { recursive: true, force: true }); }

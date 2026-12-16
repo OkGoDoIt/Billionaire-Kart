@@ -37,6 +37,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var display: ExternalDisplay?
     /// Game Center (3.6.12).
     private var services: Services!
+    /// The online room, and the app's own ways to invite friends into it (GameRoom.swift).
+    private(set) lazy var rooms = RoomWatch.attach(to: bridge)
+    private(set) lazy var invites = Invites.attach(to: bridge)
 
     private var webView: WKWebView!
     private let splash = UIView()
@@ -244,7 +247,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
             "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
-        ]
+        ].merging(invites.shellFields) { mine, _ in mine }
     }
 
     // MARK: links and lifecycle (from SceneDelegate)
@@ -298,12 +301,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #if DEBUG
         haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
         pads = Pads.attach(to: bridge, pretend: config.pretendPad)
-        services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
+        let fakeGameCenter = config.fakeGameCenter
         #else
         haptics = Haptics.attach(to: bridge, logOnly: false)
         pads = Pads.attach(to: bridge, pretend: nil)
-        services = Services.attach(to: bridge, host: self, fake: false)
+        let fakeGameCenter = false
         #endif
+        _ = (rooms, invites)
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
 
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }

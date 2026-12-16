@@ -7,11 +7,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
 import { canvasTex, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
+import { joinSolids } from '../render/solids.js';
 
 const tintable = (color, rough = 0.7) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, envMapIntensity: 0.6 }); m.userData.tintable = true; return m; };
 const WOOD = plastic(0x8a5a36, 0.9), WOOD_DARK = plastic(0x5e3b22, 0.9), STRAW = plastic(0xd9b26a, 0.95), BAMBOO = plastic(0xc9a46a, 0.8);
 const GOLD = paint(0xffc23a, { rough: 0.3, metal: 0.6, clear: 0.4 });
 const SHELL = paint(0xf6f4ef, { rough: 0.28, clear: 0.8 }), GLASS = plastic(0x1d3346, 0.15, 0.6);
+const matteOf = m => m.isMeshPhysicalMaterial ? plastic(m.color.getHex(), m.roughness, m.metalness) : m;
+/** Take the clear coat off a prop's paint, so joinSolids can draw it together with the plain parts. For props too far from the road for the gloss to show. */
+export function matte(root) { root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) o.material = matteOf(o.material); }); return root; }
+/** The same picture on several flat panels of one prop, in one mesh. panels: [center, yaw, w, h]. */
+const picture = (map, rough, panels) => { const q = new Quads(); for (const [c, yaw, w, h] of panels) q.panel(c, yaw, w, h, [0, 0, 1, 1]); return new THREE.Mesh(q.geometry(), new THREE.MeshStandardMaterial({ map, roughness: rough })); };
 const FONT = '"Luckiest Guy", "Arial Black", sans-serif';
 
 /** A twisted foil dog in profile. Each swollen segment pinches into the next. */
@@ -95,11 +101,10 @@ export function superyacht(name = 'LIQUIDITY', { accent = 0x14213d, L = 40, bigN
     b.add('dark', box(0.2, TN.h + 0.3, TN.w + 0.3, 0.06, 1), { p: [0, TN.y, TN.z] });
   }
   const mats = { hull: SHELL, stripe: paint(accent, { rough: 0.3, clear: 0.6 }), deck: plastic(0xb98a5a, 0.8), house: SHELL, glass: GLASS, dark: MAT.dark, pad: plastic(0x2b3440, 0.7), gold: GOLD, wood: plastic(0xb98a5a, 0.8), rail: MAT.chrome };
-  grp.add(b.build(mats));
+  grp.add(matte(b.build(mats)));
   // the name on the stern transom
   const tex = nameTex(name, { bg: '#f6f4ef', fg: '#' + new THREE.Color(accent).getHexString(), size: 92 });
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 }));
-  plate.position.set(0, 2.15, -h - 0.02); plate.rotation.y = Math.PI; grp.add(plate);
+  const plates = [[[0, 2.15, -h - 0.02], Math.PI, 6.4, 1.6]];
   const big = bigName ? nameTex(name, { w: 1024, h: 180, bg: '#f6f4ef', fg: '#' + new THREE.Color(accent).getHexString(), size: 160 }) : null;
   // the bow plate follows the hull as it narrows toward the bow: the hull's half-width over the plate's height, from the loft's own rings
   // (a plate set square at one x had its aft end, and the first letters, inside the hull)
@@ -110,15 +115,13 @@ export function superyacht(name = 'LIQUIDITY', { accent = 0x14213d, L = 40, bigN
   const xc = Math.max(...[0, 0.25, 0.5, 0.75, 1].map(t => { const z = za + 6 * t; return hullX(z) - slope * (z - zc); })) + 0.06;
   if (topName) {
     const top = nameTex(name, { w: 1024, h: 232, bg: '#f6f4ef', fg: '#' + new THREE.Color(accent).getHexString(), size: 200 });
-    for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(TN.w, TN.h), new THREE.MeshStandardMaterial({ map: top, roughness: 0.4 })); m.position.set(s * 0.12, TN.y, TN.z); m.rotation.y = s * Math.PI / 2; grp.add(m); }
+    grp.add(picture(tex, 0.4, plates), picture(top, 0.4, [1, -1].map(s => [[s * 0.12, TN.y, TN.z], s * Math.PI / 2, TN.w, TN.h])));
     return grp;
   }
-  for (const s of [1, -1]) {   // and along the bow, readable from the shore (or right down the hull, huge)
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(big ? 16 : 6, big ? 2.8 : 1.5), new THREE.MeshStandardMaterial({ map: big || tex, roughness: 0.4, transparent: false }));
-    if (big) { side.position.set(s * 4.7, 1.9, -h * 0.05); side.rotation.y = s * Math.PI / 2; }
-    else { side.position.set(s * xc, 2.4, zc); side.rotation.y = s * (Math.PI / 2 + Math.atan(slope)); }
-    grp.add(side);
-  }
+  // and along the bow, readable from the shore (or right down the hull, huge)
+  if (big) grp.add(picture(big, 0.4, [1, -1].map(s => [[s * 4.7, 1.9, -h * 0.05], s * Math.PI / 2, 16, 2.8])));
+  else for (const s of [1, -1]) plates.push([[s * xc, 2.4, zc], s * (Math.PI / 2 + Math.atan(slope)), 6, 1.5]);
+  grp.add(picture(tex, 0.4, plates));
   return grp;
 }
 
@@ -142,13 +145,14 @@ export function lighthouse({ H = 30 } = {}) {
   b.add('dark', sphere(0.35, 10, 8), { p: [0, top + 6.2, 0] });
   b.add('lamp', sphere(1.0, 16, 12), { p: [0, top + 2.1, 0] });
   grp.add(b.build({ stone: plastic(0x8f857c, 0.95), red: paint(0xe23b3b, { rough: 0.45, clear: 0.3 }), white: paint(0xf7f3ea, { rough: 0.45, clear: 0.3 }), dark: MAT.dark, glass: new THREE.MeshStandardMaterial({ color: 0xfff1c4, emissive: 0xffd27a, emissiveIntensity: 0.5, transparent: true, opacity: 0.45, roughness: 0.1 }), lamp: glow(0xfff0b0, 4) }));
+  matte(grp);
   // two opposed light cones on a pivot
   const pivot = new THREE.Group(); pivot.position.y = top + 2.1;
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  for (const s of [1, -1]) {
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  pivot.add(new THREE.Mesh(mergeGeometries([1, -1].map(s => {
     const g = new THREE.ConeGeometry(5, 46, 20, 1, true); g.translate(0, -23, 0); g.rotateZ(s * Math.PI / 2);
-    pivot.add(new THREE.Mesh(g, beamMat));
-  }
+    return g;
+  })), beamMat));
   grp.add(pivot); grp.userData.beam = pivot;
   return grp;
 }
@@ -170,14 +174,13 @@ export function beachClub(title = 'THE EXCHANGE') {
   for (let i = 0; i < 6; i++) { b.add('dark', cyl(0.06, 0.06, 1.0, 5), { p: [-4 + i * 1.6, 2.0, -1.9] }); b.add('stool', cyl(0.36, 0.36, 0.16, 12), { p: [-4 + i * 1.6, 2.55, -1.9] }); }
   b.add('dark', box(9, 2.2, 0.3, 0.1, 1), { p: [0, 3.0, -5.6] });                    // back shelf
   for (let i = 0; i < 10; i++) b.add(i % 2 ? 'bottleA' : 'bottleB', cyl(0.12, 0.14, 0.6, 8), { p: [-3.8 + i * 0.85, 3.6, -5.35] });
-  grp.add(b.build({ wood: WOOD, dark: WOOD_DARK, bamboo: BAMBOO, straw: STRAW, strawD: plastic(0xb08a4a, 0.95), gold: GOLD, stool: paint(0xff6a3d, { rough: 0.5 }), bottleA: glow(0x35e0ff, 1.2), bottleB: glow(0xff9f43, 1.2) }));
   // crooked sign on two posts at the front
-  const sb = new ModelBuilder();
-  for (const x of [-4.2, 4.2]) sb.add('post', cyl(0.18, 0.2, 4.6, 8), { p: [x, 2.3, 0] });
-  const posts = sb.build({ post: WOOD_DARK }); posts.position.z = 10.5; grp.add(posts);
+  for (const x of [-4.2, 4.2]) b.add('dark', cyl(0.18, 0.2, 4.6, 8), { p: [x, 2.3, 10.5] });
+  b.add('dark', new THREE.BoxGeometry(9.6, 2.0, 0.3), { p: [0, 4.0, 10.7], r: [0, 0, -0.09] });
+  grp.add(matte(b.build({ wood: WOOD, dark: WOOD_DARK, bamboo: BAMBOO, straw: STRAW, strawD: plastic(0xb08a4a, 0.95), gold: GOLD, stool: paint(0xff6a3d, { rough: 0.5 }), bottleA: glow(0x35e0ff, 1.2), bottleB: glow(0xff9f43, 1.2) })));
   const tex = nameTex(title, { w: 768, h: 160, bg: '#2a1b10', fg: '#ffc23a', stroke: '#120a04', size: 110 });
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.0, 0.3), [WOOD_DARK, WOOD_DARK, WOOD_DARK, WOOD_DARK, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.15 }), WOOD_DARK]);
-  sign.position.set(0, 4.0, 10.7); sign.rotation.z = -0.09; grp.add(sign);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 2.0), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.15 }));
+  sign.position.set(0, 4.0, 10.86); sign.rotation.z = -0.09; grp.add(sign);
   return grp;
 }
 
@@ -210,7 +213,8 @@ export function tikiTorch({ h = 3.2 } = {}) {
   b.add('cup', lathe([[0.12, 0], [0.26, 0.2], [0.28, 0.45], [0.2, 0.5]], 10), { p: [0, h, 0] });
   b.add('flame', cone(0.2, 0.7, 8), { p: [0, h + 0.75, 0] });
   b.add('flame2', sphere(0.2, 8, 6), { p: [0, h + 0.5, 0] });
-  return b.build({ bamboo: BAMBOO, knot: WOOD_DARK, cup: WOOD_DARK, flame: glow(0xffa21f, 3), flame2: glow(0xffd04a, 3) }, { cast: false });
+  const grp = b.build({ bamboo: BAMBOO, knot: WOOD_DARK, cup: WOOD_DARK, flame: glow(0xffa21f, 3), flame2: glow(0xffd04a, 3) }, { cast: false });
+  joinSolids(grp); return grp;   // joined here, before it is instanced
 }
 
 /** Marker buoy for the bay. label: a little board on the mast (the obstacle buoy is a "stablecoin"). */
@@ -220,7 +224,8 @@ export function buoy(color = 0xff6a3d, label = null) {
   b.add('band', cyl(1.02, 1.02, 0.3, 16, true), { p: [0, 0.75, 0] });
   b.add('dark', cyl(0.08, 0.08, label ? 2.4 : 1.4, 6), { p: [0, label ? 2.4 : 1.9, 0] });
   b.add('lamp', sphere(0.2, 8, 6), { p: [0, label ? 3.65 : 2.65, 0] });
-  const grp = b.build({ body: paint(color, { rough: 0.4 }), band: paint(0xf7f3ea, { rough: 0.4 }), dark: MAT.dark, lamp: glow(0xffd04a, 3) });
+  const grp = matte(b.build({ body: paint(color, { rough: 0.4 }), band: paint(0xf7f3ea, { rough: 0.4 }), dark: MAT.dark, lamp: glow(0xffd04a, 3) }));
+  joinSolids(grp);
   if (label) { const l = labelBoard(label, 2.2, 0.7, [0, 2.75, 0], { bg: '#ffffff', fg: '#16a34a' }); l.rotation.y = Math.PI / 2; grp.add(l); }
   return grp;
 }
@@ -230,10 +235,9 @@ const labelCache = new Map();
 function labelBoard(text, w, h, p, { bg = '#ffd23c', fg = '#1a1d29' } = {}) {
   const key = text + bg + fg;
   if (!labelCache.has(key)) labelCache.set(key, new THREE.MeshStandardMaterial({ map: nameTex(text, { w: 512, h: Math.round(512 * h / w), bg, fg, size: 96 }), roughness: 0.6 }));
-  const m = labelCache.get(key), g = new THREE.Group();
-  for (const s of [1, -1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.z = s * 0.03; q.rotation.y = s > 0 ? 0 : Math.PI; g.add(q); }
-  g.position.set(p[0], p[1], p[2]);
-  return g;
+  const q = new Quads(); for (const s of [1, -1]) q.panel([0, 0, s * 0.03], s > 0 ? 0 : Math.PI, w, h, [0, 0, 1, 1]);
+  const m = new THREE.Mesh(q.geometry(), labelCache.get(key)); m.position.set(p[0], p[1], p[2]);
+  return m;
 }
 
 /* ---------- obstacles ---------- */
@@ -259,7 +263,8 @@ export function crab() {
     b.add('pupil', sphere(0.07, 8, 6), { p: [0.92, 1.58, s * 0.25] });
   }
   b.add('stick', cyl(0.04, 0.04, 1.6, 5), { p: [-0.3, 1.9, 0] });
-  const grp = b.build({ shell: paint(0xff5a2a, { rough: 0.35, clear: 0.7 }), belly: plastic(0xffc49a, 0.6), claw: paint(0xe2401b, { rough: 0.35 }), eye: plastic(0xffffff, 0.3), pupil: MAT.black, stick: MAT.dark });
+  const grp = b.build({ shell: paint(0xff5a2a, { rough: 0.35, clear: 0.7 }), belly: plastic(0xffc49a, 0.6), claw: plastic(0xe2401b, 0.35), eye: plastic(0xffffff, 0.3), pupil: MAT.black, stick: MAT.dark });
+  joinSolids(grp);
   // a flag on its back: it only ever moves sideways
   const flag = labelBoard('CRAB MARKET', 2.0, 0.62, [-0.3, 2.45, 0], { bg: '#ffffff', fg: '#e2401b' }); flag.rotation.y = Math.PI / 2; grp.add(flag);
   return grp;
@@ -274,7 +279,8 @@ export function chest() {
   b.add('gold', box(0.3, 0.4, 0.12, 0.05, 1), { p: [0, 0.9, 0.67] });
   for (let i = 0; i < 9; i++) b.add('coin', cyl(0.2, 0.2, 0.06, 12), { p: [-0.6 + (i % 5) * 0.3, 1.15 + Math.floor(i / 5) * 0.1, 0.25 - (i % 3) * 0.2], r: [0.3 * (i % 3), 0, 0.2] });
   b.add('stick', cyl(0.05, 0.05, 1.8, 5), { p: [0.6, 1.6, -0.3] });
-  const grp = b.build({ wood: plastic(0x7a4a26, 0.85), gold: GOLD, coin: glow(0xffc23a, 0.6), stick: WOOD_DARK });
+  const grp = matte(b.build({ wood: plastic(0x7a4a26, 0.85), gold: GOLD, coin: glow(0xffc23a, 0.6), stick: WOOD_DARK }));
+  joinSolids(grp);
   // the road runs along X here, so the board faces along X
   const sign = labelBoard('KEYS LOST', 1.9, 0.62, [0.6, 2.3, -0.3], { bg: '#ffd23c', fg: '#1a1d29' }); sign.rotation.y = Math.PI / 2; grp.add(sign);
   return grp;
@@ -306,16 +312,19 @@ export function laserBull() {
   }
   b.add('gold', tube([[0, P + 8.4, -7.6], [0, P + 10.6, -9.0], [0.4, P + 12.4, -8.6], [0.8, P + 12.9, -7.4]], 0.32, 16, 6));   // tail up
   b.add('dark', sphere(0.6, 10, 8), { p: [0.8, P + 13.0, -7.2] });
-  grp.add(b.build({ stone: plastic(0x2a2d36, 0.5, 0.2), trim: GOLD, gold: GOLD_STATUE, dark: plastic(0x6b4a12, 0.5, 0.5), horn: paint(0xfff3d6, { rough: 0.35 }), eye: glow(0xff2a2a, 3) }));
+  grp.add(b.build({ stone: plastic(0x2a2d36, 0.5, 0.2), trim: matteOf(GOLD), gold: GOLD_STATUE, dark: plastic(0x6b4a12, 0.5, 0.5), horn: plastic(0xfff3d6, 0.35), eye: glow(0xff2a2a, 3) }));
   // two red laser beams from the eyes
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffd0d0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  // the core and the halo around it are one mesh: their colors and strengths are in the geometry
+  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const laser = (r, seg, color, alpha) => {
+    const g = new THREE.CylinderGeometry(r, r, 200, seg, 1, true), n = g.attributes.position.count, c = new THREE.Color(color); g.rotateX(Math.PI / 2); g.translate(0, 0, 100);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b, alpha]).flat(), 4)); return g;
+  };
+  const beam = mergeGeometries([laser(0.5, 8, 0xff3030, 0.75), laser(0.18, 6, 0xffd0d0, 0.9)]);
   const beams = [];
   for (const s of [1, -1]) {
     const pv = new THREE.Group(); pv.position.set(s * 1.55, P + 8.2, 10.5);
-    const g = new THREE.CylinderGeometry(0.5, 0.5, 200, 8, 1, true); g.rotateX(Math.PI / 2); g.translate(0, 0, 100);
-    const c = new THREE.CylinderGeometry(0.18, 0.18, 200, 6, 1, true); c.rotateX(Math.PI / 2); c.translate(0, 0, 100);
-    pv.add(new THREE.Mesh(g, beamMat)); pv.add(new THREE.Mesh(c, coreMat));
+    pv.add(new THREE.Mesh(beam, beamMat));
     grp.add(pv); beams.push(pv);
   }
   grp.userData.beams = beams;
@@ -331,7 +340,7 @@ export function chartRocket() {
   b.add('red', cyl(R * 1.02, R * 1.02, 0.5, 20, true), { p: [0, 0, L * 0.12], r: [Math.PI / 2, 0, 0] });
   b.add('glass', sphere(0.5, 12, 10), { p: [0, R * 0.75, L * 0.18] });
   b.add('flame', cone(0.8, 2.6, 12), { p: [0, 0, -L * 0.45 - 1.3], r: [-Math.PI / 2, 0, 0] });
-  return b.build({ white: paint(0xf6f7f9, { rough: 0.3 }), red: paint(0xef4444, { rough: 0.4 }), glass: plastic(0x6fd3ff, 0.1, 0.4), flame: glow(0xffa21f, 2.5) }, { cast: false });
+  return matte(b.build({ white: paint(0xf6f7f9, { rough: 0.3 }), red: paint(0xef4444, { rough: 0.4 }), glass: plastic(0x6fd3ff, 0.1, 0.4), flame: glow(0xffa21f, 2.5) }, { cast: false }));
 }
 
 /** Dome tent: a four-sided pyramid with a tintable fly. */
@@ -394,8 +403,8 @@ export function vendingMachine() {
   return grp;
 }
 
-/** Light plane with a tow rope; the banner is added by the caller. Flies along +Z. userData.tail: where the rope ends. */
-export function bannerPlane(color = 0xef4444) {
+/** Light plane towing a banner (map: its texture). Flies along +Z. */
+export function bannerPlane(color, map) {
   const b = new ModelBuilder();
   b.add('body', loft([{ z: -4.2, w: 0.2, h: 0.3, y: 0.3 }, { z: -1, w: 0.55, h: 0.6, y: 0 }, { z: 1.4, w: 0.65, h: 0.7, y: 0 }, { z: 2.4, w: 0.45, h: 0.45, y: 0 }], 16, 3));
   b.add('wing', box(10, 0.16, 1.5, 0.06, 1), { p: [0, 0.55, 0.6] });
@@ -404,25 +413,22 @@ export function bannerPlane(color = 0xef4444) {
   b.add('dark', cyl(0.12, 0.12, 0.3, 8), { p: [0, 0, 2.6], r: [Math.PI / 2, 0, 0] });
   b.add('prop', box(2.4, 0.18, 0.05, 0.03, 1), { p: [0, 0, 2.78] });
   b.add('rope', cyl(0.04, 0.04, 14, 4), { p: [0, -0.4, -11], r: [Math.PI / 2, 0, 0] });
-  const grp = b.build({ body: paint(color, { rough: 0.4 }), wing: paint(0xf6f7f9, { rough: 0.4 }), dark: MAT.dark, prop: MAT.dark, rope: MAT.dark }, { cast: false });
-  grp.userData.tail = [0, -0.4, -18];
+  const grp = matte(b.build({ body: paint(color, { rough: 0.4 }), wing: paint(0xf6f7f9, { rough: 0.4 }), dark: MAT.dark, prop: MAT.dark, rope: MAT.dark }, { cast: false }));
+  grp.add(picture(map, 0.7, [1, -1].map(s => [[s * 0.04, -1.2, -18 - 15], s * Math.PI / 2, 30, 4.9])));
   return grp;
 }
 
-/** Speedboat about 11 m long, bow along +Z, with a name panel down each side (map: a texture, or null). */
-export function speedboat(map = null, color = 0x14213d) {
+/** Speedboat about 11 m long, bow along +Z, with its name (map: a texture) down each side and on a flag. */
+export function speedboat(map, color = 0x14213d) {
   const grp = new THREE.Group(), b = new ModelBuilder();
   b.add('hull', loft([{ z: -5.4, w: 1.9, h: 0.9, y: 0.7, n: 3 }, { z: -2, w: 2.1, h: 1.0, y: 0.7, n: 3 }, { z: 2.5, w: 1.7, h: 0.95, y: 0.8, n: 2.6 }, { z: 5.4, w: 0.15, h: 0.6, y: 1.3, n: 2.2 }], 20, 4));
   b.add('deck', box(3.4, 0.2, 6, 0.05, 1), { p: [0, 1.55, -1.6] });
   b.add('glass', box(3.2, 0.9, 0.1, 0.05, 1), { p: [0, 2.0, 1.4], r: [-0.5, 0, 0] });
   b.add('dark', box(1.0, 1.2, 0.8, 0.1, 1), { p: [0, 1.6, -5.6] });
-  grp.add(b.build({ hull: paint(0xf6f4ef, { rough: 0.3 }), deck: plastic(0xb98a5a, 0.8), glass: GLASS, dark: MAT.dark }));
-  const stripe = new ModelBuilder(); stripe.add('s', loft([{ z: -5.42, w: 1.93, h: 0.18, y: 0.95, n: 4 }, { z: 2.5, w: 1.73, h: 0.18, y: 1.0, n: 4 }, { z: 5.2, w: 0.3, h: 0.16, y: 1.3, n: 4 }], 16, 3));
-  grp.add(stripe.build({ s: paint(color, { rough: 0.3 }) }));
-  if (map) for (const s of [1, -1]) {
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 1.3), new THREE.MeshStandardMaterial({ map, roughness: 0.5 }));
-    q.position.set(s * 2.08, 1.15, -0.8); q.rotation.y = s * Math.PI / 2; grp.add(q);
-  }
+  b.add('dark', cyl(0.12, 0.12, 7.6, 6), { p: [0, 4.6, -2.5] });   // the flag's mast
+  b.add('stripe', loft([{ z: -5.42, w: 1.93, h: 0.18, y: 0.95, n: 4 }, { z: 2.5, w: 1.73, h: 0.18, y: 1.0, n: 4 }, { z: 5.2, w: 0.3, h: 0.16, y: 1.3, n: 4 }], 16, 3));
+  grp.add(matte(b.build({ hull: paint(0xf6f4ef, { rough: 0.3 }), deck: plastic(0xb98a5a, 0.8), glass: GLASS, dark: MAT.dark, stripe: paint(color, { rough: 0.3 }) })));
+  grp.add(picture(map, 0.55, [1, -1].flatMap(s => [[[s * 2.08, 1.15, -0.8], s * Math.PI / 2, 7.5, 1.3], [[s * 0.03, 7.4, -2.5 + s * 0.03], s * Math.PI / 2, 13, 2.3]])));
   return grp;
 }
 
@@ -455,10 +461,11 @@ export class Quads {
   }
 }
 
-/** Merges placed static props into one mesh per material, so a whole set costs a few draw calls. */
-export function makeBaker(group, shadows) {
+/** Merges placed static props into one mesh per material, so a whole set costs a few draw calls.
+    solid: the paints are made matte, and what each flush() adds stands in a group of its own, so joinSolids can draw a whole set at once. */
+export function makeBaker(group, shadows, { solid = false } = {}) {
   const buckets = new Map();
-  const push = (mat, g, cast) => { let b = buckets.get(mat); if (!b) buckets.set(mat, b = [[], []]); b[cast && !mat.transparent ? 0 : 1].push(g); };
+  const push = (mat, g, cast) => { if (solid) mat = matteOf(mat); let b = buckets.get(mat); if (!b) buckets.set(mat, b = [[], []]); b[cast && !mat.transparent ? 0 : 1].push(g); };
   const norm = (geo, matrix) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
@@ -484,11 +491,12 @@ export function makeBaker(group, shadows) {
     builder(b, mats, cast = true) { const grp = b.build(mats); grp.traverse(o => { if (o.isMesh) push(o.material, norm(o.geometry, null), cast); }); },
     geo(mat, g, cast = false) { push(mat, norm(g, null), cast); },
     flush() {
+      const into = solid ? new THREE.Group() : group; if (solid) group.add(into);
       for (const [mat, lists] of buckets) lists.forEach((list, k) => {
         if (!list.length) return;
         const geo = mergeGeometries(list, false); list.forEach(g => g.dispose());
         geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; group.add(m);
+        const m = new THREE.Mesh(geo, mat); m.castShadow = k === 0 && shadows; m.receiveShadow = false; m.matrixAutoUpdate = false; m.userData.part = solid; into.add(m);
       });
       buckets.clear();
     },

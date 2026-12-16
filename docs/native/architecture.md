@@ -980,7 +980,7 @@ export const TRIAL_FLOOR_MS = { 'silicon-valley': 0 /* … one entry per track, 
 Platform ids (derived by each shell, never stored in the web):
 | Service | Achievement id | Leaderboard id |
 |---|---|---|
-| Game Center | `bk.ach.<id>` | `bk.<boardId>`, with a neutral name for two tracks (`BOARD_TRACK` in `gamekit.mjs`) (classic, Low→High, elapsed time, "Best Score") |
+| Game Center | `bk.ach.<id>` | `bk.<boardId>`, with underscores for hyphens and a neutral name for two tracks (`BOARD_TRACK` in `gamekit.mjs`) (classic, Low→High, elapsed time, "Best Score") |
 | Steam | `ACH_<ID UPPERCASE>` | `TT150_<TRACKID UPPERCASE, '-' → '_'>` (ascending, time ms) |
 | Play Games | Console-generated; mapped in `apps/android/app/src/play/res/values/games-ids.xml` (P2) with resource names `ach_<id>` / `lb_<boardId with '-' → '_'>` | same file |
 

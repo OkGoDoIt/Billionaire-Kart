@@ -68,18 +68,18 @@ enum GameCenterIds {
     ]
     /// Each board's id in Game Center.
     static let boardIds: [String: String] = [
-        "tt150_silicon-valley": "bk.tt150_silicon-valley",
-        "tt150_bliss-hills": "bk.tt150_bliss-hills",
-        "tt150_crypto-cove": "bk.tt150_crypto-cove",
-        "tt150_datacenter-dash": "bk.tt150_datacenter-dash",
-        "tt150_capitol-hill": "bk.tt150_capitol-hill",
-        "tt150_burning-circuit": "bk.tt150_burning-circuit",
-        "tt150_mars-colony": "bk.tt150_mars-colony",
-        "tt150_singularity-speedway": "bk.tt150_singularity-speedway",
+        "tt150_silicon-valley": "bk.tt150_silicon_valley",
+        "tt150_bliss-hills": "bk.tt150_bliss_hills",
+        "tt150_crypto-cove": "bk.tt150_crypto_cove",
+        "tt150_datacenter-dash": "bk.tt150_datacenter_dash",
+        "tt150_capitol-hill": "bk.tt150_capitol_hill",
+        "tt150_burning-circuit": "bk.tt150_burning_circuit",
+        "tt150_mars-colony": "bk.tt150_mars_colony",
+        "tt150_singularity-speedway": "bk.tt150_singularity_speedway",
         "tt150_davos": "bk.tt150_davos",
-        "tt150_international-waters": "bk.tt150_international-waters",
+        "tt150_international-waters": "bk.tt150_international_waters",
         "tt150_wework-memorial": "bk.tt150_coworking",
-        "tt150_boring-tunnel": "bk.tt150_boring-tunnel",
+        "tt150_boring-tunnel": "bk.tt150_boring_tunnel",
         "tt150_apple-park": "bk.tt150_cupertino",
     ]
     /// The slowest time a board accepts, in milliseconds.

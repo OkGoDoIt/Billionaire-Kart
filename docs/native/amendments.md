@@ -304,7 +304,6 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
     | `metered`, `dataSaver` | The connection costs by the byte (a hotspot too). The player asked to save data | yes | yes | yes | |
     | `lowPower` | Low Power Mode, or Battery Saver | yes | always false | yes | |
     | `thermal` | `nominal`, `fair`, `serious`, or `critical` | yes | yes | Android 10 | Mac |
-    | `battery`, `charging` | 0 to 1, to the nearest 0.1. Plugged in or full counts as charging | yes | | yes | Mac, Linux |
     | `launchMs` | From the start of the process until the first page was asked to load | yes | yes | yes | yes |
     | `installer` | Only if it says more than `BKShell.store`: `testflight`, or the Android package that installed the app | yes | | yes | |
     | `lastExit` | See 43 | yes | yes | Android 11 | yes |
@@ -337,5 +336,5 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
     system's uptime.
 
 Each app has it in one file: `apps/apple/Shared/DeviceInfo.swift` (Apple TV too), `DeviceInfo.kt`, and `apps/desktop/device.js`.
-Not seen yet, because it needs the real thing: `cellular`, `battery` on an iPhone, `testflight`, and everything on Windows
+Not seen yet, because it needs the real thing: `cellular`, `testflight`, and everything on Windows
 and Linux.

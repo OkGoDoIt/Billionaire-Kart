@@ -17,13 +17,6 @@ const EXITS = ['crash', 'web_process', 'normal'];
 
 /** Only what is known: no null, no empty text, no number that is none. */
 const known = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && !Number.isNaN(v)));
-const tenth = v => Math.round(v * 10) / 10;
-
-/** `pmset -g batt`. A Mac without a battery has no such line. */
-function macBattery(text) {
-  const m = /\b(\d{1,3})%;\s*([a-z ]+)/i.exec(text || '');
-  return m ? { battery: tenth(m[1] / 100), charging: /^(charg|finishing)/i.test(m[2]) } : {};
-}
 
 /** The maker and the model in `reg query HKLM\HARDWARE\DESCRIPTION\System\BIOS`. */
 function windowsModel(text) {
@@ -41,26 +34,13 @@ function linuxVersion(text) {
   const value = name => new RegExp(`^${name}="?([^"\\n]*)"?$`, 'm').exec(text || '')?.[1];
   return [value('NAME'), value('VERSION_ID')].filter(Boolean).join(' ');
 }
-function linuxBattery(root = '/sys/class/power_supply') {
-  let names = [];
-  try { names = fs.readdirSync(root); } catch { /* no such folder */ }
-  for (const n of names) {
-    const at = f => read(path.join(root, n, f));
-    if (at('type') !== 'Battery' || at('scope') === 'Device' || !at('capacity')) continue;   // Device: a controller's or a mouse's
-    return { battery: tenth(at('capacity') / 100), charging: ['Charging', 'Full'].includes(at('status')) };
-  }
-  return {};
-}
 
 /** The parts that need this system's own way of asking. */
 async function machine(platform) {
-  if (platform === 'darwin') {
-    const [model, batt] = await Promise.all([tool('/usr/sbin/sysctl', ['-n', 'hw.model']), tool('/usr/bin/pmset', ['-g', 'batt'])]);
-    return { maker: 'Apple', model: model.trim(), ...macBattery(batt) };
-  }
+  if (platform === 'darwin') return { maker: 'Apple', model: (await tool('/usr/sbin/sysctl', ['-n', 'hw.model'])).trim() };
   if (platform === 'win32') return windowsModel(await tool(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS']));
   const dmi = f => board(read('/sys/class/dmi/id/' + f));
-  return { maker: dmi('sys_vendor'), model: dmi('product_name'), osVersion: linuxVersion(read('/etc/os-release')), ...linuxBattery() };
+  return { maker: dmi('sys_vendor'), model: dmi('product_name'), osVersion: linuxVersion(read('/etc/os-release')) };
 }
 
 /** device.changed: only to a page that has asked, only when something changed, at most one a second, and the last
@@ -146,4 +126,4 @@ class Device {
   }
 }
 
-module.exports = { Device, Changes, known, macBattery, windowsModel, linuxVersion, linuxBattery, GAP_MS };
+module.exports = { Device, Changes, known, windowsModel, linuxVersion };

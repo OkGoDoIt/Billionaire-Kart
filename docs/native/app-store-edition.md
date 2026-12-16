@@ -101,11 +101,11 @@ player, and nothing is used for tracking:
 | Gameplay Content | App functionality | Races, rating, and shared results |
 | Device ID | Analytics | The random id of the statistics |
 | Product Interaction, Performance Data | Analytics | The statistics, with how fast the game runs and how long the app takes to start |
-| Crash Data, Other Diagnostic Data | App functionality, analytics | Script errors, files that did not load, and that the game's page crashed in the run before. What the game runs on ([amendment 41](amendments.md)): the device's model, its system's version, memory, and screen rate, the kind of connection, battery and charging, low power mode and heat, which copy of the game is running, and what the last look for an update came to |
+| Crash Data, Other Diagnostic Data | App functionality, analytics | Script errors, files that did not load, and that the game's page crashed in the run before. What the game runs on ([amendment 41](amendments.md)): the device's model, its system's version, memory, and screen rate, the kind of connection, low power mode, and heat, which copy of the game is running, and what the last look for an update came to |
 | Coarse Location | Analytics | The city of the network address, kept with the statistics |
 
 **Google Play's data safety form** asks for the same in its own words. The statistics hold: Device or other IDs (a random id), App
-interactions, Crash logs, Diagnostics (model, maker, Android version, memory, screen, kind of connection, battery, heat, and
+interactions, Crash logs, Diagnostics (model, maker, Android version, memory, screen, kind of connection, heat, and
 what installed the app), and Approximate location (the city).
 
 **Permission texts** (`Info.plist`): the camera reads a friend's room code, and Photos is asked only to add a picture. iOS

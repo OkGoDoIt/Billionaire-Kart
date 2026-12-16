@@ -9,7 +9,6 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -64,7 +63,6 @@ class DeviceInfo(private val context: Context, private val versions: GameVersion
                     "update" to checked?.let { (result, at) -> mapOf("result" to result, "at" to at) })
             }
             add { mapOf("memoryMb" to ActivityManager.MemoryInfo().also { activities().getMemoryInfo(it) }.totalMem.shr(20).takeIf { it > 0 }) }
-            add { battery() }
             add { mapOf("installer" to installer(installedBy(), BuildConfig.STORE)) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add { mapOf("lastExit" to lastExit()) }
             var now: NetworkCapabilities? = null
@@ -127,13 +125,6 @@ class DeviceInfo(private val context: Context, private val versions: GameVersion
     }
 
     private fun activities() = context.getSystemService(ActivityManager::class.java)
-
-    /** The last battery broadcast, which Android keeps: no permission, and nothing to wait for. */
-    private fun battery(): Map<String, Any?> {
-        val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return emptyMap()
-        return battery(i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false), i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
-            i.getIntExtra(BatteryManager.EXTRA_SCALE, 0), i.getIntExtra(BatteryManager.EXTRA_STATUS, 0))
-    }
 
     private fun installedBy(): String? {
         val pm = context.packageManager
@@ -214,11 +205,6 @@ class DeviceInfo(private val context: Context, private val versions: GameVersion
             PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY, PowerManager.THERMAL_STATUS_SHUTDOWN -> "critical"
             else -> null
         }
-
-        fun battery(present: Boolean, level: Int, scale: Int, status: Int): Map<String, Any?> =
-            if (!present || level < 0 || scale <= 0) emptyMap() // a TV
-            else mapOf("battery" to (level * 10.0 / scale).roundToInt() / 10.0,
-                "charging" to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL))
 
         /** Who installed the app, when BKShell.store does not say it already. */
         fun installer(by: String?, store: String) = by?.takeIf { !(store == "play" && it == "com.android.vending") }

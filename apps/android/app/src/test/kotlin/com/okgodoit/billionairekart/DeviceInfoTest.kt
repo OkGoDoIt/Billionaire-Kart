@@ -3,7 +3,6 @@ package com.okgodoit.billionairekart
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import android.net.NetworkCapabilities
-import android.os.BatteryManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -27,11 +26,6 @@ class DeviceInfoTest {
     @Test fun whatIsNotKnownIsLeftOut() {
         assertEquals(mapOf("model" to "Pixel 9", "metered" to false, "refreshHz" to 0),
             DeviceInfo.known(mapOf("model" to "Pixel 9", "maker" to "", "osVersion" to null, "metered" to false, "refreshHz" to 0)))
-        val charging = BatteryManager.BATTERY_STATUS_CHARGING
-        assertEquals(mapOf("battery" to 0.8, "charging" to true), DeviceInfo.battery(true, 84, 100, charging))
-        assertEquals(mapOf("battery" to 0.1, "charging" to false), DeviceInfo.battery(true, 10, 200, BatteryManager.BATTERY_STATUS_DISCHARGING))
-        assertEquals(emptyMap<String, Any>(), DeviceInfo.battery(false, 100, 100, charging))
-        assertEquals(emptyMap<String, Any>(), DeviceInfo.battery(true, -1, 0, 0))
         assertEquals(listOf(740L, -1L, -1L, -1L), listOf(DeviceInfo.launch(1000, 1740), DeviceInfo.launch(0, 1740), DeviceInfo.launch(1000, 900), DeviceInfo.launch(1000, 3_600_000)))
     }
 

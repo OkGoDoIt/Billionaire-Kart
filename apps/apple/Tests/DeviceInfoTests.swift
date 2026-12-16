@@ -29,7 +29,7 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual(v["emulator"] as? Bool, true)
         XCTAssertTrue((v["model"] as? String)?.contains(",") == true, "\(v["model"] ?? "no model")")
         XCTAssertNotNil(v["network"])
-        for absent in ["battery", "charging", "refreshHz", "cellular", "installer", "lastExit", "update"] { XCTAssertNil(v[absent], absent) }
+        for absent in ["refreshHz", "cellular", "installer", "lastExit", "update"] { XCTAssertNil(v[absent], absent) }
         XCTAssertNotNil(BridgeHost.json(v))
     }
 
@@ -37,9 +37,6 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual([CTRadioAccessTechnologyNR, CTRadioAccessTechnologyNRNSA, CTRadioAccessTechnologyLTE, CTRadioAccessTechnologyHSDPA, CTRadioAccessTechnologyEdge, nil].map(DeviceInfo.generation),
                        ["5g", "5g", "lte", "3g", nil, nil])
         XCTAssertEqual([ProcessInfo.ThermalState.nominal, .fair, .serious, .critical].map(DeviceInfo.word), ["nominal", "fair", "serious", "critical"])
-        XCTAssertEqual(DeviceInfo.battery(level: 0.84, state: .full) as NSDictionary, ["battery": 0.8, "charging": true])
-        XCTAssertEqual(DeviceInfo.battery(level: 0.05, state: .unplugged) as NSDictionary, ["battery": 0.1, "charging": false])
-        XCTAssertTrue(DeviceInfo.battery(level: -1, state: .unknown).isEmpty)
         let t = Date()
         XCTAssertEqual(DeviceInfo.launchMs(from: t, to: t.addingTimeInterval(0.7404)), 740)
         for (a, b) in [(nil, t), (t, nil), (t, t.addingTimeInterval(-1)), (t, t.addingTimeInterval(3600))] { XCTAssertNil(DeviceInfo.launchMs(from: a, to: b)) }

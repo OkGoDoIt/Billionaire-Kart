@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Device, Changes, macBattery, windowsModel, linuxVersion, linuxBattery } = require('../device.js');
+const { Device, Changes, windowsModel, linuxVersion } = require('../device.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-device-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -14,19 +14,9 @@ let n = 0;
 const rig = (o = {}) => new Device({ file: path.join(dir, `exit-${n++}.json`), versions: { running: shipped, visiting: null, checked: null }, send: () => {}, look: async () => ({ model: 'Mac1,1' }), ...o });
 
 test('what the system says becomes the fields, and what it does not say is left out', async () => {
-  assert.deepEqual(macBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t84%; charging; 0:36 remaining present: true"), { battery: 0.8, charging: true });
-  assert.deepEqual(macBattery(" -InternalBattery-0 (id=1)\t5%; discharging; (no estimate) present: true"), { battery: 0.1, charging: false });
-  assert.deepEqual(macBattery("Now drawing from 'AC Power'\n"), {}, 'a Mac without a battery');
   assert.deepEqual(windowsModel('HKEY_LOCAL_MACHINE\\HARDWARE\r\n    SystemManufacturer    REG_SZ    LENOVO\r\n    SystemProductName    REG_SZ    83E1\r\n'), { maker: 'LENOVO', model: '83E1' });
   assert.deepEqual(windowsModel('    SystemProductName    REG_SZ    To Be Filled By O.E.M.\r\n'), { maker: undefined, model: undefined });
   assert.equal(linuxVersion('NAME="SteamOS"\nPRETTY_NAME="SteamOS"\nVERSION_ID=3.7.13\n'), 'SteamOS 3.7.13');
-  const power = path.join(dir, 'power');
-  for (const [name, f] of [['ACAD', { type: 'Mains' }], ['a-pad', { type: 'Battery', scope: 'Device', capacity: '10', status: 'Discharging' }], ['BAT1', { type: 'Battery', capacity: '67', status: 'Full' }]]) {
-    fs.mkdirSync(path.join(power, name), { recursive: true });
-    for (const [k, v] of Object.entries(f)) fs.writeFileSync(path.join(power, name, k), v + '\n');
-  }
-  assert.deepEqual(linuxBattery(power), { battery: 0.7, charging: true }, 'the computer\'s own, not a controller\'s');
-  assert.deepEqual(linuxBattery(path.join(dir, 'none')), {});
 
   const d = rig({ facts: () => ({ refreshHz: null, osVersion: '' }), look: async () => { throw new Error('no'); } });
   const v = await d.info();

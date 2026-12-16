@@ -81,9 +81,6 @@ import CoreTelephony
                                 "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped"]
         if let hz = screen?.maximumFramesPerSecond, hz > 0 { v["refreshHz"] = hz }
         if let checked = versions.checked { v["update"] = checked }
-        #if os(iOS)
-        v.merge(DeviceInfo.battery()) { $1 }
-        #endif
         let loadedAt = self.loadedAt
         queue.async { [self] in
             v["model"] = DeviceInfo.model()
@@ -209,17 +206,6 @@ import CoreTelephony
     }
 
     #if os(iOS)
-    private static func battery() -> [String: Any] {
-        let d = UIDevice.current, was = d.isBatteryMonitoringEnabled
-        d.isBatteryMonitoringEnabled = true   // without it the level is not readable
-        defer { d.isBatteryMonitoringEnabled = was }
-        return battery(level: d.batteryLevel, state: d.batteryState)
-    }
-    static func battery(level: Float, state: UIDevice.BatteryState) -> [String: Any] {
-        guard level >= 0, state != .unknown else { return [:] }   // the Simulator
-        return ["battery": (Double(level) * 10).rounded() / 10, "charging": state != .unplugged]
-    }
-
     /// The generation of the data connection; nil for 2G, which the contract has no word for.
     static func generation(_ technology: String?) -> String? {
         switch technology {

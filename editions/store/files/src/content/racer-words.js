@@ -171,9 +171,9 @@ export const WORDS = {
     bio: 'Matte black, no lights, nothing to hide. Competition is for losers, so he bought second place and closed it.',
     barks: {
       hit: ['That interaction was logged.', 'Deleting that footage…'],
-      boost: ['Zero to one!', 'Total track awareness.', 'Doom lecture at nine, racing at ten!'],
+      boost: ['One to zero!', 'Total track awareness.', 'Doom lecture at nine, racing at ten!'],
       taunt: ['I would short you, but you are already down.', 'Competition is for losers.'],
-      pass: ['I would explain, but you signed an NDA.', 'Zero to one. You’re the zero.'],
+      pass: ['I would explain, but you signed an NDA.', 'There’s one, and there’s zero. You’re the zero.'],
       win: 'We knew. We always know.', lose: 'This result is a consensus view.',
     },
     special: { name: 'Total Awareness', text: 'Your map shows the item every rival is holding. What you do with that is your business.' },
@@ -228,7 +228,7 @@ export const RIVAL_PASS = {
   demis: { jensen: 'Move 37. Outside line.' },
   cook: { bill: 'I’m a kart. You’re a beige box.' },
   bill: { cook: 'It looks like you’re trying to pass me.' },
-  thiel: { sam: 'Zero to one. Lane one is taken.' },
+  thiel: { sam: 'There is only one. Lane one is taken.' },
 };
 
 // Item-specific replies use the existing speech bubble, once per line per human driver per race.

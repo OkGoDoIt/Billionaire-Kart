@@ -8,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** What the WebView loads: always something that can play, and never in circles (docs/native/offline-updates.md). */
 class ShellTest {
@@ -47,6 +49,23 @@ class ShellTest {
         File(dir, "state.json").writeText(JSONObject().put("v", 1).put("shipped", "1".repeat(40)).put("good", kept('2')).put("next", if (fresh) kept('3') else JSONObject.NULL).toString())
         return GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {})
     }
+
+    @Test fun aKeptVersionLoadsOnlyWhenAsked() {
+        versions(fresh = false) // on disk: the usual ones, and a kept one from before
+        val state = File(dir, "state.json")
+        File(dir, "${"5".repeat(40)}.json").writeText(bundle('5', 50).replace("aaaaaaaa", "cccccccc"))
+        state.writeText(JSONObject(state.readText()).put("kept", JSONObject().put("sha", "5".repeat(40)).put("race", "cccccccc")).toString())
+        val f = Fake(); val v = GameVersions(bundle('1', 100), dir, "https://site", true, { it() }, {}); val s = Shell(v, "", f)
+        fun up() { s.onMessage("app.boot"); s.onMessage("app.ready") }
+        fun get() = CountDownLatch(1).let { done -> v.update(true, "cccccccc", { _, _ -> }) { done.countDown() }; assertTrue(done.await(10, TimeUnit.SECONDS)) }
+        s.onNetwork(false); s.start(); up(); assertEquals('2', v.now)
+        get(); assertTrue(s.use {}); up(); assertEquals('5', v.now) // asked for
+        assertTrue(s.use {}); up(); assertEquals('2', v.now); assertFalse(s.use {}) // and left again
+        get(); s.use {}; up(); s.onRendererGone(); up(); assertEquals('2', v.now) // a crash
+        get(); s.onRendererGone(); up(); assertEquals('2', v.now) // ready, but the page never went
+        get(); s.use {}; assertEquals('5', v.now); f.advance(Shell.BOOT_MS); assertEquals('2', v.now) // it does not start
+    }
+
     private val GameVersions.now get() = running.sha.first()
 
     @Test fun aVersionThatStartsIsLeftAlone() {

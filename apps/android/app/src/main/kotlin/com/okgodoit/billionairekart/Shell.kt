@@ -52,8 +52,8 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
 
     private val starting get() = phase == Phase.LOADING || phase == Phase.BOOTING
 
-    fun start(reason: String = "launch", shippedOnly: Boolean = false) {
-        val v = if (shippedOnly || startPath.isNotEmpty()) versions.shipped else versions.pick()
+    fun start(reason: String = "launch", shippedOnly: Boolean = false, wanted: GameVersion? = null) {
+        val v = if (shippedOnly || startPath.isNotEmpty()) versions.shipped else wanted ?: versions.pick()
         val changed = phase != Phase.IDLE && v.sha != versions.running.sha
         versions.loading(v)
         phase = Phase.LOADING
@@ -187,12 +187,13 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         nextCheck = fx.after(ms) { nextCheck = null; check() }
     }
 
-    /** `update.use`: load the version that is ready. False when there is none. */
+    /** `update.use`: load the version that is ready, or leave a kept one for the usual one. False when there is no other. */
     fun use(beforeLoad: () -> Unit): Boolean {
-        if (versions.pick().sha == versions.running.sha) return false
+        val v = versions.wanted()
+        if (v.sha == versions.running.sha) return false
         beforeLoad()
         forgetCrashes()
-        start("asked for")
+        start("asked for", wanted = v)
         return true
     }
 

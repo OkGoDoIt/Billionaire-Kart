@@ -21,18 +21,20 @@ import java.util.concurrent.TimeUnit
  * from two.
  */
 class GameVersionsTest {
-    private class Build(c: Char, at: Int, changed: Map<String, String> = emptyMap(), contract: Int = 1) {
+    private class Build(c: Char, at: Int, changed: Map<String, String> = emptyMap(), contract: Int = 1, race: String = "aaaaaaaa") {
         val sha = c.toString().repeat(40)
         val files = mapOf("index.html" to "<html>", "src/main.js" to "one", "assets/a.webp" to "pic") + changed
-        val bundle: String = JSONObject().put("v", 1).put("sha", sha).put("at", at).put("contract", contract).put("race", "aaaaaaaa")
+        val bundle: String = JSONObject().put("v", 1).put("sha", sha).put("at", at).put("contract", contract).put("race", race)
             .put("files", JSONObject(files.mapValues { JSONArray(listOf(GameVersions.sha256(it.value.toByteArray()), it.value.length)) })).toString()
     }
 
     private val home: File = File.createTempFile("bk-versions", "").also { it.delete(); it.mkdirs() }
     private val game = File(home, "game")
     private var app = Build('1', 100)
-    private val two = Build('2', 200, mapOf("src/main.js" to "two", "src/new.js" to "new", "assets/a.webp" to "PIC"))
+    private val two = Build('2', 200, mapOf("src/main.js" to "two", "src/new.js" to "new", "assets/a.webp" to "PIC"), race = "bbbbbbbb")
     @Volatile private var site: Build? = null
+    /** Versions kept for store builds, by race version. */
+    private val keeps = mutableMapOf<String, Build>()
     @Volatile private var alter: ((String, String?) -> String?)? = null
     private val asked = LinkedBlockingQueue<String>()
 
@@ -45,7 +47,10 @@ class GameVersionsTest {
             val path = name.substringBefore('?')
             asked += path
             if (stopped()) throw IOException("stopped")
-            val plain = site?.let { if (path == "version.txt") it.sha + "\n" else if (path == "bundle.json") it.bundle else it.files[path] }
+            val folder = Regex("^v/(\\w+)/").find(path)
+            val name = path.substring(folder?.value?.length ?: 0)
+            val from = if (folder == null) site else if (site == null) null else keeps[folder.groupValues[1]]
+            val plain = from?.let { if (path == "version.txt") it.sha + "\n" else if (name == "bundle.json") it.bundle else it.files[name] }
             (if (alter == null) plain else alter!!(path, plain))?.toByteArray()?.takeIf { it.size <= max } ?: throw IOException("network")
         }
     }
@@ -56,9 +61,9 @@ class GameVersionsTest {
         is String -> app.files[at]
         else -> null
     }
-    private fun GameVersions.go(online: Boolean = false): String {
+    private fun GameVersions.go(online: Boolean = false, kept: String? = null): String {
         val answer = LinkedBlockingQueue<String>()
-        update(online, { _, _ -> }) { answer += it }
+        update(online, kept, { _, _ -> }) { answer += it }
         return answer.poll(20, TimeUnit.SECONDS) ?: "no answer"
     }
 
@@ -103,7 +108,7 @@ class GameVersionsTest {
         alter = { p, b -> if (p == "src/new.js") held.await(20, TimeUnit.SECONDS); b }
         val v = boot()
         val quiet = LinkedBlockingQueue<String>()
-        v.update(false, { _, _ -> }) { quiet += it }
+        v.update(false, progress = { _, _ -> }) { quiet += it }
         Thread.sleep(100)
         assertTrue(v.stop())
         held.countDown()
@@ -196,6 +201,93 @@ class GameVersionsTest {
         site = two; boot().go(); assertEquals("two", read(boot()))
         val off = launch(enabled = false)
         assertEquals("one", read(off)); assertFalse(game.exists()); assertEquals("store", off.go(online = true))
+    }
+
+    // ---- versions kept for store builds: KEPT is what a store player has, two what the site serves ----
+
+    private val store = Build('5', 150, mapOf("src/main.js" to "kept", "src/old.js" to "old", "assets/b.webp" to "b"), race = "cccccccc")
+    private fun GameVersions.goKept(race: String = "cccccccc") = go(online = true, kept = race)
+    /** What update.use does, to the title. */
+    private fun GameVersions.use() = wanted().let { loading(it); booted(it) }
+    /** A device that is up to date, and a site that keeps [store]. */
+    private fun current(): GameVersions { site = two; keeps["cccccccc"] = store; boot().go(); return boot().also { asked.clear() } }
+
+    @Test fun aKeptVersionIsNeverWhatALaunchPicksAndTheWayBackNeedsNothing() {
+        val v = current()
+        assertEquals("ready", v.goKept())
+        assertEquals(listOf("v/cccccccc/assets/b.webp", "v/cccccccc/bundle.json", "v/cccccccc/src/main.js", "v/cccccccc/src/old.js"), asked.sorted())
+        assertEquals("two", read(v)); assertNull(v.visiting); assertEquals("two", read(boot()))
+        v.use()
+        assertEquals(listOf("kept", "old", null), listOf("src/main.js", "src/old.js", "src/new.js").map { read(v, it) })
+        assertEquals(store.sha, v.visiting?.sha); assertEquals("two", read(boot()))
+        v.loading(v.running); assertEquals(store.sha, v.visiting?.sha); assertEquals(two.sha, v.pick().sha) // waking up is not a change
+        asked.clear()
+        assertEquals("ready", v.go(online = true)); assertEquals(listOf("version.txt"), asked.toList())
+        v.use(); assertEquals("two", read(v)); assertNull(v.visiting)
+        site = null // the next time it is here already, also after a restart of the app
+        for (x in listOf(v, boot())) { assertEquals("ready", x.goKept()); x.use(); assertEquals("kept", read(x)); x.use(); assertEquals("two", read(x)) }
+    }
+
+    @Test fun aKeptVersionTheAppCameWithIsNotFetched() {
+        val v = current()
+        assertEquals("current", v.goKept("bbbbbbbb")); assertEquals("ready", v.goKept("aaaaaaaa")); assertTrue(asked.isEmpty())
+        v.use(); assertEquals("one", read(v)); assertEquals(app.sha, v.visiting?.sha); v.use(); assertEquals("two", read(v)); assertNull(v.visiting)
+        game.deleteRecursively(); val w = boot(); w.go() // an update that has not loaded yet is an update, not a visit
+        assertEquals("ready", w.goKept("bbbbbbbb")); w.use(); assertEquals("two", read(w)); assertNull(w.visiting)
+    }
+
+    @Test fun aDeployWhileOnAKeptVersion() {
+        val v = current()
+        v.goKept(); v.use(); asked.clear()
+        assertEquals("current", v.go()); assertEquals(listOf("version.txt"), asked.toList())
+        site = Build('4', 400, mapOf("src/main.js" to "four"), race = "dddddddd")
+        assertEquals("ready", v.go()); assertEquals("kept", read(v)); assertEquals("old", read(v, "src/old.js"))
+        assertEquals("ready", v.go(online = true)); v.use(); assertEquals("four", read(v))
+        asked.clear(); assertEquals("ready", v.goKept()); assertTrue(asked.isEmpty()); v.use()
+        site = Build('6', 500, mapOf("src/main.js" to "six"), race = "eeeeeeee"); assertEquals("ready", v.go(online = true)); v.use(); assertEquals("six", read(v))
+    }
+
+    @Test fun fromOneKeptVersionStraightToAnother() {
+        val v = current()
+        keeps["ffffffff"] = Build('8', 120, mapOf("src/main.js" to "other"), race = "ffffffff")
+        v.goKept(); v.use(); assertEquals("ready", v.goKept("ffffffff")); assertEquals("kept", read(v))
+        v.use(); assertEquals("other", read(v)); v.use(); assertEquals("two", read(v))
+        site = Build('4', 400, mapOf("src/main.js" to "four")); v.go() // (a download tidies up)
+        assertFalse(File(game, store.sha + ".json").exists()); assertTrue(File(game, "8".repeat(40) + ".json").exists())
+    }
+
+    @Test fun aKeptVersionThatCannotBeHadChangesNothing() {
+        val v = current()
+        val troubles = mapOf<String, (String, String?) -> String?>("gone" to { _, _ -> null }, "sign-in page" to { _, _ -> "<html>" },
+            "another version" to { p, b -> if (p.endsWith("bundle.json")) two.bundle else b }, "missing" to { p, b -> if (p.endsWith("old.js")) null else b })
+        for ((what, trouble) in troubles) { alter = trouble; assertEquals(what, "failed", v.goKept()); assertEquals(what, two.sha, v.wanted().sha) }
+        alter = null
+        assertEquals("ready", v.goKept()); site = Build('4', 400, mapOf("src/main.js" to "four")); assertEquals("ready", v.go(online = true)); assertEquals('4', v.wanted().sha.first())
+        game.deleteRecursively(); keeps["cccccccc"] = Build('5', 150, contract = 2, race = "cccccccc"); assertEquals("store", boot().goKept())
+        assertEquals("store", launch(enabled = false).goKept())
+    }
+
+    @Test fun aKeptVersionThatDoesNotStartGivesWayToTheUsualOne() {
+        for (broken in listOf(true, false)) {
+            game.deleteRecursively()
+            val v = current()
+            v.goKept(); v.loading(v.wanted()); assertEquals("kept", read(v))
+            v.failed(v.running, "test", broken); v.loading(v.pick()); v.booted(v.running)
+            assertEquals("two", read(v)); assertNull(v.visiting)
+            assertEquals(if (broken) "failed" else "ready", v.goKept()); assertEquals("two", read(boot()))
+            if (broken) continue
+            v.use(); v.failed(v.running, "test", broken = true); v.use(); assertEquals("ready", v.goKept()) // it has started before
+            File(game, "f/" + GameVersions.sha256("kept".toByteArray())).writeText("kepX")
+            v.loading(v.wanted()); v.failed(v.running, "test", broken = true); v.use(); asked.clear()
+            assertEquals("ready", v.goKept()); assertEquals(listOf("v/cccccccc/bundle.json", "v/cccccccc/src/main.js"), asked.toList())
+        }
+    }
+
+    @Test fun whatUpdateGetMayName() {
+        fun of(race: Any?, at: Any?) = GameVersions.keptRace(JSONObject().apply { if (race != null) put("race", race); if (at != null) put("at", at) })
+        assertEquals("", of(null, null)); assertEquals("0123456789abcd", of("0123456789abcd", "/v/0123456789abcd/"))
+        for ((race, at) in listOf("0123456789abcd" to null, null to "/v/0123456789abcd/", "0123456789abcd" to "/v/aaaaaaaaaaaaaa/", "0123456789abcd" to "https://evil/v/0123456789abcd/",
+            "../../etc" to "/v/../../etc/", "0123456789abcd\n" to "/v/0123456789abcd\n/", 7 to "/v/7/", JSONObject.NULL to JSONObject.NULL)) assertNull("$race $at", of(race, at))
     }
 
     @Test fun onlyASafeListIsAccepted() {

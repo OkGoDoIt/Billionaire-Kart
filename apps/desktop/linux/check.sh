@@ -42,6 +42,8 @@ deb)
   sudo apt-get update -q
   sudo apt-get install -y -q desktop-file-utils "./$deb"
   desktop-file-validate /usr/share/applications/billionaire-kart.desktop
+  node -p 'require("./linux-entry").desktopEntry({ exe: "/home/p/My Games/$(x)/billionaire-kart", icon: "/home/p/My Games/icon.png", own: true })' > "$RUNNER_TEMP/billionaire-kart.desktop"
+  desktop-file-validate "$RUNNER_TEMP/billionaire-kart.desktop"   # the one a plain folder writes
   [ "$(cat $block 2>/dev/null || echo 0)" = 0 ] || [ -e /etc/apparmor.d/billionaire-kart ] || fail 'the AppArmor profile is not installed'
   smoke deb billionaire-kart
   # the plain folder under the same block: one line that says what to do, and no start without a sandbox

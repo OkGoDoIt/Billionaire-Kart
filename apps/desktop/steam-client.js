@@ -3,7 +3,6 @@
      id, name                     the player: SteamID64 as text, and the name they go by
      launchLine()                 what a friend's Join Game added to the start of the game
      presence(key, value)         one line of rich presence; '' takes it away
-     friends()                    [{ id, name, connect }] of the friends in this game; connect is '' when theirs cannot be joined
      overlay()                    can Steam draw its own screens over the game now?
      show(what), invite(connect)  open one: 'achievements', 'community', or the list of friends to invite
      unlock(name), submit(board, ms)     promises of true or false
@@ -19,7 +18,7 @@
    THIS FILE HAS NOT RUN against Steam. It was written from Valve's public documentation and the library's source. */
 const path = require('node:path');
 
-const ASCENDING = 1, MILLISECONDS = 3, KEEP_BEST = 1, ONE_LINE = 0, FRIENDS = 4;   // Steam's own numbers for these
+const ASCENDING = 1, MILLISECONDS = 3, KEEP_BEST = 1, ONE_LINE = 0;   // Steam's own numbers for these
 const JOIN = { name: 'GameRichPresenceJoinRequested_t', id: 337, size: 264 };         // the friend (8 bytes), then 256 of text
 const KEYBOARD_CLOSED = { name: 'FloatingGamepadTextInputDismissed_t', id: 738, size: 1 };
 
@@ -56,9 +55,6 @@ function connect({ appId, dir, log = () => {}, load = require }) {
     name: sdk.friends.getPersonaName() || '',
     launchLine: () => sdk.apps.getLaunchCommandLine() || '',
     presence: (key, value) => { sdk.richPresence.setRichPresence(key, value || ''); },
-    friends: () => sdk.friends.getAllFriends(FRIENDS)
-      .filter(f => Number(sdk.friends.getFriendGamePlayed(f.steamId)?.gameId) === appId)
-      .map(f => ({ id: String(f.steamId), name: f.personaName, connect: sdk.richPresence.getFriendRichPresence(f.steamId, 'connect') || '' })),
     overlay: () => sdk.utils.isOverlayEnabled(),
     show: what => sdk.overlay.activateGameOverlay(what === 'achievements' ? 'Achievements' : 'Community'),
     invite: to => sdk.overlay.activateGameOverlayInviteDialogConnectString(to),

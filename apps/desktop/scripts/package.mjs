@@ -46,12 +46,13 @@ if (!platform || !ARCHES[platform].includes(arch)) {
 pkg.buildNumber = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
 /* BK_MAC_IDENTITY: sign for players, and update itself from then on (scripts/sign-mac.mjs). */
 const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
-/* Does the app look for a newer app (app-update.js)? Not from a store, which does that itself, and not a Mac app that no
-   developer signed. BK_APP_FEED names a file on this computer instead, for a test. */
-const appUpdates = platform === 'darwin' ? !!identity && (/^Developer ID/.test(identity) || process.env.BK_APP_FEED || true) : !process.env.BK_STORE && (process.env.BK_APP_FEED || true);
+/* Does the app look for a newer app (app-update.js)? A copy made to be downloaded (BK_RELEASE=1, the release workflow) does. Not
+   one from a store, which does that itself, and not a Mac app that no developer signed. BK_APP_FEED names a file on this
+   computer instead, for a test. */
+const appUpdates = platform === 'darwin' ? !!identity && (/^Developer ID/.test(identity) || process.env.BK_APP_FEED || true) : !process.env.BK_STORE && (process.env.BK_APP_FEED || process.env.BK_RELEASE === '1');
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
+const gameUpdates = process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
 const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Put the game copy the app ships into apps/desktop/game (served on bkapp://game): the site builder's stamped copy of
    the committed tree (version.txt and bundle.json included; the builder never copies the owner's private photo).
-   Usage: node build-game.mjs   (from apps/desktop; also `npm run game`)
-   BK_EDITION=store: the store edition (docs/native/app-store-edition.md), for the Microsoft Store. */
+   BK_EDITION=store makes it the edition with altered names (docs/native/app-store-edition.md).
+   Usage: node build-game.mjs   (from apps/desktop; also `npm run game`) */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';

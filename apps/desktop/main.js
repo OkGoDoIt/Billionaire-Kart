@@ -25,7 +25,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './app-update'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './linux-update', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -450,9 +450,17 @@ function restart(why) {
 
 /* The page kept crashing and the app stopped reloading it (amendment 4): the window would be empty, so the player is
    asked, in the system's own dialog (there is no page to draw one), whether to reload or quit. DRAFT strings. */
-let stoppedAsk = null;
+let stoppedAsk = null, triedAt = -Infinity;
 function askAfterCrashes() {
   if (!win || win.isDestroyed() || stoppedAsk) return;
+  // a controller cannot answer the system's question: on a handheld the game is tried once more, and then the app ends, which
+  // puts the player back in Steam's library
+  if (FORM === 'handheld') {
+    if (!graphics.canDraw || Date.now() - triedAt < 10 * 60000) { log('the game stopped again: quitting'); return app.quit(); }
+    triedAt = Date.now();
+    log('the game stopped: trying once more');
+    return void setTimeout(() => ctl.reload(), 3000);
+  }
   const ask = stoppedAsk = new AbortController();
   log('the game stopped: asking Try again or Quit');
   dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit', 'Copy details'],

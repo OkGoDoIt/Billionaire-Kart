@@ -70,11 +70,6 @@ test('a friend who joins: from a closed game, in the menus, and never with anyth
   assert.deepEqual(kit.links, [[LIVE + '/?room=XZWV', 'steam']]);
 });
 
-test('friends in a room that can be joined', () => {
-  const { kit } = up({ friends: [{ id: '1', name: 'Ana', connect: '+bkroom BCDF' }, { id: '2', name: 'Bo', connect: '' }, { id: '3', name: 'Cy', connect: 'rm -rf' }] });
-  assert.deepEqual(kit.page('services.friends').said.ok.friends, [{ id: '1', name: 'Ana', room: LIVE + '/?room=BCDF' }]);
-});
-
 test('invitations only where Steam can show its list, which may come up late', () => {
   const { steam, kit, told, waits } = up();
   assert.ok(kit.caps.includes('invite')); assert.deepEqual(kit.fields.invites, []);
@@ -129,4 +124,12 @@ test('a save for each player: the first takes over what was there, the second st
   assert.equal(as(A), a);
   _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), base);   // two players: nobody's
   _reset(); fs.rmSync(path.dirname(base), { recursive: true, force: true });
+});
+
+test('the lists for Steamworks name what the app sends', async () => {
+  const { achievements, boards } = await import('../steam/lists.mjs'), { kit, told } = up();
+  assert.ok(achievements.length > 30 && boards.length > 12); for (const l of [achievements, boards]) assert.equal(new Set(l.map(x => x.api)).size, l.length);
+  kit.page('achievement.unlock', { id: 'board_meeting' }, false); kit.page('leaderboard.submit', { board: 'tt150_apple-park', value: 60000 }, false);
+  await new Promise(r => setImmediate(r));
+  assert.ok(achievements.some(a => a.api === told.unlocked[0])); assert.ok(boards.some(b => b.api === told.scores[0][0])); assert.doesNotMatch(boards.map(b => b.api).join(), /APPLE|WEWORK/);
 });

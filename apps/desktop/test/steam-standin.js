@@ -1,14 +1,13 @@
 'use strict';
 /* A pretend Steam with the functions of steam-client.js, for the tests and for BK_STEAM=standin. It keeps what it was told
    (`told`), and say(event, value) is Steam speaking up. */
-function standin({ id = '76561197960287930', name = 'Sam', launch = '', overlay = false, friends = [], keyboard = true, log = () => {} } = {}) {
+function standin({ id = '76561197960287930', name = 'Sam', launch = '', overlay = false, keyboard = true, log = () => {} } = {}) {
   const told = { presence: {}, unlocked: [], scores: [], shown: [], invited: [], keyboards: [], ticks: 0, closed: false }, listeners = {};
   const s = {
     told, overlayOn: overlay,
     id, name,
     launchLine: () => launch,
     presence: (key, value) => { if (value) told.presence[key] = value; else delete told.presence[key]; log('steam stand-in: presence', key, value || '(gone)'); },
-    friends: () => friends,
     overlay: () => s.overlayOn,
     show: what => { told.shown.push(what); },
     invite: to => { told.invited.push(to); log('steam stand-in: invite to', to); },

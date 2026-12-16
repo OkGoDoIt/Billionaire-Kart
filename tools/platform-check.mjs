@@ -801,6 +801,7 @@ try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (!ONLY || ONLY === 'mac') { await (await import('./platform-cases/mac.mjs')).macCases({ open, wait, clean, ok, toMain, racing }); if (ONLY) throw SKIP; }
+  if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'rooms') { await rooms(); throw SKIP; }

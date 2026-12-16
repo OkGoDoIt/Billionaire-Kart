@@ -71,7 +71,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (TEST) Object.assign(id, { name: 'OkGoDoIt.BillionaireKartTest', publisher: 'CN=Billionaire Kart Test' });
   if (!id.name || !id.publisher) { console.error('msix: BK_MSIX_NAME and BK_MSIX_PUBLISHER are in Partner Center, under Product identity'); process.exit(2); }
   const run = (file, args, more) => execFileSync(file, args, { stdio: 'inherit', cwd: DESKTOP, ...more });
-  const own = { env: { ...env, BK_EDITION: 'store', BK_GAME_UPDATES: '0' } };
+  const own = { env: { ...env, BK_EDITION: 'store' } };
   run(process.execPath, [join(DESKTOP, 'build-game.mjs')], own);
   run(process.execPath, [join(HERE, 'package.mjs'), 'win', arch, '--skip-game'], own);
   const dir = join(OUT, `${NAME}-win32-${arch}`), pkg = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));

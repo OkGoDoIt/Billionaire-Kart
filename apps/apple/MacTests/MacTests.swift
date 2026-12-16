@@ -1,4 +1,5 @@
 import XCTest
+import Carbon.HIToolbox
 
 /// What the Mac app decides by itself: where its window goes, how full screen is asked for, and where a picture is saved.
 final class MacTests: XCTestCase {
@@ -100,6 +101,48 @@ final class MacTests: XCTestCase {
         m.choose = { said.append($0) }
         for (id, item) in gameItems(m) { _ = (item.target as? NSObject)?.perform(item.action, with: item); XCTAssertEqual(said.last, id) }
         XCTAssertEqual(Set(said), ["settings", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
+    }
+
+    /// The same stories as apps/desktop/test/room-news.test.js.
+    func testTheDockCallsAPlayerBackToTheirRoom() {
+        func play(_ steps: [(String, Int, Bool)], isPublic: Bool = false) -> [RoomNews.Call] {
+            var n = RoomNews()
+            return steps.compactMap { phase, members, away in n.room(code: phase == "gone" ? nil : "BCDF", phase: phase, isPublic: isPublic, members: members, away: away) }
+        }
+        XCTAssertEqual(play([("lobby", 1, false), ("lobby", 2, false)]), [], "nothing while the player looks")
+        XCTAssertEqual(play([("lobby", 1, false), ("lobby", 2, true), ("lobby", 3, true), ("lobby", 2, true), ("lobby", 2, false), ("lobby", 1, true)]),
+                       [.friends(1, bounce: true), .friends(2, bounce: true), .friends(1, bounce: false), .clear])
+        XCTAssertEqual(play([("lobby", 2, true), ("track", 2, true), ("racing", 2, true), ("results", 2, true), ("track", 2, true), ("gone", 0, true)]),
+                       [.starting(1), .clear, .starting(1), .clear])
+        XCTAssertEqual(play([("lobby", 1, true), ("lobby", 5, true), ("racing", 5, true)], isPublic: true), [.starting(0)], "strangers are no news, the race is")
+        var n = RoomNews()
+        _ = n.room(code: "BCDF", phase: "lobby", isPublic: false, members: 1, away: true)
+        XCTAssertNil(n.room(code: "GHJK", phase: "racing", isPublic: false, members: 4, away: true), "another room")
+    }
+
+    func testTheSuggestedNameIsAPersonsFirstName() {
+        for (full, want) in [("Sam Rivera", "Sam"), ("  Zoë  K", "Zoë"), ("山田太郎", "山田太郎"), ("Administrator", nil), ("Guest User", nil), ("", nil), ("1234", nil), ("Wolfeschlegelsteinhausen B", nil)] as [(String, String?)] {
+            XCTAssertEqual(ThisMac.firstName(of: full), want, full)
+        }
+    }
+
+    func testTheKeysSayWhatIsPrintedOnThem() throws {
+        func layout(_ id: String) throws -> TISInputSource {
+            let found = TISCreateInputSourceList([kTISPropertyInputSourceID as String: "com.apple.keylayout." + id] as CFDictionary, true)?.takeRetainedValue() as? [TISInputSource]
+            return try XCTUnwrap(found?.first, id)
+        }
+        let us = ThisMac.keys(of: try layout("US")), french = ThisMac.keys(of: try layout("French")), german = ThisMac.keys(of: try layout("German"))
+        XCTAssertEqual(["KeyW", "KeyA", "KeyZ", "Digit1", "Slash"].map { us[$0] }, ["W", "A", "Z", "1", "/"])
+        XCTAssertEqual(["KeyW", "KeyA", "KeyQ", "KeyZ", "Semicolon"].map { french[$0] }, ["Z", "Q", "A", "W", "M"])
+        XCTAssertEqual(["KeyY", "KeyZ", "Minus", "Semicolon"].map { german[$0] }, ["Z", "Y", "ß", "Ö"])
+    }
+
+    func testAPictureIsSharedWithItsLinkInTheWords() {
+        let link = URL(string: "https://x.example/s/abc")!, file = URL(fileURLWithPath: "/tmp/card.jpg")
+        XCTAssertEqual(ShareMenu.Content(text: "Join", link: link).items as? [NSObject], ["Join" as NSString, link as NSURL])
+        XCTAssertEqual(ShareMenu.Content(text: "Fifth", link: link, picture: file).items as? [NSObject], [file as NSURL, "Fifth https://x.example/s/abc" as NSString])
+        XCTAssertEqual(ShareMenu.Content(picture: file).items.count, 1)
+        XCTAssertTrue(ShareMenu.Content().items.isEmpty)
     }
 
     func testDeviceFactsOfAMac() {

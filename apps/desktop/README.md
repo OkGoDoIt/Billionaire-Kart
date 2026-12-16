@@ -6,6 +6,8 @@ An Electron app with one window that shows the web game. It always runs the game
 - `load.js`, `store.js`, `links.js`, `window.js`, `downloads.js`, `message.js`, `smoke.js`: one job each, most of it tested in plain Node
 - `build-game.mjs`: makes the shipped copy in `game/`
 - `scripts/`: `package.mjs` (packages into `out/`) and `icons.mjs`
+- `form.js`, `pads.js`, `name.js`, `linux-entry.js`, `linux-update.js`, `linux/`: Linux and the Steam Deck ([docs/native/linux.md](../../docs/native/linux.md))
+- `steam.js`, `steam-client.js`, `steam/`: Steam ([docs/native/steam.md](../../docs/native/steam.md))
 - `test/`: unit tests
 
 Commit first: the shipped copy is built from `HEAD`. Run `npm ci` at the repository root once, then here `npm ci && node node_modules/electron/install.js && npm run game`. Then, in this folder:

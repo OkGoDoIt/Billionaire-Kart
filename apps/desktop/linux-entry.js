@@ -23,7 +23,7 @@ function desktopEntry({ exe, icon, hidden = false, own = false }) {
     ...(icon ? [`Icon=${icon.replace(/\\/g, '\\\\')}`] : []), 'Terminal=false', 'Categories=Game;ArcadeGame;', `MimeType=x-scheme-handler/${SCHEME};`,
     'StartupWMClass=billionaire-kart', 'PrefersNonDefaultGPU=true', 'SingleMainWindow=true',
     ...(hidden ? ['NoDisplay=true'] : [`Actions=${ACTIONS.map(([id]) => id).join(';')};`]), ...(own ? [OWN] : []),
-    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, `Name=${name}`, `Exec=${run} ${SCHEME}://open/?go=${id}`])),
+    ...(hidden ? [] : ACTIONS.flatMap(([id, name]) => ['', `[Desktop Action ${id}]`, `Name=${name}`, `Exec=${run} "${SCHEME}://open/?go=${id}"`])),
     ''].join('\n');
 }
 

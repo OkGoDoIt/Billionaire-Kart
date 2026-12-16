@@ -31,7 +31,9 @@ function roomNow(told, state) {
 }
 
 const achievement = id => 'ACH_' + id.toUpperCase();
-const board = id => id.toUpperCase().replace(/-/g, '_');
+/* A board's name can be seen on Steam, so two tracks have the plain names they have in Game Center (gamekit.mjs). */
+const PLAIN = { 'apple-park': 'cupertino', 'wework-memorial': 'coworking' };
+const board = id => id.replace(/^tt150_(.+)$/, (_, track) => 'tt150_' + (PLAIN[track] ?? track)).toUpperCase().replace(/-/g, '_');
 
 /* One connection for each run, made at the first call: the save folder needs the player before there is a window. */
 let client;
@@ -72,7 +74,7 @@ function saveFolder(base, opts) {
 function attach(kit, { steam = client, open = url => require('electron').shell.openExternal(url), every = setInterval, later = setTimeout, scaleOf = win => require('electron').screen.getDisplayMatching(win.getBounds()).scaleFactor } = {}) {
   if (!steam) return;
   const appId = Number(kit.pkg?.steamAppId) || 0;
-  kit.caps.push('services', 'services.achievements', 'services.leaderboards', 'services.friends', 'invite', 'textInput');
+  kit.caps.push('services', 'services.achievements', 'services.leaderboards', 'invite', 'textInput');
   kit.fields.invites = [];
 
   /* ---- the player ---- */
@@ -118,9 +120,6 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
     steam.invite(to);
     answer?.ok({ result: 'cancelled' });   // Steam's list is up, and never says whom the player picked: the page says nothing either
   });
-  kit.on('services.friends', (_a, answer) => answer?.ok({
-    friends: steam.friends().map(f => ({ id: f.id, name: f.name, room: fromConnect(f.connect, kit.liveOrigin) })).filter(f => f.room).slice(0, 50),
-  }));
 
   /* ---- Steam's overlay: the game waits under it, and only with it can Steam show whom to invite ---- */
   steam.on('overlay', on => kit.send(on ? 'app.pause' : 'app.resume', { reason: 'overlay' }));

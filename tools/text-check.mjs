@@ -148,7 +148,7 @@ async function fillWithLongest() {
   const money = 888e9;
   const room = (n, o = {}) => ({ code: 'WMWM', host: 'm0', public: false, phase: 'lobby', until: 888000, rules: { mode: 'single', cup: null, cc: 200, level: 'normal', cpus: true, pick: 'vote' },
     members: Array.from({ length: n }, (_, i) => ({ id: 'm' + i, handle, name: o.public ? null : typed[i % 3], racer: RACERS[i].id, connected: i !== 2, track: TRACKS[i % 4].id, valuation: money })), ...o });
-  const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; O.saveName(typed[0]); O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle, name: m.name }); };
+  const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; A.save.roomName = typed[0]; O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle, name: m.name }); };
   const online = (screen, r, params) => () => { noRace(); inRoom(r()); O.show(screen, params); };
   const cupState = { tracks: cup.tracks, index: 2, totals: Object.fromEntries(RACERS.slice(0, 8).map(r => [r.id, 60])), places: {}, ended: true };
   const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'host' };

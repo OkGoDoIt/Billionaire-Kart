@@ -458,4 +458,23 @@ public sealed class RoomTests(TestApp app)
         var room = await a.Room(r => r.MemberOf(a.Id).Str("racer") == "bezos");
         Assert.True(room.MemberOf(a.Id).IsNull("name"));
     }
+
+    [Fact]
+    public async Task Typed_name_stays_behind_when_a_player_goes_from_a_friends_room_to_a_public_one()
+    {
+        var (a, b, _) = await TwoInPrivate();
+        await using var _a = a; await using var _b = b;
+        await a.Send(new { t = "name", name = "Only For Friends" });
+        await b.Room(r => r.MemberOf(a.Id).Str("name") == "Only For Friends");
+
+        // straight from one to the other, with no "leave" between, and a stranger looking on
+        await a.Send(new { t = "find" });
+        var seen = await a.Room(r => r.GetProperty("public").GetBoolean());
+        Assert.DoesNotContain("Only For Friends", seen.GetRawText());
+        await using var stranger = await app.NewGamer();
+        await stranger.Send(new { t = "join", code = seen.Str("code") });
+        seen = await stranger.Room(r => r.GetProperty("members").GetArrayLength() >= 2);
+        Assert.True(seen.MemberOf(a.Id).IsNull("name"));
+        Assert.DoesNotContain("Only For Friends", seen.GetRawText());
+    }
 }

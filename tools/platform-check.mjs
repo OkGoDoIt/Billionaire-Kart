@@ -43,7 +43,8 @@
      - device.info: never asked of an app without 'deviceInfo'; an app that never answers it, or sends a device.changed
        the page has no words for, changes nothing for the player;
      - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
-       Options turns statistics off and on, its two pages open outside the game, and online names are preset ones only;
+       Options turns statistics off and on, its two pages open outside the game, and a friends' room takes and shows typed
+       names as everywhere else, while a public room shows none;
      - the first title goes on to the main menu by itself in a phone, tablet, or desktop app, and waits for a press in a
        browser, on a TV, with a controller connected, and when a link opened the app; an app's sound starts without a tap;
      - motion: an app with 'motionGranted' shows no flick card, gets flicks (and tilt to steer, if it is on) when the app
@@ -57,7 +58,7 @@
        on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
        share.open with the link and the picture (shared, cancelled, failed); Save picture sends media.saveImage
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
-       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus, and
+       rows, or Share, and its room name changes with a button; ui.textInput only on a controller's confirm, never on focus, and
        a TV app that answers it gives the name (cut, saved, and sent), or changes nothing; a desktop app hides the
        pointer while racing.
      - the menu bar of a Mac app: which items each screen offers, and that each does what its button does;
@@ -79,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -205,6 +206,42 @@ const toResults = async (page, timeout = 240000) => {
 const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTaken: 40, 'ach:first_race': 1700000000000, 'racer:elon': 2 },
   trophies: { 'seed:100': { rank: 1, points: 60, stars: 3 }, 'unicorn:150': { rank: 2, points: 40, stars: 0 } }, best: { 'davos:tt:150': { race: 95, lap: 30, racer: 'elon' } } };
 const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
+
+/* ---------- the name in a friends' room: the keyboard, a redraw while typing, and what is remembered ---------- */
+async function nameCases() {
+  const c = await open({ phone: true });
+  const { page } = c;
+  const room = members => page.evaluate(async n => {
+    const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
+    O.me = { id: 'm1', rating: {} }; O.conn = { you: 'm1', ready: true, send() {}, close() {} }; O.leaving = false;
+    O.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'vote' }, members: Array.from({ length: n }, (_, i) => ({ id: 'm' + (i + 1), handle: { title: 148, number: 7135 + i }, racer: ['elon', 'sam', 'zuck'][i], connected: true, name: null })) });
+  }, members);
+  const look = () => page.evaluate(() => {
+    const at = e => { const r = e?.getBoundingClientRect(); return r && [r.top + scrollY, r.bottom + scrollY].map(Math.round); }, f = document.querySelector('input.ol-name-in');
+    return { field: at(f), row: at(document.querySelector('.ol-member.mine')), stage: at(document.getElementById('stage')), top: document.querySelector('.menu-screen').scrollTop, typing: document.activeElement === f && !!f, text: f?.value, caret: f?.selectionStart, shown: document.querySelector('.ol-name')?.textContent };
+  });
+  // the on-screen keyboard: less of the page can be seen, and an iPhone may have scrolled the page as well
+  const keyboard = (seen, scrolled = 0) => page.evaluate(([seen, scrolled]) => {
+    for (const [k, v] of [['scale', 1], ['height', seen], ['pageTop', scrolled]]) if (v == null) delete visualViewport[k]; else Object.defineProperty(visualViewport, k, { value: v, configurable: true });
+    for (const e of ['resize', 'scroll']) visualViewport.dispatchEvent(new Event(e));
+  }, [seen, scrolled]);
+  await toMain(page);
+  for (const [w, h, seen] of [[402, 714, 368], [375, 553, 240], [844, 390, 72], [1112, 834, 420]]) {
+    await page.setViewportSize({ width: w, height: h }); await room(1); await wait(page, 300);
+    const before = await look();
+    await page.locator('.ol-name-btn').tap(); await keyboard(seen, 90); await wait(page, 300);
+    await page.keyboard.type('Rog'); await room(3); await wait(page, 200); await page.keyboard.type('er'); await wait(page, 600);
+    const on = await look(), whole = on.row[1] - on.row[0] + 16 <= seen ? on.row : on.field;
+    ok(before.shown !== 'Roger' && on.typing && on.text === 'Roger' && on.caret === 5 && whole[0] >= 90 && whole[1] <= 90 + seen && on.stage[0] === 90 && on.stage[1] === 90 + h,
+      `${w}×${h}, a keyboard that leaves ${seen}: the name is in view, the game keeps its size and stays with what is seen, and two friends coming in leave the text and the caret: ` + JSON.stringify(on));
+    await page.keyboard.press('Enter'); await keyboard(null, null); await room(1); await wait(page, 300);
+    const after = await look();
+    ok(after.shown === 'Roger' && !after.typing && after.top === before.top && String(after.row) === String(before.row) && String(after.stage) === String(before.stage), `${w}×${h}: and everything is back where it was: ` + JSON.stringify([before, after]));
+    if (w === 402) { await page.reload(); await toMain(page); await room(1); await wait(page, 200); ok((await look()).shown === 'Roger', 'the name is there after a reload'); }
+    await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
+  }
+  await clean(c, 'the name in a room');
+}
 
 async function servicesCases() {
   // W6-0. without an app: a race to the finish leaves the save exactly as before (no ach: or racer: keys)
@@ -512,7 +549,7 @@ async function deviceCases() {
     await clean(c, 'device.info unanswered');
   }
   // the App Store's edition: statistics with a switch that turns them off, the two pages in the system's browser, and
-  // preset names only, whatever a friend on the website typed
+  // typed names in a friends' room as in every other edition, and none in a public one
   {
     const server = fakes(), you = '00000000-0000-0000-0000-000000000001';
     const c = await open({ shell: device({ caps: ['store', 'links', 'openExternal', 'share'], store: 'appstore', player: 'tok_cookie', replies: { 'app.openExternal': { ok: true, value: {} } } }), local: { [KEY]: save({ online: { name: 'Typed Before' } }) },
@@ -533,15 +570,20 @@ async function deviceCases() {
     await page.evaluate(() => { BK.app.menus.back(); BK.app.goOnline(); });
     ok(await state(page, 'ready'), 'store edition: Online connects from the app\'s own copy');
     const room = await page.evaluate(async you => {
-      const members = [{ id: you, handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: 'Typed Before' }, { id: 'm2', handle: { title: 5, number: 77 }, racer: 'sam', connected: true, name: 'RUDE WORD' }];
+      const members = [{ id: you, handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: null }, { id: 'm2', handle: { title: 5, number: 77 }, racer: 'sam', connected: true, name: 'Aunt Pat' }];
       const room = { code: 'BCDF', public: false, host: 'm2', phase: 'lobby', rules: { mode: 'single', cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members }, O = BK.app.online;
       O.route(room); await new Promise(r => setTimeout(r, 600));
-      const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText, fields = lobby.querySelectorAll('input').length;
+      const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText; lobby.querySelector('.ol-name-btn')?.click(); const field = lobby.querySelector('input.ol-name-in')?.value;
       O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
-      return { seen, fields, results: document.querySelector('.menu-layer').innerText, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name').length };
+      const results = document.querySelector('.menu-layer').innerText;
+      O.leaveRoom(); O.leaving = false; const open = { ...room, code: 'PQRS', public: true };
+      O.route(open); await new Promise(r => setTimeout(r, 600));
+      const layer = document.querySelector('.menu-layer');
+      return { seen, field, results, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
     }, you);
-    ok(room.fields === 0 && room.names === 0 && /Unpaid Intern 0077/i.test(room.seen) && /Serial Founder 0002/i.test(room.seen) && /Unpaid Intern 0077/i.test(room.results) && room.tag === 'Unpaid Intern 0077' && !/rude word|typed before/i.test(room.seen + room.results),
-      'store edition: a friends\' room has no field for a name, sends none, and shows everyone\'s preset name: ' + JSON.stringify(room).slice(0, 400));
+    ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
+      'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));
+    ok(room.pubFields === 0 && /Unpaid Intern 0077/i.test(room.pub) && room.pubTag === 'Unpaid Intern 0077' && !/aunt pat|typed before/i.test(room.pub), 'store edition: a public room has no field and shows preset names only: ' + room.pub.slice(0, 200));
     await page.waitForTimeout(16000);
     ok(talk().filter(p => p === '/api/tally').length === sent && await ids() === 'billionaire-kart-tally-on', 'store edition: nothing more is sent once statistics are off');
     await page.evaluate(() => localStorage.removeItem('billionaire-kart-tally-on'));   // the web view's storage was emptied; the app still has the save
@@ -756,6 +798,7 @@ try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'name') { await nameCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -1776,8 +1819,8 @@ try {
       ok(still === 'results: Race again' && /^main/.test(await at(page)), `Android app: Back after a single race does what Main menu does (${still}, then ${await at(page)}); the pause button does nothing`);
       await clean(c, 'W4b Android tablet');
     }
-    // a handheld app that offers its own keyboard (Steam Deck, prepared): the D-pad passing over your name opens nothing;
-    // the controller's confirm on the field asks for the keyboard
+    // a handheld app that offers its own keyboard (Steam Deck, prepared): the D-pad passing over Change name opens nothing;
+    // the controller's confirm on it asks for the keyboard
     {
       const c = await open({ shell: { form: 'handheld', platform: 'desktop', os: 'linux', caps: ['store', 'live', 'links', 'quit', 'textInput'], replies: { 'ui.textInput': { ok: true, value: {} } } } });
       const { page } = c;
@@ -1789,7 +1832,7 @@ try {
       });
       await wait(page, 200);
       const asked = async () => (await posts(page)).filter(m => m.cmd === 'ui.textInput');
-      const passed = await page.evaluate(() => { const f = document.querySelector('input.ol-name-in'); BK.app.menus.focus(f, false); return document.activeElement === f; });
+      const passed = await page.evaluate(() => { const b = document.querySelector('.ol-name-btn'); BK.app.menus.focus(b, false); return document.activeElement === b && !document.querySelector('input.ol-name-in'); });
       await wait(page, 100);
       const onFocus = (await asked()).length;
       // the controller's confirm, as a real press arrives: the pad is the last input (input.js notePad), then the menu's confirm
@@ -1797,7 +1840,7 @@ try {
       await wait(page, 100);
       const ti = await asked();
       ok(passed && onFocus === 0 && ti.length === 1 && ti[0].args.title === 'Your name' && ti[0].args.maxLength === 16 && ti[0].args.rect?.w > 0,
-        'W4b handheld app: focus on the name field asks for no keyboard; the controller\'s confirm sends ui.textInput: ' + JSON.stringify({ passed, onFocus, args: ti[0]?.args }));
+        'W4b handheld app: focus on Change name asks for no keyboard; the controller\'s confirm sends ui.textInput: ' + JSON.stringify({ passed, onFocus, args: ti[0]?.args }));
       await clean(c, 'W4b handheld');
     }
     // an app with share but no race server (the bundled copy, offline): Share hands over the picture alone
@@ -1831,7 +1874,7 @@ try {
         const t = A.online.s_online().el.textContent;
         return /A private room\. Share the code\./.test(t) && !/link/i.test(t);
       }), 'W4b TV: the Online screen speaks of a code, not a link');
-      // the friends room: your name is a button the D-pad passes over; only confirming it opens the field; no Share link
+      // the friends room: the D-pad passes over Change name; only confirming it opens the field; no Share link
       await page.evaluate(() => BK.app.quitToMenu());
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 });
       await page.evaluate(async () => {
@@ -1840,7 +1883,7 @@ try {
         A.menus.open('onlineRoom');
       });
       const room = await page.evaluate(() => ({ share: !!document.querySelector('.ol-code-card .btn'), tv: !!document.querySelector('.ol-code-card.tv'), btn: !!document.querySelector('.ol-name-btn[data-f]'), field: !!document.querySelector('input.ol-name-in') }));
-      ok(!room.share && room.tv && room.btn && !room.field, 'W4b TV room: no Share link, the code card in its TV form, and the name as a button: ' + JSON.stringify(room));
+      ok(!room.share && room.tv && room.btn && !room.field, 'W4b TV room: no Share link, the code card in its TV form, and Change name in place of a field: ' + JSON.stringify(room));
       const focusName = await page.evaluate(() => { const M = BK.app.menus, b = document.querySelector('.ol-name-btn'); M.focus(b, false); return document.activeElement === b; });
       const opened = await page.evaluate(() => { document.querySelector('.ol-name-btn').click(); return document.activeElement?.tagName === 'INPUT'; });
       await page.keyboard.press('Enter'); await wait(page, 100);
@@ -1866,7 +1909,7 @@ try {
           const go = (from, dir) => { M.focus(el(from), false); M.handle(dir); return `${from} ${dir}: ${name(M.focusEl)}`; };
           return [go('Change racer', 'left'), go('name', 'right'), go('Change rules', 'up'), go('Start', 'up'), go('Change racer', 'down'), go('name', 'down'), ...(alone ? [go('Back', 'down'), go('name', 'up'), go('QR code', 'down'), go('Type their code', 'down'), go('Change racer', 'up')] : [])];
         }, alone);
-        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', 'Start up: Change racer', 'Change racer down: Start', 'name down: Change rules', ...(alone ? ['Back down: QR code', 'name up: QR code', 'QR code down: name', 'Type their code down: Change racer', 'Change racer up: Type their code'] : [])];
+        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', 'Start up: Change racer', 'Change racer down: Start', 'name down: (Change rules|Start)', ...(alone ? ['Back down: QR code', 'name up: Type their code', 'QR code down: name', 'Type their code down: (name|Change racer)', 'Change racer up: Type their code'] : [])];
         ok(walk.every((w, i) => new RegExp(`^${want[i]}$`).test(w)), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
       }
       await clean(c, 'W4b TV');
@@ -1886,7 +1929,7 @@ try {
       const confirm = async () => {
         await page.evaluate(() => { const M = BK.app.menus; M.focus(document.querySelector('.ol-name-btn'), false); M.handle('confirm', 'kb'); });
         await page.waitForTimeout(200);
-        return page.evaluate(() => ({ shown: document.querySelector('.ol-name-btn')?.textContent, field: !!document.querySelector('input.ol-name-in'), saved: BK.app.save.data.online?.name, sent: window.__sent.filter(m => m.t === 'name').map(m => m.name) }));
+        return page.evaluate(() => ({ shown: document.querySelector('.ol-name')?.textContent, field: !!document.querySelector('input.ol-name-in'), saved: BK.app.save.data.online?.name, sent: window.__sent.filter(m => m.t === 'name').map(m => m.name) }));
       };
       const named = await confirm();
       const asked = (await posts(page)).filter(m => m.cmd === 'ui.textInput');
@@ -2126,6 +2169,7 @@ try {
       await clean(c, 'menu walk');
     }
   }
+  await nameCases();
   await servicesCases();
   await menubarCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }

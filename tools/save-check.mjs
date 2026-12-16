@@ -61,7 +61,7 @@ function writeAll(save) {
   const profile = d.drivingGuide.kb ||= {};                                        // DrivingGuide#lesson / #learned
   if (profile.drift?.binding !== 'Space') profile.drift = { binding: 'Space', uses: 0, shows: 0 };
   profile.drift.uses++; profile.drift.shows++;
-  d.online = { ...(d.online || {}), name: 'Pat' };                                // Online#saveName
+  save.roomName = 'Pat';                                                           // room-name.js
   save.write();
   return [save.bestFor('silicon-valley', 150), save.trophy('seed', 150)];
 }
@@ -286,6 +286,30 @@ runInNewContext(MOVED, { ...exposed, localStorage, history: { replaceState() {} 
 const { better, unpack } = exposed.window.BKSaveMerge || {};
 ok(typeof better === 'function' && typeof unpack === 'function', 'merge: moved.js exposes BKSaveMerge.better and .unpack on every address');
 ok(canon(unpack(pack(NEWER))) === canon(NEWER), 'merge: unpack reads what the #moved= packer wrote');
+
+/* ---------- two tabs of the game at once ---------- */
+// Each has the whole save in memory and writes all of it. One left open from before must not write away what the other
+// saved since: it did, and the name typed for friends' rooms was gone at the next visit.
+{
+  globalThis.BKSaveMerge = exposed.window.BKSaveMerge;
+  const load = () => new Save(), now = () => JSON.parse(localStorage.getItem('billionaire-kart-v2'));
+  store.clear();
+  load().set('music', 0.5);
+  const old = load(), tab = load();
+  tab.roomName = 'Roger'; tab.recordRace('davos', 150, 80, 25, 'elon', true); tab.recordCup('seed', 150, 1, 60, 3); tab.set('sfx', 0.1); tab.data.last.track = 'davos'; tab.write();
+  ok(old.roomName === 'Roger', 'two tabs: a room in the tab from before shows the name typed in the other');
+  old.recordRace('wework', 150, 90, 30, 'sam', false); old.set('music', 0.2);
+  const s = now();
+  ok(s.online.name === 'Roger' && s.best['davos:150']?.race === 80 && s.best['wework:150']?.race === 90 && s.trophies['seed:150']?.rank === 1 && s.settings.sfx === 0.1 && s.settings.music === 0.2 && s.last.track === 'davos',
+    'two tabs: the older one keeps the other\'s name, best times, cup, setting, and track, and adds its own: ' + JSON.stringify([s.online, s.best, s.settings.sfx, s.settings.music]));
+  old.roomName = ''; ok(tab.roomName === '' && load().roomName === '', 'two tabs: a cleared name is cleared in both, and stays so');
+  tab.roomName = 'Roger'; old.roomName = null; tab.set('sfx', 0.3);
+  ok(!('name' in now().online) && tab.roomName === '', 'two tabs: a name forgotten in one (Delete my data) does not come back from the other');
+  // a copy of the game from before names had a time writes what it read, then a new name
+  tab.roomName = 'Roger'; const was = now(); was.online.name = 'Rog'; localStorage.setItem('billionaire-kart-v2', JSON.stringify(was));
+  ok(tab.roomName === 'Rog' && load().roomName === 'Rog', 'two tabs: a name typed in an older copy of the game counts too');
+  store.clear(); delete globalThis.BKSaveMerge;
+}
 
 /* ---------- version skew: an older copy of the game writes the shared save ---------- */
 // The newer copy (live) wrote NEWER. An older copy (bundled) then loads it, plays one race, and writes; the newer copy

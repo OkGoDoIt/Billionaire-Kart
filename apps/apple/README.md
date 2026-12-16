@@ -1,11 +1,12 @@
-# Billionaire Kart for iPhone and iPad
+# Billionaire Kart for iPhone, iPad, and the Mac App Store
 
-A Swift app that shows the web game in a WKWebView. It always runs the game from the device: the stamped copy it came with, or a newer one it downloaded.
+Two Swift apps that show the web game in a WKWebView: one for iPhone and iPad, and one for the Mac. They always run the game from the device: the stamped copy they came with, or a newer one they downloaded.
 
 - `project.yml`: the XcodeGen project. The `.xcodeproj` is generated and ignored by git.
 - `Shared/`: the bridge, save, loading, links, haptics, controllers, Game Center, and Play on TV
 - `iOS/`: the app's screens, Info.plist, icons, privacy manifest, and Game Center file
-- `Tests/`: unit tests
+- `Mac/`: the Mac app's window, menu bar, Info.plist, entitlements, and icon. It uses `Shared/` too
+- `Tests/`, `MacTests/`: unit tests
 - `scripts/`: `build-game.sh` makes the shipped copy; `gamekit.mjs` writes the Game Center files
 - `TV/`: the personal Apple TV app, with [its own README](TV/README.md)
 
@@ -23,5 +24,7 @@ node ../../tools/with-slot.mjs xcodebuild -project BillionaireKart.xcodeproj -sc
 node ../../tools/with-slot.mjs xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS \
   -destination "platform=iOS Simulator,name=BK Native iPhone" -derivedDataPath build/DerivedData
 ```
+
+For the Mac, use the scheme `BillionaireKart-macOS` and the destination `platform=macOS`.
 
 Running it, debug switches, logs, and releasing: [docs/native-apps.md](../../docs/native-apps.md).

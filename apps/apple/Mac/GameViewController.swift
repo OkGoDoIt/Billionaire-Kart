@@ -26,6 +26,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     private lazy var control = WindowControl(content: self, file: support.appendingPathComponent("window.json"))
     private var services: Services!
+    let menus = MainMenu()
 
     private var webView: GameWebView!
     private let splash = NSView()
@@ -202,7 +203,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         asking = true
         let alert = NSAlert()
         alert.messageText = "The game stopped."
-        alert.addButton(withTitle: "Reload")
+        alert.addButton(withTitle: "Try again")
         alert.addButton(withTitle: "Quit")
         alert.beginSheetModal(for: window) { [weak self] answer in
             self?.asking = false
@@ -213,7 +214,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "keepAwake", "share", "saveImage", "deviceInfo"])
+        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo"])
         #if DEBUG
         services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
         DebugTools.attach(to: bridge, window: control.window) { [weak self] on in
@@ -230,6 +231,8 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         bridge.onNotice("window.setMode", cap: "window") { [weak self] a in
             if let mode = a.string("mode", max: 20) { self?.control.setMode(mode) }
         }
+        bridge.onNotice("menubar.state", cap: "menubar") { [weak self] a in self?.menus.update(a) }
+        menus.choose = { [weak self] in self?.bridge.send(event: "menubar.choose", data: ["id": $0]) }
         bridge.onNotice("screen.keepAwake", cap: "keepAwake") { [weak self] a in
             guard let self, let on = a.bool("on") else { return }
             self.wantsAwake = on
@@ -341,6 +344,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         bridge.pageChanged()
         device.pageChanged()
+        menus.update(nil)
         wantsAwake = false   // what a page asked for goes with it
         holdAwake()
         loader.didCommit()
@@ -367,6 +371,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         wantsAwake = false
         holdAwake()
+        menus.update(nil)
         if control.seen { device.webProcessEnded() }
         loader.webContentCrashed()
     }

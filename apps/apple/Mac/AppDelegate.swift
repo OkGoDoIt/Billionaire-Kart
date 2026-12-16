@@ -15,8 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
-        NSApp.mainMenu = MainMenu.make()
-        _ = game
+        NSApp.mainMenu = game.menus.bar
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -8,8 +8,21 @@ final class GameWindow: NSWindow {
     override func cancelOperation(_ sender: Any?) {}
 }
 
-/// A web view that behaves as a game: no menu on a right click, no word looked up on a hard press.
+/// A web view that behaves as a game: no menu on a right click, no word looked up on a hard press. With no Edit menu to
+/// carry them, the Command keys of a text field are answered here, as the desktop app does.
 final class GameWebView: WKWebView {
+    private static let edits: [String: Selector] = [
+        "x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "a": #selector(NSText.selectAll(_:)),
+        "z": Selector(("undo:")), "shift z": Selector(("redo:")),
+    ]
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .control, .option])
+        let key = (event.modifierFlags.contains(.shift) ? "shift " : "") + (event.charactersIgnoringModifiers ?? "").lowercased()
+        if held == .command, let edit = GameWebView.edits[key] { return NSApp.sendAction(edit, to: nil, from: self) }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) { menu.removeAllItems() }
     override func quickLook(with event: NSEvent) {}
 }

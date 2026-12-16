@@ -72,12 +72,34 @@ final class MacTests: XCTestCase {
         XCTAssertNil(Pictures.decode(["mime": "text/html", "base64": png, "name": "a.html"]))
     }
 
-    func testTheMenuHasWhatAMacAppHasAndNothingDead() {
-        let bar = MainMenu.make()
-        let titles = bar.items.map { $0.submenu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [] }
-        XCTAssertTrue(titles[0].contains("Quit Billionaire Kart"))
-        XCTAssertTrue(titles[2].contains("Enter Full Screen"))
-        for item in bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem { XCTAssertNotNil(item.action, item.title) }
+    private func gameItems(_ m: MainMenu) -> [String: NSMenuItem] {
+        Dictionary(uniqueKeysWithValues: m.bar.items.flatMap { $0.submenu?.items ?? [] }.compactMap { i in (i.representedObject as? String).map { ($0, i) } })
+    }
+
+    func testTheMenuFollowsThePage() {
+        let m = MainMenu(), items = gameItems(m)
+        XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "View", "Window", "Help"])
+        for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem { XCTAssertNotNil(item.action, item.title) }
+        XCTAssertFalse(items.values.contains { m.validateMenuItem($0) }, "nothing can be chosen before a page has spoken")
+        XCTAssertEqual(items.filter(\.value.isHidden).map(\.key), ["website"])
+        m.update(["items": ["pause": true, "gp": false], "paused": true, "sound": false])
+        XCTAssertTrue(m.validateMenuItem(items["pause"]!))
+        XCTAssertFalse(m.validateMenuItem(items["gp"]!))
+        XCTAssertFalse(items["gp"]!.isHidden)
+        XCTAssertTrue(items["website"]!.isHidden, "a page that never names it has none")
+        XCTAssertEqual(items["pause"]!.title, "Resume")
+        XCTAssertEqual(items["sound"]!.state, .off)
+        m.update(nil)
+        XCTAssertFalse(m.validateMenuItem(items["pause"]!))
+        XCTAssertEqual(items["pause"]!.title, "Pause")
+    }
+
+    func testAChosenItemSaysItsId() {
+        let m = MainMenu()
+        var said: [String] = []
+        m.choose = { said.append($0) }
+        for (id, item) in gameItems(m) { _ = (item.target as? NSObject)?.perform(item.action, with: item); XCTAssertEqual(said.last, id) }
+        XCTAssertEqual(Set(said), ["settings", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
     }
 
     func testDeviceFactsOfAMac() {

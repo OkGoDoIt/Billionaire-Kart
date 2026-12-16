@@ -344,3 +344,27 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
 Each app has it in one file: `apps/apple/Shared/DeviceInfo.swift` (Apple TV too), `DeviceInfo.kt`, and `apps/desktop/device.js`.
 Not seen yet, because it needs the real thing: `cellular`, `testflight`, and everything on Windows and
 Linux.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# The Mac App Store app
+
+Written on 16 December 2026. The owner decided to sell a Mac app in the App Store, so there are two Mac apps: this one, Swift and
+AppKit (`apps/apple/Mac/`), and the Electron one for downloads outside the store. They look and behave the same.
+
+60. **`platform` may be `macos`** (3.1), with `os: 'macos'`, `form: 'desktop'`, and `store: 'appstore'`. The Electron app keeps
+    `platform: 'desktop'`.
+61. **What it offers:** `store`, `links`, `openExternal`, `quit`, `window`, `menubar`, `keepAwake`, `share`, `saveImage`, `deviceInfo`, and `services`
+    with its two parts; `updates` and `updates.kept` in builds that are not for the store. Not `padRumble`: WebKit on a Mac rumbles a
+    controller itself. No camera: WebKit gives the page none, so a room code is typed.
+62. **`share.open`** opens the Mac's share menu at the button, and answers `shared` when the player picks a target, as on Android.
+    **`media.saveImage`** writes to Downloads under a free name, as the Electron app does (amendment 9).
+63. **Capability `menubar`** (both Mac apps). The app draws the menu bar; the page knows what can be chosen.
+    - Notice `menubar.state {items: {<id>: true | false}, paused, sound}`, at the start and at each change. `false` is gray. An id that is
+      missing is not in this copy of the game, and the app hides it: `website` in the App Store's edition, and `achievements` and
+      `leaderboards` without a game service. `paused` makes Pause say Resume; `sound` is the check mark of Sound.
+    - Event `menubar.choose {id}`. The page checks again that it can be chosen, and then does what the same button in the game does.
+    - The ids: `settings`, `gp`, `quick`, `trial`, `online`, `pause`, `restart`, `leave`, `records`, `achievements`, `leaderboards`, `sound`, `howto`,
+      `support`, `privacy`, `website`. A new page forgets what the last one said, and until it speaks every item is gray.
+    - The page's side is `src/platform/menubar.js`. Leaving a public race counts as last place, which only its button says, so there Leave Race
+      opens the pause menu on that button.

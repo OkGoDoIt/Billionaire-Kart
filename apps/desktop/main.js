@@ -38,7 +38,7 @@ const FORM = (() => {
 })();
 const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -261,7 +261,7 @@ function ready() {
     const from = senderOrigin(e, 'bk:boot');
     if (!from) { e.returnValue = null; return; }
     // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
-    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false); device.page();
+    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false); device.page(); if (!smoke) windowCtl.setGame(null);
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData();
   });
@@ -337,6 +337,7 @@ function onMessage(from, raw) {
       return;
     case 'app.state': if (typeof args.screen === 'string') { lastScreen = args.screen.slice(0, 40); ctl.onScreen(lastScreen); } return;
     case 'screen.keepAwake': return keepAwake(args.on === true);
+    case 'menubar.state': if (CAPS.includes('menubar') && !smoke) windowCtl.setGame(args); return;
     case 'app.setBackHandling': return;
     case 'store.set': {
       const r = store.set(args);

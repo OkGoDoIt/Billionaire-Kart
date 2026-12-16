@@ -31,14 +31,14 @@ enum DebugTools {
         bridge.onNotice("debug.menu") { a in
             guard let title = a.string("title", max: 100) else { return }
             for top in NSApp.mainMenu?.items ?? [] {
-                if let i = top.submenu?.indexOfItem(withTitle: title), i >= 0 { top.submenu?.performActionForItem(at: i); return }
+                if let i = top.submenu?.indexOfItem(withTitle: title), i >= 0 { top.submenu?.update(); top.submenu?.performActionForItem(at: i); return }
             }
             BKLog.say("debug: no menu item \(title)")
         }
         bridge.onNotice("debug.menus") { _ in
             for top in NSApp.mainMenu?.items ?? [] {
                 top.submenu?.update()
-                BKLog.say("menu: \(top.submenu?.title ?? ""): " + (top.submenu?.items ?? []).map { $0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)") }.joined(separator: " | "))
+                BKLog.say("menu: \(top.submenu?.title ?? ""): " + (top.submenu?.items ?? []).map { $0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)") + ($0.isHidden ? " (hidden)" : $0.isAlternate ? " (alternate)" : "") + " [\($0.keyEquivalentModifierMask.rawValue >> 16) \($0.keyEquivalent)]" }.joined(separator: " | "))
             }
         }
         bridge.onNotice("debug.size") { a in

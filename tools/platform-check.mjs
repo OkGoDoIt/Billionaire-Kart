@@ -55,6 +55,7 @@
        rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus, and
        a TV app that answers it gives the name (cut, saved, and sent), or changes nothing; a desktop app hides the
        pointer while racing.
+     - the menu bar of a Mac app: which items each screen offers, and that each does what its button does;
      - achievements, the Time Trial board, and app.state (W6): without an app a finished race adds no stats keys; with
        an app that offers services and says the player is signed in, a prepared save earns exactly its rows at boot,
        stored as numeric stats keys (ach:<id>) that survive a reload, another copy on the app's save, and a merge with
@@ -63,7 +64,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -73,7 +74,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -620,10 +621,84 @@ async function deviceCases() {
   }
 }
 
+/* 20. the menu bar of a Mac app (src/platform/menubar.js): what can be chosen on each screen, and that an item does what
+   the same button does. */
+async function menubarCases() {
+  const choose = async (page, id, ms = 900) => { await page.evaluate(id => window.__deliver({ v: 1, ev: 'menubar.choose', data: { id } }), id); await wait(page, ms); };
+  const told = async page => { await wait(page, 400); return (await posts(page)).filter(m => m.cmd === 'menubar.state').at(-1)?.args; };
+  const can = async page => { const t = await told(page); return Object.keys(t.items).filter(id => t.items[id]).sort().join(' '); };
+  const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + (BK.app.flow?.mode ? ':' + BK.app.flow.mode : ''));
+  const set = (...ids) => [...ids, 'support', 'privacy', 'website', 'sound'].sort().join(' ');
+  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'records', 'howto');
+  const c = await open({ shell: { platform: 'macos', os: 'macos', form: 'desktop', caps: ['store', 'links', 'openExternal', 'quit', 'window', 'menubar', 'services', 'services.achievements', 'services.leaderboards'],
+    replies: { ...SIGNED_IN, 'app.openExternal': { ok: true, value: {} }, 'services.show': { ok: true, value: {} } } } });
+  const { page } = c;
+  await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'menubar.state'), null, { timeout: 30000 });
+  ok((await can(page)) === MENUS, 'menu bar, title: every way to play, Settings, Records, and Help; no race items, and no Online without a server: ' + await can(page));
+  const went = [];
+  for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
+  ok(went.join() === 'players:gp,players:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
+  await choose(page, 'settings');
+  ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');
+  await page.evaluate(() => { BK.app.onlineState = 'ok'; BK.app.goOnline = () => { window.__online = true; }; });
+  ok((await can(page)).includes('online'), 'menu bar: Online once the server answers');
+  await choose(page, 'online');
+  ok(await page.evaluate(() => window.__online === true), 'menu bar: Online is the main menu\'s button');
+  await choose(page, 'sound'); const off = await told(page); await choose(page, 'sound');
+  ok(off.sound === false && (await told(page)).sound === true, 'menu bar: Sound turns all sound off and on');
+  for (const id of ['support', 'privacy', 'website', 'achievements', 'leaderboards']) await choose(page, id, 100);
+  const out = (await posts(page)).filter(m => m.cmd === 'app.openExternal' || m.cmd === 'services.show').map(m => m.args.url || m.args.view);
+  const web = 'https://billionaire-kart.okgodoit.com';
+  ok(out.join() === `${web}/support/,${web}/privacy/,${web}/,achievements,leaderboard`, 'menu bar: the website\'s pages and Game Center: ' + out.join());
+  // a race
+  const RACE = (...more) => set(...SVC2, 'settings', 'howto', 'pause', 'restart', 'leave', ...more);
+  await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
+  await page.waitForFunction(() => BK.app.session?.phase === 'intro', null, { timeout: 60000 });
+  ok((await can(page)) === set(...SVC2), 'menu bar, the flyover: nothing that would cut into it');
+  await page.evaluate(() => BK.session.skipIntro()); await racing(page);
+  ok((await can(page)) === RACE() && (await told(page)).paused === false, 'menu bar, a race: Pause, Restart Race, Leave Race, and no other way to play: ' + await can(page));
+  await page.keyboard.down('w'); await wait(page, 200);
+  await page.keyboard.down('Meta'); await page.keyboard.down('1'); await wait(page, 200);
+  ok(await page.evaluate(() => BK.app.input.keys.size === 0), 'menu bar: a Command key never drives, and lets go of what was held');
+  await page.keyboard.up('1'); await page.keyboard.up('Meta'); await page.keyboard.up('w');
+  await choose(page, 'gp');
+  ok(await page.evaluate(() => !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible), 'menu bar: an item that is gray does nothing, even when it is sent');
+  await choose(page, 'pause'); const paused = [await at(page), (await told(page)).paused];
+  await choose(page, 'settings'); paused.push(await at(page), (await told(page)).paused);
+  await choose(page, 'pause'); paused.push(await page.evaluate(() => !BK.session.paused && !BK.app.menus.visible));
+  ok(paused.join() === 'pause:vs,true,options:vs,true,true', 'menu bar: Pause, Settings over it, and Resume from there: ' + paused.join());
+  await choose(page, 'settings');
+  ok((await page.evaluate(() => [BK.session.paused, ...BK.app.menus.stack.map(s => s.name), BK.app.menus.screen.spec.name].join())) === 'true,pause,options', 'menu bar: Settings in a race pauses it first');
+  await page.evaluate(() => { window.__was = BK.session; }); await choose(page, 'restart', 1500);
+  await page.waitForFunction(() => BK.session && BK.session !== window.__was && !BK.app.menus.visible, null, { timeout: 60000 }).catch(() => {});
+  ok(await page.evaluate(() => BK.session !== window.__was && BK.session.config.trackId === 'silicon-valley'), 'menu bar: Restart Race');
+  await page.evaluate(() => BK.session.skipIntro()); await racing(page);
+  await choose(page, 'leave');
+  await page.waitForFunction(() => BK.app.attract && BK.app.menus.screen?.spec.name === 'main', null, { timeout: 30000 }).catch(() => {});
+  ok((await at(page)) === 'main:vs', 'menu bar: Leave Race');
+  // a cup between two races, and an online room: leaving either is theirs to ask
+  await page.evaluate(() => { const A = BK.app; A.session = { race: { state: 'done' }, frame() {}, dispose() {} }; A.attract = false; }); await wait(page, 300);
+  ok((await can(page)) === set(...SVC2), 'menu bar, results: no way out but the results\' own');
+  await page.evaluate(() => { const A = BK.app; A.session = null; A.online = { room: { public: true } }; });
+  ok((await can(page)) === set(...SVC2), 'menu bar, an online room: nothing that would drop it');
+  // leaving a public race counts as last place: the menu item only goes as far as the button that says so
+  const left = await page.evaluate(async () => {
+    const { choose } = await import('/src/platform/menubar.js'), did = [];
+    const M = { visible: false, stack: [], screen: null, focus: e => did.push('focus ' + e), reset() {} };
+    const app = pub => ({ menus: M, session: { net: {}, phase: 'racing', race: { state: 'racing', players: [{ finished: false }] } }, attract: false, online: { room: { public: pub }, leaveRace: () => did.push('left') },
+      pause() { did.push('pause'); M.visible = true; M.screen = { spec: { name: 'onlinePause' }, el: { querySelector: () => 'Leave race' } }; } });
+    choose(app(false), 'leave'); choose(app(true), 'leave');
+    return did.join();
+  });
+  ok(left === 'left,pause,focus Leave race', 'menu bar, an online race: Leave Race leaves a friends\' race, and asks in a public one: ' + left);
+  await clean(c, 'menu bar');
+}
+
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); throw SKIP; }
+  if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -1918,6 +1993,7 @@ try {
     }
   }
   await servicesCases();
+  await menubarCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

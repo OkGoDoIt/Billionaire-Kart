@@ -166,6 +166,7 @@ const COMMANDS = [
   ['window.get', 'window', 'R', 'window.get', {}],
   ['Full screen', 'window', 'N', 'window.setMode', { mode: 'fullscreen' }],
   ['Windowed', 'window', 'N', 'window.setMode', { mode: 'windowed' }],
+  ['Menu bar: a race', 'menubar', 'N', 'menubar.state', { items: { settings: true, gp: false, quick: false, trial: false, online: false, pause: true, restart: true, leave: true, records: false, howto: true, support: true, privacy: true, sound: true }, paused: false, sound: true }],
   ['Lock landscape', 'orientation', 'N', 'screen.orientation', { lock: 'landscape' }],
   ['Any orientation', 'orientation', 'N', 'screen.orientation', { lock: 'any' }],
   ['Racing chrome on', 'chrome', 'N', 'screen.chrome', { racing: true }],

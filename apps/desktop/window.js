@@ -65,13 +65,18 @@ function keyAction(input, platform, form = 'desktop') {
   return null;
 }
 
-/* The macOS application menu: the app menu (About, Hide, Hide Others, Show All, Quit) and the standard Window menu
-   with Close Window (Cmd+W; with one window it quits) and full screen. Nothing else: the game is the whole
-   interface. Labels are DRAFT strings for the owner. */
-function macMenuTemplate(name, fullscreen) {
+/* The macOS menu bar, the same as the Mac App Store app's (apps/apple/Mac/MainMenu.swift). `game` is what the page last
+   said of its own items (menubar.state: { items: { id: true | false }, paused, sound }; null before it has): one it never
+   names is not in this copy of the game, and is left out. `choose(id)` passes a choice to the page. No Edit menu: see
+   keyAction. Labels are DRAFT strings for the owner. */
+function macMenuTemplate(name, fullscreen, game = null, choose = () => {}) {
+  const items = game?.items || {};
+  const own = (id, label, accelerator, more) => ({ id, label, enabled: items[id] === true, visible: game ? id in items : id !== 'website', ...(accelerator && { accelerator }), ...more, click: () => choose(id) });
   return [
     { label: name, submenu: [
       { role: 'about', label: `About ${name}` },
+      { type: 'separator' },
+      own('settings', 'Settings…', 'Cmd+,'),
       { type: 'separator' },
       { role: 'hide', label: `Hide ${name}` },
       { role: 'hideOthers' },
@@ -79,14 +84,29 @@ function macMenuTemplate(name, fullscreen) {
       { type: 'separator' },
       { role: 'quit', label: `Quit ${name}` },
     ] },
+    { label: 'Game', submenu: [
+      own('gp', 'Grand Prix', 'Cmd+1'), own('quick', 'Quick Race', 'Cmd+2'), own('trial', 'Time Trial', 'Cmd+3'), own('online', 'Online', 'Cmd+4'),
+      { type: 'separator' },
+      own('pause', game?.paused ? 'Resume' : 'Pause'), own('restart', 'Restart Race'), own('leave', 'Leave Race'),
+      { type: 'separator' },
+      own('records', 'Records'), own('achievements', 'Achievements'), own('leaderboards', 'Leaderboards'),
+    ] },
+    { label: 'View', submenu: [
+      own('sound', 'Sound', null, { type: 'checkbox', checked: game?.sound !== false }),
+      { type: 'separator' },
+      { role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
+    ] },
     { role: 'windowMenu', submenu: [
       { role: 'minimize' },
       { role: 'zoom' },
       { role: 'close' },
       { type: 'separator' },
-      { role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
-      { type: 'separator' },
       { role: 'front' },
+    ] },
+    { role: 'help', submenu: [
+      own('howto', 'How to Play'),
+      { type: 'separator' },
+      own('support', 'Support'), own('privacy', 'Privacy Policy'), own('website', 'Billionaire Kart Website'),
     ] },
   ];
 }
@@ -115,6 +135,7 @@ class WindowControl {
     this.wanted = null;                         // a mode asked for while macOS was still animating the last change
     this._saveT = null;
     this.pending = false;
+    this.game = null;                           // what the page said of its menu items
   }
 
   get mode() { return this.win.isFullScreen() ? 'fullscreen' : 'windowed'; }
@@ -169,7 +190,14 @@ class WindowControl {
 
   setMenu() {
     if (!this.Menu) return;
-    this.Menu.setApplicationMenu(this.platform === 'darwin' ? this.Menu.buildFromTemplate(macMenuTemplate(this.appName, this.mode === 'fullscreen')) : null);
+    this.Menu.setApplicationMenu(this.platform === 'darwin' ? this.Menu.buildFromTemplate(macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }))) : null);
+  }
+
+  /* menubar.state from the page; null when a new page is on its way. */
+  setGame(args) {
+    const had = this.game;
+    this.game = args && args.items && typeof args.items === 'object' ? { items: args.items, paused: args.paused === true, sound: args.sound !== false } : null;
+    if (had || this.game) this.setMenu();
   }
 
   save() {

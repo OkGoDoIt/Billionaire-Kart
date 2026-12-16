@@ -78,7 +78,7 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
         val r = ready
         if (r != null) return offer(r, asked)
         val now = System.currentTimeMillis()
-        if (busy || (!asked && now - prefs.getLong("at", 0) in 0 until DAY_MS && !prefs.getBoolean("waiting", false))) return
+        if (busy || (!asked && now - prefs.getLong("at", 0) in 0 until (if (prefs.getBoolean("waiting", false)) SOON_MS else DAY_MS))) return
         busy = true
         val metered = host.metered && !asked
         thread(name = "app-update", isDaemon = true, priority = Thread.MIN_PRIORITY) {
@@ -90,10 +90,10 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
                 else if (!whole(found)) {
                     if (metered) { waiting = true; found = null } else { bring(found); if (!whole(found)) throw IOException("not the file that was promised") }
                 }
-            } catch (e: Exception) { Log.i(TAG, "app update: ${e.message}"); found = null }
+            } catch (e: Exception) { Log.i(TAG, "app update: ${e.message}"); found = null; waiting = host.racing || closed }
             host.post {
                 busy = false
-                prefs.edit().putLong("at", now).putBoolean("waiting", waiting).apply()
+                prefs.edit().putLong("at", now).putBoolean("waiting", waiting).apply() // waiting: for Wi-Fi, or the end of a race
                 if (found == null) return@post
                 Log.i(TAG, "app update: ${found.version} (${found.build}) is here")
                 ready = found
@@ -191,6 +191,7 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
         const val TAG = "BKShell"
         const val ACTION = "com.okgodoit.billionairekart.APP_UPDATE"
         const val DAY_MS = 24 * 3_600_000L
+        const val SOON_MS = 600_000L
         const val LATER_MS = 3 * DAY_MS
     }
 }

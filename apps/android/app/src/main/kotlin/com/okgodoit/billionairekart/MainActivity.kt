@@ -260,6 +260,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             override val origin get() = cfg.liveOrigin
             override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
             override fun offer(line: String, yes: () -> Unit, no: () -> Unit) = showOffer(line, yes, no)
+            override fun open(link: String) { if (webView == null) launchUrl = link else deliverLink(Links.Link(link, "store")) }
             override fun post(fn: () -> Unit) { main.post { if (!destroyed) fn() } }
         })
         // A link opens once. The activity rebuilt after process death or a configuration change, or relaunched from

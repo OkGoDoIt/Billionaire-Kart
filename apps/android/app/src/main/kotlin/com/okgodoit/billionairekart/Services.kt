@@ -16,6 +16,8 @@ interface DistributionHost {
     fun event(name: String, data: JSONObject)
     /** A heading, [line], and two buttons. */
     fun offer(line: String, yes: () -> Unit, no: () -> Unit)
+    /** A link into the game, as if it had been tapped. */
+    fun open(link: String)
     /** On the main thread, unless the app has closed. */
     fun post(fn: () -> Unit)
 }
@@ -70,17 +72,26 @@ class FakeGameServices : GameServices {
  * that a player followed through the store (a friend's room). All of them need an app that Google Play installed.
  */
 interface StorePieces {
-    /** A newer version is in the store: [ready] runs when it has been fetched and wants a restart. */
-    fun update(ready: () -> Unit)
+    /** A newer version is in the store: [ready] runs with its name when it has been fetched and wants a restart. */
+    fun update(ready: (String) -> Unit)
     fun finishUpdate()
     /** The store decides by itself whether the player sees anything. */
     fun askReview()
-    /** The game link in the store's address (`&referrer=`), asked once after the first install; null: none. */
-    fun installLink(got: (String?) -> Unit)
+    /** What the store's address carried (`&referrer=`), once after the first install; null: nothing. */
+    fun referrer(got: (String?) -> Unit)
 
     companion object {
         /** A referrer is `room=BCDF`, and nothing else is taken from one. */
         fun link(referrer: String?, origin: String): String? =
             Regex("(?:^|&)room=([A-Z]{4})(?:&|$)").find(referrer ?: "")?.groupValues?.get(1)?.takeIf { Room.CODE.matches(it) }?.let { "$origin/r/$it" }
     }
+}
+
+/** A pretend store (`--ez bkFakePlayGames true`): it was reached from [room]'s invitation, and has a newer version. */
+class FakeStorePieces(private val room: String?) : StorePieces {
+    private fun note(what: String) { Log.i("BKServices", "store: $what") }
+    override fun update(ready: (String) -> Unit) { note("update fetched"); ready("9.9.9") }
+    override fun finishUpdate() = note("restart into the update")
+    override fun askReview() = note("ask for a review")
+    override fun referrer(got: (String?) -> Unit) = got(room?.let { "utm_source=share&room=$it" })
 }

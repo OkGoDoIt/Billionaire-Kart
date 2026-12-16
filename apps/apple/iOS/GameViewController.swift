@@ -30,6 +30,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         versions: versions, folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
+    /// The player's own music, read before the first page is there.
+    private let audio = AudioWatch()
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
     private var pads: Pads!
@@ -243,7 +245,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
-            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
+            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others,
         ]
     }
 
@@ -264,6 +266,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func lifecycle(pause: Bool, reason: String) {
+        if pause { audio.rest() } else { audio.look() }
         bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
         if pause {
             haptics?.stop(reason: reason)
@@ -292,7 +295,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots"]
+        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots", "audioMix"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
         #if DEBUG
@@ -308,6 +311,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
 
+        audio.onChange = { [weak self] on in
+            self?.bridge.send(event: "audio.otherPlaying", data: ["on": on])
+            self?.bridge.scheduleRebuild()
+        }
+        audio.onUnplugged = { [weak self] in
+            BKLog.say("audio: headphones gone")
+            self?.bridge.send(event: "app.pause", data: ["reason": "headphones"])
+        }
         // only the fact: iOS does not hand over the picture, and the app does not look for it
         NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { [weak self] _ in
             self?.bridge.send(event: "app.screenshot")

@@ -422,3 +422,14 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
     that cannot be loaded, or that has not said `app.boot` after 30 s, ends in "The game didn't load." with Try again. `app.boot` is the
     first line of the page, so how long the game itself takes to start is never held against it, and time away from the screen does not
     count. A page that still comes takes the words away again. From `app.boot` on, the page says so itself, as before.
+65. **Capability `audioMix` (iPhone and iPad),** the name reserved in 3.6.15. The player's own music or podcast goes on, and only the
+    game's music steps aside.
+    - Field `BKShell.otherAudio` (true or false), read before the first page loads, and event `audio.otherPlaying {on}`. On a return to
+      the app the event comes before `app.resume`, because the game's own sound would stop what began to play meanwhile. A page in
+      an app with `audioMix` therefore waits for `app.resume`, not for `visibilitychange`, before it sounds again.
+    - While it is on, the page asks WebKit for `ambient` sound, which mixes, and holds the music at zero without touching the setting.
+      Ambient sound obeys the Silent switch. With nothing else playing the game asks for `playback`, as before, and is heard on silent.
+    - While something plays and the app is in front, the app looks every 2 seconds whether it still does.
+    - `app.pause {reason: 'headphones'}`: what the player was listening with is gone. A race alone pauses. Online nobody can stop the race,
+      so only the sound goes, until the next press.
+66. **After any `app.pause` the sound stays off** until `app.resume` or a press. New music used to start it again.

@@ -70,13 +70,14 @@ export class App {
     try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!P.has('audioMix')) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
     this.input.onHeld = () => this._turnScreen();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
     // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
     // the system Back button is Escape
-    P.on('pause', () => { if (this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
+    // headphones pulled out: an online race goes on without sound, until the next press
+    P.on('pause', d => { if (!(d.reason === 'headphones' && this.session?.net) && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
     P.on('resume', () => this.audio?.resumeIfAllowed?.());
     P.on('back', () => this.onMenu('back', 'kb'));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth

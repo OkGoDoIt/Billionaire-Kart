@@ -432,7 +432,8 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
 - Flick to trick and tilt to steer from the first race on, with nothing asked. The Simulator grants motion but has no sensor
-- What the title's music does to a podcast that is playing, and that the game is heard with the phone on silent
+- That a podcast or another app's music goes on at launch, on a return to the game, and in a race, with the game's effects over it; that the game's music is back once it ends; and that the game is heard with the phone on silent when nothing else plays
+- That taking AirPods out, or pulling a cable, pauses a race
 - The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done

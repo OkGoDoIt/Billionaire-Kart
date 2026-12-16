@@ -78,6 +78,9 @@ export class AudioEngine {
     this.playingId = null; this.musicGen = 0;
     this.baseMusicId = null; this.starOn = false;   // the track's own music, and whether the star theme has taken it over
     this.scoreChapter = 0; this.parkedSequence = null;
+    this.asleep = false;        // put to sleep by suspend(): new music does not wake it, only a return or a press does
+    this.others = P.otherAudio; // the player's own music or podcast is playing (an app says so): it goes on, and the game's music stays out of it
+    P.on('otherAudio', d => { this.others = d.on === true; if (this.ctx) this._playbackSession(); this.setVolumes(this.vol.music, this.vol.sfx); });
     this._wakeSpeakers();
   }
 
@@ -93,6 +96,7 @@ export class AudioEngine {
   /** Create or resume the context. Browsers only allow this after a user gesture, and iPhones only
       count the end of a touch (touchend, pointerup, click), so this is called from all of them. */
   unlock() {
+    this.asleep = false;
     this._playbackSession();
     if (this.ctx) {
       // 'interrupted' is what an iPhone reports after a call, Siri, or a trip to another app
@@ -133,11 +137,13 @@ export class AudioEngine {
   }
   /** An iPhone plays web audio as "ambient" sound, which the ring/silent switch mutes. A game the player
       started on purpose should be heard, so ask for the playback category: through the audio session
-      where the browser has one, and by keeping a silent media element playing where it does not. */
+      where the browser has one, and by keeping a silent media element playing where it does not. That
+      category stops whatever else is playing, so beside the player's own music it is "ambient" after all. */
   _playbackSession() {
-    if (this.sessionSet) return;
     try {
-      if (navigator.audioSession) { navigator.audioSession.type = 'playback'; this.sessionSet = true; return; }
+      const type = this.others ? 'ambient' : 'playback';
+      if (navigator.audioSession) { if (navigator.audioSession.type !== type) navigator.audioSession.type = type; return; }
+      if (this.sessionSet) return;
       const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       if (!apple) { this.sessionSet = true; return; }
       const a = this.silent || (this.silent = Object.assign(document.createElement('audio'), { loop: true, preload: 'auto', src: SILENT_WAV }));
@@ -150,16 +156,16 @@ export class AudioEngine {
     try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0); this.kicked = this.ctx.state === 'running'; } catch { /* nothing to do */ }
   }
   /** Coming back to the tab: pick the sound back up if the browser lets us without a new gesture. */
-  resumeIfAllowed() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {}); this.silent?.play?.().catch(() => {}); }
+  resumeIfAllowed() { this.asleep = false; if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {}); this.silent?.play?.().catch(() => {}); }
   /** The tab went to the background: stop making sound until it is back. */
-  suspend() { this.stopRouteCues(); if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
+  suspend() { this.asleep = true; this.stopRouteCues(); if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
   get t() { return this.ctx.currentTime; }
   setVolumes(music, sfx, immediate = false) {
     this.vol.music = music; this.vol.sfx = sfx;
     if (this.muted || !sfx) this.stopRouteCues();
     if (!this.ctx) return;
     const t = this.t;
-    const musicGain = this.muted ? 0 : music * (this.pausedLoops ? .32 : .92);
+    const musicGain = this.muted || this.others ? 0 : music * (this.pausedLoops ? .32 : .92);
     const fxGain = this.muted ? 0 : sfx * .8;
     for (const [gain, value] of [[this.mus.gain, musicGain], [this.sfx.gain, fxGain]]) {
       gain.cancelScheduledValues(t);
@@ -598,7 +604,7 @@ export class AudioEngine {
     if (id === this.playingId && !restart) return;
     this.playingId = id; this.musicRate = 1;
     const gen = ++this.musicGen, t = this.t;
-    if (this.ctx.state === 'suspended') this.ctx.resume?.().catch(() => {});
+    if (this.ctx.state === 'suspended' && !this.asleep) this.ctx.resume?.().catch(() => {});
     clearTimeout(this.musicWatchdog);
     if (id === 'star' && this.seq?.chapters) {
       this.parkedSequence = this.seq;

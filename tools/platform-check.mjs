@@ -113,7 +113,7 @@ function fakeShell(cfg) {
   window.BKShell = {
     v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
-    bundledBuild: '0'.repeat(40), kept: cfg.kept, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
@@ -809,6 +809,45 @@ async function awayCases() {
     const closed = await at();
     ok(closed.screen === 'online' && !closed.room && /That room has closed\./.test(closed.words), 'the room has closed meanwhile: the hub says so: ' + closed.words.slice(0, 120));
     await clean(c, 'a friends\' room, away and back');
+  }
+  // the player's own music or podcast, which an iPhone or iPad app knows of: it goes on, and only the game's music makes way
+  const session = () => { navigator.audioSession || Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } }); };
+  const heard = page => page.waitForTimeout(250).then(() => page.evaluate(() => { const a = BK.app.audio; return { type: navigator.audioSession.type, state: a.ctx?.state, music: Math.round((a.mus?.gain.value || 0) * 100), sfx: Math.round((a.sfx?.gain.value || 0) * 100), set: BK.app.save.settings.music }; }));
+  const tell = (page, ev, data) => page.evaluate(m => window.__deliver({ v: 1, ...m }), { ev, data });
+  {
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'links', 'audioMix'], otherAudio: true }, init: session, quiet: true });
+    const { page } = c;
+    await page.waitForFunction(() => !!BK.app.audio.ctx, null, { timeout: 10000 });
+    const podcast = await heard(page);
+    ok(podcast.type === 'ambient' && podcast.music === 0 && podcast.sfx > 20 && podcast.set > 0, 'a podcast is on at launch: the game mixes with it, without its music, and the setting stays: ' + JSON.stringify(podcast));
+    await tell(page, 'audio.otherPlaying', { on: false });
+    const alone = await heard(page);
+    ok(alone.type === 'playback' && alone.music > 20, 'the podcast is over: the game has its music, and is heard on silent: ' + JSON.stringify(alone));
+    await tell(page, 'app.pause', { reason: 'background' }); await tell(page, 'audio.otherPlaying', { on: true }); await tell(page, 'app.resume', { reason: 'background' });
+    const again = await heard(page);
+    ok(again.type === 'ambient' && again.music === 0 && again.state === 'running', 'back from starting a song: the game mixes with it: ' + JSON.stringify(again));
+    await tell(page, 'audio.otherPlaying', { on: false });
+    // headphones pulled out: a race alone pauses
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
+    await racing(page);
+    await tell(page, 'app.pause', { reason: 'headphones' });
+    const out = await heard(page);
+    ok(await page.evaluate(() => BK.app.session.paused && BK.app.menus.screen?.spec.name === 'pause') && out.state === 'suspended', 'headphones pulled out in a race: it pauses, and nothing sounds: ' + out.state);
+    // online nobody can stop the race: only the sound goes, new music does not bring it back, and the next press does
+    await page.evaluate(() => { const A = BK.app; A.resume(); A.audio.unlock(); A.session.frame = () => {}; A.session.net = {}; });
+    await heard(page); await tell(page, 'app.pause', { reason: 'headphones' });
+    await page.evaluate(() => new Promise(r => setTimeout(() => { BK.app.audio.music('results'); r(); }, 100)));
+    const online = { ...await heard(page), menu: await page.evaluate(() => BK.app.menus.visible) };
+    await page.mouse.click(5, 300);
+    const pressed = await heard(page);
+    ok(online.state === 'suspended' && !online.menu && pressed.state === 'running', 'headphones pulled out online: no menu, no sound until the next press: ' + JSON.stringify([online.state, online.menu, pressed.state]));
+    await clean(c, 'own music');
+  }
+  {
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'links'], otherAudio: true }, init: session, quiet: true });
+    const before = await heard(c.page);
+    ok(before.type === 'playback' && before.music > 20, 'an app without audioMix: the music plays as before: ' + JSON.stringify(before));
+    await clean(c, 'no audioMix');
   }
 }
 

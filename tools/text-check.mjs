@@ -164,7 +164,8 @@ async function fillWithLongest() {
     title: () => { noRace(); A.challengeAsk = Promise.resolve(challenge); M.reset('title'); },
     main: () => { noRace(); A.onlineState = 'ok'; A.checkOnline = () => Promise.resolve('ok'); M.reset('main'); },
     players: menu('players'), setup: menu('setup'), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
-    join: () => { menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
+    join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
+    'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
     options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1).click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
@@ -223,7 +224,7 @@ async function fillWithLongest() {
   const wants = {
     title: ['A friend’s challenge', 'Beat 9:48.888', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
     players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
-    tracks: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length], ...(tv ? [] : ['Share '])], join: ['P1', 'P2', 'P3', 'P4', 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
+    tracks: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length], ...(tv ? [] : ['Share '])], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
     options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
     pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', 'Controller buttons', 'See the items'],
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 5], 'Class unknown'],

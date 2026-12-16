@@ -41,6 +41,7 @@
 .menu-layer:not(.tv) .screen-join { padding-top: calc(var(--u) * 2 + var(--safe-t)); padding-bottom: calc(var(--u) * 1.6 + var(--safe-b)); }
 @media (orientation: portrait) {
   .pj, .pj-foot { align-self: center; width: 100%; } .pj { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; } .pj-code { justify-self: center; } .pj-qr { width: calc(var(--u) * 28); }
+  .pj:not(.full) .pj-seat.in .pj-n { font-size: min(calc(var(--u) * 8), 17cqw); }   /* clear of the icon beside it */
   .pj-seats { grid-template-rows: auto auto; } .pj-seat { min-height: calc(var(--u) * 17.5); } .pj-seat img { width: calc(var(--u) * 10); }
   .pj.full .pj-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pj.full .pj-seat img { width: min(100%, calc(50cqh - var(--u) * 19.5)); }
   .pj-foot { justify-content: center; } .pj-foot .btn { width: 100%; }

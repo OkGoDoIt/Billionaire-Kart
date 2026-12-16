@@ -1,6 +1,6 @@
 #!/bin/bash
 # Assemble the game copy the app ships (apps/apple/build/Game), run by Xcode before every build of the app.
-# `tools/build-site.mjs --stamp` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
+# `tools/build-site.mjs --stamp --app` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
 # and writes version.txt and bundle.json.
 # Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
 # /apps/shared/probe.html (never in Release).
@@ -23,7 +23,7 @@ if [ ! -d "$REPO/node_modules/three" ]; then
 fi
 node "$APPLE/scripts/gamekit.mjs" --check
 
-node "$BUILD_SITE" "$OUT" --stamp
+node "$BUILD_SITE" "$OUT" --stamp --app
 
 # The owner's private reference photo must never ship, whatever build-site does.
 rm -f "$OUT/assets/bliss.jpg"

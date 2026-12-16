@@ -103,7 +103,9 @@ public static partial class TallyApi
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
         if (seen > visit.LastSeenAt) visit.LastSeenAt = seen;
         if (active > visit.ActiveSeconds) visit.ActiveSeconds = active;
-        visit.PlayerId = cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000)) ?? visit.PlayerId;   // an app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for
+        // An app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for.
+        // Either can outlive its player: another of their devices still has it after they deleted their data.
+        if ((cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000))) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
         visit.Automated = visit.Automated || Flag(v, "webdriver") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;
@@ -161,10 +163,13 @@ public static partial class TallyApi
                 await db.AnalyticsVisits.Where(x => x.Id == visitId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Events, x => x.Events + stored), ctx.RequestAborted);
         }
 
-        // Old visits go as new ones arrive, at most once an hour: no timer to run.
+        // Old visits and old shared pictures go as new visits arrive, at most once an hour: no timer to run.
         long ticks = now.UtcTicks, last = Interlocked.Read(ref _prunedAt);
         if (ticks - last > PruneEvery.Ticks && Interlocked.CompareExchange(ref _prunedAt, ticks, last) == last)
+        {
             await Prune(db, s, now, ctx.RequestAborted);
+            await ShareApi.Prune(db, s, now, ctx.RequestAborted);
+        }
         return Results.NoContent();
     }
 

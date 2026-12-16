@@ -51,7 +51,7 @@ function roomFromText(text) {
 /** The objects in a list from the server, or none if it is not a list. */
 const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 /** A room's address: what Share sends and what the QR code holds. */
-const roomUrl = code => siteOrigin() + (P.mode === 'bundled' ? '/' : location.pathname) + '?room=' + code;
+const roomUrl = code => siteOrigin() + (P.mode === 'bundled' ? '/' : new URL('./', location.href).pathname) + '?room=' + code;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
 function qrSvg(encode, code) {
   const { data, size } = encode(roomUrl(code), { ecc: 'M', border: 2 });
@@ -120,7 +120,7 @@ export class Online {
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
-    this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // what was asked for before an update
+    this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // what the website's link said, or what was asked for before an update
     this.show('online');
     if (!this.conn) this.connect();
     else if (this.conn.ready) this._carryOn();

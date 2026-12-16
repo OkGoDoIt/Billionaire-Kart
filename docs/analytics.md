@@ -20,7 +20,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
 
-Tracking runs only where the game has its server beside it (`SERVER_HOSTS` in `src/core/tally.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
+Tracking runs only where the game has its server beside it (`hasServer` in `src/core/server.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
 
 ## What a visit records
 
@@ -54,6 +54,10 @@ The native apps (iPhone, iPad, Android, and the desktop app) send `browser` `app
 - It is an estimate. Home and office connections are usually placed in the right city or one near it; a phone on mobile data can show its carrier's city, and a VPN or Apple's Private Relay shows theirs. The neighborhood the file adds to some cities is left off, because an address does not really say that.
 - Visits from before this was added have no city, because their addresses were never kept.
 - Locally, set `Kart__CityDirectory` to a folder to turn it on.
+
+### Deleting a visitor
+
+"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit and event of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
 
 ## Events
 

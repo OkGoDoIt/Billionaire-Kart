@@ -18,6 +18,7 @@ import P from '../platform/platform.js';
 import { siteOrigin } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
+import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -467,7 +468,7 @@ export class Menus {
       A.audio?.racerPicked?.(r);
       if (onChoose) onChoose(r);
       else if (player + 1 < n) this.open('racers', { player: player + 1 });
-      else if (flow.challenge) A.startChallenge(); else this.open('setup');
+      else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
     const go = this.btn('', () => choose(current), { cls: 'go r-go' }), goLabel = go.querySelector('.btn-label');
@@ -781,12 +782,38 @@ export class Menus {
       hasKeyboard() && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('keyboard') }, h('span', {}, 'Keyboard'), h('span', { class: 'opt-ctl' }, h('b', {}, 'Keys…'))),
       padRow(),
       cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
-      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff)));
+      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+      // only where there is something to delete, and not from a race's pause menu
+      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')))));
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;
     offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
+  }
+
+  /** Delete my online data: asks once, then says it is done. */
+  s_erase() {
+    const A = this.app, title = h('h1', {}, 'Delete your online data?'), line = h('p', { role: 'status' }, 'Your online name, valuation, shared results, and play statistics will be gone for good. Trophies and best times stay on this device.');
+    let busy = false;
+    const no = this.btn('Cancel', () => this.back(), { def: true });
+    const yes = this.btn('Delete my data', async () => {
+      if (busy) return;
+      busy = true; no.disabled = true; yes.querySelector('.btn-label').textContent = 'Deleting…';
+      try {
+        await deleteOnlineData(A);
+        title.textContent = 'Your online data is deleted';
+        line.textContent = 'Race online again whenever you like. You’ll start as a new player.';
+        yes.remove(); no.disabled = false; no.querySelector('.btn-label').textContent = 'Done';
+      } catch {
+        line.textContent = 'Can’t reach the online server. Try again in a moment.';
+        no.disabled = false; yes.querySelector('.btn-label').textContent = 'Try again';
+      }
+      busy = false;
+      if (this.screen?.el === el) this.focus(no, false);
+    }, { cls: 'danger' });
+    const el = h('div', {}, h('div', { class: 'panel narrow erase' }, title, line, yes, no));
+    return { el, onBack: () => (busy ? false : undefined) };
   }
 
   s_keyboard() {

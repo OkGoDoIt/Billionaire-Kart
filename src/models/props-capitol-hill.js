@@ -6,11 +6,12 @@
    canvases are only created inside the functions, so this module imports
    cleanly in Node. */
 import * as THREE from 'three';
-import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, tube, plastic, paint, glow, MAT } from './build.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, tube, plastic, paint, glow, isShared, MAT } from './build.js';
 import { canvasTex, fitText as textFit } from '../render/textures.js';
+import { joinSolids } from '../render/solids.js';
 import { makeRng } from '../core/util.js';
-// the sign toolkit (world-space quads, a text atlas, a static baker, LED panels) is shared with Crypto Cove
-export { makeBaker } from './props-international-waters.js';
+// the sign toolkit (world-space quads, a text atlas, LED panels) is shared with Crypto Cove
 export { Quads, makeAtlas, fitText, signDraw, ledPanel, SIGN_FONT, SANS } from './props-crypto-cove.js';
 
 const MARBLE = 0xf2efe6, MARBLE_D = 0xe0d9c8, STONE = 0xe8e1d0, GOLD = 0xd4af37;
@@ -19,6 +20,52 @@ const marbleD = () => plastic(MARBLE_D, 0.62);
 const gold = () => paint(GOLD, { rough: 0.3, metal: 0.65, clear: 0.4 });
 const flatMat = {};
 const flat = color => flatMat[color] || (flatMat[color] = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, flatShading: true, envMapIntensity: 0.6 }));
+
+/* ---------- fewer draws ----------
+   Every material of a prop is one more draw call each frame, and an instanced prop pays it for each of its materials too.
+   Both of these make a still prop about one mesh. fewDraws() keeps each part's finish (solids.js), so it suits buildings,
+   metal, and lamps. onePaint() gives every part one finish, and split screen can still simplify it (splitgeometry.js),
+   so it suits plants and anything with a picture on it. */
+const isPlain = m => m.isMeshStandardMaterial && m.side === THREE.FrontSide && !m.map && !m.transparent && !m.vertexColors && !m.userData.tintable
+  && (isShared(m) || !m.emissive.getHex());
+/** Join a still prop's plain-colored parts into one mesh, and its other parts by material. Lacquer loses its clear coat
+ *  and is made a little shinier for it. Anything that moves must be added afterwards, or be a prop of its own. */
+export function fewDraws(prop) {
+  prop.updateMatrixWorld(true);
+  const toProp = prop.matrixWorld.clone().invert(), body = new THREE.Group(), others = new Map();
+  const still = o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toProp, o.matrixWorld)); };
+  const meshes = []; prop.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const m = o.material;
+    if (!isPlain(m)) { if (!others.has(m)) others.set(m, []); others.get(m).push(o); continue; }
+    const mesh = new THREE.Mesh(still(o), isShared(m) ? m : plastic(m.color.getHex(), +(m.roughness * (1 - 0.3 * (m.clearcoat || 0))).toFixed(2), m.metalness));
+    if (m.flatShading) mesh.geometry.computeVertexNormals();
+    mesh.castShadow = o.castShadow; mesh.receiveShadow = o.receiveShadow; mesh.userData.part = true;
+    o.removeFromParent(); body.add(mesh);
+  }
+  for (const [m, list] of others) if (list.length > 1) {
+    const mesh = new THREE.Mesh(mergeGeometries(list.map(still)), m);
+    mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.renderOrder = list[0].renderOrder;
+    for (const o of list) o.removeFromParent();
+    prop.add(mesh);
+  }
+  joinSolids(body); prop.add(body);
+  return prop;
+}
+/** The instancing parts of a prop (scenery.js partsOf) as one part, its colors in the vertices. A prop with one picture
+ *  on it keeps the picture: white is the [u, v] of a white spot there, which the plain parts take their color through. */
+export function onePaint(parts, { rough = 0.9, white = null } = {}) {
+  const art = parts.find(p => p.material.map)?.material, list = parts.map(({ geometry, material }) => {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count, was = material.vertexColors && g.attributes.color, colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { material.color.toArray(colors, i * 3); if (was) for (let k = 0; k < 3; k++) colors[i * 3 + k] *= was.getComponent(i, k); }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!art) g.deleteAttribute('uv');
+    else if (material !== art) for (let i = 0; i < n; i++) g.attributes.uv.setXY(i, white[0], white[1]);
+    return g;
+  });
+  const material = art ? art.clone() : new THREE.MeshStandardMaterial({ roughness: rough }); material.vertexColors = true;
+  return [{ geometry: mergeGeometries(list), material }];
+}
 
 /** A wheeled floor microphone with a padded rest. Its axle stays on the plinth as it folds. */
 export function floorMicrophone(ashlar) {
@@ -56,7 +103,7 @@ export function floorMicrophone(ashlar) {
   };
   binder(b,0);
   for (let n=1;n<10;n++) binder(stack,n);
-  const prop=b.build(mats,{cast:false}), boom=shaft.build(mats,{cast:false}), extra=stack.build(mats,{cast:false});
+  const prop=fewDraws(b.build(mats,{cast:false})), boom=fewDraws(shaft.build(mats,{cast:false})), extra=fewDraws(stack.build(mats,{cast:false}));
   boom.position.set(-.75,2.21,0); extra.visible=false;
   prop.add(boom,extra);
   return { prop, boom, extra };
@@ -366,16 +413,18 @@ export function streetLamp({ h = 5.2 } = {}) {
 
 /** Shared clock for the waving flags; decorate() advances it. */
 export const FLAG_TIME = { value: 0 };
-const flagMats = {};
-function flagMaterial(a, b) {
-  const key = a + ':' + b;
-  if (flagMats[key]) return flagMats[key];
-  const ca = '#' + new THREE.Color(a).getHexString(), cb = '#' + new THREE.Color(b).getHexString();
-  const tex = canvasTex(128, 80, (g, w, h) => { g.fillStyle = ca; g.fillRect(0, 0, w, h); g.fillStyle = cb; g.fillRect(w * 0.36, 0, w * 0.28, h); }, { repeat: false, aniso: 2 });   // a plain bicolour: never a real flag
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, side: THREE.DoubleSide });
-  m.onBeforeCompile = sh => {
+/** The flags, plain bicolors and never a real one: [field, broad center stripe]. A flag's number is its place here. */
+const FLAGS = [[0xb3122a, 0xd4af37], [0x1f3f8a, 0xf2efe6], [0xd4af37, 0x1f3f8a], [0xb3122a, 0xf2efe6]];
+let cloth = null;
+/** One material for every flag: each instance has its number in the `flag` attribute (see flyFlags). */
+function flagCloth() {
+  if (cloth) return cloth;
+  cloth = new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide });
+  cloth.onBeforeCompile = sh => {
     sh.uniforms.uTime = FLAG_TIME;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uField = { value: FLAGS.map(f => new THREE.Color(f[0])) }; sh.uniforms.uStripe = { value: FLAGS.map(f => new THREE.Color(f[1])) };
+    sh.vertexShader = `uniform float uTime; uniform vec3 uField[${FLAGS.length}], uStripe[${FLAGS.length}]; attribute float flag; varying vec3 vField, vStripe; varying float vFly;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vField = uField[int(flag + 0.5)]; vStripe = uStripe[int(flag + 0.5)]; vFly = uv.x;
       float ph = 0.0;
       #ifdef USE_INSTANCING
         ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
@@ -383,20 +432,27 @@ function flagMaterial(a, b) {
       float fk = clamp(position.x / 3.0, 0.0, 1.0);
       transformed.z += sin(position.x * 2.1 - uTime * 3.4 + ph) * 0.26 * fk;
       transformed.y += sin(position.x * 1.3 - uTime * 2.2 + ph) * 0.06 * fk;`);
+    sh.fragmentShader = 'varying vec3 vField, vStripe; varying float vFly;\n' + sh.fragmentShader.replace('#include <color_fragment>', `float hem = fwidth(vFly) * 0.7;
+      diffuseColor.rgb = mix(vStripe, vField, smoothstep(0.14 - hem, 0.14 + hem, abs(vFly - 0.5)));`);
   };
-  m.customProgramCacheKey = () => 'capitol-flag';
-  return (flagMats[key] = m);
+  cloth.customProgramCacheKey = () => 'capitol-flag';
+  return cloth;
 }
-/** Flagpole with a plain two-colour flag (a broad centre stripe; no real flags). */
-export function flagpole({ h = 9, a = 0xb3122a, b = 0xd4af37 } = {}) {
+/** Flagpole with a plain two-color flag. Draw it with flyFlags. */
+function flagpole({ h = 9 } = {}) {
   const grp = new THREE.Group(), mb = new ModelBuilder();
   mb.add('base', cyl(0.4, 0.5, 0.5, 10), { p: [0, 0.25, 0] });
   mb.add('pole', cyl(0.07, 0.11, h, 8), { p: [0, h / 2, 0] });
   mb.add('gold', sphere(0.17, 10, 8), { p: [0, h + 0.12, 0] });
   grp.add(mb.build({ base: plastic(STONE, 0.7), pole: plastic(0xe9ebee, 0.3, 0.7), gold: gold() }));
   const g = new THREE.PlaneGeometry(3, 1.8, 12, 2); g.translate(1.6, h - 1.2, 0);
-  grp.add(new THREE.Mesh(g, flagMaterial(a, b)));
+  grp.add(new THREE.Mesh(g, flagCloth()));
   return grp;
+}
+/** Fly flags that stand near each other: two draws, whatever mix of colors. spots: placements with their flag's number. */
+export function flyFlags(sc, partsOf, spots, opts) {
+  for (const m of sc.instances(partsOf(fewDraws(flagpole(opts))), spots, { cast: false }))
+    if (m.material === cloth) m.geometry.setAttribute('flag', new THREE.InstancedBufferAttribute(Float32Array.from(spots, p => p.flag), 1));
 }
 
 /** Fountain: a round basin, two tiers, and a jet. userData.jet is the jet's top in local space. */
@@ -415,7 +471,7 @@ export function fountain({ r = 7 } = {}) {
   const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.42, 6, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.5, depthWrite: false }));
   jet.position.y = 8.6; grp.add(jet);
   grp.userData.jet = new THREE.Vector3(0, 11.4, 0);
-  return grp;
+  return fewDraws(grp);
 }
 
 /** A light crowd member for the grandstands (instance it with tints). */
@@ -496,21 +552,19 @@ export function motorcade() {
     for (const z of [L * 0.32, -L * 0.32]) { b.add('tyre', cyl(0.46, 0.46, 0.38, 16), { p: [s * (W / 2 - 0.08), 0.46, z], r: [0, 0, Math.PI / 2] }); b.add('chrome', cyl(0.24, 0.24, 0.4, 12), { p: [s * (W / 2 - 0.06), 0.46, z], r: [0, 0, Math.PI / 2] }); }
     b.add('chrome', cyl(0.025, 0.025, 0.7, 5), { p: [s * 0.95, 1.85, L / 2 - 0.35] });
   }
-  grp.add(b.build({ body: paint(0x0d0e12, { rough: 0.22, clear: 1 }), glass: plastic(0x1b2533, 0.1, 0.5), chrome: MAT.chrome, head: glow(0xfff4d0, 2), tail: glow(0xff2a2a, 1.6), tyre: MAT.rubber }));
   // tiny fender flags (plain stripes)
-  for (const s of [1, -1]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshStandardMaterial({ color: s > 0 ? 0xb3122a : 0x1f3f8a, roughness: 0.7, side: THREE.DoubleSide }));
-    f.position.set(s * 0.95 + s * 0.26, 2.05, L / 2 - 0.35); f.rotation.y = Math.PI / 2; grp.add(f);
-  }
-  // light bar: red and blue halves that alternate
-  const red = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2030, emissiveIntensity: 3, roughness: 0.3 });
-  const blue = new THREE.MeshStandardMaterial({ color: 0x000833, emissive: 0x2a5cff, emissiveIntensity: 0.3, roughness: 0.3 });
-  const lb = new ModelBuilder();
-  lb.add('dark', box(1.7, 0.16, 0.34, 0.06, 1), { p: [0, 2.48, 0.4] });
-  const bar = lb.build({ dark: MAT.dark }); grp.add(bar);
-  const r = new THREE.Mesh(box(0.72, 0.2, 0.3, 0.07, 1), red), bl = new THREE.Mesh(box(0.72, 0.2, 0.3, 0.07, 1), blue);
-  r.position.set(-0.42, 2.62, 0.4); bl.position.set(0.42, 2.62, 0.4); grp.add(r, bl);
-  r.onBeforeRender = () => { const on = Math.floor(performance.now() / 260) % 2 === 0; red.emissiveIntensity = on ? 3.2 : 0.3; blue.emissiveIntensity = on ? 0.3 : 3.2; };
+  for (const s of [1, -1]) b.add(s > 0 ? 'flagR' : 'flagB', new THREE.BoxGeometry(0.5, 0.32, 0.01), { p: [s * 0.95 + s * 0.26, 2.05, L / 2 - 0.35], r: [0, Math.PI / 2, 0] });
+  b.add('dark', box(1.7, 0.16, 0.34, 0.06, 1), { p: [0, 2.48, 0.4] });
+  grp.add(b.build({ body: paint(0x0d0e12, { rough: 0.22, clear: 1 }), glass: plastic(0x1b2533, 0.1, 0.5), chrome: MAT.chrome, head: glow(0xfff4d0, 2), tail: glow(0xff2a2a, 1.6), tyre: MAT.rubber,
+    flagR: plastic(0xb3122a, 0.7), flagB: plastic(0x1f3f8a, 0.7), dark: MAT.dark }));
+  fewDraws(grp);
+  // light bar: red and blue halves that alternate. One mesh: each half looks up its glow in a 2 x 2 picture (red and
+  // blue across, the two halves of the beat up), and the beat slides the picture.
+  const beat = new THREE.DataTexture(new Uint8Array([255, 32, 48, 255, 7, 25, 86, 255, 86, 4, 9, 255, 42, 92, 255, 255]), 2, 2); beat.colorSpace = THREE.SRGBColorSpace; beat.needsUpdate = true;
+  const halves = [-1, 1].map(s => { const g = box(0.72, 0.2, 0.3, 0.07, 1).translate(s * 0.42, 2.62, 0.4), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, s < 0 ? 0.25 : 0.75, 0.25); return g; });
+  const bar = new THREE.Mesh(mergeGeometries(halves), new THREE.MeshStandardMaterial({ color: 0x1a041a, emissive: 0xffffff, emissiveMap: beat, emissiveIntensity: 3.2, roughness: 0.3 }));
+  bar.onBeforeRender = () => { beat.offset.y = Math.floor(performance.now() / 260) % 2 * 0.5; };
+  grp.add(bar);
   return grp;
 }
 
@@ -533,7 +587,7 @@ export function redTape() {
   const grp = b.build({ body: paint(0x2a2d36, { rough: 0.35, clear: 0.6 }), teeth: MAT.steel, core: plastic(0xf2efe6, 0.6), tape: paint(0xd0142f, { rough: 0.35, clear: 0.5 }) });
   const s = new ModelBuilder(); s.add('p', cyl(0.05, 0.05, 0.9, 5), { p: [-0.5, 1.85, -0.9] }); grp.add(s.build({ p: MAT.dark }));
   grp.add(labelBoard('RED TAPE', 1.6, 0.5, [-0.5, 2.45, -0.9], { bg: '#ffffff', fg: '#d0142f' }));
-  return grp;
+  return fewDraws(grp);
 }
 
 /** A double-sided label (two panels back to back so neither reads mirrored), facing ±Z. Materials cached by text. */
@@ -562,12 +616,12 @@ export function lobbyistDrone() {
   b.add('cash', box(0.6, 0.12, 0.27, 0.02, 1), { p: [0, 0.62, 0] });
   const grp = b.build({ body: paint(0x12142b, { rough: 0.35 }), eye: glow(0x38ff74, 3), arm: MAT.dark, rotor: new THREE.MeshStandardMaterial({ color: 0x9aa4b8, transparent: true, opacity: 0.45, roughness: 0.4 }), case: paint(0x6b4a2a, { rough: 0.5 }), cash: plastic(0x58b368, 0.7) });
   grp.add(labelBoard('LOBBYIST', 1.5, 0.45, [0, 2.15, 0], { bg: '#12142b', fg: '#38ff74' }));
-  return grp;
+  return fewDraws(grp);
 }
 
 /* ---------- the joke pass: big set pieces ---------- */
-/** A man in a suit, about 1.9 m tall before scaling, facing +Z. Instance it with tints for the suit. */
-export function suit() {
+/** A man in a suit, about 1.9 m tall before scaling, facing +Z. */
+export function suit(tint = SUIT_TINTS[0]) {
   const b = new ModelBuilder();
   for (const s of [1, -1]) { b.add('suit', cyl(0.13, 0.12, 0.9, 7), { p: [s * 0.15, 0.45, 0] }); b.add('suit', box(0.2, 0.12, 0.34, 0.04, 1), { p: [s * 0.15, 0.06, 0.06] }); }
   b.add('suit', box(0.62, 0.72, 0.34, 0.12, 2), { p: [0, 1.25, 0] });
@@ -577,8 +631,7 @@ export function suit() {
   b.add('tie', box(0.42, 0.3, 0.1, 0.03, 1), { p: [0.44, 0.75, 0.04] });                    // a briefcase (in tie red: fewer materials)
   b.add('head', sphere(0.17, 10, 8), { p: [0, 1.78, 0] });
   b.add('shirt', new THREE.SphereGeometry(0.175, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.2), { p: [0, 1.8, -0.01] });   // white hair
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.7 }); suitMat.userData.tintable = true;
-  return b.build({ suit: suitMat, shirt: plastic(0xf2f2f0, 0.6), tie: plastic(0xb3122a, 0.5), head: plastic(0xe6b98f, 0.7) }, { cast: false });
+  return b.build({ suit: plastic(new THREE.Color(0x23262e).multiply(new THREE.Color(tint)).getHex(), 0.7), shirt: plastic(0xf2f2f0, 0.6), tie: plastic(0xb3122a, 0.5), head: plastic(0xe6b98f, 0.7) }, { cast: false });
 }
 export const SUIT_TINTS = [0x23262e, 0x1f2a44, 0x2e2e2e, 0x3a3f4b, 0x14161c];
 
@@ -617,7 +670,7 @@ export function revolvingDoorBridge({ span = 60, deckY = 10, TW = 15, TH = 36, R
   for (const s of [1, -1]) for (let k = 0; k <= 4; k++) { const a = s * Math.PI / 2 + Math.PI / 2 + (k - 2) * 0.42; b.add('dark', cyl(0.2, 0.2, DH, 8), { p: [Math.sin(a) * R, deckY + 0.6 + DH / 2, Math.cos(a) * R] }); }
   grp.add(b.build({ marble: plastic(0xf2efe6, 0.55), marbleD: plastic(0xe0d9c8, 0.62), col: plastic(0xfaf8f2, 0.45), win: plastic(0x3a3f4a, 0.4, 0.2), gold: paint(0xd4af37, { rough: 0.3, metal: 0.65, clear: 0.4 }), dark: plastic(0x23262e, 0.45, 0.4), glass: new THREE.MeshStandardMaterial({ color: 0x5aa2d8, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.4 }), mull: plastic(0x1b2533, 0.4, 0.5) }));
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xbfe2ff, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
-  { const wb = new ModelBuilder(); for (const s of [1, -1]) wb.add('w', new THREE.CylinderGeometry(R, R, DH, 24, 1, true, s > 0 ? -0.95 : Math.PI - 0.95, 1.9), { p: [0, deckY + 0.6 + DH / 2, 0] }); grp.add(wb.build({ w: wallMat }, { cast: false })); }
+  { const wb = new ModelBuilder(); for (const s of [1, -1]) wb.add('w', new THREE.CylinderGeometry(R, R, DH, 24, 1, true, s > 0 ? -0.95 : Math.PI - 0.95, 1.9), { p: [0, deckY + 0.6 + DH / 2, 0] }); grp.add(wb.build({ w: wallMat }, { cast: false })); grp.children.at(-1).children[0].renderOrder = 2; }
   // the door: four glass wings on a post
   const door = new THREE.Group(), d = new ModelBuilder();
   d.add('frame', cyl(0.4, 0.4, DH, 12), { p: [0, DH / 2, 0] });
@@ -916,7 +969,7 @@ function rigid(b, mat, geo, p, R, T) {
 /**
  * The wrecking-ball crane: 27 m of rust-red steel standing west of the site, its ball on a
  * 13.5 m chain over the demolished half. The swing group hangs from the jib tip; the track
- * animates userData.swing. Built merged per material plus the swing group: five draw calls.
+ * animates userData.swing. Two draw calls: the crane and the swing.
  */
 export function wreckCrane() {
   const grp = new THREE.Group(), b = new ModelBuilder();
@@ -931,13 +984,14 @@ export function wreckCrane() {
   b.add('gold', cyl(0.05, 0.05, 20.4, 5), { p: [9.4, 29.6, 0], r: [0, 0, -1.47] });             // tie bars
   b.add('gold', cyl(0.05, 0.05, 11.2, 5), { p: [-5.4, 29.6, 0], r: [0, 0, 1.47] });
   grp.add(b.build({ site: plastic(0x8f8a7c, 0.9), crane: paint(0xc1440e, { rough: 0.55, clear: 0.2 }), gold: gold() }));
+  fewDraws(grp);
   const swing = new THREE.Group(); swing.position.set(16.5, 28.3, 0);
   const sb = new ModelBuilder();
   sb.add('chain', cyl(0.07, 0.07, 13.5, 5), { p: [0, -6.75, 0] });
   sb.add('chain', box(0.7, 0.8, 0.7, 0.06, 1), { p: [0, -13.2, 0] });                           // connector block
   sb.add('ball', sphere(1.8, 14, 10), { p: [0, -15.2, 0] });                                   // the ball: 3.6 m of dark steel
   swing.add(sb.build({ chain: plastic(0x3a3e46, 0.5, 0.6), ball: plastic(0x23262c, 0.42, 0.7) }));
-  grp.add(swing);
+  grp.add(fewDraws(swing));
   grp.userData.swing = swing;
   return grp;
 }

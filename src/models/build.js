@@ -134,5 +134,6 @@ export const MAT = {
   chrome: plastic(0xdfe5ee, 0.16, 1),
   steel: plastic(0x8d96a6, 0.35, 0.85),
   white: plastic(0xf4f4f0, 0.5),
+  concrete: plastic(0xb9b3a7, 0.9),
   black: plastic(0x0e0f12, 0.5),
 };

@@ -276,8 +276,9 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
 export function autoInstall({ room = null, onPlay, when = () => true }) {
   const c = installContext(), kind = installOffer();
   if (!kind || !(c.coarse || c.forced)) return false;
+  const asked = new URLSearchParams(location.search).get('get') === 'app';   // the website's "Get the app" link
   let seen = false; try { seen = sessionStorage.getItem(SEEN_KEY) === '1'; sessionStorage.setItem(SEEN_KEY, '1'); } catch { /* private mode */ }
-  if (seen && !room) return false;
+  if (seen && !room && !asked) return false;
   // a link: give this browser its player now, so a game installed from here (which copies its cookies) is the same player
   if (room) server('POST', '/api/session').catch(() => {});
   likelyHasApp().then(hasApp => { if (!overlay && when()) openInstall(null, { room, onPlay, hasApp }); });

@@ -4,6 +4,7 @@
      ?fly=1 (with the above) parks the camera on the track; ?fly=top is an aerial view
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
+     ?go=create|find|online, ?race=<track>, ?racer=<id>, ?get=app are the website's links into the game
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
 import { App } from './game/app.js';
@@ -15,7 +16,7 @@ import { TRACKS, loadTrack } from './content/tracks.js';
 import { makeRng } from './core/util.js';
 import { track } from './core/tally.js';
 import P from './platform/platform.js';
-import { goLink } from './core/server.js';
+import { goLink, hasServer } from './core/server.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -121,15 +122,25 @@ if (q.get('view') === 'kart') {
   app.toTitle(firstGrid);
   boot.step(5);
   app.run();
-  // ?go=: this page was loaded to carry on into online play, usually because the game was just updated (Online#_old)
-  const go = goLink(q);
+  // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does
+  // a page that has just reloaded itself for a new version (Online#_old), with the room to go back to.
+  const go = goLink(q), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
   if (go) {
-    q.delete('go'); q.delete('room');
-    history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+    q.delete('room');
     app.menus.reset('main'); app.goOnline(go);
-    // the reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
+    // a reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
     if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
   }
+  // ?race=<track> and ?racer=<id> (its racers and tracks): choose a racer, then the race
+  else if (race || racer) {
+    app.menus.reset('main');
+    app.flow = { mode: 'vs', players: 1, devices: ['any'], track: race?.id };
+    app.menus.open('racers', { player: 0, current: racer?.id });
+  }
+  for (const used of ['go', 'race', 'racer', 'get', 'app']) q.delete(used);
+  // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
+  // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
+  history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn

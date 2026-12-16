@@ -11,7 +11,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const OUT = join(HERE, 'game');
 
-execFileSync(process.execPath, [join(ROOT, 'tools', 'build-site.mjs'), OUT, '--stamp'], { stdio: 'inherit', cwd: ROOT });
+execFileSync(process.execPath, [join(ROOT, 'tools', 'build-site.mjs'), OUT, '--stamp', '--app'], { stdio: 'inherit', cwd: ROOT });
 for (const f of ['index.html', 'version.txt', 'bundle.json']) {
   if (!existsSync(join(OUT, f))) { console.error(`build-game: incomplete copy (no ${f})`); process.exit(1); }
 }

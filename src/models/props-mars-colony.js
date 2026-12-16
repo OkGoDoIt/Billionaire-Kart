@@ -9,11 +9,12 @@ import { partsOf } from '../render/scenery.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
 import { canvasTex, fitText } from '../render/textures.js';
 import { makeRng } from '../core/util.js';
+import { joinSolids, matteOf } from '../render/solids.js';
 
 const tintable = (color, rough = 0.9) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, envMapIntensity: 0.5 }); m.userData.tintable = true; return m; };
 const WHITE = plastic(0xf2efe6, 0.45), PANEL = plastic(0xd9dce2, 0.5, 0.2), RUST = paint(0xc1440e, { rough: 0.5, clear: 0.3 });
-const GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 });
-const SOLAR = new THREE.MeshStandardMaterial({ color: 0x1d2f63, roughness: 0.18, metalness: 0.75, envMapIntensity: 1.5 });
+const GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, envMapIntensity: 1.6 });
+const SOLAR = plastic(0x1d2f63, 0.18, 0.75);
 const LEAF = plastic(0x5cbf4a, 0.8), LEAF2 = plastic(0x8fd65a, 0.8), SOIL = plastic(0x5a3424, 0.95);
 
 /** A box stretched between two points. */
@@ -172,7 +173,7 @@ export function antennaMast({ h = 18 } = {}) {
   b.add('mast', cyl(0.08, 0.08, 2.4, 6), { p: [0, h * 0.72 + 0.5, 2.6], r: [-1.1, 0, 0] });
   b.add('mast', cyl(0.12, 0.2, 4, 6), { p: [0, h + 2, 0] });
   b.add('base', box(4, 0.6, 4, 0.15, 2), { p: [0, 0.3, 0] });
-  const light = new THREE.MeshStandardMaterial({ color: 0x220808, emissive: 0xff2a1a, emissiveIntensity: 3, roughness: 0.4 });
+  const light = new THREE.MeshStandardMaterial({ color: 0x220808, emissive: 0xff2a1a, emissiveIntensity: 3, roughness: 0.4 }); light.userData.live = true;
   b.add('light', sphere(0.42, 10, 8), { p: [0, h + 4.2, 0] });
   const g = b.build({ mast: plastic(0xe8e4dc, 0.5, 0.3), dish: WHITE, base: PANEL, light });
   g.userData.light = light;
@@ -290,7 +291,7 @@ export function earth(r = 22) {
 }
 
 /* ---------- obstacle models ---------- */
-/** Six-wheeled rover with a camera mast and a solar deck. About 4.4 m long, facing +Z. */
+/** Six-wheeled rover with a camera mast, a solar deck, and a post for a roof sign. About 4.4 m long, facing +Z. */
 export function rover() {
   const b = new ModelBuilder();
   b.add('body', box(2.4, 1.1, 3.6, 0.35, 3), { p: [0, 1.45, 0] });
@@ -307,12 +308,14 @@ export function rover() {
   b.add('rust', box(2.45, 0.22, 3.65, 0.06, 1), { p: [0, 1.0, 0] });
   b.add('steel', cyl(0.05, 0.05, 1.6, 5), { p: [-0.8, 3.0, -1.4] });
   b.add('lamp', sphere(0.14, 8, 6), { p: [-0.8, 3.85, -1.4] });
-  return b.build({ body: WHITE, white: WHITE, solar: SOLAR, tyre: MAT.rubber, hub: plastic(0xc8ccd4, 0.4, 0.6), steel: MAT.steel, eye: glow(0x46d6ff, 3), rust: RUST, lamp: glow(0xffb020, 4) });
+  b.add('steel', cyl(0.06, 0.06, 1.0, 5), { p: [0, 2.7, -0.2] });   // the roof sign's post
+  const g = b.build({ body: WHITE, white: WHITE, solar: SOLAR, tyre: MAT.rubber, hub: plastic(0xc8ccd4, 0.4, 0.6), steel: MAT.steel, eye: glow(0x46d6ff, 3), rust: matteOf(RUST), lamp: glow(0xffb020, 4) });
+  joinSolids(g); return g;
 }
 
-const DEVIL_MAT = new THREE.MeshStandardMaterial({ color: 0xd9824a, roughness: 1, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-const DEVIL_MAT2 = new THREE.MeshStandardMaterial({ color: 0xb5532a, roughness: 1, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.DoubleSide });
-/** Rust dust devil: a tall tapered translucent swirl that spins itself. */
+const DEVIL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+const DEVIL_VEIL = [...new THREE.Color(0xd9824a).toArray(), 0.3], DEVIL_BAND = [...new THREE.Color(0xb5532a).toArray(), 0.48];   // color and opacity
+/** Rust dust devil: a tall tapered translucent swirl that spins itself. One mesh: each part's color and opacity are in the geometry. */
 export function dustdevil() {
   const grp = new THREE.Group(), b = new ModelBuilder(), H = 16;
   b.add('veil', lathe([[0.7, 0], [1.0, 1.5], [1.3, 4], [1.9, 8], [3.0, 12], [4.8, H]], 18));
@@ -320,13 +323,14 @@ export function dustdevil() {
   const spiral = (r0, r1, turns, ph) => { const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * turns * Math.PI * 2 + ph, r = r0 + (r1 - r0) * t * t; pts.push([Math.cos(a) * r, t * H * 0.95, Math.sin(a) * r]); } return pts; };
   b.add('band', tube(spiral(0.9, 4.4, 3.4, 0), 0.24, 120, 5));
   b.add('band', tube(spiral(0.7, 3.6, 2.8, 2.4), 0.2, 100, 5));
-  const swirl = b.build({ veil: DEVIL_MAT, band: DEVIL_MAT2 }, { cast: false });
-  swirl.children.forEach(m => { m.renderOrder = 5; });
-  const base = new ModelBuilder();
-  base.add('d', cyl(2.4, 3.0, 0.6, 14, true), { p: [0, 0.3, 0] });
-  const ring = base.build({ d: DEVIL_MAT2 }, { cast: false });
-  grp.add(swirl, ring);
-  swirl.children[0].onBeforeRender = () => { swirl.rotation.y = performance.now() * -0.006; };
+  b.add('band', cyl(2.4, 3.0, 0.6, 14, true), { p: [0, 0.3, 0] });
+  const swirl = new THREE.Mesh(mergeGeometries(b.build({}).children.map(({ name, geometry }) => {
+    const n = geometry.attributes.position.count, look = name === 'veil' ? DEVIL_VEIL : DEVIL_BAND, colors = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) colors.set(look, i * 4);
+    return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  })), DEVIL_MAT);
+  swirl.renderOrder = 5; grp.add(swirl);
+  swirl.onBeforeRender = () => { swirl.rotation.y = performance.now() * -0.006; };
   return grp;
 }
 
@@ -341,15 +345,12 @@ function placard(text, bg, fg, w, h, y) {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(text, cw / 2, ch / 2 + 6);
   }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6 });
-  const grp = new THREE.Group();
-  for (const r of [Math.PI / 2, -Math.PI / 2]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(r > 0 ? 0.07 : -0.07, y, 0); m.rotation.y = r; grp.add(m); }
-  return grp;
+  return new THREE.Mesh(mergeGeometries([1, -1].map(s => new THREE.PlaneGeometry(w, h).rotateY(s * Math.PI / 2).translate(s * 0.07, y, 0))), mat);
 }
 
 /** The rover, now a robotaxi: same body, a lit roof sign. */
-export function robotaxi(o) {
-  const g = rover(o);
-  const b = new ModelBuilder(); b.add('p', cyl(0.06, 0.06, 1.0, 5), { p: [0, 2.7, -0.2] }); g.add(b.build({ p: MAT.steel }));
+export function robotaxi() {
+  const g = rover();
   g.add(placard('ROBOTAXI', '#1a1d29', '#46d6ff', 3.0, 1.0, 3.6));
   return g;
 }
@@ -359,10 +360,10 @@ export function oxyCrate() {
   const b = new ModelBuilder();
   b.add('w', box(1.9, 1.9, 1.9, 0.12, 2), { p: [0, 0.95, 0] });
   for (const s of [1, -1]) b.add('t', box(2.0, 0.22, 2.0, 0.05, 1), { p: [0, 0.95 + s * 0.78, 0] });
-  const g = b.build({ w: plastic(0xf2efe6, 0.6), t: RUST });
+  const g = b.build({ w: plastic(0xf2efe6, 0.6), t: matteOf(RUST) }); joinSolids(g);
   const tex = canvasTex(256, 160, (c, w, h) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, w, h); c.fillStyle = '#1f6bff'; c.font = '86px "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('O2', w / 2, h * 0.38); c.fillStyle = '#c1440e'; c.font = '32px "Arial Black", sans-serif'; c.fillText('PREMIUM', w / 2, h * 0.8); }, { repeat: false, aniso: 4 });
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-  for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), mat); const a = k * Math.PI / 2; m.position.set(Math.sin(a) * 0.96, 0.95, Math.cos(a) * 0.96); m.rotation.y = a; g.add(m); }
+  g.add(new THREE.Mesh(mergeGeometries([0, 1, 2, 3].map(k => new THREE.PlaneGeometry(1.5, 0.94).translate(0, 0.95, 0.96).rotateY(k * Math.PI / 2))), mat));
   return g;
 }
 
@@ -501,7 +502,7 @@ export function geoDome(r = 40, { h = 24, rings = 9, segs = 40, keep = () => tru
   b.add('glass', g);
   for (const [u, v] of edges.values()) strut(b, 'frame', at(u), at(v), 0.34);
   for (const id of new Set([...edges.values()].flat())) b.add('frame', sphere(0.42, 6, 4), { p: at(id) });
-  const glass = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.8 });
+  const glass = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, envMapIntensity: 1.8 });
   return b.build({ glass, frame: WHITE });
 }
 
@@ -638,44 +639,56 @@ export function chatBubble({ w = 14, h = 4.5, dir = -1, color = 0xffffff } = {})
   return b.build({ bubble: plastic(color, 0.45) });
 }
 
+/** Both faces of a thin sheet as ordinary front faces, so it can be drawn with everything else. */
+function twoFaced(geometry) {
+  const front = geometry.index ? geometry.toNonIndexed() : geometry, back = front.clone();
+  for (const { array, itemSize: n } of Object.values(back.attributes)) {
+    for (let i = 0; i < array.length; i += 3 * n) for (let k = 0; k < n; k++) { const t = array[i + n + k]; array[i + n + k] = array[i + 2 * n + k]; array[i + 2 * n + k] = t; }
+  }
+  const normal = back.attributes.normal.array; for (let i = 0; i < normal.length; i++) normal[i] *= -1;
+  return mergeGeometries([front, back]);
+}
 
-// Static Mars paint uses the native PBR channels: G = roughness, B = metalness.
+// Static Mars paint uses the native PBR channels: G = roughness, B = metalness. What glows is in a second texture.
+// Everything opaque and unlettered is one material this way; clear coats are left off, so paint can join the rest.
+// A glow that changes during the race says so with material.userData.live, and is left alone.
 // Geometry and material caches are scoped to this scene because each race owns its buffers.
 export function colonyFinishes() {
-  const materials = new Map(), slots = new Map(), geometryCache = new WeakMap();
-  const pixels = new Uint8Array(256 * 4);
-  const texture = new THREE.DataTexture(pixels, 256, 1);
-  texture.needsUpdate = true;
-  const apply = object => object.traverse(mesh => {
+  const materials = new Map(), slots = new Map(), geometryCache = new WeakMap(), glowing = new THREE.Color();
+  const pixels = new Uint8Array(256 * 4), glows = new Float32Array(256 * 4);
+  const texture = new THREE.DataTexture(pixels, 256, 1), glowTexture = new THREE.DataTexture(glows, 256, 1, THREE.RGBAFormat, THREE.FloatType);
+  texture.needsUpdate = glowTexture.needsUpdate = true;
+  const finishUp = (object, copies) => object.traverse(mesh => {
     if (!mesh.isMesh) return;
     const mat = mesh.material;
-    if (!mat.isMeshStandardMaterial || mat.transparent || mat.vertexColors || mat.map || mat.emissiveMap ||
-        mat.roughnessMap || mat.metalnessMap || mat.emissive.getHex()) return;
-    const key = [mat.type, mat.side, mat.envMapIntensity, mat.clearcoat, mat.clearcoatRoughness].join('/');
+    if (!mat.isMeshStandardMaterial || mat.transparent || mat.map || mat.emissiveMap || mat.roughnessMap || mat.metalnessMap || mat.userData.live) return;
+    const tintable = !!mat.userData.tintable;   // sc.instances() tints the copies of these
+    const key = copies + '/' + tintable;   // one shared by single meshes and instanced ones has its shader chosen again at every change between them
     let finish = materials.get(key);
     if (!finish) {
-      finish = mat.clone();
-      finish.color.set(0xffffff); finish.vertexColors = true;
-      finish.roughness = finish.metalness = 1;
-      finish.roughnessMap = finish.metalnessMap = texture;
+      finish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, roughnessMap: texture, metalnessMap: texture, emissive: 0xffffff, emissiveMap: glowTexture });
+      finish.userData.tintable = tintable;
       materials.set(key, finish);
     }
-    const surface = mat.roughness + '/' + mat.metalness;
+    glowing.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity);
+    const surface = [mat.roughness, mat.metalness, ...glowing.toArray()].join('/');
     let slot = slots.get(surface);
     if (slot === undefined) {
       if (slots.size >= texture.image.width) return;
       slot = slots.size; slots.set(surface, slot);
       pixels.set([255, Math.round(mat.roughness * 255), Math.round(mat.metalness * 255), 255], 4 * slot);
-      texture.needsUpdate = true;
+      glowing.toArray(glows, 4 * slot);
+      texture.needsUpdate = glowTexture.needsUpdate = true;
     }
     let variants = geometryCache.get(mesh.geometry);
     if (!variants) geometryCache.set(mesh.geometry, variants = new Map());
     let geometry = variants.get(mat);
     if (!geometry) {
-      geometry = mesh.geometry.clone();
-      const count = geometry.attributes.position.count, colors = new Float32Array(count * 3), uvs = new Float32Array(count * 2);
+      geometry = mat.side === THREE.DoubleSide ? twoFaced(mesh.geometry) : mesh.geometry.clone();
+      const count = geometry.attributes.position.count, colors = new Float32Array(count * 3), uvs = new Float32Array(count * 2), was = mat.vertexColors && geometry.attributes.color;
       for (let i = 0; i < count; i++) {
         mat.color.toArray(colors, i * 3);
+        if (was) { colors[i * 3] *= was.getX(i); colors[i * 3 + 1] *= was.getY(i); colors[i * 3 + 2] *= was.getZ(i); }
         uvs[i * 2] = (slot + 0.5) / texture.image.width;
         uvs[i * 2 + 1] = 0.5;
       }
@@ -686,13 +699,14 @@ export function colonyFinishes() {
     mesh.geometry = geometry; mesh.material = finish;
   });
   return {
-    apply,
+    apply(object) { finishUp(object, false); },
     dispose() {
-      texture.dispose();
+      texture.dispose(); glowTexture.dispose();
       for (const material of materials.values()) material.dispose();
     },
+    /** An object's parts for sc.instances(). */
     parts(object) {
-      apply(object);
+      finishUp(object, true);
       const groups = new Map();
       for (const { geometry, material } of partsOf(object)) {
         if (!groups.has(material)) groups.set(material, []);

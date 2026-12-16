@@ -105,7 +105,7 @@ dependencies {
     testImplementation("org.json:json:20250517")
 }
 
-/* The bundled copy of the game: `tools/build-site.mjs <dir> --stamp` copies the committed HEAD (never the working
+/* The bundled copy of the game: `tools/build-site.mjs <dir> --stamp --app` copies the committed HEAD (never the working
    tree) into build/generated/site-assets/site with version.txt and bundle.json, and never copies assets/bliss.jpg. That
    folder becomes an assets source folder, served at https://appassets.androidplatform.net by SiteAssets. Nothing
    generated is committed. The copy depends only on HEAD, so the task is up to date while HEAD is unchanged. */
@@ -124,7 +124,7 @@ abstract class BuildSiteTask : DefaultTask() {
             // Android Studio's PATH may not include Homebrew's node: its folders come last, so a node already on
             // PATH (the one CI selects, or a version manager's) is the one that runs.
             environment("PATH", listOfNotNull(System.getenv("PATH"), "/opt/homebrew/bin", "/usr/local/bin").joinToString(":"))
-            commandLine("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp")
+            commandLine("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp", "--app")
         }
         check(!File(site, "assets/bliss.jpg").exists()) { "assets/bliss.jpg must never ship" }
         check(File(site, "version.txt").readText().trim() == head.get()) { "stamped copy does not match HEAD" }

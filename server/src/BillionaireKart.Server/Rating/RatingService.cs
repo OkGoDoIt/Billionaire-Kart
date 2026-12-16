@@ -25,7 +25,10 @@ public sealed class RatingService(IServiceScopeFactory scopes, SettingsService s
         var db = scope.ServiceProvider.GetRequiredService<KartDb>();
 
         var ids = entries.Where(e => e.PlayerId != null).Select(e => e.PlayerId!.Value).Distinct().ToList();
-        var players = await db.Players.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        // Held until the race is stored: someone deleting their data meanwhile waits for it, or is gone already and is
+        // then nobody in the race's results (Web/Erase.cs). The others are rated either way.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var players = (await db.Players.FromSql($"SELECT * FROM players WHERE id = ANY({ids}) ORDER BY id FOR UPDATE").ToListAsync()).ToDictionary(p => p.Id);
 
         var rated = entries.Where(e => !e.Voided && (e.PlayerId == null || players.ContainsKey(e.PlayerId.Value))).ToList();
         if (rated.Count < 2) return changes;
@@ -50,10 +53,11 @@ public sealed class RatingService(IServiceScopeFactory scopes, SettingsService s
         for (int i = 0; i < entries.Count; i++)
         {
             var e = entries[i];
+            bool gone = e.PlayerId is Guid who && !players.ContainsKey(who);
             var r = new RaceResult
             {
-                Slot = e.Slot, Racer = e.Racer, PlayerId = e.PlayerId, CpuLevel = e.CpuLevel, Rank = i + 1,
-                TimeSeconds = e.Time, Estimated = e.Estimated, Absent = e.Absent, Voided = e.Voided,
+                Slot = e.Slot, Racer = e.Racer, PlayerId = gone ? null : e.PlayerId, CpuLevel = e.CpuLevel, Rank = i + 1,
+                TimeSeconds = gone ? null : e.Time, Estimated = e.Estimated, Absent = e.Absent, Voided = e.Voided,
             };
             if (e.PlayerId is Guid pid && players.TryGetValue(pid, out var p))
             {
@@ -72,6 +76,7 @@ public sealed class RatingService(IServiceScopeFactory scopes, SettingsService s
         }
         db.Races.Add(race);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         log.LogInformation("Rated race {RaceId} on {Track} in room {Room}: {Humans} people, {Karts} karts",
             race.Id, trackId, roomCode, changes.Count, entries.Count);
         return changes;

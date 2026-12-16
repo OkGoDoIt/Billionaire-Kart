@@ -38,6 +38,8 @@ public sealed class InstalledApp(SettingsService settings)
             foreach (var (k, _) in _seen.OrderBy(kv => kv.Value).Take(over).ToList()) _seen.TryRemove(k, out _);
     }
 
+    public void Forget(string key) => _seen.TryRemove(key, out _);
+
     public bool SeenLately(string key) => _seen.TryGetValue(key, out var at) && at > Since(DateTimeOffset.UtcNow);
 
     /// <summary>Anything seen at or before this is too old to count.</summary>

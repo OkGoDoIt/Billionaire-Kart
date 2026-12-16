@@ -251,6 +251,7 @@ try {
   await press(A, '.ol-res .foot .btn.go');
   await A.waitForTimeout(400);
   if (!(await text(A, '.ol-res .foot .btn.go .btn-label')).includes('Waiting for the others')) fail('A: Next race did not change to Waiting for the others');
+  if (await A.evaluate(() => BK.app.menus.focusEl?.textContent.includes('Leave'))) fail('A: after Next race the focus is on Leave, where a second press would leave the room');
   await shoot(A, '18-results-waiting', { sizes: false });
   await press(B, '.ol-res .foot .btn.go');
   await Promise.all([A, B].map(p => waitScreen(p, 'onlineTrack', 30000)));
@@ -303,7 +304,9 @@ try {
     await shoot(A, '22-results-public');
     await waitScreen(B, 'onlineResults', 60000);
     if ((await order(A)).join() !== (await order(B)).join()) fail('public results differ between A and B');
-    await press(B, 'button:has-text("Leave")'); await waitScreen(B, 'online', 15000); await press(B, '.back'); await waitScreen(B, 'main');
+    await press(B, 'button:has-text("Leave")');
+    await A.waitForFunction(() => / left$/.test(document.querySelector('.ol-note')?.textContent || ''), null, { timeout: 4000 }).catch(() => fail('A was not told that B left'));
+    await waitScreen(B, 'online', 15000); await press(B, '.back'); await waitScreen(B, 'main');
     await press(A, 'button:has-text("Leave")'); await waitScreen(A, 'online', 15000);
     await press(A, 'button:has-text("Rich List")'); await waitScreen(A, 'onlineBoard');
     await A.waitForFunction(() => !!document.querySelector('.ol-board .res-row.me'), null, { timeout: 8000 }).catch(() => fail('A is not on the Rich List after a public race'));

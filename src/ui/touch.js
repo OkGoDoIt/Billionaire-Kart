@@ -68,6 +68,7 @@ export class TouchControls {
     const endSteer = e => {
       if (e.pointerId !== sid) return; sid = null; this.raw = 0; this.tapWatch = null;
       $.knob.style.transform = 'translate(-50%, -50%)'; $.left.classList.remove('on');
+      if (e.type === 'pointercancel') this._rest();   // the system took the touch (its shade pulled down from the top edge, say): nobody is holding the stick there
       if (e.type === 'pointerup' && stamp(e) - st0 < TAP_MS && smax < TAP_MOVE) this.useItem();
     };
     $.left.addEventListener('pointerup', endSteer); $.left.addEventListener('pointercancel', endSteer);
@@ -96,6 +97,7 @@ export class TouchControls {
     const endPedal = e => {
       if (e.pointerId !== pid) return; pid = null; this.pedal = false; setBrake(false);
       $.foot.style.transform = 'translate(-50%, -50%)'; $.right.classList.remove('on');
+      if (e.type === 'pointercancel') this._rest();
     };
     $.right.addEventListener('pointerup', endPedal); $.right.addEventListener('pointercancel', endPedal);
 
@@ -155,12 +157,25 @@ export class TouchControls {
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);
   }
-  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) this._let(); }
+  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { this._let(); this._rest(); } }
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
   setAway(away) { this.root.classList.toggle('away', !!away); if (away) this._let(); }
+  /** Put the stick and the pedal back where the stylesheet rests them. */
+  _rest() { for (const e of [this.$.stick, this.$.pedal]) e.style.left = e.style.top = ''; }
   /** Let go of everything the thumbs were holding. */
   _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; }
   dispose() { this.setVisible(false); this.root.remove(); }
+}
+/** Online, someone watching a race has no kart to drive: the pause button alone, where a racer has it. */
+export class PauseButton {
+  constructor(parent, onPause) {
+    this.root = el('div', 'tc tc-watch', '<button class="tc-pause" aria-label="Pause">II</button>');
+    this.root.firstChild.addEventListener('click', () => onPause?.());
+    parent.appendChild(this.root);
+  }
+  setVisible(v) { this.root.classList.toggle('hidden', !v); }
+  setAway(away) { this.root.classList.toggle('away', !!away); }
+  dispose() { this.root.remove(); }
 }
 /** What the player is holding, for words like "flick your phone": a tablet once its short side is tablet-sized. */
 export const handheldWord = () => shell ? deviceWord() : Math.min(screen.width || innerWidth, screen.height || innerHeight) >= 600 ? 'tablet' : 'phone';

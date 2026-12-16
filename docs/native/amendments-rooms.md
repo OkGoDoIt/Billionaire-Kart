@@ -1,0 +1,36 @@
+# Contract amendments: rooms
+
+Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.js`, `shortcuts.js`, and `links.js`; the cases are in
+`tools/platform-cases/rooms.mjs` (`node tools/platform-check.mjs --only rooms`).
+
+1. **Capability `rooms`**, notice `room.state {room}`: once right after `app.ready` with `room: null`, and then at every change. `null` means
+   that the player is in no room (they left, it closed, or the connection was given up). Otherwise:
+
+   | Field | What it is |
+   |---|---|
+   | `code`, `url` | The room's code, and its https address to share. Pass the address on as it is: do not build one. |
+   | `public` | A race with strangers. Never show its code, and it is no reason for a notice. |
+   | `host` | `true` when this player is the host. |
+   | `members`, `capacity` | How many have a seat, this player included, and how many may. |
+   | `phase` | `lobby`, `track`, `racing`, or `results` |
+   | `title` | "Sam’s room", after the host, or "Public race" |
+   | `joined` | The name of the last player who came in since this player did, or null. It stays until somebody else comes in, so somebody has just come in when `members` grew. |
+   | `holdMs` | How long the server keeps this player's seat while the app is away |
+
+2. **Capability `invite`**: `BKShell.invites` is a list of `{kind, label}`, four at most. The room shows a button with each `label` beside Share
+   link. A press sends the request `invite.open {kind, anchor: {x, y, w, h}}`; the answer is `{result: 'sent' | 'cancelled'}` within a minute. An
+   error makes the button say "Try again". Event `invites.changed {invites}` replaces the list.
+3. **Capability `suggestedName`**: `BKShell.suggestedName`, a string or null, and the event `identity.changed {suggestedName}`. The page makes it one
+   line of 16 characters at most. It is the player's name in friends' rooms until they type one or clear it. It is never
+   saved as their own, and never sent in a public room.
+4. **Links with `?go=`**, as `https://<site>/play?go=…` or `bkart://open/?go=…`, cold (`launchUrl`) or warm (`link.open`): `gp`, `quick`, `trial` (optional
+   `&track=<id>` and `&cc=50|100|150|200`), `cup`, `howto`, `friends`, `find`, `join`, and `online`. An id that this copy does not know is left out. In a race
+   the pause menu opens; the place opens if the player then leaves the race, and is forgotten if they go on with it.
+   Results of a single race, a Time Trial, or a finished cup make way at once. In a friends' room, `friends` does nothing, and every other one
+   waits for two minutes at most for the player to leave.
+5. **A room in a link** is `/r/BCDF`, `?room=BCDF`, or `?c=000-443`: the code as a number in base 20 (`src/core/party-code.js`). Any other `c` with a dash
+   is a party from Apple's Games app, and opens or joins that party's room.
+6. **Capability `shortcuts`**, notice `shortcuts.state {room, cup, track}`: `{code, title}`, `{title, race, races}`, and `{id, name, best}` (seconds or null), or null for each. Sent
+   after `app.ready` and at every change. A public room is not in it.
+7. **`share.open`** may also answer `{result: 'menu'}`, when a menu was shown and nobody can know what was picked (the page says nothing), and
+   `{result: 'copied'}` (the button says "Link copied").

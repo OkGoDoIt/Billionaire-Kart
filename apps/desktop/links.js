@@ -20,8 +20,9 @@ function fromScheme(raw, liveOrigin) {
   return u.origin === liveOrigin && knownPath(u.pathname) ? u.href : null;
 }
 
-/* The paths the game reads a link from (the page's parseGameLink): / and /play, /s/<id>, /t/<id>/, and a room's /r/<CODE>. */
-function knownPath(p) { return /^\/(play\/?)?$/.test(p) || /^\/[rst]\/[^/]+\/?$/.test(p); }
+/* The paths the game reads a link from (the page's parseGameLink): / and /play, /s/<id>, /t/<id>/, a room's /r/<CODE>,
+   and a phone controller's /pad/#CODE. */
+function knownPath(p) { return /^\/((play|pad)\/?)?$/.test(p) || /^\/[rst]\/[^/]+\/?$/.test(p); }
 
 /* A link the page hands to update.use {url}: where the new version of the game should carry on. It is checked exactly as a link from outside: on the live origin or the
    public site, a path the game knows, and then rebuilt on the live origin. Returns that URL, or null. */
@@ -54,4 +55,15 @@ function fromConnect(text, liveOrigin) {
   return m && ROOM_RE.test(m[1]) ? liveOrigin + '/?room=' + m[1] : null;
 }
 
-module.exports = { SCHEME, ROOM_RE, fromConnect, connectText, fromScheme, fromArgv, fromPage, knownPath };
+/* An argument that names a link: one that was followed is not followed again when the app starts itself again. */
+const isLink = a => typeof a === 'string' && (a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith('--room=') || /^\+bkroom\b/.test(a));
+
+/* What kind of link it is, for the log, which holds no codes. */
+function kind(url) {
+  let u;
+  try { u = new URL(url); } catch { return 'unreadable'; }
+  const q = ['go', 'room', 'c', 'race', 'racer'].find(k => u.searchParams.has(k));
+  return u.hash.startsWith('#moved=') ? 'moved' : q === 'go' ? 'go=' + u.searchParams.get('go').replace(/\W/g, '').slice(0, 12) : q || u.pathname.split('/')[1] || 'home';
+}
+
+module.exports = { SCHEME, ROOM_RE, isLink, kind, fromConnect, connectText, fromScheme, fromArgv, fromPage, knownPath };

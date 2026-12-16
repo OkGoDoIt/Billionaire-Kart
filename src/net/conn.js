@@ -11,6 +11,8 @@
 export const PROTO = 1;
 /** How long a new socket has to open and be welcomed, ms. */
 export const OPEN_TIMEOUT = 10000;
+/** A page that has sent no kart for this long, ms, is not driving any more: the server has had someone stand in (OwnerSilenceSeconds). */
+const DRIVING_MS = 2000;
 
 /** A WebSocket to the same origin's /ws, wrapped as a transport. */
 export function webSocketTransport(url) {
@@ -43,6 +45,7 @@ export class Conn {
     this.offset = 0; this.bestRtt = Infinity; this.synced = false;
     this.you = null; this.ready = false; this.closed = false; this.tries = 0;
     this.queue = [];          // text sent while not connected, flushed after welcome
+    this.droveAt = -Infinity; // when a kart snapshot last went out
     this.cancels = [];
     this._connect();
   }
@@ -69,15 +72,23 @@ export class Conn {
     else if (obj.t !== 'ping' && !this.closed) this.queue.push(obj);
   }
   /** Send a binary frame. Dropped while disconnected: snapshots are only worth sending fresh. */
-  sendBinary(buf) { if (this.ready) this.t.send(buf); }
+  sendBinary(buf) { if (this.ready) { this.t.send(buf); this.droveAt = this.clock(); } }
 
-  ping() { if (this.ready) this.t.send(JSON.stringify({ t: 'ping', c: this.clock() })); }
+  /** Ask for the clock. `drive` also says whether this page drives its karts in the race from here on (docs/online-protocol.md,
+      "Ownership"); left out, the ping says nothing about that. Returns the time its pong will carry, or null while disconnected. */
+  ping(drive) {
+    if (drive === false) this.droveAt = -Infinity;
+    if (!this.ready) return null;
+    const c = this.clock();
+    this.t.send(JSON.stringify({ t: 'ping', c, drive }));
+    return c;
+  }
 
   close() { this.closed = true; this.ready = false; for (const c of this.cancels) c(); this.cancels = []; this.t?.close?.(); }
 
   _connect() {
     const t = this.t = this.opts.transport();
-    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '' }));
+    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
     t.onclose = () => this._closed(t);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so

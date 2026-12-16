@@ -276,7 +276,6 @@ export class RaceSession {
     const think = () => drivers ? drivers.map(a => a.kart.puppet || a.kart.finished ? undefined : stand ? standIn(a) : a.think(STEP)) : inputs;
     let target = net.targetStep();
     if (target - net.n > 120) {
-      net.wake();
       while (net.n < target) { race.step(STEP, []); for (const k of race.karts) k.events.length = 0; race.events.length = 0; }
       this.routeCues?.step(false);
       for (const c of view.cams) c.snap?.();

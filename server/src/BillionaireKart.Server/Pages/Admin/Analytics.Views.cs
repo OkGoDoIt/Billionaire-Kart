@@ -34,6 +34,9 @@ public sealed partial class AnalyticsModel
     public List<Figures> Channels { get; private set; } = [];
     public List<Cut> Sources { get; private set; } = [];
     public List<Cut> CountryRows { get; private set; } = [];
+    /// <summary>The narrowed-to country's states and regions; empty while the slice spans countries.</summary>
+    public List<Cut> RegionRows { get; private set; } = [];
+    public List<Cut> CityRows { get; private set; } = [];
     public List<Cut> Campaigns { get; private set; } = [];
     public List<Cut> Languages { get; private set; } = [];
     public List<Cut> LoadBuckets { get; private set; } = [];
@@ -48,6 +51,8 @@ public sealed partial class AnalyticsModel
         Channels = await Slice.By(db, Dimension.ByKey["arrived"]);
         Sources = await Slice.Arrivals(db, Slice.Arrival.Source, Slice.Arrival.Channel, 25);
         CountryRows = await Slice.Arrivals(db, Slice.Arrival.Country, limit: 60);
+        if (Filters.ContainsKey("country")) RegionRows = await Slice.Arrivals(db, Slice.Arrival.Region, limit: 60);
+        CityRows = await Slice.Arrivals(db, Slice.Arrival.City, limit: 60);
         Campaigns = (await Slice.Arrivals(db, Slice.Arrival.Campaign, "left(coalesce(v.utm_source, ''), 80)", 15)).Where(c => c.K.Length > 0).ToList();
         Languages = await Slice.Arrivals(db, Slice.Arrival.Language, limit: 8);
         LoadBuckets = await Slice.LoadTimes(db);

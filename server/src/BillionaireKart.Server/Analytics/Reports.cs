@@ -28,6 +28,8 @@ public sealed partial class Slice
     {
         public const string Source = "left(coalesce(v.source, ''), 80)";
         public const string Country = "coalesce(v.country, '')";
+        public static readonly string Region = $"coalesce({Dimension.ByKey["region"].Sql}, '')";
+        public static readonly string City = $"coalesce({Dimension.ByKey["city"].Sql}, '')";
         public const string Campaign = "left(coalesce(v.utm_campaign, ''), 80)";
         public const string Channel = "coalesce(v.channel, '')";
         public const string Language = "left(coalesce(v.language, ''), 16)";
@@ -44,17 +46,17 @@ public sealed partial class Slice
         FROM vs GROUP BY 1, 2 ORDER BY 3 DESC, 1 LIMIT {limit}
         """);
 
-    /// <summary>n new people, g their visits, a share of those that raced, b median and c slowest-tenth milliseconds to the
+    /// <summary>n new people, g cities, a share of those that raced, b median and c slowest-tenth milliseconds to the
     /// title screen, d median seconds from arriving to a first race, e countries, f share of new people who came back (of h).</summary>
     public Task<Cut> AcquisitionTotals(KartDb db) => One(db, $"""
-        WITH vs AS (SELECT v.visitor_id, v.back, v.country, ({Raced})::int AS raced,
+        WITH vs AS (SELECT v.visitor_id, v.back, v.country, {Dimension.ByKey["city"].Sql} AS city, ({Raced})::int AS raced,
                            CASE WHEN NOT v.back AND {HadADay} THEN ({CameBack})::int END AS returned, {BootMs} AS ms,
                            (SELECT extract(epoch FROM min(e.at) - v.started_at) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start') AS first_race
                     FROM analytics_visits v WHERE {VisitWhere})
         SELECT count(DISTINCT visitor_id) FILTER (WHERE NOT back) AS n, avg(raced) FILTER (WHERE NOT back) AS a,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS b, percentile_cont(0.9) WITHIN GROUP (ORDER BY ms) AS c,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY first_race) FILTER (WHERE NOT back) AS d,
-               count(DISTINCT country) AS e, avg(returned) AS f, count(*) FILTER (WHERE NOT back) AS g, count(returned) AS h
+               count(DISTINCT country) AS e, avg(returned) AS f, count(DISTINCT city) AS g, count(returned) AS h
         FROM vs
         """);
 

@@ -66,7 +66,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
         View = Views.Any(v => v.Key == view) ? view! : "";
         Days = Ranges.Any(r => r.Days == days) ? days : 30;
         foreach (var d in Dimension.All)
-            if (Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= 80 } value) Filters[d.Key] = value;
+            if (Request.Query.TryGetValue(d.Key, out var v) && v.Count > 0 && v[0] is { Length: <= Dimension.MaxValue } value) Filters[d.Key] = value;
         By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.First();
         Sort = sort is "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
 
@@ -230,12 +230,12 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
         Response.ContentType = "text/csv; charset=utf-8";
         Response.Headers.ContentDisposition = $"attachment; filename=\"billionaire-kart-events-{days}d-{DateTimeOffset.UtcNow:yyyyMMdd}.csv\"";
         await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(false));
-        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,channel,source,returning");
+        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,region,city,latitude,longitude,channel,source,returning");
         var rows = from e in db.AnalyticsEvents.AsNoTracking()
                    join v in db.AnalyticsVisits.AsNoTracking() on e.VisitId equals v.Id
                    where e.At >= since
                    orderby e.At, e.Id
-                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build, v.Country, v.Channel, v.Source, v.Back };
+                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build, v.Country, v.Region, v.City, v.Latitude, v.Longitude, v.Channel, v.Source, v.Back };
         await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(HttpContext.RequestAborted))
         {
             await writer.WriteLineAsync(string.Join(',', new[]
@@ -243,7 +243,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
                 r.At.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture), r.VisitId.ToString(), r.VisitorId.ToString(), r.PlayerId?.ToString() ?? "",
                 r.Seq.ToString(CultureInfo.InvariantCulture), r.Name, r.Props, r.Automated ? "true" : "false", r.Standalone ? "true" : "false",
                 r.Device ?? "", r.Platform ?? "", r.Browser ?? "", r.Language ?? "", r.Landing ?? "", r.ReferrerHost ?? "", r.UtmSource ?? "", r.Build ?? "",
-                r.Country ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false",
+                r.Country ?? "", r.Region ?? "", r.City ?? "", r.Latitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Longitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false",
             }.Select(Csv)));
         }
         await writer.FlushAsync();

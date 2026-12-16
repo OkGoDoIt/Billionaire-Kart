@@ -231,3 +231,8 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
 customElements.define('bk-stack', Stack);
 customElements.define('bk-trend', Trend);
 customElements.define('bk-spark', Spark);
+
+// Ticking people in the People list: from the second on, a bar offers to combine them.
+const ticked = form => { const n = form.querySelectorAll('input[name=who]:checked').length, bar = form.querySelector('.combine-bar'); bar.hidden = n < 2; bar.querySelector('button').textContent = `Combine these ${n}`; };
+for (const form of document.querySelectorAll('form.combine')) { form.addEventListener('change', () => ticked(form)); ticked(form); }   // a page gone back to may have kept its ticks
+addEventListener('pageshow', () => document.querySelectorAll('form.combine').forEach(ticked));

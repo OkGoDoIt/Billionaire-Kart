@@ -11,8 +11,10 @@ namespace BillionaireKart.Server.Analytics;
 /// it can be true of two friends with the same phone on the same Wi-Fi. The admin says yes or no, and is not asked again.
 /// Nothing is suggested about two who were in a room together or played at the same moment, or whom the admin told apart.
 /// </summary>
-public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons)
+public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<string> Reasons, string OnA, string OnB)
 {
+    /// <summary>Which of somebody's devices it is about: "Mac, in Chrome, Dec 16".</summary>
+    public string On(Node n) => n == A ? OnA : OnB;
     /// <summary>Enough to ask. Two different devices in one home never get there: that is as likely two people as one.</summary>
     const int Enough = 5;
     /// <summary>With more people than this on one provider in one city, being there together says nothing.</summary>
@@ -22,7 +24,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     sealed class Row
     {
         public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public DateTimeOffset Last { get; set; } public int Active { get; set; } public string? Country { get; set; } public string? City { get; set; } public string? Provider { get; set; }
-        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; }
+        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; } public string? Kind { get; set; }
     }
     sealed record Visited(Node Who, List<Row> Visits, Row Device, HashSet<(string?, string?, string?)> Places, HashSet<string> Via);
 
@@ -33,13 +35,16 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     /// <summary>A graphics chip that names itself. "Apple GPU" is every iPhone and Mac in Safari.</summary>
     static string? Gpu(Row r) => r.Gpu != null && Chip().Match(r.Gpu) is { Success: true } m ? m.Value : null;
     static string Family(Row r) => r.System?.Split(' ')[0] switch { "iPadOS" => "iPadOS", "iOS" => "iOS", "macOS" => "macOS", { Length: > 0 } s when char.IsLetter(s[0]) => s, _ => "" };
+    /// <summary>An Apple computer's own id ("Mac17,9") means nothing to a reader.</summary>
+    static string Device(Row r) => r.Model is not { } m ? (r.Kind != null ? Dimension.ByKey["device"].NameOf(r.Kind) : "Unknown device") : m.StartsWith("Apple Mac", StringComparison.Ordinal) ? "Mac" : m;
+    static string Describe(Visited v) => $"{Device(v.Device)}, {(v.Device.Browser == "app" ? "the app" : v.Device.Standalone ? "the installed game" : Dimension.ByKey["browser"].NameOf(v.Device.Browser ?? ""))}, {Fmt.When(v.Visits[0].Last)}";
     static string Where(Row r) => r.Browser == "app" ? "the app" : r.Standalone ? "the installed game" : "the browser";
 
     static async Task<List<Visited>> Read(KartDb db, Network net)
     {
         var rows = await db.Database.SqlQuery<Row>($"""
             SELECT visitor_id AS "Visitor", started_at AS "At", last_seen_at AS "Last", active_seconds AS "Active", country AS "Country", city AS "City", provider AS "Provider", model AS "Model", system AS "System", browser AS "Browser", standalone AS "Standalone",
-                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores"
+                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind"
             FROM analytics_visits WHERE NOT automated AND last_seen_at > now() - interval '90 days' ORDER BY started_at DESC LIMIT 20000
             """).ToListAsync();
         return rows.GroupBy(r => r.Visitor).Where(g => net.Of(g.Key) != null).Select(g =>
@@ -47,7 +52,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
             var all = g.ToList();
             // what each of its visits said about the device, put together: an older one may not have said everything
             string? First(Func<Row, string?> f) => all.Select(f).FirstOrDefault(x => !string.IsNullOrEmpty(x));
-            var device = new Row { Model = First(r => r.Model), System = First(r => r.System), Browser = all[0].Browser, Standalone = all[0].Standalone, Screen = First(r => r.Screen), Dpr = First(r => r.Dpr), Gpu = First(r => Gpu(r) != null ? r.Gpu : null), Tz = First(r => r.Tz), Lang = First(r => r.Lang), Hw = First(r => r.Hw), Cores = First(r => r.Cores) };
+            var device = new Row { Model = First(r => r.Model), System = First(r => r.System), Browser = all[0].Browser, Standalone = all[0].Standalone, Screen = First(r => r.Screen), Dpr = First(r => r.Dpr), Gpu = First(r => Gpu(r) != null ? r.Gpu : null), Tz = First(r => r.Tz), Lang = First(r => r.Lang), Hw = First(r => r.Hw), Cores = First(r => r.Cores), Kind = First(r => r.Kind) };
             return new Visited(net.Of(g.Key)!, all, device, all.Where(r => r.City != null).Select(r => (r.Country, r.City, r.Provider)).ToHashSet(), all.Select(r => r.Via).OfType<string>().ToHashSet());
         }).ToList();
     }
@@ -62,7 +67,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
         bool likeDevice = Screen(x) != null && Screen(x) == Screen(y) && (Family(x) == "" || Family(y) == "" || Family(x) == Family(y)) && !(x.Hw != null && y.Hw != null && x.Hw != y.Hw) && !(Gpu(x) != null && Gpu(y) != null && Gpu(x) != Gpu(y));
         if (!likeDevice) return null;
         score += 3;
-        string said = new[] { x, y }.Where(r => r.Model != null).OrderByDescending(r => r.Hw != null).Select(r => r.Model!).FirstOrDefault() ?? "device";
+        string said = new[] { x, y }.Where(r => r.Model != null).OrderByDescending(r => r.Hw != null).Select(Device).FirstOrDefault() ?? "device";
         if (x.System != null && x.System == y.System && x.System.Any(char.IsDigit)) { score++; why.Add($"Both look like the same {said}, on {x.System}"); } else why.Add($"Both look like the same {said}");
         if (Gpu(x) is { } chip && chip == Gpu(y)) { score++; why.Add($"The same {chip} chip"); }
 
@@ -98,7 +103,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
                 if (a.Who == b.Who || one != null && a.Who != one && b.Who != one || apart.Contains((a.Who, b.Who)) || net.Between(a.Who, b.Who) is { } t && (t.Together || t.PublicRaces > 0)) continue;
                 if (Compare(a, b, p => crowd.GetValueOrDefault(p)) is not { } c || c.Score < Enough) continue;
                 var key = a.Who.Id.CompareTo(b.Who.Id) < 0 ? (a.Who, b.Who) : (b.Who, a.Who);
-                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = new(key.Item1, key.Item2, c.Score, c.Reasons);
+                if (!found.TryGetValue(key, out var was) || was.Score < c.Score) found[key] = key.Item1 == a.Who ? new(a.Who, b.Who, c.Score, c.Reasons, Describe(a), Describe(b)) : new(b.Who, a.Who, c.Score, c.Reasons, Describe(b), Describe(a));
             }
         }
         return found.Values.OrderByDescending(l => l.Score).ThenByDescending(l => l.A.Last > l.B.Last ? l.A.Last : l.B.Last).ToList();

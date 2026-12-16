@@ -144,13 +144,14 @@
   <h2>@(Model.Places.Count > 1 ? $"The {Model.Places.Count} browsers and apps they play in" : "What they play on")</h2>
   <div class="scroll plain">
     <table class="pivot">
-      <thead><tr><th>Device</th><th>System</th><th>Browser or app</th>@if (Model.Places.Count > 1) { <th>Why it is them</th> }<th>Connection</th><th>Internet provider</th><th class="num">Visits</th><th class="num">Races</th><th>Last seen</th>@if (Model.Places.Count > 1) { <th></th> }</tr></thead>
+      <thead><tr><th>Device</th>@if (Model.Places.Count > 1) { <th></th> }<th>Last seen</th><th>System</th><th>Connection</th><th>Internet provider</th><th class="num">Visits</th><th class="num">Races</th></tr></thead>
       <tbody>
       @foreach (var d in Model.Places)
       {
         var v = d.Latest;
-        <tr><td class="name">@On(v)</td><td>@(v.System ?? "—")</td><td>@Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? ", installed" : "")</td>@if (Model.Places.Count > 1) { <td>@d.Why</td> }<td>@(v.Connection != null ? Dimension.ByKey["connection"].NameOf(v.Connection) : "—")</td><td>@(v.Provider ?? "—")</td><td class="num">@Fmt.Count(d.Visits)</td><td class="num">@Fmt.Count(d.Races)</td><td class="nowrap">@Fmt.When(v.LastSeenAt)</td>
-          @if (Model.Places.Count > 1) { <td><form method="post" asp-page-handler="Separate" class="plain-form"><input type="hidden" name="id" value="@(d.Visitor == Model.Visitor ? Model.Places.First(x => x.Visitor != d.Visitor).Visitor : Model.Visitor)"><input type="hidden" name="other" value="@d.Visitor"><button type="submit" class="quiet nowrap">Not them</button></form></td> }</tr>
+        <tr><td class="name">@On(v), @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? ", installed" : "")@if (d.Why.Length > 0) { <small class="sub">@d.Why</small> }</td>
+          @if (Model.Places.Count > 1) { <td><form method="post" asp-page-handler="Separate" class="plain-form"><input type="hidden" name="id" value="@(d.Visitor == Model.Visitor ? Model.Places.First(x => x.Visitor != d.Visitor).Visitor : Model.Visitor)"><input type="hidden" name="other" value="@d.Visitor"><button type="submit" class="quiet nowrap">Not them</button></form></td> }
+          <td class="nowrap">@Fmt.When(v.LastSeenAt)</td><td>@(v.System ?? "—")</td><td>@(v.Connection != null ? Dimension.ByKey["connection"].NameOf(v.Connection) : "—")</td><td>@(v.Provider ?? "—")</td><td class="num">@Fmt.Count(d.Visits)</td><td class="num">@Fmt.Count(d.Races)</td></tr>
       }
       </tbody>
     </table>
@@ -163,7 +164,7 @@
     {
       var o = l.Other(Model.Node!);
       <li>
-        <div><p class="two-names"><a href="@o.Url">@o.Name</a> <span class="chip">@l.Word</span></p><p class="sub">@string.Join(". ", l.Reasons).</p></div>
+        <div><div class="pair-of"><a href="@o.Url"><b>@o.Name</b><span class="sub">@l.On(o)</span></a></div><p class="sub"><span class="chip">@l.Word</span> @string.Join(". ", l.Reasons).</p></div>
         <div class="actions">
           <form method="post" asp-page-handler="Same"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="other" value="@o.Visitor"><button type="submit">Same person</button></form>
           <form method="post" asp-page-handler="Apart"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="other" value="@o.Visitor"><button type="submit" class="quiet">Not the same</button></form>

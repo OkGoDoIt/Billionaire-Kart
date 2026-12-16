@@ -24,7 +24,7 @@
     @foreach (var l in Model.Alike)
     {
       <li>
-        <div><p class="two-names"><a href="@l.A.Url">@l.A.Name</a> <span class="sub">and</span> <a href="@l.B.Url">@l.B.Name</a> <span class="chip">@l.Word</span></p><p class="sub">@string.Join(". ", l.Reasons).</p></div>
+        <div><div class="pair-of">@foreach (var n in new[] { l.A, l.B }) { <a href="@n.Url"><b>@n.Name</b><span class="sub">@l.On(n)</span></a> }</div><p class="sub"><span class="chip">@l.Word</span> @string.Join(". ", l.Reasons).</p></div>
         <div class="actions">
           <form method="post" asp-page-handler="Combine" asp-all-route-data="Model.Here"><input type="hidden" name="who" value="@l.A.Visitor"><input type="hidden" name="who" value="@l.B.Visitor"><button type="submit">Same person</button></form>
           <form method="post" asp-page-handler="Apart" asp-all-route-data="Model.Here"><input type="hidden" name="a" value="@l.A.Visitor"><input type="hidden" name="b" value="@l.B.Visitor"><button type="submit" class="quiet">Not the same</button></form>
@@ -70,7 +70,7 @@
         </tbody>
       </table>
     </div>
-    <div class="combine-bar"><span>These are all one person</span><button type="submit">Combine them</button></div>
+    <div class="combine-bar" hidden><span>All one person?</span><button type="submit">Combine</button></div>
     </form>
     @if (pages > 1)
     {

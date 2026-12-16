@@ -67,7 +67,7 @@ namespace BillionaireKart.Server.Data.Migrations
                 CREATE VIEW analytics_people AS
                 SELECT f.person_id, f.id AS first_visit, f.started_at AS first_at, f.back AS known_before, f.channel, f.source, f.country, f.device, f.platform, f.landing,
                        a.visits, a.days, a.seconds, a.last_at, a.player_id, f.region, f.city
-                FROM (SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE opened AND NOT automated ORDER BY person_id, started_at) f
+                FROM (SELECT DISTINCT ON (person_id) person_id, id, started_at, back, channel, source, country, device, platform, landing, region, city FROM analytics_visits WHERE opened AND NOT automated ORDER BY person_id, started_at) f
                 JOIN (SELECT person_id, count(*) AS visits, count(DISTINCT (started_at AT TIME ZONE 'UTC')::date) AS days,
                              sum(active_seconds) AS seconds, max(last_seen_at) AS last_at,
                              (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id
@@ -83,7 +83,7 @@ namespace BillionaireKart.Server.Data.Migrations
                 CREATE VIEW analytics_people AS
                 SELECT f.visitor_id, f.id AS first_visit, f.started_at AS first_at, f.back AS known_before, f.channel, f.source, f.country, f.device, f.platform, f.landing,
                        a.visits, a.days, a.seconds, a.last_at, a.player_id, f.region, f.city
-                FROM (SELECT DISTINCT ON (visitor_id) * FROM analytics_visits WHERE opened AND NOT automated ORDER BY visitor_id, started_at) f
+                FROM (SELECT DISTINCT ON (visitor_id) visitor_id, id, started_at, back, channel, source, country, device, platform, landing, region, city FROM analytics_visits WHERE opened AND NOT automated ORDER BY visitor_id, started_at) f
                 JOIN (SELECT visitor_id, count(*) AS visits, count(DISTINCT (started_at AT TIME ZONE 'UTC')::date) AS days,
                              sum(active_seconds) AS seconds, max(last_seen_at) AS last_at,
                              (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id

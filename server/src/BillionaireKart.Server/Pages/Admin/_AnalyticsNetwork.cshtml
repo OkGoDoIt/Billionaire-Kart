@@ -37,14 +37,14 @@ else
   {
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Who</th><th>Pull</th><th class="num">Brought</th><th class="num">Of those, came back</th><th class="num">Through them in all</th><th class="num">Links sent</th><th class="num">Times opened</th><th class="num">Friends they play with</th><th>Last seen</th></tr></thead>
+        <thead><tr><th>Who</th><th>Pull</th><th>Brought, filled if they came back</th><th class="num">Through them in all</th><th class="num">Links sent</th><th class="num">Times opened</th><th class="num">Friends they play with</th><th>Last seen</th></tr></thead>
         <tbody>
         @foreach (var s in Model.Spreaders)
         {
           <tr>
             <td class="name"><a href="@s.Url"><span>@(s.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span><span>@s.Name@if (s.Player == null) { <small class="mono sub"> @Who.Code(s.Visitor)</small> }</span></a></td>
             <td class="pull"><span class="meter"><i style="width:@Fmt.Width(s.Pull, most)"></i></span></td>
-            <td class="num">@Fmt.Count(s.Brought.Count)</td><td class="num">@Fmt.Count(s.Brought.Count(b => b.Stayed))</td><td class="num">@Fmt.Count(s.Reach)</td>
+            <td>@Viz.Dots(s.Brought.Count(b => b.Stayed), s.Brought.Count(b => !b.Stayed), $"Brought {Fmt.People(s.Brought.Count)}, {s.Brought.Count(b => b.Stayed)} of them came back")</td><td class="num">@Fmt.Count(s.Reach)</td>
             <td class="num">@Fmt.Count(s.Sent)</td><td class="num">@Fmt.Count(s.SentOpened)</td><td class="num">@Fmt.Count(s.Friends)</td><td class="nowrap">@Fmt.When(s.Last)</td>
           </tr>
         }
@@ -97,6 +97,7 @@ else
       <div class="card group">
         <h3><i style="background:@(g.Id < 6 ? $"var(--s{g.Id + 1})" : "var(--other)")"></i>@Fmt.People(g.Members.Count)</h3>
         <p class="sub">@(g.Races > 0 ? $"{Fmt.Races(g.Races)} between them, " : "")@(g.UsualDay != null ? $"mostly on {g.UsualDay}s, " : "")last together @Fmt.When(g.Last)</p>
+        @Viz.Weeks(g.Weeks, "together")
         <ul class="plain-list">@foreach (var m in g.Members.Take(6)) { <li><a href="@m.Url">@m.Name</a></li> }</ul>
         @if (g.Members.Count > 6) { <p class="sub more">And @(g.Members.Count - 6) more.</p> }
       </div>

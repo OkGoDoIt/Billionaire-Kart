@@ -11,6 +11,7 @@ public sealed class SharesModel(KartDb db, ILogger<SharesModel> log) : PageModel
 
     public List<Row> Rows { get; private set; } = [];
     public Dictionary<Guid, Player> Players { get; private set; } = [];
+    public Analytics.NameBook Book { get; private set; } = new();
     public int Total { get; private set; }
 
     public async Task OnGetAsync()
@@ -20,6 +21,7 @@ public sealed class SharesModel(KartDb db, ILogger<SharesModel> log) : PageModel
             .Select(s => new Row(s.Id, s.CreatedAt, s.Mode, s.Racer, s.TrackId, s.CupId, s.Cc, s.Title, s.Description, s.Image.Length, s.PlayerId))
             .ToListAsync();
         var ids = Rows.Select(r => r.PlayerId).Distinct().ToList();
+        Book = await Analytics.NameBook.Load(db);
         Players = await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
     }
 

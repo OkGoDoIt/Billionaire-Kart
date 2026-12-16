@@ -13,6 +13,22 @@ namespace BillionaireKart.Server.Data.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
+                name: "known_people",
+                columns: table => new
+                {
+                    id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    name = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: false),
+                    visitor_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    player_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    set_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_known_people", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "link_views",
                 columns: table => new
                 {
@@ -76,6 +92,9 @@ namespace BillionaireKart.Server.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "known_people");
+
             migrationBuilder.DropTable(
                 name: "link_views");
 

@@ -30,19 +30,7 @@
     @if (first == null) { <p class="empty">No first races in the last @range.</p> }
     else
     {
-      <div class="scroll plain">
-        <table class="pivot compare">
-          <thead><tr><th></th><th>First race</th><th>Later races</th></tr></thead>
-          <tbody>
-            <tr><td class="name">Races</td><td>@AnalyticsModel.Num(first.N)</td><td>@AnalyticsModel.Num(later?.N)</td></tr>
-            <tr><td class="name">Finished</td><td>@Fmt.Rate(first.A)</td><td>@Fmt.Rate(later?.A)</td></tr>
-            <tr><td class="name">Won</td><td>@Fmt.Rate(first.B)</td><td>@Fmt.Rate(later?.B)</td></tr>
-            <tr><td class="name">Average place</td><td>@Fmt.One(first.C)</td><td>@Fmt.One(later?.C)</td></tr>
-            <tr><td class="name">Quit</td><td class="@(first.D >= AnalyticsModel.HighQuitRate ? "watch" : "")">@Fmt.Rate(first.D)</td><td>@Fmt.Rate(later?.D)</td></tr>
-            <tr><td class="name">Went on to another race</td><td>@Fmt.Rate(first.E)</td><td>@Fmt.Rate(later?.E)</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <partial name="_Twins" model='new TwinList($"First race ({AnalyticsModel.Num(first.N)})", $"Later races ({AnalyticsModel.Num(later?.N)})", [new("Finished", first.A, later?.A), new("Won", first.B, later?.B), new("Average place", first.C, later?.C, true), new("Quit", first.D, later?.D), new("Went on to another race", first.E, later?.E)])' />
     }
   </div>
 </div>

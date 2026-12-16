@@ -332,7 +332,7 @@ public sealed class AnalyticsTests(TestApp app)
         {
             var html = await Page(link);
             var player = await Db(db => db.Players.AsNoTracking().SingleAsync(p => p.Id == gamer.Id));
-            foreach (var shown in new[] { BillionaireKart.Server.Pages.Admin.Fmt.Handle(player.HandleTitle, player.HandleNumber), "newsletter", "First visit", "Pressed Play", "Finished 1st at Davos Circuit", "Quit Bliss Hills 40% of the way round", "{0} broke", "People they brought", "by a shared result" }) Assert.Contains(shown, html);
+            foreach (var shown in new[] { BillionaireKart.Server.Pages.Admin.Fmt.Handle(player.HandleTitle, player.HandleNumber), "newsletter", "First visit", "Pressed Play", "Finished 1st at Davos Circuit", "Quit Bliss Hills 40% of the way round", "{0} broke", "Who came through them", "1 person directly" }) Assert.Contains(shown, html);
         }
         var catPage = await Page($"/person?id={cat}");
         Assert.Contains("Brought by", catPage);

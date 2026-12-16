@@ -212,6 +212,7 @@ public sealed partial class AnalyticsModel
         Humans = await Slice.HumansPerRace(db);
         Pairs = await Slice.Pairs(db);
         var ids = Pairs.SelectMany(p => new[] { p.K, p.K2 }).Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().ToList();
+        Book = await NameBook.Load(db);
         PairPlayers = (await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync()).ToDictionary(p => p.Id.ToString());
         OnlineAndReturning = await Slice.OnlineAndReturning(db);
         Drops = await Slice.Drops(db);
@@ -251,3 +252,7 @@ public sealed partial class AnalyticsModel
     public static string MsText(double? ms) => Ms(ms);
     public static double? Part(double? part, double? whole) => Ratio(part, whole);
 }
+
+/// <summary>Two sets of the same figures, one above the other (_Twins.cshtml). A row holds shares of a whole, or average places.</summary>
+public sealed record TwinList(string A, string B, List<TwinRow> Rows);
+public sealed record TwinRow(string Label, double? A, double? B, bool IsPlace = false);

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BillionaireKart.Server.Data.Migrations
 {
     [DbContext(typeof(KartDb))]
-    [Migration("20261216203050_SocialNetwork")]
+    [Migration("20261216211655_SocialNetwork")]
     partial class SocialNetwork
     {
         /// <inheritdoc />
@@ -263,6 +263,39 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasDatabaseName("ix_analytics_visits_visitor_id_started_at");
 
                     b.ToTable("analytics_visits", (string)null);
+                });
+
+            modelBuilder.Entity("BillionaireKart.Server.Data.KnownPerson", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("set_at");
+
+                    b.Property<Guid?>("VisitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("visitor_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_known_people");
+
+                    b.ToTable("known_people", (string)null);
                 });
 
             modelBuilder.Entity("BillionaireKart.Server.Data.LinkView", b =>

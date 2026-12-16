@@ -13,7 +13,7 @@ public sealed class Node
 {
     public required Guid Id { get; init; }
     public Guid Visitor { get; init; }
-    public Player? Player { get; set; }
+    public Player? Player { get; init; }
     public DateTimeOffset First { get; init; }
     public DateTimeOffset Last { get; init; }
     public int Visits { get; init; }
@@ -42,7 +42,10 @@ public sealed class Node
     public double Bridge { get; set; }
 
     public bool Stayed => Days > 1;
-    public string Name => Who.Name(Player, City, Country);
+    public Shown Shown { get; init; }
+    public string Name => Shown.Text;
+    /// <summary>Minutes in the game in each of the last twelve weeks, this week last.</summary>
+    public double[] Weeks { get; } = new double[Network.WeeksShown];
     public string Url => Who.Link(Visitor);
     public int Friends => Ties.Count(t => t.Together);
     /// <summary>One figure for how much they spread the game, for ordering people: who came directly and stayed counts most,
@@ -69,6 +72,8 @@ public sealed class Tie
     public int Challenges { get; set; }
     public bool Brought { get; set; }
     public bool Maybe { get; set; }
+    /// <summary>Minutes in friends' rooms together in each of the last twelve weeks.</summary>
+    public double[] Weeks { get; } = new double[Network.WeeksShown];
     public DateTimeOffset First { get; set; } = DateTimeOffset.MaxValue;
     public DateTimeOffset Last { get; set; } = DateTimeOffset.MinValue;
 
@@ -83,11 +88,18 @@ public sealed class Tie
     {
         get
         {
-            double sum = 4 * Math.Min(Days, 60) + 0.35 * Races + 1.5 * Minutes / 60 + 6 * Couch + 2 * Links + 1.5 * Challenges + (Brought ? 5 : 0) + 0.1 * PublicRaces + (Maybe ? 0.8 : 0);
+            double sum = Parts.Sum(p => p.Points);
             double fade = Last == DateTimeOffset.MinValue ? 1 : Math.Pow(0.5, Math.Max(0, (DateTimeOffset.UtcNow - Last).TotalDays) / 90);
             return 100 * (1 - Math.Exp(-sum / 22)) * (0.25 + 0.75 * fade);
         }
     }
+    /// <summary>What adds up to it: each thing they did, how much of it, and what it counts for.</summary>
+    public List<(string What, string HowMuch, double Points)> Parts => new List<(string, string, double)>
+    {
+        ("Days together", Fmt.Count(Days), 4.0 * Math.Min(Days, 60)), ("Races in friends’ rooms", Fmt.Count(Races), 0.35 * Races), ("Time in friends’ rooms", Fmt.Duration(Minutes * 60), 1.5 * Minutes / 60),
+        ("Times on one screen", Fmt.Count(Couch), 6.0 * Couch), ("One brought the other", "Yes", Brought ? 5 : 0), ("Links opened", Fmt.Count(Links), 2.0 * Links), ("Shared results taken on", Fmt.Count(Challenges), 1.5 * Challenges),
+        ("Races in public rooms", Fmt.Count(PublicRaces), 0.1 * PublicRaces), ("Same city and provider", "Yes", Maybe ? 0.8 : 0),
+    }.Where(p => p.Item3 > 0).ToList();
     public string Word => Closeness switch { >= 65 => "Very close", >= 40 => "Close", >= 18 => "Friends", _ => Maybe && !Real ? "Maybe" : "Met" };
 
     /// <summary>Why, in words: "6 days together, 41 races, 3 h in rooms".</summary>
@@ -111,6 +123,8 @@ public sealed class Tie
 
 public sealed record FriendGroup(int Id, List<Node> Members, int Races, double Minutes, DateTimeOffset Last, string? UsualDay)
 {
+    /// <summary>Minutes any two of them spent together, week by week.</summary>
+    public double[] Weeks { get; } = [.. Enumerable.Range(0, Network.WeeksShown).Select(w => Members.SelectMany(m => m.Ties).Where(t => Members.Contains(t.A) && Members.Contains(t.B)).Select(t => t.Weeks[w]).DefaultIfEmpty().Max())];
     /// <summary>They play together, and were not only told by the same person.</summary>
     public bool Plays => Members.Count(m => m.Ties.Any(t => t.Together && t.Other(m).Group == Id)) >= 3;
 }
@@ -119,6 +133,9 @@ public sealed record FriendGroup(int Id, List<Node> Members, int Races, double M
 public sealed class Network
 {
     const int MostPeople = 20_000;
+    public const int WeeksShown = 12;
+    /// <summary>Which of the last twelve weeks a time is in, or -1 when it is longer ago.</summary>
+    static int WeekOf(DateTimeOffset at) { int ago = (int)((DateTimeOffset.UtcNow - at).TotalDays / 7); return ago is >= 0 and < WeeksShown ? WeeksShown - 1 - ago : -1; }
 
     public List<Node> People { get; private set; } = [];
     public Dictionary<Guid, Node> ById { get; } = [];
@@ -146,7 +163,8 @@ public sealed class Network
     sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Channel { get; set; } }
     sealed class CameRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public string? Via { get; set; } public string? Share { get; set; } public string? Room { get; set; } }
     sealed class OwnerRow { public string Key { get; set; } = ""; public Guid Who { get; set; } public bool Sent { get; set; } }
-    sealed class StayPair { public Guid A { get; set; } public Guid B { get; set; } public bool Public { get; set; } public int Rooms { get; set; } public int Days { get; set; } public double Minutes { get; set; } public int Races { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } }
+    sealed class WeekRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public double Minutes { get; set; } }
+    sealed class StayPair { public Guid A { get; set; } public Guid B { get; set; } public bool Public { get; set; } public Guid Room { get; set; } public double Minutes { get; set; } public int Races { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } }
     sealed class HostRow { public string Code { get; set; } = ""; public Guid PlayerId { get; set; } public DateTimeOffset JoinedAt { get; set; } }
     sealed class PairRow { public Guid A { get; set; } public Guid B { get; set; } public int N { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } }
     sealed class NightRow { public Guid PlayerId { get; set; } public int Day { get; set; } public int N { get; set; } }
@@ -166,13 +184,18 @@ public sealed class Network
             FROM v LEFT JOIN r ON r.person = v.person GROUP BY v.person ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
             """).ToListAsync();
         var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id);
+        var names = await NameBook.Load(db);
         foreach (var r in rows)
         {
-            var n = new Node { Id = r.Person, Visitor = r.Visitor, Player = r.PlayerId is Guid p ? players.GetValueOrDefault(p) : null, First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, City = r.City, Country = r.Country, Provider = r.Provider, Channel = r.Channel };
+            var player = r.PlayerId is Guid p ? players.GetValueOrDefault(p) : null;
+            var n = new Node { Id = r.Person, Visitor = r.Visitor, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, City = r.City, Country = r.Country, Provider = r.Provider, Channel = r.Channel };
             net.People.Add(n); net.ById[n.Id] = n;
             foreach (var v in r.Visitors) net._byVisitor[v] = n;
         }
         if (net.People.Count == 0) return net;
+
+        foreach (var w in await db.Database.SqlQuery<WeekRow>($"SELECT visitor_id AS \"Visitor\", started_at AS \"At\", active_seconds / 60.0::float8 AS \"Minutes\" FROM analytics_visits WHERE NOT automated AND opened AND started_at > now() - interval '84 days'").ToListAsync())
+            if (net.Of(w.Visitor) is { } who && WeekOf(w.At) is >= 0 and var week) who.Weeks[week] += Math.Max(w.Minutes, 0.1);
 
         await net.Played(db);
         await net.Came(db);
@@ -186,21 +209,20 @@ public sealed class Network
     async Task Played(KartDb db)
     {
         var pairs = await db.Database.SqlQuery<StayPair>($"""
-            SELECT a.player_id AS "A", b.player_id AS "B", a.public AS "Public", count(DISTINCT a.room)::int AS "Rooms", count(DISTINCT (greatest(a.joined_at, b.joined_at) AT TIME ZONE 'UTC')::date)::int AS "Days",
-                   sum(extract(epoch FROM least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
-                   sum((SELECT count(*) FROM (SELECT unnest(a.races) INTERSECT SELECT unnest(b.races)) x))::int AS "Races",
-                   min(greatest(a.joined_at, b.joined_at)) AS "First", max(least(coalesce(a.left_at, now()), coalesce(b.left_at, now()))) AS "Last"
+            SELECT a.player_id AS "A", b.player_id AS "B", a.public AS "Public", a.room AS "Room", greatest(a.joined_at, b.joined_at) AS "First", least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) AS "Last",
+                   (extract(epoch FROM least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
+                   (SELECT count(*) FROM (SELECT unnest(a.races) INTERSECT SELECT unnest(b.races)) x)::int AS "Races"
             FROM room_stays a JOIN room_stays b ON b.room = a.room AND a.player_id < b.player_id AND a.joined_at < coalesce(b.left_at, now()) AND b.joined_at < coalesce(a.left_at, now())
-            GROUP BY 1, 2, 3
             """).ToListAsync();
-        foreach (var p in pairs)
+        foreach (var two in pairs.GroupBy(p => (p.A, p.B)))
         {
-            if (Of(p.A) is not { } a || Of(p.B) is not { } b || a == b) continue;
-            if (p.Public && p.Races == 0) continue;
+            if (Of(two.Key.A) is not { } a || Of(two.Key.B) is not { } b || a == b) continue;
+            var rooms = two.Where(p => !p.Public).ToList(); int met = two.Where(p => p.Public).Sum(p => p.Races);
+            if (rooms.Count == 0 && met == 0) continue;
             var t = TieOf(a, b);
-            if (p.Public) t.PublicRaces += p.Races;
-            else { t.Rooms += p.Rooms; t.Days += p.Days; t.Minutes += p.Minutes; t.Races += p.Races; }
-            t.Saw(p.First); t.Saw(p.Last);
+            t.PublicRaces += met; t.Rooms += rooms.Select(p => p.Room).Distinct().Count(); t.Days += rooms.Select(p => p.First.UtcDateTime.Date).Distinct().Count();
+            t.Minutes += rooms.Sum(p => p.Minutes); t.Races += rooms.Sum(p => p.Races);
+            foreach (var p in two) { t.Saw(p.First); t.Saw(p.Last); if (!p.Public && WeekOf(p.First) is >= 0 and var week) t.Weeks[week] += p.Minutes; }
         }
         // a phone that was a controller, and the screen it was one for: the pairing's code, within the same hours
         var couch = await db.Database.SqlQuery<PairRow>($"""

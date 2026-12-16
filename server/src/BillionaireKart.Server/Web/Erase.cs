@@ -8,7 +8,7 @@ namespace BillionaireKart.Server.Web;
 /// Deletes a person's online data, for good: "Delete my online data" in the game's Options, and the admin's Players
 /// page for someone who wrote in without the device. Everything goes in one transaction or nothing does.
 ///
-/// Gone: the player (name, rating, dates), their shared results and pictures, who they were in rooms with, and every visit and event of theirs.
+/// Gone: the player (name, rating, dates), their shared results and pictures, who they were in rooms with, a name the admin gave them, and every visit and event of theirs.
 /// Their player id also comes out of other people's race statistics ("with").
 /// Kept, because the other people in a race need it: the race itself, and that some racer took some place in it. The
 /// row stops saying who that was and loses its time and rating (player_id and cpu_level are then both null). A race
@@ -29,6 +29,8 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
             // (RatingService locks the same way, and finds the player gone if it comes second).
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM players WHERE id = {pid} FOR UPDATE", ct);
 
+            // before the visits go, as they say which browsers were the player's
+            await db.Database.ExecuteSqlAsync($"DELETE FROM known_people WHERE visitor_id = {vid} OR player_id = {pid} OR visitor_id IN (SELECT visitor_id FROM analytics_visits WHERE player_id = {pid})", ct);
             // This device's visits, the player's on any device, and the ones those devices made before the player first went online.
             await db.Database.ExecuteSqlAsync($"""
                 DELETE FROM analytics_visits

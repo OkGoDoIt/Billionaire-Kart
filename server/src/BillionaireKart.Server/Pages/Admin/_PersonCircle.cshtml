@@ -31,7 +31,7 @@
       <h3 class="in-card">Everyone they have played with in a friends’ room</h3>
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Who</th><th>How close</th><th class="num">Days together</th><th class="num">Races</th><th class="num">Time together</th><th>First</th><th>Last</th><th></th></tr></thead>
+          <thead><tr><th>Who</th><th>How close</th><th>Last 12 weeks</th><th class="num">Days together</th><th class="num">Races</th><th class="num">Time together</th><th>Last</th><th></th></tr></thead>
           <tbody>
           @foreach (var t in friends.Take(100))
           {
@@ -39,7 +39,8 @@
             <tr>
               <td class="name"><a href="@o.Url"><span>@(o.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span>@o.Name</a></td>
               <td class="closecell" title="@t.Why"><span class="meter"><i style="width:@Fmt.Width(t.Closeness, 100)"></i></span><span>@t.Word</span></td>
-              <td class="num">@Fmt.Count(t.Days)</td><td class="num">@Fmt.Count(t.Races)</td><td class="num nowrap">@Fmt.Duration(t.Minutes * 60)</td><td class="nowrap">@Fmt.When(t.First)</td><td class="nowrap">@Fmt.When(t.Last)</td><td class="nowrap"><a href="@Pair(o)">The two of them</a></td>
+              <td>@Viz.Weeks(t.Weeks, "together")</td>
+              <td class="num">@Fmt.Count(t.Days)</td><td class="num">@Fmt.Count(t.Races)</td><td class="num nowrap">@Fmt.Duration(t.Minutes * 60)</td><td class="nowrap">@Fmt.When(t.Last)</td><td class="nowrap"><a href="@Pair(o)">The two of them</a></td>
             </tr>
           }
           </tbody>

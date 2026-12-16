@@ -99,7 +99,7 @@ class NetworkMap extends HTMLElement {
       its dot, wherever it covers no other name; one with no room is left out, and a tap on its dot still says it. */
   say() {
     const p = this.lit, here = q => q.here !== false, k = this.k, size = 14 / k, high = 16 / k;
-    const order = p ? [p, ...this.ties.filter(t => t.A === p || t.B === p).sort((a, b) => b.close - a.close).map(t => (t.A === p ? t.B : t.A))].filter(here) : [...this.data.people].filter(here).sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, this.W < 620 ? 6 : 14);
+    const order = p ? [p, ...this.ties.filter(t => t.A === p || t.B === p).sort((a, b) => b.close - a.close).map(t => (t.A === p ? t.B : t.A))].filter(here) : [...this.data.people].filter(here).sort((a, b) => !!b.mine - !!a.mine || (b.size || 0) - (a.size || 0)).slice(0, this.W < 620 ? 6 : 14);
     this.names.style.fontSize = size + 'px'; this.names.style.strokeWidth = 4 / k + 'px';
     const taken = [], shown = new Set(), hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const dots = order.slice(0, p ? 1 : 8).map(q => ({ q, x: q.x - q.r, y: q.y - q.r, w: 2 * q.r, h: 2 * q.r }));

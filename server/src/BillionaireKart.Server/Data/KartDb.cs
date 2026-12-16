@@ -186,6 +186,17 @@ public sealed class LinkView
     public string? App { get; set; }
 }
 
+/// <summary>A name the admin gave someone they know, for the admin's own pages. Never shown to them or anyone else.</summary>
+public sealed class KnownPerson
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>The browser (or app) it was given to, and the player it carried then.</summary>
+    public Guid? VisitorId { get; set; }
+    public Guid? PlayerId { get; set; }
+    public DateTimeOffset SetAt { get; set; }
+}
+
 public sealed class SettingRow
 {
     public string Key { get; set; } = "";
@@ -204,6 +215,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
     public DbSet<RoomStay> RoomStays => Set<RoomStay>();
     public DbSet<LinkView> LinkViews => Set<LinkView>();
+    public DbSet<KnownPerson> KnownPeople => Set<KnownPerson>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -298,6 +310,11 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.Property(x => x.App).HasMaxLength(40);
             e.HasIndex(x => x.ShareId);
             e.HasIndex(x => x.At);
+        });
+        b.Entity<KnownPerson>(e =>
+        {
+            e.ToTable("known_people");
+            e.Property(x => x.Name).HasMaxLength(60);
         });
         b.Entity<SettingRow>(e =>
         {

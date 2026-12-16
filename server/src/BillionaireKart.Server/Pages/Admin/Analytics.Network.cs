@@ -18,6 +18,7 @@ public static class NetworkView
     static string Sub(Node n)
     {
         var p = new List<string>();
+        if (n.Shown.Also != null) p.Add(n.Shown.Also);
         if (n.By != null) p.Add($"{(n.How == Told.Maybe ? "maybe told by" : "brought by")} {n.By.Name}");
         if (n.Brought.Count > 0) p.Add($"brought {Fmt.People(n.Brought.Count)}{(n.Reach > n.Brought.Count ? $", {Fmt.Count(n.Reach)} in all" : "")}");
         if (n.Friends > 0) p.Add($"plays with {Fmt.Count(n.Friends)}");
@@ -32,7 +33,7 @@ public static class NetworkView
         double most = Math.Max(1e-9, shown.Count == 0 ? 1 : shown.Max(size ?? (n => n.Pull)));
         return JsonSerializer.Serialize(new
         {
-            people = shown.Select(n => new { id = n.Id, name = n.Name, url = n.Url, group = n.Group, size = (size ?? (x => x.Pull))(n) / most, first = Ms(n.First), last = Ms(n.Last), sub = Sub(n) }),
+            people = shown.Select(n => new { id = n.Id, name = n.Name, mine = n.Shown.Mine, url = n.Url, group = n.Group, size = (size ?? (x => x.Pull))(n) / most, first = Ms(n.First), last = Ms(n.Last), sub = Sub(n) }),
             ties = shown.SelectMany(n => n.Ties).Distinct().Where(t => set.Contains(t.A) && set.Contains(t.B) && (t.Real || t.Maybe)).Select(t => new { a = t.A.Id, b = t.B.Id, close = Math.Round(t.Closeness, 1), kind = t.Together ? "played" : t.Real ? "told" : "maybe", at = Ms(t.First == DateTimeOffset.MaxValue ? (t.A.First > t.B.First ? t.A.First : t.B.First) : t.First), why = t.Why }),
         });
     }

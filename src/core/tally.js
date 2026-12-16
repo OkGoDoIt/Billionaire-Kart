@@ -194,7 +194,7 @@ function start() {
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
   addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
   navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
-  P.on('screenshot', () => track('screenshot'));   // the apps can tell: a picture of the game is often on its way to a friend
+  if (P.has('screenshots')) P.on('screenshot', () => track('screenshot'));   // the apps can tell: a picture of the game is often on its way to a friend
   P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
   addEventListener('error', e => {
     if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error

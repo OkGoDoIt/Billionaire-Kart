@@ -10,51 +10,71 @@
 <script type="module" src="/admin/network.js" asp-append-version="true"></script>
 <p><a href="/admin/analytics?view=network">Network</a></p>
 <div class="page-head"><div><h1>@a.Name and @b.Name</h1><p>@(t is { Real: true } ? $"{t.Word}: {t.Why}." : Model.Path is { } p ? $"They have never met. {Fmt.Count(p.Count - 2)} {(p.Count == 3 ? "person stands" : "people stand")} between them." : "Nothing connects them.")</p></div></div>
-@if (t is { Real: true })
+@{ var (from, to) = (new[] { (a.First > b.First ? a.First : b.First), t is { Real: true } ? t.First : DateTimeOffset.MaxValue }.Min(), DateTimeOffset.UtcNow); }
+<div class="grid cols-2">
+  <div class="card two">
+    <h2>How close they are</h2>
+    @Viz.Closeness(t?.Closeness ?? 0, a.Name, b.Name, t?.Word ?? "Strangers")
+    <div class="ends"><a href="@a.Url">@a.Name</a><b>@(t is { Real: true } ? t.Word : "Never met")</b><a href="@b.Url">@b.Name</a></div>
+    @if (Told() is { Length: > 0 } told) { <p class="sub">@told.</p> }
+  </div>
+  <div class="card">
+    <h2>What brings them together</h2>
+    <partial name="_Bars" model='new BarList((t is { Real: true } ? t.Parts : []).OrderByDescending(p => p.Points).Select(p => new BarRow(p.What, p.Points, p.HowMuch)).ToList(), "Nothing yet.")' />
+  </div>
+</div>
+@if (Model.Meetings.Count > 0)
 {
-  <div class="stats">
-    <partial name="_Stat" model='new StatTile("Closeness", t.Closeness.ToString("0"), Note: "Of 100")' />
-    <partial name="_Stat" model='new StatTile("Days together", Fmt.Count(t.Days))' />
-    <partial name="_Stat" model='new StatTile("Races", Fmt.Count(t.Races), Note: t.PublicRaces > 0 ? $"And {Fmt.Count(t.PublicRaces)} in public rooms" : null)' />
-    <partial name="_Stat" model='new StatTile("Time together", Fmt.Duration(t.Minutes * 60))' />
-    <partial name="_Stat" model='new StatTile("First", t.First.UtcDateTime.ToString("MMM d"), Note: t.First.Year.ToString())' />
-    <partial name="_Stat" model='new StatTile("Last", t.Last.UtcDateTime.ToString("MMM d"), Note: t.Last.Year.ToString())' />
+  <div class="card section">
+    <div class="card-head"><h2>When they played together</h2><span class="sub">A bigger dot is a longer evening. Gray is a public room, where the game put them together.</span></div>
+    @Viz.Timeline(Model.Meetings.Select(m => new Viz.Moment(m.At, m.Minutes, $"{AnalyticsPairModel.Date(m.At)}|{Fmt.Duration(m.Minutes * 60)}, {Fmt.Races(m.Races)}|{(m.Others == 0 ? "Just the two of them" : $"With {Fmt.Count(m.Others)} more")}", m.What == "public")).ToList(), from, to)
   </div>
 }
 <div class="grid cols-2 section">
   <div class="card">
-    <h2>How they are connected</h2>
-    @if (Model.Path is { } path)
+    @if (Model.Path is { Count: > 2 } path)
     {
+      <h2>Who stands between them</h2>
       <ol class="chain">
         @for (int i = 0; i < path.Count; i++)
         {
-          if (i > 0) { <li class="by">@AnalyticsPairModel.Step(Model.Net.Between(path[i - 1], path[i])!)</li> }
+          if (i > 0) { var step = Model.Net.Between(path[i - 1], path[i])!; <li class="by" style="border-left-width:@(Math.Round(2 + step.Closeness / 9).ToString("0"))px">@AnalyticsPairModel.Step(step)</li> }
           <li><a href="@path[i].Url">@path[i].Name</a></li>
         }
       </ol>
-      @if (Told() is { Length: > 0 } told) { <p class="sub">@told.</p> }
     }
-    else { <p class="empty">No chain of friends leads from one to the other.</p> }
-    <h3 class="in-card">Both know</h3>
-    @if (Model.Mutual.Count == 0) { <p class="empty">Nobody in common.</p> }
-    else { <ul class="plain-list">@foreach (var m in Model.Mutual.Take(12)) { <li><a href="@m.Url">@m.Name</a></li> }</ul> @if (Model.Mutual.Count > 12) { <p class="sub more">And @(Model.Mutual.Count - 12) more.</p> } }
+    else if (Model.Path == null) { <h2>Who stands between them</h2><p class="empty">No chain of friends leads from one to the other.</p> }
+    @if (Model.Mutual.Count > 0 || Model.Path is { Count: 2 })
+    {
+      <h2>Friends they share</h2>
+      @if (Model.Mutual.Count == 0) { <p class="empty">Nobody in common.</p> }
+      else
+      {
+        <div class="shared"><span class="head">@a.Name</span><span></span><span class="head">@b.Name</span>
+          @foreach (var m in Model.Mutual.Take(12))
+          {
+            var (x, y) = (Model.Net.Between(a, m)!, Model.Net.Between(b, m)!);
+            <span class="meter left" data-tip="@a.Name and @m.Name|@x.Word|@x.Why"><i style="width:@Fmt.Width(x.Closeness, 100)"></i></span><a href="@m.Url">@m.Name</a><span class="meter" data-tip="@b.Name and @m.Name|@y.Word|@y.Why"><i style="width:@Fmt.Width(y.Closeness, 100)"></i></span>
+          }
+        </div>
+        @if (Model.Mutual.Count > 12) { <p class="sub more">And @(Model.Mutual.Count - 12) more.</p> }
+      }
+    }
   </div>
   <div class="card">
-    <h2>The two of them, and who is between</h2>
-    <bk-network height="520" label="The two of them" still><script type="application/json">@Html.Raw(NetworkView.Map(map, n => n == a || n == b ? 1 : 0.15))</script></bk-network>
+    <h2>The people around them</h2>
+    <bk-network height="460" label="The people around them" still><script type="application/json">@Html.Raw(NetworkView.Map(map, n => n == a || n == b ? 1 : 0.15))</script></bk-network>
   </div>
 </div>
-<div class="card section">
-  <h2>Every time they were in a room together</h2>
-  @if (Model.Meetings.Count == 0) { <p class="empty">They have never been in a room together.</p> }
-  else
-  {
+@if (Model.Meetings.Count > 0)
+{
+<details class="card section every">
+  <summary>Every time they were in a room together</summary>
     <div class="scroll plain">
       <table class="pivot">
         <thead><tr><th>When</th><th>Room</th><th class="num">Time together</th><th class="num">Races</th><th class="num">Others there</th></tr></thead>
         <tbody>@foreach (var m in Model.Meetings) { <tr><td class="nowrap">@AnalyticsPairModel.Date(m.At)</td><td>@(m.What == "public" ? "A public room" : "A friends’ room")</td><td class="num">@Fmt.Duration(m.Minutes * 60)</td><td class="num">@Fmt.Count(m.Races)</td><td class="num">@Fmt.Count(m.Others)</td></tr> }</tbody>
       </table>
     </div>
-  }
-</div>
+</details>
+}

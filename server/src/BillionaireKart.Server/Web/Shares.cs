@@ -118,7 +118,7 @@ public static partial class ShareApi
     }
 
     /// <summary>/s/{id}: the preview page, and /s/{id}.jpg: its picture. Unknown and expired links open the game's home.</summary>
-    static async Task<IResult> Page(string key, HttpContext ctx, KartDb db, SettingsService settings)
+    static async Task<IResult> Page(string key, HttpContext ctx, KartDb db, SettingsService settings, ILogger<Share> log)
     {
         bool picture = key.EndsWith(".jpg", StringComparison.Ordinal);
         var id = picture ? key[..^4] : key;
@@ -154,8 +154,12 @@ public static partial class ShareApi
         bool previewer = Previewer().IsMatch(agent);
         // Which sending of it this is, and where it was pasted: an app that makes a preview asks for the page itself.
         var code = ctx.Request.Query["i"].ToString() is { Length: >= 8 and <= 16 } i && i.All(char.IsAsciiLetterOrDigit) ? i : null;
-        db.LinkViews.Add(new LinkView { At = DateTimeOffset.UtcNow, ShareId = id, Code = code, App = previewer ? PreviewedBy(agent) : null });
-        await db.SaveChangesAsync();
+        try
+        {
+            db.LinkViews.Add(new LinkView { At = DateTimeOffset.UtcNow, ShareId = id, Code = code, App = previewer ? PreviewedBy(agent) : null });
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) { log.LogWarning(e, "A link's opening was not recorded"); }   // the link works all the same
         ctx.Response.Headers.CacheControl = "no-cache";
         return Results.Content(Html(origin, id, code, row.Title, row.Description, redirect: !previewer), "text/html; charset=utf-8");
     }

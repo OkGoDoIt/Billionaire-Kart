@@ -145,7 +145,7 @@ Then both carry on to what was asked for, with no extra tap.
 | 3a | Site and server go live apart, or the site alone | The server follows the site's own file, so there is one answer | `VersionTests` |
 | 3b | A page or an app catches a deploy half way | Web: the fingerprint matches nothing, and the page moves. App: a hash differs, the check fails, and the files already right are kept | unit tests, `version-check` |
 | 4a | Rollback | Equality, not order: everyone moves to what the site serves | unit tests |
-| 4b | Store build newer than the site | Offline it stays on its own copy. Online takes the site's version | unit tests |
+| 4b | Store build newer than the site | Offline it stays on its own copy. Online takes the site's version | unit tests, real apps |
 | 5a | Slow or dropping connection | Real progress. Each file is tried three times. A later try keeps what arrived | unit tests, real apps |
 | 5b | Wi-Fi sign-in page, full disk, app sent to the back | A failed check, the same as 7a. Nothing half written is ever used | unit tests |
 | 6a | Room link, cold start, old copy | Title, tap, update with progress, then straight into the room | real apps |
@@ -162,8 +162,8 @@ Then both carry on to what was asked for, with no extra tap.
 ## A build that may not update itself
 
 The first App Store version may ship without automatic updates, as an edition of its own with other names and fewer
-tracks. The build setting leaves the updater out of the iPhone and iPad app altogether: no updater code, no `updates`
-capability, and none of their text in the binary. The app then runs the copy it shipped with, and everything offline is
+tracks. The build setting leaves the updater out of the iPhone and iPad app altogether: no downloading, no hashing, no state file, and
+no `updates` capability in the binary. The app then runs the copy it shipped with, and everything offline is
 unaffected.
 
 Online is another matter. About 80% of deploys change race code, so such a build falls behind the site within a day, and

@@ -153,10 +153,10 @@ function ready() {
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
   // On Linux the system finds the handler through a desktop entry, which a plain folder does not install: the app
-  // writes its own (hidden from menus) next to the user's other applications.
+  // writes its own (linux-entry.js). A copy from Steam is in the menus through Steam, so its entry is only for links.
   if (!DEV && !SMOKE) {
     if (process.platform === 'linux') {
-      const r = links.installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON });
+      const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
     if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');

@@ -70,7 +70,7 @@ What the edition does differently, all of it through `P.edition`:
 
 | | In the edition | Where |
 |---|---|---|
-| Play statistics | Off until the player turns on **Share play statistics** in Options. Nothing asks at launch. Off means nothing is recorded or sent and no id is made. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
+| Play statistics | On, as everywhere else, with a switch: **Share play statistics** in Options. Nothing asks at launch. Off means nothing is recorded or sent, and the lasting id and anything unsent are gone. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
 | Names in friends' rooms | Preset names only. There is no text field, a name typed in another copy of the game is never sent, and a friend's typed name shows as their preset one. | `TYPED` in `src/ui/online.js` |
 | The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
 | Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
@@ -86,7 +86,7 @@ link shows the website's title and picture. A shared result's preview is the edi
 Safari a moment ago is waiting for this device. Going online or sharing a result makes a player on the server.
 
 **App Store Connect's privacy answers** must match `apps/apple/iOS/PrivacyInfo.xcprivacy`. Everything is linked to the
-player, nothing is used for tracking, and optional data has to be declared too:
+player, and nothing is used for tracking:
 
 | Data type | For | What it is |
 |---|---|---|

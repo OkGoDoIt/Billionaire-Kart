@@ -771,7 +771,7 @@ export class Menus {
       ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']])
       : cycle('Automatic tricks', 'autoTrick', onoff);
     // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
-    /* the App Store's edition: the switch for play statistics, which starts off, and the two pages, opened in the
+    /* the App Store's edition: the switch for play statistics, which starts on, and the two pages, opened in the
        system's browser. "My online data" (deleting it), which every copy of the game gets, goes between them. */
     const statsRow = () => {
       const val = h('b', {}, sharing() ? 'On' : 'Off');

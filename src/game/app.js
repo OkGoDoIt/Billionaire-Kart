@@ -15,7 +15,7 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, share } from '../core/tally.js';
+import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js';
 import { hasServer, api, goQuery, freshFiles, lastMove } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -32,6 +32,8 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 export class App {
   constructor(canvas, ui, { quality = null } = {}) {
     this.ui = ui; this.save = new Save();
+    // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
+    if (mayChoose && this.save.settings.statistics === false) share(false);
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
@@ -100,7 +102,7 @@ export class App {
   }
 
   /** Share play statistics, the App Store edition's switch in Options (src/core/tally.js). */
-  shareStatistics(on) { share(on); if (on) this._describeVisit(); }
+  shareStatistics(on) { this.save.set('statistics', on); share(on); if (on) this._describeVisit(); }
 
   /** What the tally (src/core/tally.js) knows about this visit beyond the browser's own facts: how the game is
       installed, the picture it is drawing, and how far the save has come. */

@@ -7,15 +7,15 @@
    offline) it does nothing or waits. Unsent events are kept in localStorage and go out on a later visit; the
    server ignores anything it has already stored.
 
-   In the App Store's edition it is off until the player turns on Share play statistics in Options (docs/analytics.md,
-   "The App Store's edition"). Off means nothing is recorded, kept, or sent, and no id is made.
+   In the App Store's edition the player can turn it off: Share play statistics in Options (docs/analytics.md, "The App
+   Store's edition"). Off means nothing is recorded, kept, or sent, and the id is forgotten.
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
 import { hasServer, onLiveSite, api, playerToken } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
-const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '1' once the player has turned statistics on
+const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
 const SEND_MS = 10000;       // queued events wait at most this long
 const BEAT_MS = 60000;       // with nothing queued, a visible game still says it is open this often
@@ -69,28 +69,30 @@ function describe() {
   };
 }
 
-/** The player decides whether statistics are shared: the App Store's edition, where they are off until then. */
+/** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
 export const mayChoose = P.edition === 'store';
-/** Whether they are shared, as the player left the switch. */
-export const sharing = () => { if (!mayChoose) return true; try { return localStorage.getItem(CHOICE) === '1'; } catch { return false; } };
-/** The switch in Options. Off keeps the id of a player who had them on, unused: what they shared before is still stored
-    under it, and deleting that needs it. */
+let declined = false, listening = false;
+try { declined = mayChoose && localStorage.getItem(CHOICE) === '0'; } catch { /* no storage: the switch lasts as long as the page */ }
+/** Whether statistics are shared, as the player left the switch. */
+export const sharing = () => !declined;
+/** The switch in Options. Off forgets who this device was, so turning it on again is a new visitor's first visit. */
 export function share(yes) {
-  if (!mayChoose || typeof window === 'undefined') return;
-  try { if (yes) localStorage.setItem(CHOICE, '1'); else localStorage.removeItem(CHOICE); } catch { yes = false; /* nowhere to keep the answer: it stays off */ }
-  if (!yes) { on = false; forgetUnsent(); }
-  else if (ctx) { on = true; lastTick = now(); }   // the same visit carries on
-  else try { start(true); } catch { on = false; }
+  if (!mayChoose || yes === sharing()) return;
+  declined = !yes;
+  try { if (yes) localStorage.removeItem(CHOICE); else localStorage.setItem(CHOICE, '0'); } catch { /* as above */ }
+  try { if (yes) start(); else forget(); } catch { on = false; }
 }
-/** Drop every event that has not been sent, this visit's and earlier ones'. */
-function forgetUnsent() {
-  queue = []; older.length = 0; clearTimeout(saveTimer); saveTimer = 0;
-  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
+/** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
+function forget() {
+  on = false; ctx = null; queue = []; older.length = 0;
+  seq = active = errors = failures = 0;
+  clearTimeout(saveTimer); saveTimer = 0;
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
 }
 
-function start(asked = false) {
+function start() {
   if (typeof window === 'undefined' || !hasServer()) return;
-  if (!asked && !sharing()) return forgetUnsent();   // (a copy of the game before this one may have left some)
+  if (!sharing()) return forget();
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
@@ -107,6 +109,10 @@ function start(asked = false) {
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
+  // which build this is: the live site and an app's copy both name their commit
+  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+  if (listening) return;   // turned off and on again: the page is already watched
+  listening = true;
   setInterval(tick, TICK_MS);
   // the page going away is the last chance to send; whatever does not make it is kept for the next visit
   const leave = () => {
@@ -126,8 +132,6 @@ function start(asked = false) {
     fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
   }, true);
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
-  // which build this is: the live site and an app's copy both name their commit
-  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
 }
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
@@ -187,6 +191,7 @@ async function flush() {
   sending = true;
   let again = false;
   try {
+    const { visitor } = ctx;
     const job = older[0] || null, source = job ? job.e : queue;
     let events = source.slice(0, MAX_BATCH), body;
     const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
@@ -195,7 +200,7 @@ async function flush() {
     let status = 0;
     try { status = (await send(body)).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
-    if (!on) { sending = false; return; }   // turned off meanwhile: nothing is kept
+    if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
     const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
     // a server that keeps failing on one batch never gets to hold up the ones behind it
     const stuck = status >= 500 && ++refusals >= MAX_REFUSALS;

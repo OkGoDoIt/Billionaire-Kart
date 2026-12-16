@@ -164,9 +164,9 @@ WHERE NOT v.automated AND NOT v.back;
 
 ## The App Store's edition
 
-In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are off until the player turns on **Share play statistics** in Options. While it is off nothing is recorded, kept, or sent, script errors included, and no id is made. Nothing asks about it at launch. A visit that is shared begins when the switch is turned on, so it can lack the `boot` event, and its `context` has `"edition": "store"`. Turning the switch off drops whatever had not been sent. The id stays on the device, unused, because deleting what was shared before needs it.
+In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are on, as everywhere else, and the player can turn them off: **Share play statistics** in Options. Nothing asks about it at launch. A visit's `context` has `"edition": "store"`. Off means nothing is recorded, kept, or sent, script errors included. Turning it off also drops whatever had not been sent and forgets the visitor id, so turning it on again begins a new visitor's first visit. The answer is kept in the browser's storage and in the save (`settings.statistics`), because the app keeps the save even when the web view's storage is emptied.
 
-Everywhere else nothing has changed. The store's players are therefore mostly missing from these figures.
+What was sent before stays on the server under the old visitor id. Every other copy of the game has no switch.
 
 ## Limits
 

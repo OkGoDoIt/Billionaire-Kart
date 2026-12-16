@@ -1,8 +1,8 @@
 /* The game's analytics (src/core/tally.js) are best effort: they must never break or hold up the game, and they
    must not lose what they can keep. This loads the module in a fake browser and checks that it stays silent where
    there is no server, sends what was tracked, survives storage and network failures, keeps unsent events for a
-   later visit, stops when told there is nothing to send to, and in the App Store's edition does nothing at all until
-   the player turns it on.
+   later visit, stops when told there is nothing to send to, and in the App Store's edition stops and forgets who the
+   player is when they turn it off.
    Run: node tools/tally-check.mjs (fast, no browser). Exits non-zero on any failure. */
 
 let fails = 0;
@@ -153,38 +153,38 @@ let visitor;
   ok(none.page.sent.length === 1, 'a 404 stops the tally for the visit');
 }
 
-// 6. the App Store's edition: nothing recorded, kept, or sent, and no id made, until the player turns it on
+// 6. the App Store's edition: on as everywhere, until the player turns it off; then nothing is recorded, kept, or sent, and the id is gone
 {
   const { default: P } = await import('../src/platform/platform.js');
-  const ours = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally')).sort();
+  const ours = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally')).sort().join();
   P.edition = 'store';
   store.clear();
   const { track, context, sharing, share, whenLeaving, page } = await visit();
   whenLeaving(() => ({ screen: 'title' }));
-  const play = async () => { track('screen', { name: 'main' }); context({ quality: 'high' }); await page.pass(30); page.listeners.pagehide?.(); await settle(); };
-  await play();
-  ok(!sharing() && page.sent.length === 0 && store.size === 0, 'App Store edition: off at first, with nothing sent and nothing stored');
-  share(true);
-  await play();
+  track('screen', { name: 'main' }); await page.pass(15);
   const first = page.sent[0];
-  ok(sharing() && first?.e[0].n === 'screen' && first.e.length === 1 && first.v.nth === 1 && /^[0-9a-f-]{36}$/.test(first.v.visitor), 'turned on: this visit is recorded from now on');
+  ok(sharing() && first?.e.length === 1 && first.v.nth === 1, 'App Store edition: on from the start, with nothing to ask');
   track('screen', { name: 'options' });
   share(false);
   const sent = page.sent.length;
-  await play();
+  track('screen', { name: 'main' }); context({ quality: 'high' }); await page.pass(30); page.listeners.pagehide?.(); await settle();
   page.hidden = true; page.listeners.visibilitychange(); await page.pass(2400); page.hidden = false; page.listeners.visibilitychange(); await page.pass(30);
-  ok(!sharing() && page.sent.length === sent && ours().join() === 'billionaire-kart-tally' && JSON.parse(store.get('billionaire-kart-tally')).visitor === first.v.visitor,
-    'turned off: nothing more is sent, unsent events are gone, and only the id that deleting what was shared needs stays');
-  share(true); track('screen', { name: 'options' }); await page.pass(15);
-  ok(page.sent.length === sent + 1 && page.sent.at(-1).v.visit === first.v.visit && page.sent.at(-1).e.length === 1 && page.sent.at(-1).active < 120, 'turned on again: the same visit carries on, without the time in between');
-  const next = await visit();
-  next.track('screen', { name: 'title' }); await next.page.pass(15);
-  ok(next.sharing() && next.page.sent[0]?.v.visitor === first.v.visitor && next.page.sent[0].v.nth === 2, 'the next launch remembers the answer');
-  next.share(false);
-  store.set('billionaire-kart-tally:left-over', '{}');   // from a copy of the game that shared without asking
+  ok(!sharing() && page.sent.length === sent && ours() === 'billionaire-kart-tally-on', 'turned off: nothing more is sent, and the id and the unsent events are gone');
+  store.set('billionaire-kart-tally:left-over', '{}');
   const later = await visit();
   later.track('screen', { name: 'title' }); await later.page.pass(60);
-  ok(!later.sharing() && later.page.sent.length === 0 && ours().join() === 'billionaire-kart-tally', 'a launch with it off sends nothing, and drops what an earlier copy of the game had left to send');
+  ok(!later.sharing() && later.page.sent.length === 0 && later.page.tick === null && ours() === 'billionaire-kart-tally-on', 'the next launch remembers it: nothing sent, nothing left, no timer');
+  later.share(true); later.track('screen', { name: 'options' }); await later.page.pass(15);
+  const again = later.page.sent[0];
+  ok(later.sharing() && again?.e.length === 1 && again.v.visitor !== first.v.visitor && again.v.nth === 1 && ours() === 'billionaire-kart-tally', 'turned on again: a new visitor, whose first visit this is');
+  // turned off and on while a batch is on its way: what the new visitor has to say is not mistaken for it
+  later.track('a'); let arrive; const post = globalThis.fetch;
+  globalThis.fetch = (...a) => new Promise(r => { arrive = () => r(post(...a)); });
+  later.page.pass(15); await settle();
+  later.share(false); later.share(true); later.track('b');
+  globalThis.fetch = post; arrive?.(); await settle(); await later.page.pass(30);
+  const b = later.page.sent.at(-1);
+  ok(arrive && b.e.map(e => e.n).join() === 'b' && b.v.visitor !== again.v.visitor, 'off and on during a send: the new visitor loses nothing and inherits nothing');
   P.edition = '';
 }
 

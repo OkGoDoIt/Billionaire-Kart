@@ -35,8 +35,8 @@ class LoadController {
     this._t = this.timers.setTimeout(() => this._bootFailed(why), ms);
   }
 
-  start(reason = 'launch', shippedOnly = false) {
-    const v = shippedOnly || this.startPath ? this.versions.shipped : this.versions.pick();
+  start(reason = 'launch', shippedOnly = false, wanted = null) {
+    const v = shippedOnly || this.startPath ? this.versions.shipped : wanted || this.versions.pick();
     const changed = this.state !== 'idle' && v.sha !== this.versions.running.sha;
     this.versions.loading(v);
     this.state = 'loading'; this.screen = null;
@@ -112,13 +112,15 @@ class LoadController {
     if (result === 'failed' && this.checkAt) this.checkAt = this.now() + RETRY_MS;
     if (this.state === 'ready') this._later(Math.max(1000, this.checkAt - this.now()));
   }
-  /** The player is waiting to race online and the server asked for the site's version. */
-  get(onProgress) { return this.versions.update({ online: true, onProgress }); }
-  /** Load the version that is ready. False when there is none. */
+  /** The player is waiting to race online and the server asked for the site's version, or for the one it keeps for store
+      builds with the race version `kept`. */
+  get(onProgress, kept = null) { return this.versions.update({ online: true, kept, onProgress }); }
+  /** Load the version that is ready, or leave a kept one for the usual one. False when there is no other. */
   use() {
-    if (this.versions.pick().sha === this.versions.running.sha) return false;
+    const v = this.versions.wanted();
+    if (v.sha === this.versions.running.sha) return false;
     this.crashes = []; this.shippedTried = false;
-    this.start('asked for');
+    this.start('asked for', false, v);
     return true;
   }
 }

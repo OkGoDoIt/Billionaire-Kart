@@ -85,7 +85,7 @@ const [dir] = await packager({
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates: !!identity }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates: !!identity && (/^Developer ID/.test(identity) || process.env.BK_APP_FEED || true) }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)

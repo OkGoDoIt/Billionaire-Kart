@@ -53,6 +53,15 @@ test('it looks after launch and once a day, waits for a race to end, and tries a
   const left = timers.length; await pass(600000); assert.equal(timers.length, left - 1, 'nothing more to look for');
 });
 
+test('where nothing can be installed, each new version is told of once', async () => {
+  const told = [];
+  const { u, settled } = rig({ answers: [file(101), file(101), new Error('offline'), file(102), file(100)], install: async r => { told.push(r.build); return 'told'; } });
+  const states = [];
+  for (let i = 0; i < 5; i++) { const r = await u.look(); await settled(); states.push(r + ':' + u.state); }
+  assert.deepEqual(told, [101, 102]);
+  assert.deepEqual(states, ['fetching:told', 'told:told', 'failed:told', 'fetching:told', 'current:idle']);
+});
+
 test('the menu item follows, and never restarts a race', () => {
   assert.deepEqual([menuItem('idle').enabled, menuItem('looking').enabled, menuItem('fetching').enabled, menuItem('ready', false).enabled, menuItem('ready', true).enabled], [true, false, false, true, false]);
 });

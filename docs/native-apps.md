@@ -410,11 +410,28 @@ Done in code:
 
 To do:
 
-- [ ] Owner: create a Developer ID Application certificate and an App Store Connect API key for notarization.
-- [ ] Add the Developer ID signing and notarization step to `scripts/package.mjs`. Today it signs ad hoc, for this Mac only. Sign with `entitlements.mac.plist` as it is, without the extra entitlement the ad hoc build adds.
+- [ ] Owner: the Mac download, below.
 - [ ] Owner: decide where downloads live, the publisher name (now "OkGoDoIt"), and whether to sign the Windows app. It is unsigned.
 - [ ] Linux: a plain folder does not start where the system blocks Chromium's sandbox, as Ubuntu 24.04 and later do. A `.deb` or an AppImage with an AppArmor profile is needed. Never ship `--no-sandbox`.
-- [ ] The game updates itself, but the app around it does not: a new Electron version reaches players only as a new download.
+- [x] The app around the game updates itself on a Mac, from the first signed release on (`apps/desktop/app-update.js`). Windows and Linux use the same file on our site.
+
+**The Mac download.** Without a certificate, `scripts/package.mjs` signs for this Mac only, as always. The owner does this once:
+
+1. Xcode > Settings > Accounts > the team > Manage Certificates > **+** > **Developer ID Application**. Only the Account Holder can. Keep a copy of it: in Keychain Access, under My Certificates, export it as a `.p12` with a password, and put it where the other keys are. A new app has to be signed by the same team, or the copies that players have refuse it.
+2. App Store Connect > Users and Access > Integrations > App Store Connect API > **+**, role **Developer**. Download the `.p8` file (it can be downloaded once), and note the Key ID and the Issuer ID. An existing key with that role will do.
+3. In the Terminal: `xcrun notarytool store-credentials billionaire-kart --key <the .p8 file> --key-id <Key ID> --issuer <Issuer ID>`. It goes into the keychain, not into the repository.
+4. Confirm the app's id (`appBundleId` in `scripts/package.mjs`). It cannot change after the first release.
+
+Then each release, from a clean checkout of `main` with its whole history. Raise `version` in `apps/desktop/package.json` first.
+
+```sh
+cd apps/desktop
+BK_MAC_IDENTITY="Developer ID Application: <name> (R73F7TNT65)" node ../../tools/with-slot.mjs node scripts/package.mjs mac universal
+```
+
+It signs, has Apple check the app and the disk image (a few minutes each), and leaves a `.dmg` for players, a `.zip` for updates, and `mac.json` in `out/release/`. The last line says what to do with them: upload the two files as a GitHub release, try the disk image on another Mac, and only then put `mac.json` in `download/` and deploy the site. From that moment every copy out there updates itself when its player quits. The website's Mac button gets its address in `src/site/stores.js`.
+
+To try an update on one Mac without any of this, use an Apple Development identity. Make two packages with a commit between them, both with `BK_APP_FEED=http://localhost:<port>/mac.json` and `BK_RELEASE_URL=http://localhost:<port>`. Serve the second one's `out/release/` there, and start the first.
 
 ### Steam
 

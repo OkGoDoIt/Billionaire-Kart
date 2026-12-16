@@ -369,10 +369,11 @@ export class Menus {
       if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); }
       if (!spec && installBtnEl) { installBtnEl.remove(); installBtnEl = null; row.classList.remove('has-install'); }
     };
-    // Online shows only when the race server answers and speaks this build's protocol (App#checkOnline)
+    // In a browser Online shows only when the race server answers and speaks this build's protocol (App#checkOnline): some
+    // copies have no server at all. An app always has one, so there it is always on the menu, and says so if it cannot get through
     const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
     const drawOnline = state => {
-      onlineBtn.hidden = state !== 'ok' && state !== 'old';
+      onlineBtn.hidden = !P.native && state !== 'ok' && state !== 'old';
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);

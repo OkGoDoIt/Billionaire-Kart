@@ -198,10 +198,10 @@ try {
     if (await screen() || await page.evaluate('BK.session.paused')) fails.push('upright phone: the race stopped');
     await shot('10c-upright');
     if (!(await page.waitForFunction("BK.session.guides[0].active !== 'turn'", null, { timeout: 15000 }).then(() => true, () => false))) fails.push('upright phone: the reminder does not go away');
-    await resize(vw); await page.waitForTimeout(700);
+    await resize(vw); await page.evaluate('BK.app.rescue(0)'); await page.waitForTimeout(2500);   // nobody steered meanwhile: off whatever it ran into
     await touch('.tc-right', 'pointerup', 1, vw.width * 0.8, vw.height * 0.6);
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6);
-    await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating and resuming'));
+    await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating'));
   }
   const moved = await page.evaluate('BK.race.players[0].speed');
   if (!(moved > 3)) fails.push(`player kart is not moving (speed ${moved})`);

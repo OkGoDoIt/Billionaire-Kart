@@ -166,7 +166,7 @@ async function fillWithLongest() {
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
-    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1).click(); }, items: menu('items'), records: menu('records'),
+    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1)?.click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
     // inside an app: a link that brings progress, and one that cannot be followed
     ...(P.native ? { bring: menu('bringProgress', { packed: '', records: 88, trophies: 12, races: 8888 }), unreachable: menu('linkUnreachable') } : {}),

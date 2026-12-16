@@ -614,11 +614,10 @@ async function deviceCases() {
     await clean(c, 'device copy, ?go=menu');
   }
   {
-    // no server to be reached: no Online, a challenge link says why, and the same link twice is one screen
+    // no server to be reached: a challenge link says why, and the same link twice is one screen
     const c = await open({ shell: device(), route: fakes({ up: false }), quiet: true });
     const { page } = c;
     await toMain(page); await wait(page, 500);
-    ok(!(await onlineBtn(page)), 'device copy, offline: no Online button');
     for (let n = 0; n < 2; n++) { await page.evaluate(u => window.__deliver({ v: 1, ev: 'link.open', data: { url: u, source: 'scheme' } }), SITE + '/?c=AbCdEf123456'); await wait(page, 700); }
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'device copy, offline: a challenge link says the online server cannot be reached');
     await page.keyboard.press('Enter'); await wait(page, 400);
@@ -627,10 +626,59 @@ async function deviceCases() {
   }
 }
 
+/** Online is always on an app's main menu: from the first frame, in the same place, whatever the server does. Pressed while it
+    does not answer, the hub says so, and Try again gets in once it does. Playing offline waits for nothing. */
+async function onlineAlways() {
+  for (const [label, form, size, how] of [['a phone', 'phone', [844, 390], 'tap'], ['a phone upright', 'phone', [390, 844], 'tap'], ['a tablet', 'tablet', [1024, 768], 'pad'], ['a desktop', 'desktop', [1280, 720], 'key']]) {
+    const srv = { mode: 'silent' };
+    const route = async ctx => {
+      const answer = (path, body) => ctx.route(u => u.origin === 'https://race.example' && u.pathname === path, r => srv.mode === 'silent' ? undefined : srv.mode === 'down' ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(body) }));
+      await answer('/healthz', { ok: true, protocol: 1 }); await answer('/api/session', { id: 'm1', handle: { title: 0, number: 1234 }, rating: { valuation: 0 } });
+    };
+    const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
+    const { page } = c;
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
+    await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
+    const first = await look();
+    await page.waitForTimeout(700);   // (the menu's own way in has ended)
+    await page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'); BK.app.onOnlineState?.('down'); return b.isConnected; });
+    const down = await look();
+    await page.evaluate(() => BK.app.onOnlineState?.('ok'));
+    const up = await look();
+    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Friends, strangers, and CPUs') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${first.sub}`);
+    // offline, every way to play alone opens at once
+    const quick = await page.evaluate(() => { const t = performance.now(), seen = []; for (const n of ['Grand Prix', 'Quick Race', 'Time Trial']) { BK.app.menus.reset('main'); [...document.querySelectorAll('.main-nav .btn')].find(b => b.querySelector('.btn-label').textContent === n).click(); seen.push(BK.app.menus.screen.spec.name); } BK.app.menus.reset('main'); return { seen: seen.join(), ms: performance.now() - t }; });
+    ok(quick.seen === 'players,players,racers' && quick.ms < 2000, `Online in ${label} app: with no answer, the other modes open at once (${Math.round(quick.ms)} ms)`);
+    // into Online before the first answer; then the server turns out to be down
+    srv.mode = 'down';
+    const press = async word => {
+      await page.evaluate(w => BK.app.menus.focus([...document.querySelectorAll('.menu-screen .btn')].find(b => b.querySelector('.btn-label').textContent === w), false), word);
+      if (how === 'key') await page.keyboard.press('Enter');
+      else if (how === 'pad') await page.evaluate(() => BK.app.menus.handle('confirm', 'pad0'));
+      else await page.evaluate(() => BK.app.menus.focusEl.click());
+    };
+    await press('Online');
+    const gone = () => page.waitForFunction(() => BK.app.online?.state === 'failed' && BK.app.menus.screen?.spec.name === 'online' && [...document.querySelectorAll('.screen-online .btn')].some(b => b.textContent === 'Try again'), null, { timeout: 30000 }).then(() => true, () => false);
+    const said = await gone(), ring = await page.evaluate(() => BK.app.menus.focusEl?.textContent);
+    ok(said && ring === 'Try again', `Online in ${label} app, pressed with the server away: it says so, with the focus on Try again (${ring})`);
+    await press('Try again');
+    ok(await gone(), `Online in ${label} app: Try again while it is still away says so again`);
+    await press('Back');
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !!document.querySelector('.main-nav .btn.c4').offsetParent), `Online in ${label} app: Back leads to the main menu, with Online still there`);
+    await press('Online'); await gone();
+    srv.mode = 'up';
+    await press('Try again');
+    const past = await page.waitForFunction(() => BK.app.online?.me?.id === 'm1' && !!BK.app.online.conn, null, { timeout: 20000 }).then(() => true, () => false);
+    ok(past, `Online in ${label} app: once the server is back, Try again gets through to it`);
+    await clean(c, `Online in ${label} app`);
+  }
+}
+
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
-  if (ONLY === 'device') { await deviceCases(); throw SKIP; }
+  if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -1342,7 +1390,7 @@ try {
   }
 
   await deviceCases();
-
+  await onlineAlways();
 
   // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
   //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse
@@ -1986,8 +2034,9 @@ try {
       ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
       await clean(c, 'focus after Back');
     }
-    // no Online: Quick Race spans the second row, and Down and Up still reach it from every button above and below
-    for (const [label, opts] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }]]) {
+    // Down and Up reach the second row from every button above and below: Quick Race alone in a browser with no server, beside
+    // Online in an app
+    for (const [label, opts, online] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }, true], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }, true]]) {
       const c = await open(opts);
       await toMain(c.page);
       const walk = await c.page.evaluate(() => {
@@ -1995,7 +2044,8 @@ try {
         const go = (from, dir) => { M.focus(at(from), false); M.handle(dir); return name(M.focusEl); };
         return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), go('Quick Race', 'up'), go('Quick Race', 'down')];
       });
-      ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
+      if (online) ok(walk[0] === 'Quick Race' && walk[1] === 'Online' && walk.slice(2, -2).every(n => n === 'Quick Race' || n === 'Online') && walk.at(-2) === 'Grand Prix', `${label}: Online stands beside Quick Race, and Down and Up reach both: ` + walk.join(', '));
+      else ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
       await clean(c, 'menu walk');
     }
   }

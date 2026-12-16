@@ -877,13 +877,17 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        main.removeCallbacks(focusGone)
         if (hasFocus) {
             immersive()
             if (foreground) resumeInactive()
         } else if (foreground) {
-            pauseInactive()
+            main.postDelayed(focusGone, FOCUS_GONE_MS)
         }
     }
+
+    /** The focus goes for a moment while the screen turns, which must not pause a race: only a loss that lasts counts. */
+    private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive() }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1067,6 +1071,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         /** dp the button goes down while pressed. */
         private const val PRESS = 3f
         private const val SIDE_EFFECT_GAP_MS = 2_000L
+        private const val FOCUS_GONE_MS = 400L
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }
 }

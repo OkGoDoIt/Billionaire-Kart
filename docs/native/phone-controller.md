@@ -39,9 +39,10 @@ Players and Join screens are what they were before.
 - Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on.
 - A phone that joins during a race is in the next one, or takes over the kart of a phone that has left.
 
-**The composition** of the phone's page, the leaned portrait with the name across its foot, is in one place: `stage()` in
-`page.js`, and "the racer" in `pad.css`. The thumb's travel is the game's own (`thumbTravel()` in `touch.js`), and the track
-is drawn to match.
+**What the phone shows:** the player's color all over, the racer's card from the Join screen (number, place, portrait, and
+name) in the middle, the race screen's item slot by the steering thumb with the item's name, and the game's two touch
+controls. The item never covers the card. It is all in `card()` and `slot()` in `page.js` and the sections of the same names in
+`pad.css`. The thumb's travel is the game's own (`thumbTravel()` in `touch.js`), and the track is drawn to match.
 
 ## When something drops
 

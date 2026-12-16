@@ -10,7 +10,7 @@
    state.link: 'joining' | 'on' | 'lost' (coming back by itself) | 'ended' (it will not: see state.why)
    state.why, when ended: 'no_code' | 'full' | 'closed' | 'tries' | 'ended' | 'expired' | 'dropped' | 'gone' | 'replaced' | 'left'
    state.screen: the other screen is there. state.game: what it last said (src/pad/screen.js `_picture`). state.roster:
-   the racers to choose from, [id, name, color].
+   the racers to choose from, [id, name, color]. state.rolls: the pictures an item box rolls through.
    The page loads no part of the 3D game: keep it so (tools/pad-check.mjs measures it). */
 import { Input } from '../core/input.js';
 import { TouchControls } from '../ui/touch.js';
@@ -33,7 +33,7 @@ export const codeFrom = text => { const c = String(text || '').split('#').pop().
 export class PadPhone {
   constructor({ onChange = () => {} }) {
     this.onChange = onChange;
-    this.state = { link: 'ended', why: null, screen: false, code: null, game: {}, roster: [] };
+    this.state = { link: 'ended', why: null, screen: false, code: null, game: {}, roster: [], rolls: [] };
     // the game's own input layer, so a keyboard or a controller on the phone drives too, and flicks are the game's
     this.input = new Input();
     this.input.onMenu = action => this._menu(action);
@@ -76,7 +76,7 @@ export class PadPhone {
       this.sender.sent = ''; this.frame();
     } else if (m.t === 'screen') this._set({ screen: m.on });
     else if (m.t === 'game') this._game(m.m);
-    else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster }); }
+    else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster, rolls: m.m.rolls || [] }); }
     else if (m.t === 'err') {
       // the server is restarting, or has and the screen is not back yet: the link asks again by itself
       if (m.code === 'busy') return;
@@ -91,7 +91,7 @@ export class PadPhone {
   _game(g) {
     const k = this.kart;
     k.race.frozen = g.phase !== 'race' || !!g.frozen; k.finished = g.phase === 'done'; k.speed = g.ready ? 1 : 0; k.item = g.item || null;
-    k.drifting = !!g.drift; k.driftDir = g.drift || 0; k.driftTier = g.tier || 0;
+    k.drifting = !!g.drift; k.driftDir = g.drift || 0;
     this._set({ game: g });
   }
 

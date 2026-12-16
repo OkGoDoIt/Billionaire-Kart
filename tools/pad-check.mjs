@@ -226,7 +226,7 @@ try {
   const me = A, mine = byPlayer.indexOf(A), uses = () => tv.evaluate(i => { const k = BK.race.players[i]; return k.item ? k.itemUses : 0; }, mine);
   await me.steer(null);
   await tv.evaluate(i => { const k = BK.race.players[i]; k.rouletteT = 0; k.item = 'boost3'; k.itemUses = 3; }, mine);
-  ok(await until(me, () => BKPad.state.game.img === 'boost' && document.querySelector('.tc.has-item')), 'the item in hand shows on its phone');
+  ok(await until(me, () => BKPad.state.game.img === 'boost' && document.querySelector('.tc.has-item') && document.querySelector('.pad-said').textContent === 'Triple Round' && document.querySelector('.pad-uses').textContent === '×3'), 'the item in hand shows on its phone, with its name and how many');
   await me.evaluate(() => { window.__felt.length = 0; }); me.net.ms = 20; me.net.loss = 0.3;
   await me.tap(); await sleep(900);
   const after1 = await uses(); await me.tap(); await sleep(900); const after2 = await uses();
@@ -291,7 +291,7 @@ try {
   await tv.screenshot({ path: join(out, 'results.png') });
   await byPlayer[0].press('Race again');
   ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.time < 5 && BK.app.session.race.players.length === 4), 'Race again on the phone starts another');
-  await race(4, 1); await racing(); await finish(); await on('results', 15000); await byPlayer[0].press('Change track');
+  await race(4, 1); await racing(); await finish(); await on('results', 15000); await byPlayer[0].sees(/Change track/i); await byPlayer[0].press('Change track');
   ok(await on('tracks') && await byPlayer[1].sees(/Player 1 is choosing the next race.*Change racer/i), 'Change track goes to the tracks, and meanwhile the others can change racer');
   await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="holmes"]').click(); document.querySelector('.pad .btn.go').click(); });
   await until(tv, () => BK.app.flow.racers[1] === 'holmes'); await sleep(300); await byPlayer[0].press('OK');

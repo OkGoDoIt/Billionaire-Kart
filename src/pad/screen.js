@@ -11,6 +11,7 @@
    A phone that goes silent: after QUIET its kart coasts, after AWAY the game's stand-in drives it (RaceSession), and the
    phone takes over again with its next frame. The race never stops for it: phones lock all the time. */
 import { ITEMS } from '../race/items.js';
+import { ROULETTE } from '../ui/hud.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { siteOrigin } from '../core/server.js';
 import { RelayLink, onWake } from './link.js';
@@ -85,8 +86,8 @@ export class Phones {
   _joined(i, on) {
     const known = this.seats[i], s = this.seats[i] ||= new Seat(i);
     s.shown = ''; s.silent = on ? Math.min(s.silent, QUIET) : Math.max(s.silent, QUIET + 0.01);
-    // the racers it can choose from, with the names this copy of the game gives them
-    if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]) } });
+    // the racers it can choose from, with the names this copy of the game gives them, and the pictures the item slot rolls through
+    if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img) } });
     if (known) return;
     this.gone.delete(s.device);
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
@@ -258,8 +259,10 @@ export class Phones {
       g.phase = r.phase === 'intro' ? 'intro' : 'race';
       g.paused = !!(r.paused || r.menuOpen); g.frozen = !!r.race.frozen; g.rank = k.rank;
       if (g.frozen && this.count) g.count = this.count;
-      if (k.item && !(k.rouletteT > 0)) { g.item = k.item; g.img = ITEMS[k.item].img; }
-      if (k.drifting) { g.drift = k.driftDir; g.tier = k.driftTier; }
+      // the item slot, as the race screen has it (Hud.update)
+      if (k.item) Object.assign(g, { item: k.item, img: ITEMS[k.item].img, say: ITEMS[k.item].name, uses: k.itemUses > 1 ? k.itemUses : 0, gold: k.goldenActive === true && k.goldenT > 0 });
+      else if (k.rouletteT > 0) g.roll = true;
+      if (k.drifting) g.drift = k.driftDir;
       // a hard turn now would start a drift (TouchControls.sync asks the kart the same)
       g.ready = k.grounded && k.hitT <= 0 && k.speed > k.baseTop * 0.52;
       return g;

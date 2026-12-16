@@ -19,7 +19,7 @@ function audit(tv) {
   // the ink of a line of text, not its box: what is really on the glass
   const ink = e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
   const texts = [...root.querySelectorAll('*')].filter(e => !e.closest('script,style,svg') && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && vis(e));
-  const covered = root.querySelector('.pad-card');
+  const covered = root.querySelector('.pad-ask');
   for (const e of texts) {
     const t = ink(e), fs = parseFloat(getComputedStyle(e).fontSize);
     if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') r.push(`CUT ${e.scrollWidth}>${e.clientWidth} ${nm(e)}`);
@@ -30,11 +30,16 @@ function audit(tv) {
   }
   for (const e of root.querySelectorAll('button')) if (vis(e)) { const q = box(e); if (Math.min(q.width, q.height) < (tv ? 40 : 47.5)) r.push(`small target ${Math.round(q.width)}x${Math.round(q.height)} ${nm(e)}`); }
   if (root.scrollHeight > root.clientHeight + 2 && root.matches('.menu-screen')) r.push(`screen scrolls ${root.scrollHeight}/${root.clientHeight}`);
-  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
-  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) { const [a, p] = pool[i], [c, q] = pool[j]; if (a.contains(c) || c.contains(a) || (a.closest('.logo') && c.closest('.logo'))) continue; const ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (ox > 3 && oy > Math.max(3, Math.min(p.height, q.height) * 0.18)) r.push(`overlap ${nm(a)} / ${nm(c)} ${Math.round(ox)}x${Math.round(oy)}`); }
-  // clear space between the name and the Go button: nearer than this and they read as one thing
-  const plate = root.querySelector('.pad-name'), go = root.querySelector('.tc-foot');
-  if (plate && go && !covered && W > H) { const t = ink(plate), g = box(go), cx = (g.left + g.right) / 2, cy = (g.top + g.bottom) / 2, d = Math.hypot(Math.max(0, cx - t.right), Math.max(0, t.top - cy)) - g.width / 2; if (d < 14) r.push(`the name is ${d.toFixed(0)}px from Go`); }
+  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
+  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) { const [a, p] = pool[i], [c, q] = pool[j]; if (a.contains(c) || c.contains(a) || (a.closest('.logo') && c.closest('.logo')) || [a, c].some(e => e.closest('.tc-tap')) && [a, c].some(e => e.matches('.pad-item'))) continue;   // (TAP is a tag on the item)
+    const ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (ox > 3 && oy > Math.max(3, Math.min(p.height, q.height) * 0.18)) r.push(`overlap ${nm(a)} / ${nm(c)} ${Math.round(ox)}x${Math.round(oy)}`); }
+  // the two controls themselves: the drawn track and the ring of Go keep clear of the card and of each other
+  const box2 = (e, sel) => { const a = root.querySelector(sel); if (!a) return null; const q = box(a), b = getComputedStyle(a, '::before'); return { left: q.left + parseFloat(b.left), top: q.top + parseFloat(b.top), right: q.left + parseFloat(b.left) + parseFloat(b.width), bottom: q.top + parseFloat(b.top) + parseFloat(b.height) }; };
+  if (!covered && root.querySelector('.tc-foot')) {
+    const parts = [['the track', box2(0, '.tc-stick')], ['Go', box2(0, '.tc-pedal')], ['the card', box(root.querySelector('.pad-card'))]];
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const [n, p] = parts[i], [m, q] = parts[j]; const gx = Math.max(p.left, q.left) - Math.min(p.right, q.right), gy = Math.max(p.top, q.top) - Math.min(p.bottom, q.bottom); if (Math.max(gx, gy) < 6) r.push(`${n} is ${Math.max(gx, gy).toFixed(0)}px from ${m}`); }
+    if (parts[0][1].left < I('l') + 2) r.push(`the track starts at ${parts[0][1].left.toFixed(0)}`);
+  }
   return { faults: [...new Set(r)], texts: texts.length };
 }
 
@@ -48,8 +53,8 @@ const VIEWS = (seat, names, racers) => {
     pick: { game: menu({ chosen: false, start: true, taken: { [SEATS[names][other]]: other + 1 } }) },
     wait: { game: menu({ start: true, acts: lead ? ['Start'] : undefined }) },
     others: { game: menu({ out: true }) }, nav: { game: menu({ lead: true, nav: true }) },
-    count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, item: { game: g({ item: 'tweet', img: 'red' }), steer: 0.35, go: true },
-    drift: { game: g({ drift: 1, tier: 2 }), steer: 0.95, go: true }, drift1: { game: g({ drift: 1, tier: 1 }), steer: 0.95, go: true }, drift3: { game: g({ drift: 1, tier: 3 }), steer: 0.95, go: true }, brake: { game: g(), go: true, brake: true },
+    count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, roll: { game: g({ roll: true }), steer: 0.35, go: true }, item: { game: g({ item: 'tweet', img: 'red', say: 'Viral Tweet' }), steer: 0.35, go: true }, three: { game: g({ item: 'boost3', img: 'boost', say: 'Triple Round', uses: 3 }), steer: 0, go: true }, longest: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), steer: 0.95, go: true },
+    drift: { game: g({ drift: 1 }), steer: 0.95, go: true }, brake: { game: g(), go: true, brake: true },
     paused: { game: g({ paused: true }) }, leave: { game: g({ paused: true }), leaving: true }, lost: { link: 'lost', game: g(), wait: 560 },
     done: { game: g({ phase: 'done', next: true, rank: lead ? 1 : 2, acts: lead ? ['Race again', 'Change track'] : undefined }) },
     cup: { game: g({ phase: 'done', next: true, rank: 1, cup: lead, acts: lead ? ['See final standings'] : undefined }) },
@@ -74,7 +79,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
 
   /* ---------- the phone ---------- */
   if (only !== 'tv') for (const [w, h] of PHONES) {
-    if (shots && ![844, 568].includes(Math.max(w, h))) continue;   // pictures: the usual phone, and the smallest
+    if (shots && ![568, 844, 932].includes(Math.max(w, h))) continue;   // pictures: the smallest phone, the usual one, and a large one
     const page = await open(w, h, 2, 'pad/', p => p.waitForFunction(() => window.BKPad && document.fonts.status === 'loaded'));
     const sets = shots ? ['plain', 'long', 'store'] : ['long', 'store'];
     await page.evaluate(async ([w, h]) => {
@@ -92,9 +97,9 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
           const pad = BKPad, roster = window.__racers.map(([id, n, c]) => [id, store?.[id] || n, c]);
           pad.state.link = v.link || 'on'; pad.state.game = {};
           pad._set({ link: 'ended', why: name === 'full' ? 'tries' : 'full' });   // from a clean page each time
-          pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, code: 'KMRT' });
+          pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, rolls: ['boost', 'red', 'star'], code: 'KMRT' });
           if (v.game) pad._game(v.game);
-          if (v.leaving) [...document.querySelectorAll('.pad-card .btn')].at(-1).click();
+          if (v.leaving) [...document.querySelectorAll('.pad .btn')].at(-1).click();
           if (v.wait) await new Promise(r => setTimeout(r, v.wait));
           const c = pad.controls;
           if (c) {   // thumbs at rest where the design draws them
@@ -119,7 +124,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
       A.openPhones = async () => A.input.phones;
     });
     for (const [w, h, tv] of SCREENS) {
-      if (shots && !(w === 1920 && tv) && w !== 1280) continue;
+      if (shots && !tv) continue;
       await page.setViewportSize({ width: w, height: h });
       for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['players', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false]]) {
         await page.evaluate(async ([w, h, tv, seats, name, n, code, store]) => {

@@ -44,7 +44,7 @@ export const SHOTS = {
 };
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
-await takeSlot('site-media');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('site-media');   // four heavy jobs at a time on this machine: see slot.mjs
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const server = http.createServer(async (req, res) => {

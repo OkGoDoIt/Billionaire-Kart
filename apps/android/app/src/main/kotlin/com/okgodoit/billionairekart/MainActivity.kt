@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var inactivePaused = false
     /** Between onStart and onStop (the activity can be seen). */
     private var started = false
-    private var lastSideEffect = -SIDE_EFFECT_GAP_MS
+    private val lastSideEffect = HashMap<String, Long>()
     /** A link that started the app or arrived before a page could take it: the next page's BKShell.launchUrl (5.6).
         Cleared once a page that had it in its snapshot reaches app.ready. */
     private var launchUrl: String? = null
@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     private fun openBrowser(url: Uri): Boolean {
         if (form == "tv" || url.scheme != "https") return false
-        if (!sideEffectAllowed()) return false
+        if (!sideEffectAllowed("app.openExternal")) return false
         return try {
             CustomTabsIntent.Builder().build().launchUrl(this, url)
             true
@@ -361,11 +361,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         }
     }
 
-    /** Side effects (browser, share sheet, save picture) only in the foreground and at most one per 2 s in all (3.4). */
-    private fun sideEffectAllowed(): Boolean {
+    /** Side effects (browser, share sheet, save picture) only in the foreground, and each at most once per 2 s. The share
+     *  sheet needs no gap: there is one at a time, and only the player closes it (amendment 68). */
+    private fun sideEffectAllowed(cmd: String): Boolean {
+        if (!foreground) return false
+        if (cmd == "share.open") return true
         val now = SystemClock.elapsedRealtime()
-        if (!foreground || now - lastSideEffect < SIDE_EFFECT_GAP_MS) return false
-        lastSideEffect = now
+        if (now - (lastSideEffect[cmd] ?: -SIDE_EFFECT_GAP_MS) < SIDE_EFFECT_GAP_MS) return false
+        lastSideEffect[cmd] = now
         return true
     }
 
@@ -443,12 +446,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (form == "tv" || (cmd == "media.saveImage" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)) return false
                 val reply = bridge.current ?: return true
                 if (id == null) return true
-                // a sheet already open: present but not right now (3.2, as iOS); background or the 2 s gap: denied (3.4)
+                // a sheet already open: present but not right now (3.2, as iOS); background, or a picture saved twice within 2 s: denied
                 if (share.busy) {
                     bridge.error(reply, id, "unavailable", "busy")
                     return true
                 }
-                if (!sideEffectAllowed()) {
+                if (!sideEffectAllowed(cmd)) {
                     bridge.error(reply, id, "denied", "not now")
                     return true
                 }

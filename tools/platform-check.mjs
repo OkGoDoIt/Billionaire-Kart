@@ -885,6 +885,34 @@ async function awayCases() {
     ok(online.state === 'suspended' && !online.menu && pressed.state === 'running', 'headphones pulled out online: no menu, no sound until the next press: ' + JSON.stringify([online.state, online.menu, pressed.state]));
     await clean(c, 'own music');
   }
+  // a share waits for a message to be written in another app: the page gives it ten minutes
+  {
+    const init = () => { const later = window.setTimeout; window.__waits = []; window.setTimeout = (fn, ms, ...a) => { window.__waits.push(ms); return later(fn, ms, ...a); }; };
+    const c = await open({ shell: { caps: ['store', 'links', 'share'], hold: ['share.open'] }, init });
+    const got = await c.page.evaluate(async () => { const P = (await import('/src/platform/platform.js')).default; __waits.length = 0; const r = P.share({ text: 'x' }); const waits = [...__waits]; __answer('share.open', { result: 'shared' }); return [Math.max(...waits), await r]; });
+    ok(got.join() === '600000,shared', 'share.open: ten minutes, then its answer: ' + got.join());
+    await clean(c, 'a slow share');
+  }
+  // a computer whose player has gone to another window: no sound until they are back, whatever else happens, and no race without them
+  {
+    const c = await open({ shell: { platform: 'desktop', form: 'desktop', mode: 'bundled', caps: ['store', 'links', 'window'] }, init: session, quiet: true });
+    const { page } = c;
+    await page.waitForFunction(() => BK.app.audio.ctx?.state === 'running', null, { timeout: 10000 });
+    await tell(page, 'app.pause', { reason: 'blur' });
+    const gone = await heard(page);
+    await tell(page, 'app.pause', { reason: 'suspend' }); await tell(page, 'app.resume', { reason: 'suspend' });
+    const woken = await heard(page);
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); BK.app.audio.music('results'); });
+    const behind = await heard(page);
+    ok([gone, woken, behind].every(h => h.state === 'suspended'), 'another window in front: no sound, also when the computer wakes, the window is uncovered, or the music changes: ' + [gone, woken, behind].map(h => h.state).join());
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.paused, null, { timeout: 180000 }).catch(() => {});
+    const began = await page.evaluate(() => ({ menu: BK.app.menus.screen?.spec.name, t: BK.app.session.race.time, state: BK.app.audio.ctx.state }));
+    ok(began.menu === 'pause' && began.state === 'suspended', 'gone during the countdown: the race pauses as it begins: ' + JSON.stringify(began));
+    await tell(page, 'app.resume', { reason: 'blur' });
+    ok((await heard(page)).state === 'running' && await page.evaluate(() => BK.app.session.paused), 'back at the window: the sound is back, and the race waits for Resume');
+    await clean(c, 'another window in front');
+  }
   {
     const c = await open({ shell: { mode: 'bundled', caps: ['store', 'links'], otherAudio: true }, init: session, quiet: true });
     const before = await heard(c.page);

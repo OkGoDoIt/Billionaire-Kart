@@ -79,7 +79,7 @@ public sealed class Member
     public required PlayerInfo Player { get; set; }
     public Guid Id => Player.Id;
     public string? Racer { get; set; }
-    /// <summary>A typed name, private rooms only. In memory only: never stored or logged.</summary>
+    /// <summary>A typed name, private rooms only. The room shows it; the admin's pages read it from the stay (RoomLog). Never logged.</summary>
     public string? Name { get; set; }
     public bool Ready { get; set; }
     public Connection? Conn { get; set; }
@@ -87,6 +87,9 @@ public sealed class Member
     public bool Spectating { get; set; }
     public string? Track { get; set; }
     public long JoinedAt { get; set; }
+    /// <summary>This stay in the room log, and the room's races driven in it.</summary>
+    public Guid Stay { get; set; }
+    public List<int> Raced { get; } = [];
     public long ConnectedSince { get; set; }
     public long DisconnectedAt { get; set; }
     public long LastFrameAt { get; set; }

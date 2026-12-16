@@ -1,0 +1,115 @@
+@model AnalyticsModel
+@using BillionaireKart.Server.Analytics
+@{
+  string range = Model.RangeName; var net = Model.Net;
+  var players = Model.NetPeople.Where(p => p.Opened).ToList();
+  int tied = players.Count(p => p.Ties.Any(t => t.Real)), sure = players.Count(p => p.By != null && p.How != Told.Maybe), fresh = Model.CameHow.Sum(c => c.N), told = fresh - Model.CameHow[^1].N;
+  var l = Model.Links; double most = Model.Spreaders.Count > 0 ? Model.Spreaders.Max(s => s.Pull) : 1;
+  string Gen(int d) => d switch { 0 => "Found it alone", 1 => "Told by someone", 2 => "Told by someone who was told", _ => $"{d} tellings away" };
+}
+<script type="module" src="/admin/network.js" asp-append-version="true"></script>
+<div class="stats">
+  <partial name="_Stat" model='new StatTile("Brought by someone", Fmt.Percent(told, fresh), Note: $"Of {Fmt.People(fresh)} who were new")' />
+  <partial name="_Stat" model='new StatTile("Connected to someone", Fmt.Percent(tied, players.Count), Note: $"{Fmt.Count(tied)} of {Fmt.Count(players.Count)} players")' />
+  <partial name="_Stat" model='new StatTile("New players per player", players.Count > 0 ? ((double)sure / players.Count).ToString("0.00") : "—", Note: "Above 1, the game grows by itself")' />
+  <partial name="_Stat" model='new StatTile("Time to pass it on", Model.PassingOn is double pass ? Fmt.Duration(pass) : "—", Note: "From their first visit to their friend’s")' />
+  <partial name="_Stat" model='new StatTile("Friend groups", Fmt.Count(Model.FriendGroups.Count), Note: "Three people or more")' />
+  <partial name="_Stat" model='new StatTile("Longest chain", Model.Generations.Length > 1 ? (Model.Generations.Length - 1).ToString() : "—", Note: "Friends telling friends, in a row")' />
+</div>
+
+@if (Model.OnMap.Count == 0)
+{
+  <div class="card section empty-state"><h2>Nobody is connected yet</h2><p>This fills in as people send links and play in friends’ rooms.</p></div>
+}
+else
+{
+  <div class="card section">
+    <div class="card-head"><h2>Who knows whom</h2><span class="sub">Bigger spreads the game more. A thicker line is a closer tie, and a dashed one is a guess.</span></div>
+    <bk-network height="620" label="Who knows whom"><script type="application/json">@Html.Raw(NetworkView.Map(Model.OnMap))</script></bk-network>
+    @if (Model.OnMap.Count == NetworkView.MostOnMap) { <p class="sub">The @NetworkView.MostOnMap most connected people.</p> }
+  </div>
+}
+
+<div class="card section" id="spreaders">
+  <div class="card-head"><h2>Who spreads the game</h2><span class="sub">The people to talk to first. Everything they have ever done, for those seen in the last @range.</span></div>
+  @if (Model.Spreaders.Count == 0) { <p class="empty">Nobody has brought anyone in the last @range.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Who</th><th>Pull</th><th>Brought, filled if they came back</th><th class="num">Through them in all</th><th class="num">Links sent</th><th class="num">Times opened</th><th class="num">Friends they play with</th><th>Last seen</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Spreaders)
+        {
+          <tr>
+            <td class="name"><a href="@s.Url"><span>@(s.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span><span>@s.Name@if (s.Shown.Also != null) { <small class="sub"> @s.Shown.Also</small> }@if (s.Player == null) { <small class="mono sub"> @Who.Code(s.Visitor)</small> }</span></a></td>
+            <td class="pull"><span class="meter"><i style="width:@Fmt.Width(s.Pull, most)"></i></span></td>
+            <td>@Viz.Dots(s.Brought.Count(b => b.Stayed), s.Brought.Count(b => !b.Stayed), $"Brought {Fmt.People(s.Brought.Count)}, {s.Brought.Count(b => b.Stayed)} of them came back")</td><td class="num">@Fmt.Count(s.Reach)</td>
+            <td class="num">@Fmt.Count(s.Sent)</td><td class="num">@Fmt.Count(s.SentOpened)</td><td class="num">@Fmt.Count(s.Friends)</td><td class="nowrap">@Fmt.When(s.Last)</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+    <p class="sub">Pull counts the people they brought, more for those who came back, then everyone who came through those, the friends they play with, and the links of theirs that were opened.</p>
+  }
+</div>
+
+@if (Model.Roots.Count > 0)
+{
+  <div class="card section" id="chains">
+    <div class="card-head"><h2>Who told whom</h2><span class="sub">The biggest chains, with each person on the day they first came. A filled dot came back another day.</span></div>
+    <bk-chains><script type="application/json">@Html.Raw(NetworkView.Chains(Model.Roots))</script></bk-chains>
+  </div>
+}
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>What happens when someone sends a link</h2>
+    <span class="sub">@Fmt.Count(l.Sent) @(l.Sent == 1 ? "link was" : "links were") sent from the game in the last @range. Links copied from the address bar count below too.</span>
+    <div class="steps">
+      @foreach (var (label, n) in new[] { ("People who opened one", l.Opened), ("Who were new", l.New), ("Who raced", l.Raced), ("Who then brought someone", l.Passed) })
+      {
+        <div class="step"><span>@label</span><span><span class="fill" style="width:@Fmt.Width(n, Math.Max(1, l.Opened))"></span></span><span class="figure">@Fmt.Count(n)</span></div>
+      }
+    </div>
+    <h3 class="in-card">Where links are sent</h3>
+    <partial name="_Bars" model='new BarList(Model.Pasted.Select(p => new BarRow(p.App, p.N, Fmt.Count(p.N))).ToList(), "No app has asked for a link’s preview yet.")' />
+  </div>
+  <div class="card">
+    <h2>How new people were told</h2>
+    <span class="sub">People who were new in the last @range.</span>
+    <partial name="_Bars" model='new BarList(Model.CameHow.Select((c, i) => new BarRow(c.Label, c.N, Fmt.Count(c.N), Fmt.Percent(c.N, fresh), Quiet: i == Model.CameHow.Count - 1)).ToList())' />
+    <p class="sub">“Probably” is someone who came with no link, from the same city and internet provider as one of very few players there, within two days of that player’s visit.</p>
+    <h3 class="in-card">How far the word travels</h3>
+    <partial name="_Bars" model='new BarList(Model.Generations.Select((n, d) => new BarRow(Gen(d), n, Fmt.Count(n), Fmt.Percent(n, players.Count), Quiet: d == 0)).ToList())' />
+    <h3 class="in-card">How friends get into a room</h3>
+    <partial name="_Bars" model='new BarList(Model.JoinedHow.Select(j => new BarRow(j.Way, j.N, Fmt.Count(j.N))).ToList(), "Nobody has joined a friends’ room in the last " + range + ".")' />
+  </div>
+</div>
+
+@if (Model.FriendGroups.Count > 0)
+{
+  <h2 class="section-title" id="groups">Friend groups</h2>
+  <div class="group-cards">
+    @foreach (var g in Model.FriendGroups)
+    {
+      <div class="card group">
+        <h3><i style="background:@(g.Id < 6 ? $"var(--s{g.Id + 1})" : "var(--other)")"></i>@Fmt.People(g.Members.Count)</h3>
+        <p class="sub">@(g.Races > 0 ? $"{Fmt.Races(g.Races)} between them, " : "")@(g.UsualDay != null ? $"mostly on {g.UsualDay}s, " : "")last together @Fmt.When(g.Last)</p>
+        @Viz.Weeks(g.Weeks, "together")
+        <ul class="plain-list">@foreach (var m in g.Members.Take(6)) { <li><a href="@m.Url">@m.Name</a></li> }</ul>
+        @if (g.Members.Count > 6) { <p class="sub more">And @(g.Members.Count - 6) more.</p> }
+      </div>
+    }
+  </div>
+}
+
+@if (Model.Connectors.Count > 0)
+{
+  <div class="card section">
+    <h2>Who links groups together</h2>
+    <span class="sub">The shortest way between other people leads through them most often.</span>
+    <partial name="_Bars" model='new BarList(Model.Connectors.Select(c => new BarRow(c.Name, c.Bridge, Fmt.Count(c.Ties.Count(t => t.Real)), "ties", c.Url)).ToList(), Top: 1)' />
+  </div>
+}

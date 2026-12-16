@@ -15,11 +15,11 @@ namespace BillionaireKart.Server.Pages.Admin;
 /// span before it. The address holds the whole state, so any view can be bookmarked or sent:
 /// <c>?days=30&amp;track=davos&amp;device=phone&amp;by=racer&amp;sort=quit</c>. Days are UTC, as in the rest of the admin.
 /// </summary>
-public sealed partial class AnalyticsModel(KartDb db) : PageModel
+public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageModel
 {
     /// <summary>The page's sections. Each looks at the same slice; the address's <c>view</c> says which is open.</summary>
     public static readonly (string Key, string Label)[] Views =
-        [("", "Overview"), ("people", "People"), ("journeys", "Journeys"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
+        [("", "Overview"), ("people", "People"), ("journeys", "Journeys"), ("network", "Network"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
     public string View { get; private set; } = "";
 
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
@@ -56,7 +56,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
     public List<Finding> Findings { get; } = [];
     public List<ErrorRow> Errors { get; private set; } = [];
     public List<VisitRow> Latest { get; private set; } = [];
-    public bool Empty => Now.Visits == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
+    public bool Empty => Now.Visits == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
 
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
@@ -95,7 +95,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
         if (View.Length > 0)
         {
             // the front page's visits count in these two, so they can have something to show when nobody has played
-            if (View is "people" or "journeys") { await (View == "people" ? LoadPeople() : LoadJourneys()); return; }
+            if (View is "people" or "journeys" or "network") { await (View switch { "people" => LoadPeople(), "journeys" => LoadJourneys(), _ => LoadNetwork(networks) }); return; }
             if (!Empty) await (View switch { "arriving" => LoadArriving(), "devices" => LoadDevices(), "returning" => LoadReturning(), "sharing" => LoadSharing(), "racing" => LoadRacing(), "online" => LoadOnline(), _ => LoadHealth() });
             return;
         }

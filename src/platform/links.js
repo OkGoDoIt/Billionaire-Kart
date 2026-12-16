@@ -10,6 +10,7 @@ import P from './platform.js';
 import { shell } from './bridge.js';
 import { goLink } from '../core/server.js';
 import { importMoved, movedChanges } from './store.js';
+import { linkOpened } from '../core/links.js';
 import { TRACKS } from '../content/tracks.js';
 import { RACERS } from '../content/racers.js';
 
@@ -140,7 +141,7 @@ let started = false;
 export function startLinks(app) {
   if (started || !P.native) return;
   started = true;
-  const take = url => { const link = parseGameLink(url); if (link) routeLink(app, link); };
+  const take = url => { const link = parseGameLink(url); if (!link) return; linkOpened(url); routeLink(app, link); };
   const here = new URL(location.href);
   if (here.hash.startsWith(MARK)) {   // progress in this page's own address (src/moved.js leaves it to the game in an app)
     const packed = here.hash.slice(MARK.length);

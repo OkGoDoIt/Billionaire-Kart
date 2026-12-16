@@ -163,7 +163,8 @@ once('.rich', board);
    Asked for once the page has nothing better to do, and the page is the same without it. */
 function tally() {
   globalThis.BKTallyPage = 'site';
-  import('../core/tally.js').then(({ track, whenLeaving }) => {
+  Promise.all([import('../core/tally.js'), import('../core/links.js')]).then(([{ track, whenLeaving }, { markAddress }]) => {
+    markAddress();
     const parts = $$('.hero, main > section, .foot').map(part => ({ part, name: part.classList[0] }));
     let deepest = -1;
     const seen = new IntersectionObserver(list => { for (const { target, isIntersecting } of list) if (isIntersecting) deepest = Math.max(deepest, parts.findIndex(p => p.part === target)); }, { threshold: 0.1 });

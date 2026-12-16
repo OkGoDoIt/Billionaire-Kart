@@ -12,6 +12,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 {
     public readonly SemaphoreSlim Gate = new(1, 1);
 
+    /// <summary>This room, in the room log. Its code is used again by later ones.</summary>
+    public Guid Id { get; } = Guid.NewGuid();
     public string Code { get; } = code;
     public bool IsPublic { get; } = isPublic;
     public Guid? Host { get; private set; }
@@ -139,6 +141,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         Members.Add(m);
         manager.MemberOf[player.Id] = this;
         Host ??= player.Id;
+        m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
 
         if (IsPublic && Phase == Phase.Lobby && !_secondArrived && Members.Count >= 2)
         {
@@ -194,6 +197,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         var m = Find(id);
         if (m == null) return;
         Members.Remove(m);
+        manager.Stays.Left(m.Stay, Host == id, [.. m.Raced]);
         manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(id, this));
         if (Members.Count == 0) _emptySince = now;
         if (Host == id) Host = PickHost();
@@ -236,7 +240,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         var m = Find(id);
         if (m == null) return;
         if (IsPublic || name.ValueKind != JsonValueKind.String) { Err(m, "bad"); return; }
+        var was = m.Name;
         m.Name = CleanName(name.GetString());
+        if (m.Name != null && m.Name != was) manager.Stays.Named(m.Stay, m.Name);
         Broadcast();
     }
 
@@ -419,7 +425,10 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         foreach (var r in cpuRacers)
             race.Slots.Add(new Slot { Index = race.Slots.Count, Racer = r, Level = Rules.Level, Owner = first });
         foreach (var h in humans)
+        {
             race.Slots.Add(new Slot { Index = race.Slots.Count, Racer = h.Racer!, Member = h.Id, Owner = h.Id });
+            h.Raced.Add(race.N);
+        }
 
         _raceVersion = Version;
         Race = race;

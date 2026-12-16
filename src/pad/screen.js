@@ -10,6 +10,7 @@
 
    A phone that goes silent: after QUIET its kart coasts, after AWAY the game's stand-in drives it (RaceSession), and the
    phone takes over again with its next frame. The race never stops for it: phones lock all the time. */
+import { track } from '../core/tally.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
@@ -93,6 +94,7 @@ export class Phones {
     // store: the phone's page is the website's, and this tells it to show the App Store edition's pictures
     if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img), store: P.edition === 'store' || undefined } });
     if (known) return;
+    track('pad_join', { pad: this.code, seat: i });
     this.gone.delete(s.device);
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
     s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart

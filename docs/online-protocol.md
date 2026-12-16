@@ -153,7 +153,7 @@ room = {
 
 ### Lobby and picks
 
-- → `{t:"name", name}` private rooms only: the name my friends see in place of my handle. The server strips control characters, collapses spaces, trims, and cuts it to 16 characters; empty clears it. It lives only in that room's memory. `members[].name` is always null in a public room, and the Rich List only ever shows handles: a typed name is seen only by people you invited.
+- → `{t:"name", name}` private rooms only: the name my friends see in place of my handle. The server strips control characters, collapses spaces, trims, and cuts it to 16 characters; empty clears it. The room shows it to its members, and the server keeps it with the player's stay for the admin ([analytics.md](analytics.md), "Names"). `members[].name` is always null in a public room, and the Rich List only ever shows handles: a typed name is seen only by people you invited.
 - → `{t:"racer", id}` claims a racer. The server refuses one that another member holds (it just re-sends `room`).
 - → `{t:"rules", rules}` host only, lobby phase, private rooms only.
 - → `{t:"start"}` host only: lobby → track (or straight to race when the host picks and has picked).

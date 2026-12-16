@@ -30,7 +30,11 @@ public static class Story
             var e = events[i]; var p = Props(e); double at = Math.Max(0, (e.At - started).TotalSeconds);
             switch (e.Name)
             {
-                case "page": Add(at, "Opened the front page"); break;
+                case "page": Add(at, Str(p, "name") == "pad" ? "Joined a friend’s screen, with their phone as the controller" : "Opened the front page"); break;
+                case "pad_join": Add(at, "A friend joined with their phone as a controller", "good"); break;
+                case "link_open": Add(at, "Opened a friend’s link in the app"); break;
+                case "challenge_result": Add(at, Flag(p, "beat") ? "Beat the friend’s result" : "Did not beat the friend’s result", Flag(p, "beat") ? "good" : ""); break;
+                case "screenshot": Add(at, "Took a screenshot"); break;
                 case "press": Add(at, Flag(p, "play") ? "Pressed Play" : $"Pressed a link to {Str(p, "to") ?? "another page"}"); break;
                 case "boot": Add(at, Num(p, "ms") is double ms ? $"The game loaded in {(ms / 1000).ToString("0.0", CultureInfo.InvariantCulture)} seconds" : "The game loaded"); break;
                 case "screen":

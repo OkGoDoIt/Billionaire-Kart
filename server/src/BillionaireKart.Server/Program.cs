@@ -73,6 +73,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<RatingService>();
 builder.Services.AddSingleton<RaceVersion>();
+builder.Services.AddSingleton<RoomLog>();
+builder.Services.AddHostedService(s => s.GetRequiredService<RoomLog>());
 builder.Services.AddSingleton<RoomManager>();
 builder.Services.AddSingleton<PlayerCookie>();
 builder.Services.AddSingleton<OriginPolicy>();
@@ -85,6 +87,7 @@ builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
+builder.Services.AddSingleton<Networks>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain

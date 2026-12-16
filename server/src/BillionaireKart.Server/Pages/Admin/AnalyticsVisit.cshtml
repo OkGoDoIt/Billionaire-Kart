@@ -10,7 +10,7 @@
 <p class="lede">
   @Fmt.When(v.StartedAt) · @Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? " · installed game" : "") ·
   @Fmt.Duration(v.ActiveSeconds) in the game · @Model.VisitsByVisitor.ToString("N0") @(Model.VisitsByVisitor == 1 ? "visit" : "visits") from this @(v.Browser == "app" ? "app" : "browser")
-  @if (Model.Player is { } p) { <text> · <a href="/admin/players?number=@p.HandleNumber">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a></text> }
+  @if (Model.Player is { } p) { <text> · <a href="/admin/players?number=@p.HandleNumber">@Model.Book.Of(p).Text</a></text> }
   @if (v.Automated) { <span class="tag">Automated</span> }
 </p>
 <p class="lede">

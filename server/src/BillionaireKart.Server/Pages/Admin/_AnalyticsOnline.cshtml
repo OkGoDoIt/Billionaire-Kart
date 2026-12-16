@@ -9,7 +9,7 @@
   int races = Math.Max(1, Model.Humans.Sum(h => h.Count)), drops = Math.Max(1, Model.Drops.Sum(d => d.Count));
   void Who(string id)
   {
-    if (Model.PairPlayers.TryGetValue(id, out var p)) { <a href="/admin/analytics/person?player=@p.Id">@Fmt.Handle(p.HandleTitle, p.HandleNumber)</a> }
+    if (Model.PairPlayers.TryGetValue(id, out var p)) { <a href="/admin/analytics/person?player=@p.Id">@Model.Book.Of(p).Text</a> }
     else { <span class="sub">A player no longer on record</span> }
   }
 }

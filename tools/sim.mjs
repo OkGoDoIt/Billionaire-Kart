@@ -12,7 +12,7 @@ import { RACERS } from '../src/content/racers.js';
 import { makeRng } from '../src/core/util.js';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('sim');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('sim');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { const k = a.slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } }

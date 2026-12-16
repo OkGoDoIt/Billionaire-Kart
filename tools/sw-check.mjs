@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('sw-check');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('sw-check');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = {};

@@ -1,14 +1,14 @@
-/* At most two heavy jobs at a time on one machine (Roger's rule, 12 Nov 2026: too many builds and browser tests at once
-   crashed his computer). Every tool that starts a browser or runs races calls takeSlot() first and waits while two
-   others are running, whichever terminal, session, or agent started them. The slot frees itself when the tool exits,
-   and a slot left by a tool that crashed or was killed is reclaimed.
-   BK_MAX_JOBS=1 lowers the limit. Do not raise it. */
+/* At most four heavy jobs at a time on one machine (Roger's rule: two from 12 Nov 2026, after too many builds and
+   browser tests at once crashed his computer, and four from 15 Dec 2026). Every tool that starts a browser or runs
+   races calls takeSlot() first and waits while four others are running, whichever terminal, session, or agent started
+   them. The slot frees itself when the tool exits, and a slot left by a tool that crashed or was killed is reclaimed.
+   BK_MAX_JOBS=1 (or 2, or 3) lowers the limit. Do not raise it. */
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const DIR = join(tmpdir(), 'billionaire-kart-slots');
-const MAX = Math.max(1, Math.min(2, +(process.env.BK_MAX_JOBS || 2) || 2));
+const MAX = Math.max(1, Math.min(4, +(process.env.BK_MAX_JOBS || 4) || 4));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 export async function takeSlot(label = 'job') {

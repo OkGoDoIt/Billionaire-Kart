@@ -257,7 +257,8 @@ try {
   me.net.cut(); me.net.held = false;
   const backTime = Date.now();
   await me.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
-  await me.gas(false); await me.gas(true); await me.steer(0.5);
+  // it may have locked just before it heard that the race was on again: until it hears, a thumb would land on the pause
+  await me.gas(false); await until(me, () => BKPad.state.link === 'on' && !BKPad.state.game.paused && document.querySelector('.pad').matches('.road')); await me.gas(true); await me.steer(0.5);
   ok(await inputIs(mine, 'v.throttle === 1 && v.steer > 0.2 && !v.away'), `unlocked, it drives the same kart again after ${Date.now() - backTime} ms`);
   ok(await until(tv, () => !document.querySelector('.pj-pill')), 'and the note is gone');
   await me.steer(null);

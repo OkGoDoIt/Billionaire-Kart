@@ -162,13 +162,19 @@ let rolling = 0, at0 = 0;
 const art = name => `assets/items/${name}.webp`;
 
 /* ---------- start ---------- */
-/* On Android a slide from the side of the screen is Back, and steering starts there: full screen, the first such slide goes
-   to the game. A browser only does that for a press, so any button asks. (An iPhone has neither the problem nor the means.) */
-if (P.os === 'android') document.addEventListener('click', e => { if (e.target.closest?.('button') && phone.state.link !== 'ended' && P.fullscreen.supported && !P.fullscreen.isOn()) P.fullscreen.set(true); });
+/* On Android a slide from the side of the screen is Back, and steering starts there. In full screen such a slide goes to the
+   game, until the system shows its bars again: then one more ends full screen. So every touch that ends asks for it again
+   (a browser allows that only then), and one Back after that finds an entry of our own and stays on the page. An iPhone
+   has neither the problem nor the means. */
+if (P.os === 'android') addEventListener('pointerup', () => {
+  if (phone.state.link === 'ended') return;
+  if (!history.state?.pad) history.pushState({ pad: true }, '');
+  if (P.fullscreen.supported && !P.fullscreen.isOn()) P.fullscreen.set(true);
+});
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); if (view) draw(); };
 addEventListener('resize', size); size();
 document.addEventListener('contextmenu', e => e.preventDefault());
-function go(code) { if (codeFrom(location.hash) !== code) history.replaceState(null, '', location.pathname + '#' + code); picking = leaving = false; looking = null; phone.join(code); }
+function go(code) { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + '#' + code); picking = leaving = false; looking = null; phone.join(code); }
 const opened = () => { const c = codeFrom(location.hash), s = phone.state; if (!c) { if (s.link === 'ended') { s.why = 'code'; draw(); } } else if (c !== s.code || s.link === 'ended') go(c); };
 addEventListener('hashchange', opened);   // another code scanned into the same tab
 opened();

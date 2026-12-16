@@ -107,9 +107,10 @@ The settings are in `/admin`. The code is in the address after `#`, so it is in 
 - The wake lock and motion need a secure address. They work on the live site, not at `http://192.168…`.
 - **Safari allows the wake lock only in a press,** so the page asks again with every press until it has it. A phone nobody has
   touched since the page opened can dim.
-- **On Android, a slide from the side of the screen is Back.** In full screen the first slide goes to the game. A browser
-  goes full screen only for a press, so the first button pressed (Choose, Start, Resume) asks for it. A page that reloads in
-  the middle of a race is not in full screen until the next button.
+- **On Android, a slide from the side of the screen is Back.** In full screen the first such slide goes to the game, and
+  brings the system's bars back for a moment. Another one in that moment ends full screen. The page asks for full screen with
+  every touch that ends, because a browser allows it only then, and keeps one history entry of its own, so the next Back
+  stays on the page. Three slides from the very edge within a few seconds, with no other touch between them, still leave it.
 
 ## Trying it
 

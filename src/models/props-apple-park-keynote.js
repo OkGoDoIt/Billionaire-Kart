@@ -33,8 +33,8 @@ function screen(side) {
       g.fillStyle = '#4f3858';
       for (let y = 160; y < 368; y += 30) g.fillRect(119, y, 92, 12);
       g.strokeStyle = '#fbb1c8'; g.lineWidth = 9; g.lineCap = 'round';
-      g.beginPath(); g.arc(761, 148, 29, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.moveTo(734, 181); g.lineTo(790, 118); g.stroke();
+      g.beginPath(); g.arc(868, 148, 29, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(841, 181); g.lineTo(897, 118); g.stroke();
       fitText(g, '$1,999', 582, 227, 568, 128, 120, FONT);
       fitText(g, 'PORTRAIT APP ONLY', 616, 333, 630, 76, 66, FONT, { fill: '#f3cae7' });
       fitText(g, 'FOLD TO APPLY', 610, 433, 620, 76, 60, FONT, { fill: '#efebfc' });

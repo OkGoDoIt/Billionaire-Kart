@@ -163,14 +163,14 @@ function u2() {
     }
   }
   block(b, 'rose', [2.94, 1.95, 2.3], [4.25, 1.50, 1.31], undefined, 0.22);
-  backdrop(b, 'ink', 7.92, 0.83, -0.61, 1.12, 2.83);
+  backdrop(b, 'ink', 7.92, 0.83, -0.25, 1.12, 2.83);
   backdrop(b, 'ink', 11.32, 1.63, 0, 4.86, -1.52);
   const group = bake(b);
   const button = sign('×', '', { w: 0.93, h: 0.84, x: 4.26, y: 1.82, z: 2.495, bg: '#ee3c5a', fg: '#fff2db' });
   group.add(
     sign('FREE U2', '', { w: 11.32, h: 1.63, y: 4.86, z: -1.52, bg: '#341450' }),
-    sign('DELETE ONE. GET TWO.', '', { w: 7.92, h: 0.83, x: -0.61, y: 1.12, z: 2.83, bg: '#18162f' }),
-    sign('PING BACKSTAGE', '0 FRIENDS ONLINE', { w: 2.64, h: 0.64, x: -5.22, y: 0.86, z: 2.81, bg: '#372541', accent: '#bda1f2' }),
+    sign('DELETE ONE. GET TWO.', '', { w: 7.92, h: 0.83, x: -0.25, y: 1.12, z: 2.83, bg: '#18162f' }),
+    sign('PING BACKSTAGE', '0 FRIENDS ONLINE', { w: 2.2, h: 0.64, x: -5.42, y: 0.86, z: 2.81, bg: '#372541', accent: '#bda1f2' }),
     button,
   );
   const copies = [record(), record()];

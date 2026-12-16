@@ -123,6 +123,10 @@ final class GameVersionsTests: XCTestCase {
         XCTAssertTrue(stopped)
         let r = await quiet
         expect(r, "failed"); expect(read(boot()), "one")
+        XCTAssertNil(v.checked, "one that was stopped came to nothing: device.info does not call it failed")
+        alter = nil
+        _ = await update(v)
+        XCTAssertEqual(v.checked?["result"] as? String, "ready")
     }
 
     func testAVersionWhoseCodeDoesNotWorkIsDroppedForGood() async {

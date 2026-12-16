@@ -113,8 +113,11 @@ class GameVersionsTest {
         assertTrue(v.stop())
         held.countDown()
         assertEquals("failed", quiet.poll(20, TimeUnit.SECONDS))
+        assertEquals(null, v.checked) // stopped, so it came to nothing: device.info does not call it failed
         assertEquals("one", read(boot()))
         assertEquals("ready", v.go(online = true))
+        assertEquals(null, v.checked) // nor does it tell of the player's own
+        v.go(); assertEquals("ready", v.checked?.first)
     }
 
     @Test fun aVersionWhoseCodeDoesNotWorkIsDroppedForGood() {

@@ -12,6 +12,7 @@ const { Readable } = require('node:stream');
 const { SaveStore, saveDir } = require('./store');
 const { LoadController, origin, allowedSender, shellUserAgent } = require('./load');
 const { GameVersions, keptRace } = require('./versions');
+const { Device } = require('./device');
 const links = require('./links');
 const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
@@ -35,7 +36,7 @@ const FORM = (() => {
   return 'desktop';
 })();
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : [])];
 
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
@@ -100,6 +101,7 @@ let win = null;
 let store = null;
 let ctl = null;
 let versions = null;
+let device = null;            // what this computer is, for the play statistics (device.js)
 let player = null;            // the player cookie a build that still loaded the site was given (BKShell.player)
 let booted = false;           // the current document has its BKShell snapshot: events and links reach it (the preload
                               // queues them until the page listens)
@@ -156,6 +158,16 @@ function ready() {
   log('save folder', store.dir, `(${store.items.size} keys)`);
 
   versions = new GameVersions({ shipped: GAME, dir: path.join(app.getPath('userData'), 'game'), enabled: !noUpdates, origin: liveOrigin, fetch: (u, o) => net.fetch(u, o), log });
+  device = new Device({
+    file: path.join(app.getPath('userData'), 'last-exit.json'), versions, startedAt: process.getCreationTime(),
+    send: data => send('device.changed', data),
+    facts: () => ({ osVersion: process.platform === 'linux' ? null : process.getSystemVersion(), ...(app.runningUnderARM64Translation ? { arch: 'arm64' } : {}),
+      refreshHz: win && !win.isDestroyed() ? Math.round(screen.getDisplayMatching(win.getBounds()).displayFrequency) || null : null }),
+    online: () => net.isOnline(),
+    thermal: () => (process.platform === 'darwin' ? powerMonitor.getCurrentThermalState() : null),
+    onThermal: look => { if (process.platform === 'darwin') powerMonitor.on('thermal-state-change', look); },
+  });
+  app.on('will-quit', () => device.ended());
   protocol.handle('bkapp', serveGame);
   setPermissions(session.defaultSession);
   // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
@@ -225,7 +237,7 @@ function ready() {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
-    if (d.reason !== 'clean-exit') ctl.onCrash(d.reason);
+    if (d.reason !== 'clean-exit') { device.webProcessEnded(); ctl.onCrash(d.reason); }
   });
 
   let blurredAt = 0;
@@ -238,6 +250,7 @@ function ready() {
   win.on('minimize', holdAwake);   // a window nobody can see does not keep the display on
   win.on('restore', holdAwake);
   win.on('closed', () => { win = null; holdAwake(); });
+  win.on('session-end', () => device.ended());   // Windows shuts down or signs out: the app hears nothing else of it
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => { ctl.onSuspend(); send('app.pause', { reason: 'suspend' }); });
   powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.onAwake(); });
@@ -246,7 +259,7 @@ function ready() {
     const from = senderOrigin(e, 'bk:boot');
     if (!from) { e.returnValue = null; return; }
     // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
-    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false);
+    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false); device.page();
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData();
   });
@@ -263,6 +276,7 @@ function ready() {
     load: async (url, changed) => {
       booted = false;
       if (changed) await session.defaultSession.clearCache().catch(() => {});
+      device.loading();
       if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {});
     },
     onStopped: askAfterCrashes,
@@ -328,6 +342,11 @@ function onMessage(from, raw) {
       else if (!r.ok) log('store.set dropped:', r.error, typeof args.key === 'string' ? args.key.slice(0, 140) : '');
       return;
     }
+    case 'device.info':
+      if (!id) return;
+      if (Object.keys(args).length) return fail(id, 'invalid', m.cmd);
+      device.info().then(value => reply(id, value));
+      return;
     case 'update.get': {
       if (!id) return;
       if (!UPDATES) return fail(id, 'unsupported', m.cmd);

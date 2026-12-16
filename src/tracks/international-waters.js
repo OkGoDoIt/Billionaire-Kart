@@ -10,12 +10,14 @@
    tide goes out: the yachts sit lower and the sandbar inside the hairpin dries.
    Original brief: docs/track-design-waters.md.
    Painted horizon: assets/tracks/international-waters/prompts.md. */
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as W from '../models/props-international-waters.js';
 import { ModelBuilder, box, cyl, paint, MAT } from '../models/build.js';
 import { roadSkin } from '../render/textures.js';
+import { joinSolids, matte, plant } from '../render/solids.js';
 import { makeChevronMaterial } from '../track/trackmesh.js';
 
 const ADS = ['NO JURISDICTION', 'TAX HAVEN AHEAD', 'FLAG OF CONVENIENCE', 'EXTRADITION FREE ZONE', 'DUTY FREE SPEED', 'NO LAWS JUST LAPS', 'OFFSHORE AND ON COURSE', 'TWELVE MILES OUT', 'SEASTEAD SUITES', 'SMUGGLERS WELCOME'];
@@ -168,7 +170,7 @@ export default {
     // the seastead's security drone
     { kind: 'orbit', model: 'drone', at: 14.4, lat: 0, orbit: 4, speed: 6, effect: 'spin', radius: 1.1 },
   ],
-  models: { mine: () => W.navMine() },
+  models: { mine: () => W.navMine(), drone: () => W.joined(P.OBSTACLE_MODELS.drone()) },
   /* On the final lap the tide goes out: the sea falls, the yachts with it,
      and the sandbar inside the hairpin dries out. Before that it is wading
      depth, too slow to be worth it without a boost. */
@@ -227,12 +229,13 @@ export default {
 function decorate(ctx) {
   const { THREE, track, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng, group = ctx.group;
   const WL = track.water;
-  const bake = W.makeBaker(group, sc.shadows), atlas = W.makeAtlas(group);
+  // bake is flushed after each set piece, so each is drawn at once and only when it is in view
+  const bake = W.makeBaker(group, sc.shadows, { solid: true }), atlas = W.makeAtlas(group);
   // everything moored and afloat (barges, pontoons, sailboats) is merged into one group that rides the tide
   const floatGroup = new THREE.Group(); group.add(floatGroup);
   // These pontoons, workboats, and hoardings stand over open water. The sea
   // material has no shadow receiver, so casting their silhouettes wastes a pass.
-  const fbake = W.makeBaker(floatGroup, false);
+  const fbake = W.makeBaker(floatGroup, false, { solid: true });
   const DARK = MAT.dark;
   const at = (cp, lat = 0) => {
     const i = track.indexAtCp(cp), hl = Math.hypot(track.lx[i], track.lz[i]) || 1;
@@ -282,8 +285,9 @@ function decorate(ctx) {
 
   /* ----- start line: gantry ----- */
   const g0 = sc.beside(0, 1, -track.hwL[0]);
-  const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'INTERNATIONAL WATERS', { color: 0x1b7f8e, color2: 0xe8b64c });
+  const gantry = matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'INTERNATIONAL WATERS', { color: 0x1b7f8e, color2: 0xe8b64c }));
   sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
   view.startLights = gantry.userData.lights;
 
   /* ----- THE YACHT HOP: three yachts, each riding its own swell, the road on their decks ----- */
@@ -360,7 +364,7 @@ function decorate(ctx) {
     const D = Y.road - WL - 0.14;
     const yacht = W.hopYacht({ L, B: Y.B, D, name: Y.name, boot: Y.boot, salon: Y.salon, uppers: Y.uppers, helipad: Y.helipad ?? null, header: Y.header, emblem: Y.emblem });
     yacht.position.set(cx, WL, cz); yacht.rotation.y = yaw; G.add(yacht);
-    yacht.traverse(o => { if (o.isMesh) o.castShadow = sc.shadows && !o.material.transparent; });
+    yacht.traverse(o => { if (o.isMesh) o.castShadow = sc.shadows && !o.material.map; });   // her deck, signs, and salon pictures lie flat on parts that already cast
     // The launch marshal waves both signal flags on the flagship's helipad.
     if (k === 0) {
       marshal.root.position.set(-Y.B + 2.8, D + 0.02, 38);
@@ -374,9 +378,13 @@ function decorate(ctx) {
     // the road over her deck: teak, red carpet through the salon
     const idx = range(Y.from, Y.to), salonX = [cx + Y.salon[0], cx + Y.salon[1]];
     const inSalon = i => track.px[i] > salonX[0] && track.px[i] < salonX[1];
+    const db = W.makeBaker(G, sc.shadows, { solid: true });
     const segs = []; let cur = null;
     for (const i of idx) { const sal = inSalon(i); if (!cur || cur.sal !== sal) { if (cur) cur.idx.push(i); cur = { sal, idx: [i] }; segs.push(cur); } else cur.idx.push(i); }
-    for (const sg of segs) if (sg.idx.length > 1) { const m = new THREE.Mesh(strip(sg.idx, 0.02, sg.sal ? carpet.tile : wood.tile), sg.sal ? carpetMat : woodMat); m.receiveShadow = true; G.add(m); }
+    for (const sal of [false, true]) {
+      const geos = segs.filter(sg => sg.sal === sal && sg.idx.length > 1).map(sg => strip(sg.idx, 0.02, sal ? carpet.tile : wood.tile));
+      if (geos.length) { const m = new THREE.Mesh(mergeGeometries(geos), sal ? carpetMat : woodMat); m.receiveShadow = true; G.add(m); }
+    }
     if (Y.helipad != null) {
       // The landing circle and H sit above the drivable teak. A disc inside
       // the hull would disappear behind the independent road strip.
@@ -385,10 +393,10 @@ function decorate(ctx) {
       pad.add('line', new THREE.RingGeometry(5.6, 5.85, 48).rotateX(-Math.PI / 2), { p: [x, Y.road + 0.09, cz] });
       for (const z of [-1.6, 1.6]) pad.add('line', box(4.8, 0.03, 0.72, 0.005, 1), { p: [x, Y.road + 0.09, cz + z] });
       pad.add('line', box(0.72, 0.03, 3.5, 0.005, 1), { p: [x, Y.road + 0.09, cz] });
-      G.add(pad.build({ pad: paint(0x253f48, { rough: 0.85 }), line: wallMat }, { cast: false }));
+      db.builder(pad, { pad: paint(0x253f48, { rough: 0.85 }), line: wallMat });
     }
     const [wb, wc] = bulwark(idx);
-    const wm = new THREE.Mesh(wb, wallMat), cm = new THREE.Mesh(wc, capMat); wm.castShadow = sc.shadows; G.add(wm, cm);
+    db.add(new THREE.Mesh(wb, wallMat)); db.add(new THREE.Mesh(wc, capMat)); db.flush();
     for (const r of track.ramps) if (track.deckK?.[r.i0] === k + 1) { const m = new THREE.Mesh(rampGeo(r), deckRamps[k]); m.castShadow = sc.shadows; G.add(m); }
     for (const b of track.boosts) if (track.deckK?.[b.i0] === k + 1) { const m = new THREE.Mesh(padGeo(b), padMat); m.renderOrder = 2; G.add(m); }
     // foam round her waterline: it stays with the sea while she rises and falls through it
@@ -426,7 +434,7 @@ function decorate(ctx) {
     W.marinaLettering(names, tile, o, m.x, zc);
   }
   {
-    const grp = marina.build(W.YACHT_MATS()); grp.position.y = WL; group.add(grp);
+    const grp = matte(marina.build(W.YACHT_MATS())); grp.position.y = WL; group.add(grp);
     // Only the large hulls need to cast shadows beside the quay.
     grp.traverse(o => { if (o.isMesh) o.castShadow = sc.shadows && o.name === 'hull'; });
     floaters.push({ g: grp, base: WL, ph: 0.6, amp: 0, tideOnly: true });
@@ -439,8 +447,8 @@ function decorate(ctx) {
     shell.position.set(office.x, sc.y(office.x, office.z) - 0.5, office.z);
     shell.rotation.y = faceApproach(office, 1.6); shell.scale.setScalar(1.3); group.add(shell); bake.add(shell);
     const spots = sc.scatter({ count: 46, min: 3.5, max: 40, maxSlope: 0.5, minGap: 6, where: (x, z, h) => Math.hypot(x - office.x, z - office.z) > 29 && h > WL + 0.6 && spitE(x, z) > 1.85 && spitE(x, z) < 3.6 });
-    sc.instances(partsOf(P.palm(3, { h: 10 })), spots.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.25], yaw: 'random', tilt: 0.08 });
-    sc.instances(partsOf(P.palm(7, { h: 8 })), spots.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.3], yaw: 'random', tilt: 0.1 });
+    sc.instances(plant(P.palm(3, { h: 10 })), spots.filter((_, i) => i % 2 === 0), { scale: [0.9, 1.25], yaw: 'random', tilt: 0.08 });
+    sc.instances(plant(P.palm(7, { h: 8 })), spots.filter((_, i) => i % 2 === 1), { scale: [0.9, 1.3], yaw: 'random', tilt: 0.1 });
     const bp = at(4.0, -24);
     const bar = W.beachBar(); bar.position.set(bp.x, sc.y(bp.x, bp.z), bp.z); bar.rotation.y = faceRoad(bp, -1); group.add(bar); bake.add(bar);
     const tp = at(4.6, -12.5), tb = new ModelBuilder();
@@ -450,6 +458,7 @@ function decorate(ctx) {
     atlas.place2(r, [tp.x, sc.y(tp.x, tp.z) + 4.2, tp.z], faceRoad(tp, -1), 5.2, 2.6);
     const r2 = atlas.add(1024, 256, W.signFace(['OFFSHORE BAR', 'NO TABS. NO TAXES.'], { bg: '#e2603d', fg: '#fff6e0', accent: '#10222e' }));
     atlas.place2(r2, [bp.x, sc.y(bp.x, bp.z) + 6.6, bp.z], faceRoad(bp, -1), 8, 2);
+    bake.flush();
   }
 
   /* ----- the seastead, astride the south leg: the road crosses its deck ----- */
@@ -461,7 +470,7 @@ function decorate(ctx) {
     const beacon = stead.getObjectByName('beacon');
     const bpos = beacon ? beacon.getWorldPosition(new THREE.Vector3()) : null;
     if (beacon) beacon.removeFromParent();
-    bake.add(stead);
+    bake.add(stead); bake.flush();
     if (beacon) { beacon.position.copy(bpos); group.add(beacon); anim.push((dt, time) => { beacon.material.emissiveIntensity = 1.6 + Math.sin(time * 2.4) * 1.4; }); }
   }
 
@@ -474,7 +483,9 @@ function decorate(ctx) {
     const customs = P.gantry(track.hwL[ci] + track.hwR[ci] + 1.5, 'NOTHING TO DECLARE (EVER)', { color: 0x1d5c46, color2: 0xf3ead2 });
     for (const light of customs.userData.lights) light.removeFromParent();
     sc.place(customs, cg.x, cg.z, { yaw: cg.along, y: cg.roadY }); bake.add(customs);
-    for (const side of [1, -1]) { const bp = sc.beside(43.05, side, 1.8); const booth = W.customsBooth(); sc.place(booth, bp.x, bp.z, { yaw: bp.yaw, y: bp.roadY }); bake.add(booth); }
+    const office = W.customsBooth();
+    for (const side of [1, -1]) { const bp = sc.beside(43.05, side, 1.8), booth = office.clone(); sc.place(booth, bp.x, bp.z, { yaw: bp.yaw, y: bp.roadY }); bake.add(booth); }
+    bake.flush();
   }
 
   /* ----- the landing barge at the end of the hop ----- */
@@ -500,15 +511,14 @@ function decorate(ctx) {
       [17.75, ['NOW BOARDING', 'SHOES OFF. TAXES OFF.'], 20],
       [8.15, ['FALLING BILLIONAIRES', 'MIND YOUR HEAD'], 20],
     ];
-    const posts = new ModelBuilder();
     for (const [cp, lines, w] of signs) {
-      const p = at(cp, 0), half = track.hwL[p.i] + 0.8, y = p.y;
+      const posts = new ModelBuilder(), p = at(cp, 0), half = track.hwL[p.i] + 0.8, y = p.y;
       for (const s of [1, -1]) posts.add('post', cyl(0.18, 0.22, 7.2, 8), { p: [p.x + p.lx * half * s, y + 3.6, p.z + p.lz * half * s] });
       posts.add('post', box(half * 2 + 0.6, 0.35, 0.35, 0.1, 1), { p: [p.x, y + 7.1, p.z], r: [0, Math.atan2(p.lx, p.lz) + Math.PI / 2, 0] });
       const r = atlas.add(1024, 256, W.signFace(lines));
       atlas.place2(r, [p.x, y + 6.95, p.z], p.yaw + Math.PI, w, w / 4);
+      bake.builder(posts, { post: DARK }); bake.flush();
     }
-    bake.builder(posts, { post: DARK });
   }
 
   /* ----- lantern strings over the quay and the spit ----- */
@@ -614,7 +624,7 @@ function decorate(ctx) {
   {
     const cols = [[0xff4d6d, 0xffd23c], [0x38b6ff, 0xffffff], [0x2ee6a6, 0xffd23c]];
     const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.7, r = 330 + (i % 2) * 80; b.position.set(Math.cos(a) * r, 70 + i * 9, Math.sin(a) * r); b.scale.setScalar(1.6); group.add(b); return b; });
-    const ship = P.blimp('NO JURISDICTION', { accent: 0x1fb6c9 }); ship.scale.setScalar(1.3); group.add(ship);
+    const ship = matte(P.blimp('NO JURISDICTION', { accent: 0x1fb6c9 })); ship.scale.setScalar(1.3); group.add(ship);
     anim.push((dt, time) => {
       balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.rotation.y += dt * 0.05; });
       const a = time * 0.02; ship.position.set(72 + Math.cos(a) * 70, 52 + Math.sin(time * 0.3) * 2, -148 + Math.sin(a) * 50); ship.rotation.y = -a;
@@ -635,4 +645,5 @@ function decorate(ctx) {
   bake.flush();
   fbake.flush();
   atlas.flush();
+  joinSolids(group);
 }

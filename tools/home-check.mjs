@@ -146,6 +146,9 @@ try {
     ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'the film at the top plays by itself');
     await a.page.click('.hero-pause'); ok(await until(a.page, s => !s.on && s.says === 'Play the film'), 'and stops when asked');
     await a.page.click('.hero-pause'); ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'and goes on again');
+    const put = away => a.page.evaluate(away => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => away }); document.dispatchEvent(new Event('visibilitychange')); }, away);
+    await put(true); ok(await until(a.page, s => s.says === 'Play the film'), 'it rests while the page is out of sight');
+    await put(false); ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'and goes on when the page is back');
     // Play opens a game that is here already: the track picked in advance, and nothing big left to fetch
     const next = await (async () => { for (let i = 0; i < 100; i++) { const t = await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')); if (t) return t; await a.page.waitForTimeout(100); } })();
     await a.page.waitForTimeout(2500);

@@ -230,6 +230,7 @@ const shape = def => JSON.stringify(def, (_, v) => (typeof v === 'string' ? '' :
 for (const p of inNormal.filter(p => /^src\/tracks\/[^/]+\.js$/.test(p) && has.has(p))) { const [x, y] = await both(p); if (shape(x.default) !== shape(y.default)) bad(RACE, `${p}: the track itself is not the same`); }
 // what the page itself reports once every race file has run
 await load(copy, 'src/net/netrace.js');
+await load(copy, 'src/race/race.js');
 const race = text(normal, 'race.txt').trim(), says = (await load(copy, 'src/core/version.js')).raceVersion();
 if (says !== race) bad(RACE, `the edition reports race version ${says}, the normal copy ${race}`);
 clean(`race version ${race}, as the website: ${reworded} race files with other words${draws.length ? `, ${draws.length} that only draw` : ''}`, RACE);

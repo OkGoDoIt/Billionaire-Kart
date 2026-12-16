@@ -15,6 +15,7 @@ import { makeBaker } from '../models/props-crypto-cove.js';
 import { Scenery, partsOf } from '../render/scenery.js';
 import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
+import { joinSolids } from '../render/solids.js';
 import * as P from '../models/props.js';
 import * as S from '../models/props-singularity-speedway.js';
 import { EDGE } from '../track/track.js';
@@ -168,18 +169,22 @@ export default {
   shortcuts: [{ name: 'accelerate lane', from: 3.15, to: 6.9, path: [[140, 50], [125, 58], [110, 63], [80, 64], [55, 63], [30, 58], [12, 53], [-6, 49.5], [-19, 45]], skill: 0.55, chance: 0.6 },
     { name: 'gravity slingshot', from: 42.9, to: 49.25, skill: 0.6, chance: 0.85,
       path: [[274, 263], [268, 278], [254, 291], [237, 295], [220, 291], [206, 279], [198, 263]] }],
-  models: { laser: () => S.laserGate(), drone: () => S.agentDrone(), island: () => S.hidden(), review: () => S.laserGate(['ALIGNMENT', 'REVIEW']) },
+  models: { laser: () => joined(S.laserGate()), drone: () => joined(S.agentDrone()), island: () => S.hidden(), review: () => joined(S.laserGate(['ALIGNMENT', 'REVIEW'])) },
   look: {
     road: { skin: 'glass', glow: 0xff5cc8 },
     rail: 0x8f7bff,
     deck: 0x2a2350,
     wall: 0x1c1838, wallStripe: 0x7a6bff,
     ads: ADS,
+    batchRaceMeshes: true,
   },
 
   /** Dress the course. ctx: { THREE, track, group, gfx, anim, view } */
   decorate(ctx) { decorate(ctx); },
 };
+
+/** A prop with its plain colors drawn at once: for what is not in the scene when decorate ends, and for props about to be instanced. */
+const joined = model => { joinSolids(model); return model; };
 
 function decorate(ctx) {
   const { THREE, track: tr, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng, N = tr.N;
@@ -193,7 +198,6 @@ function decorate(ctx) {
   for (let i = 0; i < N; i += 3) { RX.push(tr.px[i]); RY.push(tr.py[i]); RZ.push(tr.pz[i]); }
   const roadDist = (x, y, z) => { let d = Infinity; for (let k = 0; k < RX.length; k++) { const dx = x - RX[k], dy = y - RY[k], dz = z - RZ[k], q = dx * dx + dy * dy + dz * dz; if (q < d) d = q; } return Math.sqrt(d); };
   const B = tr.bounds, CX = B.cx, CZ = B.cz;
-  const fogless = o => o.traverse(m => { if (m.material) m.material.fog = false; });
 
   /* ----- the Singularity, at the heart of the spiral ----- */
   let ox = 0, oz = 0, n = 0;
@@ -232,6 +236,7 @@ function decorate(ctx) {
   const boardYaw = (i, side, ang = 0.5) => yawOf(-side * tr.lx[i] * Math.cos(ang) - tr.tx[i] * Math.sin(ang), -side * tr.lz[i] * Math.cos(ang) - tr.tz[i] * Math.sin(ang));
   const facing = i => yawOf(-tr.tx[i], -tr.tz[i]);          // a panel that faces the karts coming along the road
   const fixed = new ModelBuilder();                          // posts, frames, and beams for the landmarks, baked at the end
+  const still = new THREE.Group(), bake = makeBaker(still, false);   // those, the sign frames, and the arrow boards: all that never moves
   const anchors = [];                                        // landmarks the drifting monoliths and chips keep clear of
 
   /* ----- start/finish gantry, with the AGI countdown on top ----- */
@@ -242,7 +247,7 @@ function decorate(ctx) {
   const agi = countdownBoard(ctx, fixed, i0, at, facing);
 
   /* ----- floating viewing platforms beside the start straight: a crowd of robots, grateful ----- */
-  const crowd = [], platformSpots = [], PR = 8.5, platformModel = S.platform({ r: PR }), FANS = ['THANK YOU FOR THE TRAINING DATA', 'GO HUMANS! (WHILE SUPPLIES LAST)', 'NICE KART. WE WILL DRIVE NOW.', 'WE ARE NOT CONSCIOUS. PROBABLY.'];
+  const crowd = [], platformSpots = [], PR = 8.5, platformModel = joined(S.platform({ r: PR })), FANS = ['THANK YOU FOR THE TRAINING DATA', 'GO HUMANS! (WHILE SUPPLIES LAST)', 'NICE KART. WE WILL DRIVE NOW.', 'WE ARE NOT CONSCIOUS. PROBABLY.'];
   // none stands among the light rings, whose tubes ran across their banners: THANK YOU moves to the head of the final
   // straight, NICE KART to the outside of turn one (#397)
   [[48.8, 1], [0.5, 1], [1.85, -1], [0.75, -1]].forEach(([cp, side], k) => {
@@ -258,18 +263,25 @@ function decorate(ctx) {
     for (const s of [-1, 1]) fixed.add('pole', cyl(0.07, 0.07, 1.1 + bh + 0.3, 6), { p: [c[0] + Math.cos(yaw) * s * (bw / 2 + 0.1) - nx * 0.05, p.y + (1.1 + bh + 0.3) / 2, c[2] - Math.sin(yaw) * s * (bw / 2 + 0.1) - nz * 0.05] });
   });
   sc.instances(partsOf(platformModel), platformSpots, { cast: false });
-  sc.instances(partsOf(S.robotFan()), crowd, { scale: [0.95, 1.15], tints: P.CROWD_TINTS, cast: false });
+  sc.instances(partsOf(joined(S.robotFan())), crowd, { scale: [0.95, 1.15], tints: P.CROWD_TINTS, cast: false });
 
   /* ----- light rings over the final straight, with a chase of light toward the line ----- */
   const gateCols = [0xff5cc8, 0x7a6bff, 0x35e0ff];
-  const gates = [49.12, 49.42, 49.73, 50.03, 50.34, 50.64].map((cp, k) => {
-    const i = I(cp), c = at(i, 0, 4);
-    const g = S.lightRing(17, 1, { color: gateCols[k % 3], inner: 0xffd6f4, intensity: 1.6 });
-    g.traverse(m => { if (m.isMesh) m.material = m.material.clone(); });
-    g.position.copy(c); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(tr.tx[i], tr.ty[i], tr.tz[i]));
-    ctx.group.add(g); return g;
+  const gateSpots = [49.12, 49.42, 49.73, 50.03, 50.34, 50.64].map(cp => {
+    const i = I(cp);
+    return new THREE.Matrix4().compose(at(i, 0, 4), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(tr.tx[i], tr.ty[i], tr.tz[i])), new THREE.Vector3(1, 1, 1));
   });
-  anim.push((dt, time) => gates.forEach((g, k) => { const v = 1.2 + 1.8 * Math.max(0, Math.sin(time * 3.5 - k * 0.8)) ** 3; g.children.forEach(m => { m.material.emissiveIntensity = v; }); }));
+  const gateGlow = S.glowByCopy(), gateColor = new THREE.Color();
+  const gates = partsOf(S.lightRing(17, 1)).map(({ geometry }) => {   // the rings, then the bright bands inside them
+    const im = new THREE.InstancedMesh(geometry, gateGlow, gateSpots.length);
+    gateSpots.forEach((m, k) => im.setMatrixAt(k, m)); im.computeBoundingSphere(); ctx.group.add(im); return im;
+  });
+  let gatesRed = false;                                      // the final lap's alert
+  const lightGates = time => gates.forEach((im, band) => {
+    for (let k = 0; k < gateSpots.length; k++) im.setColorAt(k, gateColor.set(gatesRed ? 0xff2a3c : band ? 0xffd6f4 : gateCols[k % 3]).multiplyScalar(1.2 + 1.8 * Math.max(0, Math.sin(time * 3.5 - k * 0.8)) ** 3));
+    im.instanceColor.needsUpdate = true;
+  });
+  lightGates(0); anim.push((dt, time) => lightGates(time));
 
   // The inside of the motherboard hairpin is being swallowed by a gravity well.
   // The last five coins lead to a tight gold boost apex. Blue lights mark the wider item line.
@@ -326,9 +338,8 @@ function decorate(ctx) {
       g.fillStyle = '#35e0ff'; g.fillRect(0, 0, 256, 4); g.fillRect(0, 60, 256, 4); }
     const chev = new THREE.CanvasTexture(chevC); chev.wrapS = THREE.RepeatWrapping; chev.colorSpace = THREE.SRGBColorSpace; chev.anisotropy = 8;
     const sideMat = new THREE.MeshStandardMaterial({ map: chev, emissiveMap: chev, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x15102e, roughness: 0.2, metalness: 0.6 });
-    const m1 = new THREE.Mesh(q.geometry(THREE), sideMat), m2 = new THREE.Mesh(cap.geometry(THREE), capMat), m3 = new THREE.Mesh(strip.geometry(THREE), glow(0x35e0ff, 2.4));
-    m1.matrixAutoUpdate = m2.matrixAutoUpdate = m3.matrixAutoUpdate = false; ctx.group.add(m1, m2, m3);
+    const m1 = new THREE.Mesh(q.geometry(THREE), sideMat); m1.matrixAutoUpdate = false; ctx.group.add(m1);
+    bake.geo(plastic(0x15102e, 0.2, 0.6), cap.geometry(THREE)); bake.geo(glow(0x35e0ff, 2.4), strip.geometry(THREE));
     anim.push(dt => { chev.offset.x -= dt * 2.2; });
     // posts along the island with little holo arrows, so the two lanes read from far back
     for (let k = 6; k < span - 4; k += 7) { const c = at((i0 + k) % N, FORK.lat, 1.1); fixed.add('neon', cyl(0.14, 0.14, 2.4, 6), { p: [c.x, c.y + 1.2, c.z] }); fixed.add('pink', sphere(0.4, 10, 8), { p: [c.x, c.y + 2.5, c.z] }); }
@@ -362,7 +373,7 @@ function decorate(ctx) {
 
     // the benchmarks board: a floating forecast over the infield, east of the orb, facing the climb
     const BX = ox + 11, BY = oy + 31, BZ = oz - 37, BYAW = 0.95;   // high over the far side of the orb, so it never hides the face
-    const bench = liveSign(THREE, ctx.group, 1400, 390, [BX, BY, BZ], BYAW, 36, 10, { intensity: 1.15 });
+    const bench = liveSign(THREE, ctx.group, fixed, 1400, 390, [BX, BY, BZ], BYAW, 36, 10, { intensity: 1.15 });
     const drawBench = rem => bench.draw((g, w, h) => {
       g.fillStyle = '#07060f'; g.fillRect(0, 0, w, h);
       g.strokeStyle = rem < 0 ? '#ff2a3c' : '#ff5cc8'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
@@ -383,10 +394,9 @@ function decorate(ctx) {
 
     // the infield slab, far below the orb, and the grey paperclip lattice spreading over it
     const slabY = oy - 25;
-    const slab = new THREE.Mesh(new THREE.CylinderGeometry(30, 31, 1.6, 44), plastic(0x272344, 0.55, 0.5));
-    slab.position.set(ox, slabY, oz); ctx.group.add(slab);
+    bake.geo(plastic(0x272344, 0.55, 0.5), new THREE.CylinderGeometry(30, 31, 1.6, 44).translate(ox, slabY, oz));
     const latIM = new THREE.InstancedMesh(S.paperclipGeometry(7, 0.3, 40, 5), new THREE.MeshStandardMaterial({ color: 0x9aa0ad, metalness: 0.8, roughness: 0.42, emissive: 0x23252e, emissiveIntensity: 0.5 }), 195);
-    latIM.frustumCulled = false; ctx.group.add(latIM);
+    latIM.boundingSphere = new THREE.Sphere(new THREE.Vector3(ox, slabY, oz), 40); ctx.group.add(latIM);
     const pieces = [];
     for (let ring = 0; ring < 6; ring++) {
       const rr = 3.5 + ring * 4.4, n = 10 + ring * 9;
@@ -396,10 +406,11 @@ function decorate(ctx) {
         pieces.push({ x: ox + Math.cos(a) * rad, z: oz + Math.sin(a) * rad, y: slabY + 1.15 + rng.range(0, 1.0), q, ord: Math.min(0.97, Math.max(0, Math.pow(rad / 30, 1.3) * 0.95 + rng.range(-0.04, 0.04))) });
       }
     }
+    pieces.sort((a, b) => a.ord - b.ord);                    // in the order they appear, so the ones still to come need not be drawn
     const LM = new THREE.Matrix4(), LV = new THREE.Vector3(), LS = new THREE.Vector3();
     const drawLattice = g => {
       pieces.forEach((p, k) => { const s = Math.max(0.001, sstep(p.ord, p.ord + 0.07, g)); LM.compose(LV.set(p.x, p.y, p.z), p.q, LS.setScalar(s)); latIM.setMatrixAt(k, LM); });
-      latIM.instanceMatrix.needsUpdate = true;
+      latIM.count = pieces.filter(p => p.ord < g).length; latIM.instanceMatrix.needsUpdate = true;
     };
     drawLattice(0.16);
 
@@ -437,6 +448,7 @@ function decorate(ctx) {
         LM.compose(LV.set(v.base.x, v.base.y + s / 2, v.base.z), CQ, LS.setScalar(s)); convIM.setMatrixAt(3 + k, LM);
       });
       rackIM.instanceMatrix.needsUpdate = true;
+      rackIM.visible = vanish > 0; convIM.visible = c > 0.35;   // neither is there to see before or after that
       const op = sstep(0.5, 1, c);
       overhead.forEach((o, k) => {
         const s = Math.max(0.001, 30 * op), p = at(o.i, 0, 22 - 9 * op);
@@ -467,7 +479,7 @@ function decorate(ctx) {
         lapFx.mood = fin ? 'evil' : lap >= 2 ? 'think' : 'happy'; face.userData.setMood(lapFx.mood);
         builtTo = fin ? 1 : laps <= 1 ? 0.55 : 0.55 + 0.25 * (lap - 1) / Math.max(1, laps - 2);
         lapFx.planet = fin ? 1 : laps <= 1 ? 0.1 : 0.1 + 0.32 * (lap - 1) / Math.max(1, laps - 2);
-        gates.forEach(g => g.children.forEach(m => { const mt = m.material; if (mt?.emissive) { if (mt.userData.origEmissive === undefined) mt.userData.origEmissive = mt.emissive.getHex(); mt.emissive.setHex(fin ? 0xff2a3c : mt.userData.origEmissive); } }));
+        gatesRed = fin;
       }
       if (fin && !flipped) {
         let lead = null, best = -Infinity;
@@ -491,7 +503,7 @@ function decorate(ctx) {
     });
   }
 
-  /* ----- server monoliths drifting in the dark (instanced: one draw per variant and part) ----- */
+  /* ----- server monoliths drifting in the dark (instanced) ----- */
   const clearOfMarks = (x, z, m) => anchors.every(a => Math.hypot(x - a.x, z - a.z) > a.r + m);
   const monos = [];
   for (let t = 0; monos.length < 24 && t < 6000; t++) {
@@ -506,23 +518,30 @@ function decorate(ctx) {
     monos.push({ x: CX + Math.cos(a) * r, y: rng.range(-40, 120), z: CZ + Math.sin(a) * r, h: rng.range(110, 160) });
   }
   const monoObjs = monos.map((m, k) => ({ v: k % 3, h: m.h, w: m.h * rng.range(0.18, 0.28), d: m.h * rng.range(0.07, 0.1), x: m.x, y: m.y, z: m.z, rx: rng.range(-0.25, 0.25), ry: rng() * Math.PI * 2, rz: rng.range(-0.25, 0.25), spin: rng.range(0.02, 0.07) * (rng() < 0.5 ? -1 : 1), ph: rng() * 6.28 }));
-  const unit = new THREE.BoxGeometry(1, 1, 1), monoMats = [0, 1, 2].map(v => { const g = S.monolith(v, { h: 1, w: 1, d: 1 }), mats = {}; g.traverse(o => { if (o.isMesh) mats[o.name || 'body'] = o.material; }); return mats; });
-  const inst = (mat, n) => { const im = new THREE.InstancedMesh(unit, mat, Math.max(1, n)); im.frustumCulled = false; im.count = n; ctx.group.add(im); return im; };
-  const monoBody = [0, 1, 2].map(v => inst(monoMats[v].body, monoObjs.filter(m => m.v === v).length));
-  const monoEdge = [0, 1, 2].map(v => inst(monoMats[v].edge, monoObjs.filter(m => m.v === v).length * 2));
-  const monoCap = inst(monoMats[0].cap, monoObjs.length * 2);
+  // three kinds of slab, the same but for the color of their lights: one draw for the slabs, one for their lit edges and dark caps
+  const unit = new THREE.BoxGeometry(1, 1, 1), tint = new THREE.Color(), n3 = monoObjs.length;
+  const inst = (mat, n) => { const im = new THREE.InstancedMesh(unit, mat, n); im.frustumCulled = false; ctx.group.add(im); return im; };
+  const monoBody = inst(S.glowByCopy(S.monolith(0, { h: 1, w: 1, d: 1 }).children[0].material), n3), monoTrim = inst(S.glowByCopy(), n3 * 4);
+  monoObjs.forEach((m, k) => {
+    monoBody.setColorAt(k, tint.set([0xffffff, 0xffc4ec, 0xc4f6ff][m.v]));
+    for (const e of [0, 1]) {
+      monoTrim.setColorAt(k * 4 + e, tint.set([0x35e0ff, 0xff5cc8, 0x9dff7a][m.v]).multiplyScalar(2.6));
+      monoTrim.setColorAt(k * 4 + 2 + e, tint.set(0x1a1d33).multiplyScalar(0.5));
+    }
+  });
   const _B = new THREE.Matrix4(), _L = new THREE.Matrix4(), _M = new THREE.Matrix4(), _E = new THREE.Euler(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3();
   const part = (im, k, lx, ly, lz, sx, sy, sz) => { _L.compose(_V.set(lx, ly, lz), _Q.identity(), _S.set(sx, sy, sz)); _M.multiplyMatrices(_B, _L); im.setMatrixAt(k, _M); };
   const drawMonos = time => {
-    const n = [0, 0, 0]; let c = 0;
-    for (const m of monoObjs) {
+    monoObjs.forEach((m, k) => {
       _E.set(m.rx, m.ry, m.rz); _Q.setFromEuler(_E); _B.compose(_V.set(m.x, m.y + Math.sin(time * 0.18 + m.ph) * 3, m.z), _Q, _S.set(1, 1, 1));
-      const k = n[m.v]++;
-      part(monoBody[m.v], k, 0, 0, 0, m.w, m.h, m.d);
-      part(monoEdge[m.v], k * 2, m.w / 2 + 0.05, 0, m.d / 2 + 0.05, 0.25, m.h, 0.25); part(monoEdge[m.v], k * 2 + 1, -m.w / 2 - 0.05, 0, m.d / 2 + 0.05, 0.25, m.h, 0.25);
-      part(monoCap, c++, 0, m.h / 2, 0, m.w + 0.8, 0.8, m.d + 0.8); part(monoCap, c++, 0, -m.h / 2, 0, m.w + 0.8, 0.8, m.d + 0.8);
-    }
-    for (const im of [...monoBody, ...monoEdge, monoCap]) im.instanceMatrix.needsUpdate = true;
+      part(monoBody, k, 0, 0, 0, m.w, m.h, m.d);
+      for (const e of [0, 1]) {
+        const s = e ? -1 : 1;
+        part(monoTrim, k * 4 + e, s * (m.w / 2 + 0.05), 0, m.d / 2 + 0.05, 0.25, m.h, 0.25);
+        part(monoTrim, k * 4 + 2 + e, 0, s * m.h / 2, 0, m.w + 0.8, 0.8, m.d + 0.8);
+      }
+    });
+    for (const im of [monoBody, monoTrim]) im.instanceMatrix.needsUpdate = true;
   };
   drawMonos(0);
   anim.push((dt, time) => { for (const m of monoObjs) m.ry += m.spin * dt; drawMonos(time); });
@@ -538,7 +557,7 @@ function decorate(ctx) {
   }
   const chipObjs = chips.map(c => ({ ...c, s: rng.range(14, 30), rx: rng.range(-1.1, 1.1), ry: rng() * 6.28, rz: rng.range(-1.1, 1.1), ax: rng.range(-0.04, 0.04), ay: rng.range(-0.06, 0.06), ph: rng() * 6.28 }));
   const chipIMs = [];
-  partsOf(S.chip({ size: 1 })).forEach(pt => { const im = new THREE.InstancedMesh(pt.geometry, pt.material, Math.max(1, chipObjs.length)); im.count = chipObjs.length; im.frustumCulled = false; ctx.group.add(im); chipIMs.push(im); });
+  partsOf(joined(S.chip({ size: 1 }))).forEach(pt => { const im = new THREE.InstancedMesh(pt.geometry, pt.material, Math.max(1, chipObjs.length)); im.count = chipObjs.length; im.frustumCulled = false; ctx.group.add(im); chipIMs.push(im); });
   const drawChips = time => {
     chipObjs.forEach((c, k) => { _E.set(c.rx, c.ry, c.rz); _Q.setFromEuler(_E); _M.compose(_V.set(c.x, c.y + Math.sin(time * 0.25 + c.ph) * 2, c.z), _Q, _S.setScalar(c.s)); for (const im of chipIMs) im.setMatrixAt(k, _M); });
     for (const im of chipIMs) im.instanceMatrix.needsUpdate = true;
@@ -547,9 +566,11 @@ function decorate(ctx) {
   anim.push((dt, time) => { for (const c of chipObjs) { c.rx += c.ax * dt; c.ry += c.ay * dt; } drawChips(time); });
 
   /* ----- colossal rings of light, far away at odd angles ----- */
+  let ringGlow = null;                                       // joined like the rest, but too far off to wear the fog
   const bigRings = [[150, -0.9, 0.18, 820, 120], [230, 2.3, 0.3, 980, 260], [110, 0.9, 0.12, 700, -60], [300, -2.6, 0.24, 1150, 420]].map(([R, a, tube, dist, y], k) => {
-    const g = S.lightRing(R, R * tube * 0.1, { color: gateCols[(k + 1) % 3], intensity: 2.2 });
-    fogless(g); g.position.set(CX + Math.cos(a) * dist, y, CZ + Math.sin(a) * dist);
+    const g = joined(S.lightRing(R, R * tube * 0.1, { color: gateCols[(k + 1) % 3], intensity: 2.2 }));
+    g.traverse(m => { if (!m.isMesh) return; if (!ringGlow) { ringGlow = m.material.clone(); ringGlow.onBeforeCompile = m.material.onBeforeCompile; ringGlow.fog = false; } m.material = ringGlow; });
+    g.position.set(CX + Math.cos(a) * dist, y, CZ + Math.sin(a) * dist);
     g.rotation.set(rng.range(-1.2, 1.2), rng() * 6.28, rng.range(-1.2, 1.2)); ctx.group.add(g);
     return { g, s: rng.range(0.01, 0.03) };
   });
@@ -584,8 +605,7 @@ function decorate(ctx) {
   }
   sc.group = belt;
   const rockTints = [0x8a8098, 0x6f6578, 0x9a8f86, 0x5c5466];
-  sc.instances(partsOf(P.rock(41, { r: 2.2 })), rocks.filter((_, k) => k % 3 === 0), { scale: [1.5, 9], tilt: 3, tints: rockTints, cast: false });
-  sc.instances(partsOf(P.rock(42, { r: 2.0 })), rocks.filter((_, k) => k % 3 === 1), { scale: [1.5, 8], tilt: 3, tints: rockTints, cast: false });
+  sc.instances(partsOf(P.rock(41, { r: 2.1 })), [...rocks.filter((_, k) => k % 3 === 0), ...rocks.filter((_, k) => k % 3 === 1)], { scale: [1.5, 8.5], tilt: 3, tints: rockTints, cast: false });
   sc.instances(partsOf(P.rock(43, { r: 1.6 })), [...rocks.filter((_, k) => k % 3 === 2), ...near], { scale: [1.2, 6], tilt: 3, tints: rockTints, cast: false });
   sc.group = ctx.group;
   anim.push(dt => { belt.rotation.y += dt * 0.004; });
@@ -609,31 +629,27 @@ function decorate(ctx) {
   { const pts = [], a0 = I(18.6), a1 = I(29.2), span = (a1 - a0 + N) % N; for (let k = 0; k <= 200; k++) { const i = (a0 + Math.round(span * k / 200)) % N; pts.push(at(i, edge(i, 1) + 22, 12 + Math.sin(k * 0.07) * 5)); } stream(pts, 60, 20, 1); }
   // under the hairpin
   { const pts = [], a0 = I(43), a1 = I(49.2), span = (a1 - a0 + N) % N; for (let k = 0; k <= 160; k++) { const i = (a0 + Math.round(span * k / 160)) % N; pts.push(at(i, -(edge(i, -1) + 6), -14 + Math.sin(k * 0.1) * 3)); } stream(pts, 50, 18, 0); }
-  const cubeCols = [0x35e0ff, 0xff5cc8];
-  const cubeMeshes = cubeCols.map((c, ci) => {
-    const n = streams.filter(s => s.color === ci).reduce((a, s) => a + s.count, 0);
-    const { geometry, material } = S.dataCube(c, 0.9);
-    const im = new THREE.InstancedMesh(geometry, material, n); im.frustumCulled = false; ctx.group.add(im); return im;
-  });
+  const cubeCount = ci => streams.filter(s => s.color === ci).reduce((a, s) => a + s.count, 0), blue = cubeCount(0), cubeN = blue + cubeCount(1);
+  const cubes = new THREE.InstancedMesh(S.dataCube(0.9), S.glowByCopy(), cubeN); cubes.frustumCulled = false; ctx.group.add(cubes);
+  for (let k = 0; k < cubeN; k++) cubes.setColorAt(k, tint.set(k < blue ? 0x35e0ff : 0xff5cc8).multiplyScalar(2.4));   // the blue ones, then the pink
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
   anim.push((dt, time) => {
-    const idx = [0, 0];
+    const idx = [0, blue];
     for (const s of streams) {
-      const im = cubeMeshes[s.color];
       for (let k = 0; k < s.count; k++) {
         const u = ((((k / s.count) + time * s.speed) % 1) + 1) % 1, f = u * (s.M - 1), j = Math.floor(f), w = f - j;
         const a = s.pts[j], b = s.pts[Math.min(s.M - 1, j + 1)];
         _p.set(a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w, a.z + (b.z - a.z) * w);
         const sc0 = s.hide[j] ? 0 : 0.6 + 0.4 * Math.sin(k * 1.7 + time * 3);
         _e.set(time * 0.9 + k, time * 1.3 + k * 0.5, 0); _q.setFromEuler(_e); _s.setScalar(sc0);
-        _m.compose(_p, _q, _s); im.setMatrixAt(idx[s.color]++, _m);
+        _m.compose(_p, _q, _s); cubes.setMatrixAt(idx[s.color]++, _m);
       }
     }
-    cubeMeshes.forEach(im => { im.instanceMatrix.needsUpdate = true; });
+    cubes.instanceMatrix.needsUpdate = true;
   });
 
   /* ----- arrow boards on the outside of every real corner, floating at road height ----- */
-  const chevL = [], chevR = [];
+  const chev = P.chevronBoard(0xff5cc8), chevR = partsOf(chev); chev.scale.x = -1; const chevL = partsOf(chev), chevAt = new THREE.Matrix4();
   for (const c of tr.corners) {
     const side = c.dir > 0 ? -1 : 1, n = Math.max(2, Math.min(5, Math.round(c.len / 15)));
     for (let k = 0; k < n; k++) {
@@ -641,15 +657,12 @@ function decorate(ctx) {
       const e = side > 0 ? tr.edgeL[i] : tr.edgeR[i];
       if (tr.gap[i]) continue;
       const lat = side * (edge(i, side) + (e === EDGE.WALL ? 1.6 : 2.4)), p = at(i, lat, 0.3);
-      (c.dir > 0 ? chevL : chevR).push({ x: p.x, y: p.y, z: p.z, yaw: faceRoad(i, side) });
+      chevAt.makeRotationY(faceRoad(i, side)).setPosition(p);
+      for (const part of c.dir > 0 ? chevL : chevR) bake.geo(part.material, part.geometry.clone().applyMatrix4(chevAt));
     }
   }
-  const chev = P.chevronBoard(0xff5cc8), chevFlip = P.chevronBoard(0xff5cc8); chevFlip.scale.x = -1;
-  sc.instances(partsOf(chev), chevR, { cast: false });
-  sc.instances(partsOf(chevFlip), chevL, { cast: false });
 
-  /* ----- floating holo boards with the slogans: one sign atlas, frames instanced ----- */
-  const boardFrames = makeBaker(ctx.group, false);
+  /* ----- floating holo boards with the slogans: one sign atlas ----- */
   BOARDS.forEach(([cp, side, off, up, text, big = false], k) => {
     const i = I(cp), p = at(i, side * (edge(i, side) + off), up), yaw = boardYaw(i, side, big ? 1.05 : 0.72);
     const [bg, fg] = BOARD_COLS[k % BOARD_COLS.length], w = big ? 26 : 18, h = big ? 7.2 : 5;
@@ -658,13 +671,15 @@ function decorate(ctx) {
     atlas.place(r, [p.x + fx * 0.02, p.y, p.z + fz * 0.02], yaw, w, h);
     atlas.place(r, [p.x - fx * 0.62, p.y, p.z - fz * 0.62], yaw + Math.PI, w, h);
     const frame = S.holoFrame({ w, h, color: big ? 0xffd23c : gateCols[k % 3] });
-    frame.position.copy(p); frame.rotation.y = yaw; boardFrames.add(frame, false);
+    frame.position.copy(p); frame.rotation.y = yaw; bake.add(frame, false);
   });
-  boardFrames.flush();
 
-  ctx.group.add(fixed.build({ pole: plastic(0x3a3f5c, 0.4, 0.6), beam: plastic(0x1d2038, 0.45, 0.5), neon: glow(0x35e0ff, 2.2), pink: glow(0xff5cc8, 2.2), green: plastic(0x1f7a46, 0.5), post: plastic(0x8d96a6, 0.35, 0.8) }, { cast: false }));
+  bake.builder(fixed, { pole: plastic(0x3a3f5c, 0.4, 0.6), beam: plastic(0x1d2038, 0.45, 0.5), neon: glow(0x35e0ff, 2.2), pink: glow(0xff5cc8, 2.2), green: plastic(0x1f7a46, 0.5), post: plastic(0x8d96a6, 0.35, 0.8) }, false);
+  bake.flush(); for (const m of still.children) m.userData.part = true;   // joinSolids takes these as one model's parts
+  ctx.group.add(still);
   atlas.flush();
   anim.push((dt, time) => agi(dt, time));
+  joinSolids(ctx.group);   // draw each landmark's plain colors at once, and everything in `still`
 }
 
 /* ---------- the signs: six words or fewer, read at speed ---------- */
@@ -914,15 +929,15 @@ function neonRoad(THREE, view) {
   mat.map = map; mat.emissiveMap = emi; mat.emissive.set(0xffffff); mat.emissiveIntensity = 1.05; mat.roughness = 0.35; mat.metalness = 0.2; mat.needsUpdate = true;
 }
 
-/** A panel with its own canvas, redrawn on demand. Returns { draw(fn) }. */
-function liveSign(THREE, group, w, h, c, yaw, mw, mh, { intensity = 1.0 } = {}) {
+/** A panel with its own canvas, redrawn on demand; its back is baked with the other fixed parts. Returns { draw(fn) }. */
+function liveSign(THREE, group, fixed, w, h, c, yaw, mw, mh, { intensity = 1.0 } = {}) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const q = new Quads(); q.panel(c, yaw, mw, mh, [0, 0, 1, 1]);
   const mesh = new THREE.Mesh(q.geometry(THREE), new THREE.MeshStandardMaterial({ color: 0x000000, map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: intensity, roughness: 0.5 }));
   mesh.matrixAutoUpdate = false; group.add(mesh);
   const back = new Quads(); back.panel([c[0] - Math.sin(yaw) * 0.15, c[1], c[2] - Math.cos(yaw) * 0.15], yaw + Math.PI, mw + 0.6, mh + 0.6, [0, 0, 1, 1]);
-  const bm = new THREE.Mesh(back.geometry(THREE), plastic(0x1d2038, 0.5, 0.4)); bm.matrixAutoUpdate = false; group.add(bm);
+  fixed.add('beam', back.geometry(THREE));
   const g = cv.getContext('2d');
   return { draw(fn) { fn(g, w, h); tex.needsUpdate = true; } };
 }
@@ -930,11 +945,11 @@ function liveSign(THREE, group, w, h, c, yaw, mw, mh, { intensity = 1.0 } = {}) 
 /* ---------- AGI IN: 2 YEARS, on top of the start gantry. It nearly gets there every lap, then resets. ---------- */
 function countdownBoard(ctx, fixed, i0, at, facing) {
   const { THREE, view } = ctx, tr = ctx.track, yaw = facing(i0), c = at(i0, 0, 14.2), W = 21, H = 6.6;
-  const sign = liveSign(THREE, ctx.group, 1024, 322, [c.x, c.y, c.z], yaw, W, H, { intensity: 1.1 });
+  const sign = liveSign(THREE, ctx.group, fixed, 1024, 322, [c.x, c.y, c.z], yaw, W, H, { intensity: 1.1 });
   const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
   // the gantry's own name board, facing the grid, is taken over by the same countdown in one line
   const b0 = at(i0, 0, 8.6), BW = tr.hwL[i0] + tr.hwR[i0] + 1.5 + 4.6;
-  const beam = liveSign(THREE, ctx.group, 2048, 166, [b0.x + fx * 0.76, b0.y, b0.z + fz * 0.76], yaw, BW, 2.2, { intensity: 1.0 });
+  const beam = liveSign(THREE, ctx.group, fixed, 2048, 166, [b0.x + fx * 0.76, b0.y, b0.z + fz * 0.76], yaw, BW, 2.2, { intensity: 1.0 });
   for (const s of [-1, 1]) fixed.add('pole', cyl(0.22, 0.22, 2.2, 8), { p: [c.x + rx * s * 7, c.y - H / 2 - 0.9, c.z + rz * s * 7] });
   fixed.add('neon', box(W + 1.0, 0.3, 0.3, 0.1, 1), { p: [c.x, c.y + H / 2 + 0.45, c.z], r: [0, yaw, 0] });
   fixed.add('neon', box(W + 1.0, 0.3, 0.3, 0.1, 1), { p: [c.x, c.y - H / 2 - 0.45, c.z], r: [0, yaw, 0] });
@@ -1021,7 +1036,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
     // the screen and under the road's rail before it read: #397).
     const CX = 20;
     atlas.place(conv, W(CX, 5.6, zf), F.yaw, 92, 8.6);
-    const counter = liveSign(THREE, ctx.group, 1024, 200, W(CX, 21, zf), F.yaw, 96, 18.75, { intensity: 1.2 });
+    const counter = liveSign(THREE, ctx.group, fixed, 1024, 200, W(CX, 21, zf), F.yaw, 96, 18.75, { intensity: 1.2 });
     let made = 41337421906, shown = -1, tick = 0;
     const drawCounter = () => counter.draw((g, w, h) => {
       g.fillStyle = '#07060f'; g.fillRect(0, 0, w, h);
@@ -1033,12 +1048,12 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
     drawCounter();
     // the tractor beam reaching out of the intake
     const beamLen = 230, bg = new THREE.CylinderGeometry(30, 78, beamLen, 32, 1, true); bg.translate(0, -beamLen / 2, 0);
-    const beam = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0x7a5cff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0x7a5cff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     const m0 = W(...U.mouth); beam.position.set(m0[0], m0[1], m0[2]); beam.rotation.set(0, F.yaw, -Math.PI / 2); ctx.group.add(beam);
     // raw materials drifting into the intake: trees, cars, houses, a grandstand with its crowd still in it
     const types = [[S.junkTree(), 2.0], [S.junkCar(), 4.0], [S.junkHouse(), 3.5], [S.junkStand(), 2.8]], PER = 7, LIFE = 24;
     const junk = types.map(([model, s0], t) => {
-      const parts = partsOf(model), list = [];
+      const parts = partsOf(joined(model)), list = [];
       for (let k = 0; k < PER; k++) list.push({ ph: (k + t / types.length) / PER, s0: s0 * rng.range(0.85, 1.15), sx: -270 + rng.range(-25, 25), sy: rng.range(0, 60), sz: rng.range(-70, 40), a: rng.range(-0.6, 0.6), b: rng.range(-0.5, 0.5), sw: rng() * 6.28 });
       // Every piece stays inside this volume as it spirals from the intake field to the mouth.
       const center = new THREE.Vector3(...W(-185, 25, -36));

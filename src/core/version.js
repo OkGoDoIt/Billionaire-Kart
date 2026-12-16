@@ -1,9 +1,12 @@
-/* The race version: which code will decide a race on this device. Everyone in an online race must have the same one
-   (docs/native/offline-updates.md). tools/build-site.mjs publishes each file that can change a race with one extra last
-   line, which records that file's hash when the file runs; this joins what was recorded. So the answer is about the
-   code in memory: a page that loaded half of it before a deploy and half after reports a version nobody published.
-   Used in the browser and by the site builder, so it needs nothing but plain JavaScript (an app's own pages are not a
-   secure context on iPhone, where crypto.subtle is missing). */
+/* The race version: which code decides a race on this device. Everyone in an online race must have the same one
+   (docs/native/offline-updates.md). It is a fingerprint of the list in race-files.js, which names every file that can
+   change a race. tools/build-site.mjs writes that list into the published copy, and gives each of those files one extra
+   last line that records its own hash when it runs. A file that ran and is not the one on the list, because half the
+   page was loaded before a deploy, or a track was fetched after one, or a cache kept an old copy, makes the version
+   "mixed", which no site ever publishes.
+   Used in the browser and by the site builder, so it needs nothing but plain JavaScript (crypto.subtle is missing on
+   pages that are not a secure context). */
+import files from './race-files.js';
 
 /** One version for a set of files: { path: hash }. 14 hex characters; '' for no files. */
 export function raceFingerprint(files) {
@@ -20,6 +23,9 @@ export function raceFingerprint(files) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
 }
 
-/** This page's race version, or '' for files served straight from the repository. Ask only once the online modules
-    (src/net/) have loaded: they count too. */
-export const raceVersion = () => raceFingerprint(globalThis.BKR || {});
+/** This page's race version now: '' for files served straight from the repository, 'mixed' for a page put together from
+    two. Files can still arrive (a track, the online modules), so ask again when they have. */
+export function raceVersion() {
+  const ran = globalThis.BKR || {};
+  return Object.keys(ran).some(path => ran[path] !== files[path]) ? 'mixed' : raceFingerprint(files);
+}

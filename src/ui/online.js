@@ -397,6 +397,8 @@ export class Online {
       A._clearScene();
       const room = this.room;
       if (room?.phase !== 'race' || !room.race) { this.show('online'); return; }
+      // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
+      if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return; }
       const session = A.session = new RaceSession(A, { net: { conn: this.conn, room, me: this.you, NetRace: this.NetRace }, auto: this.auto });
       if (this.laps) session.race.laps = this.laps;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];

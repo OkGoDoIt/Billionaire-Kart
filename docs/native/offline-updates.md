@@ -38,10 +38,10 @@ with a complete copy.
 
 ## The race version
 
-`tools/build-site.mjs` starts from the files that run a race (`RACE_ROOTS`) and follows their real imports. That takes in
-the tracks, physics, items, AI, kart stats, cups, netcode, the scenery modules that track files import, and three.js.
-`src/game/session.js` and `src/ui/online.js` are added by name, because they set a race up. The build stops if a file in
-`src/race/`, `src/track/`, `src/tracks/`, or `src/net/` is not covered.
+`tools/build-site.mjs` starts from every script in `src/race/`, `src/track/`, `src/tracks/`, and `src/net/`, and the lists of
+tracks, racers, and cups, and follows their real imports. That takes in the physics, items, AI, kart stats, netcode, the
+scenery modules that track files import, and three.js. `src/game/session.js` and `src/ui/online.js` are added by name,
+because they set a race up. A track that is fetched only when it is wanted counts like any other.
 
 Each of those files is published with one extra last line, which records the hash of its own content when it runs:
 
@@ -49,10 +49,12 @@ Each of those files is published with one extra last line, which records the has
 ;(globalThis.BKR??={})["src/race/kart.js"]="1a2b3c4d5e6f";
 ```
 
-`raceVersion()` in `src/core/version.js` hashes what was recorded. So the version a page reports is the version of the
-code in its memory. A page that loaded half its files before a deploy and half after, or got an old file from a cache,
-reports a version that no site ever published, and the server turns it away. Files served straight from the repository
-have no such line. Their version is empty, and a development server without `race.txt` accepts it.
+The builder also writes the whole list into `src/core/race-files.js`. `raceVersion()` in `src/core/version.js` is the
+fingerprint of that list, provided that every race file that has run so far is the one on it. A page that loaded half its
+files before a deploy and half after, fetched a track after one, or got an old file from a cache reports `mixed`, which
+no site ever publishes, and the server turns it away. The page asks again just before each online race. Files served
+straight from the repository have no such line and an empty list. Their version is empty, and a development server
+without `race.txt` accepts it.
 
 The server reads `race.txt` from the folder the site is served from (`Kart:SiteRoot`) every two seconds. A deploy of
 the site alone, a deploy of both, and a rollback therefore need no extra step, and the two cannot disagree for longer

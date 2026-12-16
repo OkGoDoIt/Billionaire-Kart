@@ -10,7 +10,8 @@
      version.txt   the commit
      race.txt      the race version: a fingerprint of the code that decides a race (src/core/version.js)
      bundle.json   {"v":1,"sha","at","contract","race","files":{"<path>":["<sha256>",<bytes>]}}: every file an app runs
-   and each file that decides a race gets one last line that records its own hash when it runs.
+   Each file that decides a race also gets one last line that records its own hash when it runs, and the list of them all
+   goes into src/core/race-files.js.
 
    --stamp copies from the committed HEAD (git archive), never from the working tree, so uncommitted edits and ignored
    files cannot ship. The apps and CI use it. --commit and --time name the commit of a tree that is already an exact
@@ -45,13 +46,13 @@ const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */
 const NEVER = ['assets/bliss.jpg'];
 
-/* The code that decides a race: these files and everything they import. The tracks bring their scenery modules along,
-   which is more than needed; a file too many costs an update, a file too few an unfair race. */
-const RACE_ROOTS = ['src/race/race.js', 'src/net/netrace.js', 'src/net/conn.js', 'src/content/tracks.js', 'src/content/racers.js', 'src/content/cups.js'];
+/* The code that decides a race: every script in these folders, these lists of content, and everything any of them
+   import. The tracks bring their scenery modules along, which is more than needed; a file too many costs an update, a
+   file too few an unfair race. */
+const RACE_DIRS = ['src/race', 'src/track', 'src/tracks', 'src/net'];
+const RACE_CONTENT = ['src/content/tracks.js', 'src/content/racers.js', 'src/content/cups.js'];
 /* They set a race up, but most of what they import only draws it: counted without their imports. */
 const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
-/* Every script in these folders must be covered, so a new file cannot be missed. */
-const RACE_DIRS = ['src/race', 'src/track', 'src/tracks', 'src/net'];
 /* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
    outside them, and no app would ever update again. */
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
@@ -72,7 +73,7 @@ async function list(dir = '') {
 }
 
 /** The files that decide a race, from their real imports in the built copy. */
-function raceFiles() {
+async function raceFiles() {
   const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(readFileSync(join(OUT, 'index.html'), 'utf8'))[1]).imports;
   const target = (from, spec) => {
     if (spec.startsWith('.')) return posix.normalize(posix.join(posix.dirname(from), spec));
@@ -81,7 +82,7 @@ function raceFiles() {
     return posix.normalize(map[key] + spec.slice(key.length));
   };
   const IMPORT = /(?:^|[;\n])\s*(?:import|export)\b[^'"();]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[;\n])\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
-  const seen = new Set(RACE_ALONE), todo = [...RACE_ROOTS];
+  const seen = new Set(RACE_ALONE), todo = [...RACE_CONTENT, ...(await Promise.all(RACE_DIRS.map(d => list(d)))).flat().filter(p => p.endsWith('.js'))];
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;
@@ -114,10 +115,7 @@ try {
   await mkdir(OUT, { recursive: true });
   for (const f of FILES) await cp(join(from, f), join(OUT, f));
   for (const d of DIRS) await cp(join(from, d), join(OUT, d), { recursive: true, filter: keep });
-  // worked out for every build, so a race file that nothing covers stops the first one that has it
-  const deciding = raceFiles();
-  const missed = (await list()).filter(p => p.endsWith('.js') && RACE_DIRS.some(d => p.startsWith(d + '/')) && !deciding.includes(p));
-  if (missed.length) throw new Error(`not covered by the race version: ${missed.join(', ')} (see RACE_ROOTS in tools/build-site.mjs)`);
+  const deciding = await raceFiles();   // in every build, so an import it cannot follow stops the first one that has it
   if (sha) {
     const hashes = {};
     for (const p of deciding) {
@@ -125,6 +123,7 @@ try {
       await appendFile(join(OUT, p), `\n;(globalThis.BKR??={})[${JSON.stringify(p)}]="${hashes[p]}";\n`);
     }
     race = raceFingerprint(hashes);
+    await writeFile(join(OUT, 'src/core/race-files.js'), `export default ${JSON.stringify(hashes, null, 1)};\n`);
     await writeFile(join(OUT, 'version.txt'), sha + '\n');
     const files = {};
     for (const p of await list()) if (!NOT_IN_APP(p)) { const data = await readFile(join(OUT, p)); files[p] = [sha256(data), data.length]; }

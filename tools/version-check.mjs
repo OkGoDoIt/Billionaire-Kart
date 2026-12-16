@@ -40,6 +40,7 @@ process.on('exit', cleanUp);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
 
 try {
+  if (await fetch(BASE + 'healthz').then(() => true, () => false)) throw new Error(`something else is using port ${PORT}`);
   execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('createdb', [DB]);
   deploy(A);
@@ -141,6 +142,7 @@ try {
   ok(three.loads === 1 && await online(three) === 'stuck' && /Couldn’t update the game/.test(await words(three)), `after one reload it stops and says so: "${await words(three)}"`);
   await shot(three, 'stuck');
   await three.unroute('**/src/race/kart.js');
+  ok(await version(three) === 'mixed', 'its own version says so too');
   await press(three, 'Try again');
   ok(await three.waitForFunction(() => window.BK?.app?.online?.state === 'ready', null, { timeout: 60000 }).then(() => true, () => false), 'Try again works once the file is right');
 } catch (e) { ok(false, e.stack || String(e)); }

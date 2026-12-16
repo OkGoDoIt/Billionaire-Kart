@@ -40,6 +40,7 @@ public sealed record KartSettings
     public int AnalyticsKeepDays { get; init; }
     public int AnalyticsEventsPerVisit { get; init; }
     public int AnalyticsBatchesPerAddress { get; init; }
+    public int FrontPageTotalsFrom { get; init; }
 
     public double CpuMu(CpuLevel level) => level switch
     {
@@ -108,6 +109,8 @@ public sealed record SettingDef(
         new("AnalyticsKeepDays", "Analytics", "Analytics lifetime", "Visits and their events are kept this long after the visit was last seen.", SettingKind.Integer, "730", 1, 3650, Unit: "days"),
         new("AnalyticsEventsPerVisit", "Analytics", "Events per visit", "Events past this many in one visit are not stored. A long visit sends a few hundred.", SettingKind.Integer, "5000", 100, 100000),
         new("AnalyticsBatchesPerAddress", "Analytics", "Reports per address in 10 minutes", "More reports than this from one network address are refused. One game sends about 10.", SettingKind.Integer, "1200", 10, 100000),
+
+        new("FrontPageTotalsFrom", "Website", "Show race totals from", "The front page shows its totals, and the most raced track and mogul, once this many races have been finished. Until then it leaves them out. A change takes up to five minutes to show.", SettingKind.Integer, "1000", 0, 1000000000, Unit: "finishes"),
 
         new("Tracks", "Content", "Tracks", "Track ids, separated by commas. Used for random picks and public offers.", SettingKind.List, string.Join(", ", AllTracks)),
         new("Cups", "Content", "Cups", "One cup per line: the cup id, a colon, and its four track ids.", SettingKind.Map,
@@ -233,6 +236,7 @@ public sealed record SettingDef(
             AnalyticsKeepDays = I("AnalyticsKeepDays"),
             AnalyticsEventsPerVisit = I("AnalyticsEventsPerVisit"),
             AnalyticsBatchesPerAddress = I("AnalyticsBatchesPerAddress"),
+            FrontPageTotalsFrom = I("FrontPageTotalsFrom"),
             TrackMinRaceSeconds = ParseMap(S("TrackMinRaceSeconds"), out _)
                 .ToDictionary(kv => kv.Key, kv => double.Parse(kv.Value[0], Inv)),
         };

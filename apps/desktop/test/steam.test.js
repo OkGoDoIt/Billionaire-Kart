@@ -49,6 +49,7 @@ test('the driver asks for the two notices the library lacks, and lets go of them
 test('Join Game is there while the room can be joined, and no longer', () => {
   const { kit, told } = up();
   assert.equal(told.presence.connect, undefined);
+  assert.ok(kit.caps.includes('rooms')); assert.deepEqual(up({}, { caps: ['rooms'] }).kit.caps.filter(c => c === 'rooms'), ['rooms']);   // or the page says nothing of its room
   kit.page('room.state', { room: ROOM });
   assert.deepEqual(told.presence, { connect: '+bkroom BCDF', steam_player_group: 'BCDF', steam_player_group_size: '2', steam_display: '#FriendsRoom' });
   kit.page('room.state', { room: { ...ROOM, members: 8 } }); assert.equal(told.presence.connect, undefined);     // full

@@ -74,7 +74,8 @@ function saveFolder(base, opts) {
 function attach(kit, { steam = client, open = url => require('electron').shell.openExternal(url), every = setInterval, later = setTimeout, scaleOf = win => require('electron').screen.getDisplayMatching(win.getBounds()).scaleFactor } = {}) {
   if (!steam) return;
   const appId = Number(kit.pkg?.steamAppId) || 0;
-  kit.caps.push('services', 'services.achievements', 'services.leaderboards', 'invite', 'textInput');
+  // (rooms: what the page says of its room, which other features of the app may have asked for already)
+  for (const cap of ['services', 'services.achievements', 'services.leaderboards', 'invite', 'textInput', 'rooms']) if (!kit.caps.includes(cap)) kit.caps.push(cap);
   kit.fields.invites = [];
 
   /* ---- the player ---- */

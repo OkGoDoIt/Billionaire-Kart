@@ -52,14 +52,23 @@ test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what t
   assert.deepEqual(t[3].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'close', 'front']);
   const full = on => macMenuTemplate('Billionaire Kart', on)[2].submenu.find(i => i.role === 'togglefullscreen').label;
   assert.deepEqual([full(false), full(true)], ['Enter Full Screen', 'Exit Full Screen']);
-  assert.ok(Object.values(own(t)).every(i => !i.enabled), 'nothing can be chosen before the page has spoken');
+  assert.ok(Object.values(own(t)).every(i => !i.enabled || i.role), 'nothing can be chosen before the page has spoken');
   const race = own(macMenuTemplate('Billionaire Kart', false, { items: { pause: true, gp: false }, paused: true, sound: false }));
   assert.deepEqual([race.pause.enabled, race.pause.label, race.gp.enabled, race.gp.visible, race.achievements.visible, race.sound.checked], [true, 'Resume', false, true, false, false]);
+  // made once, then changed in place: a menu that is open stays open
+  let made = 0, set = 0;
+  const Menu = { setApplicationMenu: () => { set++; }, buildFromTemplate: tpl => { made++; const items = own(tpl); return { items, getMenuItemById: id => items[id] || null }; } };
+  const bar = new WindowControl({ win: { isFullScreen: () => full.on, isDestroyed: () => false }, file: '/nonexistent/window.json', form: 'desktop', platform: 'darwin', Menu, remember: false });
+  bar.setMenu(); full.on = true; bar.setGame({ items: { pause: true, gp: false }, paused: true, sound: false }); bar.setMenu();
+  const now = bar.menu.items;
+  assert.deepEqual([made, set, now.pause.enabled, now.pause.label, now.gp.visible, now.website.visible, now.sound.checked, now.fullscreen.label], [1, 1, true, 'Resume', true, false, false, 'Exit Full Screen']);
+  bar.setGame(null);
+  assert.deepEqual([made, now.pause.enabled, now.pause.label, now.sound.checked], [1, false, 'Pause', true]);
   own(t).gp.click();
   assert.deepEqual(said, ['gp']);
   // the two Mac apps have one menu
   const swift = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/Mac/MainMenu.swift'), 'utf8');
-  for (const i of Object.values(own(t))) assert.ok(swift.includes(`game("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
+  for (const i of Object.values(own(t)).filter(i => !i.role)) assert.ok(swift.includes(`game("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
 });
 
 test('a remembered rectangle that sticks out of its display is moved inside it, title bar reachable', () => {

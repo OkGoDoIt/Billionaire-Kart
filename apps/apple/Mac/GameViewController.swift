@@ -166,7 +166,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             "platform": "macos", "os": "macos", "form": "desktop", "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "bundledBuild": bundledBuild, "kept": versions.onKept,
-            "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "problems": problems.pending,
+            "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "problems": problems.pending, "trail": problems.lastTrail ?? NSNull(),
         ]
     }
 

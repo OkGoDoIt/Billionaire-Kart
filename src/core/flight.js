@@ -3,7 +3,8 @@
    with it. So each step that matters is written to localStorage as it begins. A page that ends in an orderly way takes
    its trail away again; the next page to start finds the trail of one that did not, and reports it at once (`crash` or
    `vanished`, docs/problems.md). src/core/tally.js owns this: it opens the trail, closes it, and sends what is found,
-   and while statistics are turned off nothing is written at all.
+   and while statistics are turned off nothing is written at all. Inside an app the app keeps a copy (P.keepTrail): a
+   browser engine writes localStorage to the disk seconds later, so it outlives the page but not the whole app.
 
    Steps come from what the tally records anyway, and from step() where a race is built. Never call step() from a frame
    of a race. Nothing here throws, and nothing typed by a player and no room code goes in. Imports nothing. */
@@ -16,7 +17,7 @@ const LATE_MS = 60000;           // a race that is not being driven this long af
 const BEAT_MS = 15000;           // a visible page says it is still there this often (on the tally's timer)
 const SAME_TAB_MS = 90000;       // the same tab, back within this: its page died and was loaded again
 
-let id = null, visit = null, trail = null, wrote = 0, release = null, measure = null, late = 0, onLate = null, cameBack = 0;
+let keep = null, id = null, visit = null, trail = null, wrote = 0, release = null, measure = null, late = 0, onLate = null, cameBack = 0;
 const read = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
 
 /** What a step may say: a few plain facts, never a name, a code, or an address. */
@@ -37,7 +38,7 @@ const PHASE = {
 
 function write() {
   if (!trail) return;
-  try { trail.at = wrote = Date.now(); trail.v = visit(); localStorage.setItem(id, JSON.stringify(trail)); } catch { /* full or private: this visit goes without */ }
+  try { trail.at = wrote = Date.now(); trail.v = visit(); const text = JSON.stringify(trail); keep?.(text); localStorage.setItem(id, text); } catch { /* full or private: this visit goes without */ }
 }
 
 /** Something began. Written at once: what comes next may be the last thing this page does. */
@@ -79,12 +80,13 @@ export function hidden(yes) { if (!trail || !!trail.hid === yes) return; if (!ye
 /** An orderly end: closed, reloaded, or on to another page. */
 export function end() {
   disarm(); release?.(); release = null;
+  if (id) keep?.('');
   try { if (id) localStorage.removeItem(id); } catch { /* no storage */ }
 }
 
-/** Begin this page's trail. `about()` gives the visit it belongs to, as it is then known; `app`: the page runs alone, in an app. */
-export function open(about) {
-  visit = about;
+/** Begin this page's trail. `about()` gives the visit it belongs to, as it is then known; `copy(text)` has the app keep it too. */
+export function open(about, copy = keep) {
+  visit = about; keep = copy;
   const name = about().visit;
   if (id && id !== TRAIL + name) end();
   id = TRAIL + name;
@@ -107,9 +109,10 @@ async function living(app) {
 }
 
 let before = null;
-/** The trails there were when this page began, and the visit its tab had last: read before open() writes. */
-export function look() {
-  before = { tab: null, keys: [] };
+/** The trails there were when this page began (`kept`: the app's copy of the last one), and the visit its tab had last: read before open() writes. */
+export function look(kept = null) {
+  before = { tab: null, keys: [], kept: null };
+  try { const t = kept && JSON.parse(kept); if (t?.v?.visit && Array.isArray(t.steps)) before.kept = t; } catch { /* cut short */ }
   try {
     before.tab = sessionStorage.getItem(TAB);
     for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key?.startsWith(TRAIL)) before.keys.push(key); }
@@ -127,10 +130,12 @@ export function look() {
  * A page that was off the screen is none of these: systems end those all the time.
  */
 export async function ended(app, died, missing = () => {}) {
-  if (!before?.keys.length) return [];
+  if (!before?.keys.length && !before?.kept) return [];
   const alive = await living(app), out = [], t0 = Date.now();
-  for (const key of before.keys) {
-    const t = read(key);
+  const { kept } = before, own = kept && TRAIL + kept.v.visit;
+  for (const key of new Set([...before.keys, ...(own ? [own] : [])])) {
+    let t = read(key);
+    if (key === own && !(t?.at >= kept.at)) t = kept;   // the app's copy is the later one
     if (!t?.v?.visit || !Array.isArray(t.steps)) { try { localStorage.removeItem(key); } catch { /* no storage */ } continue; }
     if (key === id) continue;
     if (alive(key, t)) { missing(key); continue; }

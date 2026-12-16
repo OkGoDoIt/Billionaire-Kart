@@ -261,7 +261,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
-            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others, "problems": problems.pending,
+            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others, "problems": problems.pending, "trail": problems.lastTrail ?? NSNull(),
         ]
     }
 

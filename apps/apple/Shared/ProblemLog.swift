@@ -11,11 +11,12 @@ import os
 /// The next page gets the list at its first line (BKShell.problems), sends it with the play statistics, and answers
 /// `problems.taken`. What no page has taken after `patience`, because none came up, goes from here. The player's switch
 /// for statistics holds: the page says `problems.sharing`, and while it is off nothing is kept and nothing is sent.
-/// Everything on the main thread, but the writing.
+/// It also keeps a copy of the page's own trail (src/core/flight.js): WebKit writes localStorage to the disk a moment later,
+/// so what is only there can be lost with the app. Everything on the main thread, but the writing.
 final class ProblemLog {
     static let most = 20, patience: TimeInterval = 45
 
-    private let file: URL, run: URL
+    private let file: URL, run: URL, trailFile: URL
     private let address: URL?
     /// What the app is, for a report that goes without a page.
     private let facts: () -> [String: Any]
@@ -23,7 +24,10 @@ final class ProblemLog {
     private(set) var sharing = true
     /// The oldest first: { id, kind, at?, … }, plain JSON.
     private(set) var pending: [[String: Any]] = []
-    /// The list that BKShell carries has changed.
+    /// The page's trail as it is now, and the one of a page that did not end as it should, which is for the next page.
+    private var trail = ""
+    private(set) var lastTrail: String?
+    /// What BKShell carries of this has changed.
     var onChange: () -> Void = {}
     private var waiting: DispatchWorkItem?
     private var sending = false
@@ -33,12 +37,14 @@ final class ProblemLog {
     init(folder: URL, server: String, facts: @escaping () -> [String: Any]) {
         file = folder.appendingPathComponent("problems.json")
         run = folder.appendingPathComponent("run.json")
+        trailFile = folder.appendingPathComponent("trail.txt")
         address = URL(string: server + "/api/problem")
         self.facts = facts
         if let saved = (try? Data(contentsOf: file)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
             sharing = saved["sharing"] as? Bool ?? true
             pending = saved["list"] as? [[String: Any]] ?? []
         }
+        if let left = try? String(contentsOf: trailFile, encoding: .utf8), !left.isEmpty { lastTrail = left }
         lookBack()
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -89,7 +95,18 @@ final class ProblemLog {
         p["left_mb"] = ProblemLog.memoryLeft()   // the app's own allowance, not the page's: Apple tells nobody that one
         p["warned"] = warnedAt.map { Int(Date().timeIntervalSince($0)) }
         p["thermal"] = DeviceInfo.word(for: ProcessInfo.processInfo.thermalState)
+        if !trail.isEmpty { lastTrail = trail }
         note("page_ended", p)
+    }
+
+    private func keep(trail text: String) {
+        guard sharing || text.isEmpty else { return }
+        trail = text
+        disk.async { [trailFile] in try? Data(text.utf8).write(to: trailFile, options: .atomic) }
+        if lastTrail != nil {
+            lastTrail = nil
+            onChange()
+        }
     }
 
     func taken(_ ids: [String]) {
@@ -103,7 +120,10 @@ final class ProblemLog {
     func share(_ on: Bool) {
         guard on != sharing else { return }
         sharing = on
-        if !on { pending = [] }
+        if !on {
+            pending = []
+            keep(trail: "")
+        }
         save()
         onChange()
     }
@@ -160,9 +180,10 @@ final class ProblemLog {
         }.resume()
     }
 
-    /// The page's two words about the list.
+    /// The page's words.
     func listen(on bridge: BridgeHost) {
         bridge.onNotice("problems.taken", cap: "problems") { [weak self] a in self?.taken((a["ids"] as? [Any] ?? []).prefix(64).compactMap { $0 as? String }) }
+        bridge.onNotice("problems.trail", cap: "problems") { [weak self] a in if let text = a.string("text", max: 32_768) { self?.keep(trail: text) } }
         bridge.onNotice("problems.sharing", cap: "problems") { [weak self] a in if let on = a.bool("on") { self?.share(on) } }
     }
 

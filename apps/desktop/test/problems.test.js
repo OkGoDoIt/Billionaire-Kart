@@ -15,8 +15,10 @@ test('what went wrong waits for a page, goes without one, and keeps to the switc
 
   const a = start();
   assert.deepEqual(kinds(a), []);
-  a.state('on'); a.note('page_ended', { by: 'render_process', reason: 'oom' }); a.fault(new Error('boom'));
+  a.state('on'); a.trail('{"v":1}'); assert.equal(a.lastTrail, null, 'a page that goes on is nobody\'s past');
+  a.pageEnded({ by: 'render_process', reason: 'oom' }); assert.equal(a.lastTrail, '{"v":1}'); a.fault(new Error('boom'));
   const b = start();   // the run before never said that it ended
+  assert.equal(b.lastTrail, '{"v":1}'); b.trail(''); assert.equal(start().lastTrail, null, 'a page that ended as it should leaves none');
   assert.deepEqual(kinds(b), ['page_ended', 'app_crash', 'page_ended']);
   assert.deepEqual([b.pending[2].sure, b.pending[2].at], ['likely', undefined]);
   assert.equal(timer.ms, WAIT_MS);

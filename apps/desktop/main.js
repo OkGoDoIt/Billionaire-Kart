@@ -255,7 +255,7 @@ function ready() {
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
     if (d.reason === 'clean-exit') return;
-    problems.note('page_ended', { by: 'render_process', reason: d.reason, code: d.exitCode, away: ctl.hidden, screen: gone });   // before the next page is loaded, which is told
+    problems.pageEnded({ by: 'render_process', reason: d.reason, code: d.exitCode, away: ctl.hidden, screen: gone });   // before the next page is loaded, which is told
     device.webProcessEnded(); ctl.onCrash(d.reason);
   });
 
@@ -320,7 +320,7 @@ function bootData() {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units: UNITS,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
-    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), problems: problems.pending,
+    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), problems: problems.pending, trail: problems.lastTrail,
   };
 }
 
@@ -369,6 +369,7 @@ function onMessage(from, raw) {
       device.info().then(value => reply(id, value));
       return;
     case 'problems.taken': return problems.taken(args.ids);
+    case 'problems.trail': return problems.trail(args.text);
     case 'problems.sharing': return problems.share(args.on);
     case 'update.get': {
       if (!id) return;

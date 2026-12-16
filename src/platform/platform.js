@@ -226,6 +226,9 @@ const P = {
       no page takes the app sends by itself, unless statistics are turned off. */
   problems: Array.isArray(shell?.problems) ? shell.problems.filter(p => p && typeof p.id === 'string' && typeof p.kind === 'string').slice(0, 20) : [],
   problemsTaken(ids) { if (has('problems')) notify('problems.taken', { ids }); },
+  /** The trail (src/core/flight.js) of the page or the run before this one, where it did not end as it should, as the app kept it. */
+  lastTrail: typeof shell?.trail === 'string' ? shell.trail : null,
+  keepTrail: has('problems') ? text => notify('problems.trail', { text }) : null,
   shareProblems(on) { if (has('problems')) notify('problems.sharing', { on: !!on }); },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {

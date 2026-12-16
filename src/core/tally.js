@@ -155,7 +155,7 @@ function start() {
   if (typeof window === 'undefined' || !hasServer()) return;
   if (!sharing()) return forget();
   P.shareProblems(true);
-  flight.look();
+  flight.look(P.lastTrail);
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), before = known && Number.isFinite(me.visits) ? me.visits : 0;
@@ -185,7 +185,7 @@ function start() {
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
-  flight.open(() => ctx);
+  flight.open(() => ctx, P.keepTrail);
   findEnded();
   askBrowser();
   if (up) askApp();
@@ -299,7 +299,7 @@ async function findEnded() {
     if (taken.includes(id)) continue;
     // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
     if (kind !== 'page_ended') track('app_problem', { kind, ...p, uid: id }, at);
-    else if (!p.away && at) track('crash', { sure: p.sure || 'certain', by: p.by, doing: 'starting', app: p, uid: id }, at);
+    else if (!p.away) track('crash', { sure: p.sure || 'certain', by: p.by, doing: at ? 'starting' : undefined, app: p, uid: id }, at);   // (at: it was this run of the app, whose page had just begun)
     else if (at) track('page_ended', { by: p.by, away: true });
     taken.push(id);
   }

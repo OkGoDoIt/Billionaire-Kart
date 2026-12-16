@@ -29,7 +29,7 @@ const { contextBridge, ipcRenderer } = require('electron');
     v: 1, platform: boot.platform, os: boot.os, form: boot.form, store: boot.store,
     shellVersion: boot.shellVersion, shellBuild: boot.shellBuild, caps: boot.caps, units: boot.units || null,
     mode: 'bundled', liveOrigin: boot.liveOrigin, player: boot.player || null,
-    bundledBuild: boot.bundledBuild, kept: boot.kept === true, launchUrl: boot.launchUrl || null, save: boot.save || {}, problems: boot.problems || [],
+    bundledBuild: boot.bundledBuild, kept: boot.kept === true, launchUrl: boot.launchUrl || null, save: boot.save || {}, problems: boot.problems || [], trail: boot.trail || null,
     post(msg) { ipcRenderer.send('bk:msg', String(msg)); },
     listen(fn) {
       if (typeof fn !== 'function') return;

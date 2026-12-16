@@ -38,9 +38,10 @@ function attach(kit, update, changed) {
     else if (r === 'fetching') say(`Billionaire Kart ${update.found.version} is on its way.`, 'It installs when you quit.');
   } });
   if (item) menu.insert(1, item);   // under About
-  const show = () => { if (item) Object.assign(item, menuItem(update.state, kit.screen === 'race')); };
+  let racing = false;   // also while a race is paused: the menu bar hears whether there is one to leave
+  const show = () => { if (item) Object.assign(item, menuItem(update.state, racing)); };
   changed(show);
-  kit.on('app.state', show);
+  kit.on('menubar.state', a => { racing = a.items?.leave === true; show(); });
   kit.on('app.ready', () => offerToMove(kit, dialog));
 }
 

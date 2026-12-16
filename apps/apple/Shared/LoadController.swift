@@ -3,9 +3,10 @@ import WebKit
 
 /// What the web view shows (docs/native/offline-updates.md). The game always loads from the device, at one address,
 /// from the version `versions` picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within
-/// 60, and no `app.bootFailed` or crash before that, or it is dropped and the one before it loads. The copy the app
-/// shipped with has no clock on it: there is nothing left to fall back to. It also decides when to look for a newer
-/// version, never during a race.
+/// 60, and no `app.bootFailed` or crash before that, or the one before it loads (`GameVersions.failed` says what becomes of
+/// it). While the app is off the screen nothing is held against a version: the clock stands still, and a page the system
+/// takes back is loaded again on return. The copy the app shipped with has no clock on it: there is nothing left to fall
+/// back to. It also decides when to look for a newer version, never during a race.
 final class LoadController {
     enum Phase: String { case idle, loading, booting, ready, stopped }
 
@@ -39,6 +40,8 @@ final class LoadController {
     var onScreen: ((String?) -> Void)?
 
     private var watch: DispatchWorkItem?
+    /// The app is off the screen, and the page's process ended there.
+    private var away = false, endedWhileAway = false
     private var startedAt = Date()
     /// Amendment 4: reloads after crashes, the shipped copy once, then a stop until the app is back in the foreground.
     private var crashLimit = CrashLimit()
@@ -48,7 +51,10 @@ final class LoadController {
         self.bridge = bridge
         self.versions = versions
         bridge.onNotice("app.boot") { [weak self] _ in self?.pageBoot() }
-        bridge.onNotice("app.bootFailed") { [weak self] a in self?.bootFailed("app.bootFailed \(a.string("reason", max: 40) ?? "") \(a.string("detail", max: 400) ?? "")") }
+        bridge.onNotice("app.bootFailed") { [weak self] a in
+            let reason = a.string("reason", max: 40) ?? ""
+            self?.bootFailed("app.bootFailed \(reason) \(a.string("detail", max: 400) ?? "")", broken: reason == "module")   // the page's word for a script that failed
+        }
         bridge.onNotice("app.ready") { [weak self] _ in self?.pageReady() }
         bridge.onNotice("app.state") { [weak self] a in
             if let s = a.string("screen", max: 60) { self?.screenChanged(s) }
@@ -67,31 +73,36 @@ final class LoadController {
         let v = shippedOnly || config.startPath != nil ? versions.shipped : versions.pick()
         let changed = phase != .idle && v.sha != versions.running.sha
         versions.loading(v)
+        if away { versions.left() }
+        endedWhileAway = false
         phase = .loading
         startedAt = Date()
         onStart?()
         BKLog.say("load: \(reason): \(v.downloaded ? "downloaded" : "shipped") version \(v.sha.prefix(7))")
-        expect(within: LoadController.bootTimeout, "no app.boot in 10 s")
+        expect()
         bridge.rebuildScripts()
         load(ShellConfig.bundledOrigin + (config.startPath ?? "/"), changed)
     }
 
-    /// Only a downloaded version is on the clock.
-    private func expect(within seconds: TimeInterval, _ why: String) {
+    private var starting: Bool { phase == .loading || phase == .booting }
+
+    /// Only a downloaded version is on the clock, and only while the player can see it.
+    private func expect() {
         watch?.cancel()
         watch = nil
-        guard versions.running.downloaded else { return }
+        guard starting, !away, versions.running.downloaded else { return }
+        let (seconds, why) = phase == .loading ? (LoadController.bootTimeout, "no app.boot in 10 s") : (LoadController.readyTimeout, "no app.ready in 60 s")
         let w = DispatchWorkItem { [weak self] in self?.bootFailed(why) }
         watch = w
         later(seconds, w)
     }
 
-    private func bootFailed(_ why: String) {
+    private func bootFailed(_ why: String, broken: Bool = false) {
         watch?.cancel()
-        guard phase == .loading || phase == .booting else { return }
+        guard starting else { return }
         BKLog.say("load: did not start (\(why)) at \(elapsed)")
         guard versions.running.downloaded else { return }
-        versions.failed(versions.running, why: why)
+        versions.failed(versions.running, why: why, broken: broken)
         start(reason: "the version before it")
     }
 
@@ -111,7 +122,7 @@ final class LoadController {
     private func pageBoot() {
         guard phase == .loading else { return }
         phase = .booting
-        expect(within: LoadController.readyTimeout, "no app.ready in 60 s")
+        expect()
     }
 
     private func pageReady() {
@@ -128,7 +139,12 @@ final class LoadController {
     }
 
     func webContentCrashed() {
-        if phase != .ready && phase != .stopped && versions.running.downloaded { return bootFailed("the web content process ended") }
+        if away {
+            // the system takes memory back from apps nobody is looking at: the page loads again on return
+            endedWhileAway = true
+            return BKLog.say("load: web content process ended while the app was away")
+        }
+        if starting && versions.running.downloaded { return bootFailed("the web content process ended") }
         let step = crashLimit.crashed(at: now())
         BKLog.say("load: web content process ended (\(crashLimit.recent.count) in a minute)")
         switch step {
@@ -151,14 +167,26 @@ final class LoadController {
         start(reason: "Reload after repeated crashes")
     }
 
-    /// The app left the screen: a clock that runs out meanwhile would blame the version.
-    func wentToBackground() { watch?.cancel() }
+    /// The app left the screen. If it is closed from there, that says nothing about the version that was loading.
+    func wentToBackground() {
+        guard !away else { return }
+        away = true
+        if starting { versions.left() }
+        expect()
+    }
 
-    func cameToForeground(after away: TimeInterval) {
+    func cameToForeground(after time: TimeInterval) {
+        let wasAway = away   // (the first scene comes to the front without having been away)
+        away = false
         let wasStopped = crashLimit.stopped
         crashLimit.reset()
         if wasStopped { return start(reason: "foreground after repeated crashes") }
-        if away >= LoadController.longAway, onMenu, versions.pick().sha != versions.running.sha { return start(reason: "back after a while") }
+        if endedWhileAway { return start(reason: "the page ended while the app was away") }
+        if wasAway && starting {
+            versions.loading(versions.running)
+            expect()
+        }
+        if time >= LoadController.longAway, onMenu, versions.pick().sha != versions.running.sha { return start(reason: "back after a while") }
         check()
     }
 
@@ -215,6 +243,7 @@ final class LoadController {
             }
             guard self.versions.pick().sha != self.versions.running.sha else { return BKLog.say("load: update.use: no other version is ready") }
             if let link { self.launchUrl = link }
+            self.crashLimit.reset()
             self.start(reason: "asked for")
         }
     }

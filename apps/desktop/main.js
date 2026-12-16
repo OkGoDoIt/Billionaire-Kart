@@ -240,7 +240,7 @@ function ready() {
   win.on('closed', () => { win = null; holdAwake(); });
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => { ctl.onSuspend(); send('app.pause', { reason: 'suspend' }); });
-  powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.check(); });
+  powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.onAwake(); });
 
   ipcMain.on('bk:boot', e => {
     const from = senderOrigin(e, 'bk:boot');
@@ -250,6 +250,7 @@ function ready() {
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData();
   });
+  ipcMain.on('bk:hidden', (e, hidden) => { if (senderOrigin(e, 'bk:hidden')) ctl.onHidden(hidden === true); });
   ipcMain.on('bk:msg', (e, raw) => {
     const from = senderOrigin(e, 'bk:msg');
     if (from) onMessage(from, raw);

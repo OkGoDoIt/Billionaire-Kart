@@ -17,9 +17,9 @@ This repo is built by Roger and a team of AI agents. These are the working rules
 - **After a pull request merges**, delete its branch and remove its worktree (`git worktree remove <path>`). Every worktree carries a full copy of `screenshots/`, and stale ones once filled 28 GB.
 - Parody only. Brands in track art, sponsor boards, and karts are invented, never real logos or trademarks. The racer portraits are the one exception: each racer wears their own company's logo as a pin, patch, or pendant, which Roger asked for. Do not add real logos anywhere else, and present nothing as fact about a real person.
 
-## Two heavy jobs at a time
+## Four heavy jobs at a time
 
-On a shared machine, never run more than two builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when two are already running, so run them as they are, one after another, and never in parallel with `&`. A script that opens a browser must close it, including when it fails.
+On a shared machine, never run more than four builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when four are already running, so run them as they are and never bypass the slot. A script that opens a browser must close it, including when it fails.
 
 ## Before you open a pull request
 
@@ -74,6 +74,6 @@ Phones are the slowest screens we ship to, and the renderer's cost is mostly dra
 - **800 draw calls** per frame, and
 - **1.8 million triangles** per frame (the same limits as `docs/track-authoring.md`).
 
-The numbers are tunable (`--calls`, `--tris`), not walls: if a track needs more to look right, say so in the PR and raise it deliberately. The usual fix is merging static props into one mesh or using instancing. Counts depend on what the camera sees, so the start line (grid, gate, and crowd all in view) and the busiest set piece matter most. Add the table the tool prints to any PR that adds scenery.
+The numbers are tunable (`--calls`, `--tris`), not walls: if a track needs more to look right, say so in the PR and raise it deliberately. The usual fix is merging static props into one mesh or using instancing. A track with many props built by `ModelBuilder` can end `decorate` with `joinSolids(ctx.group)` (`src/render/solids.js`), which draws each prop's plain `plastic` and `glow` parts in one call; on Apple Park that took a third off the processor time of drawing a frame. Counts depend on what the camera sees, so the start line (grid, gate, and crowd all in view) and the busiest set piece matter most. Add the table the tool prints to any PR that adds scenery.
 
 Sign text goes through `fitText` in `src/render/textures.js`, not `fillText` with a `maxWidth`, which squashes the letters.

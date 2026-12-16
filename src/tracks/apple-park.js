@@ -6,6 +6,7 @@ import { Scenery, partsOf } from '../render/scenery.js';
 import { chevronBoard, cone3d, CROWD_TINTS, gantry, spectator } from '../models/props.js';
 import { ModelBuilder, box, cyl, glow, loft, plastic, tube } from '../models/build.js';
 import { canvasTex, fitText } from '../render/textures.js';
+import { joinSolids } from '../render/solids.js';
 import { appleParkCable, decorateGags } from '../models/props-apple-park-gags.js';
 import { decorateCampus } from '../models/props-apple-park.js';
 import { appleParkLab, decorateTitanTest, siriPatrol, titanPassPad } from '../models/props-apple-park-labs.js';
@@ -668,5 +669,6 @@ export default {
     decorateGags(ctx, BILLBOARDS, id => appleParkBillboard(id, trackName));
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });
+    joinSolids(ctx.group);   // sixty exhibits in up to ten colors each: draw each one at once
   },
 };

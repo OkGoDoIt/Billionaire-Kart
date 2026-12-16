@@ -82,6 +82,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null, string? view = null)
     {
         ReadState(days, by, sort, view);
+        await SamePerson.CatchUpAsync(db);
         var span = Step * (Days == 1 ? 24 : Days == 365 ? 52 : Days);
         var before = Slice.Over(Slice.From - span, Slice.To - span);   // the same span, one span earlier, cut off at the same time of day
         Earlier = before;

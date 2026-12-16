@@ -17,8 +17,8 @@ const CHECK_MS = 10 * 60000, RETRY_MS = 60000, SETTLE_MS = 3000;   // between ch
 const AWAY_MS = 10 * 60000;             // away this long, and back on a menu: a newer version loads, as at a launch
 
 class LoadController {
-  constructor({ versions, origin, startPath = null, load, log = () => {}, onStopped = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
-    Object.assign(this, { versions, origin, startPath, load, log, onStopped, timers, now });
+  constructor({ versions, origin, startPath = null, load, log = () => {}, onStopped = () => {}, onProblem = () => {}, timers = { setTimeout, clearTimeout }, now = Date.now }) {
+    Object.assign(this, { versions, origin, startPath, load, log, onStopped, onProblem, timers, now });
     this.state = 'idle';                // idle | loading | booting | ready | stopped
     this.screen = null;                 // the page's last app.state screen
     this.crashes = []; this.shippedTried = false;
@@ -41,6 +41,7 @@ class LoadController {
   start(reason = 'launch', shippedOnly = false, wanted = null) {
     const v = shippedOnly || this.startPath ? this.versions.shipped : wanted || this.versions.pick();
     const changed = this.state !== 'idle' && v.sha !== this.versions.running.sha;
+    if (this.state !== 'idle') this._problem('reloaded', reason);
     this.versions.loading(v);
     this.state = 'loading'; this.screen = null;
     this.log(`load: ${reason}: ${v.downloaded ? 'downloaded' : 'shipped'} version ${v.sha.slice(0, 7)}`);
@@ -48,9 +49,13 @@ class LoadController {
     this._watch();
     this.load(this.origin + (this.startPath || '/'), changed);
   }
+  /** For the list that reaches the server (problems.js). */
+  _problem(kind, message) { const { running, visiting } = this.versions; this.onProblem(kind, { message: String(message).slice(0, 300), ran: running.sha, copy: running === visiting ? 'kept' : running.downloaded ? 'downloaded' : 'shipped' }); }
   _bootFailed(why, broken = false) {
     this._clear();
-    if (!this._starting || !this._hasOther) return;
+    if (!this._starting) return;
+    this._problem('start_failed', why);
+    if (!this._hasOther) return;
     this.versions.failed(this.versions.running, why, broken);
     this.start('the version before it');
   }
@@ -100,6 +105,7 @@ class LoadController {
     if (!this.shippedTried && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
     if (!this.shippedTried) { this.shippedTried = true; return this.start('the page keeps crashing', true); }
     this._clear(); this.state = 'stopped';
+    this._problem('stopped', 'the page kept ending');
     this.log('load: the page keeps crashing; not reloading');
     this.onStopped();   // the window is empty now: the player is told, and can reload or quit
   }

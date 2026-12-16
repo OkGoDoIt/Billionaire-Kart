@@ -13,6 +13,7 @@ const { SaveStore, saveDir } = require('./store');
 const { LoadController, origin, allowedSender, shellUserAgent } = require('./load');
 const { GameVersions, keptRace } = require('./versions');
 const { Device } = require('./device');
+const { ProblemLog } = require('./problems');
 const links = require('./links');
 const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
@@ -38,7 +39,7 @@ const FORM = (() => {
 })();
 const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'problems', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
@@ -106,6 +107,7 @@ let store = null;
 let ctl = null;
 let versions = null;
 let device = null;            // what this computer is, for the play statistics (device.js)
+let problems = null;          // what went wrong outside the page, until it has reached the server (problems.js)
 let player = null;            // the player cookie a build that still loaded the site was given (BKShell.player)
 let booted = false;           // the current document has its BKShell snapshot: events and links reach it (the preload
                               // queues them until the page listens)
@@ -171,7 +173,17 @@ function ready() {
     thermal: () => (process.platform === 'darwin' ? powerMonitor.getCurrentThermalState() : null),
     onThermal: look => { if (process.platform === 'darwin') powerMonitor.on('thermal-state-change', look); },
   });
-  app.on('will-quit', () => device.ended());
+  problems = new ProblemLog({
+    dir: app.getPath('userData'), server: SMOKE ? '' : liveOrigin, log, fetch: (u, o) => net.fetch(u, o),
+    facts: async () => { const i = await device.info(); return { os: OS, form: FORM, version: app.getVersion(), build: versions.running.sha, maker: i.maker, model: i.model, osVersion: i.osVersion }; },
+  });
+  if (!SMOKE) {
+    problems.state('on'); problems.wait();
+    process.on('uncaughtExceptionMonitor', e => { problems.fault(e); });   // only looks: Electron's own dialog follows, as ever
+    process.on('unhandledRejection', e => { log('unhandled rejection', String(e && e.stack || e)); problems.fault(e); });
+    app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') problems.note('part_gone', { message: `${d.type} ${d.reason}`, code: d.exitCode, name: d.name || d.serviceName }); });
+  }
+  app.on('will-quit', () => { device.ended(); problems.state('ended'); });
   protocol.handle('bkapp', serveGame);
   setPermissions(session.defaultSession);
   // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
@@ -239,9 +251,12 @@ function ready() {
   });
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
+    const gone = lastScreen;
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
-    if (d.reason !== 'clean-exit') { device.webProcessEnded(); ctl.onCrash(d.reason); }
+    if (d.reason === 'clean-exit') return;
+    problems.note('page_ended', { by: 'render_process', reason: d.reason, code: d.exitCode, away: ctl.hidden, screen: gone });   // before the next page is loaded, which is told
+    device.webProcessEnded(); ctl.onCrash(d.reason);
   });
 
   let blurredAt = 0;
@@ -254,7 +269,7 @@ function ready() {
   win.on('minimize', holdAwake);   // a window nobody can see does not keep the display on
   win.on('restore', holdAwake);
   win.on('closed', () => { win = null; holdAwake(); });
-  win.on('session-end', () => device.ended());   // Windows shuts down or signs out: the app hears nothing else of it
+  win.on('session-end', () => { device.ended(); problems.state('ended'); });   // Windows shuts down or signs out: the app hears nothing else of it
   app.on('before-quit', () => { if (windowCtl) windowCtl.save(); });
   powerMonitor.on('suspend', () => { ctl.onSuspend(); send('app.pause', { reason: 'suspend' }); });
   powerMonitor.on('resume', () => { send('app.resume', { reason: 'suspend' }); ctl.onAwake(); });
@@ -267,7 +282,7 @@ function ready() {
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData();
   });
-  ipcMain.on('bk:hidden', (e, hidden) => { if (senderOrigin(e, 'bk:hidden')) ctl.onHidden(hidden === true); });
+  ipcMain.on('bk:hidden', (e, hidden) => { if (!senderOrigin(e, 'bk:hidden')) return; ctl.onHidden(hidden === true); if (!smoke) problems.state('on', hidden !== true); });
   ipcMain.on('bk:msg', (e, raw) => {
     const from = senderOrigin(e, 'bk:msg');
     if (from) onMessage(from, raw);
@@ -283,7 +298,8 @@ function ready() {
       device.loading();
       if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {});
     },
-    onStopped: askAfterCrashes,
+    onStopped: () => { askAfterCrashes(); problems.send(); },   // no page is coming to take them
+    onProblem: (kind, details) => problems.note(kind, details),
   });
   session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}).finally(() => ctl.start());
 }
@@ -304,7 +320,7 @@ function bootData() {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units: UNITS,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
-    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(),
+    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), problems: problems.pending,
   };
 }
 
@@ -352,6 +368,8 @@ function onMessage(from, raw) {
       if (Object.keys(args).length) return fail(id, 'invalid', m.cmd);
       device.info().then(value => reply(id, value));
       return;
+    case 'problems.taken': return problems.taken(args.ids);
+    case 'problems.sharing': return problems.share(args.on);
     case 'update.get': {
       if (!id) return;
       if (!UPDATES) return fail(id, 'unsupported', m.cmd);

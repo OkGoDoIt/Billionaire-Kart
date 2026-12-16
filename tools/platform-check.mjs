@@ -40,6 +40,8 @@
        older player cookie becomes its token; room links and QR codes name the public site; a challenge link with no
        server says so; told it is out of date, it gets the update with its progress shown and carries on to what was
        asked for, and "failed", "store", and an app without 'updates' each say one clear thing;
+     - device.info: never asked of an app without 'deviceInfo'; an app that never answers it, or sends a device.changed
+       the page has no words for, changes nothing for the player;
      - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
        Options turns statistics off and on, its two pages open outside the game, and online names are preset ones only;
      - orientation, chrome, and keepAwake notices at race start and end when the app offers them; none without;
@@ -490,6 +492,17 @@ async function deviceCases() {
     ok(!/statistics|Privacy|Support/i.test(rows) && await page.evaluate(() => /"billionaire-kart-tally"/.test(JSON.stringify(Object.keys(localStorage)))), 'every copy but the App Store\'s: statistics as before, with no switch');
     await clean(c, 'device copy online');
   }
+  // an app that never says what the device is, and one from a later day with news this page does not know
+  {
+    const c = await open({ shell: device({ caps: ['store', 'links', 'updates', 'deviceInfo'], hold: ['device.info'] }), route: fakes({ up: false }) });
+    const { page } = c;
+    await toMain(page);
+    for (const data of [{}, { network: 'satellite', thermal: 7, humidity: 0.4 }, { network: 'none' }]) await page.evaluate(d => window.__deliver({ v: 1, ev: 'device.changed', data: d }), data);
+    await wait(page, 500);
+    await page.evaluate(() => BK.app.menus.open('options'));
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name) === 'options' && (await posts(page)).some(m => m.cmd === 'app.ready'), 'device.info left unanswered, and device.changed with unknown words: the game starts and its menus work');
+    await clean(c, 'device.info unanswered');
+  }
   // the App Store's edition: statistics with a switch that turns them off, the two pages in the system's browser, and
   // preset names only, whatever a friend on the website typed
   {
@@ -500,6 +513,7 @@ async function deviceCases() {
     await toMain(page);
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(16000);   // longer than statistics wait to be sent
+    ok(!(await posts(page)).some(m => m.cmd === 'device.info'), 'an app without deviceInfo is never asked what the device is, statistics or not');
     ok(talk().includes('/api/tally') && !talk().some(p => p === '/api/app' || p === '/api/session'), 'store edition: a launch sends statistics, makes no player, and leaves no note that this device has the game: ' + [...new Set(talk())].join(' '));
     const row = label => page.evaluate(l => { const b = [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === l); b?.click(); return b?.innerText.replace(/\s+/g, ' '); }, label);
     await page.evaluate(() => BK.app.menus.open('options'));

@@ -16,19 +16,15 @@ const OPEN = new Set(['title', 'main', 'options', 'keyboard', 'pad', 'howto', 'i
 
 /** The race on screen, past its flyover and not yet over; null for none (the race behind the title is none). */
 const raceOn = app => { const s = app.session; return s && !app.attract && s.phase !== 'intro' && s.race.state !== 'done' ? s : null; };
-const button = (app, id) => app.menus.screen?.spec.name === 'main' ? app.menus.screen.el.querySelector(`.main-nav ${MODES[id]}`) : null;
-let always = false;   // the main menu has shown Online with the server out of reach: it always does
 
 /** What can be chosen now: { items: { <id>: true | false }, paused, sound }. An id that is missing is not in this copy at all. */
 export function menuState(app) {
   const M = app.menus, name = M.screen?.spec.name, race = raceOn(app), moving = !!app.wipe?.active;
-  const paused = !!race && (race.paused || !!race.menuOpen), up = app.onlineState === 'ok' || app.onlineState === 'old';
+  const paused = !!race && (race.paused || !!race.menuOpen);
   const free = !moving && !app.online?.room && (!app.session || app.attract) && OPEN.has(name);
   const over = !moving && (free || (!!race && (!M.visible || OPEN.has(name))));   // in a race, Settings pauses it first
-  const online = button(app, 'online');
-  if (online && !up) always = !online.hidden;
   const items = {
-    settings: over, gp: free, quick: free, trial: free, online: free && (online ? !online.hidden && !online.disabled : up || always),
+    settings: over, gp: free, quick: free, trial: free, online: free,
     pause: !moving && !!race && (paused || !M.visible), restart: !moving && !!race && !race.net, leave: !moving && !!race,
     records: free, howto: over && !race?.net, sound: true,
   };
@@ -45,8 +41,7 @@ function mode(app, id) {
   if (hub) app.online?.exit();
   if (name === 'title') app.titleOffers();   // a link's room or challenge is not what was asked for
   if (name !== 'main') M.reset('main');
-  const b = button(app, id);
-  if (b && !b.hidden && !b.disabled) b.click();
+  M.screen.el.querySelector(`.main-nav ${MODES[id]}`)?.click();
 }
 
 /** One screen, over the menus or over the race, which pauses. Open already, underneath: back to it. */

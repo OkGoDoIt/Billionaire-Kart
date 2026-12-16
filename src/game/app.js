@@ -19,6 +19,7 @@ import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js'
 import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
+import { smallScreen } from '../platform/device.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
@@ -27,6 +28,9 @@ import { installBring } from '../ui/bring.js';
 const ONLINE_PROTO = 1;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
+/* Inside an app the first title goes on to the main menu by itself this long after it is drawn (App#titleUp). The loading
+   screen takes the first half second to lift, which leaves two to read it. */
+const TITLE_MS = 2500;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class App {
@@ -52,7 +56,7 @@ export class App {
     this.services.bootCheck();   // inside an app: what the save has already earned (nothing in a browser)
     installBring(this.menus, this);
     this.audio = new AudioEngine(this.save);
-    this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._turnOk = false;
+    this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._racing = false;
     this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
@@ -67,8 +71,7 @@ export class App {
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
-    // menus work either way up; a race on a touch screen needs the phone on its side
-    this.gfx.resizeHooks.add(() => this._onTurn());
+    this.input.onHeld = () => this._turnScreen();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
     // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
@@ -209,6 +212,7 @@ export class App {
       S.motionAsked = true; this.save.write();
       this.input.enableMotion().then(r => { if (r === 'denied' || r === 'unavailable') { S.flickTrick = false; this.save.write(); this._redrawOptions(); } else if (r === 'retry') this._askOnFirstTap(); });
     }
+    if (this._racing) this._turnScreen();
     this.audio?.setVolumes?.(S.music, S.sfx);
     this.shake = S.shake;
     const session = this.session;
@@ -230,15 +234,24 @@ export class App {
      from a tap: the first time, a card before the first touch race explains it and asks
      (s_flick in src/ui/menus.js); after that the first tap of each visit asks again,
      because iOS may forget between visits. Until motion is flowing, touch tricks stay
-     automatic, and so do the hints. */
+     automatic, and so do the hints.
+     Tilt to steer starts the same way, if it is on.
+     An app with 'motionGranted' answers for the player: no card and no question. The iPhone's
+     app says when the page may ask ('motion'), so there it does not even take a tap. An app
+     listens with flicks off too: the sensor also says how the phone is held (_turnScreen). */
   /** The touch player's tricks come from flicks right now. */
   flickReady() { const m = this.input.motion; return !!this.save.settings.flickTrick && m.enabled && m.available; }
   /** The touch player is set up to flick (it may still be waiting for this visit's first tap). */
   flickChosen() { const m = this.input.motion; return !!this.save.settings.flickTrick && Input.motionSupported() && (m.available || !m.enabled); }
   _motionStart() {
     const S = this.save.settings;
-    if (!S.flickTrick || !isTouchDevice() || !Input.motionSupported()) return;
+    if (!isTouchDevice() || !Input.motionSupported()) return;
+    const app = P.has('motionGranted');
+    if (app && !S.motionAsked) { S.motionAsked = true; this.save.write(); }   // an earlier app grants only what the save says was answered
+    if (S.tilt) this.input.enableTilt().then(ok => { if (!ok) this._askOnFirstTap(); });
+    if (!S.flickTrick && !app) return;
     this.input.enableMotion().then(r => {
+      if (!S.flickTrick) this.input.disableMotion();
       if (r === 'granted' || r === 'unavailable') return;
       this.motionNeedsTap = true;               // only a tap may ask (iOS)
       if (S.motionAsked) this._askOnFirstTap(); // the first time, the card before the first touch race asks
@@ -246,19 +259,22 @@ export class App {
   }
   _askOnFirstTap() {
     if (this._tapAsk) return; this._tapAsk = true;
-    const S = this.save.settings;
+    const S = this.save.settings, input = this.input;
     let busy = false;
-    const off = () => { this._tapAsk = false; for (const ev of ['touchend', 'click']) removeEventListener(ev, ask, true); };
+    const off = () => { this._tapAsk = false; offApp(); for (const ev of ['touchend', 'click']) removeEventListener(ev, ask, true); };
     const ask = () => {
       if (busy) return;
-      if (this.input.motion.enabled || !S.flickTrick) { off(); return; }
+      const flick = !input.motionHeard && (S.flickTrick || P.has('motionGranted')) || S.flickTrick && !input.motion.enabled, tilt = S.tilt && !input.tilt.enabled;
+      if (!flick && !tilt) { off(); return; }
       busy = true;
-      this.input.enableMotion().then(r => {
+      Promise.all([flick ? input.enableMotion() : 'granted', tilt ? input.enableTilt() : true]).then(([r, tilts]) => {
         busy = false;
+        if (!S.flickTrick) input.disableMotion();
         if (r === 'denied') { S.flickTrick = false; this.save.write(); this._redrawOptions(); }
-        if (r !== 'retry') off();
+        if (r !== 'retry' && tilts) off();
       });
     };
+    const offApp = P.on('motion', ask);
     for (const ev of ['touchend', 'click']) addEventListener(ev, ask, { capture: true, passive: true });
   }
   /** Before the first race on an iPhone or iPad, the flick card asks for motion. True when it took over. */
@@ -279,39 +295,26 @@ export class App {
 
   /** Enter or leave full screen. Must be called from a user gesture. */
   fullscreen(on) { P.fullscreen.set(on); }   // the browser's Fullscreen API, or the app's window where it has one
-  /** True while a touch-driven race is on, the phone is upright, and the player has not chosen to race upright anyway. */
-  mustTurn() {
-    if (!this.session?.touch || this.attract || this.session.race.state === 'done') return false;
-    if (this.session.race.players[0]?.finished) return false;       // past the line nobody steers: watching the others works either way up
-    if (this.save.settings.pausePortrait === false) return false;   // the Options switch: never pause for portrait
-    if (this._turnOk) return false;                                 // resumed upright: sticks until the phone has been sideways and back
-    if (this._nonTouchPlayer()) return false;                       // a controller or keyboard player is not holding the screen to steer
-    if (P.has('orientation.lock')) return false;                    // an app that holds the screen sideways itself (an upright frame is only its turn)
-    return this.gfx.width <= this.gfx.height;
-  }
   /** Can phones be controllers now? They reach this screen through the game's server. (A phone is no screen to gather
       around, unless its game plays on a TV.) */
   canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
-  /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone
-      cannot say so: it starts life as 'kb' and touch never overwrites it. A connected pad, a pad that has
-      driven the menus, or a real key press are the honest signals. */
-  _nonTouchPlayer() { return /^(pad|phone)/.test(this.input.lastDevice) || this.input.pads().length > 0 || this.input.kbUsed; }
-  /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
-  _lockLandscape(on) { P.orientation(on ? 'landscape' : 'any'); P.chrome(on); }   // inside an app: its own lock, and the system's bars out of the way
-  _onTurn() {
-    if (this.gfx.width > this.gfx.height) this._turnOk = false;   // sideways again: the upright prompt re-arms
-    const turn = this.mustTurn();
-    document.body.classList.toggle('must-turn', turn);
-    if (!this.session?.touch || this.attract) return;
-    const M = this.menus, name = M.screen?.spec.name, panel = (name === 'pause' || name === 'onlinePause') && !M.stack.length, asks = panel && !!M.screen.el.querySelector('.turn');
-    if (turn && !this.session.paused && !this.session.menuOpen) this.pause();
-    else if (asks && this.session.race.players[0]?.finished) this.resume();   // home with the question still up (online, a stand-in drove): on to the others
-    else if (panel && asks !== turn) M.reset(name);
+  /* src/ui/online.js still asks these two about an upright phone, which no longer stops a race. It counts as race code, so
+     taking the questions out would part online players by version: do it with the next change to that code. */
+  mustTurn() { return false; }
+  _onTurn() {}
+  /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
+  _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
+  /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
+      (Android's, in full screen), while tilt steers, because then the phone is turned like a wheel; and on a phone that is
+      held sideways, because the system's rotation lock would show the race upright there. */
+  _turnScreen() {
+    const held = smallScreen() ? this.input.heldSideways : null;
+    P.orientation(this._racing && (this.save.settings.tilt || held) ? 'landscape' : 'any', held === false);
   }
   /* ---------- a controller drops out mid-race (#353) ----------
-     Like turning the phone upright or switching away, losing a controller pauses the race, and the pause panel
+     Like switching away, losing a controller pauses the race, and the pause panel
      says whose it was. Online the race cannot stop, so the panel shows without pausing. Plugging a controller back
      in hands it to that player; the race waits for a press of Resume, as any pause does. */
   _padLost(device) {
@@ -365,7 +368,7 @@ export class App {
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
   _clearScene() {
-    this.session?.dispose(); this.session = null; this.attract = false; this.padsLost = []; document.body.classList.remove('must-turn');
+    this.session?.dispose(); this.session = null; this.attract = false; this.padsLost = [];
     this.showroom?.dispose(); this.showroom = null;
     this.trackCard?.remove(); this.trackCard = null;
   }
@@ -373,6 +376,18 @@ export class App {
   /* ---------- title and attract race ---------- */
   /** grid: the racers on it, or any eight. */
   toTitle(grid) { this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); }
+  /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
+      remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
+      link, which may have something to ask there. */
+  get titlePasses() { return P.native && !this.titled && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
+  /** The first title has been drawn (src/main.js). */
+  titleUp() {
+    const title = this.menus.screen;
+    setTimeout(() => {
+      const go = this.titlePasses; this.titled = true;
+      if (this.menus.screen === title) title.pass?.(go);
+    }, TITLE_MS);
+  }
   _attract(grid) {
     this._clearScene();
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
@@ -506,7 +521,7 @@ export class App {
   _race(config, cupLine = '') {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
     this._note(null);
-    this.lastConfig = config; this.lastCupLine = cupLine; this._turnOk = false;
+    this.lastConfig = config; this.lastCupLine = cupLine;
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(() => {
       this._clearScene();
@@ -519,7 +534,6 @@ export class App {
       if (this.session.phase !== 'intro') setTimeout(() => this.onCountdown(), 1400);
       this.audio?.music?.(def.music || def.id);
       this.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-      this._onTurn();
     });
   }
   /** Called by the session when the flyover ends. */
@@ -544,9 +558,7 @@ export class App {
   /* ---------- pause ---------- */
   pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }
   resume() {
-    if (this.mustTurn()) this._turnOk = true;   // resuming while upright: race on upright, and do not pause again until the phone has been sideways and back
     this.menus.close(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');
-    document.body.classList.toggle('must-turn', this.mustTurn());
   }
 
   /* ---------- results ---------- */
@@ -576,7 +588,7 @@ export class App {
       gp = { totals: g.totals, index: g.index, count: g.tracks.length, last: g.index === g.tracks.length - 1 };
     }
     for (const h of session.huds) h.setVisible(false);
-    session.touch?.setVisible(false); this._lockLandscape(false); document.body.classList.remove('must-turn');
+    session.touch?.setVisible(false); this._lockLandscape(false);
     if (P.native) this._wake(false);   // an app's keep-awake holds until told (a browser's lock lasts while the results show, as it always has)
     // a single race gets the cup's finish framing on the one results screen (#243)
     if (!gp && cfg.mode === 'race') this._raceFinish({ results, track: def, records });

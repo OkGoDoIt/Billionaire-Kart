@@ -40,6 +40,8 @@ const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string')
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
 const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
+/* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
 const log = (...a) => console.log('[bk]', ...a);
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
@@ -383,12 +385,12 @@ let stoppedAsk = null;
 function askAfterCrashes() {
   if (!win || win.isDestroyed() || stoppedAsk) return;
   const ask = stoppedAsk = new AbortController();
-  log('the game stopped: asking Reload or Quit');
-  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Reload', 'Quit'],
+  log('the game stopped: asking Try again or Quit');
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit'],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
-    // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Reload), so 1 is always a real press.
+    // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Try again), so 1 is always a real press.
     if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
     if (!ask.signal.aborted) ctl.reload();
   }, () => { stoppedAsk = null; });

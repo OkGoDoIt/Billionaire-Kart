@@ -2,6 +2,7 @@ package com.okgodoit.billionairekart
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -380,6 +381,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // Phones only, and never a window beside another app. The game asks the player to turn a tablet.
             if (form == "phone" && !isInMultiWindowMode) caps.put("orientation.lock")
         }
+        if (canSeeScreenshots()) caps.put("screenshots")
         if (haptics.available) caps.put("haptics")
         // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
         // through the app only when pads.changed says it can, so announcing this with no pad connected changes nothing.
@@ -451,7 +453,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     return true
                 }
                 val answer = { o: Share.Outcome ->
-                    if (o.result != null) bridge.reply(reply, id, JSONObject().put("result", o.result))
+                    if (o.result != null) bridge.reply(reply, id, o.value())
                     else bridge.error(reply, id, o.code ?: "failed", o.message)
                 }
                 if (cmd == "share.open") share.open(args, answer) else share.saveImage(args, answer)
@@ -760,9 +762,23 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Lifecycle --------------------------------------------------------------------------------------------------
 
+    /** Android 14 tells an app that a screenshot of it was taken: only the fact, never the picture. Phones and tablets. */
+    private fun canSeeScreenshots() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (form == "phone" || form == "tablet")
+
+    /** An Activity.ScreenCaptureCallback while the app is on the screen; older Androids do not know the class. */
+    private var screenshots: Any? = null
+
+    private fun watchScreenshots(on: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !canSeeScreenshots()) return
+        (screenshots as? Activity.ScreenCaptureCallback)?.let { unregisterScreenCaptureCallback(it) }
+        screenshots = if (!on) null else Activity.ScreenCaptureCallback { if (webView != null) bridge.event("app.screenshot") }
+            .also { registerScreenCaptureCallback(mainExecutor, it) }
+    }
+
     override fun onStart() {
         super.onStart()
         started = true
+        if (webView != null) watchScreenshots(true)
         val wv = webView ?: return
         wv.onResume()
         if (stoppedAt > 0) {
@@ -805,6 +821,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStop() {
         started = false
+        watchScreenshots(false)
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
             it.onPause() // drives document.hidden; never pauseTimers(), which is process-wide
@@ -878,13 +895,17 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        main.removeCallbacks(focusGone)
         if (hasFocus) {
             immersive()
             if (foreground) resumeInactive()
         } else if (foreground) {
-            pauseInactive()
+            main.postDelayed(focusGone, FOCUS_GONE_MS)
         }
     }
+
+    /** The focus goes for a moment while the screen turns, which must not pause a race: only a loss that lasts counts. */
+    private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive() }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1068,6 +1089,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         /** dp the button goes down while pressed. */
         private const val PRESS = 3f
         private const val SIDE_EFFECT_GAP_MS = 2_000L
+        private const val FOCUS_GONE_MS = 400L
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }
 }

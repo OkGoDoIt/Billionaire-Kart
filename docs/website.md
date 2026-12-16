@@ -21,6 +21,10 @@ A copy installed before the front page existed opens `/`. The first script in `h
 
 A visit's referrer and campaign tags would stop at the front page, so `src/site/home.js` leaves them for `src/core/tally.js` to pick up when the game opens in the same tab. The page also reports its own visits (that it was opened, which link was pressed, and how far down the reader got), and the game carries the same visit on: [analytics.md](analytics.md#the-websites-front-page).
 
+## The game, fetched ahead of time
+
+While someone looks at the page, `src/site/warm.js` fetches the game's startup files, so Play now opens sooner. They are only fetched, not run, and not at all for someone who asked their browser to save data. The list is the game's own (`offline-shell.js`). The title shows one track picked at random: the page picks it and leaves it in `sessionStorage` (`bk-next-track`) for `index.html`.
+
 ## Stores
 
 `src/site/stores.js` is the one place for store links. A store with no `url` does not show. The one that suits the visitor's device comes first.
@@ -28,3 +32,5 @@ A visit's referrer and campaign tags would stop at the front page, so `src/site/
 ## Pictures and films
 
 All of them are the real game, in `assets/site/`, made by `tools/site-media.mjs`: the autopilot drives, and the clock is stepped a frame at a time so the film is smooth. `SHOTS` in that file says which race and which seconds. `scout` and `views` find new ones, `karts` cuts out each racer's kart, and `og` makes the link preview.
+
+The film at the top is in `home.html` itself, so it starts with the page. A browser may refuse to start it or break it off, so `src/site/home.js` asks again when the page is shown again and at the first touch. An iPhone in Low Power Mode refuses every film until it is touched: there, Safari shows `hero-small.mp4` as a moving picture instead. Someone who asked for less motion gets the still picture.

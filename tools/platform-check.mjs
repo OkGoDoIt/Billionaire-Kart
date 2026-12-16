@@ -44,6 +44,11 @@
        the page has no words for, changes nothing for the player;
      - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
        Options turns statistics off and on, its two pages open outside the game, and online names are preset ones only;
+     - the first title goes on to the main menu by itself in a phone, tablet, or desktop app, and waits for a press in a
+       browser, on a TV, with a controller connected, and when a link opened the app; an app's sound starts without a tap;
+     - motion: an app with 'motionGranted' shows no flick card, gets flicks (and tilt to steer, if it is on) when the app
+       says it may ask ('motion.ask') or else at the first tap, and leaves Automatic alone; a browser keeps its card;
+     - Controller and Keyboard (Options, How to play) come and go with the thing itself, in a browser too;
      - orientation, chrome, and keepAwake notices at race start and end when the app offers them; none without;
      - P.state does no JSON work when handed the object it was handed last;
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
@@ -128,7 +133,7 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'] } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'], passes = false } = {}) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
     : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -154,6 +159,8 @@ async function open({ shell = null, local = {}, query = '', phone = false, fill 
   if (noMerge) await ctx.addInitScript(() => Object.defineProperty(window, 'BKSaveMerge', { configurable: true, get: () => undefined, set: () => {} }));
   await page.goto(base + query, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(names => names.includes(window.BK?.app?.menus?.screen?.spec.name), first, { timeout: 120000 });
+  // an app's first title goes on to the menu by itself; a case that is not about that keeps it, with its prompt
+  if (shell && !passes) await page.evaluate(() => { BK.app.titled = true; BK.app.menus.screen.pass?.(false); });
   return { ctx, page, errors };
 }
 /* Give the page `ms` of time and, in it, the frames that 25 a second would draw (12 at most): a machine without a GPU may
@@ -608,16 +615,64 @@ async function deviceCases() {
     await clean(c, 'device copy, ?go=menu');
   }
   {
-    // no server to be reached: no Online, a challenge link says why, and the same link twice is one screen
+    // no server to be reached: a challenge link says why, and the same link twice is one screen
     const c = await open({ shell: device(), route: fakes({ up: false }), quiet: true });
     const { page } = c;
     await toMain(page); await wait(page, 500);
-    ok(!(await onlineBtn(page)), 'device copy, offline: no Online button');
     for (let n = 0; n < 2; n++) { await page.evaluate(u => window.__deliver({ v: 1, ev: 'link.open', data: { url: u, source: 'scheme' } }), SITE + '/?c=AbCdEf123456'); await wait(page, 700); }
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'linkUnreachable'), 'device copy, offline: a challenge link says the online server cannot be reached');
     await page.keyboard.press('Enter'); await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), 'device copy, offline: Back from that screen to the main menu');
     await clean(c, 'device copy offline');
+  }
+}
+
+/** Online is always on an app's main menu: from the first frame, in the same place, whatever the server does. Pressed while it
+    does not answer, the hub says so, and Try again gets in once it does. Playing offline waits for nothing. */
+async function onlineAlways() {
+  for (const [label, form, size, how] of [['a phone', 'phone', [844, 390], 'tap'], ['a phone upright', 'phone', [390, 844], 'tap'], ['a tablet', 'tablet', [1024, 768], 'pad'], ['a desktop', 'desktop', [1280, 720], 'key']]) {
+    const srv = { mode: 'silent' };
+    const route = async ctx => {
+      const answer = (path, body) => ctx.route(u => u.origin === 'https://race.example' && u.pathname === path, r => srv.mode === 'silent' ? undefined : srv.mode === 'down' ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(body) }));
+      await answer('/healthz', { ok: true, protocol: 1 }); await answer('/api/session', { id: 'm1', handle: { title: 0, number: 1234 }, rating: { valuation: 0 } });
+    };
+    const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
+    const { page } = c;
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
+    await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
+    const first = await look();
+    await page.waitForTimeout(700);   // (the menu's own way in has ended)
+    await page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'); BK.app.onOnlineState?.('down'); return b.isConnected; });
+    const down = await look();
+    await page.evaluate(() => BK.app.onOnlineState?.('ok'));
+    const up = await look();
+    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Friends, strangers, and CPUs') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${JSON.stringify([first, down, up].map(s => [s.shown, s.inside, s.boxes === up.boxes]))}`);
+    // offline, every way to play alone opens at once
+    const quick = await page.evaluate(() => { const t = performance.now(), seen = []; for (const n of ['Grand Prix', 'Quick Race', 'Time Trial']) { BK.app.menus.reset('main'); [...document.querySelectorAll('.main-nav .btn')].find(b => b.querySelector('.btn-label').textContent === n).click(); seen.push(BK.app.menus.screen.spec.name); } BK.app.menus.reset('main'); return { seen: seen.join(), ms: performance.now() - t }; });
+    ok(quick.seen === 'players,players,racers' && quick.ms < 2000, `Online in ${label} app: with no answer, the other modes open at once (${Math.round(quick.ms)} ms)`);
+    // into Online before the first answer; then the server turns out to be down
+    srv.mode = 'down';
+    const press = async word => {
+      await page.evaluate(w => BK.app.menus.focus([...document.querySelectorAll('.menu-screen .btn')].find(b => b.querySelector('.btn-label').textContent === w), false), word);
+      if (how === 'key') await page.keyboard.press('Enter');
+      else if (how === 'pad') await page.evaluate(() => BK.app.menus.handle('confirm', 'pad0'));
+      else await page.evaluate(() => BK.app.menus.focusEl.click());
+    };
+    await press('Online');
+    const gone = () => page.waitForFunction(() => BK.app.online?.state === 'failed' && BK.app.menus.screen?.spec.name === 'online' && [...document.querySelectorAll('.screen-online .btn')].some(b => b.textContent === 'Try again'), null, { timeout: 30000 }).then(() => true, () => false);
+    const said = await gone(), ring = await page.evaluate(() => BK.app.menus.focusEl?.textContent);
+    ok(said && ring === 'Try again', `Online in ${label} app, pressed with the server away: it says so, with the focus on Try again (${ring})`);
+    await press('Try again');
+    ok(await gone(), `Online in ${label} app: Try again while it is still away says so again`);
+    await press('Back');
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main' && !!document.querySelector('.main-nav .btn.c4').offsetParent), `Online in ${label} app: Back leads to the main menu, with Online still there`);
+    await press('Online'); await gone();
+    srv.mode = 'up';
+    await press('Try again');
+    const past = await page.waitForFunction(() => BK.app.online?.me?.id === 'm1' && !!BK.app.online.conn, null, { timeout: 20000 }).then(() => true, () => false);
+    ok(past, `Online in ${label} app: once the server is back, Try again gets through to it`);
+    await clean(c, `Online in ${label} app`);
   }
 }
 
@@ -629,19 +684,21 @@ async function menubarCases() {
   const can = async page => { const t = await told(page); return Object.keys(t.items).filter(id => t.items[id]).sort().join(' '); };
   const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + (BK.app.flow?.mode ? ':' + BK.app.flow.mode : ''));
   const set = (...ids) => [...ids, 'support', 'privacy', 'website', 'sound'].sort().join(' ');
-  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'records', 'howto');
+  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'online', 'records', 'howto');
   const c = await open({ shell: { platform: 'macos', os: 'macos', form: 'desktop', caps: ['store', 'links', 'openExternal', 'quit', 'window', 'menubar', 'services', 'services.achievements', 'services.leaderboards'],
     replies: { ...SIGNED_IN, 'app.openExternal': { ok: true, value: {} }, 'services.show': { ok: true, value: {} } } } });
   const { page } = c;
   await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'menubar.state'), null, { timeout: 30000 });
-  ok((await can(page)) === MENUS, 'menu bar, title: every way to play, Settings, Records, and Help; no race items, and no Online without a server: ' + await can(page));
+  ok((await can(page)) === MENUS, 'menu bar, title: every way to play, Settings, Records, and Help; and no race items: ' + await can(page));
   const went = [];
   for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
   ok(went.join() === 'players:gp,players:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
   await choose(page, 'settings');
   ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');
-  await page.evaluate(() => { BK.app.onlineState = 'ok'; BK.app.goOnline = () => { window.__online = true; }; });
-  ok((await can(page)).includes('online'), 'menu bar: Online once the server answers');
+  const picking = [];
+  for (const name of ['players', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await wait(page, 600); picking.push(await can(page)); }
+  ok(picking.every(p => p === MENUS), 'menu bar: while a racer, a cup, or a track is picked, every way to play stays');
+  await page.evaluate(() => { BK.app.goOnline = () => { window.__online = true; }; });
   await choose(page, 'online');
   ok(await page.evaluate(() => window.__online === true), 'menu bar: Online is the main menu\'s button');
   await choose(page, 'sound'); const off = await told(page); await choose(page, 'sound');
@@ -697,7 +754,7 @@ async function menubarCases() {
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
-  if (ONLY === 'device') { await deviceCases(); throw SKIP; }
+  if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -1297,7 +1354,11 @@ try {
     await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     let p = (await posts(page)).slice(n0);
     const has = (list, cmd, args) => list.some(m => m.cmd === cmd && JSON.stringify(m.args) === JSON.stringify(args));
-    ok(has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: screen.orientation landscape, screen.chrome racing, screen.keepAwake on');
+    ok(has(p, 'screen.orientation', { lock: 'any' }) && !has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: the screen free to turn, screen.chrome racing, screen.keepAwake on');
+    await page.evaluate(() => { BK.app.save.settings.tilt = true; BK.app.applySettings(); });
+    const held = (await posts(page)).filter(m => m.cmd === 'screen.orientation').at(-1).args.lock;
+    await page.evaluate(() => { BK.app.save.settings.tilt = false; BK.app.applySettings(); });
+    ok(held === 'landscape' && (await posts(page)).filter(m => m.cmd === 'screen.orientation').at(-1).args.lock === 'any', 'tilt to steer holds the screen sideways, and off it turns again');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'scheme' } }));
     await wait(page, 1000);
     ok(await page.evaluate(() => !BK.app.menus.visible && !BK.app.session.paused && BK.app.pendingLink?.track === 'davos'), 'a link during the race waits: the race goes on, nothing opens');
@@ -1406,7 +1467,7 @@ try {
   }
 
   await deviceCases();
-
+  await onlineAlways();
 
   // 18. words for the device in hand (4.4): the title prompt, How to play's controls, the players screen, and the
   //     join header, for each kind of app and for a browser with and without a touch screen. A TV is given a coarse
@@ -1417,31 +1478,32 @@ try {
       const title = text('.press');
       M.reset('main'); M.open('howto');
       const chips = [...document.querySelectorAll('.howto-head .chip')].map(b => b.textContent.trim()), tips = text('.tips li:nth-child(2) b');
+      const controls = document.querySelector('.howto .panel').innerText.replace(/\s+/g, ' ');
       BK.app.flow = { mode: 'vs', players: 1 }; M.reset('main'); M.open('players');
       const cards = [...document.querySelectorAll('.pcount')].map(b => !b.disabled), hint = text('.menu-head p');
       M.open('join', { n: 2 });
       const join = text('.menu-head p');
       M.reset('main');
-      return { title, chips: chips.join(', '), tips, cards: cards.join(','), hint, join };
+      return { title, chips: chips.join(', '), controls, tips, cards: cards.join(','), hint, join };
     });
     const KEYS = 'Each player presses a driving key or their controller’s confirm button. Shared keyboard: W for Player 1, ↑ for Player 2.';
     const PADS = 'Each player presses their controller’s confirm button.';
     const ALONE = 'Connect controllers to race together on one screen.', FOUR = 'Up to four on one screen.';
     const cases = [
-      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: 'Remote, Controller', tips: 'Follow closely', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: 'Controller', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: 'Keyboard, Controller', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
-      ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: 'Touch, Controller', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: 'Touch, Controller', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      // a browser: what it showed before
-      ['browser with touch', null, true, { title: 'Tap to start', chips: 'Touch, Keyboard, Controller', cards: 'true,false,false,false', hint: ALONE, join: KEYS }],
-      ['browser without touch', null, false, { title: 'Press any button', chips: 'Keyboard, Controller', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: '', controls: 'Steer Left or Right', tips: 'Follow closely', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: '', controls: 'Steer Left stick or D-pad', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      // a browser: the same rule
+      ['browser with touch', null, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['browser without touch', null, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
     ];
     for (const [label, shell, phone, want] of cases) {
       const c = await open({ shell, phone });
       if (await c.page.$('.install-overlay')) await c.page.evaluate(() => document.querySelector('.install-overlay').remove());
       const got = await words(c.page);
-      const bad = Object.keys(want).filter(k => got[k] !== want[k]);
+      const bad = Object.keys(want).filter(k => k === 'controls' ? !got[k].includes(want[k]) : got[k] !== want[k]);
       ok(!bad.length, `words, ${label}: ${bad.length ? bad.map(k => `${k} "${got[k]}" (want "${want[k]}")`).join('; ') : `"${got.title}"; How to play: ${got.chips}; players ${got.cards}`}`);
       await clean(c, `words, ${label}`);
     }
@@ -1450,7 +1512,7 @@ try {
       const c = await open({ shell: { form: 'tablet', os: 'ipados' }, phone: true });
       await c.page.keyboard.press('Shift');
       const got = await words(c.page);
-      ok(got.chips === 'Touch, Keyboard, Controller' && got.cards === 'true,true,true,true' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; players ${got.cards}`);
+      ok(got.chips === 'Touch, Keyboard' && got.cards === 'true,true,true,true' && got.join === KEYS, `words, app tablet after a key press: How to play ${got.chips}; players ${got.cards}`);
       await clean(c, 'words, tablet with a keyboard');
     }
     // a tablet in the app that reaches the players screen by touch, then presses a key there: the cards open at once,
@@ -1530,11 +1592,19 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b browser: the main menu row is How to play, Options, Records (no Quit)');
       await options(page);
       const rows = await rowsOf(page);
-      ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard') && rows.includes('Pause in portrait'), 'W4b browser, desktop: Options as before (Full screen, Keyboard, Pause in portrait; no Vibration): ' + rows.join(', '));
+      ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard'), 'W4b browser, desktop: Options as before (Full screen, Keyboard; no Vibration): ' + rows.join(', '));
       await page.evaluate(() => window.__plug(true)); await wait(page, 150);
-      ok((await rowsOf(page)).includes('Vibration'), 'W4b browser: a controller that can rumble, plugged in while Options is open, brings the Vibration row');
+      const plugged = await rowsOf(page);
+      ok(!rows.includes('Controller') && plugged.includes('Vibration') && plugged.includes('Controller'), 'W4b browser: a controller that can rumble, plugged in while Options is open, brings the Controller and Vibration rows');
       await page.evaluate(() => window.__plug(false)); await wait(page, 150);
-      ok(!(await rowsOf(page)).includes('Vibration'), 'W4b browser: unplugged, the Vibration row goes');
+      ok(!(await rowsOf(page)).some(r => r === 'Vibration' || r === 'Controller'), 'W4b browser: unplugged, both rows go');
+      const how = () => page.evaluate(() => ({ chips: [...document.querySelectorAll('.howto-head .chip')].map(b => b.textContent).join(), buttons: [...document.querySelectorAll('.screen-howto .foot .btn')].filter(b => b.offsetParent).map(b => b.textContent).join() }));
+      await page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('howto'); });
+      const h0 = await how(); await page.evaluate(() => window.__plug(true)); await wait(page, 150);
+      const h1 = await how(); await page.evaluate(() => [...document.querySelectorAll('.howto-head .chip')].at(-1).click()); await page.evaluate(() => window.__plug(false)); await wait(page, 150);
+      const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
+      ok(h0.chips === '' && h0.buttons === 'Done,See the items' && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' && h2.chips === '' && h2.buttons === h0.buttons && keys,
+        'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
       await results(page);
       ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: results have one Share button (no Save picture)');
       await clean(c, 'W4b browser');
@@ -1544,7 +1614,10 @@ try {
       const c = await open({ phone: true });
       await c.page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); });
       const rows = await rowsOf(c.page);
-      ok(!rows.includes('Vibration') && rows.includes('Tilt to steer') && rows.includes('Automatic accelerate') && rows.includes('Pause in portrait'), 'W4b browser, phone: Options as before (touch rows, no Vibration): ' + rows.join(', '));
+      ok(!rows.includes('Vibration') && rows.includes('Tilt to steer') && rows.includes('Automatic accelerate'), 'W4b browser, phone: Options as before (touch rows, no Vibration): ' + rows.join(', '));
+      await c.page.keyboard.press('Shift');
+      const typed = await rowsOf(c.page);
+      ok(!rows.includes('Keyboard') && !rows.includes('Controller') && typed.includes('Keyboard'), 'a browser phone: no Keyboard or Controller row, until a key is pressed on a real keyboard: ' + typed.join(', '));
       // Vibration turned off while a controller was connected (the row is gone with it): the phone still buzzes as before
       const buzz = await c.page.evaluate(() => {
         const log = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: ms => { log.push(ms); return true; } });
@@ -1611,7 +1684,7 @@ try {
       ok(quit.length === 1 && !('id' in quit[0]) && JSON.stringify(quit[0].args) === '{}', 'W4b desktop app: Quit, then Quit on the question, sends app.quit {} (a notice)');
       await clean(c, 'W4b desktop app');
     }
-    // a phone app with every capability: no Quit, no Full screen or Keyboard or Pause in portrait; Vibration (the app's
+    // a phone app with every capability: no Quit, no Full screen or Keyboard; Vibration (the app's
     // haptics) silences both the device and the controllers; Play on TV with a TV and a controller; Share and Save picture
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: PHONE }, init: pads, initArg: 0 });
@@ -1620,8 +1693,8 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b phone app: no Quit: ' + (await mainRow(page)).join(', '));
       await options(page);
       let rows = await rowsOf(page);
-      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Pause in portrait') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
-        'W4b phone app: Vibration; no Full screen, Keyboard, Pause in portrait (the app holds landscape), or Play on TV yet: ' + rows.join(', '));
+      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
+        'W4b phone app: Vibration; no Full screen, Keyboard, or Play on TV yet: ' + rows.join(', '));
       const p0 = (await posts(page)).length;
       for (const row of ['Privacy policy', 'Support']) { await clickRow(page, row); await wait(page, 100); }
       const pages = (await posts(page)).slice(p0).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join();
@@ -1743,7 +1816,7 @@ try {
       const { page } = c;
       await options(page);
       const rows = await rowsOf(page);
-      ok(!['Keyboard', 'Tilt to steer', 'Automatic accelerate', 'Pause in portrait', 'Full screen', 'Vibration'].some(r => rows.includes(r)) && rows.includes('Automatic tricks'), 'W4b TV: Options has no keyboard, touch, portrait, full screen, or Vibration rows: ' + rows.join(', '));
+      ok(!['Keyboard', 'Tilt to steer', 'Automatic accelerate', 'Full screen', 'Vibration'].some(r => rows.includes(r)) && rows.includes('Automatic tricks'), 'W4b TV: Options has no keyboard, touch, full screen, or Vibration rows: ' + rows.join(', '));
       await results(page);
       ok(!(await page.$('.panel.results .foot .btn.share')), 'W4b TV: no Share or Save picture on the results');
       await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1, cc: 150 }; BK.app.menus.open('tracks'); });
@@ -1940,17 +2013,88 @@ try {
       ok(!typed && pressed, `a phone app: typing into a field does not count as a keyboard (${typed}); a key outside one does (${pressed})`);
       await clean(c, 'typing is not a keyboard');
     }
-    // an app that holds the screen sideways: an upright frame during its turn never pauses the race
+    // the first title: on by itself where nobody has to say which controller is theirs, with the sound already on
     {
-      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'orientation', 'orientation.lock'] } });
+      for (const [label, shell, phone, on, words] of [
+        ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
+        ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
+        ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
+        ['a phone app opened by a room link', { form: 'phone', launchUrl: '/?room=WXZB' }, true, false, 'Tap to join room WXZB'],
+        ['a phone browser', null, true, false, 'Tap to start'],
+      ]) {
+        const c = await open({ shell, phone, passes: true });
+        const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
+        if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
+        await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+        await wait(c.page, 2800);
+        const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
+        ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);
+        ok(sound === !!shell, `sound in ${label} ${shell ? 'starts with the title' : 'waits for a tap'}`);
+        if (label === 'a phone app') {   // once only: Back to the title stays there
+          await c.page.evaluate(() => BK.app.menus.back()); await wait(c.page, 3000);
+          ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && document.querySelector('.press').textContent === 'Tap to start'), 'back on the title, it waits for a tap');
+        }
+        await clean(c, `title, ${label}`);
+      }
+    }
+    // motion, as iOS gives it: only while the page is handling a tap, or a message from the app (__gesture here)
+    {
+      const ios = () => {
+        const ask = () => window.__gesture ? Promise.resolve('granted') : Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
+        for (const n of ['DeviceMotionEvent', 'DeviceOrientationEvent']) { window[n] ||= class extends Event {}; Object.defineProperty(window[n], 'requestPermission', { configurable: true, writable: true, value: ask }); }
+        for (const ev of ['touchend', 'click']) { addEventListener(ev, () => { window.__gesture = true; setTimeout(() => { window.__gesture = false; }); }, true); }
+      };
+      const state = page => page.evaluate(() => { const A = BK.app, S = A.save.settings; return { motion: A.input.motion.enabled, tilt: A.input.tilt.enabled, asked: S.motionAsked, flick: S.flickTrick, screen: A.menus.screen?.spec.name }; });
+      const race = async page => { await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('silicon-valley'); }); await wait(page, 300); return page.evaluate(() => BK.app.menus.screen?.spec.name ?? 'race'); };
+      const APP = { form: 'phone', caps: ['store', 'motionGranted'] };
+      const told = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { tilt: true } }) } });
+      const before = await state(told.page);
+      await told.page.evaluate(() => { window.__gesture = true; window.__deliver({ v: 1, ev: 'motion.ask', data: {} }); }); await wait(told.page, 200);
+      const after = await state(told.page);
+      ok(!before.motion && before.asked && after.motion && after.tilt, 'motion: the app says the page may ask, and flicks and tilt work without a tap: ' + JSON.stringify(after));
+      ok(await race(told.page) !== 'flick', 'motion: no flick card in an app that grants it');
+      await clean(told, 'motion, told by the app');
+      const tap = await open({ phone: true, init: ios, shell: APP });
+      await tap.page.touchscreen.tap(400, 200); await wait(tap.page, 300);
+      const t = await state(tap.page), kept = await native(tap.page, KEY);
+      ok(t.motion && !t.tilt && kept?.data.settings.motionAsked === true, 'motion: an app that says nothing gives it at the first tap, and has the save that an earlier build of it goes by');
+      await clean(tap, 'motion at the first tap');
+      const auto = await open({ phone: true, init: ios, shell: APP, local: { [KEY]: save({ settings: { flickTrick: false, motionAsked: true } }) } });
+      await auto.page.touchscreen.tap(400, 200); await wait(auto.page, 300);
+      const a = await state(auto.page);
+      ok(!a.motion && a.flick === false, 'motion: a player who chose Automatic keeps it');
+      await clean(auto, 'motion, Automatic');
+      const web = await open({ phone: true, init: ios });
+      await web.page.evaluate(() => document.querySelector('.install-overlay')?.remove());
+      ok(await race(web.page) === 'flick' && !(await state(web.page)).asked, 'motion: a browser that asks keeps its card before the first race');
+      await clean(web, 'motion in a browser');
+    }
+    // a race goes on either way up: a small screen held upright gets a reminder at the bottom that goes away, a larger one
+    // nothing; and a phone held sideways under the system's rotation lock is turned by the app (gravity says how it is held)
+    for (const [label, shell, screen, want] of [
+      ['a phone app', { form: 'phone', caps: ['store', 'motionGranted', 'orientation', 'orientation.lock'] }, [390, 844], 'Turn your phone sideways to see more of the road'],
+      ['a phone browser', null, [390, 844], 'Turn your phone sideways to see more of the road'],
+      ['a closed folding phone', { form: 'phone' }, [466, 678], 'Turn your phone sideways to see more of the road'],
+      ['an open folding phone', { form: 'phone' }, [669, 951], ''], ['an iPad mini', { form: 'tablet', os: 'ipados' }, [744, 1133], ''], ['a tablet browser', null, [744, 1133], ''],
+    ]) {
+      const c = await open({ phone: true, shell, init: ([w, h]) => { for (const [k, v] of [['width', w], ['height', h]]) Object.defineProperty(screen, k, { configurable: true, get: () => v }); }, initArg: screen });
       const { page } = c;
-      await wait(page, 600); await page.touchscreen.tap(400, 200);
-      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await page.setViewportSize({ width: screen[0], height: screen[1] });
+      await page.evaluate(() => document.querySelector('.install-overlay')?.remove());
+      await page.evaluate(() => { window.__hints = []; setInterval(() => { const t = document.querySelector('.hint-card:not([hidden])')?.textContent; if (t && !__hints.includes(t)) __hints.push(t); }, 40); BK.app.menus.reset('main'); });
       await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 600);
-      await page.setViewportSize({ width: 844, height: 390 }); await wait(page, 600);
-      ok(await page.evaluate(() => !BK.app.session.paused && !BK.app.menus.visible && !document.body.classList.contains('must-turn')), 'orientation.lock: an upright frame while the app turns the screen does not pause the race');
-      await clean(c, 'app landscape');
+      await page.evaluate(() => { const g = BK.app.session.guides[0]; g.launched = true; g.restUntil = 0; });
+      const turn = () => page.evaluate(() => BK.app.session.guides[0].active === 'turn');
+      const seen = await page.waitForFunction(() => BK.app.session.guides[0].active === 'turn', null, { timeout: want ? 20000 : 4000 }).then(() => true, () => false);
+      const gone = seen && await page.waitForFunction(() => BK.app.session.guides[0].active !== 'turn', null, { timeout: 60000 }).then(() => true, () => false);
+      const s = await page.evaluate(() => ({ paused: BK.app.session.paused, menu: BK.app.menus.visible, hints: __hints.filter(t => /Turn/.test(t)) }));
+      ok(!s.paused && !s.menu && (want ? seen && gone && s.hints.join() === want : !seen && !s.hints.length) && !(await turn()), `${label} held upright: the race goes on, ${want ? 'with a reminder that goes away' : 'and nothing is said'}: ${JSON.stringify(s)}`);
+      if (label === 'a phone app') {
+        const hold = (x, y) => page.evaluate(async ([x, y]) => { for (let i = 0; i < 12; i++) { BK.app.input._onMotion({ rotationRate: { alpha: 0, beta: 0, gamma: 0 }, acceleration: { x: 0, y: 0, z: 0 }, accelerationIncludingGravity: { x, y, z: 1 } }); await new Promise(r => setTimeout(r, 60)); } return __posts.filter(m => m.cmd === 'screen.orientation').at(-1).args.lock; }, [x, y]);
+        const way = [await hold(9.5, 0.5), await hold(0.5, -9.5), await hold(-9.5, 1)];
+        ok(way.join() === 'landscape,any,landscape', 'a phone held sideways, upright, and sideways again: the app turns the screen to match: ' + way.join());
+      }
+      await clean(c, label + ', upright');
     }
     // Back from a screen puts the focus on the button that opened it (a browser with the keyboard, as every input)
     {
@@ -1967,8 +2111,9 @@ try {
       ok(back.join() === 'main:Options,main:Records,main:How to play', 'Back from Options, Records, and How to play puts the focus back on the button that opened them: ' + back.join());
       await clean(c, 'focus after Back');
     }
-    // no Online: Quick Race spans the second row, and Down and Up still reach it from every button above and below
-    for (const [label, opts] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }]]) {
+    // Down and Up reach the second row from every button above and below: Quick Race alone in a browser with no server, beside
+    // Online in an app
+    for (const [label, opts, online] of [['a browser', {}], ['a TV app', { shell: { form: 'tv', platform: 'android', os: 'android', mode: 'bundled', insets: { t: 27, r: 48, b: 27, l: 48 } } }, true], ['a desktop app', { shell: { form: 'desktop', platform: 'desktop', os: 'macos', mode: 'bundled', caps: ['store', 'live', 'links', 'quit'] } }, true]]) {
       const c = await open(opts);
       await toMain(c.page);
       const walk = await c.page.evaluate(() => {
@@ -1976,20 +2121,9 @@ try {
         const go = (from, dir) => { M.focus(at(from), false); M.handle(dir); return name(M.focusEl); };
         return [go('Grand Prix', 'down'), go('Time Trial', 'down'), ...[...document.querySelectorAll('.main-nav .row .btn')].map(name).map(l => go(l, 'up')), go('Quick Race', 'up'), go('Quick Race', 'down')];
       });
-      ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
+      if (online) ok(walk[0] === 'Quick Race' && walk[1] === 'Online' && walk.slice(2, -2).every(n => n === 'Quick Race' || n === 'Online') && walk.at(-2) === 'Grand Prix', `${label}: Online stands beside Quick Race, and Down and Up reach both: ` + walk.join(', '));
+      else ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
       await clean(c, 'menu walk');
-    }
-    // a tablet app without the lock (iPad), held upright: the pause card names the tablet
-    {
-      const c = await open({ phone: true, shell: { form: 'tablet', os: 'ipados', caps: ['store', 'live', 'links', 'orientation'] } });
-      const { page } = c;
-      await wait(page, 600); await page.touchscreen.tap(400, 200);
-      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
-      await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 800);
-      const t = await page.evaluate(() => document.querySelector('.screen-pause')?.innerText.replace(/\s+/g, ' ').trim() || '');
-      ok(/Turn your tablet sideways/i.test(t), 'a tablet held upright: the pause card says "Turn your tablet sideways": ' + t);
-      await clean(c, 'tablet pause word');
     }
   }
   await servicesCases();

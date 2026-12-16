@@ -268,5 +268,25 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(next.hasVisitor() && JSON.parse(store.get('billionaire-kart-tally')).visitor !== me, 'the next visit is a new visitor');
 }
 
+// 8. the codes in links: each device has one for its own address, each link sent gets another, and a visit says whose it came by
+{
+  store.clear(); tab.clear();
+  const first = await visit(); first.track('screen', { name: 'title' }); await first.page.pass(15);
+  const own = first.ownCode(), sent = [first.newCode(), first.newCode()];
+  ok([own, ...sent].every(c => /^[A-Za-z0-9]{10}$/.test(c)) && new Set([own, ...sent]).size === 3, 'a code of its own for the address and for every link sent');
+  ok(first.page.sent[0].v.code === own && first.page.sent[0].v.via === undefined && !JSON.stringify(first.page.sent[0].v.visitor).includes(own), 'the visit says which code is this device’s');
+  tab.clear();
+  const back = await visit({ search: `?i=${own}` }); back.track('screen', { name: 'title' }); await back.page.pass(15);
+  ok(back.ownCode() === own && back.page.sent.at(-1).v.via === undefined, 'the code stays the same, and one’s own address names nobody');
+  store.clear(); tab.clear();
+  const friend = await visit({ search: `?room=BCDF&i=${sent[0]}` }); friend.track('screen', { name: 'title' }); await friend.page.pass(15);
+  ok(friend.page.sent[0].v.via === sent[0] && friend.ownCode() !== own, 'a friend who opens a link says whose it was');
+  const { coded, codeIn } = await import('../src/core/links.js');
+  const link = coded('https://game.example/play?room=BCDF', sent[1]);
+  ok(link === `https://game.example/play?room=BCDF&i=${sent[1]}` && codeIn(link) === sent[1] && codeIn('https://game.example/?i=%3Cb%3E') === undefined && coded('https://game.example/', null) === 'https://game.example/', 'codes go into addresses and come out again');
+  const nowhere = await visit({ host: '127.0.0.1:8765' });
+  ok(nowhere.newCode() === null && nowhere.ownCode() === null, 'nothing recorded, no codes');
+}
+
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');
 process.exit(fails ? 1 : 0);

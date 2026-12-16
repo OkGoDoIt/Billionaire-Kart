@@ -12,7 +12,7 @@ const g = typeof window !== 'undefined' ? window : null;
 /* game-level event names -> the app's event names */
 const EVENTS = {
   pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -51,12 +51,14 @@ const P = {
       sets it (tools/build-site.mjs --edition), so it is the same in the app and in a browser that looks at the copy. */
   edition,
   version: shell ? (shell.shellVersion ?? null) : null,
+  /** A game link opened the app (src/platform/links.js takes it once the title is up). */
+  openedByLink: typeof shell?.launchUrl === 'string' && !!shell.launchUrl,
   /** The site, which is also the game's server; '' in an app that has none to talk to (the desktop app's self-test). */
   liveOrigin: shell && shell.mode === 'bundled' ? String(shell.liveOrigin || '') : shell?.liveOrigin || g?.location?.origin || '',
   has,
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',
-      'pads', 'services', 'device', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
+      'pads', 'services', 'device', 'motion', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
   on(name, fn) {
     if (name === 'saveChanged') return onRemoteSave(fn);
     const ev = EVENTS[name];
@@ -103,9 +105,10 @@ const P = {
       } catch { /* not supported here */ }
     },
   },
-  /** Hold the screen sideways ('landscape') or let it turn ('any'). True if the lock is really held by the app. */
-  orientation(lock) {
-    if (has('orientation')) { notify('screen.orientation', { lock: lock === 'landscape' ? 'landscape' : 'any' }); return has('orientation.lock'); }
+  /** Hold the screen sideways ('landscape') or let it turn ('any'); `upright`: the phone is being held that way now, for an
+      app whose system would leave the screen sideways. True if the lock is really held by the app. */
+  orientation(lock, upright = false) {
+    if (has('orientation')) { notify('screen.orientation', { lock: lock === 'landscape' ? 'landscape' : 'any', ...(upright && { upright: true }) }); return has('orientation.lock'); }
     try { if (lock === 'landscape') g.screen.orientation?.lock?.('landscape')?.catch(() => {}); else g.screen.orientation?.unlock?.(); } catch { /* not supported here */ }
     return false;
   },
@@ -136,6 +139,7 @@ const P = {
       if (box && box.width > 0) args.anchor = { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
       const r = await request('share.open', args);
+      P.sharedWith = r.ok && typeof r.value.via === 'string' ? r.value.via.slice(0, 100) : undefined;
       return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
     }
     const nav = g?.navigator;
@@ -146,6 +150,8 @@ const P = {
     if (url) { try { await nav.clipboard.writeText(url); return 'copied'; } catch { /* no clipboard */ } }
     return 'unavailable';
   },
+  /** Where the last share went, when the app's system said ("com.whatsapp/…", "com.apple.UIKit.activity.Message"). */
+  sharedWith: undefined,
   /** Save a picture to the device. 'saved' | 'failed' | 'denied'. */
   async saveImage(blob, name = 'billionaire-kart.jpg') {
     if (has('saveImage')) {

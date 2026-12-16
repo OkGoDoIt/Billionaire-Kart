@@ -88,8 +88,8 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(BK_GAME_UPDATES_$(BK_GAME_UPDATES)) $(BK_EDITION_$(BK_EDITION))"
         SUPPORTS_MACCATALYST: NO
-        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
-        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: YES
   # The Mac App Store's app: AppKit and the same web view code. It has the iPhone app's bundle id, because App Store Connect
   # keeps both in one record. (The Mac app that is downloaded from outside the store is apps/desktop.)
   BillionaireKart-macOS:

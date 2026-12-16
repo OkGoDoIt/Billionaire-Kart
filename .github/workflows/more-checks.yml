@@ -1,0 +1,117 @@
+# The checks that no deploy waits for: the browser bot, the native apps' web half, and the App Store's edition. They run
+# on every pull request to main and every push to main, apart from checks.yml, so a slow one never holds up the site.
+name: More checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: more-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # The bot races in real time; a GPU-less runner renders too slowly for its timing asserts, so on CI it is
+      # advisory (screenshots always uploaded). The full bot gate runs locally before every push (CONTRIBUTING.md).
+      - name: Bot, desktop (advisory)
+        continue-on-error: true
+        run: node tools/bot.mjs --out bot-shots/desktop
+
+      - name: Bot, mobile (advisory)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node tools/bot.mjs --mobile --out bot-shots/mobile
+
+      - name: Upload bot screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-screenshots
+          path: bot-shots/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The native apps' web half (src/platform/): without an app the game must not change, and with one the save, links,
+  # haptics, and achievements keep their contract. Also: a controller can scroll every list, and the iPhone app's Game
+  # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). The bridge
+  # check is slow.
+  app-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 125   # more than the steps' own limits together
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Game Center configuration
+        run: node apps/apple/scripts/gamekit.mjs --check
+
+      - name: Install Chromium
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+
+      # The runner has no GPU and draws a few frames a second, so both tools wait for frames and events, not for the
+      # clock. BK_SOFTWARE_GL=1 runs them the same way on a machine that has a GPU (tools/browser.mjs).
+      - name: Controller scrolling
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: node tools/pad-scroll-check.mjs
+
+      - name: Native app bridge
+        if: ${{ !cancelled() }}
+        timeout-minutes: 90
+        run: node tools/platform-check.mjs
+
+  # The App Store's edition of the game (docs/native/app-store-edition.md): it builds, shows none of the names and
+  # pictures it must not carry, and races exactly as the website does. It belongs here and not with the apps because any
+  # edit to a line the edition changes can break it.
+  store-edition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and check the App Store edition
+        run: node tools/edition-check.mjs store

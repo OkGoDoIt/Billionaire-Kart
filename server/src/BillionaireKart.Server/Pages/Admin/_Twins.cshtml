@@ -1,0 +1,13 @@
+@model TwinList
+<div class="twins">
+  <p class="key"><span><i class="a"></i>@Model.A</span><span><i class="b"></i>@Model.B</span></p>
+  @foreach (var r in Model.Rows)
+  {
+    <div class="twin">
+      <span class="name">@r.Label</span>
+      @if (r.IsPlace) { <span class="pair"><span class="place-line both" role="img" aria-label="@Model.A @Fmt.One(r.A), @Model.B @Fmt.One(r.B)"><b>1st</b>@if (r.B is double q) { <i class="b" style="left:@Fmt.Width(q - 1, 7)"></i> }@if (r.A is double p) { <i class="a" style="left:@Fmt.Width(p - 1, 7)"></i> }<b>8th</b></span></span> }
+      else { <span class="pair"><span class="fill a" style="width:@Fmt.Width(r.A ?? 0, 1)"></span><span class="fill b" style="width:@Fmt.Width(r.B ?? 0, 1)"></span></span> }
+      <span class="figure"><span>@(r.IsPlace ? Fmt.One(r.A) : Fmt.Rate(r.A))</span><span>@(r.IsPlace ? Fmt.One(r.B) : Fmt.Rate(r.B))</span></span>
+    </div>
+  }
+</div>

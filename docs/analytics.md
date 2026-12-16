@@ -16,6 +16,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 | The tables | `analytics_people` (a view) | One row per browser: how it first arrived and how much it has played since. |
 | The tables | `analytics_zones` | Which country each time zone is in. |
 | The functions | `analytics_referrer`, `analytics_channel`, `analytics_source`, `analytics_back` | What sent a visit and how it arrived, worked out in the database. |
+| The tables | `room_stays`, `link_views`, `known_people` | Who was in a room and when, and the name they typed there; each time a shared result's link was asked for; the admin's own names for people. See **Who told whom**. |
 | The page | `server/.../Pages/Admin/Analytics.cshtml`, `server/.../Analytics/Queries.cs`, `wwwroot/admin/charts.js` | The figures, a visit's event list, and a CSV download. |
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
@@ -34,7 +35,7 @@ A visit is one stretch of play: a page load, or a return to a game left open aft
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
-`context` is everything the game said about the visit, as JSON: the above plus `nth` (this browser's visit number), `first` (when this browser first came), `screen`, `view`, `dpr`, `touch`, `cores`, `mem`, `net`, `tz`, `tzo` (minutes ahead of UTC), `gpu`, `quality`, `quality_setting`, `music`, `sfx`, `cached` (the game's files came from the device), `share` and `room` (the shared result or room whose link brought the visit), and `progress` (`races`, `wins`, `trophies`, `bests` from the save).
+`context` is everything the game said about the visit, as JSON: the above plus `nth` (this browser's visit number), `first` (when this browser first came), `screen`, `view`, `dpr`, `touch`, `cores`, `mem`, `net`, `tz`, `tzo` (minutes ahead of UTC), `gpu`, `quality`, `quality_setting`, `music`, `sfx`, `cached` (the game's files came from the device), `share` and `room` (the shared result or room whose link brought the visit), `code` (this device's own link code) and `via` (the code in the link that brought the visit), and `progress` (`races`, `wins`, `trophies`, `bests` from the save).
 
 Five columns say what it was played on (`Analytics/Devices.cs` and `Analytics/Cities.cs`), best effort:
 
@@ -53,7 +54,7 @@ Four more columns are worked out by the database as each report arrives, from th
 | Column | What | From |
 |---|---|---|
 | `country` | Two-letter country | The visit's network address (see **Cities** below); where that says nothing, the device's time zone (`tz`), through `analytics_zones`. |
-| `channel` | The kind of arrival: `invite` (a room link), `share` (a shared result), `resume`, `campaign` (a tagged link), `page` (a track's page), `search`, `social`, `chat`, `assistant`, `portal`, `site`, `app` (the installed game), `direct` | `analytics_channel(...)` |
+| `channel` | The kind of arrival: `invite` (a room link), `share` (a shared result), `friend` (a copy of somebody's address), `pad` (a phone opened as a controller), `resume`, `campaign` (a tagged link), `page` (a track's page), `search`, `social`, `chat`, `assistant`, `portal`, `site`, `app` (the installed game), `direct` | `analytics_channel(...)` |
 | `source` | The name of what sent it: the `utm_source` of a tagged link, else the site (`Google`, `Reddit`, `Hacker News`, or the host), else the app whose built-in browser it is (`Instagram`, `TikTok`). Null when nothing says. | `analytics_source(...)` |
 | `back` | This browser had played before: its own count says so, or its save already had races (it played before the analytics existed) | `analytics_back(context)` |
 
@@ -77,7 +78,7 @@ An app with the `deviceInfo` capability also says what no page can see. The game
 
 ### Deleting a visitor
 
-"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit and event of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
+"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit, event, and room stay of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
 
 ## Events
 
@@ -85,7 +86,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 | Name | When | Details |
 |---|---|---|
-| `page` | The website's front page is opened | `name` (`front`) |
+| `page` | The website's front page, or a phone's controller page, is opened | `name` (`front`, `pad`), `pad` (the pairing's code) |
 | `press` | A link on the front page is pressed | `to`, `play` (it leads to the game) |
 | `device` | The connection changes, or an app's device turns Low Power Mode on or off or runs hotter | What changed: `network`, `metered`, `lowPower`, `thermal` |
 | `boot` | The title screen has drawn | `ms` since the page began loading, `quality`, `first_byte`, `page_ready`, `files`, `kb` (fetched over the network) |
@@ -95,12 +96,17 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `lap` | A local player completes a lap | the race's fields, plus `racer`, `lap`, `time`, `rank`, `at` (race clock) |
 | `race_end` | The race finishes, or is left or restarted | the race's fields, plus `outcome` (`finished`, `quit`, `restart`), `race_time`, and for the screen's best player `rank`, `finished`, `time`, `best_lap`, `progress` (0 to 1), `gap` (seconds behind the winner; for the winner, seconds ahead of second, as a negative); totals `rescues`, `walls`, `hits_taken`, `hits_given`; `fps`, `slow_frames` (share of frames slower than 30 a second), `pauses`, `quality`; and `p`, one entry per local player with `racer`, `rank`, `finished`, `time`, `best_lap`, `lap_times`, `progress`, `hits_given`, `hits_taken`, `drifts`, `boosts`, `coins`, `items`, `overtakes`, `top_speed`, `airtime`, `rescues`, `walls`, `tricks`, `ranks` (place at the end of each lap), `used` (items used, by id), `hit_by` and `hit_with` (hits, by item), `rating_change` (online) |
 | `cup_start`, `cup_end` | A cup begins; its last race ends | `cup`, `cc`, `level`, `players`; at the end `rank`, `points`, `stars` |
-| `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `mode`, `track`, `cup`, `cc`, `rank`, `racer` |
+| `share` | The Share button is tapped | `how` (`shared`, `copied`, `saved`, `failed`, `preparing`, `again`), `id` (the shared link's id; a visit it brings carries the same id as its `share`), `code` (this sending's own), `via` (the app it was sent with, where an app can tell), `mode` (`track` for a track page's link), `track`, `cup`, `cc`, `rank`, `racer` |
 | `challenge_open` | A shared result's challenge shows on the title | `id`, `mode`, `track`, `cup`, `cc` |
+| `challenge_result` | The race taken on is over | `id`, `beat` |
+| `link_open` | An app is opened by a link, or handed one while it runs | `code`, `room`, `share` |
+| `screenshot` | An app's player takes a picture of the game | |
+| `pad_join` | A phone takes a seat as a controller | `pad` (the pairing's code), `seat` |
+| `qr` | A room's QR code is drawn | `room`, `code` |
 | `install_open`, `install_prompt`, `installed` | The get-the-app sheet opens; the browser's own prompt is answered; the game is installed | `kind`, `room`, `has_app`; `outcome` |
 | `online_connect` | Going online works or fails | `ok`, `ms`, or `was`, `in_room`, `racing` |
-| `room_enter` | The player is in a room | `room` (its code), `host`, `public`, `by` (`create`, `join`, `find`), `members`, `phase`, `mode` |
-| `invite` | The room's Share link button is tapped | `room`, `how` (`shared`, `copied`, `cancelled`), `members` |
+| `room_enter` | The player is in a room | `room` (its code), `host`, `public`, `by` (`create`, `join`, `find`), `how` (joining: `link`, `scan`, `typed`, `back`) and the scanned `code`, `members`, `phase`, `mode` |
+| `invite` | The room's Share link button is tapped | `room`, `code`, `via`, `how` (`shared`, `copied`, `cancelled`), `members` |
 | `gl_lost`, `gl_back` | The device takes the drawing surface away (a phone short of memory); it comes back | `racing`, `track`, `quality` |
 | `load_fail` | A picture, sound, or script did not load (10 a visit at most) | `tag`, `src`, `online` |
 | `quality_drop` | Automatic quality steps down | `from`, `to`, `track`, `attract` |
@@ -122,13 +128,14 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
 - Days are UTC. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
 
-The page has ten sections, each looking at the same slice (the address's `view`):
+The page has eleven sections, each looking at the same slice (the address's `view`):
 
 | Section | Answers |
 |---|---|
 | Overview | How many played, what stands out, the tracks, and the cut-by-anything table. |
 | People | Everyone behind the slice's visits, with what they have done since they first came. Each opens that person's page. |
 | Journeys | A funnel of any steps, in order, by visit or by person over time, compared by any kind of visit; who stopped at each step; and where visits go next, one step at a time. |
+| Network | Who told whom, who plays with whom, friend groups, and who spreads the game. See below. |
 | Arriving | How people arrive, who sent them, where in the world they are, how far a first visit gets, and whether loading time costs players. |
 | Coming back | People in a day, a week, and a month; who is new, still playing, or back; the share of new people who play again on day 1, 3, 7, 14, and 30; how often and when people play. |
 | Sharing | A shared result's and a room link's way from the tap to a new player who races; new players per player; installs. |
@@ -142,6 +149,29 @@ The page has ten sections, each looking at the same slice (the address's `view`)
 `/admin/analytics/person?id=<visitor>` (or `?player=<player id>`) is everything one person has done: how they first came and who brought them, the days they played, every race in order with how they are getting on, what they play on, whom they brought, and each visit told in words (`Analytics/Story.cs`). A **person** is one browser, or every browser and app that has carried the same online player. Someone who never goes online and changes browser is two people.
 
 There is no public profile page in the game. What a player has in public is their name and valuation (on the Rich List) and the results they shared, and those are what the page shows and links to. Deleting a player's data (`/admin/players`, or the player in Options) removes everything on this page.
+
+### Who told whom
+
+Every link the game hands out carries a short code, `?i=` and ten letters and digits (`src/core/links.js`). A code says nothing by itself; whose it is, is only in the statistics. While statistics are turned off there are none. There are two kinds:
+
+- **One for each sending**: a tap on Share or on a room's Share link makes a new code, and `share` and `invite` say which. So each message somebody sent can be followed to everyone who opened it.
+- **One for each device**: from the first press on, the address bar (and the address a phone's own Share menu takes) carries the device's standing code, so a copied address can be traced too. It is not the visitor id, which is never shown to anyone, because that id is the proof for deleting someone's data.
+
+`Analytics/Network.cs` puts it together, at most a minute old. Somebody was **brought** by the owner of the code in the link they came by on their first day; failing that, by whoever shared the result, whoever ran the room they joined, or whoever's screen their phone was a controller for. **Word of mouth, probably** is a guess and is marked as one everywhere: someone who came with no link, from the same city and provider as one of at most three others who play there, within two days of that person's visit.
+
+**Closeness** goes from 0 to 100 and adds up days together, races, time in friends' rooms, playing on one screen, and links opened (`Tie.Parts` has what each counts for); it fades by half for every 90 days without anything new. People who only met in a public room have no tie, as the game put them there. **Friend groups** are found by the Louvain method, so two groups with one friend in common stay two. **Pull** orders the people who spread the game most.
+
+`room_stays` has a row for each player's time in a room, written by the server as they leave (`Rooms/RoomLog.cs`). `link_views` has a row for each time a shared result's link is asked for; an app that makes a preview asks by itself and says which app it is, and so where the link was pasted. `/admin/analytics/pair?a=&b=` is everything about two people: how close, every time they played together, the friends they share, and who stands between them when they have never met.
+
+### Names
+
+The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists everyone named, whenever they last played. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
+
+A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. The App Store's edition has no typed names. Only the admin's pages read these; they go when the player's data is deleted.
+
+### Small pictures
+
+What can be a shape is one (`Pages/Admin/Viz.cs`, `_Twins.cshtml`): twelve weeks as twelve columns, a count of people or wins as dots, an average place as a point between 1st and 8th, two sets of figures as paired bars, closeness as two circles, and dates as dots on a line. Use these before adding a column of numbers.
 
 ### Funnels
 

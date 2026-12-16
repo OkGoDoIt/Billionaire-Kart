@@ -24,8 +24,19 @@
 <div class="page-head">
   <div>
     <h1>@Model.Name</h1>
-    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · plays from @Model.Browsers browsers or apps</text> }</p>
+    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · plays from @Model.Browsers browsers or apps</text> }</p>
+    @if (Model.Now is { } now) { <p class="here"><span class="dot"></span>In @(now.Public ? "a public room" : "a friends’ room") now@(now.Typed != null ? $", as “{now.Typed}”" : "")</p> }
   </div>
+  <details class="rename">
+    <summary>@(Model.Shown.Mine ? "Change name" : "Name this person")</summary>
+    <form method="post" asp-page-handler="Name">
+      <input type="hidden" name="id" value="@Model.Visitor">
+      <label for="mine">Your name for them</label>
+      <input id="mine" name="name" maxlength="@NameBook.MaxLength" autocomplete="off" value="@(Model.Shown.Mine ? Model.Shown.Name : "")">
+      <button type="submit">Save</button>
+      @if (Model.Shown.Mine) { <button type="submit" name="name" value="" class="quiet" formnovalidate onclick="this.form.mine.disabled = true">Remove</button> }
+    </form>
+  </details>
 </div>
 
 <div class="stats">
@@ -45,7 +56,7 @@
       <dt>When</dt><dd>@At(f), their time</dd>
       <dt>Arrived by</dt><dd>@Through(f)@if (f.UtmCampaign != null) { <text>, campaign “@f.UtmCampaign”</text> }</dd>
       @if (f.Referrer != null && f.ReferrerHost != null) { <dt>Linked from</dt><dd class="wrap">@f.Referrer</dd> }
-      @if (Model.BroughtBy is { } by) { <dt>Brought by</dt><dd><a href="@Who.Link(by.Visitor)">@by.Name</a>@(by.How == "share" ? ", who shared a result" : ", who was in the room")</dd> }
+      @if (Model.Node?.By is { } by) { <dt>@(Model.Node.How == Told.Maybe ? "Maybe told by" : "Brought by")</dt><dd><a href="@by.Url">@by.Name</a>@(Model.Node.How switch { Told.Link => ", whose address they opened", Told.Shared => ", who shared a result", Told.Room => ", whose room they joined", Told.Couch => ", on whose screen their phone was a controller", _ => ", who plays from the same city and provider" })</dd> }
       @if (Where(f).Length > 0) { <dt>From</dt><dd>@Where(f)</dd> }
       <dt>On</dt><dd>@On(f)@(f.System != null ? ", " + f.System : "")@(f.Browser != null ? ", " + Dimension.ByKey["browser"].NameOf(f.Browser) : "")</dd>
       <dt>Got as far as</dt><dd>@(Model.Stories.FirstOrDefault(s => s.Visit.Id == f.Id) is { } s0 ? (s0.Races > 0 ? Fmt.Races(s0.Races) + (s0.Wins > 0 ? $", {s0.Wins} won" : "") : s0.Lines.Count > 0 ? s0.Lines[^1].Text : "The page opened") : Model.Races.Count(r => r.VisitId == f.Id) is var n and > 0 ? Fmt.Races(n) : f.Opened ? "The game, without racing" : "The front page")</dd>
@@ -65,6 +76,11 @@
     @if (Model.Player is { } p)
     {
       <dl class="facts-list">
+        @if (Model.Typed.Count > 0)
+        {
+          <dt>Calls themselves</dt>
+          <dd><ul class="typed">@foreach (var name in Model.Typed.Take(12)) { <li><b>@name.Name</b> <span class="sub">@(name.Rooms == 1 ? "1 room" : Fmt.Count(name.Rooms) + " rooms"), @(name.Rooms == 1 ? "" : "last ")@Fmt.When(name.Last)@(Model.Typed.Count > 1 && name.Last == Model.Typed.Max(x => x.Last) ? ", their latest" : "")</span></li> }</ul></dd>
+        }
         <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (p.BannedAt != null) { <span class="tag bad">Banned</span> }</dd>
         <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
         <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>
@@ -75,14 +91,10 @@
       else { <ul class="plain-list">@foreach (var s in Model.Shares) { <li><a href="/s/@s.Id">@s.Title</a> <span class="sub">@Fmt.When(s.CreatedAt)</span></li> }</ul> }
     }
     else { <p class="empty">They have never gone online or shared a result, so they have no public name.</p> }
-    @if (Model.Brought.Count > 0)
-    {
-      <h3 class="in-card">People they brought</h3>
-      <ul class="plain-list">@foreach (var b in Model.Brought.Take(10)) { <li><a href="@Who.Link(b.Visitor)">@b.Name</a> <span class="sub">@(b.How == "share" ? "by a shared result" : "by a room link")</span></li> }</ul>
-      @if (Model.Brought.Count > 10) { <p class="sub more">And @(Model.Brought.Count >= 40 ? "many" : Model.Brought.Count - 10) more.</p> }
-    }
   </div>
 </div>
+
+@if (Model.Node != null) { <partial name="_PersonCircle" model="Model" /> }
 
 <div class="card section" id="racing">
   <div class="card-head"><h2>Racing</h2><span class="sub">Each race in order, latest last.</span></div>
@@ -97,14 +109,8 @@
         @if (Model.Forms.Count == 0) { <p class="empty">Too few races to say.</p> }
         else
         {
-          <div class="scroll plain"><table class="pivot compare">
-            <thead><tr><th></th>@foreach (var x in Model.Forms) { <th>@x.Label</th> }</tr></thead>
-            <tbody>
-              <tr><td class="name">Average place</td>@foreach (var x in Model.Forms) { <td>@Fmt.One(x.Place)</td> }</tr>
-              <tr><td class="name">Won</td>@foreach (var x in Model.Forms) { <td>@Fmt.Rate(x.Won)</td> }</tr>
-              <tr><td class="name">Finished</td>@foreach (var x in Model.Forms) { <td>@Fmt.Rate(x.Finished)</td> }</tr>
-            </tbody>
-          </table></div>
+          var (was, isNow) = (Model.Forms[0], Model.Forms[1]);
+          <partial name="_Twins" model='new TwinList(isNow.Label + " races", was.Label + " races", [new("Average place", isNow.Place, was.Place, true), new("Won", isNow.Won, was.Won), new("Finished", isNow.Finished, was.Finished)])' />
         }
       </div>
       <div>
@@ -122,11 +128,11 @@
     <h3 class="in-card">Tracks</h3>
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Track</th><th class="num">Races</th><th class="num">Best time</th><th class="num">Average place</th><th class="num">Wins</th><th class="num">Finished</th><th class="num">Quit</th><th>Last raced</th></tr></thead>
+        <thead><tr><th>Track</th><th class="num">Races</th><th class="num">Best time</th><th>Average place</th><th>Wins</th><th class="num">Finished</th><th class="num">Quit</th><th>Last raced</th></tr></thead>
         <tbody>
         @foreach (var t in Model.Tracks)
         {
-          <tr><td class="name"><span class="with-thumb">@if (Names.IsTrack(t.Track)) { <img class="thumb" src="/assets/tracks/@(t.Track).webp" alt="" loading="lazy"> }@Names.Track(t.Track)</span></td><td class="num">@Fmt.Count(t.Races)</td><td class="num">@Fmt.Time(t.Best)</td><td class="num">@Fmt.One(t.Place)</td><td class="num">@Fmt.Count(t.Wins)</td><td class="num">@Fmt.Count(t.Finished)</td><td class="num">@Fmt.Count(t.Quit)</td><td class="nowrap">@Fmt.When(t.Last)</td></tr>
+          <tr><td class="name"><span class="with-thumb">@if (Names.IsTrack(t.Track)) { <img class="thumb" src="/assets/tracks/@(t.Track).webp" alt="" loading="lazy"> }@Names.Track(t.Track)</span></td><td class="num">@Fmt.Count(t.Races)</td><td class="num">@Fmt.Time(t.Best)</td><td>@Viz.Place(t.Place)</td><td>@Viz.Share(t.Wins, t.Races, Fmt.Count(t.Wins), $"Won {Fmt.Percent(t.Wins, t.Races)} of their races here")</td><td class="num">@Fmt.Count(t.Finished)</td><td class="num">@Fmt.Count(t.Quit)</td><td class="nowrap">@Fmt.When(t.Last)</td></tr>
         }
         </tbody>
       </table>

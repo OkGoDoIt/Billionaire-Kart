@@ -303,7 +303,7 @@ Other changes that reach the apps:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | **Apps** (`.github/workflows/apps.yml`) | Pull requests, and pushes to `main` or `claude/native-apps`, that touch `apps/`, `src/platform/`, `index.html`, `tools/build-site.mjs`, the achievements, the tracks, or the workflow. Also by hand, once the file is on `main`. | **Desktop:** unit tests, a package, and its self-test on Windows, macOS, and Linux. **Android:** unit tests, debug APK, and minified release build. **iPhone and iPad:** Game Center file check, Simulator build, and unit tests. |
-| **Checks** (`.github/workflows/checks.yml`) | Pull requests to `main` and pushes to `main` | As before, plus the job `app-bridge`: the Game Center file check, `pad-scroll-check`, and `platform-check`. Any of them can turn the job red. |
+| **More checks** (`.github/workflows/more-checks.yml`) | Pull requests to `main` and pushes to `main` | The browser bot, `store-edition`, and the job `app-bridge`: the Game Center file check, `pad-scroll-check`, and `platform-check`. Any of them can turn the job red. |
 
 Neither the Apps workflow nor `app-bridge` holds up a deploy of the site. Apps signs nothing and uploads nothing to a store. Its desktop packages and debug APK can be downloaded from the run page for seven days. The Apple TV app is not in CI.
 
@@ -431,7 +431,8 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 **iPhone and iPad**
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
-- Motion on a second launch, tilt steering, and flick to trick
+- Flick to trick and tilt to steer from the first race on, with nothing asked. The Simulator grants motion but has no sensor
+- What the title's music does to a podcast that is playing, and that the game is heard with the phone on silent
 - The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done

@@ -16,8 +16,11 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
 
     public long Valuation(Player p) => settings.Current.Valuation(p.Mu, p.Sigma);
 
+    public Analytics.NameBook Book { get; private set; } = new();
+
     public async Task OnGetAsync()
     {
+        Book = await Analytics.NameBook.Load(db);
         var q = db.Players.AsNoTracking();
         Rows = Number is int n
             ? await q.Where(p => p.HandleNumber == n).OrderByDescending(p => p.LastSeenAt).ToListAsync()

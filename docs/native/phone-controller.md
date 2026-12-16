@@ -35,8 +35,9 @@ Players and Join screens are what they were before.
 
 - Player 1's phone presses Start, works the menus with arrows and OK, and after a race has the results screen's own first
   two buttons (Race again and Change track). If Player 1 holds a controller, that does all this, and every phone waits.
-- The other phones wait. Between races, but not within a cup, everyone can change their racer.
-- Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on.
+- The other phones wait. Between races, but not within a cup, everyone can change their racer, also on the results.
+- Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on. The pause ignores presses for its
+  first half second, because its buttons come up under the thumb on Go.
 - A phone that joins during a race is in the next one, or takes over the kart of a phone that has left.
 
 **What the phone shows:** the player's color all over, the racer's card from the Join screen (number, place, portrait, and
@@ -49,7 +50,7 @@ controls. The item never covers the card. It is all in `card()` and `slot()` in 
 | What | What happens |
 |---|---|
 | A phone is silent for 0.5 s, or its page goes out of sight | Its kart coasts, and its pane says "Reconnecting to Player 2’s phone". |
-| Silent for 3 s | The stand-in drives (the one that drives for a paused player online): 70% pace, no items. The race never pauses for it. |
+| Silent for 3 s | The stand-in drives (the one that drives for a paused player online): 70% pace, no items. The race never pauses for it. One player alone on a TV can take over with the remote, which then has its automatic gas. |
 | It comes back | It has the kart again with its first frame, in the same place, by a key it was given. No tap. After two minutes the place is free, and it takes a new one by itself. |
 | A phone leaves | The stand-in has the kart for the rest of the race. If nobody else is driving, the screen goes to the main menu. |
 | A controller disconnects | The race pauses, as it always has. |
@@ -104,12 +105,17 @@ The settings are in `/admin`. The code is in the address after `#`, so it is in 
 - **On an iPhone, flicks do no tricks.** Motion needs a permission prompt there, and the page does not ask, so tricks come by
   themselves.
 - The wake lock and motion need a secure address. They work on the live site, not at `http://192.168…`.
+- **Safari allows the wake lock only in a press,** so the page asks again with every press until it has it. A phone nobody has
+  touched since the page opened can dim.
+- **On Android, a slide from the side of the screen is Back.** In full screen the first slide goes to the game. A browser
+  goes full screen only for a press, so the first button pressed (Choose, Start, Resume) asks for it. A page that reloads in
+  the middle of a race is not in full screen until the next button.
 
 ## Trying it
 
 ```sh
 node tools/pad-check.mjs            # everything above, with delays; --quick leaves the delays out
-node tools/pad-check.mjs --only looks --shots --out <dir>      # every screen at every size, measured, with pictures
+node tools/pad-check.mjs --only looks --shots --out <dir>      # every screen at every size, measured in both engines, with pictures
 ```
 
 By hand: start the local server (`docs/native-apps.md`), open the game, choose Quick Race and two players, and open the address

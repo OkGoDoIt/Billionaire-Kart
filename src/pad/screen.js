@@ -64,6 +64,8 @@ export class Phones {
     let d = ''; data.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z`; }));
     return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#12142b"/></svg>`;
   }
+  /** Somebody is at one of the phones. */
+  get anyHere() { return this.seats.some(s => s && s.state !== 'away'); }
   ids() { return this.seats.flatMap(s => s ? [s.device] : []); }
   seat(device) { return this.seats.find(s => s?.device === device) || null; }
 
@@ -251,10 +253,11 @@ export class Phones {
   }
   /** Everything a phone may want to show. Sent whole, and only when it differs from the last one. */
   _picture(s) {
-    const A = this.app, r = A.session && !A.attract ? A.session : null, p = this._player(s.device), k = r?.race.players[p - 1];
-    const screen = A.menus.screen, name = screen?.spec.name || null, racer = k?.racer || RACER_BY_ID[(p && A.flow.racers?.[p - 1]) || s.racer];
+    const A = this.app, r = A.session && !A.attract ? A.session : null, p = this._player(s.device), k = r?.race.players[p - 1], driving = k && !k.finished && r.race.state !== 'done';
+    // once over the line, the racer it has next: it may change before the next race
+    const screen = A.menus.screen, name = screen?.spec.name || null, racer = (driving && k.racer) || RACER_BY_ID[(p && A.flow.racers?.[p - 1]) || s.racer];
     const g = { p: p || s.i + 1, lead: this._leads(s), phase: 'menu', racer: racer.id };
-    if (k && !k.finished && r.race.state !== 'done') {
+    if (driving) {
       s.place = 0;
       g.phase = r.phase === 'intro' ? 'intro' : 'race';
       g.paused = !!(r.paused || r.menuOpen); g.frozen = !!r.race.frozen; g.rank = k.rank;

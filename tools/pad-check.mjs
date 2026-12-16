@@ -111,8 +111,9 @@ try {
   await startServer();
   browser = await launchBrowser();
   if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
-  if (LOOKS) process.exit(fails ? 1 : 0);
   safari = await webkit.launch().catch(() => null);
+  if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });
+  if (LOOKS) process.exit(fails ? 1 : 0);
   if (!safari) console.log('note: no WebKit here, so every phone runs in Chromium');
 
   const until = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
@@ -291,10 +292,12 @@ try {
     return r.state;
   });
   await race(4, 1); await racing(); await finish();
-  ok(await on('results', 15000) && await byPlayer[0].sees(/Race again Change track/i) && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH).*Player 1 is choosing the next race/i), 'the race ends: every phone shows its place, and Player 1 has Race again and Change track');
+  ok(await on('results', 15000) && await byPlayer[0].sees(/Race again Change track/i) && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH).*Player 1 is choosing the next race.*Change racer/i), 'the race ends: every phone shows its place, Player 1 has Race again and Change track, and the others can change racer');
   await tv.screenshot({ path: join(out, 'results.png') });
+  await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="satya"]').click(); document.querySelector('.pad .btn.go').click(); });
+  ok(await until(tv, () => BK.app.flow.racers[1] === 'satya') && await sleep(300) === undefined && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH)/i) && await byPlayer[1].evaluate(() => /satya/.test(document.querySelector('.pad-face').src)), 'one that does is back at its place, with the new racer on its card');
   await byPlayer[0].press('Race again');
-  ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.time < 5 && BK.app.session.race.players.length === 4), 'Race again on the phone starts another');
+  ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.time < 5 && BK.app.session.race.players.length === 4 && BK.race.players[1].racer.id === 'satya'), 'Race again on the phone starts another, with that racer');
   await race(4, 1); await racing(); await finish(); await on('results', 15000); await byPlayer[0].sees(/Change track/i); await byPlayer[0].press('Change track');
   ok(await on('tracks') && await byPlayer[1].sees(/Player 1 is choosing the next race.*Change racer/i), 'Change track goes to the tracks, and meanwhile the others can change racer');
   await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="holmes"]').click(); document.querySelector('.pad .btn.go').click(); });
@@ -302,7 +305,8 @@ try {
   ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.race.players[1]?.racer.id === 'holmes'), 'and races as the new one');
 
   /* ---------- the screen reloads ---------- */
-  await tv.reload(); await until(A, () => !BKPad.state.screen, null, 10000);
+  const words = until(A, () => !BKPad.state.screen && /Reconnecting/i.test(document.querySelector('.pad-ask')?.innerText) && !/autopilot/i.test(document.querySelector('.pad-ask').innerText), null, 10000);
+  await tv.reload(); ok(await words, 'the screen goes: the phone says it is reconnecting, and not that anything drives');
   ok(await until(tv, c => window.BK?.app?.input?.phones?.code === c && BK.app.input.phones.ids().length === 4 && BK.app.menus.screen?.spec.name === 'title', code, 120000), 'the screen reloads: same code, same four phones');
   const first = (await Promise.all(byPlayer.map(async p => ((await p.state()).game.lead ? p : null)))).find(Boolean) || byPlayer[0];
   ok(await until(first, () => BKPad.state.link === 'on' && BKPad.state.screen && BKPad.state.game.nav), 'and one of them has the menus');
@@ -343,6 +347,10 @@ try {
   await join4(2); await until(tv, () => BK.app.flow.devices.length === 1); await A.sees(/Start/i); await A.press('Start'); await on('setup');
   await race(1); await racing(); await A.gas(false); await A.gas(true);
   ok(await inputIs(0, 'v.throttle === 1') && await tv.evaluate(() => BK.race.players.length === 1), 'one player alone races with a phone');
+  A.net.held = true;
+  ok(await tv.evaluate(() => BK.app.input.phones.anyHere) && await until(tv, () => !BK.app.input.phones.anyHere, null, 6000) && await A.sees(/Reconnecting.*Your kart is on autopilot/i, 8000), 'when that phone drops out nobody is at one any more (a TV remote then gets its gas), and the phone says what drives');
+  A.net.held = false;
+  ok(await until(tv, () => BK.app.input.phones.anyHere) && await A.link('on'), 'until it is back');
 
   /* ---------- thumb to kart ---------- */
   const measure = async (name, cond) => {

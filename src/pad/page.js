@@ -4,6 +4,7 @@
 import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
 import { ordinalSuffix } from '../core/util.js';
+import P from '../platform/platform.js';
 
 const COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];   // PLAYER_COLORS in src/ui/menus.js
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k); return e; };
@@ -16,6 +17,7 @@ const named = (b, label, act) => { b.setAttribute('aria-label', label); b.onclic
 const back = act => h('div', 'pad-back', named(h('button', 'back', svg(CHEVRON.left)), 'Back', act));
 const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div', 'logo-main', ...'KART'.split('').map(c => h('span', '', c))));
 
+const SETTLE_MS = 500;
 let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
@@ -68,8 +70,8 @@ const VIEWS = {
   wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? 'Waiting for Player 1 to start.' : 'Player 1 is choosing the next race.'), !g.fixed && change()),
   done: g => {
     const won = g.rank === 1 && h('h2', 'pad-out', g.cup ? 'Champion!' : 'You win!');
-    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', 'Player 1 is choosing the next race.'));
-    if (!g.acts) e.querySelector('.pad-side').classList.add('told');
+    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', 'Player 1 is choosing the next race.'), g.next && !g.fixed && change());
+    e.querySelector('.pad-side').classList.add(g.acts ? 'won' : 'told');
     return e;
   },
   paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', () => { leaving = true; draw(); }, 'danger')),
@@ -86,12 +88,14 @@ function hold(b, name) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(ev, stop);
 }
 
-const lost = g => h('div', 'pad-ask', out('Reconnecting…'), g.phase === 'race' && h('p', '', 'Your kart is on autopilot.'));
+/** Only a race that is running has anything drive the kart: not a paused one, and not one whose screen has gone. */
+const driven = s => s.screen && s.game.phase === 'race' && !s.game.paused;
+const lost = () => h('div', 'pad-ask', out('Reconnecting…'), driven(phone.state) && h('p', '', 'Your kart is on autopilot.'));
 
 /** Which view this state asks for, whether the link is down, and, in a race, the question that stands in front of it. */
 function choose(s) {
   const g = s.game;
-  if (s.link === 'ended') { picking = leaving = false; return [ENDED[s.why] ? s.why : 'ended']; }
+  if (s.link === 'ended') { picking = leaving = false; if (P.fullscreen.isOn()) P.fullscreen.set(false); return [ENDED[s.why] ? s.why : 'ended']; }
   if (!g.phase || !s.roster.length) return ['connecting'];
   const free = g.phase === 'menu' || g.phase === 'done', away = s.link !== 'on' || !s.screen;
   if (!free || g.fixed) picking = false;
@@ -100,14 +104,14 @@ function choose(s) {
   if (!away) shownLost = 0; else if (!shownLost) { shownLost = Date.now(); setTimeout(() => draw(), 520); }
   const over = away && Date.now() - shownLost >= 500;
   if (!free) return ['road', over, leaving ? 'leave' : g.paused ? 'paused' : ''];
-  const name = leaving ? 'leave' : g.phase === 'done' ? 'done' : (picking || !g.chosen) && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
+  const name = leaving ? 'leave' : picking ? 'pick' : g.phase === 'done' ? 'done' : !g.chosen && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
   return [name, over];
 }
 
 function draw(s = phone.state) {
   const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
+  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
   if (key !== view) {
     view = key;
     if (name !== 'road') phone.drive(null);
@@ -119,8 +123,10 @@ function draw(s = phone.state) {
     if (next !== el) { el.replaceWith(next); el = next; }
     // a pause stands in front of the controls and does not take them away: a thumb still on GO goes on when the race does
     ahead?.remove(); ahead = front ? VIEWS[front](g) : null;
+    // held upright, its buttons come up where the thumb on GO is: a thumb that lets go and presses again at once means GO
+    if (front === 'paused') { const e = ahead; e.inert = true; setTimeout(() => { e.inert = false; }, SETTLE_MS); }
     el.style.visibility = ahead ? 'hidden' : ''; if (ahead) { ahead.classList.toggle('away', over); el.before(ahead); }
-    if (over) (ahead || el).append(lost(g));
+    if (over) (ahead || el).append(lost());
   }
   update();
 }
@@ -156,6 +162,9 @@ let rolling = 0, at0 = 0;
 const art = name => `assets/items/${name}.webp`;
 
 /* ---------- start ---------- */
+/* On Android a slide from the side of the screen is Back, and steering starts there: full screen, the first such slide goes
+   to the game. A browser only does that for a press, so any button asks. (An iPhone has neither the problem nor the means.) */
+if (P.os === 'android') document.addEventListener('click', e => { if (e.target.closest?.('button') && phone.state.link !== 'ended' && P.fullscreen.supported && !P.fullscreen.isOn()) P.fullscreen.set(true); });
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); if (view) draw(); };
 addEventListener('resize', size); size();
 document.addEventListener('contextmenu', e => e.preventDefault());

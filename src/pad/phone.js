@@ -48,6 +48,8 @@ export class PadPhone {
     document.addEventListener('visibilitychange', () => { this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
     // a thumb that lands or lifts goes out at once, not with the next frame
     for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => this.frame()), { passive: true });
+    // Safari keeps the screen on only when asked in a press: the page asks as it opens, and again with every one until it may
+    for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (this.state.link !== 'ended') P.keepAwake(true); }, { passive: true });
     const loop = () => { this.frame(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     setInterval(() => this.frame(), KEEP_MS);
@@ -106,7 +108,7 @@ export class PadPhone {
   /* ---------- controls ---------- */
   drive(root) {
     this.controls?.dispose();
-    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, flickReady: () => this.input.motion.enabled && this.input.motion.available });
+    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, flickReady: () => this.input.motion.enabled && this.input.motion.available });
   }
   say(m) { this.link.text({ t: 'say', m }); }
   /** One press, delivered once. */

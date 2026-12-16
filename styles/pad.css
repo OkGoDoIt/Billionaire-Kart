@@ -22,7 +22,8 @@
   border: calc(var(--k) * 0.5) solid var(--ink); border-radius: calc(var(--k) * 2.8); background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 80%, #fff), var(--pc) 60%); box-shadow: inset 0 calc(var(--k) * 0.35) 0 rgba(255,255,255,0.45), 0 0 0 calc(var(--k) * 0.5) #fff, 0 calc(var(--k) * 1.4) 0 calc(var(--k) * 0.3) rgba(0,0,0,0.32); }
 .pad-pn { font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-left: calc(var(--k) * 0.4); white-space: nowrap; }
 .pad-kind { color: var(--ink); padding-right: calc(var(--k) * 0.4); } .pad-kind svg { display: block; width: calc(var(--k) * 5.4); height: calc(var(--k) * 4); }
-.pad-face { grid-column: 1 / -1; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; object-fit: cover; object-position: 50% 24%; border-radius: calc(var(--k) * 1.8); border: calc(var(--k) * 0.5) solid var(--ink); background: var(--rc); box-shadow: 0 calc(var(--k) * 0.5) 0 rgba(0,0,0,0.3); }
+/* (stretched, not a height of 100%: Safari takes that of the whole card) */
+.pad-face { grid-column: 1 / -1; align-self: stretch; width: 100%; height: auto; min-height: 0; box-sizing: border-box; object-fit: cover; object-position: 50% 24%; border-radius: calc(var(--k) * 1.8); border: calc(var(--k) * 0.5) solid var(--ink); background: var(--rc); box-shadow: 0 calc(var(--k) * 0.5) 0 rgba(0,0,0,0.3); }
 .pad-name { grid-column: 1 / -1; justify-self: center; font-size: calc(var(--k) * 5.2); line-height: calc(var(--k) * 4.8); padding-top: 0.14em; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke: 0.15em var(--ink); } .pad-name.long { font-size: calc(var(--k) * 2.95); -webkit-text-stroke-width: 0.17em; }
 .pad-rank { white-space: nowrap; font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-right: calc(var(--k) * 0.4); } .pad-rank span { font-size: 0.46em; margin-left: 0.08em; }
 .pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }
@@ -91,6 +92,8 @@
   .pad.aside .pad-card { left: 50%; }
   .pad-side { left: calc(var(--p) * 26); right: calc(var(--p) * 26); top: calc(var(--p) * 18 + var(--safe-t) + var(--p) * 226 / 25.2 * 39.5); bottom: calc(var(--safe-b) + var(--p) * 12); align-items: center; text-align: center; gap: calc(var(--p) * 16); }
   .pad-side .btn { min-height: calc(var(--p) * 72); font-size: calc(var(--p) * 30); } .pad .pad-side .btn.go { min-height: calc(var(--p) * 100); font-size: calc(var(--p) * 48); } .pad .pad-side .btn.go.long { font-size: calc(var(--p) * 30); }
+  /* Player 1 after a race: three buttons under the place */
+  .pad-side.won { gap: calc(var(--p) * 13); } .pad-side.won .pad-rank { font-size: calc(var(--p) * 80); } .pad-side.won .btn { min-height: max(48px, var(--p) * 62); } .pad .pad-side.won .btn.go { min-height: calc(var(--p) * 84); } .pad .pad-side.won .btn.go:not(.long) { font-size: calc(var(--p) * 44); }
 }
 
 /* ---- Player 1 works the screen's menus: the thumbs' places, with arrows and OK in them ---- */
@@ -100,7 +103,7 @@
 .pad-keys [data-k="up"] { grid-area: 1 / 2; } .pad-keys [data-k="left"] { grid-area: 2 / 1; } .pad-keys [data-k="right"] { grid-area: 2 / 3; } .pad-keys [data-k="down"] { grid-area: 3 / 2; }
 .pad.nav { isolation: isolate; }
 .pad-ok { position: absolute; left: calc(100% - var(--p) * 167 - var(--safe-r)); top: calc(100% - var(--safe-b) - var(--p) * 197); border-radius: 50%; color: #fff; font-size: calc(var(--p) * 52); padding: 0; } .pad-ok::before { z-index: -1; left: calc(var(--p) * -15); top: calc(var(--p) * -5); }
-@media (orientation: portrait) { .pad-keys { left: calc(var(--p) * 106); } .pad-ok { left: calc(100% - var(--p) * 169); } }
+@media (orientation: portrait) { .pad-keys { left: max(var(--p) * 106, max(48px, var(--p) * 62) * 1.5 + var(--p) * 4 + 8px); } .pad-ok { left: calc(100% - var(--p) * 169); } }
 
 /* ---- a word in the way of the controls: the link is down ---- */
 .pad.away > :not(.pad-ask) { filter: grayscale(0.85) brightness(0.62); }

@@ -217,8 +217,8 @@ export class Input {
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
   devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
-  /** A TV app with no controller or phone connected: the remote is all there is to drive with. */
-  remoteAlone() { return formFactor() === 'tv' && !this.pads().length && !this.phones?.ids().length; }
+  /** A TV app with no controller connected, and no phone that is there (one that has dropped out is not): the remote is all there is to drive with. */
+  remoteAlone() { return formFactor() === 'tv' && !this.pads().length && !this.phones?.anyHere; }
 
   _kb(layout, dt, out) {
     const K = this.keyBinds[layout], down = list => list.some(c => this.keys.has(c) || this.tapped.has(c));

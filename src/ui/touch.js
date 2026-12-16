@@ -29,7 +29,7 @@ const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '' } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '', keepLabel = false } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
@@ -77,7 +77,8 @@ export class TouchControls {
 
     // ---- right thumb: the pedal
     let pid = null, py = 0, hist = [], flickAt = -1e9;
-    const placePedal = (x, y) => { const r = $.right.getBoundingClientRect(); $.pedal.style.left = clamp(x - r.left, 50, r.width - 50) + 'px'; $.pedal.style.top = clamp(y - r.top, 60, r.height - 50) + 'px'; };
+    // keepLabel: never lower than where the stylesheet rests it, which leaves room for the word under it
+    const placePedal = (x, y) => { const r = $.right.getBoundingClientRect(), s = $.pedal.style; s.left = clamp(x - r.left, 50, r.width - 50) + 'px'; if (keepLabel) s.top = ''; s.top = clamp(y - r.top, 60, keepLabel ? $.pedal.offsetTop : r.height - 50) + 'px'; };
     const setBrake = on => { if (on === this.braking) return; this.braking = on; $.pedal.classList.toggle('braking', on); $.footLabel.textContent = on ? 'BRAKE' : 'GO'; if (on) buzz(30); };
     $.right.addEventListener('pointerdown', e => {
       if (pid != null) return; this.input.lastDevice = 'touch';

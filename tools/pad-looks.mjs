@@ -1,13 +1,14 @@
 /* Every screen of phones as controllers (src/pad/page.js, src/ui/join.js), at every size people hold or hang, with the
    longest names in both editions, measured in the page: no text cut, shortened, over another thing, under the notch, or
-   too small to read, and no button too small to press. tools/pad-check.mjs runs it; with --shots it also takes the
+   too small to read, and no button too small to press. The phone's screens are measured in Safari's engine as well, which
+   most phones have. tools/pad-check.mjs runs it; with --shots it also takes the
    pictures. The states are handed to the real pages directly, so it needs no race and no second device. */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const STORE_NAMES = { larrysergey: 'Lorry & Surge', zuck: 'Zuckerborg', murdoch: 'Mudrock', holmes: 'Stratus' };   // the App Store edition's, where they are longest
 const SEATS = { plain: ['dario', 'bezos', 'jensen', 'larrysergey'], long: ['larrysergey', 'ellison', 'murdoch', 'holmes'], store: ['larrysergey', 'zuck', 'murdoch', 'holmes'] };
-const PHONES = [[320, 568], [360, 640], [375, 667], [390, 664], [390, 844], [412, 915], [430, 932], [820, 1180]].flatMap(([a, b]) => [[a, b], [b, a]]);
+const PHONES = [[320, 568], [360, 640], [375, 548], [375, 667], [390, 664], [390, 844], [412, 915], [430, 932], [820, 1180]].flatMap(([a, b]) => [[a, b], [b, a]]);
 const SCREENS = [[1920, 1080, true], [1280, 720, true], [1280, 720], [1280, 800], [1180, 820], [1024, 768], [820, 1180], [1440, 900], [1920, 1080], [2560, 1080]];
 
 /** What is wrong with the page as it stands, in words. Runs in the page. */
@@ -28,9 +29,9 @@ function audit(tv) {
     if (t.left < I('l') - 1 || t.right > W - I('r') + 1 || t.top < I('t') - 3 || t.bottom > H - I('b') + 3) r.push(`outside the margins ${nm(e)} ${[t.left, t.top, t.right, t.bottom].map(Math.round)}`);
     if (fs < (tv ? (root.parentElement.classList.contains('tv') ? H * 0.021 : 13) : 11)) r.push(`small text ${fs.toFixed(1)}px ${nm(e)}`);
   }
-  for (const e of root.querySelectorAll('button')) if (vis(e)) { const q = box(e); if (Math.min(q.width, q.height) < (tv ? 40 : 47.5)) r.push(`small target ${Math.round(q.width)}x${Math.round(q.height)} ${nm(e)}`); }
+  for (const e of root.querySelectorAll('button')) if (vis(e)) { const q = box(e); if (Math.min(q.width, q.height) < (tv ? 40 : 47.5)) r.push(`small target ${Math.round(q.width)}x${Math.round(q.height)} ${nm(e)}`); if (q.left < I('l') + 4 || q.right > W - I('r') - 4) r.push(`at the edge ${nm(e)} ${[q.left, q.right].map(Math.round)}`); }
   if (root.scrollHeight > root.clientHeight + 2 && root.matches('.menu-screen')) r.push(`screen scrolls ${root.scrollHeight}/${root.clientHeight}`);
-  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
+  const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-face,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) { const [a, p] = pool[i], [c, q] = pool[j]; if (a.contains(c) || c.contains(a) || (a.closest('.logo') && c.closest('.logo')) || [a, c].some(e => e.closest('.tc-tap')) && [a, c].some(e => e.matches('.pad-item'))) continue;   // (TAP is a tag on the item)
     const ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (ox > 3 && oy > Math.max(3, Math.min(p.height, q.height) * 0.18)) r.push(`overlap ${nm(a)} / ${nm(c)} ${Math.round(ox)}x${Math.round(oy)}`); }
   // the two controls themselves: the drawn track and the ring of Go keep clear of the card and of each other
@@ -40,6 +41,8 @@ function audit(tv) {
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const [n, p] = parts[i], [m, q] = parts[j]; const gx = Math.max(p.left, q.left) - Math.min(p.right, q.right), gy = Math.max(p.top, q.top) - Math.min(p.bottom, q.bottom); if (Math.max(gx, gy) < 6) r.push(`${n} is ${Math.max(gx, gy).toFixed(0)}px from ${m}`); }
     if (parts[0][1].left < I('l') + 2) r.push(`the track starts at ${parts[0][1].left.toFixed(0)}`);
   }
+  // the place, where it stands under or beside the card
+  const place = !covered && root.querySelector('.pad-side .pad-rank'); if (place) { const p = box(place), q = box(root.querySelector('.pad-card')); const g = Math.max(p.left - q.right, p.top - q.bottom); if (g < 6) r.push(`the place is ${g.toFixed(0)}px from the card`); }
   return { faults: [...new Set(r)], texts: texts.length };
 }
 
@@ -57,11 +60,11 @@ const VIEWS = (seat, names, racers) => {
     drift: { game: g({ drift: 1 }), steer: 0.95, go: true }, brake: { game: g(), go: true, brake: true },
     paused: { game: g({ paused: true }) }, leave: { game: g({ paused: true }), leaving: true }, lost: { link: 'lost', game: g(), wait: 560 },
     done: { game: g({ phase: 'done', next: true, rank: lead ? 1 : 2, acts: lead ? ['Race again', 'Change track'] : undefined }) },
-    cup: { game: g({ phase: 'done', next: true, rank: 1, cup: lead, acts: lead ? ['See final standings'] : undefined }) },
+    cup: { game: g({ phase: 'done', next: true, rank: 1, cup: lead, fixed: true, acts: lead ? ['See final standings'] : undefined }) },
   };
 };
 
-export async function looks(browser, base, { out = null, ok, only = null, shots = false }) {
+export async function looks(browser, base, { out = null, ok, only = null, shots = false, engine = '' }) {
   if (shots) mkdirSync(out, { recursive: true });
   let screens = 0, texts = 0, bad = 0;
   const judge = async (page, name, tv) => {
@@ -81,7 +84,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
   if (only !== 'tv') for (const [w, h] of PHONES) {
     if (shots && ![568, 844, 932].includes(Math.max(w, h))) continue;   // pictures: the smallest phone, the usual one, and a large one
     const page = await open(w, h, 2, 'pad/', p => p.waitForFunction(() => window.BKPad && document.fonts.status === 'loaded'));
-    const sets = shots ? ['plain', 'long', 'store'] : ['long', 'store'];
+    const sets = shots ? ['plain', 'long', 'store'] : engine ? ['long'] : ['long', 'store'];
     await page.evaluate(async ([w, h]) => {
       const { RACERS } = await import('/src/content/racers.js'); window.__racers = RACERS.map(r => [r.id, r.name, '#' + r.color.toString(16).padStart(6, '0')]);
       const s = document.documentElement.style, notch = Math.max(w, h) >= 800 && Math.min(w, h) < 600, up = h > w, set = (t, r, b, l) => { for (const [k, v] of Object.entries({ t, r, b, l })) s.setProperty('--safe-' + k, v + 'px'); };
@@ -147,5 +150,5 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
     }
     await page.context().close();
   }
-  ok(!bad, `${screens} screens and ${texts} pieces of text, in both editions' longest names: nothing cut, crowded, or too small${bad ? ` (${bad} with faults)` : ''}`);
+  ok(!bad, `${engine}${screens} screens and ${texts} pieces of text, in both editions' longest names: nothing cut, crowded, or too small${bad ? ` (${bad} with faults)` : ''}`);
 }

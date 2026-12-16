@@ -6,6 +6,7 @@
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { keyName } from '../core/keyboard.js';
 import { hasKeyboard } from '../platform/device.js';
+import P from '../platform/platform.js';
 
 const svg = inner => `<svg viewBox="0 0 30 20" aria-hidden="true">${inner}</svg>`;
 /** What a player holds, drawn. */
@@ -38,6 +39,8 @@ export function joinScreen(M, h, colors) {
   };
   for (const p of before) add(p.device, p.racer);
 
+  // a TV with only its remote: no button on that joins
+  const remote = () => P.form === 'tv' && !A.input.pads().length;
   let drawn = null;
   const draw = () => {
     const p = phones(), n = f.devices.length, full = n === 4, url = !full && p?.link === 'on' ? p.url : null;
@@ -50,7 +53,7 @@ export function joinScreen(M, h, colors) {
       const r = RACER_BY_ID[f.racers[i]];
       return i < n
         ? h('div', { class: 'pj-seat in', style: `--pc:${colors[i]}` }, h('img', { src: r.portrait, alt: '', style: `--rc:${hex(r.color)}`, draggable: 'false' }), h('b', { class: 'pj-n' }, `P${i + 1}`), h('span', { class: 'pj-kind', html: kindOf(f.devices[i]) }), h('b', { class: 'pj-name' + (r.name.length > 9 ? ' long' : '') }, r.name))
-        : h('div', { class: 'pj-seat' + (i === n ? ' next' : '') }, h('b', { class: 'pj-n' }, `P${i + 1}`), h('span', {}, i === n ? (url ? 'Scan the code or press a button' : 'Press a button to join') : 'Open'));
+        : h('div', { class: 'pj-seat' + (i === n ? ' next' : '') }, h('b', { class: 'pj-n' }, `P${i + 1}`), h('span', {}, i !== n || (remote() && !url) ? 'Open' : !url ? 'Press a button to join' : remote() ? 'Scan the code' : 'Scan the code or press a button'));
     }));
     start.disabled = !n;
     if (n && (!M.focusEl || M.focusEl.classList.contains('back')) && M.screen?.el === el && !moved) M.focus(start, false);
@@ -86,7 +89,9 @@ export function joinScreen(M, h, colors) {
   return {
     el,
     onOpen() {
-      M.focus(head.querySelector('.back'), false); draw();
+      // with only a remote there is nothing to press until somebody is in. On Back, its Select would leave, and end the code
+      if (remote() && !f.devices.length) { M.focus(null, false); document.activeElement?.blur(); } else M.focus(head.querySelector('.back'), false);
+      draw();
       A.openPhones().then(p => { if (M.screen?.el === el) { p.onChange = sync; sync(); } }).catch(() => {});
     },
     onClose() {

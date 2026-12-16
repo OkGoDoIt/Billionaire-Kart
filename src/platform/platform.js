@@ -22,7 +22,7 @@ function browserPlatform() {
   return /Android/.test(ua) ? 'android' : 'desktop';
 }
 
-let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null;
+let lastState = '', lastStateObj = null, stateSent = false, lastBack = null, external = null, displayUsing = 'device', windowMode = 'windowed', wakeLock = null, wakeAsked = false;
 const toBase64 = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
@@ -111,7 +111,11 @@ const P = {
   async keepAwake(on) {
     if (has('keepAwake')) { notify('screen.keepAwake', { on: !!on }); return; }
     try {
-      if (on && !wakeLock && g.navigator.wakeLock) { wakeLock = await g.navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+      if (on && !wakeLock && !wakeAsked && g.navigator.wakeLock) {
+        wakeAsked = true;
+        try { wakeLock = await g.navigator.wakeLock.request('screen'); } finally { wakeAsked = false; }
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
       else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
     } catch { /* unsupported or denied */ }
   },

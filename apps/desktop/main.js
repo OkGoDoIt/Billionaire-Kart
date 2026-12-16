@@ -25,7 +25,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./shortcuts', './details'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './shortcuts', './details'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';

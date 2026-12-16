@@ -260,7 +260,8 @@ struct GameManifest {
     /// process) may be this device's moment: it gets another try at the next launch, and after two in a row a day later,
     /// or whenever a player goes online.
     @objc func failed(_ v: GameVersion, why: String, broken: Bool) {
-        guard v.downloaded else { return }
+        if v === visiting { visiting = nil }
+        guard v.downloaded else { return BKLog.say("versions: \(v.sha.prefix(7)), the copy the app came with, would not start (\(why))") }
         let good = state.good?.sha == v.sha, visit = state.kept?.sha == v.sha
         let proven = good || (visit && state.kept?.started == true), damaged = sweep(v), out = damaged == 0 && broken && !proven
         BKLog.say("versions: \(v.sha.prefix(7)) would not start (\(why)\(damaged > 0 ? "; \(damaged) damaged files removed" : ""))")

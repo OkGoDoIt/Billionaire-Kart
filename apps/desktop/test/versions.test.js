@@ -232,6 +232,9 @@ test('a kept version the app came with, or runs already, is not fetched', async 
   assert.deepEqual(d.asked, []);
   use(v); assert.deepEqual([d.read(v), v.visiting?.sha], ['one', ONE.sha]);
   use(v); assert.deepEqual([d.read(v), v.visiting], ['two', null]);
+  // that copy does not start: nothing is held against it, and the usual one is next
+  await v.update({ online: true, kept: 'aaaaaaaa' }); use(v); v.failed(v.running, 'slow');
+  assert.deepEqual([v.visiting, v.pick().sha, v.state.bad], [null, TWO.sha, []]);
   // an update that is ready but not loaded yet: that is an update, not a visit
   const e = device(t, ONE); e.site = TWO; const w = e.boot(); await w.update();
   assert.equal(await w.update({ online: true, kept: 'bbbbbbbb' }), 'ready'); use(w);

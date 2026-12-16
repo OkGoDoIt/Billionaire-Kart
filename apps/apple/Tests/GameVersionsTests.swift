@@ -399,7 +399,7 @@ final class GameVersionsTests: XCTestCase {
         }
         @MainActor func up() { page("app.boot"); page("app.ready") }
         func get(_ race: String) async -> String? {
-            await withCheckedContinuation { c in DispatchQueue.main.async { page("update.get", "{\"race\":\"\(race)\",\"at\":\"/v/cccccccc/\"}", id: 1) { c.resume(returning: $0) } } }
+            await withCheckedContinuation { c in DispatchQueue.main.async { page("update.get", "{\"race\":\"\(race)\",\"at\":\"/v/\(race == "dddddddd" ? "cccccccc" : race)/\"}", id: 1) { c.resume(returning: $0) } } }
         }
         await MainActor.run { XCTAssertTrue(bridge.caps.contains("updates.kept")); loader.start(reason: "test"); up() }
         var r = await get("dddddddd"); XCTAssertTrue(r?.contains("invalid") == true, r ?? "nil")
@@ -419,7 +419,19 @@ final class GameVersionsTests: XCTestCase {
         await MainActor.run {                                                     // it does not start
             page("update.use"); XCTAssertEqual(loads.last, "5")
             timers.last { !$0.1.isCancelled && $0.0 == LoadController.bootTimeout }?.1.perform()
-            XCTAssertEqual(loads.last, "2")
+            XCTAssertEqual(loads.last, "2"); up()
+        }
+        // the kept version is the copy the app came with: the usual one is there to fall back to, so it is on the clock too
+        @MainActor func late() { timers.last { !$0.1.isCancelled && $0.0 == LoadController.bootTimeout }?.1.perform() }
+        for go in [{ @MainActor in late() }, { @MainActor in page("app.bootFailed", "{\"reason\":\"module\"}") }, { @MainActor in loader.webContentCrashed() }] {
+            r = await get("aaaaaaaa")
+            await MainActor.run { page("update.use"); XCTAssertEqual(loads.last, "1"); go(); XCTAssertEqual(loads.last, "2"); up() }
+        }
+        // and if that has gone meanwhile, it is the last resort again, and never loads itself over and over
+        r = await get("aaaaaaaa")
+        await MainActor.run {
+            page("update.use"); try? FileManager.default.removeItem(at: home.appendingPathComponent("game/\(two.sha).json"))
+            late(); XCTAssertEqual(loads.last, "1"); let n = loads.count; late(); XCTAssertEqual(loads.count, n)
         }
     }
 

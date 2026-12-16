@@ -5,8 +5,8 @@ import WebKit
 /// from the version `versions` picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within
 /// 60, and no `app.bootFailed` or crash before that, or the one before it loads (`GameVersions.failed` says what becomes of
 /// it). While the app is off the screen nothing is held against a version: the clock stands still, and a page the system
-/// takes back is loaded again on return. The copy the app shipped with has no clock on it: there is nothing left to fall
-/// back to. It also decides when to look for a newer version, never during a race.
+/// takes back is loaded again on return. The copy the app shipped with has no clock on it, because there is nothing left to
+/// fall back to, unless it runs as a version kept for store builds: then the usual one is. It also decides when to look for a newer version, never during a race.
 final class LoadController {
     enum Phase: String { case idle, loading, booting, ready, stopped }
 
@@ -86,11 +86,14 @@ final class LoadController {
 
     private var starting: Bool { phase == .loading || phase == .booting }
 
-    /// Only a downloaded version is on the clock, and only while the player can see it.
+    /// Another version can take the place of the one that is running.
+    private var hasOther: Bool { versions.running.downloaded || versions.onKept }
+
+    /// Only a version that another can stand in for is on the clock, and only while the player can see it.
     private func expect() {
         watch?.cancel()
         watch = nil
-        guard starting, !away, versions.running.downloaded else { return }
+        guard starting, !away, hasOther else { return }
         let (seconds, why) = phase == .loading ? (LoadController.bootTimeout, "no app.boot in 10 s") : (LoadController.readyTimeout, "no app.ready in 60 s")
         let w = DispatchWorkItem { [weak self] in self?.bootFailed(why) }
         watch = w
@@ -101,7 +104,7 @@ final class LoadController {
         watch?.cancel()
         guard starting else { return }
         BKLog.say("load: did not start (\(why)) at \(elapsed)")
-        guard versions.running.downloaded else { return }
+        guard hasOther else { return }
         versions.failed(versions.running, why: why, broken: broken)
         start(reason: "the version before it")
     }
@@ -144,7 +147,7 @@ final class LoadController {
             endedWhileAway = true
             return BKLog.say("load: web content process ended while the app was away")
         }
-        if starting && versions.running.downloaded { return bootFailed("the web content process ended") }
+        if starting && hasOther { return bootFailed("the web content process ended") }
         let step = crashLimit.crashed(at: now())
         BKLog.say("load: web content process ended (\(crashLimit.recent.count) in a minute)")
         switch step {

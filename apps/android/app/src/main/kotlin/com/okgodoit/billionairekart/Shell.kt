@@ -5,8 +5,8 @@ package com.okgodoit.billionairekart
  * version [GameVersions] picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within 60, and
  * no `app.bootFailed` or crash before that, or the one before it loads ([GameVersions.failed] says what becomes of it).
  * While the app is off the screen nothing is held against a version: the clock stands still, and a renderer the system
- * takes back is started again on return. The copy the app shipped with has no clock on it: there is nothing left to fall
- * back to.
+ * takes back is started again on return. The copy the app shipped with has no clock on it, because there is nothing left to
+ * fall back to, unless it runs as a version kept for store builds: then the usual one is.
  *
  * A renderer that crashes is started again at most three times a minute, then the shipped copy loads once, and then
  * nothing reloads until the app comes back to the foreground, is launched again, or the player presses Reload
@@ -65,17 +65,21 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         fx.load(Origins.BUNDLED + startPath.ifEmpty { "/" }, changed)
     }
 
-    /** Only a downloaded version is on the clock, and only while the player can see it. */
+    /** Another version can take the place of the one that is running: always for a downloaded one, and for the copy the app
+     *  came with only while it runs as a version kept for store builds. */
+    private val hasOther get() = versions.running.downloaded || versions.visiting === versions.running
+
+    /** Only a version that another can stand in for is on the clock, and only while the player can see it. */
     private fun expect() {
         watch?.invoke()
         val (ms, why) = if (phase == Phase.LOADING) BOOT_MS to "no app.boot in 10 s" else READY_MS to "no app.ready in 60 s"
-        watch = if (starting && !away && versions.running.downloaded) fx.after(ms) { bootFailed(why) } else null
+        watch = if (starting && !away && hasOther) fx.after(ms) { bootFailed(why) } else null
     }
 
     private fun bootFailed(why: String, broken: Boolean = false): Boolean {
         watch?.invoke()
         watch = null
-        if (!starting || !versions.running.downloaded) return false
+        if (!starting || !hasOther) return false
         versions.failed(versions.running, why, broken)
         start("the version before it")
         return true

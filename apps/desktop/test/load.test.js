@@ -24,8 +24,8 @@ function rig(have = []) {
   const shipped = { sha: 'shipped', downloaded: false };
   const list = have.map(sha => ({ sha, downloaded: true }));
   const versions = { enabled: true, shipped, running: shipped, job: null, answer: 'current',
-    coming: null, pick: () => list[0] || shipped, wanted() { return this.coming || this.pick(); }, loading(v) { this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
-    failed(v, why, broken) { blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); if (list.includes(v)) list.splice(list.indexOf(v), 1); },
+    coming: null, pick: () => list[0] || shipped, wanted() { return this.coming || this.pick(); }, loading(v) { this.visiting = v === this.coming ? v : null; this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
+    visiting: null, failed(v, why, broken) { this.visiting = null; blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); if (list.includes(v)) list.splice(list.indexOf(v), 1); },
     update(o = {}) { updates.push(o.kept || (o.online ? 'online' : 'quiet')); return Promise.resolve(this.answer); } };
   const c = new LoadController({ versions, origin: B, timers: timersApi, now: () => t, load: () => loads.push(versions.running.sha), onStopped: () => { stopped++; } });
   const boot = () => { c.onMessage('app.boot'); c.onMessage('app.ready'); };
@@ -135,6 +135,11 @@ test('a kept version loads only when the page asks; leaving it, a crash, or a ba
   assert.equal(c.use(), false);
   go(); boot(); c.onCrash('crashed'); assert.equal(loads.at(-1), 'usual'); boot();
   go(); await advance(10000); assert.equal(loads.at(-1), 'usual'); boot();
+  // the kept version is the copy the app came with: the usual one is there to fall back to, so it is on the clock too
+  for (const bad of [() => advance(10000), () => c.onMessage('app.bootFailed', 'module x'), () => c.onCrash('crashed')]) {
+    versions.coming = versions.shipped; c.use(); versions.coming = null; assert.equal(loads.at(-1), 'shipped');
+    await bad(); assert.equal(loads.at(-1), 'usual'); boot();
+  }
   // ready, but the page never went: no other start loads it
   versions.coming = kept; c.onCrash('crashed'); assert.equal(loads.at(-1), 'usual');
 });

@@ -3,7 +3,8 @@
    the version `versions` picks. A downloaded version must prove itself: app.boot within 10 s, app.ready within 60, and no
    app.bootFailed or crash before that, or the one before it loads (versions.js failed() says what becomes of it). The
    clock stands still while the window cannot be seen: Chromium draws nothing then, so no page can get there. The copy
-   the app shipped with has no clock on it: there is nothing left to fall back to.
+   the app shipped with has no clock on it, because there is nothing left to fall back to, unless it runs as a version
+   kept for store builds: then the usual one is.
    A renderer that crashes is reloaded at most CRASH_MAX times within CRASH_WINDOW_MS, then the shipped copy loads once,
    and if that crashes too nothing reloads until the app comes back to the foreground (amendment 4). Coming back, or the
    page asking for a version, starts that count over.
@@ -28,9 +29,11 @@ class LoadController {
 
   _clear() { if (this._t) this.timers.clearTimeout(this._t); this._t = null; }
   get _starting() { return this.state === 'loading' || this.state === 'booting'; }
+  /** Another version can take the place of the one that is running. */
+  get _hasOther() { const { running, visiting } = this.versions; return running.downloaded || running === visiting; }
   _watch() {
     this._clear();
-    if (this.hidden || !this._starting || !this.versions.running.downloaded) return;
+    if (this.hidden || !this._starting || !this._hasOther) return;
     const [ms, why] = this.state === 'loading' ? [BOOT_MS, 'no app.boot in 10 s'] : [READY_MS, 'no app.ready in 60 s'];
     this._t = this.timers.setTimeout(() => this._bootFailed(why), ms);
   }
@@ -47,7 +50,7 @@ class LoadController {
   }
   _bootFailed(why, broken = false) {
     this._clear();
-    if (!this._starting || !this.versions.running.downloaded) return;
+    if (!this._starting || !this._hasOther) return;
     this.versions.failed(this.versions.running, why, broken);
     this.start('the version before it');
   }
@@ -91,7 +94,7 @@ class LoadController {
 
   onCrash(reason) {
     // while nobody can see it the system may have taken the process back: the same version again, within the limit below
-    if (this._starting && !this.hidden && this.versions.running.downloaded) return this._bootFailed('renderer ' + reason);
+    if (this._starting && !this.hidden && this._hasOther) return this._bootFailed('renderer ' + reason);
     const t = this.now();
     this.crashes = [...this.crashes.filter(x => t - x < CRASH_WINDOW_MS), t];
     if (!this.shippedTried && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);

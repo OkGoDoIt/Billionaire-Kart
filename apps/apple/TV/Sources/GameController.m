@@ -495,11 +495,14 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (BOOL)starting { return _phase == BKPhaseLoading || _phase == BKPhaseBooting; }
 
-/// Only a downloaded version is on the clock (the copy the app came with has nothing left to fall back to), and only while
-/// the player can see it.
+/// Another version can take the place of the one that is running: always for a downloaded one, and for the copy the app came
+/// with only while it runs as a version kept for store builds.
+- (BOOL)hasOther { return _versions.running.downloaded || _versions.onKept; }
+
+/// Only a version that another can stand in for is on the clock, and only while the player can see it.
 - (void)expect {
     [self cancelTimer];
-    if (![self starting] || _away || !_versions.running.downloaded) return;
+    if (![self starting] || _away || ![self hasOther]) return;
     NSTimeInterval seconds = _phase == BKPhaseLoading ? kBootTimeout : kReadyTimeout;
     NSString *why = _phase == BKPhaseLoading ? @"no app.boot in 10 s" : @"no app.ready in 60 s";
     __weak typeof(self) weakSelf = self;
@@ -513,7 +516,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [self cancelTimer];
     if (![self starting]) return;
     BKSay(@"load: did not start (%@) at %@", why, [self elapsed]);
-    if (!_versions.running.downloaded) return;
+    if (![self hasOther]) return;
     [_versions failed:_versions.running why:why broken:broken];
     [self startReason:@"the version before it" shippedOnly:NO];
 }
@@ -617,7 +620,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         BKSay(@"load: web content process ended while the app was away");
         return [self forgetPage];
     }
-    if ([self starting] && _versions.running.downloaded) { [self forgetPage]; return [self bootFailed:@"the web content process ended" broken:NO]; }
+    if ([self starting] && [self hasOther]) { [self forgetPage]; return [self bootFailed:@"the web content process ended" broken:NO]; }
     NSDate *now = [NSDate date];
     [_crashes addObject:now];
     [_crashes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDate *d, id b) { return [now timeIntervalSinceDate:d] < 60; }]];

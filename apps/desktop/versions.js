@@ -119,7 +119,8 @@ class GameVersions {
       process) may be this device's moment: it gets another try at the next launch, and after two in a row a day later,
       or whenever a player goes online. */
   failed(v, why, broken = false) {
-    if (!v.downloaded) return;
+    if (v === this.visiting) this.visiting = null;
+    if (!v.downloaded) return this.log(`versions: ${v.sha.slice(0, 7)}, the copy the app came with, would not start (${why})`);
     const { good, kept } = this.state, proven = good?.sha === v.sha || (kept?.sha === v.sha && kept.started), damaged = this._sweep(v), out = !damaged && broken && !proven;
     this.log(`versions: ${v.sha.slice(0, 7)} would not start (${why}${damaged ? `; ${damaged} damaged files removed` : ''})`);
     if (out) this.state.bad = [...this.state.bad, v.sha].slice(-5);

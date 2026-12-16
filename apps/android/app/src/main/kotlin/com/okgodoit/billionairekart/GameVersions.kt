@@ -199,7 +199,8 @@ class GameVersions(
      * or whenever a player goes online.
      */
     @Synchronized fun failed(v: GameVersion, why: String, broken: Boolean = false) {
-        if (!v.downloaded) return
+        if (v === visiting) visiting = null
+        if (!v.downloaded) return log("versions: ${v.sha.take(7)}, the copy the app came with, would not start ($why)")
         val proven = good?.takeIf { it.sha == v.sha }
         val damaged = sweep(v)
         val visit = kept?.takeIf { it.sha == v.sha }

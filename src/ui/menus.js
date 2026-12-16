@@ -25,6 +25,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
 /* The Controller panel's pad picture (issue #194): one generic gamepad, drawn
@@ -1093,7 +1094,7 @@ export class Menus {
     };
     const choices = [[false, 'Races'], [true, 'Time Trial']].map(([trial, label]) => [trial, h('button', { class: 'chip', 'data-f': true, onclick: () => draw(trial) }, label)]);
     draw(false);
-    const el = h('div', {}, this.header('Records', `${st.races} races · ${st.wins} wins · ${st.coins} coins banked · ${st.hitsGiven} hostile takeovers`),
+    const el = h('div', {}, this.header('Records', [count(st.races, 'race'), count(st.wins, 'win'), `${count(st.coins, 'coin')} banked`, count(st.hitsGiven, 'hostile takeover')].join(' · ')),
       h('div', { class: 'chips record-modes' }, choices.map(([, b]) => b)),
       h('div', { class: 'panel records' }, h('table', {}, h('thead', {}, heading), body)));
     return { el };

@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import { TRACKS } from './tracks.mjs';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('track-og-shots');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('track-og-shots');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : TRACKS.map(t => t.id);

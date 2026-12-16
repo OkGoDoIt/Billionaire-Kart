@@ -7,7 +7,7 @@
      and some music, a few megabytes), broken (the race code
      changed, and the game no longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync, readdirSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -34,6 +34,7 @@ export function siteMaker(out) {
   execFileSync('tar', ['-x', '-C', tree], { input: git('archive', 'HEAD', 'index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'src', 'styles', 'assets', 't', 'vendor', 'tools', '.well-known') });
   if (existsSync(join(ROOT, 'node_modules'))) symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));   // for whatever the builder uses
   const at = +git('show', '-s', '--format=%ct', 'HEAD').toString(), head = git('rev-parse', 'HEAD').toString().trim();
+  let made = 0;
   return (name, kind, minutes = 0) => {
     if (!KINDS[kind]) throw new Error(`unknown kind "${kind}"`);
     mkdirSync(out, { recursive: true });
@@ -41,6 +42,9 @@ export function siteMaker(out) {
     const sha = kind === 'same' && !minutes ? head : createHash('sha1').update(`${head} ${name} ${kind} ${minutes}`).digest('hex'), dir = join(out, name);
     try { execFileSync(process.execPath, [join(tree, 'tools/build-site.mjs'), dir, '--commit', sha, '--time', String(at + minutes * 60)], { stdio: ['ignore', 'ignore', 'inherit'] }); }
     finally { for (const [p, text] of before) writeFileSync(p, text); }
+    // file times of its own too, as real deploys have: a web server tells two files apart by time and size
+    const when = at + minutes * 60 + made++;
+    for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) if (e.isFile()) utimesSync(join(e.parentPath, e.name), when, when);
     return { dir, sha, race: readFileSync(join(dir, 'race.txt'), 'utf8').trim() };
   };
 }

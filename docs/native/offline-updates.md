@@ -56,6 +56,9 @@ no site ever publishes, and the server turns it away. The page asks again just b
 straight from the repository have no such line and an empty list. Their version is empty, and a development server
 without `race.txt` accepts it.
 
+A stale list is safe: the page is told it is old, and at worst shows 7a below. A web server tells files apart by time
+and size, so two deploys must not be written in the same second. Real ones never are.
+
 The server reads `race.txt` from the folder the site is served from (`Kart:SiteRoot`) every two seconds. A deploy of
 the site alone, a deploy of both, and a rollback therefore need no extra step, and the two cannot disagree for longer
 than that. Without the file (a site from before this change) the server checks nothing but the protocol, as before.

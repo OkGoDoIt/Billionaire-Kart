@@ -36,9 +36,11 @@ class GameVersionsTest {
     @Volatile private var alter: ((String, String?) -> String?)? = null
     private val asked = LinkedBlockingQueue<String>()
 
+    private var time = 1_000_000_000_000L
+
     @After fun tidy() { home.deleteRecursively() }
 
-    private fun launch(enabled: Boolean = true) = GameVersions(app.bundle, game, "https://site", enabled, { it() }, {}).also { v ->
+    private fun launch(enabled: Boolean = true) = GameVersions(app.bundle, game, "https://site", enabled, { it() }, {}, { time }).also { v ->
         v.fetch = { name, max, stopped ->
             val path = name.substringBefore('?')
             asked += path
@@ -110,17 +112,56 @@ class GameVersionsTest {
         assertEquals("ready", v.go(online = true))
     }
 
-    @Test fun aVersionThatWillNotStartIsDroppedForGood() {
+    @Test fun aVersionWhoseCodeDoesNotWorkIsDroppedForGood() {
         site = two; boot().go(); boot()
         site = Build('3', 300, mapOf("src/main.js" to "bad")); boot().go()
         val v = launch()
         v.loading(v.pick()); assertEquals("bad", read(v))
-        v.failed(v.running, "test"); v.loading(v.pick()); assertEquals("two", read(v)); v.booted(v.running)
+        v.failed(v.running, "test", broken = true); v.loading(v.pick()); assertEquals("two", read(v)); v.booted(v.running)
         assertEquals("failed", v.go(online = true)) // the site still serves it: no loop
+        assertEquals("failed", boot().go(online = true))
         site = Build('4', 400, mapOf("src/main.js" to "four")); assertEquals("ready", v.go()); assertEquals("four", read(boot()))
-        // ended twice before the title counts as not starting; once does not
-        site = Build('5', 500, mapOf("src/main.js" to "five")); boot().go()
-        for (want in listOf("five", "five", "four")) { val l = launch(); l.loading(l.pick()); assertEquals(want, read(l)) }
+    }
+
+    private fun start(want: String) = launch().also { it.loading(it.pick()); assertEquals(want, read(it)) }
+
+    @Test fun oneThatWasSlowStepsBackAndIsTriedAgain() {
+        site = two; boot().go()
+        fun fail() = start("two").also { it.failed(it.running, "slow"); it.loading(it.pick()); assertEquals("one", read(it)); it.booted(it.running) }
+        assertEquals("current", fail().go()) // not again while this launch lasts
+        var v = fail() // the next launch tries once more
+        assertEquals("current", v.go()); assertEquals("one", read(boot()))
+        assertEquals("ready", v.go(online = true)) // a player who asks gets it at once
+        v.loading(v.pick()); assertEquals("two", read(v)); v.failed(v.running, "slow")
+        fail()
+        time += 23 * 3_600_000L; assertEquals("current", boot().go())
+        time += 2 * 3_600_000L; assertEquals("ready", boot().go())
+        // ended twice before the title, by whatever: the same
+        start("two"); start("two"); v = start("one")
+        assertEquals("current", v.go()); assertEquals("ready", v.go(online = true))
+        repeat(5) { start("two").left() } // but leaving while it loads is not a try
+    }
+
+    @Test fun oneThatHasStartedBeforeIsNotGivenUpOnAfterOneBadStart() {
+        site = two; boot().go(); boot()
+        repeat(3) {
+            val v = start("two"); v.failed(v.running, "test", broken = true); v.loading(v.pick()); assertEquals("one", read(v))
+            assertEquals("current", v.go()); assertEquals("two", read(boot()))
+        }
+        repeat(2) { start("two").let { it.failed(it.running, "test", broken = true) } }
+        val v = boot(); assertEquals("one", read(v)) // twice in a row: not for a day, unless asked for
+        assertEquals("current", v.go()); assertEquals("ready", v.go(online = true)); assertEquals("two", read(boot()))
+    }
+
+    @Test fun aFileThatWentBadIsFoundAndFetchedAgain() {
+        site = two; boot().go(); boot()
+        val f = File(game, "f/" + GameVersions.sha256("two".toByteArray())); f.writeText("xxx")
+        site = Build('3', 300, mapOf("src/main.js" to "two", "src/new.js" to "newer")); assertEquals("ready", boot().go())
+        val v = start("xxx"); v.failed(v.running, "test", broken = true); assertFalse(f.exists())
+        v.loading(v.pick()); assertEquals("one", read(v)); v.booted(v.running) // the version before it used the same file
+        asked.clear()
+        assertEquals("ready", v.go()); assertEquals(listOf("src/main.js"), asked.filter { it.startsWith("src/") })
+        assertEquals('3', boot().running.sha.first()); assertEquals("two", read(boot()))
     }
 
     @Test fun theAppsOwnNewerCopyWinsAndARollbackIsFollowed() {

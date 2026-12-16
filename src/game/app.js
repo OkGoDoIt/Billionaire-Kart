@@ -16,7 +16,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share } from '../core/tally.js';
-import { hasServer, api } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { Haptics } from '../platform/haptics.js';
@@ -55,6 +55,7 @@ export class App {
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
+    this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = device => this.menus.screen?.spec.name === 'join' && device !== 'kb' && this.menus.handle('confirm', device);
     this.input.onAnyInput = () => this.audio?.unlock?.();
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
@@ -121,9 +122,18 @@ export class App {
       anywhere else in the menus it opens the room. */
   openRoomLink(room) {
     if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
-    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
+    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
+    this.titleOffers();
     this.goOnline({ room });
+  }
+  /** What the title's tap leads to: the room or the friend's challenge of the last link ({ room } or { c }, kept in the
+      address), or neither once another link was taken. */
+  titleOffers(offer = {}) {
+    const u = new URL(location.href);
+    for (const k of ['room', 'c']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
+    history.replaceState(history.state, '', u);
+    this.challengeAsk = null;
   }
 
   /* ---------- loop ---------- */
@@ -163,6 +173,15 @@ export class App {
     else if (action === 'reset') this.rescue(this.playerFor(device));
   }
 
+  /** Cmd+W in the Mac app closes the window, and with it the game. W also drives, so while a race is on the game's own
+      question comes first; Cancel goes back to the paused race. */
+  _systemKey(e) {
+    if (e.code !== 'KeyW' || !P.has('quit') || !this.session || this.attract || this.session.race.state === 'done') return;
+    e.preventDefault();
+    if (e.repeat || this.menus.screen?.spec.name === 'quit') return;
+    this.pause();
+    if (this.menus.visible) this.menus.open('quit');
+  }
   /** The local player a device drives: in solo play every device drives player 0; in split screen, whoever joined with it. -1 for nobody. */
   playerFor(device) { const a = this.input.assign; return a.length === 1 && a[0] === 'any' ? 0 : a.indexOf(device); }
   /** Rescue one local player's kart, under the kart's own guards (once per rescue, never past the line or before the start). */
@@ -322,7 +341,7 @@ export class App {
   padNotice() {
     const lost = this.padsLost;
     if (!lost.length || !this.session || this.attract) return null;
-    if (this.input.assign.length === 1) return ['Controller disconnected', 'Reconnect it to keep racing.'];
+    if (this.input.assign.length === 1) return ['Controller disconnected', this.input.remoteAlone() ? 'Reconnect it, or race with the remote.' : 'Reconnect it to keep racing.'];
     const names = lost.map(p => `Player ${p + 1}`);
     if (names.length === 1) return [`${names[0]}’s controller disconnected`, 'Reconnect it to keep racing.'];
     const list = names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
@@ -348,6 +367,12 @@ export class App {
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
     this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
+  }
+  /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
+      menus again, under the wipe that brings the menu in. */
+  raceBehind() {
+    if (this.session) return;
+    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && s && !s.stage) this._attract(); }, { cover: 200, reveal: 240 });
   }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }
@@ -392,10 +417,18 @@ export class App {
   }
   async goOnline(opts) {
     if (this.onlineState === 'old' && P.mode !== 'bundled') {   // an app's copy updates itself on the way in (Online#_old)
-      try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return;
+      await freshFiles(); location.reload(); return;
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
-    catch { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = 'Can’t reach the online server.'; return; }
+    catch {
+      const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
+      // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
+      // version the site serves now and carry on, once, as Online#_old does
+      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
+      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
+      say('Updating the game…');
+      lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
     this.online.enter(opts);
   }
 

@@ -176,10 +176,10 @@ Package it, then start the package in its self-test:
 ```sh
 node ../../tools/with-slot.mjs node scripts/package.mjs mac arm64    # or: mac universal, win x64, linux x64, linux arm64
 node ../../tools/with-slot.mjs "out/Billionaire Kart-darwin-arm64/Billionaire Kart.app/Contents/MacOS/Billionaire Kart" \
-  --smoke="$PWD/out/smoke.json"
+  --smoke="$PWD/out/smoke.json" -ApplePersistenceIgnoreState YES
 ```
 
-The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. After an aborted launch, macOS may ask to reopen windows, and the self-test then times out. Adding `-ApplePersistenceIgnoreState YES` avoids that.
+The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. The last switch is for macOS alone. Without it, macOS asks whether to reopen windows after a run that was cut off, and the self-test waits for an answer until it times out.
 
 Packages go to `apps/desktop/out/`. A new module that the app loads must be added to `APP_FILES` in `scripts/package.mjs`, or the package will not contain it.
 
@@ -214,7 +214,7 @@ node tools/site-variants.mjs /tmp/bk-sites a=same b=race@10 c=words@20 broken=br
 ln -sfn /tmp/bk-sites/a /tmp/bk-sites/current        # the site "serves" this one
 ```
 
-Start the server with `Kart__StaticRoot=/tmp/bk-sites/current` and build the app from the same commit. To deploy, point the link at another folder. The server takes the new race version within two seconds. The app looks three seconds after its title is up, and its log lines about this start with `versions:` and `load:`. `b` changes the race code and the words on the title, `c` only the words, and `broken` does not start. `node tools/version-check.mjs` runs the browser side of all this by itself.
+Start the server with `Kart__StaticRoot=/tmp/bk-sites/current` and build the app from the same commit. To deploy, point the link at another folder. The server takes the new race version within two seconds. The app looks three seconds after its title is up, and its log lines about this start with `versions:` and `load:`. `b` changes the race code and the words on the title, `c` only the words, and `broken` does not start. `fit` has an online module that does not load into a page from before it. `node tools/version-check.mjs` runs the browser side of all this by itself, in Chrome and in Safari's engine.
 
 ### Online play across apps
 
@@ -267,7 +267,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres and the .NET SDK. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
@@ -388,7 +388,7 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - Haptics on a real motor, and Android 8 to 11
 - The "Update needed" screen on Android 8 and 9, where Chrome draws web pages
-- A real TV: speed, memory, the remote's key codes, the home row banner, and typing a name
+- A real TV: speed, memory, the remote's key codes, racing with the remote, the home row banner, and typing a name
 - Links to the site, once `assetlinks.json` is published
 
 **Desktop**
@@ -399,6 +399,5 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 **Apple TV**
 
-- A signed build on a real Apple TV: the Siri Remote, a controller, sound, speed, and keeping the screen on
+- A signed build on a real Apple TV: the Siri Remote (how swipes in the menus and steering with clicks feel), typing a name with it, a controller, sound, speed, and keeping the screen on
 - Whether tvOS clears the stored ghosts
-- Already known to be missing: remote swipes and text entry

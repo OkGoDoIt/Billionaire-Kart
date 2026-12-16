@@ -113,7 +113,7 @@ window.BKBoot = (() => {
   const news = () => { heard = performance.now(); };
   const watch = setInterval(() => {
     const now = performance.now();
-    if (now - tick > 3000) heard = now;
+    if (document.hidden || now - tick > 3000) heard = now;   // (a hidden page draws nothing, so it cannot get to the title)
     tick = now;
     if (now - heard > 20000) fail('silence');
   }, 1000);

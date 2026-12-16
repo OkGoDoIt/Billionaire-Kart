@@ -67,9 +67,25 @@ class ShellTest {
         }
     }
 
-    @Test fun leavingTheAppStopsTheClock() {
+    private fun tries() = JSONObject(File(dir, "state.json").readText()).getJSONObject("next").optInt("tries")
+
+    @Test fun whileTheAppIsAwayNothingIsHeldAgainstAVersion() {
         val f = Fake(); val v = versions(); val s = Shell(v, "", f)
-        s.start(); s.onBackground(); f.advance(3_600_000); assertEquals('3', v.now); assertEquals(1, f.loads.size)
+        s.onNetwork(false); s.start(); assertEquals(1, tries())
+        s.onBackground(); f.advance(3_600_000); assertEquals('3', v.now); assertEquals(1, f.loads.size); assertEquals(0, tries())
+        s.onMessage("app.boot"); f.advance(3_600_000); assertEquals(1, f.loads.size) // it got that far in the background: still no clock
+        s.onRendererGone(crashed = false); assertEquals(1, f.loads.size) // the system took it: the same one again, on return
+        s.onForeground(1000); assertEquals('3', v.now); assertEquals(2, f.loads.size); assertEquals(1, tries())
+        // still loading on return: the clock starts over
+        s.onMessage("app.boot"); s.onBackground(); s.onForeground(1000); assertEquals(1, tries()); f.advance(Shell.READY_MS - 1); assertEquals('3', v.now)
+        f.advance(1); assertEquals('2', v.now)
+    }
+
+    @Test fun oneTheSystemTakesBackInFrontIsStartedAgainWithAnEnd() {
+        val f = Fake(); val v = versions(fresh = false); val s = Shell(v, "", f)
+        s.onNetwork(false); s.start()
+        repeat(3) { s.onRendererGone(crashed = false); assertEquals('2', v.now) }
+        s.onRendererGone(crashed = false); assertEquals('1', v.now)
     }
 
     @Test fun crashesHaveAnEnd() {
@@ -80,6 +96,11 @@ class ShellTest {
         assertTrue(s.onRendererGone()); up(); assertEquals('1', v.now)
         assertFalse(s.onRendererGone()); assertEquals(Shell.Phase.STOPPED, s.phase); assertEquals(listOf(true), f.stoppedScreen)
         s.onForeground(1); assertEquals('2', v.now); assertEquals(listOf(true, false), f.stoppedScreen)
+        // crashes of long ago are forgotten: when the page asks for a version, and on a return to the front
+        for (back in listOf<() -> Unit>({}, { s.onForeground(1) })) {
+            s.onForeground(1); up(); repeat(4) { s.onRendererGone(); up() }; assertEquals('1', v.now)
+            back(); assertTrue(s.use {}); up(); assertEquals('2', v.now); s.onRendererGone(); assertEquals('2', v.now)
+        }
     }
 
     @Test fun aNewerVersionLoadsOnAMenuAfterALongTimeAwayAndWhenAsked() {

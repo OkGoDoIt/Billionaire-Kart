@@ -7,7 +7,7 @@ import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
 import { Hud, FieldBoard } from '../ui/hud.js';
-import { TouchControls, isTouchDevice } from '../ui/touch.js';
+import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
 import { RACERS, RACER_BY_ID, RIVAL_PASS, HIT_REPLY } from '../content/racers.js';
@@ -104,6 +104,13 @@ export class RaceSession {
       const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); this.huds[0].root.classList.toggle('hud-touch', !a); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
+    // online, watching a race from a touch screen: the pause button, which is the way to Options and Leave race
+    this.watchPause = null;
+    if (this.net && !n && isTouchDevice()) {
+      this.watchPause = new PauseButton(app.ui, () => app.pause?.());
+      const away = () => this.watchPause.setAway(P.display.using === 'external');
+      this.offDisplay = P.on('display', away); away();
+    }
     this.guides = app.save && !config.auto ? this.huds.map(h => new DrivingGuide(h, app.input, app.save, this.touch)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
@@ -229,7 +236,7 @@ export class RaceSession {
       // in split screen the countdown waits for the screen to finish dividing, and the HUDs fade in as it lands
       if (view.intro.done && !view.splitting) { this.phase = 'countdown'; for (const c of view.cams) c.snap(); for (const h of this.huds) { h.setVisible(true); if (this.huds.length > 1) h.root.classList.add('hud-enter'); } this.board?.setVisible(true); this.board?.root.classList.add('hud-enter'); this.touch?.setVisible(true); app.onCountdown?.(); app.audio?.event('countdownStart', this.def); }
     } else {
-      const inputs = this._withCarry(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
+      const inputs = this._withCarry(this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt)));
       let stepped = false;
       // hit pause: the world holds still for a few frames when a hit lands, so it feels heavy
       if (this.hitStopT > 0) { const hold = Math.min(this.hitStopT, dt); this.hitStopT -= hold; dt -= hold; }
@@ -263,6 +270,14 @@ export class RaceSession {
     app.gfx.render(dt, frameTime);
   }
 
+  /** A TV's remote is one thumb on one button at a time, so with no controller connected the kart accelerates by itself,
+      as Automatic accelerate does on touch (src/ui/touch.js): from the start signal, whenever the brake is up. */
+  _remoteGas(inputs) {
+    const s = inputs[0];
+    if (this.race.players.length === 1 && !s.brake && !this.race.frozen && this.app.input.remoteAlone?.()) s.throttle = 1;
+    return inputs;
+  }
+
   /** Buttons are read once a frame, but a frame can run no race step at all (a display faster than the
       simulation, or the frame after a stall). A press seen only in such a frame is held over to the next step,
       so every tap of item, drift, or a flick lands exactly as a press (#359). */
@@ -278,7 +293,7 @@ export class RaceSession {
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
   _frameOnline(dt) {
     const { race, view, app, net } = this;
-    const polled = app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt);
+    const polled = this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
     // with the pause menu up, a stand-in drives each of this screen's karts until the player resumes (a finished kart cruises as usual)
     const stand = !this.autopilots && this.menuOpen, drivers = this.autopilots || (stand ? this._standIns() : null);
@@ -333,6 +348,7 @@ export class RaceSession {
     if (this.net) {   // online the race never stops: the menu opens over it, a stand-in drives, and the others see this player is away
       if (p === this.menuOpen) return;
       this.menuOpen = p; if (p) this.tally?.paused();
+      this.watchPause?.setVisible(!p);
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, { bestProg: null, progT: 0, stuckT: 0, reverseT: 0, driftPlan: null, cut: null }); }
       this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
@@ -341,5 +357,5 @@ export class RaceSession {
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
   }
 
-  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.view.dispose(); }
+  dispose() { this.offDisplay?.(); this.tally?.end('quit'); this.app.services?.raceLeft(this.ach); this.after?.dispose(); this.net?.dispose(); this.app.input.stopRumble(); if (this.routeCues) this.app.audio?.stopRouteCues(); for (const h of this.huds) h.dispose(); this.board?.dispose(); this.touch?.dispose(); this.watchPause?.dispose(); this.view.dispose(); }
 }

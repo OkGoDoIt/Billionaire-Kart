@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Online play end to end: the real server (server/, on Postgres) and two real browsers, each its own player.
    Friends: A makes a room and picks a racer; B opens the link, is refused A's racer, picks another; A changes a rule
-   and both see it; A starts; both pick tracks; the roulette; a race on autopilot on both; the same results on both;
+   and both see it; A starts; both pick tracks; the roulette; a race on autopilot on both; B leaves it and comes back; the same results on both;
    Next race on both, back to the track pick; the server restarts for an update while both sit there, and both show
    the update line and land on the hub saying the room closed. Public: A finds a race, the solo wait runs out, a race with
    CPUs runs, A's valuation card shows the change, and the Rich List shows A.
@@ -241,7 +241,14 @@ try {
   await B.waitForFunction(() => BK.app.session.view.karts.every(v => !v.tag?.userData.away), null, { timeout: 4000 }).catch(() => fail('B: A still shows as away after resuming'));
   await A.evaluate(() => { const s = BK.app.session; s.autopilots = s._testAuto; });
 
+  // B leaves and comes back by code during the race: the kart is theirs again, and so are the results and the racer
+  const racerB = await B.evaluate(() => { const o = BK.app.online, f = o.raceDone; o._testDone = 0; o.raceDone = s => { o._testDone++; return f.call(o, s); }; const r = o.mine().racer; o._testCode = o.room.code; o.leaveRace(); return r; });
+  await waitScreen(B, 'online'); await B.evaluate(() => BK.app.online.join(BK.app.online._testCode));
+  await B.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.players.length === 1, null, { timeout: 20000 }).catch(() => fail('B left the race, came back, and did not get their kart'));
+
   await Promise.all([A, B].map(p => waitScreen(p, 'onlineResults', 300000)));
+  if (await B.evaluate(() => BK.app.online._testDone) !== 1) fail('B came back during the race, and its end was not handled once');
+  await A.waitForFunction(r => BK.app.online.room.members.every(m => m.racer) && BK.app.online.room.members.some(m => m.racer === r), racerB, { timeout: 5000 }).catch(() => fail('B came back during the race and lost their racer'));
   const order = p => p.evaluate(() => [...document.querySelectorAll('.ol-table .res-row')].map(r => r.querySelector('.res-name').firstChild.textContent));
   const [oA, oB] = await Promise.all([order(A), order(B)]);
   if (oA.join() !== oB.join() || oA.length < 2) fail(`results differ: A ${oA.join(', ')} / B ${oB.join(', ')}`);
@@ -251,6 +258,7 @@ try {
   await press(A, '.ol-res .foot .btn.go');
   await A.waitForTimeout(400);
   if (!(await text(A, '.ol-res .foot .btn.go .btn-label')).includes('Waiting for the others')) fail('A: Next race did not change to Waiting for the others');
+  if (await A.evaluate(() => BK.app.menus.focusEl?.textContent.includes('Leave'))) fail('A: after Next race the focus is on Leave, where a second press would leave the room');
   await shoot(A, '18-results-waiting', { sizes: false });
   await press(B, '.ol-res .foot .btn.go');
   await Promise.all([A, B].map(p => waitScreen(p, 'onlineTrack', 30000)));
@@ -303,7 +311,9 @@ try {
     await shoot(A, '22-results-public');
     await waitScreen(B, 'onlineResults', 60000);
     if ((await order(A)).join() !== (await order(B)).join()) fail('public results differ between A and B');
-    await press(B, 'button:has-text("Leave")'); await waitScreen(B, 'online', 15000); await press(B, '.back'); await waitScreen(B, 'main');
+    await press(B, 'button:has-text("Leave")');
+    await A.waitForFunction(() => / left$/.test(document.querySelector('.ol-note')?.textContent || ''), null, { timeout: 4000 }).catch(() => fail('A was not told that B left'));
+    await waitScreen(B, 'online', 15000); await press(B, '.back'); await waitScreen(B, 'main');
     await press(A, 'button:has-text("Leave")'); await waitScreen(A, 'online', 15000);
     await press(A, 'button:has-text("Rich List")'); await waitScreen(A, 'onlineBoard');
     await A.waitForFunction(() => !!document.querySelector('.ol-board .res-row.me'), null, { timeout: 8000 }).catch(() => fail('A is not on the Rich List after a public race'));

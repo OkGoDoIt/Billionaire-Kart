@@ -51,13 +51,14 @@ const store = (key, value) => { try { if (value == null) localStorage.removeItem
 /** What can be known about this visit without asking the game: where it came from and what it is running on. */
 function describe() {
   const q = new URLSearchParams(location.search), ref = document.referrer || '';
-  let landing = q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
+  const moved = q.has('go');   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
+  let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
   try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
   return {
-    landing, ref: short(ref, 300),
+    landing, ref: moved ? undefined : short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
-    share: short(q.get('c'), 16), room: short(q.get('room'), 8),
+    share: short(q.get('c'), 16), room: moved ? undefined : short(q.get('room'), 8),
     utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,

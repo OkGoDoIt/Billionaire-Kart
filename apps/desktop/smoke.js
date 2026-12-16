@@ -5,6 +5,8 @@
 
      <app> --smoke [--smoke=<absolute path>.json] [--smoke-timeout=<seconds>]
        (with a path, the line is also written there, and the captured window next to it as <path>.png)
+     on macOS add -ApplePersistenceIgnoreState YES: after a run that was cut off, macOS otherwise asks whether to
+       reopen windows, and the run waits for an answer until it times out
      env BK_SOFTWARE_GL=1   software rendering (SwiftShader) for machines without a GPU
 
    It is honoured in packaged builds on purpose (the review's one exception, 10.3): it can only force the bundled

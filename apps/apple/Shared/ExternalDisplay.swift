@@ -199,14 +199,7 @@ final class ExternalDisplay {
         if wasOnTV {
             BKLog.say("display: the TV went away while the game was on it")
             moveToPhone()
-            // The game pauses a race on any app.pause; app.resume brings the sound back only, the race waits. In the
-            // background (or locked) only the pause: the scene's own resume follows when the player comes back.
-            bridge?.send(event: "app.pause", data: ["reason": "overlay"])
-            let phone = host?.view.window?.windowScene?.activationState
-            BKLog.say("display: the phone's scene is \(phone.map { "\($0.rawValue)" } ?? "gone") (0 = active), app \(UIApplication.shared.applicationState.rawValue)")
-            if phone == .foregroundActive {
-                bridge?.send(event: "app.resume", data: ["reason": "overlay"])
-            }
+            pauseRace()
         }
         releaseTVWindow()
         var stillAvailable = false
@@ -224,6 +217,20 @@ final class ExternalDisplay {
         if !stillAvailable { report.external = nil }
         BKLog.say("display: external scene disconnected\(stillAvailable ? " (display still attached)" : "")")
         sendReport()
+    }
+
+    /// The game has just come back to the phone and the player is not ready to drive: a race waits for Resume. The game
+    /// pauses a race on any app.pause; app.resume brings the sound back only. In the background (or locked) only the
+    /// pause: the scene's own resume follows when the player comes back. Menus have nothing to pause, and their music
+    /// plays on.
+    private func pauseRace() {
+        guard screen == "race" else { return }
+        bridge?.send(event: "app.pause", data: ["reason": "overlay"])
+        let phone = host?.view.window?.windowScene?.activationState
+        BKLog.say("display: the phone's scene is \(phone.map { "\($0.rawValue)" } ?? "gone") (0 = active), app \(UIApplication.shared.applicationState.rawValue)")
+        if phone == .foregroundActive {
+            bridge?.send(event: "app.resume", data: ["reason": "overlay"])
+        }
     }
 
     // MARK: moving the game
@@ -245,7 +252,9 @@ final class ExternalDisplay {
             }
         } else {
             guard report.usingExternal || wantsExternal else { return }
+            let wasOnTV = report.usingExternal
             moveToPhone()
+            if wasOnTV { pauseRace() }
             switchAccessoryOff()
             sendReport()
         }

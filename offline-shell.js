@@ -1,5 +1,6 @@
 /* Required startup files, including static module imports. tools/sw-check.mjs
-   checks the complete graph on a cold offline launch. */
+   checks the complete graph on a cold offline launch. Not here: src/platform/links.js,
+   which only the apps load, from the device. */
 const SHELL = [
   'assets/fonts/fredoka-latin.woff2',
   'assets/fonts/luckiestguy-latin.woff2',
@@ -74,7 +75,6 @@ const SHELL = [
   'src/platform/bridge.js',
   'src/platform/device.js',
   'src/platform/haptics.js',
-  'src/platform/links.js',
   'src/platform/platform.js',
   'src/platform/services.js',
   'src/platform/store.js',

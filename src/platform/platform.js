@@ -43,6 +43,8 @@ const P = {
   platform: shell ? String(shell.platform || '') : 'web',
   os: shell ? String(shell.os || '') : browserPlatform(),
   get form() { return formFactor(); },
+  /** Back is a button (or a gesture) of the device itself, so every screen owes it an answer: Android, and any TV. */
+  get systemBack() { return !!shell && (P.platform === 'android' || P.form === 'tv'); },
   /** Where the app came from ('appstore', 'play', 'direct', …); '' in a browser. */
   store: shell ? String(shell.store || '') : '',
   /** Which edition of the game this copy is: '' for the game itself, 'store' for the one the App Store gets. The build
@@ -183,8 +185,9 @@ const P = {
     /** Load the version that is ready, opening `url` (a game link) in it. */
     use(url = null) { notify('update.use', url ? { url: String(url) } : {}); },
   },
-  /** The app's own on-screen keyboard over a text field (Steam Deck). */
-  textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
+  /** The app's own on-screen keyboard for a text field: over the field, typing into it (Steam Deck), or over the whole
+      screen, answering with { value } once the player is done (Apple TV). Ten minutes: a name is slow with a remote. */
+  textInput(opts = {}) { return has('textInput') ? request('ui.textInput', opts, { timeout: 600000 }) : Promise.resolve({ ok: false, error: { code: 'unsupported', message: '' } }); },
   /** A second screen the game can move to (Play on TV). */
   display: {
     get external() { return external; },

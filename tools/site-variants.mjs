@@ -4,8 +4,8 @@
 
    As a tool: node tools/site-variants.mjs <folder> <name>=<kind>[@<minutes>] …
      kind: same (nothing changed), race (the race code changed), words (only the title's words), art (words
-     and some music, a few megabytes), broken (the race code
-     changed, and the game no longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
+     and some music, a few megabytes), broken (the race code changed, and the game no longer starts), fit (the online
+     module needs something new from a startup file, so it does not load into a page from before this deploy). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync, readdirSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -23,7 +23,8 @@ const KINDS = {
   words: [WORDS],
   race: [WORDS, RACE],
   art: [WORDS, ...['silicon-valley', 'davos', 'menu'].map(m => ({ file: `assets/audio/music/${m}.mp3`, change: data => Buffer.concat([data, Buffer.alloc(16)]) }))],
-  broken: [RACE, edit('src/game/app.js', 'export class App {', 'export class App { {')],
+  fit: [{ file: 'src/core/util.js', change: text => text + '\nexport const PRACTICE_FIT = true;\n' }, { file: 'src/ui/online.js', change: text => "import { PRACTICE_FIT } from '../core/util.js'; globalThis.fits = PRACTICE_FIT;\n" + text }],
+  broken: [RACE, edit('src/game/app.js', 'export class App {', 'notInThisDeploy();\nexport class App {')],
 };
 
 /** Returns deploy(name, kind, minutes): publishes into `out`/`name` and returns { dir, sha, race }. */

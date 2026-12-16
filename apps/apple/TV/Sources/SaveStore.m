@@ -1,7 +1,7 @@
 #import "SaveStore.h"
 #import "Log.h"
 
-static const NSUInteger kMaxKeys = 64;
+static const NSUInteger kMaxKeys = 256;
 static const NSUInteger kMaxBytes = 20 * 1024 * 1024;
 static const NSUInteger kMaxKeptBytes = 400 * 1024;   // values held in user defaults, as UTF-8 data
 static NSString *const kPrefix = @"save:";            // user defaults key = prefix + save key
@@ -87,7 +87,7 @@ static BKSaveEntry *Decode(id obj) {
     if (old && old.at != base) { if (mine) *mine = old; return BKSetConflict; }
     BOOL ghost = [BKSaveStore isGhostKey:key];
     NSUInteger size = utf8.length, oldSize = [old.v lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
-    if (!old && _entries.count >= kMaxKeys) { if (why) *why = @"64 keys"; return BKSetOverLimit; }
+    if (!old && _entries.count >= kMaxKeys) { if (why) *why = @"256 keys"; return BKSetOverLimit; }
     if ([self bytesKept:YES] + [self bytesKept:NO] - oldSize + size > kMaxBytes) { if (why) *why = @"20 MB"; return BKSetOverLimit; }
     if (!ghost && [self bytesKept:YES] - oldSize + size > kMaxKeptBytes) { if (why) *why = @"400 KB kept"; return BKSetOverLimit; }
     BKSaveEntry *e = [[BKSaveEntry alloc] initWithAt:at v:value];

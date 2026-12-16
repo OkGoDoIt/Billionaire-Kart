@@ -25,6 +25,7 @@ final class GameVersionsTests: XCTestCase {
     private var site: Build?
     private var alter: ((String, Data?) async throws -> Data?)?
     private var asked: [String] = []
+    private var time = Date(timeIntervalSince1970: 1_000_000_000)
     private let lock = NSLock()
 
     override func setUpWithError() throws { try install(one) }
@@ -45,6 +46,7 @@ final class GameVersionsTests: XCTestCase {
 
     private func launch() -> GameVersions {
         let v = GameVersions(shipped: root, dir: home.appendingPathComponent("game"), origin: "https://site")
+        v.now = { [unowned self] in self.time }
         v.fetch = { [unowned self] name, max in
             let path = name.components(separatedBy: "?")[0]
             self.lock.withLock { self.asked.append(path) }
@@ -119,22 +121,76 @@ final class GameVersionsTests: XCTestCase {
         expect(r, "failed"); expect(read(boot()), "one")
     }
 
-    func testAVersionThatWillNotStartIsDroppedForGood() async {
+    func testAVersionWhoseCodeDoesNotWorkIsDroppedForGood() async {
         site = two
         _ = await update(boot()); _ = boot()
         site = Build("3", at: 300, ["src/main.js": "bad"])
         _ = await update(boot())
         let v = launch()
         v.loading(v.pick()); expect(read(v), "bad")
-        v.failed(v.running, why: "test"); v.loading(v.pick())
+        v.failed(v.running, why: "test", broken: true); v.loading(v.pick())
         expect(read(v), "two")
         v.booted(v.running)
         var r = await update(v, online: true); expect(r, "failed")   // the site still serves it: no loop
+        r = await update(boot(), online: true); expect(r, "failed")
         site = Build("4", at: 400, ["src/main.js": "four"])
         r = await update(v); expect(r, "ready"); expect(read(boot()), "four")
-        // ended twice before the title counts as not starting; once does not
-        site = Build("5", at: 500, ["src/main.js": "five"]); _ = await update(boot())
-        for want in ["five", "five", "four"] { let l = launch(); l.loading(l.pick()); expect(read(l), want) }
+    }
+
+    private func start(_ want: String, line: UInt = #line) -> GameVersions {
+        let v = launch()
+        v.loading(v.pick())
+        expect(read(v), want, line: line)
+        return v
+    }
+
+    func testOneThatWasSlowStepsBackAndIsTriedAgain() async {
+        site = two; _ = await update(boot())
+        func fail() -> GameVersions {
+            let v = start("two")
+            v.failed(v.running, why: "slow", broken: false); v.loading(v.pick()); expect(read(v), "one"); v.booted(v.running)
+            return v
+        }
+        var r = await update(fail()); expect(r, "current")           // not again while this launch lasts
+        var v = fail()                                               // the next launch tries once more
+        r = await update(v); expect(r, "current"); expect(read(boot()), "one")
+        r = await update(v, online: true); expect(r, "ready")        // a player who asks gets it at once
+        v.loading(v.pick()); expect(read(v), "two"); v.failed(v.running, why: "slow", broken: false)
+        _ = fail()
+        time += 23 * 3600; r = await update(boot()); expect(r, "current")
+        time += 2 * 3600; r = await update(boot()); expect(r, "ready")
+        // ended twice before the title, by whatever: the same
+        _ = start("two"); _ = start("two"); v = start("one")
+        r = await update(v); expect(r, "current"); r = await update(v, online: true); expect(r, "ready")
+        for _ in 0..<5 { start("two").left() }                       // but leaving while it loads is not a try
+    }
+
+    func testOneThatHasStartedBeforeIsNotGivenUpOnAfterOneBadStart() async {
+        site = two; _ = await update(boot()); _ = boot()
+        var r = ""
+        for _ in 0..<3 {
+            let v = start("two"); v.failed(v.running, why: "test", broken: true); v.loading(v.pick()); expect(read(v), "one")
+            r = await update(v); expect(r, "current"); expect(read(boot()), "two")
+        }
+        for _ in 0..<2 { let v = start("two"); v.failed(v.running, why: "test", broken: true) }
+        let v = boot(); expect(read(v), "one")                       // twice in a row: not for a day, unless asked for
+        r = await update(v); expect(r, "current"); r = await update(v, online: true); expect(r, "ready"); expect(read(boot()), "two")
+    }
+
+    func testAFileThatWentBadIsFoundAndFetchedAgain() async throws {
+        site = two; _ = await update(boot()); _ = boot()
+        let f = home.appendingPathComponent("game/f/" + GameVersionsTests.hash("two"))
+        try Data("xxx".utf8).write(to: f)
+        site = Build("3", at: 300, ["src/main.js": "two", "src/new.js": "newer"])
+        var r = await update(boot()); expect(r, "ready")
+        let v = start("xxx")
+        v.failed(v.running, why: "test", broken: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: f.path))
+        v.loading(v.pick()); expect(read(v), "one"); v.booted(v.running)   // the version before it used the same file
+        asked = []
+        r = await update(v); expect(r, "ready")
+        XCTAssertEqual(asked.filter { $0.hasPrefix("src/") }, ["src/main.js"])
+        let now = boot(); expect(read(now), "two"); XCTAssertEqual(now.running.sha, site?.sha)
     }
 
     func testTheAppsOwnNewerCopyWinsAndARollbackIsFollowed() async throws {
@@ -207,6 +263,30 @@ final class GameVersionsTests: XCTestCase {
             XCTAssertEqual(loads.count, 6); XCTAssertEqual(loader.phase, .stopped)
             loader.cameToForeground(after: 1)
             XCTAssertEqual(loader.phase, .loading)
+        }
+    }
+
+    func testWhileTheAppIsAwayNothingIsHeldAgainstAVersion() async {
+        site = two; _ = await update(boot())
+        await MainActor.run {
+            let v = launch(), bridge = BridgeHost(isAllowedOrigin: { _ in true })
+            let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: v)
+            var loads: [String] = [], timers: [(TimeInterval, DispatchWorkItem)] = []
+            loader.load = { _, _ in loads.append(String(v.running.sha.prefix(1))) }
+            loader.later = { timers.append(($0, $1)) }
+            func page(_ cmd: String) { bridge.handle("{\"v\":1,\"cmd\":\"\(cmd)\",\"args\":{}}", origin: ShellConfig.bundledOrigin) { _ in } }
+            func clocks() -> [TimeInterval] { timers.filter { !$0.1.isCancelled }.map(\.0) }
+            loader.start(reason: "test"); XCTAssertEqual(clocks(), [10])
+            loader.wentToBackground(); XCTAssertEqual(clocks(), [])
+            page("app.boot"); XCTAssertEqual(clocks(), [])           // it got that far in the background: still no clock
+            loader.webContentCrashed(); XCTAssertEqual(loads, ["2"]) // the system took it: the same one again, on return
+            loader.cameToForeground(after: 5); XCTAssertEqual(loads, ["2", "2"]); XCTAssertEqual(clocks(), [10])
+            page("app.boot"); loader.wentToBackground(); loader.cameToForeground(after: 5)
+            XCTAssertEqual(loads, ["2", "2"]); XCTAssertEqual(clocks(), [60])   // still loading on return: the clock starts over
+            for _ in 0..<5 { loader.wentToBackground(); loader.cameToForeground(after: 5) }
+            loader.wentToBackground()                                // and closed from there
+            for _ in 0..<2 { XCTAssertEqual(launch().pick().sha, v.running.sha); let l = launch(); l.loading(l.pick()) }
+            XCTAssertEqual(launch().pick().sha, v.shipped.sha)       // both tries were still there
         }
     }
 }

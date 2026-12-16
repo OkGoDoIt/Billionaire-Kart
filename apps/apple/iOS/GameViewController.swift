@@ -469,7 +469,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private func setOrientation(locked: Bool) {
         guard locked != orientationLocked else { return }
         orientationLocked = locked
-        BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: lock preference only)" : "")")
+        BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: held once the game is sideways)" : "")")
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -488,8 +488,18 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return orientationLocked && !onTV ? .landscape : .allButUpsideDown
     }
 
+    /// The system's lock holds the screen the way it is now. An iPad cannot be turned from here, so a race begun upright
+    /// must stay free to turn (the game asks the player to), and the lock waits until the game is sideways.
     @available(iOS 26.0, *)
-    override var prefersInterfaceOrientationLocked: Bool { orientationLocked && !onTV }
+    override var prefersInterfaceOrientationLocked: Bool {
+        orientationLocked && !onTV && (!isPad || view.bounds.width > view.bounds.height)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        guard #available(iOS 26.0, *), isPad else { return }
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+    }
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { racing && !onTV }

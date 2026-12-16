@@ -107,20 +107,19 @@ export function routeLink(app, link) {
     // asked first, because the title would only show nothing; the player may have started something meanwhile
     if (!link.checked) { app.checkOnline().then(state => (state === 'down' ? unreachable(app) : routeLink(app, { ...link, checked: true }))); return true; }
     // the title shows the challenge and its tap races it (src/ui/menus.js s_title)
-    const u = new URL(location.href);
-    u.searchParams.delete('room'); u.searchParams.set('c', link.challenge);
-    history.replaceState(history.state, '', u);
-    app.challengeAsk = null;
+    app.titleOffers({ c: link.challenge });
     M.reset('title');
     return true;
   }
   if (link.track) {
+    app.titleOffers();
     app.flow = { mode: 'vs', players: 1, devices: ['any'] };
     app.save.data.last.track = link.track; app.save.write();
     M.reset('main'); M.open('racers', { player: 0 });
     return true;
   }
   if (link.go) {
+    app.titleOffers();
     if (M.screen?.spec.name === 'title') M.reset('main');
     app.goOnline(link);
     return true;

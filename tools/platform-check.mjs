@@ -843,6 +843,14 @@ async function awayCases() {
     ok(online.state === 'suspended' && !online.menu && pressed.state === 'running', 'headphones pulled out online: no menu, no sound until the next press: ' + JSON.stringify([online.state, online.menu, pressed.state]));
     await clean(c, 'own music');
   }
+  // a share waits for a message to be written in another app: the page gives it ten minutes
+  {
+    const init = () => { const later = window.setTimeout; window.__waits = []; window.setTimeout = (fn, ms, ...a) => { window.__waits.push(ms); return later(fn, ms, ...a); }; };
+    const c = await open({ shell: { caps: ['store', 'links', 'share'], hold: ['share.open'] }, init });
+    const got = await c.page.evaluate(async () => { const P = (await import('/src/platform/platform.js')).default; __waits.length = 0; const r = P.share({ text: 'x' }); const waits = [...__waits]; __answer('share.open', { result: 'shared' }); return [Math.max(...waits), await r]; });
+    ok(got.join() === '600000,shared', 'share.open: ten minutes, then its answer: ' + got.join());
+    await clean(c, 'a slow share');
+  }
   // a computer whose player has gone to another window: no sound until they are back, whatever else happens, and no race without them
   {
     const c = await open({ shell: { platform: 'desktop', form: 'desktop', mode: 'bundled', caps: ['store', 'links', 'window'] }, init: session, quiet: true });

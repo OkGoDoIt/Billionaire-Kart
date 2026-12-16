@@ -436,3 +436,6 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
 67. **`app.pause {reason: 'blur'}` holds until `app.resume {reason: 'blur'}`** (both Mac apps, Windows, and Linux). Another window has the
     keyboard, so no other reason brings the sound back, such as the computer waking up, and a race alone whose countdown ends
     meanwhile pauses at its start. An online race goes on.
+68. **The 2-second gap between side effects (3.4) counts for each command by itself** on iPhone, iPad, the Mac App Store app, and Android,
+    and not at all for `share.open`: there is one sheet at a time, and only the player closes it. Save picture and then Share used to be
+    refused. **The page waits ten minutes for `share.open`,** not one (3.2): the message is written while the sheet is up.

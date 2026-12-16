@@ -341,7 +341,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 reply(ok ? .success([:]) : .failure(BridgeHost.Failure(code: "failed", message: "open")))
             }
         }
-        bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in
+        // one at a time (below), and only the player closes it: no gap
+        bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true, gap: 0) { [weak self] a, reply in
             self?.share(a, reply: reply)
         }
         bridge.onRequest("media.saveImage", cap: "saveImage", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in

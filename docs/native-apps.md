@@ -213,7 +213,7 @@ node ../../tools/with-slot.mjs "out/Billionaire Kart-darwin-arm64/Billionaire Ka
 
 The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. The last switch is for macOS alone. Without it, macOS asks whether to reopen windows after a run that was cut off, and the self-test waits for an answer until it times out.
 
-Packages go to `apps/desktop/out/`. A new module that the app loads must be added to `APP_FILES` in `scripts/package.mjs`, or the package will not contain it.
+Packages go to `apps/desktop/out/`. Every `.js` file in `apps/desktop/` itself is in the package. A new feature is a file with `attach(kit)`, named in `FEATURES` in `main.js`. [windows.md](native/windows.md) and [linux.md](native/linux.md) have what each system adds. `--smoke-race` makes the self-test also drive the start of a race.
 
 ## Testing a web change inside the apps
 

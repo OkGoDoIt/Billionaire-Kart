@@ -6,6 +6,10 @@
        a contact sheet of each race, to find the moments worth filming ("elon,sam,zuck,bezos" is four players on one screen)
      node tools/site-media.mjs karts [racer...]
        each racer's kart, cut out
+     node tools/site-media.mjs views <track>[:side[:height[:look ahead]]]... [--n 20] [--out folder]
+       the empty road, all the way round, to find a background
+     node tools/site-media.mjs og
+       the picture link previews show (1200 by 630)
      node tools/site-media.mjs [name...]
        makes the clips and pictures in SHOTS (all of them, or the ones named) */
 import http from 'node:http';
@@ -22,25 +26,25 @@ const FPS = 30;
 /* kind 'clip' (an mp4 and a webp poster) or 'still' (a webp). from: race seconds at the first frame. */
 const track = (id, r, seed, from, poster = 2.5) => ({ kind: 'clip', track: id, r, seed, out: 960, crf: 30, poster, cuts: [{ from, secs: 5.5 }] });
 export const SHOTS = {
-  hero: { kind: 'clip', crf: 31, poster: 0.9, cuts: [
+  hero: { kind: 'clip', crf: 31, poster: 7, cuts: [
     { track: 'international-waters', r: 'bezos', seed: 4, from: 28.2, secs: 2.8 }, { track: 'mars-colony', r: 'elon', seed: 4, from: 17.9, secs: 2.5 }, { track: 'burning-circuit', r: 'murdoch', seed: 9, from: 15.4, secs: 2.9 },
     { track: 'davos', r: 'elon', seed: 4, from: 27.3, secs: 2.8 }, { track: 'singularity-speedway', r: 'sam', seed: 4, from: 5.4, secs: 2.5 }, { track: 'crypto-cove', r: 'jensen', seed: 4, from: 17.6, secs: 2.6 }] },
   items: { kind: 'clip', track: 'burning-circuit', r: 'murdoch', seed: 9, hud: true, out: 960, crf: 29, poster: 2.4, cuts: [{ from: 14.6, secs: 5 }, { from: 25.4, secs: 6.4 }] },
   split: { kind: 'clip', track: 'silicon-valley', r: 'elon,jensen,trump,larrysergey', seed: 7, hud: true, out: 1120, crf: 30, poster: 2.2, cuts: [{ from: 25, secs: 7 }] },
   phone: { kind: 'still', track: 'davos', r: 'zuck', seed: 4, hud: true, touch: true, size: [844, 390], scale: 2, from: 9.2, out: 1200 },
-  'track-silicon-valley': track('silicon-valley', 'larrysergey', 4, 31.4),
-  'track-bliss-hills': track('bliss-hills', 'bill', 4, 12),
-  'track-crypto-cove': track('crypto-cove', 'jensen', 4, 16),
-  'track-datacenter-dash': track('datacenter-dash', 'satya', 4, 8.6),
-  'track-capitol-hill': track('capitol-hill', 'trump', 4, 18.6),
-  'track-burning-circuit': track('burning-circuit', 'murdoch', 9, 14.6),
-  'track-mars-colony': track('mars-colony', 'elon', 4, 16.4),
-  'track-singularity-speedway': track('singularity-speedway', 'sam', 4, 4.6),
-  'track-davos': track('davos', 'elon', 4, 26.4),
-  'track-international-waters': track('international-waters', 'bezos', 4, 25.4),
-  'track-wework-memorial': track('wework-memorial', 'holmes', 4, 3),
-  'track-boring-tunnel': track('boring-tunnel', 'elon', 4, 22),
-  'track-apple-park': track('apple-park', 'cook', 4, 4),
+  'track-silicon-valley': track('silicon-valley', 'larrysergey', 4, 31.4, 4.05),
+  'track-bliss-hills': track('bliss-hills', 'bill', 4, 12, 1.5),
+  'track-crypto-cove': track('crypto-cove', 'jensen', 4, 16, 2.05),
+  'track-datacenter-dash': track('datacenter-dash', 'satya', 4, 8.6, 2.5),
+  'track-capitol-hill': track('capitol-hill', 'trump', 4, 18.6, 1.5),
+  'track-burning-circuit': track('burning-circuit', 'murdoch', 9, 14.6, 2),
+  'track-mars-colony': track('mars-colony', 'elon', 4, 16.4, 1.5),
+  'track-singularity-speedway': track('singularity-speedway', 'sam', 4, 4.6, 2),
+  'track-davos': track('davos', 'elon', 4, 26.4, 3.1),
+  'track-international-waters': track('international-waters', 'bezos', 4, 25.4, 4),
+  'track-wework-memorial': track('wework-memorial', 'holmes', 4, 3, 2.5),
+  'track-boring-tunnel': track('boring-tunnel', 'elon', 4, 22, 2),
+  'track-apple-park': track('apple-park', 'cook', 4, 4, 1.5),
 };
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
@@ -83,7 +87,7 @@ async function karts(only) {
   const { RACERS } = await import('../src/content/racers.js');
   for (const { id } of RACERS) {
     if (only.length && !only.includes(id)) continue;
-    for (const [name, az, el, d, y] of [[`kart-${id}`, id === 'larrysergey' ? 1.15 : 0.62, 0.2, 5.5, 0.98], ...(id === 'elon' ? [['kart-behind', Math.PI, 0.3, 5.2, 0.85]] : [])]) {
+    for (const [name, az, el, d, y] of [[`kart-${id}`, id === 'larrysergey' ? 1.15 : 0.62, 0.2, 5.5, 0.98]]) {
       await page.goto(`http://127.0.0.1:${server.address().port}/?view=kart&r=${id}&q=ultra&az=${az}&el=${el}&d=${d}`, { waitUntil: 'load' });
       await page.waitForFunction('window.BK && BK.rigs && !document.getElementById("boot")', null, { timeout: 60000 });
       await page.evaluate(y => { BK.st.y = y; const { scene } = BK.gfx, keep = new Set(BK.rigs.map(r => r.root)); for (const o of scene.children) if (!keep.has(o) && !o.isLight) o.visible = false; scene.fog = null; }, y);
@@ -92,11 +96,43 @@ async function karts(only) {
       await shot(0x000000, b); await shot(0xffffff, w);
       const solid = join(dir, name + '-a.png');
       execFileSync('magick', [b, w, '-alpha', 'off', '-compose', 'Difference', '-composite', '-colorspace', 'Gray', '-negate', '-level', '4%,96%', solid]);
-      execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-trim', '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
+      // cut to the kart itself, with a little room: a headlamp's or a flame's glow reaches much further and would make it look small
+      const [, kw, kh, kx, ky] = /(\d+)x(\d+)\+(\d+)\+(\d+)/.exec(execFileSync('magick', [solid, '-threshold', '60%', '-format', '%@', 'info:']).toString()).map(Number), m = 14;
+      execFileSync('magick', [b, solid, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-crop', `${kw + 2 * m}x${kh + 2 * m}+${kx - m}+${ky - m}`, '+repage', '-resize', '720x', '-quality', '84', join(OUT, name + '.webp')]);
       console.log('made', name);
     }
   }
   await page.close();
+}
+
+/** The link preview: the stretch of Silicon Valley with the most to read, the racers people know best spread out across
+    the road, and the words on a dark band so they can be read at the size of a thumbnail.
+    With numbers, tries those places round the lap instead and leaves each beside the others in the temp folder. */
+async function og(tries) {
+  await mkdir(OUT, { recursive: true });
+  for (const at of tries.length ? tries : [0.149]) {
+    const g = await open({ track: 'silicon-valley', size: [1200, 630], query: 'fly=1', scale: 2 });
+    await g.page.evaluate(at => Object.assign(BK.fly, { s: BK.race.track.length * at, lat: 0, h: 4.4, back: 0, look: 46 }), at);
+    for (let i = 0; i < 8; i++) await g.step(200);
+    const back = join(dir, 'back.png'); await g.page.screenshot({ path: back }); await g.ctx.close();
+    const kart = (id, x, w, y = 74) => `<img src="/assets/site/kart-${id}.webp" style="left:${x}px;width:${w}px;bottom:${y}px">`;
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })).newPage();
+    await page.route('**/og.html', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
+      body { position: relative; width: 1200px; height: 630px; min-height: 0; overflow: hidden; background: url(/back.png) 50% 0/1200px 630px; }
+      .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,20,60,.28), rgba(8,20,60,0) 45%, rgba(8,12,30,.35) 78%); }
+      .logo { --ls: 18.8px; position: absolute; left: 50%; top: 18px; transform: translateX(-50%); }
+      img { position: absolute; height: auto; filter: drop-shadow(0 9px 0 rgba(0,0,0,.28)); }
+      .band { position: absolute; inset: auto 0 0; height: 92px; background: #0b1026; border-top: 8px solid; border-image: repeating-linear-gradient(90deg, #fffdf5 0 24px, #12142b 24px 48px) 8; display: flex; align-items: center; justify-content: center; font: 50px/1 "Luckiest Guy"; letter-spacing: .02em; color: #fff; padding-top: 8px; } .band b { font-weight: normal; color: #ffd23c; margin-left: .4em; }
+    </style><div class="shade"></div><div class="logo"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
+    ${kart('cook', 14, 178, 104)}${kart('elon', 166, 244)}${kart('trump', 376, 226)}${kart('zuck', 596, 212)}${kart('jensen', 800, 208)}${kart('bezos', 1004, 180, 104)}
+    <div class="band">Eight egos.<b>One trophy.</b></div>` }));
+    await page.route('**/back.png', async r => r.fulfill({ contentType: 'image/png', body: await readFile(back) }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/og.html`); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(500);
+    const big = join(dir, 'og.png'), out = tries.length ? join(tmpdir(), `og-${at}.jpg`) : join(OUT, 'og.jpg');
+    await page.screenshot({ path: big });
+    execFileSync('magick', [big, '-resize', '1200x630', '-quality', '86', '-interlace', 'JPEG', out]);
+    console.log('og:', out); await page.close();
+  }
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'bk-site-'));
@@ -117,8 +153,25 @@ try {
       execFileSync('magick', ['montage', ...files, '-tile', '5x', '-geometry', '380x+4+4', '-background', '#111', '-font', '/System/Library/Fonts/Helvetica.ttc', out]);
       console.log('sheet:', out, `${from}s, every ${every}s`);
     }
+  } else if (args[0] === 'views') {
+    // a track from its own roadside, all the way round: to find a background. views datacenter-dash:<lat>:<height>:<look>...
+    for (const item of args.slice(1).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'))) {
+      const [track, lat = 0, h = 3, look = 40] = item.split(':'), files = [], n = +opt('n', 20);
+      const g = await open({ track, size: [1200, 630], query: 'fly=1' });
+      for (let i = 0; i < n; i++) {
+        await g.page.evaluate(([f, lat, h, look]) => Object.assign(BK.fly, { s: BK.race.track.length * f, lat, h, back: 0, look }), [i / n, +lat, +h, +look]);
+        await g.step(200); await g.step(100);
+        const f = join(dir, `${track}${lat}-${String(i).padStart(2, '0')}.jpg`); await g.page.screenshot({ path: f, type: 'jpeg', quality: 82 }); files.push(f);
+      }
+      await g.ctx.close();
+      const out = join(opt('out', tmpdir()), `views-${track}-${lat}-${h}.jpg`);
+      execFileSync('magick', ['montage', ...files, '-tile', '4x', '-geometry', '470x+4+4', '-background', '#111', '-font', '/System/Library/Fonts/Helvetica.ttc', out]);
+      console.log('views:', out);
+    }
   } else if (args[0] === 'karts') {
     await karts(args.slice(1));
+  } else if (args[0] === 'og') {
+    await og(args.slice(1).map(Number).filter(Number.isFinite));
   } else {
     await mkdir(OUT, { recursive: true });
     const only = args.filter(a => SHOTS[a]);
@@ -138,6 +191,8 @@ try {
           await g.ctx.close();
         }
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', `scale=${s.out || 1280}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(s.crf || 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '.mp4')]);
+        // the one that plays by itself is sent at half the size to the browsers that can show it
+        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-c:v', 'libsvtav1', '-preset', '3', '-crf', '55', '-pix_fmt', 'yuv420p10le', '-movflags', '+faststart', '-an', join(OUT, name + '.av1.mp4')]);
         execFileSync('magick', [join(frames, `${String(Math.round((s.poster || 0) * FPS)).padStart(5, '0')}.jpg`), '-resize', `${s.out || 1280}x`, '-quality', '78', join(OUT, name + '.webp')]);
         await rm(frames, { recursive: true });
       }

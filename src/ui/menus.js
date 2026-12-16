@@ -364,7 +364,7 @@ export class Menus {
       A.audio?.racerPicked?.(r);
       if (onChoose) onChoose(r);
       else if (player + 1 < n) this.open('racers', { player: player + 1 });
-      else if (flow.challenge) A.startChallenge(); else this.open('setup');
+      else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
     const go = this.btn('', () => choose(current), { cls: 'go r-go' }), goLabel = go.querySelector('.btn-label');

@@ -41,7 +41,7 @@ function roomFromText(text) {
 /** The objects in a list from the server, or none if it is not a list. */
 const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 /** A room's address: what Share sends and what the QR code holds. */
-const roomUrl = code => location.origin + location.pathname + '?room=' + code;
+const roomUrl = code => new URL('./?room=' + code, location.href).href;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
 function qrSvg(encode, code) {
   const { data, size } = encode(roomUrl(code), { ecc: 'M', border: 2 });

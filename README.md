@@ -110,6 +110,7 @@ node tools/load-time.mjs --net 1600,150        # how long a first and a second v
 | `src/models` | Procedural karts, bobblehead drivers, items, and the scenery prop library. |
 | `src/tracks` | One file per track. See [docs/track-authoring.md](docs/track-authoring.md). |
 | `src/ui`, `src/game`, `src/audio` | HUD, menus, touch controls, the app shell, and the audio engine. |
+| `home.html`, `src/site`, `privacy`, `support` | The website around the game: the front page at `/` (the game is at `/play`), the privacy policy, and support. See [docs/website.md](docs/website.md). |
 | `src/net`, `server`, `ops` | Online play: the netcode, the .NET server (rooms, ratings, admin), and hosting. See [docs/online-protocol.md](docs/online-protocol.md) and [ops/README.md](ops/README.md). |
 
 Faces, backdrops, the icon, sampled effects, announcer lines, and the original music assets use OpenAI’s image model and ElevenLabs; their scripts and prompts are in `tools/gen-*.mjs`. The Offshore Cup’s four instrumental arrangements are scored and rendered locally by `tools/score-offshore.mjs`. Design research is in `docs/research/`.

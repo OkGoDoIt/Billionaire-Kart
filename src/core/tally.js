@@ -47,7 +47,12 @@ const store = (key, value) => { try { if (value == null) localStorage.removeItem
 
 /** What can be known about this visit without asking the game: where it came from and what it is running on. */
 function describe() {
-  const q = new URLSearchParams(location.search), ref = document.referrer || '';
+  const q = new URLSearchParams(location.search);
+  let ref = document.referrer || '', came = null;
+  // the website's front page stands between a link and the game: it notes who sent the visitor (src/site/home.js)
+  try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
+  const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
+  if (typeof came?.ref === 'string') ref = came.ref;
   let landing = q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
   try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
@@ -55,7 +60,7 @@ function describe() {
     landing, ref: short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
     share: short(q.get('c'), 16), room: short(q.get('room'), 8),
-    utm_source: short(q.get('utm_source'), 80), utm_medium: short(q.get('utm_medium'), 80), utm_campaign: short(q.get('utm_campaign'), 80),
+    utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
     touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',

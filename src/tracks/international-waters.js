@@ -323,10 +323,12 @@ function decorate(ctx) {
         const hw = (s > 0 ? track.hwL[i] : track.hwR[i]) * s, x = track.px[i] + track.lx[i] * hw, y = track.py[i] + track.ly[i] * hw, z = track.pz[i] + track.lz[i] * hw;
         const ox = track.lx[i] * s * 0.45, oz = track.lz[i] * s * 0.45;
         body.push(x, y - 0.4, z, x, y + h, z, x + ox, y + h, z + oz, x + ox, y - 0.4, z + oz);
-        cap.push(x - ox * 0.2, y + h, z - oz * 0.2, x + ox * 1.2, y + h, z + oz * 1.2, x + ox * 1.2, y + h + 0.16, z + oz * 1.2, x - ox * 0.2, y + h + 0.16, z - oz * 0.2);
+        cap.push(x - ox * 0.2, y + h, z - oz * 0.2, x - ox * 0.2, y + h + 0.16, z - oz * 0.2, x + ox * 1.2, y + h + 0.16, z + oz * 1.2, x + ox * 1.2, y + h, z + oz * 1.2);   // inside, top, and outside: no underside, which would lie on the wall's top
         if (r) {
-          for (let k = 0; k < 3; k++) { const a = b0 + (r - 1) * 4 + k, c = a + 4; bi.push(a, c, a + 1, a + 1, c, c + 1); }
-          for (let k = 0; k < 3; k++) { const a = c0 + (r - 1) * 4 + k, c = a + 4; ci.push(a, c, a + 1, a + 1, c, c + 1); }
+          for (const [start, ix] of [[b0, bi], [c0, ci]]) for (let k = 0; k < 3; k++) {
+            const a = start + (r - 1) * 4 + k, c = a + 4;
+            if (s > 0) ix.push(a, c, a + 1, a + 1, c, c + 1); else ix.push(a, a + 1, c, a + 1, c + 1, c);   // the two sides mirror each other, so their faces turn opposite ways
+          }
         }
       });
     }

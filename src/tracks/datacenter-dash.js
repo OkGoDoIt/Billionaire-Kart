@@ -1336,9 +1336,9 @@ function roadHall(ctxs, cfg, kit) {
     if (!sign) return;
     // the way-out sign inside hangs below the ceiling (#397: in a low hall its top half was in it), over the top of the doorway if need be
     const w = 2 * o - 2, yawBack = Math.atan2(-track.tx[i], -track.tz[i]), so = j === 0 ? -0.1 : -0.45, sp = at(i, 0, j === 0 ? DOOR + 1.7 : Math.min(DOOR + 1.7, U - 0.65 - w / 12.8));
-    const P = dy => [sp[0] + track.tx[i] * so, sp[1] + dy, sp[2] + track.tz[i] * so];
+    const P = (dy, out = 0) => [sp[0] + track.tx[i] * (so - out), sp[1] + dy, sp[2] + track.tz[i] * (so - out)];
     atlas.place(atlas.add(1024, 160, signDraw(sign[0], { bg: '#1a1d29', fg: sign[1], font: SANS, size: 92, lines: 1, stripe: '#' + new THREE.Color(cfg.band).getHexString() })), P(0.5), yawBack, w, w / 6.4);
-    if (j > 0 && cfg.signOutSub) atlas.place(atlas.add(1024, 128, signDraw(cfg.signOutSub, { bg: '#20242c', fg: '#7dff9a', font: SANS, size: 64, lines: 1 })), P(-1.15), yawBack, w * 0.85, w * 0.85 / 8);
+    if (j > 0 && cfg.signOutSub) atlas.place(atlas.add(1024, 128, signDraw(cfg.signOutSub, { bg: '#20242c', fg: '#7dff9a', font: SANS, size: 64, lines: 1 })), P(-1.15, 0.05), yawBack, w * 0.85, w * 0.85 / 8);
   });
 
   if (cfg.portal) {
@@ -1668,7 +1668,7 @@ function edgePods({ THREE, sc, rng, rackSys, atlas, bake }) {
   add(box(12.2, 2.9, 2.6, 0.12, 1), shell, 0, 1.7, 0);
   const front = new THREE.PlaneGeometry(11.0, 2.2), uv = front.attributes.uv;
   for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 11.0 / RACK_TILE, 0.2 + 0.8 * uv.getY(k));
-  add(front, rackSys.mat, 0, 1.75, 1.315);
+  add(front, rackSys.mat, 0, 1.75, 1.35);   // clear of the shell: 1.5 cm off it flickered from across the lake
   // The skid, the three fan caps, and the three fan wells of every bench pod take one instanced mesh.
   const fans = new ModelBuilder();
   fans.add('base', new THREE.BoxGeometry(12.5, 0.3, 2.8), { p: [0, 0.15, 0] });

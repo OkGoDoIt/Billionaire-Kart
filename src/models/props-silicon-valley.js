@@ -492,8 +492,8 @@ export function quadArch(span = 14) {
   b.add('stone', archWall(W, H, span, sy, 3.0), {});
   for (const s of [-1, 1]) {
     b.add('trim', bx(1.0, H - 0.6, 3.5), { p: [s * (span / 2 + 0.6), (H - 0.6) / 2, 0] });     // pilasters either side of the opening
-    b.add('trim', bx(1.2, 1.0, 3.7), { p: [s * (span / 2 + 0.6), 0.5, 0] });
-    b.add('trim', bx(1.0, H - 0.6, 3.4), { p: [s * (W / 2 - 0.5), (H - 0.6) / 2, 0] });        // corner pilasters
+    b.add('trim', bx(1.24, 1.0, 3.7), { p: [s * (span / 2 + 0.6), 0.5, 0] });                  // 2 cm proud of the opening: flush with it, the two flickered
+    b.add('trim', bx(1.0, H - 0.6, 3.4), { p: [s * (W / 2 - 0.48), (H - 0.6) / 2, 0] });        // corner pilasters
   }
   b.add('trim', bx(W + 0.8, 0.7, 3.8), { p: [0, H + 0.3, 0] });                               // cornice
   b.add('trim', bx(W - 2, 1.4, 3.2), { p: [0, H + 1.35, 0] });                                // attic

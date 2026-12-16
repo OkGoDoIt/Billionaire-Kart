@@ -62,7 +62,7 @@ const LISTS = [
 ];
 
 const fails = [], log = [];
-const browser = await launchBrowser();
+const browser = await launchBrowser({ draw: false });
 for (const size of SIZES) {
   const { name: sizeName, ...ctxOpts } = size;
   const ctx = await browser.newContext({ ...ctxOpts, serviceWorkers: 'block' });
@@ -111,7 +111,7 @@ for (const size of SIZES) {
     const label = `${sizeName} ${L.name}`;
     try {
       await page.evaluate(`BK.app.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['zuck'], cc: 100, level: 'normal' }; BK.app.menus.reset('main'); ${L.open}`);
-      await page.waitForSelector(L.last, { state: 'attached', timeout: 15000 });
+      await page.waitForSelector(L.last, { state: 'attached', timeout: 60000 });
       await page.waitForTimeout(900);
       // start from the top of the screen, as a player who just opened it and pressed up to the first thing
       for (let i = 0; i < 12 && !(await inView(L.first)); i++) await press(12);

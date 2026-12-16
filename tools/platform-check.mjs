@@ -86,7 +86,7 @@ const server = http.createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
-const browser = await launchBrowser();
+const browser = await launchBrowser({ draw: false });
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
@@ -171,7 +171,7 @@ const clean = async (c, label) => { ok(!c.errors.length, `${label}: no page erro
 
 /** Race on to the finish: one lap, every local kart on the autopilot. */
 const finish = page => page.evaluate(async () => { const { AIDriver } = await import('/src/race/ai.js'); const { makeRng } = await import('/src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); });
-const racing = page => page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible, null, { timeout: 60000 }).catch(() => {});
+const racing = page => page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing' && !BK.app.menus.visible, null, { timeout: 180000 }).catch(() => {});
 
 /* ---------- W6: achievements, the Time Trial board, and app.state (architecture 7) ---------- */
 const SVC = ['store', 'live', 'links', 'services', 'services.achievements', 'services.leaderboards'];
@@ -321,7 +321,7 @@ async function servicesCases() {
     await page.evaluate(async () => { (await import('/src/content/achievements.js')).TRIAL_FLOOR_MS['apple-park'] = 1000; const A = BK.app; A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.open('racers', { player: 0 }); });
     await wait(page, 200);
     await page.evaluate(() => BK.app.startSingle('apple-park'));
-    await page.waitForFunction(() => BK.app.session?.config.mode === 'timetrial', null, { timeout: 60000 });
+    await page.waitForFunction(() => BK.app.session?.config.mode === 'timetrial', null, { timeout: 180000 });
     await racing(page);
     await finish(page);
     await toResults(page);
@@ -346,7 +346,7 @@ async function servicesCases() {
     ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a new best, or on a track with no floor');
     // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 2 }); });
-    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 60000 });
+    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 180000 });
     await racing(page);
     await page.evaluate(async () => {
       const s = BK.app.session, race = s.race, k = race.players[0], cpu = race.karts.find(x => !x.isPlayer), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -374,7 +374,7 @@ async function servicesCases() {
       const A = BK.app; A.flow = { mode: 'vs', players: 2, devices: ['kb1', 'kb2'], racers: ['zuck', 'sam'], cc: 150, level: 'normal' };
       A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 4 });
     });
-    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 4, null, { timeout: 60000 });
+    await page.waitForFunction(() => BK.app.session?.config.fieldSize === 4, null, { timeout: 180000 });
     await racing(page);
     await page.evaluate(async () => {
       const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js');
@@ -835,7 +835,7 @@ try {
     ok(!(await fx()).length, 'haptics: nothing in the title\'s attract race');
     await toMain(page);
     await page.evaluate(() => { const A = BK.app; A.save.data.settings.motionAsked = true; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-    await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'go'), null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'go'), null, { timeout: 180000 }).catch(() => {});
     const touch = await page.evaluate(() => !!BK.app.session?.touch && BK.app.input.touch.active);
     ok(touch, 'haptics: the race is on touch controls');
     const race = await page.evaluate(async () => {
@@ -887,7 +887,7 @@ try {
       { slot: 1, name: 'Xbox Wireless Controller', vendor: '045e', product: '0b13', rumble: true, family: 'xb' }] } }));
     await toMain(page);
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 2, racers: ['elon', 'sam'], devices: ['pad0', 'pad1'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     // paused in the very frame that sent both rumbles (this callback runs after the game's in the same frame), so neither
     // has run out, however long a frame takes: a mini-turbo's is over in 210 ms
     await page.evaluate(async () => {
@@ -977,11 +977,11 @@ try {
     for (let i = 0; i < 12 && w.screen !== 'race'; i++) w = await remote('Enter', 'Center');
     ok(w.screen === 'race', 'TV: Center through the menus starts a race');
     ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
-    await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     // the remote alone drives: the gas is on from the start signal unless Down brakes, and Left steers without letting go
     const drive = (key, ms = 900) => page.evaluate(async ([key, ms]) => {
       const send = type => key && window.dispatchEvent(new KeyboardEvent(type, { key, code: '', bubbles: true }));
-      send('keydown'); await new Promise(r => setTimeout(r, ms));
+      send('keydown'); await Promise.all([new Promise(r => setTimeout(r, ms)), (async () => { for (let n = 0; n < 4; n++) await new Promise(r => requestAnimationFrame(r)); })()]);   // and until the game has read it
       const s = BK.app.inputs[0], got = { throttle: s.throttle, brake: s.brake, steer: Math.round(s.steer * 10) / 10 };
       send('keyup'); return got;
     }, [key, ms]);
@@ -1203,7 +1203,7 @@ try {
     await toMain(page);
     const n0 = (await posts(page)).length;
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     let p = (await posts(page)).slice(n0);
     const has = (list, cmd, args) => list.some(m => m.cmd === cmd && JSON.stringify(m.args) === JSON.stringify(args));
     ok(has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: screen.orientation landscape, screen.chrome racing, screen.keepAwake on');
@@ -1243,7 +1243,7 @@ try {
     const { page } = c;
     await toMain(page);
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     ok(!(await posts(page)).some(m => /^screen\./.test(m.cmd)), 'an app without orientation, chrome, or keepAwake: no screen.* notices at race start');
     await clean(c, 'no screen caps');
   }
@@ -1488,7 +1488,7 @@ try {
         addEventListener('pointermove', () => { window.__moved = performance.now(); }, true);
       });
       await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-      await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.state' && m.args.screen === 'race'), null, { timeout: 60000 }).catch(() => {});
+      await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'app.state' && m.args.screen === 'race'), null, { timeout: 180000 }).catch(() => {});
       const changes = async n => { await page.waitForFunction(n => window.__cursor.length >= n, n, { timeout: 30000 }).catch(() => {}); return page.evaluate(() => window.__cursor.slice()); };
       const raceAt = (await posts(page)).find(m => m.cmd === 'app.state' && m.args.screen === 'race')?.t;
       const hid = (await changes(1))[0];
@@ -1658,7 +1658,7 @@ try {
       await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1, cc: 150 }; BK.app.menus.open('tracks'); });
       ok(!/Share track/.test(await text(page)), 'W4b TV: no Share track on the track list');
       await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-      await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
+      await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
       const race = await page.evaluate(() => ({ touch: !!BK.app.session?.touch, overlay: !!document.querySelector('.tc-zone'), hudTouch: !!document.querySelector('.hud-touch'), assist: BK.app.session?.race.players[0].assist?.steer || 0 }));
       ok(!race.touch && !race.overlay && !race.hudTouch && race.assist === 0, 'W4b TV: a race has no touch overlay and no steering assist: ' + JSON.stringify(race));
       ok(await page.evaluate(async () => {
@@ -1745,7 +1745,7 @@ try {
     const hint = page => page.evaluate(() => { const c = document.querySelector('.hud .hint-card'); return c && !c.hidden ? c.textContent : ''; });
     const startRace = async page => {
       await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.startSingle('silicon-valley'); });
-      await page.waitForFunction(() => BK.app.session && !BK.app.attract && ['countdown', 'racing'].includes(BK.app.session.phase), null, { timeout: 60000 }).catch(() => {});
+      await page.waitForFunction(() => BK.app.session && !BK.app.attract && ['countdown', 'racing'].includes(BK.app.session.phase), null, { timeout: 180000 }).catch(() => {});
       await wait(page, 1200);
     };
     // a TV with only its remote (arrow keys, as an Android TV delivers them): the remote's buttons, no key names

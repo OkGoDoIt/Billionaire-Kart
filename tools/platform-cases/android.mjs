@@ -22,13 +22,15 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   await deliver(page, 'app.backPreview', { state: 'cancel' }); await wait(page, 300);
   ok((await look()).x === '' && (await look()).s === '', 'and goes back to its place');
   await page.evaluate(() => BK.app.menus.open('options', {})); await wait(page, 200);
-  const tricks = () => page.evaluate(() => document.querySelector('.menu-layer, #ui').textContent.match(/Flick (phone|tablet)/)?.[1]);
-  const before = await tricks();
+  const word = () => page.evaluate(async () => (await import('/src/platform/device.js')).handheldWord());
+  const before = await word();
   await deliver(page, 'screen.form', { form: 'tablet' }); await wait(page, 200);
-  ok(before !== 'tablet' && await page.evaluate(() => BKShell.form) === 'tablet' && [undefined, 'tablet'].includes(await tricks()), `unfolded: Options says ${await tricks()} where it said ${before}`);
+  ok(before === 'phone' && await word() === 'tablet', 'unfolded: a tablet from here on, in the words too');
+  await deliver(page, 'screen.form', { form: 'tv' }); ok(await word() === 'tablet', 'and never anything but those two');
   await page.evaluate(() => BK.app.menus.back());
 
   // a fast screen that the game cannot keep up with: one wish for an even 60
+  await page.evaluate(() => { const A = BK.app; A.motionNeedsTap = false; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('davos'); });
   await racing(page);
   await page.evaluate(() => Object.defineProperty(BK.gfx, 'pace', { get: () => ({ frame: 12.5, beat: 8.4 }) }));
   await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'screen.frameRate'), null, { timeout: 40000 }).catch(() => {});

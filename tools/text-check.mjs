@@ -116,7 +116,6 @@ async function fillWithLongest() {
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
   A.wipe = { active: false, through: async fn => fn?.() }; A.raceBehind = () => {}; A.audio.say = A.audio.music = A.audio.event = A.audio.play = A.audio.ui = () => {};
   A.onRaceDone = () => {};
-  A.mustTurn = () => false;   // a phone held upright: the player has answered "Resume anyway" (pause-turn opens the question itself)
   const g = document.createElement('canvas').getContext('2d');
   const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
   const widest = (list, n = 1, font = '600 100px Fredoka') => { const s = [...new Set(list)].sort((a, b) => wide(b, font) - wide(a, font)); return n === 1 ? s[0] : s.slice(0, n); };
@@ -156,6 +155,9 @@ async function fillWithLongest() {
   const lastRace = people => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
   const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
+  // the controller's rows, tab, and button are there while one is connected
+  const held = on => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (on ? [pad] : []) });
+  const withPad = open => () => { held(true); open(); held(false); };
   const menu = (name, params, flow = {}) => () => { noRace(); A.flow = { mode: 'gp', players: 1, racers: [RACERS[0].id], devices: ['any'], cc: 200, level: 'normal', ...flow }; M.reset('main'); M.open(name, params); };
   const result = (people, o = {}) => RACERS.slice(0, 8).map((r, i) => ({ racer: r, rank: i + 1, time, bestLap: 388.888, estimated: i === 6, isPlayer: i < people, playerIndex: i, points: 15, kart: { lapTimes: [time, time, time] }, stats: { hitsGiven: 88, hitsTaken: 88, drifts: 88, boosts: 88, overtakes: 88, topSpeed: 88, coins: 88 }, ...o }));
   const records = n => ({ newBestRace: true, newBestLap: true, raceBy: 0, lapBy: 1, players: n });
@@ -167,13 +169,12 @@ async function fillWithLongest() {
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
-    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1).click(); }, items: menu('items'), records: menu('records'),
+    options: withPad(menu('options')), keyboard: menu('keyboard'), pad: menu('pad'), howto: M.layer.classList.contains('tv') ? menu('howto') : withPad(menu('howto')), 'howto-pad': () => { withPad(menu('howto'))(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1)?.click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
     // inside an app: a link that brings progress, and one that cannot be followed
     ...(P.native ? { bring: menu('bringProgress', { packed: '', records: 88, trophies: 12, races: 8888 }), unreachable: menu('linkUnreachable') } : {}),
     quit: menu('quit'), flick: menu('flick', { go() {} }),
     pause: () => { noRace(); const can = A.canRescue; A.canRescue = () => true; M.reset('pause'); A.canRescue = can; },
-    'pause-turn': () => { noRace(); const was = A.mustTurn; A.mustTurn = () => true; M.reset('pause'); A.mustTurn = was; },
     'pause-pads': () => { noRace(); const was = A.padNotice; A.padNotice = () => ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', 'Reconnect them to keep racing.']; M.reset('pause'); A.padNotice = was; },
     results: menu('results', { results: result(1), gp: null, track: def, records: records(1), best: 1 }, { challenge }),
     'results-4': menu('results', { results: result(4), gp: null, track: def, records: records(4), best: 8 }),
@@ -226,10 +227,10 @@ async function fillWithLongest() {
     players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
     tracks: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length], ...(tv ? [] : ['Share '])], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
     options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
-    pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', 'Controller buttons', 'See the items'],
+    pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', ...(tv ? [] : ['Controller buttons']), 'See the items'],
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 5], 'Class unknown'],
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
-    quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'], 'pause-turn': ['sideways', 'Resume anyway', 'Quit to menu'],
+    quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', [' in numbers', 4], ...exits()],
     'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 0.100 s`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
     'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
@@ -383,7 +384,7 @@ async function screens() {
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
     const known = await page.evaluate(fillWithLongest);
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
-      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|turn|keyboard/.test(n)));
+      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens

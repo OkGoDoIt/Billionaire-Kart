@@ -4,7 +4,7 @@ import { reconcile, mirrorSet } from '../platform/store.js';
 
 const KEY = 'billionaire-kart-v2';
 const DEFAULTS = {
-  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', pausePortrait: true, rumble: true },   // rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered
+  settings: { music: 0.7, sfx: 0.9, quality: 'auto', shake: true, autoGo: false, tilt: false, autoTrick: false, flickTrick: true, motionAsked: false, smartSteer: false, hudMap: true, padBinds: null, padSteer: 'both', rumble: true },   // rumble = Options: Vibration (controllers and the phone); padBinds null = the shipped controller mapping (src/core/input.js); flickTrick is touch only, motionAsked = the iOS flick card has been answered (an app answers it for the player)
   last: { racer: ['elon', 'sam', 'zuck', 'bezos'], cc: 100, trialCc: 100, level: 'normal', cup: 'seed', track: 'silicon-valley' },
   trophies: {},      // `${cupId}:${cc}` -> { rank, points, stars }
   best: {},          // `${trackId}:${cc}` -> { race, lap, racer }
@@ -36,7 +36,7 @@ const KEEP = { sections: 16, sectionKey: 40, sectionJson: 65536, fields: 32, fie
 const STAT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}(:[A-Za-z0-9._-]{1,100})?$/;
 /** Counters kept first: achievement unlocks and racer counts. */
 const DURABLE = /^(ach|racer):/;
-const RETIRED = { sections: ['seenHowTo', 'touchRaces'], settings: ['autoGas'] };   // names old versions wrote
+const RETIRED = { sections: ['seenHowTo', 'touchRaces'], settings: ['autoGas', 'pausePortrait'] };   // names old versions wrote
 let room = 0;   // what is left of KEEP.total during one cleanSave
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);

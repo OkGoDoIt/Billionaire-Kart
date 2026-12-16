@@ -5,6 +5,10 @@
    final-lap lift. */
 import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
+import P from '../platform/platform.js';
+
+/* The game's files are on the device (an app's copy): no music is slow to come, and no sound costs data. */
+const onDevice = P.mode === 'bundled';
 
 // Relative trims for especially sustained or hot source recordings. Short pickups and
 // incoming warnings keep their transient, while the long boost/rocket tails sit under them.
@@ -119,6 +123,9 @@ export class AudioEngine {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.setVolumes(this.vol.music, this.vol.sfx, true);
     for (const name of ['ui_move', 'ui_select', 'coin', 'item_box', 'boost', 'hit', 'count', 'go', 'crowd', 'voice:title']) this.load(name);
+    // every sound, so that none is a synthesized stand-in the first time: behind the title and the game's own files, and not
+    // from the network for a player who saves data (a megabyte to fetch, 20 in memory)
+    if (onDevice || !navigator.connection?.saveData) globalThis.BKBoot?.ready?.then(() => this.preload([...Object.keys(SAMPLES), ...Object.keys(VOICE).map(line => 'voice:' + line)]));
     if (ctx.state !== 'running') ctx.resume?.().catch(() => {});
     ctx.addEventListener?.('statechange', () => { if (ctx.state === 'running' && !this.kicked) this._kick(); });
     this._kick();
@@ -641,7 +648,7 @@ export class AudioEngine {
     };
     if (this.buffers.has(key)) { startBuf(this.buffers.get(key)); return; }
     // Cached files start directly. If the network stalls, the in-browser band takes over.
-    this.musicWatchdog = setTimeout(startSeq, 1200);
+    if (!onDevice) this.musicWatchdog = setTimeout(startSeq, 1200);
     if (!this.loading.has(key)) {
       const pending = fetch(url).then(r => { if (!r.ok) throw Error('HTTP ' + r.status); return r.arrayBuffer(); })
         .then(bytes => this.ctx.decodeAudioData(bytes)).then(buf => {

@@ -140,16 +140,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained)
-                self.startOnce()
             }
         }
         pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
-        // The first network answer normally arrives within milliseconds; never wait long for it.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startOnce() }
+        start()
     }
 
-    private func startOnce() {
-        guard !started else { return }
+    /// The game is on the device: nothing is waited for.
+    private func start() {
         started = true
         #if DEBUG
         if config.selfTest == "foreign-origin" { return runForeignOriginTest() }
@@ -162,11 +160,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if config.selfTest == "late-fade" { runLateFadeTest() }
         #endif
+        loader.start(reason: "launch")
+        // read beside the page's start, which takes longer; only an install that is older than the updates has one
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             guard let self else { return }
             let host = URL(string: self.config.liveOrigin)?.host
-            self.player = cookies.first { $0.name == "bk_player" && $0.domain == host }?.value
-            self.loader.start(reason: "launch")
+            guard let old = cookies.first(where: { $0.name == "bk_player" && $0.domain == host })?.value else { return }
+            self.player = old
+            self.bridge.rebuildScripts()
         }
     }
 
@@ -185,7 +186,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         line.numberOfLines = 0
         line.accessibilityTraits = .header
         let button = UIButton(type: .custom)
-        button.setTitle("Reload", for: .normal)
+        button.setTitle("Try again", for: .normal)
         button.titleLabel?.font = GameFonts.display(26)
         button.setTitleColor(PlayingOnTVView.ink, for: .normal)
         button.backgroundColor = UIColor(red: 0x2e / 255.0, green: 0xe6 / 255.0, blue: 0xa6 / 255.0, alpha: 1)
@@ -332,7 +333,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         bridge.onNotice("screen.orientation", cap: "orientation") { [weak self] a in
             guard let lock = a.string("lock", max: 20), lock == "landscape" || lock == "any" else { return }
-            self?.setOrientation(locked: lock == "landscape")
+            self?.setOrientation(locked: lock == "landscape", upright: a.bool("upright") == true)
         }
         bridge.onNotice("screen.chrome", cap: "chrome") { [weak self] a in
             guard let self, let r = a.bool("racing"), r != self.racing else { return }
@@ -484,17 +485,18 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     // MARK: orientation and system chrome (3.6.8)
 
-    private func setOrientation(locked: Bool) {
+    private func setOrientation(locked: Bool, upright: Bool = false) {
         guard locked != orientationLocked else { return }
         orientationLocked = locked
         BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: held once the game is sideways)" : "")")
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        if locked && !onTV, let scene = view.window?.windowScene {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
-                BKLog.say("orientation: landscape request refused (\(error.localizedDescription))")
-            }
+        guard !onTV, let scene = view.window?.windowScene else { return }
+        // let go of, the screen stays sideways until the phone next moves: the page says when the phone is upright already
+        guard locked || upright else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: locked ? .landscape : .portrait)) { error in
+            BKLog.say("orientation: \(locked ? "landscape" : "portrait") request refused (\(error.localizedDescription))")
         }
     }
 
@@ -507,7 +509,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     /// The system's lock holds the screen the way it is now. An iPad cannot be turned from here, so a race begun upright
-    /// must stay free to turn (the game asks the player to), and the lock waits until the game is sideways.
+    /// must stay free to turn, and the lock waits until the game is sideways.
     @available(iOS 26.0, *)
     override var prefersInterfaceOrientationLocked: Bool {
         orientationLocked && !onTV && (!isPad || view.bounds.width > view.bounds.height)
@@ -655,12 +657,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return nil
     }
 
-    /// Motion is granted without WebKit's prompt only to our own page in the main frame, and only after the player
-    /// answered the game's own flick card (the native save has settings.motionAsked and settings.flickTrick true).
+    /// Motion (flick to trick, tilt to steer) is granted without WebKit's prompt, to our own page in the main frame only.
+    /// iOS itself asks nobody about it. The page may ask at any tap, and when it hears `motion.ask`.
     func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let o = origin.originString
-        let grant = frame.isMainFrame && config.isAllowed(origin: o) && flickCardAnswered()
+        let grant = frame.isMainFrame && config.isAllowed(origin: o)
         BKLog.say("permission: motion for \(o): \(grant ? "grant" : "prompt")")
         decisionHandler(grant ? .grant : .prompt)
     }
@@ -681,13 +683,6 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(.deny)
-    }
-
-    private func flickCardAnswered() -> Bool {
-        guard let v = store.get(SaveStore.mainKey)?.v, let data = v.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let settings = obj["settings"] as? [String: Any] else { return false }
-        return settings.bool("motionAsked") == true && settings.bool("flickTrick") == true
     }
 
     // MARK: debug self-test

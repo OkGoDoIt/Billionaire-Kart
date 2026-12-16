@@ -372,7 +372,8 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 **iPhone and iPad**
 
 - How each haptic effect feels, and the Vibration option, which the Simulator hides
-- Motion on a second launch, tilt steering, and flick to trick
+- Flick to trick and tilt to steer from the first race on, with nothing asked. The Simulator grants motion but has no sensor
+- What the title's music does to a podcast that is playing, and that the game is heard with the phone on silent
 - The time from launch to title. The first launch after a fresh install was slow in the Simulator (17.7 seconds) and needs a profile on a phone.
 - Real Game Center: sign-in, banners, the access point over the main menu, times on a board, and a change of player
 - Links to the site opening the app, once the nginx step is done

@@ -353,3 +353,35 @@ Linux.
     the game. Only the fact: no app sees the picture. It is announced on iPhone and iPad, and on phones and tablets from
     Android 14, where it takes the permission `DETECT_SCREEN_CAPTURE`, granted at install with no question. Links may
     carry who invited (`i=`), and every app passes a link's whole query on, as it always has.
+---------------------------------------------------------------------------------------------------------------------
+
+# Apps that behave like apps
+
+Written on 16 December 2026. The owner asked that the apps stop asking and waiting where only a web page has to.
+
+47. **Motion is granted to our own page, with no question (3.6.9, and the motion half of D5's carve-out).** The owner's
+    decision. The iPhone and iPad app answers WebKit's motion question with yes for the allowed origin in the main frame,
+    whatever the save says. `motionGranted` keeps its name: an app that has it needs no flick card. The page marks the card
+    as answered in the save (`settings.motionAsked`), because an earlier build of the app goes by that. The camera is as it was.
+48. **Event `motion.ask {}`** (iPhone and iPad), sent at every `app.ready`: the page may ask for motion now. WebKit lets a page ask
+    only while it handles a tap, and counts a message from the app as one (`callAsyncJavaScript`), so flicks and tilt to
+    steer work before anybody touches the screen. Seen in the Simulator on iOS 27.0. Without the event the first tap asks, as silently.
+49. **The first title goes on by itself** in an app whose `form` is `phone`, `tablet`, or `desktop`: 2.5 seconds after it is
+    drawn (`App#titleUp`), or at the first tap or press. It waits for a press on a TV and on a Steam Deck, while a controller is
+    connected, and when a link opened the app. Back on the title later, it waits too.
+50. **Sound starts with the title** in every app. All four already let a page play without a tap.
+51. **Nothing is paced for a network in a copy on the device** (`mode: 'bundled'`): the tracks that the title does
+    without come in together as soon as it is drawn, not 50 ms apart. The iPhone, iPad, and Apple TV apps load the page at once, and look for an
+    old player cookie beside it.
+52. **A controller is shown while there is one:** `Input#hasPad` is true for a pad the page sees, a pad in `pads.changed`, and
+    a Steam Deck. The Simulator's pretend "Gamepad" is left out of `pads.changed`; `-BKFakePad` adds one.
+53. **A race goes either way up (3.6.8).** Nothing pauses when the screen is turned upright, and the Options row Pause in portrait is
+    gone. `screen.orientation {lock:'landscape'}` is sent during a race only while tilt steers, or while a phone is held sideways
+    (`accelerationIncludingGravity`, for 0.4 s), because the system's rotation lock would show the race upright there. Held
+    upright, it is `any`, with the optional field `upright: true`: iOS leaves a screen sideways that it is free to turn, so the
+    iPhone app then asks for portrait. The page no longer reads `orientation.lock`; the apps go on announcing it for older pages.
+54. **The reminder to turn the phone** is a race hint at the bottom, for five seconds, on a screen whose short side is under 600
+    points: every phone and a closed iPhone Duo (466), not an opened one (669) or an iPad mini (744). A player sees it five times at most.
+55. **Online is always on an app's main menu,** whatever the server does. Pressed while it cannot be reached, it opens the hub's
+    "Can't reach the online server" with Try again and Back. A browser shows it only when the server answers, as before.
+56. **Android pauses for a lost window focus only when it lasts 0.4 s,** because the focus also goes for a moment as the screen turns.

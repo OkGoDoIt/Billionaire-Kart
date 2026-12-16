@@ -183,10 +183,23 @@ export class Menus {
   handle(action, device) {
     const s = this.screen; if (!s) return false;
     if (s.onAction && s.onAction(action, device) === true) return true;
-    if (action === 'back' || action === 'pause') { this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack'); return true; }   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
+    if (action === 'back' || action === 'pause') {
+      if (s.leaveBy) { if (action === 'back') this._leaveBy(s.leaveBy); return true; }
+      this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
+      return true;
+    }
     if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
     if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
     return false;
+  }
+  /** Back on a screen of results, which nothing lies behind (def.leaveBy: { button, ask }). It is answered only in the
+      apps where Back is the device's own button, the way out of every screen (P.systemBack): it presses the button that
+      leaves, or with `ask` only moves the ring there, so one press never loses a cup or a room. Elsewhere it does
+      nothing there, and neither does the pause button anywhere. */
+  _leaveBy({ button, ask }) {
+    if (!P.systemBack || this.app.wipe?.active) return;
+    if (ask) return this.focus(button);
+    this.app.audio?.ui('back'); button.click();
   }
   _move(dir) {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
@@ -605,9 +618,12 @@ export class Menus {
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
         h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
+    // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
+    const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
     const buttons = gp
-      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true })]
-      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), this.btn('Main menu', () => A.quitToMenu())];
+      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true }), leave].filter(Boolean)
+      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), leave];
+    const leaveBy = { button: leave || buttons[0], ask: !!gp };
     // Share: the best human finish as a poster with a headline, ready before the tap (see ui/share.js)
     const me = humans.slice().sort((a, b) => a.rank - b.rank)[0];
     if (me) {
@@ -633,7 +649,7 @@ export class Menus {
       const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
         `${(Math.abs(difference) / 1000).toFixed(3)} s ${improved ? 'faster' : 'off your best'}`;
       const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
-      return { onBack: () => false, el: h('div', {}, h('div', { class: 'panel results trial-results' },
+      return { leaveBy, el: h('div', {}, h('div', { class: 'panel results trial-results' },
         h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
         h('h1', {}, track.name),
         h('div', { class: 'trial-finish' }, h('div', {}, h('span', { class: 'trial-caption' }, improved ? 'New personal best' : trialBest == null ? 'First finish' : 'Finish time'), h('strong', {}, fmtTime(run.time))),
@@ -666,8 +682,8 @@ export class Menus {
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
-      : { el, onBack: () => false };
+      ? { el, leaveBy, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
+      : { el, leaveBy };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -675,7 +691,7 @@ export class Menus {
     const mine = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best);
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
     if (vs?.beat) A.services?.challengeBeaten();
-    const share = this.cupShare(cup, standings, best);
+    const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
       h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),
@@ -683,8 +699,8 @@ export class Menus {
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
-    return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
+      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
+    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }
 
   /* ---------- options ---------- */

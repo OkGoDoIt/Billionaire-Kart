@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
 import { later } from '../render/uploads.js';
-import { whenFontsArrive } from '../render/textures.js';
+import { whenFontsArrive, whiteTex } from '../render/textures.js';
 import { joinSolids, matte } from '../render/solids.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
@@ -720,10 +720,10 @@ function decorate(ctx) {
   }
 
   // ---- the smog: a brown pall hanging over each plant and drifting off across the valley ----
-  const smogTex = canvasTexture(THREE, 256, 256, (g, w, h) => {
+  const smogTex = whiteTex(256, 256, (g, w, h) => {
     const r = makeRng(17); g.clearRect(0, 0, w, h);
     for (let k = 0; k < 70; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d, rr = w * (0.08 + r() * 0.12); const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(255,255,255,0.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
-  });
+  }, { mip: true });
   const smogDisc = new THREE.CircleGeometry(1, 40); smogDisc.rotateX(-Math.PI / 2);
   // one draw for them all: each pall's color and opacity is an attribute of its instance, highest first, as seen from below
   const palls = [], wl = Math.hypot(WIND[0], WIND[2]), wx = WIND[0] / wl, wz = WIND[2] / wl;
@@ -1949,10 +1949,10 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, w / 2, 0, 7); g.fill();
     for (let arm = 0; arm < 5; arm++) { g.beginPath(); for (let t = 0; t <= 1; t += 0.02) { const r = 10 + t * (w / 2 - 14), a = arm * 1.2566 + t * 5.2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.strokeStyle = 'rgba(240,250,255,0.85)'; g.lineWidth = 7; g.stroke(); }
   });
-  const foamTex = canvasTexture(THREE, 256, 256, (g, w, h) => {
+  const foamTex = whiteTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h); const r = makeRng(5);
     for (let k = 0; k < 420; k++) { const a = r() * 6.283, rr = w * (0.36 + r() * 0.12); g.fillStyle = `rgba(255,255,255,${0.35 + r() * 0.5})`; g.beginPath(); g.arc(w / 2 + Math.cos(a) * rr, h / 2 + Math.sin(a) * rr, 3 + r() * 7, 0, 7); g.fill(); }
-  });
+  }, { mip: true });
   const disc = new THREE.CircleGeometry(1, 32); disc.rotateX(-Math.PI / 2);
   const swirlMat = new THREE.MeshBasicMaterial({ map: swirlTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const foamMat = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });

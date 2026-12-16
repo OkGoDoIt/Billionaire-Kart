@@ -14,6 +14,8 @@
    change as you go up and down the mountain"). */
 import { fbm, ridged, smoothstep } from '../core/util.js';
 import { Scenery, partsOf } from '../render/scenery.js';
+import { joinSolids, matte, plant } from '../render/solids.js';
+import { plastic } from '../models/build.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as M from '../models/props-davos.js';
@@ -224,10 +226,35 @@ const SUITS = [0xf2efe6, 0xe9e4d8, 0xdfe3ea, 0x1f2a44, 0x8a2f2a, 0x2a4a6b, 0xf6f
 const COATS = [0xe23b3b, 0x1f6bff, 0xffd23c, 0x2ee6a6, 0xff8a3c, 0x9b6bff, 0xffffff, 0x1f2a44];
 const NAVY = '#1f2a44', GOLD = '#c9a227', CREAM = '#f6ead2', BROWN = '#5d3d22', RED = '#8a2f2a';
 
+/** Which part of the lap a static prop belongs to. Each part is drawn in one go, and only when it is in view. */
+const partOfLap = ({ x, z }) => x < -60 ? 'west' : z > 170 ? (x > 120 ? 'ridge' : 'jump') : x > 120 ? 'climb' : z < 45 ? 'resort' : 'town';
+/** A small prop's instancing parts with its plain colors joined: one draw, and one more for anything lit, tinted, or see-through. */
+const joinedParts = prop => { joinSolids(matte(prop)); return partsOf(prop); };
+
 function dress(ctx) {
   const { THREE, track, anim, view, group } = ctx, sc = new Scenery(ctx), rng = sc.rng;
   const hit = makeGroundHit();
-  const atlas = S.makeAtlas(group), bake = S.makeBaker(group, sc.shadows);
+  const atlas = S.makeAtlas(group), bakers = new Map();
+  const baker = part => {
+    if (!bakers.has(part)) { const into = new THREE.Group(); group.add(into); bakers.set(part, { into, ...S.makeBaker(into, sc.shadows) }); }
+    return bakers.get(part);
+  };
+  // What casts a shadow is baked with its part of the lap. The rest, with the lit windows and the sign faces (the walls and
+  // boards behind them cast the same shadow), is little enough to be drawn all round the lap at once.
+  const bounds = new THREE.Box3(), middle = new THREE.Vector3();
+  const bake = {
+    add(obj, cast = true) {
+      if (!cast) return baker('wide').add(obj, false);
+      const flat = [];
+      obj.updateMatrixWorld(true); obj.traverse(o => { if (o.isMesh && (o.material.map || o.material === M.WINDOW)) flat.push(o); });
+      const part = partOfLap(bounds.setFromObject(obj).getCenter(middle));
+      for (const o of flat) baker('wide').add(o, false);
+      baker(part).add(obj);
+    },
+    flush() {
+      for (const b of bakers.values()) { b.flush(); matte(b.into); for (const o of b.into.children) o.userData.part = true; }   // ready for joinSolids
+    },
+  };
   const near = (x, z, p, r) => (x - p.x) ** 2 + (z - p.z) ** 2 < r * r;
   /** True when (x,z) is beyond where a kart can drive, by margin m. */
   const clear = (x, z, m = 1.5) => {
@@ -245,6 +272,8 @@ function dress(ctx) {
   // Aim roadside placards at a kart on approach. Perpendicular boards only
   // present their faces once a driver is already passing them.
   const sightLines = [];
+  /** The ball that moving instances stay inside, so they are skipped when it is out of view. */
+  const reach = (points, spare) => { const ball = new THREE.Sphere().setFromPoints(points); ball.radius += spare; return ball; };
   const faceDriver = (p, distance = 42) => {
     const eye = track.pointAt(p.i * track.ds - distance, 0, {});
     p.yaw = Math.atan2(eye.x - p.x, eye.z - p.z);
@@ -260,8 +289,16 @@ function dress(ctx) {
   const board = (text, opts = {}, w = 768, h = 256) => { const k = text + JSON.stringify(opts) + w + 'x' + h; if (!signs.has(k)) signs.set(k, atlas.add(w, h, S.signDraw(text, opts))); return signs.get(k); };
   /** Place and bake a static object. */
   const put = (obj, x, z, o = {}) => { sc.place(obj, x, z, o); bake.add(obj, o.cast !== false); return obj; };
-  const frameMats = new Map();
-  const frameMat = c => { if (!frameMats.has(c)) frameMats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); return frameMats.get(c); };
+  /** Place a few copies of a prop and bake them. */
+  const putAll = (prop, places, o = {}) => {
+    const copies = places.map(() => new THREE.Group());
+    for (const im of sc.instances(partsOf(prop), places, o)) {
+      copies.forEach((copy, i) => { const m = new THREE.Mesh(im.geometry, im.material); im.getMatrixAt(i, m.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); copy.add(m); });
+      im.removeFromParent();
+    }
+    for (const copy of copies) bake.add(copy, o.cast !== false);
+  };
+  const frameMat = c => plastic(c, 0.5);
   /** A free-standing sign beside the road, facing it: frame baked, face in the atlas. */
   const roadSign = (at, side, off, text, opts = {}, { w = 10, h = 2.8, legs = 3.4, frame = 0x1f2a44, tw = 768, th = 220 } = {}) => {
     const p = faceDriver(sc.beside(at, side, off));
@@ -276,7 +313,8 @@ function dress(ctx) {
   /* ================= the start: resort straight ================= */
   const g0 = sc.beside(0, 1, -track.hwL[0]);
   const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'DAVOS CIRCUIT', { color: 0x1f2a44, color2: 0xc9a227 });
-  sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  sc.place(matte(gantry), g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+  for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
   view.startLights = gantry.userData.lights;
   const stand = P.grandstand({ w: 30, rows: 6, color: 0x1f2a44 }), stand2 = P.grandstand({ w: 30, rows: 6, color: 0x8a2f2a });
   const seats = [], Mx = new THREE.Matrix4(), V = new THREE.Vector3();
@@ -299,8 +337,8 @@ function dress(ctx) {
   }
   const flagsN = [], flagsG = [];
   sc.along({ from: 0.14, to: 1.58, side: 1, offset: 4.2, spacing: 9 }).forEach((p, k) => (k % 2 ? flagsG : flagsN).push({ ...p, y: p.y - 0.1 }));
-  sc.instances(partsOf(M.flagPole(7, { color: 0x1f2a44 })), flagsN, { cast: false });
-  sc.instances(partsOf(M.flagPole(11, { color: 0xc9a227 })), flagsG, { cast: false });
+  putAll(M.flagPole(7, { color: 0x1f2a44 }), flagsN, { cast: false });
+  putAll(M.flagPole(11, { color: 0xc9a227 }), flagsG, { cast: false });
   const bunt1 = sc.beside(0.82, 0, 0), bunt2 = sc.beside(1.22, 0, 0);
   put(M.bunting(track.hwL[bunt1.i] + track.hwR[bunt1.i] + 3), bunt1.x, bunt1.z, { yaw: bunt1.along, y: bunt1.y + 7.4, cast: false });
   put(M.bunting(track.hwL[bunt2.i] + track.hwR[bunt2.i] + 3, { sag: 1.4, flags: 11 }), bunt2.x, bunt2.z, { yaw: bunt2.along, y: bunt2.y + 7.2, cast: false });
@@ -316,7 +354,7 @@ function dress(ctx) {
   });
   roadSign(1.85, -1, 13.5, 'PRIVATE JETS ONLY', { bg: NAVY, fg: '#ffffff', kicker: 'CLIMATE PANEL PARKING', kfg: '#f2c94c', size: 120 }, { w: 15, h: 4.4, tw: 1024, th: 300 });   // a size up: at 11 m its lettering came into reading size too late (#397)
   {
-    const jet = M.privateJet(41, { accent: 0xc9a227 }); jet.scale.setScalar(1.15); group.add(jet);
+    const jet = matte(M.privateJet(41, { accent: 0xc9a227 })); jet.scale.setScalar(1.15); group.add(jet);
     const A = new THREE.Vector3(-520, 130, 120), B = new THREE.Vector3(80, 6, 22), D = B.clone().sub(A);
     jet.rotation.set(Math.atan2(-D.y, Math.hypot(D.x, D.z)) * 0.6, Math.atan2(D.x, D.z), 0, 'YXZ');
     const period = 24;
@@ -327,7 +365,7 @@ function dress(ctx) {
   const pass = sc.beside(2.3, 0, 0);
   pass.yaw = pass.along + Math.PI;
   const opening = Math.max(track.hwL[pass.i], track.hwR[pass.i]) * 2 + 3;
-  put(M.delegatePass(opening), pass.x, pass.z, { yaw: pass.yaw, y: pass.roadY, cast: false });
+  sc.place(M.delegatePass(opening), pass.x, pass.z, { yaw: pass.yaw, y: pass.roadY, cast: false });
   atlas.place(board('A SPIRIT OF DIALOGUE', { bg: NAVY, fg: '#ffffff', kicker: 'AUDIENCE MICS: OFF', kfg: '#ffcf54', border: GOLD, size: 134 }, 1024, 256),
     local(pass, 0, 0.63, pass.roadY + 10.8), pass.yaw, opening + 4.7, 4.6);
   const houses = [
@@ -354,10 +392,10 @@ function dress(ctx) {
     atlas.place(board(name, { bg, fg: '#ffffff', kicker, kfg: '#f2c94c', border: GOLD, size: 120 }, 1024, 300), local(s, 0, 0.09, signBase + legs + 2), s.yaw, 13, 4);
   });
   const piles = [2.8, 3.7].map(at => sc.beside(at, 1, 21)).filter(p => clear(p.x, p.z, 1.5) && free(p.x, p.z, 2));
-  sc.instances(partsOf(M.woodPile()), piles, {});
+  putAll(M.woodPile(), piles);
   // the delegates have built a panel out of snow
   const snowmen = sc.along({ from: 2.55, to: 3.5, side: -1, offset: 15, spacing: 5.5, jitter: 0.8 }).filter(p => clear(p.x, p.z, 1.5) && free(p.x, p.z, 2)).map(p => ({ ...p, yaw: p.yaw + rng.range(-0.3, 0.3) }));
-  sc.instances(partsOf(M.snowman(3)), snowmen, { scale: [1.0, 1.25], cast: false });
+  sc.instances(joinedParts(M.snowman(3)), snowmen, { scale: [1.0, 1.25], cast: false });
   roadSign(3.05, -1, 15.5, 'PANEL: WHY IS IT MELTING?', { bg: '#ffffff', fg: '#1f2a44', kicker: 'SPEAKERS: SNOWMEN', kfg: '#8a2f2a', border: NAVY, size: 116 }, { w: 10, h: 3, legs: 2.6, tw: 768, th: 230 });
   roadSign(3.95, -1, 9, 'MAGIC MOUNTAIN', { bg: BROWN, fg: CREAM, kicker: 'CHECKOUT IN SEVEN YEARS', kfg: '#ffcf54', size: 118 }, { w: 11, h: 2.6, frame: 0x5d3d22 });
 
@@ -375,7 +413,7 @@ function dress(ctx) {
   // Face the entrances along the contour so their carpets rest on short terraces.
   const igloos = [[14.7, 32], [15.3, 36], [15.6, 36]].map(([at, off]) => sc.beside(at, 1, off)).filter(p => clear(p.x, p.z, 4));
   igloos.forEach(p => take(p.x, p.z, 7));
-  sc.instances(partsOf(M.igloo()), igloos.map(p => ({ ...p, yaw: p.yaw + 1.12, y: p.y - 0.2 })), {});
+  putAll(M.igloo(), igloos.map(p => ({ ...p, yaw: p.yaw + 1.12, y: p.y - 0.2 })));
   roadSign(15.2, 1, 13.5, 'VIP IGLOO — $80,000', { bg: '#e8f3ff', fg: '#1f2a44', kicker: 'PER NIGHT · BRING A COAT', kfg: '#8a2f2a', border: NAVY, size: 118 }, { w: 13, h: 4, legs: 2.4, tw: 1024, th: 315 });   // a size up (#397)
 
   /* ================= the high traverse and the summit ================= */
@@ -434,8 +472,8 @@ function dress(ctx) {
     const lens = l => { const L = [0]; for (let k = 1; k < l.length; k++) L.push(L[k - 1] + l[k].distanceTo(l[k - 1])); return L; };
     const lines = [{ pts: up, L: lens(up) }, { pts: down, L: lens(down) }];
     const NC = 10, cabins = Array.from({ length: NC }, () => ({ x: 0, y: -100, z: 0, yaw: 0 }));
-    const meshes = sc.instances(partsOf(M.gondolaCabin(5, { accent: 0x8a2f2a })), cabins, { cast: false });
-    for (const im of meshes) im.frustumCulled = false;
+    const meshes = sc.instances(joinedParts(M.gondolaCabin(5, { accent: 0x8a2f2a })), cabins, { cast: false });
+    for (const im of meshes) im.boundingSphere = reach([...up, ...down], 8);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1.25, 1.25, 1.25), pos = new THREE.Vector3();
     anim.push((dt, time) => {
       for (let i = 0; i < NC; i++) {
@@ -465,6 +503,7 @@ function dress(ctx) {
     // the start gantry at the top of the in-run
     const s0 = sc.beside(21.08, 0, 0);
     const startG = P.gantry(track.hwL[s0.i] + track.hwR[s0.i] + 1.5, 'TOP OF THE WORLD', { color: 0x1f2a44, color2: 0xc9a227 });
+    for (const lamp of startG.userData.lights) lamp.material = plastic(0x220808, 0.3);   // never lit up here
     put(startG, s0.x, s0.z, { yaw: s0.along, y: s0.roadY });
     // the take-off table dressed as a built jump: skirts, pillars, an arch at the lip
     const r = track.ramps[0], EV = new THREE.Vector3();
@@ -520,7 +559,7 @@ function dress(ctx) {
       for (const side of [1, -1]) { const p = sc.beside(at, side, 3); atlas.place(board(txt, { bg: '#ffffff', fg: '#e23b3b', border: '#e23b3b', size: 130, lines: 1 }, 384, 160), local(p, 0, 0.1, p.y + 1.1), p.yaw, 3.6, 1.5); }
     }
     const flagsL = sc.along({ from: 22.15, to: 24.0, side: 1, offset: 2.4, spacing: 7 }), flagsR = sc.along({ from: 22.15, to: 24.0, side: -1, offset: 2.4, spacing: 7, phase: 3.5 });
-    sc.instances(partsOf(M.flagPole(13, { color: 0xe23b3b })), [...flagsL, ...flagsR].map(p => ({ ...p, y: p.y - 0.1 })), { cast: false });
+    sc.instances(joinedParts(M.flagPole(13, { color: 0xe23b3b })), [...flagsL, ...flagsR].map(p => ({ ...p, y: p.y - 0.1 })), { cast: false });
     const jt = sc.beside(22.35, -1, 14);
     if (clear(jt.x, jt.z, 3)) {
       const judges = M.watchtower({ h: 12 });
@@ -570,7 +609,7 @@ function dress(ctx) {
       const screen = sg.children.find(o => o.material === screenSign.mat);
       if (screen) sg.remove(screen);
       bake.add(sg);
-      if (screen) { screen.applyMatrix4(audM); group.add(screen); }
+      if (screen) { screen.applyMatrix4(audM); screen.castShadow = false; group.add(screen); }   // the wall behind it casts the shadow
     }
   }
 
@@ -592,13 +631,13 @@ function dress(ctx) {
       if (Math.hypot(x - 84, z - 68) < 30 || !clear(x, z, 10) || !free(x, z, 8)) continue;
       take(x, z, 7.5); (rng() < 0.16 ? big : homes).push({ x, y: track.terrainHeight(x, z) - 0.25, z, yaw: Math.atan2(hx - x, hz - z) + rng.range(-0.5, 0.5) });
     }
-    sc.instances(partsOf(M.chalet(77, {})), homes, { scale: [0.85, 1.15] });
-    sc.instances(partsOf(M.grandHotel({ sign: false })), big, { scale: [0.55, 0.7] });
+    putAll(M.chalet(77, {}), homes, { scale: [0.85, 1.15] });
+    putAll(M.grandHotel({ sign: false }), big, { scale: [0.55, 0.7] });
     const ch = { x: -12, z: 70 }; if (clear(ch.x, ch.z, 6) && free(ch.x, ch.z, 6)) { put(M.chapel(), ch.x, ch.z, { yaw: 2.4, y: sc.y(ch.x, ch.z) - 0.1 }); take(ch.x, ch.z, 8); }
     // the frozen lake: skaters going round, and a sign for the grid
     const skaters = Array.from({ length: 9 }, () => ({ x: 0, y: -100, z: 0, yaw: 0 }));
-    const sm = sc.instances(partsOf(M.skier({ skis: false })), skaters, { tints: COATS, cast: false });
-    for (const im of sm) im.frustumCulled = false;
+    const sm = sc.instances(joinedParts(M.skier({ skis: false })), skaters, { tints: COATS, cast: false });
+    for (const im of sm) im.boundingSphere = new THREE.Sphere(new THREE.Vector3(84, -4, 68), 23);   // the rink
     const ice = -5.5 + 0.02, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1.2, 1.2, 1.2), pos = new THREE.Vector3();
     anim.push((dt, time) => {
       for (let i = 0; i < skaters.length; i++) {
@@ -619,7 +658,7 @@ function dress(ctx) {
   {
     const p = roadSign(26.7, 1, 14, 'CARBON OFFSET FOREST', { bg: '#2e6b3c', fg: '#ffffff', kicker: 'OFFSETS ONE (1) JET, PARTLY', kfg: '#f2c94c', size: 118 }, { w: 10, h: 3, legs: 2.4, frame: 0x2e6b3c });
     const saplings = [-3.2, 0, 3.2].map(u => { const [x, , z] = local(p, u, -3.4, 0); return { x, y: sc.y(x, z), z, yaw: rng() * 6 }; });
-    sc.instances(partsOf(M.snowPine(51, { h: 1.6 })), saplings, {});
+    putAll(M.snowPine(51, { h: 1.6 }), saplings);
   }
   // The pad sits level on the highest snow under its H, its plinth reaching down to the lowest under the rim, so the H is never buried.
   const pad = { x: -86, z: 100 }, ring = r => Array.from({ length: 16 }, (_, k) => track.terrainHeight(pad.x + Math.cos(k * Math.PI / 8) * r, pad.z + Math.sin(k * Math.PI / 8) * r));
@@ -629,7 +668,7 @@ function dress(ctx) {
     disc.position.set(pad.x, pad.y + 0.3 - padH / 2, pad.z); group.add(disc); bake.add(disc, false);
     atlas.place(board('H', { bg: '#3c424c', fg: '#ffffff', border: '#f2c94c', size: 200, lines: 1, shadow: false }, 256, 256), [pad.x, pad.y + 0.32, pad.z], 0, 8, 8, -Math.PI / 2);
     take(pad.x, pad.z, 9);
-    const heli = M.helicopter(); heli.position.set(pad.x, pad.y + 0.3, pad.z); group.add(heli);
+    const heli = matte(M.helicopter()); heli.position.set(pad.x, pad.y + 0.3, pad.z); group.add(heli);
     const R = heli.userData.rotor, T = heli.userData.tail, C = { x: 40, z: 150 }, RR = 120;
     anim.push((dt, time) => {
       R.rotation.y += dt * 22; T.rotation.x += dt * 30;
@@ -648,19 +687,23 @@ function dress(ctx) {
     const runs = [];
     for (let i = 0; i < 7; i++) runs.push({ cx: 288 + (i % 3) * 9, z0: 230 - i * 8, z1: 95 + i * 5, ph: i * 1.7, w: 7 + (i % 3) * 2, sp: 0.022 + (i % 4) * 0.004 });
     for (let i = 0; i < 6; i++) runs.push({ cx: (i % 2 ? 46 : -46) + (i % 3) * 3, z0: 318, z1: 200, ph: i * 2.3, w: 6, sp: 0.026 + (i % 3) * 0.004 });
-    const sk = runs.map(() => ({ x: 0, y: -100, z: 0, yaw: 0 }));
-    const meshes = sc.instances(partsOf(M.skier()), sk, { tints: COATS, cast: false });
-    for (const im of meshes) im.frustumCulled = false;
+    // the east ridge's skiers and the ones beside the jump, each skipped when out of view
+    const skierParts = joinedParts(M.skier()), pistes = [runs.slice(0, 7), runs.slice(7)].map(list => {
+      const meshes = sc.instances(skierParts, list.map(() => ({ x: 0, y: -100, z: 0, yaw: 0 })), { tints: COATS, cast: false });
+      const ball = reach(list.flatMap(r => [0, 0.25, 0.5, 0.75, 1].map(f => { const z = lerp(r.z0, r.z1, f); return new THREE.Vector3(r.cx, sc.y(r.cx, z), z); })), 16);
+      for (const im of meshes) im.boundingSphere = ball;
+      return { list, meshes };
+    });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc3 = new THREE.Vector3(1.4, 1.4, 1.4), pos = new THREE.Vector3();
     anim.push((dt, time) => {
-      runs.forEach((r, i) => {
+      for (const { list, meshes } of pistes) list.forEach((r, i) => {
         const f = (time * r.sp + r.ph) % 1, z = lerp(r.z0, r.z1, f), w = Math.sin(f * 18 + r.ph), x = r.cx + w * r.w;
         const dx = Math.cos(f * 18 + r.ph) * r.w * 18 * r.sp, dz = (r.z1 - r.z0) * r.sp;
         pos.set(x, sc.y(x, z) + 0.05, z);
         e.set(0, Math.atan2(dx, dz), w * 0.35); q.setFromEuler(e); m4.compose(pos, q, sc3);
         for (const im of meshes) im.setMatrixAt(i, m4);
       });
-      for (const im of meshes) im.instanceMatrix.needsUpdate = true;
+      for (const { meshes } of pistes) for (const im of meshes) im.instanceMatrix.needsUpdate = true;
     });
   }
 
@@ -670,6 +713,8 @@ function dress(ctx) {
   const tower = M.watchtower({ h: 16 });
   sc.place(tower, tw.x, tw.z, { yaw: tw.yaw, y: tw.y - 0.2 }); take(tw.x, tw.z, 6);
   const beam = tower.userData.beam;
+  beam.traverse(o => { o.castShadow = false; });
+  tower.updateMatrixWorld(true); bake.add(tower.children[0]);   // all but the searchlight stands still
   anim.push((dt, time) => { beam.rotation.y = Math.sin(time * 0.32) * 1.0; beam.rotation.x = -0.12 + Math.sin(time * 0.83) * 0.06; });
   const chk = sc.beside(29.25, 0, 0);
   put(M.checkpoint(track.hwL[chk.i] + track.hwR[chk.i] + 7), chk.x, chk.z, { yaw: chk.along, y: chk.roadY });
@@ -678,9 +723,9 @@ function dress(ctx) {
   if (clear(van.x, van.z, 4)) { put(M.securityVan(), van.x, van.z, { yaw: van.along + 0.12, y: van.y - 0.05 }); take(van.x, van.z, 4); }
   sc.along({ from: 29.25, to: 30.5, side: -1, offset: 3.3, spacing: 11 }).forEach(p => lamps.push({ ...p, y: p.y - 0.05 }));
   sc.along({ from: 29.6, to: 30.5, side: 1, offset: 3.3, spacing: 11, phase: 5 }).forEach(p => lamps.push({ ...p, y: p.y - 0.05 }));
-  sc.instances(partsOf(M.lampPost()), lamps, { cast: false });
+  sc.instances(joinedParts(M.lampPost()), lamps, { cast: false });
   const fence = [...sc.along({ from: 27.3, to: 29.5, side: 1, offset: 1.6, spacing: 4.4 }), ...sc.along({ from: 28.0, to: 29.5, side: -1, offset: 1.6, spacing: 4.4, phase: 2.2 })];
-  sc.instances(partsOf(M.fencePanel()), fence, { cast: false });
+  sc.instances(joinedParts(M.fencePanel()), fence, { cast: false });
 
   /* ================= the valley floor ================= */
   const ch5 = sc.beside(30.1, -1, 26);
@@ -697,7 +742,7 @@ function dress(ctx) {
   for (const side of [1, -1]) sc.along({ from: 25.6, to: 29.2, side, offset: 1.6, spacing: 13, phase: side > 0 ? 0 : 6.5 }).forEach(p => {
     if ((side > 0 ? track.edgeL[p.i] : track.edgeR[p.i]) === EDGE.OPEN) poles.push({ ...p, y: p.y - 0.05 });
   });
-  sc.instances(partsOf(M.snowPole()), poles, { cast: false });
+  sc.instances(joinedParts(M.snowPole()), poles, { cast: false });
   const drifts = [];
   for (const side of [1, -1]) for (const [a, b] of [[1.7, 4.8], [9.3, 10.4], [14.3, 20.9], [25.6, 29.3]]) sc.along({ from: a, to: b, side, offset: 8, spacing: 10, jitter: 1.4 }).forEach(p => {
     if ((side > 0 ? track.edgeL[p.i] : track.edgeR[p.i]) !== EDGE.OPEN || !free(p.x, p.z, 2)) return;
@@ -717,8 +762,8 @@ function dress(ctx) {
   });
 
   // ---- pines on the slopes (not on the pistes, not in town), rocks where the mountain shows through ----
-  const pineA = partsOf(M.snowPine(3)), pineB = partsOf(M.snowPine(11, { h: 11 }));
-  const pineC = partsOf(M.snowPine(23, { h: 13 })), pineD = partsOf(M.snowPine(31, { h: 6.5 }));
+  const pineA = plant(M.snowPine(3)), pineB = plant(M.snowPine(11, { h: 11 }));
+  const pineC = plant(M.snowPine(23, { h: 13 })), pineD = plant(M.snowPine(31, { h: 6.5 }));
   const inTown = (x, z) => Math.hypot((x - 35) / 80, (z - 88) / 50) < 1.05;
   const onPiste = (x, z) => (Math.abs(x - 298) < 34 && z > 70 && z < 245) || (Math.abs(Math.abs(x) - 48) < 26 && z > 190 && z < 325) || Math.abs(x) < 22 && z > 160 && z < 300;
   const pines = sc.scatter({ count: 560, min: 13, max: 250, maxSlope: 1.25, minGap: 6, where: (x, z) => clear(x, z, 1.5) && free(x, z, 3) && sightClear(x, z) && !inTown(x, z) && !onPiste(x, z) });
@@ -751,6 +796,7 @@ function dress(ctx) {
   anim.push((dt, time) => { bal1.position.y = 58 + Math.sin(time * 0.24) * 2.2; bal2.position.y = 84 + Math.sin(time * 0.19 + 2) * 2.6; });
 
   // ---- arrow boards on the outside of every real corner (baked) ----
+  const arrows = P.chevronBoard(0xe23b3b);   // every board is a copy of this one, so they share its picture
   for (const c of track.corners) {
     const side = c.dir > 0 ? -1 : 1, n = Math.max(2, Math.min(5, Math.round(c.len / 15)));
     for (let k = 0; k < n; k++) {
@@ -758,13 +804,14 @@ function dress(ctx) {
       const edge = side > 0 ? track.edgeL[i] : track.edgeR[i];
       const p = sc.beside(track.cp[i], side, edge === EDGE.OPEN ? (side > 0 ? track.outerL[i] : track.outerR[i]) + 1.2 : 1.2);
       if (!sightClear(p.x, p.z)) continue;   // never in front of a roadside sign (#376: one covered SKI SCHOOL)
-      const b = P.chevronBoard(0xe23b3b); if (c.dir > 0) b.scale.x = -1;
+      const b = arrows.clone(); if (c.dir > 0) b.scale.x = -1;
       sc.place(b, p.x, p.z, { yaw: p.yaw, lift: edge === EDGE.OPEN ? 0.9 : 1.2 }); bake.add(b, false);
     }
   }
 
   atlas.flush();
   bake.flush();
+  joinSolids(group);
 
   /* ================= lap by lap (#121): the sun goes down ================= */
   let lapDrawn = 0, glowT = 0, glowWant = 0;

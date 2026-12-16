@@ -155,6 +155,7 @@ if (q.get('view') === 'kart') {
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
   markAddress();
+  if (P.has('window')) import('./platform/quiet.js').then(m => { app.quiet = new m.Quiet(app); }).catch(() => {});   // an app on a computer: no drawing behind other windows
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});

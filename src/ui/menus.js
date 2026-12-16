@@ -23,6 +23,7 @@ import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, KINDS } from './join.js';
 import { outputRow, detailsRow } from './system-rows.js';
+import { newVersionRow } from './new-version.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -807,6 +808,7 @@ export class Menus {
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
       : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
+      newVersionRow(A, offs),
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), outputRow(A, offs),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,

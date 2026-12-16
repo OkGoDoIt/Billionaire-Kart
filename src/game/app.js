@@ -151,7 +151,8 @@ export class App {
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
       const began = performance.now();
       this.inputs = this.input.poll(dt);
-      if (this.session) {
+      if (this.quiet?.holds()) this.gfx.still();   // behind another window (src/platform/quiet.js)
+      else if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
       } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }

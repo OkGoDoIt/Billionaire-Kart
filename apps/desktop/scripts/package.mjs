@@ -40,6 +40,11 @@ if (!platform || !ARCHES[platform].includes(arch)) {
   console.error('usage: node scripts/package.mjs <mac|win|linux> <arch>\n  mac: arm64, x64, universal   win: x64   linux: x64, arm64');
   process.exit(2);
 }
+/* The build number: how many commits there are, as in the App Store builds. The app goes by it to know a newer one
+   (app-update.js). A checkout without its history has too few, which is right for a test and refused for a release. */
+pkg.buildNumber = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();
+/* BK_MAC_IDENTITY: sign for players, and update itself from then on (scripts/sign-mac.mjs). */
+const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
 const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
@@ -83,7 +88,7 @@ const [dir] = await packager({
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, ...steam?.fields }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, ...steam?.fields, buildNumber: pkg.buildNumber, appUpdates: platform === 'linux' ? !steam && process.env.BK_RELEASE === '1' : !!identity && (/^Developer ID/.test(identity) || process.env.BK_APP_FEED || true) }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
@@ -98,7 +103,8 @@ const [dir] = await packager({
   // Electron's Info.plist asks for more than the game uses, in generic words a player would see if macOS ever asked:
   // each says what is true for this game (DRAFT strings for the owner). The microphone is always refused (main.js).
   extendInfo: {
-    NSCameraUsageDescription: 'Scan a friend’s room code.', LSMinimumSystemVersion: '12.0',
+    LSSupportsGameMode: true, GCSupportsGameMode: true,   // (the oldest macOS is Electron's own to say)
+    NSCameraUsageDescription: 'Scan a friend’s room code.',
     NSMicrophoneUsageDescription: 'Billionaire Kart doesn’t use the microphone.',
     NSAudioCaptureUsageDescription: 'Billionaire Kart doesn’t record sound.',
     NSBluetoothAlwaysUsageDescription: 'Use your Bluetooth controller.',
@@ -121,11 +127,14 @@ if (platform === 'linux') (await import('../linux/finish.mjs')).finish(dir);   /
 steam?.add(dir);
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
-// 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and
-//    notarization (10.3). The hardened runtime that notarization requires is on already, with the release entitlements
+// 4. macOS built on a Mac: without an identity, sign ad hoc so the fused app runs here; a release needs Developer ID and
+//    notarization (10.3, sign-mac.mjs). The hardened runtime that notarization requires is on already, with the release entitlements
 //    (entitlements.mac.plist). An ad hoc signature has no team, so macOS would refuse to load Electron's own framework
 //    under it: this build alone also turns library validation off. A Developer ID build must not.
-if (platform === 'darwin' && process.platform === 'darwin') {
+if (identity) {
+  const { signMac } = await import('./sign-mac.mjs');
+  await signMac({ app: binary, out: OUT, entitlements: join(DESKTOP, 'entitlements.mac.plist'), identity, version: pkg.version, build: +pkg.buildNumber, step });
+} else if (platform === 'darwin' && process.platform === 'darwin') {
   const release = readFileSync(join(DESKTOP, 'entitlements.mac.plist'), 'utf8');
   const adhoc = join(OUT, 'entitlements.adhoc.plist');
   writeFileSync(adhoc, release.replace(/<\/dict>\s*<\/plist>\s*$/, '  <key>com.apple.security.cs.disable-library-validation</key>\n    <true/>\n  </dict>\n</plist>\n'));

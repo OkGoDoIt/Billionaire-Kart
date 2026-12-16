@@ -24,7 +24,7 @@ test('the entry: quoted, with the ways to play, each a link the app takes', () =
   assert.equal(value(text, 'Exec'), '"/home/deck/Billionaire Kart-linux-x64/billionaire-kart" %u');
   assert.equal(value(text, 'MimeType'), 'x-scheme-handler/bkart;'); assert.equal(value(text, 'NoDisplay'), undefined);
   assert.equal(value(text, 'Actions'), 'quick;gp;trial;friends;find;');
-  const links = [...text.matchAll(/^\[Desktop Action (\w+)\]\nName=(.+)\nExec=.*? (bkart:\S+)$/gm)];
+  const links = [...text.matchAll(/^\[Desktop Action (\w+)\]\nName=(.+)\nExec=.*? "(bkart:\S+)"$/gm)];
   assert.deepEqual(links.map(m => [m[1], m[2]]), ACTIONS);
   for (const [, id, , link] of links) assert.equal(fromScheme(link, 'https://x.example'), 'https://x.example/?go=' + id);
   assert.match(desktopEntry({ exe: '/a/$b"c%d' }), /^Exec="\/a\/\\\\\$b\\\\"c%%d" %u$/m);

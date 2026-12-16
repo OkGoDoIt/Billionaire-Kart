@@ -294,7 +294,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         Assert.True(Here(host.LastRoom, host));
     }
 
-    /// <summary>K17, K18, K20.</summary>
+    /// <summary>K17, K18.</summary>
     [Fact]
     public async Task A_deploy_moves_nobody_in_a_room_with_a_store_player_until_their_version_is_dropped()
     {

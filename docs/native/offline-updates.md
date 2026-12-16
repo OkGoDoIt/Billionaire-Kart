@@ -266,13 +266,13 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 | K16 | Deploy while a room runs on K | Nothing. Its people stay on K, and the race goes on. New ones move from the new current version to K | `KeptVersionTests` |
 | K17 | Deploy while a store player on the then current version is in a room | That version is on the list already, so the room stays on it and nobody moves | `KeptVersionTests` |
 | K18 | Deploy that takes K off the list, with people on it | As for any deploy: told after the race. The others move to the current version, and the store player sees "Update needed" | `KeptVersionTests` |
-| K19 | Rollback | Kept versions are the ones on `main`'s list, whichever commit is deployed, so they stay | `keep-versions --check` |
-| K20 | Server restart | As 1e. Rooms are gone. Pages on K say so at their hub, and find, create, or join from there as usual | `KeptVersionTests` |
+| K19 | Rollback | Kept versions are the ones on `main`'s list, whichever commit is deployed, so they stay | tried on a clone, with an older commit and the list on `main` |
+| K20 | Server restart | As 1e. Rooms are gone. Pages on K say so at their hub, and find, create, or join from there as usual | as 1e; not tried from a page on K |
 | K21 | An old open tab whose version happens to be K | It is let in, and can race a store player without moving. It moves to the current version when it asks for anything that needs it | `KeptVersionTests` |
-| K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests`, `version-check` |
+| K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests` |
 | K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check` |
 | K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again | `version-check` |
-| K25 | An old address of a kept version that is gone | Leads to the current version | `KeptVersionTests`, `version-check` |
+| K25 | An old address of a kept version that is gone | Leads to the current version | `version-check` |
 | K26 | A page reloads while on K | Back into the same room on K, with no tap | `version-check` |
 | K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |
 | K28 | The store player leaves while a mover is on the way | The mover arrives, is told, and goes back. The room is theirs | `KeptVersionTests` |

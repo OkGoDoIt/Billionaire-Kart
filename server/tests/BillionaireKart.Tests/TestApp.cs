@@ -53,6 +53,7 @@ public sealed class TestApp : IAsyncLifetime
         var cities = Directory.CreateTempSubdirectory("bk-cities-").FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "cities-test.mmdb"), Path.Combine(cities, "cities-2099-12.mmdb"));
         Environment.SetEnvironmentVariable("Kart__CityDirectory", cities);
+        BillionaireKart.Server.Web.NewPlayerLimit.PerWindow = 10_000;
         // Development: migrates on start and allows plain-http cookies.
         Factory = new WebApplicationFactory<Program>();
         _ = Factory.Server;

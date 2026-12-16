@@ -74,6 +74,26 @@ public sealed class DrivingTests(TestApp app)
     }
 
     [Fact]
+    public async Task With_nobody_to_stand_in_the_karts_wait_for_the_page_that_left_and_it_is_sent_them_all()
+    {
+        var (a, b, aSlot, bSlot) = await Race(new() { ["OwnerSilenceSeconds"] = "0.5" });
+        await using var _a = a;
+        await a.Send(new { t = "ping", c = 1, drive = false });   // the host is out of sight, so B drives everything
+        await using (new Driver(b)) await b.Room(r => Owner(r, aSlot) == b.Id.ToString());
+        var karts = Enumerable.Range(0, 8).Select(slot => Gamer.Snapshot(slot, 1200, 600f + slot)).ToArray();
+        foreach (var kart in karts) await b.SendBinary(kart);
+        foreach (var kart in karts) Assert.Equal(kart, await a.NextBinary());
+
+        b.Abort();
+        Assert.True(await a.Quiet(f => f.Text?.Contains("\"t\":\"room\"") == true && Owner(JsonDocument.Parse(f.Text).RootElement.GetProperty("room"), bSlot) != b.Id.ToString()));
+        await using var back = await b.NewPage(app, false);
+        var room = await back.Room(Racing);
+        Assert.All(room.GetProperty("race").Arr("slots"), s => Assert.Equal(b.Id.ToString(), s.Str("owner")));
+        await back.Send(new { t = "loaded" });
+        foreach (var kart in karts) Assert.Equal(kart, await back.NextBinary());
+    }
+
+    [Fact]
     public async Task A_hidden_page_that_still_pings_keeps_no_karts_until_it_drives_again()
     {
         var (a, b, aSlot, _) = await Race(new() { ["OwnerSilenceSeconds"] = "0.5" });

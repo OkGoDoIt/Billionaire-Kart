@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
 import { Sheet, whenFontsArrive, whiteTex } from '../render/textures.js';
+import { canGo } from '../render/canvasmem.js';
 import { joinSolids, matte } from '../render/solids.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
@@ -494,7 +495,7 @@ function canvasTexture(THREE, w, h, draw, { repeat = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
+  return canGo(t, draw);
 }
 
 /** The rack fronts: one shared texture, four LED blink frames and one material, so every rack on the

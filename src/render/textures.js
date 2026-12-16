@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/util.js';
 import { later, send } from './uploads.js';
+import { canGo } from './canvasmem.js';
 
 export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, mip = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +14,7 @@ export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, m
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.generateMipmaps = mip;
   t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-  return t;
+  return canGo(t, draw);
 }
 
 /** A soft white shape with see-through edges (smoke, sparks, foam): the canvas gives only its shape, and the color is

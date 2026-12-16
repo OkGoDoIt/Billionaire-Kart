@@ -46,7 +46,7 @@ function install(src, st) {
 function release(texs, minPx) {
   const src = texs[0].source;
   const free = () => { for (const tex of texs) if (!tex.isRenderTargetTexture) tex.dispose(); };
-  if (src.painted) { free(); return null; }   // a Sheet (textures.js) paints itself again
+  if (src.painted) { free(); return null; }   // it paints itself again: a Sheet (textures.js), or a canvas that went (letGo)
   const c = src.data;
   const known = states.get(src);
   if (known?.released) return null;
@@ -61,6 +61,37 @@ function release(texs, minPx) {
     st.released = true;
     if (!known) { states.set(src, st); install(src, st); }
   }).catch(() => { /* leave the canvas as it was */ });
+}
+
+let sending = false;
+/** The canvas of `tex` shows what draw(g, w, h) paints and nothing else, so it can go once the graphics card has the
+    picture (sendAndLetGo): a canvas takes twice its pixels in Safari, beside the copy on the card. It is painted again when
+    it has to be sent again. Whoever else reads the image may be about to paint on it, so from then on the canvas stays. */
+export function canGo(tex, draw) {
+  const src = tex.source, w = src.data.width, h = src.data.height;
+  let canvas = src.data;
+  const stays = c => { src.painted = false; src.letGo = null; Object.defineProperty(src, 'data', { value: c, writable: true, configurable: true, enumerable: true }); return c; };
+  src.painted = true;
+  src.letGo = () => { if (canvas) canvas.width = canvas.height = 0; canvas = null; };
+  Object.defineProperty(src, 'data', {
+    configurable: true, enumerable: true, set: stays,
+    get() {
+      if (!canvas) { canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; draw(canvas.getContext('2d'), w, h); }
+      return sending ? canvas : stays(canvas);
+    },
+  });
+  return tex;
+}
+/** Send the textures that show one picture to the graphics card, and let its canvas go if it can. How many pixels that was. */
+export function sendAndLetGo(renderer, texs) {
+  const src = texs[0].source;
+  sending = true;
+  try {
+    const image = src.data, pixels = image ? image.width * image.height : 0;
+    if (pixels) for (const t of texs) renderer.initTexture(t);
+    src.letGo?.();
+    return pixels || 0;
+  } finally { sending = false; }
 }
 
 /** Free the graphics-card copy of every texture under `root`, and the canvas memory behind the large canvas ones; they come back on demand.

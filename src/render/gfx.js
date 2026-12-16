@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sky, SKY_PRESETS } from './sky.js';
 import { drain } from './uploads.js';
-import { sceneTextures } from './canvasmem.js';
+import { sceneTextures, sendAndLetGo } from './canvasmem.js';
 import { clamp } from '../core/util.js';
 
 /* maxPixelRatio caps sharpness; pixels is a budget of rendered pixels, so a small, dense phone screen can
@@ -351,13 +351,11 @@ export class Gfx {
       a page gets such copies back only between its tasks: a track's sheets all at once held over half a gigabyte more than
       they take, which is how an iPhone came to end the page as a race began. Stops when `gone()` says the scene has. */
   async sendTextures(root, gone = () => false) {
-    const seen = new Set(), r = this.renderer;
+    const r = this.renderer, pictures = new Map();   // Source -> the textures that show it
+    for (const t of sceneTextures(root)) if (!t.isRenderTargetTexture) { const list = pictures.get(t.source); if (list) list.push(t); else pictures.set(t.source, [t]); }
     let pixels = 0;
-    for (const t of sceneTextures(root)) {
-      const image = t.image, n = image ? image.width * image.height : 0;
-      if (!n || t.isRenderTargetTexture || seen.has(t.source)) continue;
-      seen.add(t.source); r.initTexture(t);
-      if ((pixels += n) < STEP_PIXELS) continue;
+    for (const texs of pictures.values()) {
+      if ((pixels += sendAndLetGo(r, texs)) < STEP_PIXELS) continue;
       pixels = 0; r.getContext().flush();
       await breath(16);
       if (gone()) return;

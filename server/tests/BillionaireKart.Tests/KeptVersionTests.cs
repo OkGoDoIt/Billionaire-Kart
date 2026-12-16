@@ -263,6 +263,37 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await Told(host, Next); await Told(friend, Next); await Told(late, Next);
     }
 
+    /// <summary>K10: a seat held for someone who has gone keeps the room where it is, and moves nobody.</summary>
+    [Fact]
+    public async Task Nobody_is_moved_for_a_store_player_who_has_gone()
+    {
+        var host = await Mover();
+        var friend = await Mover();
+        var code = await Create(host);
+        await Join(friend, code, "sam");
+        await host.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
+        await host.Send(new { t = "track", id = "silicon-valley" });
+        await host.Send(new { t = "start" });
+        var room = await host.Room(r => r.Str("phase") == "race");
+        host.KeepAlive(); friend.KeepAlive();
+        var store = await Store();
+        await Join(store, code, "zuck");
+        store.Abort();
+        await host.Room(r => r.Arr("members").Count() == 3 && !Here(r, store));
+        await Finish(host, room, 0.2); await Finish(friend, room, 0.3);
+        await host.Room(r => r.Str("phase") == "results");
+        Assert.True(await NotTold(host) && await NotTold(friend, 0.1));
+
+        // back again: now the room goes to their version, and stays there over the next drop
+        store = await New(Kept, "none", store.Cookie);
+        await Told(host, Kept); await Told(friend, Kept);
+        host = await Back(host, Kept);
+        store.Abort();
+        await host.Room(r => r.Arr("members").Any(m => m.Str("id") == store.Id.ToString()) && !Here(r, store));
+        Assert.True(await NotTold(host));
+        Assert.True(Here(host.LastRoom, host));
+    }
+
     /// <summary>K17, K18, K20.</summary>
     [Fact]
     public async Task A_deploy_moves_nobody_in_a_room_with_a_store_player_until_their_version_is_dropped()

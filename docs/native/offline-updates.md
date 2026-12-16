@@ -257,7 +257,7 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 | K7 | The same in the middle of a cup | As K6. The cup's points, places, and next track are kept | `KeptVersionTests` |
 | K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
 | K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check` |
-| K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. Dropped, they keep their seat, and so the room its version, for `SeatHoldSeconds` | `KeptVersionTests` |
+| K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`). One that does not moves only once they are back | `KeptVersionTests` |
 | K11 | A second store player on K joins | One room, on K | `KeptVersionTests` |
 | K12 | A second store player, on another version, joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
 | K13 | An app or page that can only move to the current version | In a room on K: not let in, as K12. When it is there first: the store player is not let in. Find a Race never brings the two together | `KeptVersionTests` |

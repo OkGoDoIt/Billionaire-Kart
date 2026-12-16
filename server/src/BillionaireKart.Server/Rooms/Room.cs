@@ -38,8 +38,13 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 
     // ---------- one version per race (docs/online-protocol.md) ----------
 
-    /// <summary>The first member whose copy of the game cannot change (a store build): the room runs on their version.</summary>
-    Member? Anchor(Guid? except = null) => Members.Find(m => m.Moves == Moves.None && m.Id != except && manager.Version.Runs(m.Version));
+    /// <summary>The version the room settled on last, between races.</summary>
+    string? _runs;
+
+    /// <summary>The first member whose copy of the game cannot change (a store build): the room runs on their version. It
+    /// stays on it while their seat is held after a drop, but nobody is moved for someone who is not there.</summary>
+    Member? Anchor(Guid? except = null) =>
+        Members.Find(m => m.Moves == Moves.None && m.Id != except && (m.Connected || m.Version == _runs) && manager.Version.Runs(m.Version));
 
     /// <summary>The race version this room's next race is on: its store player's, otherwise the one the site serves now.
     /// Null while the site names none, when nothing is compared.</summary>
@@ -61,7 +66,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     }
 
     /// <summary>People who are here or on their way back with another version, not those whose connection dropped.</summary>
-    public int Company => Members.Count(m => m.Connected || m.MovingTo != null);
+    public int Company(long now) => Members.Count(m => m.Connected || (m.MovingTo != null && now < m.MoveBy));
 
     /// <summary>The tracks and racers that the room's version has: a kept one is from before the newest.</summary>
     KeptVersion? Content => Version is { } v && v != manager.Version.Current ? manager.Version.Kept.GetValueOrDefault(v) : null;
@@ -81,6 +86,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public void TellStale(long now)
     {
         if (Version is not { } want || (Phase == Phase.Race && _raceVersion != want)) return;
+        _runs = want;
         var stale = Members.Where(m => m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
             && (m.Moves == Moves.Any || want == manager.Version.Current)).ToList();
         if (stale.Count == 0) return;

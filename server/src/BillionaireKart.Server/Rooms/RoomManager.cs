@@ -298,7 +298,9 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         Room? room = null;
         if (to == "find") room = await ChooseAsync(conn);
         else if (to != null) Rooms.TryGetValue(to.Trim().ToUpperInvariant(), out room);
-        return room?.Version ?? Version.Current;
+        string? runs = null;
+        if (room != null) await WithRoom(room, r => { runs = r.Version; return Task.CompletedTask; });
+        return runs ?? Version.Current;
     }
 
     // ---------- rooms ----------
@@ -364,6 +366,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     async Task<Room?> ChooseAsync(Connection conn)
     {
         int max = Settings.Current.MaxMembersPerRoom;
+        long now = Clock.Now;
         Room? best = null;
         (int Kind, int People, double Gap) bestAt = default;
         foreach (var room in Rooms.Values.Where(r => r.IsPublic))
@@ -373,12 +376,12 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 if (r.Closed || r.Members.Count >= max || !r.Members.Any(m => m.Connected) || !r.CanSeat(conn)) return Task.CompletedTask;
                 // A race that began before an update can be neither raced nor watched by a device that has it.
                 if (r.Phase == Phase.Race && r.Version is { } v && !r.RacingOn(v)) return Task.CompletedTask;
-                bool current = r.Version == Version.Current, alone = r.Company == 1;
+                bool current = r.Version == Version.Current, alone = r.Company(now) == 1;
                 int kind = conn.Moves == Moves.None
                     ? r.Version == null || r.Version == conn.Version ? 0 : r.Phase == Phase.Lobby ? 1 : alone ? 2 : -1
                     : !current && alone && r.Phase != Phase.Race ? 0 : current ? 1 : 2;
                 if (kind < 0) return Task.CompletedTask;
-                var at = (kind, conn.Moves == Moves.None && kind == 1 ? r.Company : 0, Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal));
+                var at = (kind, conn.Moves == Moves.None && kind == 1 ? r.Company(now) : 0, Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal));
                 if (best == null || at.CompareTo(bestAt) < 0) { best = r; bestAt = at; }
                 return Task.CompletedTask;
             });

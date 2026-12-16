@@ -512,6 +512,8 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
   .panel.records { padding-block: calc(var(--u) * 0.9); }
   .records th, .records td { padding-block: calc(var(--u) * 0.2); }
 }
+/* the way to a track's board in a game service, at the end of its row */
+.rec-btn { font: 650 1em/1 var(--body); color: var(--gold); background: none; border: 0; border-radius: calc(var(--u) * 0.6); padding: 0.35em 0.5em; margin: -0.35em -0.5em; cursor: pointer; }
 .screen-setup .trial-classes { margin-block: auto; }
 
 button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; text-align: left; }
@@ -560,6 +562,7 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .trial-finish strong { color: var(--gold); font: normal calc(var(--u) * 6.5)/1 var(--display); margin-top: .1em; }
 .trial-compare { font: 550 max(12px, calc(var(--u) * 1.6))/1.4 var(--body); }
 .trial-compare b { font-size: 1.2em; } .trial-compare .faster { color: var(--mint); }
+.trial-boards { display: flex; gap: calc(var(--u) * 1.2); margin: calc(var(--u) * 1.1) 0; }
 .trial-laps { display: flex; flex-wrap: wrap; padding: 0; list-style: none; gap: .4em; margin: calc(var(--u) * 1.1) 0; }
 .trial-laps li { flex: 1; padding: calc(var(--u) * 1) calc(var(--u) * 1.4); background: rgba(255,255,255,.08); border-radius: calc(var(--u) * .8); }
 .trial-laps li > * { display: block; }

@@ -22,6 +22,7 @@ import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, KINDS } from './join.js';
+import { trialBoards, recordsBoard } from './boards.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -687,7 +688,7 @@ export class Menus {
           delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
         h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
           h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
-        vsLine, ...strips, h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons))) };
+        trialBoards(this, track, trialCc), vsLine, ...strips, h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons))) };
     }
     // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.
     const measured = results.filter(r => !r.estimated);
@@ -1164,9 +1165,9 @@ export class Menus {
     const draw = trial => {
       const columns = CC_LIST.map(cc => [CLASSES[cc].label, trial ? trialKey(cc) : cc]);
       if (trial && legacy) columns.push(['Class unknown', 'tt']);
-      heading.replaceChildren(h('th', { scope: 'col' }, 'Track'), ...columns.map(([title]) => h('th', { scope: 'col' }, title)));
+      heading.replaceChildren(h('th', { scope: 'col' }, 'Track'), ...columns.map(([title]) => h('th', { scope: 'col' }, title)), (trial && recordsBoard(this)) || '');
       body.replaceChildren(...TRACKS.map(t => h('tr', {}, h('th', { scope: 'row' }, t.name),
-        columns.map(([, id]) => { const time = A.save.bestFor(t.id, id)?.race; return h('td', {}, time ? fmtTime(time) : '–'); }))));
+        columns.map(([, id]) => { const time = A.save.bestFor(t.id, id)?.race; return h('td', {}, time ? fmtTime(time) : '–'); }), trial && recordsBoard(this, t))));
       for (const [value, b] of choices) { b.classList.toggle('sel', value === trial); b.setAttribute('aria-pressed', String(value === trial)); }
     };
     const choices = [[false, 'Races'], [true, 'Time Trial']].map(([trial, label]) => [trial, h('button', { class: 'chip', 'data-f': true, onclick: () => draw(trial) }, label)]);

@@ -76,6 +76,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from './browser.mjs';
+import gamecenterCases from './platform-cases/gamecenter.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
@@ -382,18 +383,6 @@ async function servicesCases() {
     let st = await states();
     ok(st.some(s => s.screen === 'racers' && s.mode === 'timetrial') && st.some(s => s.screen === 'race' && s.mode === 'timetrial') && st.some(s => s.screen === 'results' && s.mode === 'timetrial'),
       'W6 app.state: racer select, the race, and the results say timetrial');
-    // the same rule refuses: under the floor, another class, not a new best
-    const refused = await page.evaluate(async () => {
-      const S = BK.app.services, m = await import('/src/content/achievements.js'), n0 = window.__posts.length;
-      m.TRIAL_FLOOR_MS['apple-park'] = 68000;
-      const sess = cc => ({ config: { trackId: 'apple-park', cc, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } });
-      S.raceDone(sess(150), [], { time: 40.2 });            // under the floor
-      S.raceDone(sess(100), [], { time: 100 });             // another class
-      S.raceDone(sess(150), [], null);                      // not a new best
-      S.raceDone({ config: { trackId: '_lab', cc: 150, mode: 'timetrial' }, ach: sess(150).ach }, [], { time: 300 });   // a track with no floor
-      return window.__posts.slice(n0).filter(p => p.cmd === 'leaderboard.submit').length;
-    });
-    ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a new best, or on a track with no floor');
     // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 2 }); });
     await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 180000 });
@@ -441,7 +430,7 @@ async function servicesCases() {
     list = await posts(page);
     const u = list.filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id);
     ok(sameSet(u, achKeys(d)) && new Set(u).size === u.length, 'W6 every recorded unlock is sent once, and only those: ' + u.length);
-    ok(list.filter(m => m.cmd === 'leaderboard.submit').length === 1, 'W6 nothing but the Time Trial best submits to a board');
+    ok(list.filter(m => m.cmd === 'leaderboard.submit').length === 1, 'W6 nothing but the Time Trial submits to a board');
     ok(list.filter(m => /^(achievement|leaderboard)\./.test(m.cmd)).every(m => !('id' in m) && m.v === 1), 'W6 unlock, progress, and submit are notices');
     // a challenge beaten on the results screen
     await page.evaluate(async () => {
@@ -799,6 +788,7 @@ try {
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
+  if (ONLY === 'gamecenter') { await gamecenterCases({ open, ok, posts, wait, toMain, clean }); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -2172,6 +2162,7 @@ try {
   await nameCases();
   await servicesCases();
   await menubarCases();
+  await gamecenterCases({ open, ok, posts, wait, toMain, clean });
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

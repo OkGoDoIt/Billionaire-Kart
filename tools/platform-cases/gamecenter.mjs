@@ -1,0 +1,70 @@
+/* platform-check's cases for a game service's boards and challenges (src/ui/boards.js, src/platform/services.js):
+   which finished runs reach the app, and where the two buttons stand. `t` is the check's own tools. */
+export default async function gamecenterCases({ open, ok, posts, wait, toMain, clean, phones = [true, false] }) {
+  const CAPS = ['store', 'links', 'services', 'services.achievements', 'services.leaderboards', 'services.challenges'];
+  const status = value => ({ 'services.status': { ok: true, value: { kind: 'gamecenter', ...value } }, 'services.show': { ok: true, value: {} }, 'services.challenge': { ok: true, value: {} } });
+  const IN = status({ signedIn: true, alias: 'Tester', challenges: true });
+
+  // what reaches the board: every honest run, whoever is signed in
+  const sent = page => page.evaluate(async () => {
+    const S = BK.app.services, { TRIAL_FLOOR_MS } = await import('/src/content/achievements.js'), floor = TRIAL_FLOOR_MS.davos / 1000, out = {};
+    const run = (key, time, { cc = 150, trackId = 'davos', mode = 'timetrial', estimated = false, auto = false, isPlayer = true } = {}) => {
+      const n = window.__posts.length;
+      S.raceDone({ config: { trackId, cc, mode }, ach: auto ? null : { ended: true, session: { race: { players: [] } } } }, [{ isPlayer, estimated, time, racer: { id: 'elon' } }]);
+      out[key] = window.__posts.slice(n).filter(m => m.cmd === 'leaderboard.submit').map(m => m.args);
+    };
+    run('best', floor + 20); run('slower', floor + 31.5); run('floor', floor - 0.001); run('class', floor + 20, { cc: 100 }); run('quick', floor + 20, { mode: 'race' });
+    run('estimated', floor + 20, { estimated: true }); run('auto', floor + 20, { auto: true }); run('rival', floor + 20, { isPlayer: false }); run('lab', 300, { trackId: '_lab' });
+    return { out, best: Math.round((floor + 20) * 1000), slower: Math.round((floor + 31.5) * 1000) };
+  });
+  const result = page => page.evaluate(async cc => {
+    const { RACER_BY_ID } = await import('/src/content/racers.js'), { TRACK_BY_ID } = await import('/src/content/tracks.js'), A = BK.app;
+    for (const cls of [cc, 100]) {
+      A.flow = { mode: 'timetrial', players: 1, devices: ['any'], racers: ['elon'], cc: cls };
+      A.menus.reset('results', { results: [{ isPlayer: true, rank: 1, racer: RACER_BY_ID.elon, time: 101.616, bestLap: 33.2, playerIndex: 0, kart: { lapTimes: [34, 33.2, 34.4], isPlayer: true }, stats: {} }], track: TRACK_BY_ID['apple-park'], records: null, trialCc: cls, trialBest: 103.2 });
+      if (cls === cc) { window.__had = [...document.querySelectorAll('.trial-boards .btn-label')].map(b => b.textContent); for (const b of document.querySelectorAll('.trial-boards .btn')) { b.click(); await new Promise(r => setTimeout(r, 60)); } }
+    }
+    const other = document.querySelectorAll('.trial-boards').length;
+    A.menus.reset('main'); A.menus.open('records');
+    const races = document.querySelectorAll('.rec-btn').length; [...document.querySelectorAll('.record-modes .chip')].at(-1).click();
+    const rows = [...document.querySelectorAll('.records tbody tr')], buttons = rows.map(r => r.querySelector('.rec-btn')).filter(Boolean);
+    rows.find(r => /Apple Park/.test(r.textContent))?.querySelector('.rec-btn')?.click();
+    await new Promise(r => setTimeout(r, 60));
+    return { had: window.__had, other, races, rows: rows.length, buttons: buttons.length, asked: window.__posts.filter(m => /^services\.(show|challenge)$/.test(m.cmd)).map(m => [m.cmd, m.args]) };
+  }, 150);
+
+  for (const phone of phones) {
+    const c = await open({ phone, shell: { caps: CAPS, replies: IN } });
+    await toMain(c.page);
+    const s = await sent(c.page), board = { board: 'tt150_davos' };
+    ok(JSON.stringify(s.out) === JSON.stringify({ best: [{ ...board, value: s.best }], slower: [{ ...board, value: s.slower }], floor: [], class: [], quick: [], estimated: [], auto: [], rival: [], lab: [] }),
+      'boards: every finished 150cc trial is sent, slower ones too, and nothing impossible, estimated, or driven by the autopilot: ' + JSON.stringify(s.out));
+    const r = await result(c.page);
+    ok(r.had.join() === 'Leaderboard,Challenge friends' && r.other === 0, 'boards: both buttons after a 150cc trial, and none after one at 100cc: ' + r.had.join());
+    ok(r.races === 0 && r.rows > 10 && r.buttons === r.rows, `Records: a board for each of ${r.rows} tracks under Time Trial, and none under Races`);
+    const apple = 'tt150_apple-park';
+    ok(JSON.stringify(r.asked) === JSON.stringify([['services.show', { view: 'leaderboard', board: apple }], ['services.challenge', { board: apple }], ['services.show', { view: 'leaderboard', board: apple }]]),
+      'boards: each button asks the app for the right track: ' + JSON.stringify(r.asked));
+    await clean(c, 'boards');
+  }
+  // signed out: the time still goes to the app, which keeps it; there is nothing to open
+  {
+    const c = await open({ shell: { caps: CAPS, replies: status({ signedIn: false }) } });
+    await toMain(c.page);
+    const s = await sent(c.page), r = await result(c.page);
+    ok(s.out.best.length === 1 && !r.had.length && !r.buttons, 'signed out: a time is still handed over, and no button leads nowhere');
+    // signed in later, with a board but no challenges (before iOS 26, or none in App Store Connect)
+    await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Tester', challenges: false } }));
+    await wait(c.page, 200);
+    ok((await result(c.page)).had.join() === 'Leaderboard', 'signed in later, without challenges: the board alone');
+    await clean(c, 'boards signed out');
+  }
+  // a browser has none of it
+  {
+    const c = await open({});
+    await toMain(c.page);
+    const r = await c.page.evaluate(() => { BK.app.menus.open('records'); [...document.querySelectorAll('.record-modes .chip')].at(-1).click(); return document.querySelectorAll('.rec-btn').length; });
+    ok(r === 0, 'a browser: Records has no board buttons');
+    await clean(c, 'boards in a browser');
+  }
+}

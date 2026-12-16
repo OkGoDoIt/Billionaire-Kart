@@ -17,8 +17,10 @@ import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(ROOT, 'server/src/BillionaireKart.Server/Invites');
-const TRACK = { elon: 'mars-colony', sam: 'singularity-speedway', zuck: 'davos', bezos: 'international-waters', jensen: 'datacenter-dash', satya: 'bliss-hills', dario: 'capitol-hill', demis: 'davos', trump: 'capitol-hill', cook: 'davos',
+const TRACK = { elon: 'mars-colony', sam: 'bliss-hills', zuck: 'davos', bezos: 'international-waters', jensen: 'datacenter-dash', satya: 'bliss-hills', dario: 'capitol-hill', demis: 'davos', trump: 'capitol-hill', cook: 'davos',
   larrysergey: 'crypto-cove', bill: 'bliss-hills', thiel: 'international-waters', holmes: 'mars-colony', ellison: 'international-waters', murdoch: 'crypto-cove' };
+/* A mark on a driver that the App Store's edition draws differently (src/models/driver-marks.js), and that can be seen from here: a plain stone in its place. [x, y, radius, color] */
+const COVER = { demis: [955, 327, 11, '#7b4fd0'] };
 await takeSlot('gen-invites');
 const MIME = { '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const server = http.createServer(async (req, res) => {
@@ -30,7 +32,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const browser = await launchBrowser({ draw: false }), page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 
-const draw = async ({ id, track }) => {
+const draw = async ({ id, track, cover }) => {
   await document.fonts.load('40px "Luckiest Guy"');
   const load = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
   const [bg, kart] = await Promise.all([load(`/assets/tracks/${track}.webp`), load(`/assets/site/kart-${id}.webp`)]);
@@ -46,6 +48,7 @@ const draw = async ({ id, track }) => {
   const k = Math.min(560 / kart.width, 505 / kart.height), kw = kart.width * k, kh = kart.height * k, kx = W - kw - 34, ky = H - kh - 22;
   g.filter = 'blur(14px)'; g.fillStyle = 'rgba(8,10,30,0.6)'; g.beginPath(); g.ellipse(kx + kw * 0.52, ky + kh * 0.93, kw * 0.46, kh * 0.07, 0, 0, 7); g.fill(); g.filter = 'none';
   g.drawImage(kart, kx, ky, kw, kh);
+  if (cover) { g.beginPath(); g.arc(cover[0], cover[1], cover[2], 0, 7); g.fillStyle = cover[3]; g.fill(); }
   // the logo, as on the result poster
   const word = (text, x, y, px, fill, edge) => { g.font = `${px}px "Luckiest Guy"`; g.lineJoin = 'round'; g.miterLimit = 2; g.lineWidth = px * edge * 2; g.strokeStyle = INK; g.strokeText(text, x, y); g.fillStyle = fill; g.fillText(text, x, y); };
   g.save(); g.translate(56, 30); g.scale(0.92, 0.92); g.rotate(-0.05);
@@ -65,7 +68,7 @@ const only = process.argv.slice(2);
 for (const { id } of RACERS) {
   if (only.length && !only.includes(id)) continue;
   if (!TRACK[id] || existsSync(join(ROOT, `editions/store/files/assets/tracks/${TRACK[id]}.webp`))) throw new Error(`${id}: a track whose picture is the same in every edition`);
-  const jpeg = Buffer.from((await page.evaluate(draw, { id, track: TRACK[id] })).split(',')[1], 'base64');
+  const jpeg = Buffer.from((await page.evaluate(draw, { id, track: TRACK[id], cover: COVER[id] })).split(',')[1], 'base64');
   await writeFile(join(OUT, id + '.jpg'), jpeg);
   console.log(id, Math.round(jpeg.length / 1024) + ' KB');
 }

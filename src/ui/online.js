@@ -888,21 +888,23 @@ export class Online {
     const foot = h('div', { class: 'foot ol-foot' });
     const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go' }), startLabel = start.querySelector('.btn-label');
     const standings = h('div', { style: 'display:contents' });
-    let hostShown = null;
+    let footShown;   // the line in place of Start, null for Start itself
     const update = r => {
       const racing = r.phase === 'race', amHost = r.host === this.you && !racing;   // a race that this device is not in: the host's turn comes after it
       list.update(r);
       instead.hidden = r.members.length > 1; grid.classList.toggle('alone', r.members.length < 2); members.classList.toggle('many', r.members.length > 4);
       rules.textContent = rulesLine(r.rules);
       rulesBtn.hidden = !amHost;
-      const ready = r.members.every(m => !m.connected || m.racer);
+      // alone, the next step is to share the code: a Start there would read as what opens the room to friends
+      const alone = r.members.length < 2, ready = !alone && r.members.every(m => !m.connected || m.racer);
       start.disabled = !ready; startLabel.textContent = ready ? 'Start' : 'Waiting for everyone to pick a racer';
+      share.toggleAttribute('data-default', alone);
       start.toggleAttribute('data-default', ready);
-      const wait = racing ? WATCHING : 'Waiting for the host to start.';
-      if (hostShown !== (amHost || wait)) {
+      const wait = racing ? WATCHING : !amHost ? 'Waiting for the host to start.' : alone ? 'Waiting for friends to join.' : null;
+      if (footShown !== wait) {
         const had = M.focusEl && foot.contains(M.focusEl);
-        foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, wait));
-        hostShown = amHost || wait; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
+        foot.replaceChildren(wait ? h('p', { class: 'ol-wait' }, wait) : start);
+        footShown = wait; if ((had && !wait) || (amHost && ready && !M.focusEl)) M.focus(start, false);
       }
       // (never while the player types their name)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);

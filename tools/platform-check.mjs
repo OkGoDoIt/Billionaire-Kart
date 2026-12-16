@@ -1907,9 +1907,11 @@ try {
           const name = e => e?.classList.contains('back') ? 'Back' : e?.classList.contains('ol-name-btn') ? 'name' : e?.classList.contains('ol-qr') ? 'QR code' : e?.textContent;
           const el = n => [...M.screen.el.querySelectorAll('[data-f]')].find(e => e.offsetParent !== null && name(e) === n);
           const go = (from, dir) => { M.focus(el(from), false); M.handle(dir); return `${from} ${dir}: ${name(M.focusEl)}`; };
-          return [go('Change racer', 'left'), go('name', 'right'), go('Change rules', 'up'), go('Start', 'up'), go('Change racer', 'down'), go('name', 'down'), ...(alone ? [go('Back', 'down'), go('name', 'up'), go('QR code', 'down'), go('Type their code', 'down'), go('Change racer', 'up')] : [])];
+          return [go('Change racer', 'left'), go('name', 'right'), go('Change rules', 'up'), ...(alone ? [] : [go('Start', 'up')]), go('Change racer', 'down'), go('name', 'down'), ...(alone ? [go('Back', 'down'), go('name', 'up'), go('QR code', 'down'), go('Type their code', 'down'), go('Change racer', 'up')] : [])];
         }, alone);
-        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', 'Start up: Change racer', 'Change racer down: Start', 'name down: (Change rules|Start)', ...(alone ? ['Back down: QR code', 'name up: Type their code', 'QR code down: name', 'Type their code down: (name|Change racer)', 'Change racer up: Type their code'] : [])];
+        const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', ...(alone ? ['Change racer down: Change rules', 'name down: Change rules'] : ['Start up: Change racer', 'Change racer down: Start', 'name down: (Change rules|Start)']), ...(alone ? ['Back down: QR code', 'name up: Type their code', 'QR code down: name', 'Type their code down: (name|Change racer)', 'Change racer up: Type their code'] : [])];
+        const start = await page.evaluate(() => { const b = document.querySelector('.ol-foot .btn.go'); return b ? [b.textContent, b.disabled] : [document.querySelector('.ol-foot').textContent]; });
+        ok(JSON.stringify(start) === JSON.stringify(alone ? ['Waiting for friends to join.'] : ['Start', false]), `TV room${alone ? ', alone' : ''}: the host can start once a friend is there, and not before: ${start}`);
         ok(walk.every((w, i) => new RegExp(`^${want[i]}$`).test(w)), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
       }
       await clean(c, 'W4b TV');

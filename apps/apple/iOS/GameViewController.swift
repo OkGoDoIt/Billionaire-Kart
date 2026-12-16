@@ -186,7 +186,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         line.numberOfLines = 0
         line.accessibilityTraits = .header
         let button = UIButton(type: .custom)
-        button.setTitle("Reload", for: .normal)
+        button.setTitle("Try again", for: .normal)
         button.titleLabel?.font = GameFonts.display(26)
         button.setTitleColor(PlayingOnTVView.ink, for: .normal)
         button.backgroundColor = UIColor(red: 0x2e / 255.0, green: 0xe6 / 255.0, blue: 0xa6 / 255.0, alpha: 1)

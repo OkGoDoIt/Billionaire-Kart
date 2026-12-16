@@ -10,7 +10,7 @@
     <!-- Shown when the game keeps crashing and nothing reloads by itself: the words of the game's own boot failure
          (index.html .boot-fail) and of the iPhone app. -->
     <string name="stopped_heading">The game didn\'t load.</string>
-    <string name="stopped_button">Reload</string>
+    <string name="stopped_button">Try again</string>
     <!-- DRAFT: replaces the button when the device has no store and no browser to open. -->
     <string name="update_no_store">Update %1$s in this device’s app store.</string>
 </resources>

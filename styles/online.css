@@ -27,7 +27,8 @@
 body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 /* "Andy left": below the banner while watching, in place of the header's second line on the track pick, and on the top edge of the results */
 .ol-note { border-color: var(--sky); animation: none; } .ol-note b { color: var(--gold); }
-.menu-head .ol-note { position: static; transform: none; width: max-content; font-size: calc(var(--u) * 1.7); line-height: 1.2; border-width: calc(var(--u) * 0.25); box-shadow: none; padding: 0.2em 1em 0.15em; margin: calc(var(--u) * 0.2) 0 calc(var(--u) * -0.4); }
+.menu-head > div:has(> .ol-note) { min-width: 0; }   /* a long name takes two lines, and the clock beside it stays */
+.menu-head .ol-note { position: static; transform: none; width: max-content; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--u) * 1.7); line-height: 1.2; border-width: calc(var(--u) * 0.25); box-shadow: none; padding: 0.2em 1em 0.15em; margin: calc(var(--u) * 0.2) 0 calc(var(--u) * -0.4); }
 .menu-head p:has(+ .ol-note) { display: none; }
 .ol-res > .ol-note { position: absolute; left: auto; right: calc(var(--u) * 2.2); top: calc(var(--u) * -2.6); transform: none; }
 .ol-banner ~ .ol-note, .ol-pill ~ .ol-banner { top: calc(var(--u) * 6.4 + var(--safe-t)); }
@@ -245,7 +246,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .res-row.me.ol-brow .res-name small { color: var(--ink); opacity: 0.85; }
 .ol-brow .res-total { font-size: calc(var(--u) * 2.3); }
 .ol-board-me { width: min(100%, calc(var(--u) * 84)); margin-top: calc(var(--u) * 1); flex: none; }
-.ol-board-me .res-row { margin: 0 calc(var(--u) * 1.8); }
+.ol-board-me .res-row { margin: 0 calc(var(--u) * 1.8); grid-template-columns: minmax(calc(var(--u) * 5), max-content) minmax(0, 1fr) auto; }   /* your own place can have four digits */
 .ol-board .ol-line { padding: calc(var(--u) * 3) 0; }
 
 /* ---------- a phone on its side: ~56u tall, so the chrome gives way, never the content ---------- */

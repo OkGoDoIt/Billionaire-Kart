@@ -108,6 +108,11 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("channel");
 
+                    b.Property<string>("City")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("city");
+
                     b.Property<string>("Context")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -141,6 +146,14 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
 
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("latitude");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("longitude");
+
                     b.Property<string>("Platform")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -159,6 +172,11 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("referrer_host");
+
+                    b.Property<string>("Region")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("region");
 
                     b.Property<string>("Source")
                         .HasMaxLength(80)

@@ -258,7 +258,7 @@ else
     <span class="sub">Open one to see everything it did, in order.</span>
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Last seen</th><th>On</th><th>Arrived by</th><th class="num">Time in the game</th><th class="num">Races</th><th>Raced</th></tr></thead>
+        <thead><tr><th>Last seen</th><th>On</th><th>Came from</th><th class="num">Time in the game</th><th class="num">Races</th><th>Raced</th></tr></thead>
         <tbody>
         @foreach (var row in Model.Latest)
         {
@@ -266,7 +266,7 @@ else
           <tr>
             <td class="nowrap"><a href="/admin/analytics/visit?id=@v.Id">@Fmt.When(v.LastSeenAt)</a></td>
             <td>@Dimension.ByKey["device"].NameOf(v.Device ?? "") · @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@if (v.Standalone) { <span class="tag">Installed</span> }</td>
-            <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span> }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
+            <td>@if (v.Country is { Length: 2 } cc) { <span title="@Countries.Name(cc)">@Countries.Flag(cc) </span>@if (v.City != null) { <text>@v.City · </text> } }@Dimension.ByKey["arrived"].NameOf(v.Channel ?? "")@if (v.Source != null) { <span class="sub"> · @v.Source</span> }</td>
             <td class="num">@Fmt.Duration(v.ActiveSeconds)</td>
             <td class="num">@Fmt.Count(row.Races)</td>
             <td class="raced">@foreach (var id in row.Tracks) { if (Names.IsTrack(id)) { <img class="thumb small" src="/assets/tracks/@(id).webp" alt="@Names.Track(id)" title="@Names.Track(id)" loading="lazy"> } }</td>
@@ -278,4 +278,4 @@ else
   </div>
 }
 
-<p class="export"><a href="/admin/analytics?handler=export&amp;days=@Model.Days">Download every event from the last @range (CSV)</a></p>
+<p class="export"><a href="/admin/analytics?handler=export&amp;days=@Model.Days">Download every event from the last @range (CSV)</a> <a class="sub" href="https://db-ip.com">IP Geolocation by DB-IP</a></p>

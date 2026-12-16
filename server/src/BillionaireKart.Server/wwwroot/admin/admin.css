@@ -324,7 +324,7 @@ table.cohort tbody tr:hover, table.matrix tbody tr:hover { background: transpare
 .nowrap { white-space: nowrap; }
 .wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.card { font-size: 13px; }
-.export { margin-top: 28px; }
+.export { margin-top: 28px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
 /* a table wider than the page scrolls sideways inside its own frame, at any width */
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .scroll > table { border: 0; border-radius: 0; display: table; }

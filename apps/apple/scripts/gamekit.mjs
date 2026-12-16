@@ -85,7 +85,7 @@ const resources = tracks => {
     localID: `${leaderboardId(t.id)}-${LOCALE}`,
     locale: LOCALE,
     // what a player sees: the board holds only this class and mode, so the name says so (wording DRAFT for the owner)
-    name: `${t.name} · ${LEADERBOARD_CC}cc Time Trial`,
+    name: `${t.name} · ${LEADERBOARD_CC}cc`,
   }]]));
   return JSON.stringify({
     meta: { version: '2024-11-15' },

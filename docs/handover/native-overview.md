@@ -54,7 +54,7 @@ After 1.0.0. All are based on an early state of #495. Each has its contract in `
 3. **`pf-android`**, for the same reason (12 files).
 4. **`pf-gamecenter`** and **`pf-couch`**.
 5. **`pf-linux`** (it brings most of `pf-windows`), then **`pf-windows`**, then **`pf-mac`**.
-6. **`pf-whoiswho`** on its own whenever it is ready. It had no conflict with any other branch.
+6. **`pf-whoiswho`** on its own whenever it is ready. Its only conflict is with `race-memory`, in `src/ui/online.js`.
 
 Files that conflict: `tools/platform-check.mjs` (nearly every pair; keep both sides), `apps/apple/iOS/GameViewController.swift`, `apps/apple/Mac/GameViewController.swift`, `apps/apple/project.yml`, `src/ui/menus.js`, `src/game/app.js`, `src/main.js`, `offline-shell.js`, and `tools/build-site.mjs`. The three desktop branches conflict in `apps/desktop/main.js`, `README.md`, and `scripts/package.mjs`. `claude/problem-reports` conflicts with nearly all of them, so land it first.
 

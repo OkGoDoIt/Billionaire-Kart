@@ -84,6 +84,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKFakePad xb` | Adds a pretend controller (`xb`, `ps`, `nin`, or `other`) and logs its rumble |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
+| `-BKFakeCloud <folder>` | A folder on the Mac in place of iCloud: two simulators, or a simulator and the Mac app, share a save |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
 
 To test Play on TV, give the Simulator an external display:
@@ -292,7 +293,7 @@ Then record the addition in the amendments.
 
 Other changes that reach the apps:
 
-- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and commit what it writes. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
+- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
 - **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 
@@ -336,6 +337,7 @@ Done in code:
 - [x] Privacy manifest, permission texts, associated domain, and Game Center entitlement
 - [x] 32 achievements and 13 leaderboards, generated into `apps/apple/iOS/BillionaireKart.gamekit`
 - [x] The app link file, `.well-known/apple-app-site-association`, published with the site
+- [x] iCloud (key-value store), Group Activities, and a widget extension, `com.okgodoit.billionairekart.widgets` ([native/amendments-apple-system.md](native/amendments-apple-system.md))
 
 To do:
 
@@ -439,6 +441,13 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 - Leaving Messages in the share sheet, then sharing again
 - The screen turning back to portrait after a reload during a race
 - Memory pressure on older devices, battery, and Game Mode
+
+**The system around the app (iPhone and iPad)**
+
+- The room calling back: open a friends' room, share the link, stay in Messages for five minutes, and let a friend come in. Does the Dynamic Island or the Lock Screen say so within seconds?
+- One save: two devices with one Apple Account, records on both, one of them offline for a while
+- SharePlay on a FaceTime call: the game's sound beside the voices, and the offer on the other phone. Two iPhones held together with a room open
+- Siri, the Action button, and the buttons in Control Center, with the app closed and open
 
 **Play on TV (AirPlay or HDMI)**
 

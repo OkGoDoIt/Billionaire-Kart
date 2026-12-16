@@ -316,7 +316,7 @@ As of 15 December 2026 the Apps workflow has not run on GitHub, so the Windows a
 
 Done in code:
 
-- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`
+- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`. The Mac app to download is `com.okgodoit.billionairekart.desktop`, because one Mac may also have the App Store's
 - [x] The stamped game copy, with the three.js license, and without `assets/bliss.jpg`
 
 To do:

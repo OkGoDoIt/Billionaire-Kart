@@ -146,7 +146,7 @@ export class Services {
     this._saveRows();
     // the leaderboard: a Time Trial best at its class, set just now on this screen, and not faster than anyone could drive
     const floor = TRIAL_FLOOR_MS[cfg.trackId];
-    if (best && cfg.mode === 'timetrial' && (cfg.cc || 150) === LEADERBOARD_CC && Number.isFinite(best.time) && !best.estimated && Number.isFinite(floor) && this._can('services.leaderboards')) {
+    if (best && cfg.mode === 'timetrial' && (cfg.cc || 150) === LEADERBOARD_CC && Number.isFinite(best.time) && !best.estimated && Number.isFinite(floor) && has('services') && has('services.leaderboards')) {   // signed in or not: the app keeps it for the player
       const value = Math.round(best.time * 1000);
       if (value >= floor) notify('leaderboard.submit', { board: boardId(cfg.trackId), value });
     }

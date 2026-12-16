@@ -67,8 +67,32 @@ struct ServiceLedger {
         best[board] = score
         return true
     }
+    mutating func forgetScore(_ board: String, _ score: Int) { if best[board] == score { best[board] = nil } }
 
     mutating func reset() { self = ServiceLedger() }
+}
+
+/// Time Trial bests that Game Center does not have yet: set while signed out, or refused. They are kept in a file and sent
+/// after the next sign-in. They belong to whoever was signed in last, or to the first player who is.
+struct UnsentScores: Codable, Equatable {
+    private(set) var player: String?
+    private(set) var scores: [String: Int] = [:]
+
+    /// Lower is better.
+    mutating func add(_ board: String, _ score: Int) { scores[board] = min(score, scores[board] ?? score) }
+    mutating func sent(_ board: String, _ score: Int) { if scores[board] == score { scores[board] = nil } }
+    mutating func signedIn(_ id: String) {
+        if let player, player != id { scores = [:] }
+        player = id
+    }
+
+    static func read(_ file: URL) -> UnsentScores {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(UnsentScores.self, from: $0) } ?? UnsentScores()
+    }
+    func write(_ file: URL) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do { try JSONEncoder().encode(self).write(to: file, options: .atomic) } catch { BKLog.say("services: the unsent times were not kept (\((error as NSError).code))") }
+    }
 }
 
 /// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title or main menu
@@ -86,6 +110,10 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private let fake: Bool
     #endif
     private var ledger = ServiceLedger()
+    private static let unsentFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("unsent-times.json")
+    private lazy var unsent = UnsentScores.read(Services.unsentFile) {
+        didSet { if unsent != oldValue { unsent.write(Services.unsentFile) } }
+    }
     private(set) var signedIn = false
     private(set) var alias: String?
     /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
@@ -198,6 +226,10 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         signedIn = on
         self.alias = on ? alias : nil
         playerID = on ? player : nil
+        if on, let player {
+            unsent.signedIn(player)
+            sendScores()
+        }
         updateAccessPoint()
         guard changed else { return }
         var data: [String: Any] = ["signedIn": on]
@@ -228,6 +260,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     func refresh() {
         updateAccessPoint()
         presentSignInIfOnMenu()
+        sendScores()
     }
 
     private func updateAccessPoint() {
@@ -297,17 +330,36 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
               let score = ServiceIds.score(board: board, value: value) else {
             return BKLog.say("services: leaderboard.submit with bad arguments or an impossible time, dropped")
         }
-        guard signedIn else { return BKLog.say("services: score for \(lid) not sent (not signed in)") }
-        guard ledger.shouldSubmit(board, score) else {
-            return BKLog.say("services: score for \(lid) not sent (not better than \(ledger.best[board] ?? 0))")
-        }
-        let what = "\(lid) \(score) hundredths (\(Int(value)) ms)"
-        #if DEBUG
-        if fake { return BKLog.say("services: submit \(what) [stand-in, not sent]") }
-        #endif
-        BKLog.say("services: submit \(what)")
-        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { error in
-            if let error { BKLog.say("services: submit \(lid) failed (\((error as NSError).code))") }
+        if let b = ledger.best[board], b <= score { return BKLog.say("services: score for \(lid) not sent (not better than \(b))") }
+        unsent.add(board, score)
+        guard signedIn else { return BKLog.say("services: score for \(lid) waits for a sign-in") }
+        sendScores()
+    }
+
+    /// Every time that Game Center does not have: after a sign-in, with a new best, and when the app comes back to the front.
+    /// The ledger keeps one that is on its way from going twice.
+    private func sendScores() {
+        guard signedIn, let player = playerID else { return }
+        for (board, score) in unsent.scores {
+            guard let lid = ServiceIds.leaderboard(board) else { unsent.sent(board, score); continue }
+            guard ledger.shouldSubmit(board, score) else { continue }
+            #if DEBUG
+            if fake {
+                unsent.sent(board, score)
+                BKLog.say("services: submit \(lid) \(score) hundredths [stand-in, not sent]")
+                continue
+            }
+            #endif
+            BKLog.say("services: submit \(lid) \(score) hundredths")
+            GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { [weak self] error in
+                DispatchQueue.main.async {
+                    guard let self, self.playerID == player else { return }   // another player by now: theirs are sent by themselves
+                    if let error {
+                        self.ledger.forgetScore(board, score)
+                        BKLog.say("services: submit \(lid) failed (\((error as NSError).code)), kept for later")
+                    } else { self.unsent.sent(board, score) }
+                }
+            }
         }
     }
 

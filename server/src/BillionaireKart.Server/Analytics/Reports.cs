@@ -15,7 +15,7 @@ public sealed partial class Slice
     const string Raced = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')";
     const string FinishedOne = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished')";
     /// <summary>Came again a day or more after this visit began. Only a visit that began over a day ago can be asked.</summary>
-    const string CameBack = "EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = v.visitor_id AND NOT w.automated AND w.started_at >= v.started_at + interval '1 day')";
+    const string CameBack = "EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = v.visitor_id AND w.opened AND NOT w.automated AND w.started_at >= v.started_at + interval '1 day')";
     const string HadADay = "v.started_at < now() - interval '1 day'";
     const string BootMs = "(SELECT analytics_num(e.props->'ms') FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'boot' ORDER BY e.seq LIMIT 1)";
     const string Won = "avg((r.place = 1)::int) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial')";
@@ -83,7 +83,7 @@ public sealed partial class Slice
     public Task<Cut> Active(KartDb db) => One(db, $"""
         WITH a AS (SELECT v.visitor_id, (v.started_at AT TIME ZONE 'UTC')::date AS day, sum(v.active_seconds) AS secs, count(*) AS visits
                    FROM analytics_visits v WHERE {VisitMatch} AND v.started_at >= @to - interval '30 days' AND v.started_at < @to GROUP BY 1, 2),
-             span AS (SELECT greatest(1, least(30, ceil(extract(epoch FROM @to - (SELECT min(started_at) FROM analytics_visits WHERE NOT automated)) / 86400)))::float8 AS days)
+             span AS (SELECT greatest(1, least(30, ceil(extract(epoch FROM @to - (SELECT min(started_at) FROM analytics_visits WHERE opened AND NOT automated)) / 86400)))::float8 AS days)
         SELECT (SELECT count(DISTINCT visitor_id) FROM a) AS n,
                (SELECT count(DISTINCT visitor_id) FROM a WHERE day > (@to AT TIME ZONE 'UTC')::date - 7) AS a,
                (SELECT count(*) FROM a) / (SELECT days FROM span) AS b,
@@ -113,7 +113,7 @@ public sealed partial class Slice
         WITH firsts AS (SELECT pp.visitor_id, pp.first_at FROM analytics_people pp JOIN analytics_visits v ON v.id = pp.first_visit WHERE NOT pp.known_before AND {VisitWhere}),
              c AS (SELECT date_bin(make_interval(secs => @group), f.first_at, @from) AS cohort, d.n AS day,
                           (f.first_at + make_interval(days => d.n + 1) <= now()) AS due,
-                          EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = f.visitor_id AND NOT w.automated
+                          EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = f.visitor_id AND w.opened AND NOT w.automated
                                   AND w.started_at >= f.first_at + make_interval(days => d.n) AND w.started_at < f.first_at + make_interval(days => d.n + 1)) AS came
                    FROM firsts f CROSS JOIN (VALUES (1), (3), (7), (14), (30)) AS d(n))
         SELECT cohort AS t, day AS k, count(*) AS n, count(*) FILTER (WHERE due) AS a, count(*) FILTER (WHERE due AND came) AS b
@@ -133,7 +133,7 @@ public sealed partial class Slice
     public Task<List<Cut>> Gaps(KartDb db) => Cuts(db, $"""
         SELECT CASE WHEN h < 1 THEN 1 WHEN h < 24 THEN 2 WHEN h < 48 THEN 3 WHEN h < 168 THEN 4 WHEN h < 720 THEN 5 ELSE 6 END AS k, count(*) AS n
         FROM (SELECT extract(epoch FROM v.started_at - (SELECT max(w.last_seen_at) FROM analytics_visits w
-                                                        WHERE w.visitor_id = v.visitor_id AND NOT w.automated AND w.started_at < v.started_at)) / 3600 AS h
+                                                        WHERE w.visitor_id = v.visitor_id AND w.opened AND NOT w.automated AND w.started_at < v.started_at)) / 3600 AS h
               FROM analytics_visits v WHERE {VisitWhere}) x
         WHERE h IS NOT NULL GROUP BY 1 ORDER BY 1
         """);
@@ -405,6 +405,30 @@ public sealed partial class Slice
         SELECT left(coalesce(v.context->>'gpu', ''), 70) AS k, coalesce(v.device, '') AS k2, count(*) AS n, avg(r.fps) AS a, count(DISTINCT r.visitor_id) AS b
         FROM {RaceFrom} WHERE {RaceWhere} AND r.fps IS NOT NULL GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY 4 LIMIT 10
         """);
+
+    /// <summary>How the game runs on each model (k): n races, a average frames a second, b share of races under 30, c median
+    /// milliseconds to the title screen, d share finished, e average place, h people.</summary>
+    public Task<List<Cut>> ModelSpeed(KartDb db) => Cuts(db, $"""
+        SELECT coalesce(v.model, '') AS k, count(*) AS n, avg(r.fps) AS a, avg((r.fps < 30)::int) AS b, avg((r.outcome = 'finished')::int) AS d, {AvgPlace} AS e, count(DISTINCT r.visitor_id) AS h,
+               (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(e.props->'ms')) FROM analytics_events e JOIN analytics_visits w ON w.id = e.visit_id
+                WHERE e.name = 'boot' AND NOT w.automated AND w.started_at >= @from AND w.started_at < @to AND coalesce(w.model, '') = coalesce(v.model, '')) AS c
+        FROM {RaceFrom} WHERE {RaceWhere} GROUP BY v.model ORDER BY 2 DESC LIMIT 30
+        """);
+
+    /// <summary>The apps by kind (k), where they came from (k2), and version (k3): n visits, a people, b median milliseconds the app took to open.</summary>
+    public Task<List<Cut>> AppVersions(KartDb db) => Cuts(db, $"""
+        SELECT v.context->>'app' AS k, coalesce(v.context->>'app_store', '') AS k2, left(coalesce(v.context->>'app_version', ''), 20) AS k3, count(*) AS n, count(DISTINCT v.visitor_id) AS a,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(v.context#>'{Braces("hw,launch_ms")}')) AS b
+        FROM analytics_visits v WHERE {VisitWhere} AND v.context->>'app' <> '' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
+        """);
+
+    /// <summary>How the run before each app visit ended, where the device says: k 'crash', 'anr', 'memory', 'web_process', or 'normal'; n visits, a people.</summary>
+    public Task<List<Cut>> AppEnds(KartDb db) => Cuts(db, $"""
+        SELECT left(v.context#>>'{Braces("hw,last_exit,reason")}', 20) AS k, count(*) AS n, count(DISTINCT v.visitor_id) AS a
+        FROM analytics_visits v WHERE {VisitWhere} AND v.context#>>'{Braces("hw,last_exit,reason")}' <> '' GROUP BY 1 ORDER BY 2 DESC
+        """);
+    /// <summary>A jsonb path. Its braces are doubled because the query text is a format string to EF.</summary>
+    static string Braces(string path) => "{{" + path + "}}";
 
     /// <summary>Loading, per device (k): n loads, a median and b slowest-tenth milliseconds to the title screen, c median kilobytes fetched.</summary>
     public Task<List<Cut>> Loading(KartDb db) => Cuts(db, $"""

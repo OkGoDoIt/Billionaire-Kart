@@ -14,14 +14,18 @@ const store = new Map();
 let clock = 1_800_000_000_000, n = 0;
 Date.now = () => clock;
 
-async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false } = {}) {
+const tab = new Map();   // this tab's own storage, which outlives a page but not the tab
+async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false, search = '?utm_source=check', referrer = 'https://example.com/a', site = false, type = 'navigate', hints = null, net = null } = {}) {
   const page = { sent: [], listeners: {}, tick: null, hidden: false };
   const g = globalThis;
   g.window = g;
-  g.location = { host, search: '?utm_source=check' };
-  g.document = { referrer: 'https://example.com/a', get hidden() { return page.hidden; }, addEventListener: (ev, fn) => { page.listeners[ev] = fn; } };
+  g.location = { host, search, origin: `http://${host}` };
+  g.BKTallyPage = site ? 'site' : undefined;
+  g.sessionStorage = { getItem: k => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, String(v)), removeItem: k => tab.delete(k) };
+  Object.defineProperty(g, 'performance', { configurable: true, value: { now: () => 0, getEntriesByType: () => [{ type }] } });
+  g.document = { referrer, get hidden() { return page.hidden; }, addEventListener: (ev, fn) => { page.listeners[ev] = fn; } };
   g.addEventListener = (ev, fn) => { page.listeners[ev] = fn; };
-  Object.defineProperty(g, 'navigator', { configurable: true, value: { language: 'en-US', hardwareConcurrency: 8 } });
+  Object.defineProperty(g, 'navigator', { configurable: true, value: { language: 'en-US', hardwareConcurrency: 8, userAgentData: hints && { getHighEntropyValues: async () => hints }, connection: net } });
   g.screen = { width: 390, height: 844 }; g.innerWidth = 390; g.innerHeight = 700; g.devicePixelRatio = 3;
   g.matchMedia = () => ({ matches: true });
   const fail = () => { throw new Error('storage is closed'); };
@@ -109,6 +113,55 @@ let visitor;
   await page.pass(15);
   const four = page.sent.at(-1);
   ok(four.e.some(e => e.n === 'load_fail' && e.p.tag === 'img') && four.e.some(e => e.n === 'error' && e.p.where === 'x.js:3:9'), 'a file that would not load and a script error are told apart');
+}
+
+// 2c. the website's front page, then the game: one visit, arriving the way the front page was arrived at
+const before = new Map(store);   // the checks after these two go on with the browser as it was
+{
+  store.clear(); tab.clear();
+  const front = await visit({ site: true, referrer: 'https://news.ycombinator.com/item?id=1', search: '?utm_campaign=launch' });
+  front.whenLeaving(() => ({ screen: 'front', part: 'tracks' }));
+  front.track('page', { name: 'front' });
+  await front.page.pass(15);
+  const first = front.page.sent[0];
+  ok(first.v.site === true && !first.v.game && first.active === 0 && first.v.nth === 1 && JSON.parse(store.get('billionaire-kart-tally')).visits === 0, 'reading the front page is reported, and does not count as having played');
+  front.track('press', { to: '/play', play: true });
+  front.page.hidden = true; front.page.listeners.pagehide();   // the request may or may not make it out; the game carries the rest either way
+  const game = await visit({ referrer: 'http://localhost:5210/', search: '' });
+  game.track('boot', { ms: 900 });
+  await game.page.pass(15);
+  const b = game.page.sent.at(-1), all = [...first.e, ...front.page.sent.slice(1).flatMap(x => x.e), ...game.page.sent.flatMap(x => x.e)];
+  ok(b.v.visit === first.v.visit && b.v.started === first.v.started && b.v.game === true && !b.v.site && b.v.nth === 1, 'the game carries the same visit on, as its first');
+  ok(b.v.ref === 'https://news.ycombinator.com/item?id=1' && b.v.utm_campaign === 'launch' && b.v.landing === 'home', 'and still says who sent the visitor to the front page');
+  ok([...new Map(all.map(e => [e.s, e.n])).entries()].sort((x, y) => x[0] - y[0]).map(([, name]) => name).join() === 'page,press,away,boot', 'its events carry on the numbering, none lost and none numbered twice');
+  ok(!tab.has('bk-visit'), 'the hand-over is used once');
+  game.page.hidden = true; game.page.listeners.pagehide();
+  const again = await visit({ site: true, referrer: 'https://news.ycombinator.com/item?id=1', search: '?utm_campaign=launch', type: 'back_forward' });
+  again.track('page', { name: 'front' }); await again.page.pass(15);
+  ok(again.page.sent.at(-1).v.visit === first.v.visit && again.page.sent.at(-1).e.at(-1).s > 4 && JSON.parse(store.get('billionaire-kart-tally')).visits === 1, 'Back to the front page is still the same visit');
+  again.page.hidden = true; again.page.listeners.pagehide();
+  const reload = await visit({ referrer: 'http://localhost:5210/', search: '', type: 'reload' });
+  reload.track('boot', {}); await reload.page.pass(15);
+  ok(reload.page.sent.at(-1).v.visit !== first.v.visit && reload.page.sent.at(-1).v.nth === 2, 'loading the game again is a new visit');
+  reload.page.hidden = true; reload.page.listeners.pagehide(); clock += 3600000;
+  const late = await visit({ referrer: 'http://localhost:5210/', search: '' });
+  late.track('boot', {}); await late.page.pass(15);
+  ok(late.page.sent.at(-1).v.visit !== reload.page.sent.at(-1).v.visit, 'and an hour later it is another, whatever the tab remembers');
+  store.clear(); tab.clear();
+}
+
+// 2d. what the device says of itself arrives a moment later, and a device that will not say is no trouble
+{
+  let changed = null;
+  const net = { type: 'wifi', effectiveType: '4g', downlink: 10, rtt: 50, addEventListener: (_, fn) => { changed = fn; } };
+  const { track, page } = await visit({ hints: { model: 'Pixel 10', platform: 'Android', platformVersion: '16.0.0' }, net });
+  track('boot', {}); await page.pass(15);
+  const v = page.sent.at(-1).v;
+  ok(v.ua.model === 'Pixel 10' && v.ua.version === '16.0.0' && v.net_type === 'wifi', 'the model, the system, and the connection go with the visit');
+  net.type = 'cellular'; changed(); await page.pass(15);
+  ok(page.sent.at(-1).v.net_type === 'cellular' && page.sent.at(-1).e.some(e => e.n === 'device' && e.p.network === 'cellular'), 'going from Wi-Fi to mobile data is recorded when it happens');
+  store.clear(); tab.clear();
+  for (const [k, v] of before) store.set(k, v);
 }
 
 // 3. storage that throws and a network that is down: the game hears nothing of it, and the events wait

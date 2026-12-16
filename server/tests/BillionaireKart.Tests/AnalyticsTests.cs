@@ -266,6 +266,82 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_person_is_followed_from_the_front_page_through_every_return_and_the_funnels_count_them()
+    {
+        await app.UseSettings();
+        var http = app.Http();
+        await using var gamer = await app.NewGamer();
+        const string iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Mobile/15E148 Safari/604.1";
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), day = 86_400_000;
+        string tag = "funnel" + Guid.NewGuid().ToString("N")[..8];   // keeps this test's people apart from the others'
+        Guid ann = Guid.NewGuid(), bob = Guid.NewGuid(), cat = Guid.NewGuid(), annFirst = Guid.NewGuid();
+        async Task Send(object v, long sent, object[] e, string agent = Chrome, string? cookie = null, string? from = null) =>
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, live = false, e }, agent, cookie, from))).StatusCode);
+        object Ev(string n, long t, int s, object p) => new { n, t, s, p };
+        object Race(int race, string track) => new { race, track, mode = "race", cc = 150, level = "normal", laps = 3, players = 1, racers = new[] { "elon" }, controls = new[] { "touch" } };
+
+        // Ann reads the front page, presses Play, and wins; the game carries the visit on under the same id
+        long t0 = now - 3 * day;
+        object Arrives(bool site) => new { visitor = ann, visit = annFirst, started = t0, landing = "home", utm_campaign = tag, utm_source = "newsletter", site = site ? true : (bool?)null, device = "phone", platform = "ios", screen = new[] { 402, 874 }, dpr = 3, tz = "Europe/Stockholm", tzo = 60 };
+        await Send(Arrives(true), now, [Ev("page", t0 + 100, 1, new { name = "front" })], iPhone, null, "1.128.0.5");
+        Assert.False(await Db(db => db.AnalyticsVisits.Where(v => v.Id == annFirst).Select(v => v.Opened).SingleAsync()));
+        await Send(Arrives(false), now, [Ev("press", t0 + 5000, 2, new { to = "/play", play = true }), Ev("boot", t0 + 8000, 3, new { ms = 2100 }), Ev("screen", t0 + 9000, 4, new { name = "main" }),
+            Ev("race_start", t0 + 20_000, 5, Race(1, "davos")), Ev("race_end", t0 + 100_000, 6, new { race = 1, track = "davos", mode = "race", outcome = "finished", rank = 1, time = 78.5, progress = 1 }), Ev("share", t0 + 110_000, 7, new { how = "shared", id = "ann" + tag })], iPhone, gamer.Cookie, "1.128.0.5");
+        var first = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.Id == annFirst));
+        Assert.True(first.Opened);
+        // an iPhone does not say which it is; its screen narrows it down, and Safari's version is the system's
+        Assert.StartsWith("iPhone 16 Pro, 17", first.Model);
+        Assert.Equal(("iOS 27.1", "Telstra Pty Ltd"), (first.System, first.Provider));
+        // two days later she is back, and quits a race
+        await Send(new { visitor = ann, visit = Guid.NewGuid(), started = now - day, nth = 2, landing = "home", utm_campaign = tag, device = "phone", platform = "ios", tzo = 60, net_type = "wifi" }, now,
+            [Ev("boot", now - day + 900, 1, new { ms = 700 }), Ev("race_start", now - day + 9000, 2, Race(1, "bliss-hills")), Ev("race_end", now - day + 30_000, 3, new { race = 1, track = "bliss-hills", mode = "race", outcome = "quit", progress = 0.4 }), Ev("error", now - day + 31_000, 4, new { message = "{0} broke", where = "hud.js:1:1" })], iPhone, gamer.Cookie);
+        // Bob never gets past the front page; Cat comes by Ann's shared result, on an app that knows its phone, and only looks around
+        await Send(new { visitor = bob, visit = Guid.NewGuid(), started = now - day, landing = "home", utm_campaign = tag, site = true }, now, [Ev("page", now - day + 50, 1, new { name = "front" }), Ev("away", now - day + 4000, 2, new { screen = "front", part = "racers" })]);
+        await Send(new { visitor = cat, visit = Guid.NewGuid(), started = now - day, landing = "challenge", share = "ann" + tag, utm_campaign = tag, browser = "app", app = "android", app_version = "1.0", device = "phone", hw = new { model = "SM-S938B", os_version = "16", network = "cellular", launch_ms = 640, last_exit = new { reason = "crash" } } }, now,
+            [Ev("boot", now - day + 800, 1, new { ms = 800 }), Ev("screen", now - day + 2000, 2, new { name = "main" }), Ev("device", now - day + 9000, 3, new { network = "wifi" })]);
+        var app_visit = await Db(db => db.AnalyticsVisits.AsNoTracking().SingleAsync(v => v.VisitorId == cat));
+        Assert.Equal(("Samsung Galaxy S25 Ultra", "Android 16", "cellular"), (app_visit.Model, app_visit.System, app_visit.Connection));
+
+        var admin = await AdminTests.SignedIn(app);
+        async Task<string> Page(string query) { var res = await admin.GetAsync("/admin/analytics" + query); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, query + "\n" + html); return html; }
+        static string[] Figures(string html) => [.. System.Text.RegularExpressions.Regex.Matches(html, "class=\"step\"><span>([^<]+)</span>.*?class=\"figure\">([0-9,]+)<").Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}")];
+
+        // within a visit: of two who saw the front page one pressed Play, raced, and finished
+        Assert.Equal(["Saw the front page 2", "Pressed Play 1", "Started a race 1", "Finished a race 1", "Won a race 1", "Finished a race, again 1"],
+            Figures(await Page($"?days=7&campaign={tag}&view=journeys&step=front&step=play&step=started&step=finished&step=won&step=finished")));
+        // the same step twice needs it to happen twice
+        Assert.Equal(["Arrived 4", "Finished a race 1", "Finished a race, again 0"], Figures(await Page($"?days=7&campaign={tag}&view=journeys&step=arrived&step=finished&step=finished")));
+        // over time: three people arrived, one raced, and she came back
+        var overTime = await Page($"?days=7&campaign={tag}&view=journeys&step=arrived&step=started&step=returned&per=person&compare=device");
+        Assert.Equal(["Arrived 3", "Started a race 1", "Came back another day 1"], Figures(overTime));
+        Assert.Contains("2 stopped here", overTime);
+        Assert.Contains("2 people who stopped after “Arrived”", await Page($"?days=7&campaign={tag}&view=people&step=arrived&step=started&per=person&stopped=0"));
+        // where visits go: one of the two that saw the front page went on to the main menu
+        Assert.Contains("The main menu", await Page($"?days=7&campaign={tag}&view=journeys&path=front"));
+        // the figures about playing leave out whoever only read the front page
+        Assert.Contains("<div class=\"hero-figure\">2</div>", await Page($"?days=7&campaign={tag}"));
+        var devices = await Page($"?days=7&campaign={tag}&view=devices");
+        foreach (var shown in new[] { "Samsung Galaxy S25 Ultra", "Mobile data", "Telstra Pty Ltd", "It crashed", "Android 16" }) Assert.Contains(shown, devices);
+
+        // Ann's own page, by her browser and by her online player: how she came, both visits, her racing, her public name, and whom she brought
+        foreach (var link in new[] { $"/person?id={ann}", $"/person?player={gamer.Id}" })
+        {
+            var html = await Page(link);
+            var player = await Db(db => db.Players.AsNoTracking().SingleAsync(p => p.Id == gamer.Id));
+            foreach (var shown in new[] { BillionaireKart.Server.Pages.Admin.Fmt.Handle(player.HandleTitle, player.HandleNumber), "newsletter", "First visit", "Pressed Play", "Finished 1st at Davos Circuit", "Quit Bliss Hills 40% of the way round", "{0} broke", "People they brought", "by a shared result" }) Assert.Contains(shown, html);
+        }
+        var catPage = await Page($"/person?id={cat}");
+        Assert.Contains("Brought by", catPage);
+        Assert.Contains("Switched to Wi-Fi", catPage);
+        Assert.Contains("Front page only", await Page($"/person?id={bob}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/admin/analytics/person?id={Guid.NewGuid()}")).StatusCode);
+        // whatever is asked, it answers
+        foreach (var query in new[] { "?view=people", "?view=people&order=wins&p=9", "?view=people&order=%27&stopped=99&step=arrived", "?view=journeys&step=nonsense&step=%27%3B--&per=person", "?days=365&view=journeys&step=returned&step=arrived&step=returned&compare=country",
+            "?view=journeys&start=screen:main&path=screen:main&path=race", "?view=journeys&start=%27%20OR%201=1&path=%27", "?days=30&view=journeys&track=davos&compare=track", "?view=devices&model=Samsung%20Galaxy%20S25%20Ultra", "?days=1&by=provider&connection=wifi", "?by=os" }) await Page(query);
+        Assert.Equal(HttpStatusCode.Redirect, (await app.Http().GetAsync($"/admin/analytics/person?id={ann}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Limits_hold_and_old_visits_are_let_go()
     {
         var http = app.Http();

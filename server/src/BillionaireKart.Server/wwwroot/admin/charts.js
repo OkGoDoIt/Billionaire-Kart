@@ -216,6 +216,18 @@ document.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse')
 document.addEventListener('pointerdown', ev => { tipFrom(ev); if (!tipOf(ev) && !(ev.target instanceof Element && ev.target.closest('bk-trend, bk-stack'))) hideTip(); });
 document.addEventListener('scroll', () => { hideTip(); marked = false; }, true);
 
+/* On a narrow screen the sections scroll sideways: begin with the open one in sight. */
+for (const row of document.querySelectorAll('.views, .tabs')) { const on = row.querySelector('.on'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }
+
+/* A form of choices that shows its answer as soon as one is changed (its button is for a page without scripts). */
+for (const form of document.querySelectorAll('form[data-submit]')) {
+  form.classList.add('live');
+  form.addEventListener('change', () => {
+    for (const field of form.elements) if (field.name && !field.value) field.disabled = true;   // an empty choice stays out of the address
+    form.requestSubmit();
+  });
+}
+
 customElements.define('bk-stack', Stack);
 customElements.define('bk-trend', Trend);
 customElements.define('bk-spark', Spark);

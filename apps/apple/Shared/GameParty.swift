@@ -35,9 +35,10 @@ enum GameParty {
         switch activity {
         case GameCenterIds.friendsActivity:
             guard let partyCode, !partyCode.isEmpty else { return URL(string: site + "?go=friends") }
-            if let room = room(code: partyCode) { return URL(string: site + "?room=" + room) }
-            // the page asks the server for this party's room; the first to arrive opens it
-            return partyCode.range(of: #"^[A-Z0-9]{2,6}-[A-Z0-9]{2,6}\z"#, options: .regularExpression) != nil ? URL(string: site + "?c=" + partyCode) : nil
+            // the address that Apple itself gives to a device without activities. The page reads the room in a number of ours;
+            // for one of Apple's codes it asks the server, and the first to arrive opens the room
+            return partyCode.range(of: #"^[A-Z0-9]{2,6}-[A-Z0-9]{2,6}\z"#, options: .regularExpression) != nil
+                ? URL(string: site + "?a=\(activity)&c=\(partyCode)") : nil
         case GameCenterIds.trialActivity:
             guard let board = GameCenterIds.boardIds.first(where: { $0.value == properties["board"] })?.key,
                   let track = board.split(separator: "_", maxSplits: 1).last else { return URL(string: site + "?go=trial") }

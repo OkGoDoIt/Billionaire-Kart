@@ -121,7 +121,8 @@ export function look() {
  *
  * Three degrees of knowing, never mixed up:
  *   certain   the app itself saw the page's process, or the whole app, end by a fault
- *   likely    the same tab came straight back without its page having said goodbye, or the app ended while it was in use
+ *   likely    the same tab came straight back without its page having said goodbye; or the app ended while it was in use; or
+ *             the page was gone in the seconds in which a race is built, the heaviest of all, when nobody quits a browser
  *   possible  a page on the screen is just gone: a crash, or a browser forced to quit, or an empty battery
  * A page that was off the screen is none of these: systems end those all the time.
  */
@@ -141,7 +142,7 @@ export async function ended(app, died, missing = () => {}) {
     if (t.hid && !word) continue;
     if (!word && globalThis.document?.wasDiscarded) continue;   // the browser put the tab away itself
     if (!word && died?.some(d => d.away && near(d))) continue;
-    const sure = word ? word.sure || 'certain' : !app && tab && gap < SAME_TAB_MS ? 'likely' : 'possible';
+    const sure = word ? word.sure || 'certain' : !app && tab && gap < SAME_TAB_MS || t.doing === 'building' ? 'likely' : 'possible';
     const end = word?.at ? Math.max(word.at, t.at) : t.at;
     const { at, sure: _, away, id: _id, kind, ...shell } = word || {};
     out.push({

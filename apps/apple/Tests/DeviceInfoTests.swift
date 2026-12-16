@@ -42,19 +42,47 @@ final class DeviceInfoTests: XCTestCase {
         for (a, b) in [(nil, t), (t, nil), (t, t.addingTimeInterval(-1)), (t, t.addingTimeInterval(3600))] { XCTAssertNil(DeviceInfo.launchMs(from: a, to: b)) }
     }
 
-    func testAWebProcessThatEndedIsReportedByTheNextLaunchAlone() {
+    /// The page that is loaded in place of the one that died hears of it in the same run; a launch that comes first hears of it then.
+    func testAWebProcessThatEndedIsToldToTheNextPageAndOnce() {
+        func at(_ d: DeviceInfo) -> Int? { (info(d)["lastExit"] as? [String: Any])?["at"] as? Int }
         let a = launch()
         a.webProcessEnded()
-        XCTAssertNil(info(a)["lastExit"], "this run's own end is for the next one")
-        let b = launch()
-        b.webProcessEnded()   // its own, before anybody asked about the one before
-        for _ in 0..<2 {      // the same for every page of a launch
-            let e = info(b)["lastExit"] as? [String: Any]
-            XCTAssertEqual(e?["reason"] as? String, "web_process")
-            XCTAssertEqual(Double(e?["at"] as? Int ?? 0) / 1000, Date().timeIntervalSince1970, accuracy: 60)
-        }
-        XCTAssertNotNil(info(launch())["lastExit"])
-        XCTAssertNil(info(launch())["lastExit"])
+        let told = at(a)
+        XCTAssertEqual(Double(told ?? 0) / 1000, Date().timeIntervalSince1970, accuracy: 60)
+        XCTAssertEqual(at(a), told, "the same for every page until the next one ends")
+        XCTAssertNil(at(launch()), "told already")
+        launch().webProcessEnded()   // nobody asked any more
+        XCTAssertTrue(told != nil && info(launch())["lastExit"] != nil)
+    }
+
+    /// What went wrong waits on disk until a page takes it, says how the run before ended, and keeps to the player's switch.
+    func testProblemsWaitForAPage() {
+        func log() -> ProblemLog { ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] }) }
+        func kinds(_ l: ProblemLog) -> [String] { l.pending.map { "\($0["kind"]!)\($0["away"] as? Bool == true ? " away" : "")" } }
+        let a = log()
+        XCTAssertEqual(kinds(a), [])
+        a.state("active")
+        a.note("app_hang", ["ms": 3000], id: "one"); a.note("app_hang", id: "one")
+        XCTAssertEqual(kinds(a), ["app_hang"], "the same report twice is one")
+        a.pageEnded(away: false, phase: "ready", screen: "race"); Thread.sleep(forTimeInterval: 0.3)
+        let b = log()   // the run before was in use to its end
+        XCTAssertEqual(kinds(b), ["app_hang", "page_ended", "page_ended"])
+        XCTAssertEqual(b.pending.last?["sure"] as? String, "likely"); XCTAssertNil(b.pending.last?["at"])
+        XCTAssertNotNil(BridgeHost.json(["problems": b.pending]))
+        b.taken(b.pending.compactMap { $0["id"] as? String }); b.state("background"); Thread.sleep(forTimeInterval: 0.3)
+        let c = log()
+        XCTAssertEqual(kinds(c), ["page_ended away"])
+        c.share(false); c.note("app_hang"); c.state("ended"); Thread.sleep(forTimeInterval: 0.3)
+        let d = log()
+        XCTAssertEqual(kinds(d), []); XCTAssertFalse(d.sharing)
+        for i in 0..<40 { d.share(true); d.note("app_hang", id: "\(i)") }
+        XCTAssertEqual(d.pending.count, ProblemLog.most)
+    }
+
+    func testAStackFromMetricKitIsReadFromTheThreadThatFailed() {
+        let json = #"{"callStackPerThread":true,"callStacks":[{"threadAttributed":false,"callStackRootFrames":[{"binaryName":"idle","offsetIntoBinaryTextSegment":1}]},{"threadAttributed":true,"callStackRootFrames":[{"binaryName":"libsystem_kernel.dylib","offsetIntoBinaryTextSegment":40,"subFrames":[{"binaryName":"BillionaireKart","offsetIntoBinaryTextSegment":123}]}]}]}"#
+        XCTAssertEqual(Diagnostics.lines(Data(json.utf8)), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])
+        XCTAssertEqual(Diagnostics.name(type: 1, signal: 11), "EXC_BAD_ACCESS SIGSEGV")
     }
 
     func testChangesGoToAPageThatAskedOnceASecondAndTheLastStateGetsThrough() {

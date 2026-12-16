@@ -39,6 +39,9 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
     [GeneratedRegex(@"\b[A-Za-z_$]{1,2}(?=\.\w)")]
     private static partial Regex ShortNames();
 
+    [GeneratedRegex(@"^\w*(Error|Exception): ")]
+    private static partial Regex ErrorName();
+
     /// <summary>What an address can carry (a room's code, a link's code) and mail addresses never reach the database: the page
     /// takes them out, and this does it again for the apps and for older pages.</summary>
     public static string Clean(string text) => Mail().Replace(AddressTail().Replace(text, "${at}"), "…@…");
@@ -127,10 +130,12 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
                 return Make(ProblemKind.Vanished, $"The game was gone {While(doing)}", from.Family, $"{from.Family}|{Group(doing)}", sure: "possible");
             case "error":
             {
+                // Chrome and its relatives say "Uncaught TypeError: …" where the others only say the rest
+                if (message.StartsWith("Uncaught ", StringComparison.Ordinal)) message = message[9..];
                 var frames = maps.Parse(Text(p, "stack"), build, from.Edition);
                 var top = frames.FirstOrDefault(f => f.File != null && !f.File.StartsWith("vendor/", StringComparison.Ordinal)) ?? frames.FirstOrDefault(f => f.File != null);
                 var where = top != null ? $"{top.File}{(top.Function.Length > 0 ? " · " + top.Function : "")}" : Text(p, "where") is { } w ? w.Split(':')[0] : null;
-                var plain = Plain(message);
+                var plain = Plain(ErrorName().Replace(message, ""));
                 return Make(ProblemKind.Error, message.Length > 0 ? message : "A script error without words", where, $"{Text(p, "on")}|{plain}|{where}", frames.Count > 0 ? string.Join('\n', frames) : null);
             }
             case "load_fail":

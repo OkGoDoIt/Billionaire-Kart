@@ -22,6 +22,10 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private lazy var versions = GameVersions(shipped: gameRoot, dir: support.appendingPathComponent("game", isDirectory: true), origin: config.liveOrigin)
     private lazy var loader = LoadController(config: config, bridge: bridge, versions: versions)
     /// What the game runs on, for its play statistics.
+    /// What went wrong outside the page, until it has reached the server.
+    private lazy var problems = ProblemLog(folder: support, server: config.liveOrigin,
+                                           facts: { [unowned self] in DeviceInfo.facts(os: "macos", form: "desktop", version: self.shellVersion, build: self.versions.running.sha) })
+    private var diagnostics: Diagnostics?
     private lazy var device = DeviceInfo(versions: versions, folder: support) { [weak self] in self?.bridge.send(event: "device.changed", data: $0) }
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     private lazy var control = WindowControl(content: self, file: support.appendingPathComponent("window.json"))
@@ -102,7 +106,19 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             self?.cover(false)
             if let self, let asked = self.asking { self.view.window?.endSheet(asked, returnCode: .abort) }   // the page is here after all
         }
-        loader.onStopped = { [weak self] in self?.askAfterStop(crashed: $0) }
+        loader.onStopped = { [weak self] in
+            self?.askAfterStop(crashed: $0)
+            self?.problems.send()   // no page is coming to take them
+        }
+        loader.onProblem = { [weak self] in self?.problems.note($0, $1) }
+        loader.onPageEnded = { [weak self] away in
+            guard let self else { return }
+            self.problems.pageEnded(away: away, phase: self.loader.phase.rawValue, screen: self.loader.lastScreen)
+        }
+        problems.onChange = { [weak self] in self?.bridge.scheduleRebuild() }
+        problems.state("active")
+        problems.wait()
+        diagnostics = Diagnostics(log: problems)
         loader.onScreen = { [weak self] in self?.services.screenChanged($0) }
     }
 
@@ -140,6 +156,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     }
 
     func willQuit() {
+        problems.state("ended")
         control.save()
         store.flush()
     }
@@ -149,7 +166,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             "platform": "macos", "os": "macos", "form": "desktop", "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "bundledBuild": bundledBuild, "kept": versions.onKept,
-            "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(),
+            "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "problems": problems.pending,
         ]
     }
 
@@ -181,6 +198,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
     private func seen(_ on: Bool) {
         holdAwake()
+        problems.state(on ? "active" : "background")
         guard on else {
             unseenAt = Date()
             return loader.wentToBackground()
@@ -217,7 +235,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo"])
+        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo", "problems"])
         #if DEBUG
         services = Services.attach(to: bridge, host: self, fake: config.fakeGameCenter)
         DebugTools.attach(to: bridge, window: control.window) { [weak self] on in
@@ -241,6 +259,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             self.wantsAwake = on
             self.holdAwake()
         }
+        problems.listen(on: bridge)
         bridge.onRequest("device.info", cap: "deviceInfo") { [weak self] a, reply in
             guard a.isEmpty else { return reply(.failure(.invalid("device.info"))) }
             guard let self else { return }

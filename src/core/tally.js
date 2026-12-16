@@ -299,7 +299,7 @@ async function findEnded() {
     if (taken.includes(id)) continue;
     // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
     if (kind !== 'page_ended') track('app_problem', { kind, ...p, uid: id }, at);
-    else if (!p.away && at) track('crash', { sure: p.sure || 'certain', by: p.by, doing: 'starting', app: p }, at);
+    else if (!p.away && at) track('crash', { sure: p.sure || 'certain', by: p.by, doing: 'starting', app: p, uid: id }, at);
     else if (at) track('page_ended', { by: p.by, away: true });
     taken.push(id);
   }

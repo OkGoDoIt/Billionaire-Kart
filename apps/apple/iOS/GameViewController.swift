@@ -29,6 +29,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private lazy var device = DeviceInfo(
         versions: versions, folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
+    /// What went wrong outside the page, until it has reached the server.
+    private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin,
+                                           facts: { [unowned self] in DeviceInfo.facts(os: self.os, form: self.form, version: self.shellVersion, build: self.versions.running.sha) })
+    private var diagnostics: Diagnostics?
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// The player's own music, read before the first page is there.
     private let audio = AudioWatch()
@@ -122,7 +126,19 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.showSplash(true) }
-        loader.onStopped = { [weak self] _ in self?.showStopped() }
+        loader.onStopped = { [weak self] _ in
+            self?.showStopped()
+            self?.problems.send()   // no page is coming to take them
+        }
+        loader.onProblem = { [weak self] in self?.problems.note($0, $1) }
+        loader.onPageEnded = { [weak self] away in
+            guard let self else { return }
+            self.problems.pageEnded(away: away, phase: self.loader.phase.rawValue, screen: self.loader.lastScreen)
+        }
+        problems.onChange = { [weak self] in self?.bridge.scheduleRebuild() }
+        problems.state("active")
+        problems.wait()
+        diagnostics = Diagnostics(log: problems)
         loader.onCommit = { [weak self] in self?.showSplash(false) }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
@@ -245,7 +261,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
-            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others,
+            "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others, "problems": problems.pending,
         ]
     }
 
@@ -267,6 +283,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func lifecycle(pause: Bool, reason: String) {
         if pause { audio.rest() } else { audio.look() }
+        problems.state(reason == "background" && pause ? "background" : pause || reason == "background" ? "inactive" : "active")
         bridge.send(event: pause ? "app.pause" : "app.resume", data: ["reason": reason])
         if pause {
             haptics?.stop(reason: reason)
@@ -295,7 +312,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots", "audioMix"]
+        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo", "screenshots", "audioMix", "problems"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
         #if DEBUG
@@ -323,6 +340,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { [weak self] _ in
             self?.bridge.send(event: "app.screenshot")
         }
+        problems.listen(on: bridge)
         bridge.onRequest("device.info", cap: "deviceInfo") { [weak self] a, reply in
             guard a.isEmpty else { return reply(.failure(.invalid("device.info"))) }
             guard let self else { return }

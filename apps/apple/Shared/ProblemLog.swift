@@ -1,0 +1,182 @@
+import Foundation
+#if os(iOS)
+import UIKit
+import os
+#endif
+
+/// What went wrong outside the page, kept on disk until it has reached the server (docs/problems.md, "From the apps"): how
+/// a page's process ended, every reload the app decided on, a start that failed, how the run before this one ended, and
+/// what MetricKit brings (Diagnostics.swift).
+///
+/// The next page gets the list at its first line (BKShell.problems), sends it with the play statistics, and answers
+/// `problems.taken`. What no page has taken after `patience`, because none came up, goes from here. The player's switch
+/// for statistics holds: the page says `problems.sharing`, and while it is off nothing is kept and nothing is sent.
+/// Everything on the main thread, but the writing.
+final class ProblemLog {
+    static let most = 20, patience: TimeInterval = 45
+
+    private let file: URL, run: URL
+    private let address: URL?
+    /// What the app is, for a report that goes without a page.
+    private let facts: () -> [String: Any]
+    private let disk = DispatchQueue(label: "com.okgodoit.billionairekart.problems")
+    private(set) var sharing = true
+    /// The oldest first: { id, kind, at?, … }, plain JSON.
+    private(set) var pending: [[String: Any]] = []
+    /// The list that BKShell carries has changed.
+    var onChange: () -> Void = {}
+    private var waiting: DispatchWorkItem?
+    private var sending = false
+    /// The system's last word that memory is short.
+    private var warnedAt: Date?
+
+    init(folder: URL, server: String, facts: @escaping () -> [String: Any]) {
+        file = folder.appendingPathComponent("problems.json")
+        run = folder.appendingPathComponent("run.json")
+        address = URL(string: server + "/api/problem")
+        self.facts = facts
+        if let saved = (try? Data(contentsOf: file)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
+            sharing = saved["sharing"] as? Bool ?? true
+            pending = saved["list"] as? [[String: Any]] ?? []
+        }
+        lookBack()
+        #if os(iOS)
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.warnedAt = Date()
+            BKLog.say("memory: the system asks for some back; \(ProblemLog.memoryLeft().map(String.init) ?? "?") MB left for the app")
+        }
+        #endif
+    }
+
+    // MARK: the run before this one
+
+    /// How the app stands, written down at each change: the next launch reads what the last one was.
+    func state(_ state: String) {
+        let data = try? JSONSerialization.data(withJSONObject: ["state": state, "at": ProblemLog.ms(Date())])
+        disk.sync { try? data?.write(to: run, options: .atomic) }
+    }
+
+    /// An app that was in use, and did not say that it was being put away, was ended: by a crash, or by the system (in the
+    /// foreground that is memory), or the whole device went off. MetricKit may name it later. One that was off the screen was
+    /// closed by the player or the system, as every app is.
+    private func lookBack() {
+        guard let last = (try? Data(contentsOf: run)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+              let state = last["state"] as? String else { return }
+        if state == "active" { note("page_ended", ["by": "app", "sure": "likely"], at: nil) }
+        else if state != "ended" { note("page_ended", ["by": "app", "away": true], at: nil) }
+    }
+
+    // MARK: the list
+
+    func note(_ kind: String, _ details: [String: Any] = [:], at: Date? = Date(), id: String = UUID().uuidString) {
+        guard sharing, !pending.contains(where: { $0["id"] as? String == id }) else { return }
+        var p = details
+        p["kind"] = kind
+        p["id"] = id
+        if let at { p["at"] = ProblemLog.ms(at) }
+        pending.append(p)
+        if pending.count > ProblemLog.most { pending.removeFirst(pending.count - ProblemLog.most) }
+        BKLog.say("problem: \(kind) \(details["message"] as? String ?? details["by"] as? String ?? "")")
+        save()
+        onChange()
+        wait()
+    }
+
+    /// The page's process ended. `away`: off the screen, where the system takes memory back whenever it likes.
+    func pageEnded(away: Bool, phase: String, screen: String?) {
+        var p: [String: Any] = ["by": "web_process", "away": away, "phase": phase]
+        p["screen"] = screen
+        p["left_mb"] = ProblemLog.memoryLeft()   // the app's own allowance, not the page's: Apple tells nobody that one
+        p["warned"] = warnedAt.map { Int(Date().timeIntervalSince($0)) }
+        p["thermal"] = DeviceInfo.word(for: ProcessInfo.processInfo.thermalState)
+        note("page_ended", p)
+    }
+
+    func taken(_ ids: [String]) {
+        let n = pending.count
+        pending.removeAll { ids.contains($0["id"] as? String ?? "") }
+        guard pending.count != n else { return }
+        save()
+        onChange()
+    }
+
+    func share(_ on: Bool) {
+        guard on != sharing else { return }
+        sharing = on
+        if !on { pending = [] }
+        save()
+        onChange()
+    }
+
+    private func save() {
+        let data = try? JSONSerialization.data(withJSONObject: ["sharing": sharing, "list": pending])
+        disk.async { [file] in
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data?.write(to: file, options: .atomic)
+        }
+    }
+
+    // MARK: without a page
+
+    /// Give a page its time to take them; then they go from here.
+    func wait() {
+        waiting?.cancel()
+        guard !pending.isEmpty else { return }
+        let w = DispatchWorkItem { [weak self] in self?.send() }
+        waiting = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + ProblemLog.patience, execute: w)
+    }
+
+    /// Now: no page is coming any more.
+    func send() {
+        guard sharing, !sending, !pending.isEmpty, let address else { return }
+        let list = pending, now = ProblemLog.ms(Date())
+        let events: [[String: Any]] = list.map { p in
+            var d = p
+            d["id"] = nil
+            let ended = p["kind"] as? String == "page_ended"
+            if ended {
+                d["sure"] = p["sure"] ?? "certain"
+                d["doing"] = "starting"   // no page has come up since to tell of more
+                d["kind"] = nil
+            }
+            return ["id": p["id"] ?? "", "n": ended ? "crash" : "app_problem", "t": p["at"] ?? now, "p": d]
+        }.filter { ($0["p"] as? [String: Any])?["away"] as? Bool != true }
+        var request = URLRequest(url: address)
+        request.httpMethod = "POST"
+        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["sent": now, "app": facts(), "list": events])
+        let ids = list.compactMap { $0["id"] as? String }
+        guard !events.isEmpty else { return taken(ids) }
+        sending = true
+        URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.sending = false
+                BKLog.say("problem: sent \(events.count) without a page (\(status))")
+                if (200..<300).contains(status) || status == 400 || status == 413 { self.taken(ids) }   // else they stay for the next launch
+            }
+        }.resume()
+    }
+
+    /// The page's two words about the list.
+    func listen(on bridge: BridgeHost) {
+        bridge.onNotice("problems.taken", cap: "problems") { [weak self] a in self?.taken((a["ids"] as? [Any] ?? []).prefix(64).compactMap { $0 as? String }) }
+        bridge.onNotice("problems.sharing", cap: "problems") { [weak self] a in if let on = a.bool("on") { self?.share(on) } }
+    }
+
+    // MARK: facts
+
+    static func ms(_ d: Date) -> Int { Int(d.timeIntervalSince1970 * 1000) }
+
+    /// What this process may still use before the system ends it, in MB; nil where the system does not say.
+    static func memoryLeft() -> Int? {
+        #if os(iOS) && !targetEnvironment(simulator)
+        let left = os_proc_available_memory()
+        return left > 0 ? left >> 20 : nil
+        #else
+        return nil
+        #endif
+    }
+}

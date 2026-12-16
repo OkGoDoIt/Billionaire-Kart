@@ -171,7 +171,7 @@ export class Input {
       // in an app with no real keyboard (a TV remote), keys drive the menus but join no one: the remote's Center is
       // Enter, which a shared keyboard's Player 2 owns (src/core/keyboard.js), so its keys count as the solo keyboard
       const remote = !!shell && !hasKeyboard(), dev = remote ? 'kb' : this._kbDeviceFor(code);
-      if (!remote && this.onJoinKey?.(dev)) { e.preventDefault(); return; }
+      if (!remote && this.onJoinKey?.(dev, code)) { e.preventDefault(); return; }
       if (menuKey(code) && this._menu(menuKey(code), dev)) e.preventDefault();
       if (code === 'KeyR' || code === 'Backslash') { const d = this._rescueDevice(code); if (d) this._menu('reset', d); }
       if (code === 'KeyM') this._menu('mute', 'kb');

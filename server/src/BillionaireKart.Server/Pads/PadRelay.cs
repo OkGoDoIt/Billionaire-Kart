@@ -164,6 +164,8 @@ public sealed class PadRelay : IDisposable
                 }
                 else if (at.Value.Seat < 0) FromScreen(me, at.Value.Pairing, t, m);
                 else if (t == "leave") { Leave(at.Value.Pairing, at.Value.Seat, me); return; }
+                else if (t == "say" && m.TryGetProperty("m", out var said) && said.ValueKind == JsonValueKind.Object)
+                    at.Value.Pairing.Screen?.Send($$"""{"t":"say","seat":{{at.Value.Seat}},"m":{{said.GetRawText()}}}""");
             }
         }
     }
@@ -366,7 +368,7 @@ public sealed class PadRelay : IDisposable
                     else if (now - seat.LostAt > s.SeatHoldSeconds * 1000)
                     {
                         p.Seats[i] = null;
-                        p.Screen?.Send($$"""{"t":"phone","seat":{{i}},"on":false,"left":true}""");
+                        p.Screen?.Send($$"""{"t":"phone","seat":{{i}},"on":false,"left":true,"late":true}""");
                     }
                 }
                 if (p.Screen == null && now - p.ScreenLostAt > s.RoomIdleMinutes * 60_000) End(p, "ended");

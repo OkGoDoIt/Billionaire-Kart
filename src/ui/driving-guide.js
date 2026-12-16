@@ -21,10 +21,8 @@ export class DrivingGuide {
     const i = this.input, assigned = i.assign[this.kart.playerIndex];
     let device = assigned === 'any' ? i.lastDevice : assigned;
     let family = '';
-    if (device.startsWith('phone')) {   // a phone as a controller: the touch words for the touch controls; the other layouts say what they do on the phone
-      if (i.phones?.layout(device) !== 'thumbs') return null;
-      return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
-    }
+    // a phone as a controller has the touch controls
+    if (device.startsWith('phone')) return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
     if (device.startsWith('pad')) {
       const pad = navigator.getGamepads?.()[+device.slice(3)];
       if (pad?.connected) family = padFamily(pad.id, pad.index);

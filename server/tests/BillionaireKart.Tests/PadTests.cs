@@ -101,6 +101,9 @@ public sealed class PadTests(TestApp app)
         Assert.Equal((1, 77), (frame[1], frame[6]));
         await screen.Send(new { t = "to", seat = 1, m = new { p = 2 } });
         Assert.Equal(2, (await one.Next("game")).GetProperty("m").Int("p"));
+        await one.Send(new { t = "say", m = new { racer = "elon" } });
+        var said = await screen.Next("say");
+        Assert.Equal((1, "elon"), (said.Int("seat"), said.GetProperty("m").Str("racer")));
 
         // A phone that drops: the screen hears, the place is kept, and the key (not the code) gives it back.
         one.Drop();

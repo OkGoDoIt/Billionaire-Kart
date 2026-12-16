@@ -4,35 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0b1026">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="robots" content="noindex">
 <title>Billionaire Kart</title>
 <base href="../">
-<!-- A phone as a controller for a race on another screen (docs/native/phone-controller.md). This is the plain page the
-     connection was built and measured with; the design replaces its markup and src/pad/test-page.js, and keeps
-     src/pad/phone.js. It must stay small: nothing here may load the 3D game. -->
+<!-- A phone as a controller for a race on another screen (docs/native/phone-controller.md). Opened from a QR code by a
+     phone that may never have seen the game, so it stays small: nothing here may load the 3D game. -->
 <link rel="icon" href="assets/icons/icon-48.png" sizes="48x48">
+<link rel="preload" href="assets/fonts/luckiestguy-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles/main.css">
+<link rel="stylesheet" href="styles/menu.css">
 <link rel="stylesheet" href="styles/touch.css">
+<link rel="stylesheet" href="styles/pad.css">
 <link rel="modulepreload" href="src/pad/phone.js">
-<style>
-  #root { position: absolute; inset: 0; }
-  #info { position: absolute; left: 50%; top: calc(8px + var(--safe-t)); transform: translateX(-50%); z-index: 6; text-align: center; font: 600 13px/1.5 var(--body); white-space: pre; pointer-events: none; }
-  #bar { position: absolute; left: calc(8px + var(--safe-l)); top: calc(8px + var(--safe-t)); z-index: 7; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
-  #bar button, #bar select, #ask input, #ask button { font: 600 13px var(--body); min-width: 40px; height: 32px; }
-  #ask { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; gap: 8px; background: #0b1026; text-align: center; }
-  #ask[hidden], #held[hidden] { display: none; }
-  #ask input { font-size: 28px; width: 6em; height: 48px; text-align: center; text-transform: uppercase; user-select: text; -webkit-user-select: text; touch-action: auto; }
-  #held { position: absolute; inset: 90px 0 0; display: flex; }
-  #held div { flex: 1; display: grid; place-content: center; border: 1px solid #fff6; font: 600 24px var(--body); touch-action: none; }
-  #held div.on { background: #2ee6a655; }
-</style>
+<link rel="modulepreload" href="src/core/input.js">
+<link rel="modulepreload" href="src/platform/platform.js">
 </head>
 <body>
-<div id="root"></div>
-<div id="held" hidden></div>
-<div id="info"></div>
-<div id="bar"><button data-p="up">Up</button><button data-p="down">Down</button><button data-p="left">Left</button><button data-p="right">Right</button><button data-p="confirm">OK</button><button data-p="back">Back</button><button data-p="pause">Pause</button><button id="leave">Leave</button><select id="layout"><option>thumbs</option><option>wheel</option><option>buttons</option></select><button id="tilt">Tilt</button></div>
-<form id="ask" hidden><div id="why"></div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code"><button>Join</button></form>
-<script type="module" src="src/pad/test-page.js"></script>
+<div class="pad plain"><div class="logo"><div class="logo-top">BILLIONAIRE</div><div class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></div></div><h1 class="pad-out">Connecting…</h1></div>
+<script type="module" src="src/pad/page.js"></script>
 </body>
 </html>

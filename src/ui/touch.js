@@ -25,6 +25,9 @@ const FLICK_AGAIN = 0.4;                // seconds before the same thumb can fli
 const GAS_GRACE = 0.22;                 // seconds the throttle holds after the thumb lifts, so re-gripping does not stall the kart
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 
+/** How far the left thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
+export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
+
 export class TouchControls {
   constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '' } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
@@ -43,7 +46,7 @@ export class TouchControls {
     this.lastItem = undefined;
 
     // ---- left thumb: steering, and tap for the item
-    const R = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
+    const R = thumbTravel;
     let sid = null, ox = 0, sx = 0, sy = 0, st0 = 0, smax = 0;
     this.tapWatch = null;   // { at, moved }: a touch that may still turn out to be a tap
     const placeStick = (x, y) => { const r = $.left.getBoundingClientRect(); $.stick.style.left = clamp(x - r.left, R() + 8, r.width - 8) + 'px'; $.stick.style.top = clamp(y - r.top, 40, r.height - 30) + 'px'; };

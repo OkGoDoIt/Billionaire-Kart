@@ -3,16 +3,21 @@
    and phones on others, two in Chromium with real touches and two in WebKit, each on a network of its own that the
    check can slow, hold, and cut.
      - the wire alone: frames lost, repeated, late, and out of order, and every press still counts exactly once
-     - without phones nothing of them is loaded, and the phone's page loads nothing of the 3D game (its size is printed)
-     - four phones join at the same moment and race in split screen, each driving its own kart; a fifth, and wrong codes
+     - every screen of it, at every size, with the longest names (tools/pad-looks.mjs)
+     - without phones nothing of them is loaded, and the phone's page loads nothing of the 3D game (its size is printed);
+       without the server the phone choice is not there
+     - four phones join at the same moment, pick their racers, and race in split screen, each driving its own kart; Player
+       1's phone starts it and works the menus; a fifth, and wrong codes
      - an item and a pause, once each; rumble and the item in hand arrive at the right phone
-     - a phone locks: its kart coasts, then the stand-in drives, then the phone has it back
-     - a phone leaves: the race pauses as for a controller, another phone takes the place, and Resume works from a phone
+     - a phone locks: its kart coasts, then the stand-in drives and the pane says so, then the phone has it back
+     - a phone leaves: the race goes on, and the next phone to join has that kart
      - the screen reloads, and the server restarts in the middle of a race: everyone is back with no tap
-     - two phones and a controller; tilt and two-button steering
+     - the race ends: places, Race again and Change track for Player 1, another racer for the others
+     - two phones and a controller; one player alone with a phone
      - the delay from thumb to kart: here, with 13 ms each way, and with 2% loss and up to 10 ms of jitter as well
-   Builds and starts the server itself, on port 5235 and a database of its own, and removes both.
-   Usage: node tools/pad-check.mjs [--out dir] [--quick] [--samples 150]     --quick: no delay measurements */
+   Builds and starts the server itself, with port 5235 for the screen and a database of its own, and removes both.
+   Usage: node tools/pad-check.mjs [--out dir] [--quick] [--samples 150] [--only looks] [--shots]
+     --quick: no delay measurements; --no-looks: not every screen either; --shots: pictures of every screen, in --out */
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, openSync, rmSync } from 'node:fs';
 import { createServer, connect } from 'node:net';
@@ -24,13 +29,16 @@ import { webkit } from 'playwright';
 import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
 import { Sender, Receiver } from '../src/pad/wire.js';
+import { looks } from './pad-looks.mjs';
 
 await takeSlot('phone controller check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2);
 const arg = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
-const out = resolve(arg('out', join(tmpdir(), 'bk-pad-check'))), QUICK = args.includes('--quick'), SAMPLES = +arg('samples', 150);
+const out = resolve(arg('out', join(tmpdir(), 'bk-pad-check'))), QUICK = args.includes('--quick'), SAMPLES = +arg('samples', 150), LOOKS = arg('only') === 'looks';
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-const PORT = 5235, DB = `billionaire_kart_pad_check_${process.pid}`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
+/* The game asks for a server only at the addresses it knows (src/core/server.js), and the screen reaches it through a proxy:
+   so the proxy has the known port, and the server any free one. */
+const SCREEN_PORT = 5235, PORT = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); }), DB = `billionaire_kart_pad_check_${process.pid}`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
@@ -53,7 +61,7 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); 
 
 /* ---------- a network for each device: a proxy that can delay, jitter, lose, hold, and cut ---------- */
 const nets = [];
-async function network() {
+async function network(port = 0) {
   const net = { ms: 0, jitter: 0, loss: 0, held: false, socks: new Set(), lost: 0 };
   const pipe = (from, to) => {
     let free = 0, waiting = [], busy = false;
@@ -78,7 +86,7 @@ async function network() {
     from.on('close', end); from.on('error', end);
   };
   const server = createServer(a => { a.setNoDelay(); const b = connect(PORT, '127.0.0.1'); b.setNoDelay(); net.socks.add(a); pipe(a, b); pipe(b, a); });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  await new Promise((r, no) => { server.once('error', no); server.listen(port, '127.0.0.1', r); });
   net.url = `http://127.0.0.1:${server.address().port}/`;
   net.cut = () => { for (const s of net.socks) s.destroy(); };
   net.close = () => { net.cut(); server.close(); };
@@ -98,11 +106,12 @@ async function startServer() {
 }
 
 try {
-  if (await fetch(`http://127.0.0.1:${PORT}/healthz`).then(() => true, () => false)) throw new Error(`something else is using port ${PORT}`);
   execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('createdb', [DB]);
   await startServer();
   browser = await launchBrowser();
+  if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
+  if (LOOKS) process.exit(fails ? 1 : 0);
   safari = await webkit.launch().catch(() => null);
   if (!safari) console.log('note: no WebKit here, so every phone runs in Chromium');
 
@@ -110,15 +119,23 @@ try {
   const watch = (page, name) => { page.on('pageerror', e => ok(false, `${name}: page error ${e.message}`)); return page; };
 
   /* ---------- the screen ---------- */
-  const tvNet = await network(), tvCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+  const tvNet = await network(SCREEN_PORT), tvCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await tvCtx.addInitScript(() => { window.__pads = []; Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads }); });
   const tv = watch(await tvCtx.newPage(), 'screen');
   const title = async (q = '') => { await tv.goto(tvNet.url + q); await until(tv, () => window.BK?.app?.menus?.screen?.spec.name === 'title', null, 120000); };
   await title();
   ok(await tv.evaluate(() => !BK.app.input.phones && !performance.getEntriesByType('resource').some(e => /\/src\/pad\//.test(e.name))), 'a game nobody pairs a phone with loads nothing for phones');
-  await title('?phones=1');
-  ok(await until(tv, () => /^[A-Z]{4}$/.test(BK.app.input.phones?.code || '') && document.querySelector('#phones-panel svg')), 'a screen shows a code and its QR code');
-  const code = await tv.evaluate(() => BK.app.input.phones.code), shown = () => tv.evaluate(() => BK.app.input.phones.list().map(s => `${s.device} ${s.player} ${s.state}`));
+  const screen = () => tv.evaluate(() => BK.app.menus.screen?.spec.name || null), on = (name, ms) => until(tv, n => BK.app.menus.screen?.spec.name === n, name, ms);
+  /** Quick Race, then this many players, as a player gets there. */
+  const join4 = async n => { await tv.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, cc: 100, level: 'easy' }; A.menus.reset('main'); A.menus.open('players'); }); await sleep(150); await tv.evaluate(n => document.querySelectorAll('.pcount')[n - 1].click(), n); return on('join'); };
+  await until(tv, () => BK.app.onlineState === 'ok');
+  ok(await tv.evaluate(() => {
+    const A = BK.app, look = state => { A.onlineState = state; A.flow = { mode: 'vs', players: 1 }; A.menus.reset('main'); A.onlineState = state; A.menus.open('players'); return [!document.querySelector('.pj-with').hidden, (A.menus.open('join', { n: 2 }), !!document.querySelector('.join-list'))]; };
+    const down = look('down'), up = look('ok'); A.onlineState = 'ok'; return !down[0] && down[1] && up[0] && !up[1];
+  }), 'with no connection to the server there is no phone choice, and controllers join as before');
+  await join4(2);
+  ok(await until(tv, () => /^[A-Z]{4}$/.test(BK.app.input.phones?.code || '') && document.querySelector('.pj-qr svg')), 'the Join screen shows a code and its QR code');
+  const code = await tv.evaluate(() => BK.app.input.phones.code);
   ok(await tv.evaluate(() => BK.app.input.phones.url === `${location.origin}/pad/#${BK.app.input.phones.code}`), 'the address in it is the phone page beside this game');
 
   /* ---------- phones ---------- */
@@ -142,7 +159,8 @@ try {
     return Object.assign(page, { net, cdp, who: name, chrome,
       gas: on => on ? put('r', 640, 250) : lift('r'), steer: async v => { if (v == null) return lift('l'); if (!at.l) await put('l', 200, 250); await put('l', 200 + v * 58, 250); },
       tap: async () => { await put('l', 200, 250); await sleep(40); await lift('l'); },
-      go: c => page.goto(`${net.url}pad/#${c}`), state: () => page.evaluate(() => BKPad.state), link: (v, ms) => until(page, w => window.BKPad?.state.link === w, v, ms), ended: w => until(page, v => window.BKPad?.state.link === 'ended' && BKPad.state.why === v, w) });
+      go: c => page.goto(`${net.url}pad/#${c}`), view: () => page.evaluate(() => document.querySelector('.pad').className + ' ' + document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), sees: (re, ms) => until(page, r => new RegExp(r).test(document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), re.source, ms),
+      press: label => page.evaluate(l => { const b = [...document.querySelectorAll('.pad button')].find(b => b.innerText.trim() === l || b.getAttribute('aria-label') === l); b?.click(); return !!b; }, label), state: () => page.evaluate(() => BKPad.state), link: (v, ms) => until(page, w => window.BKPad?.state.link === w, v, ms), ended: w => until(page, v => window.BKPad?.state.link === 'ended' && BKPad.state.why === v, w) });
   };
   const A = await phone('A'), B = await phone('B'), C = await phone('C', safari), D = await phone('D', safari), E = await phone('E', browser, true);
 
@@ -152,28 +170,41 @@ try {
   /* ---------- pairing ---------- */
   const wrong = code === 'BBBB' ? 'CCCC' : 'BBBB';
   await E.go(wrong);
-  ok(await E.ended('no_code'), 'a wrong code is refused');
-  await tv.evaluate(() => { const A = BK.app; A.flow = { mode: 'race', cc: 100, level: 'easy', players: 4 }; A.menus.reset('main'); A.menus.open('join', { n: 4 }); });
+  ok(await E.ended('no_code') && await E.sees(/No race has that code/i), 'a wrong code is refused');
   await Promise.all([A, B, C, D].map(p => p.go(code)));
   ok((await Promise.all([A, B, C, D].map(p => p.link('on')))).every(Boolean), 'four phones join at the same moment');
-  ok(new Set(await Promise.all([A, B, C, D].map(async p => (await p.state()).seat))).size === 4, 'and have a place each');
-  ok(await until(tv, () => BK.app.menus.screen?.spec.name === 'racers' && BK.app.flow.devices?.length === 4), 'scanning the code is joining: the split screen is full and moves on');
+  ok(await until(tv, () => BK.app.flow.devices.length === 4 && new Set(BK.app.flow.racers).size === 4 && document.querySelector('.pj.full')), 'and have a seat each, with a racer each');
   await E.evaluate(c => BKPad.join(c), code);
-  ok(await E.ended('full'), 'a fifth phone is told the screen is full');
-  const weight = files.reduce((n, [, b]) => n + b.length, 0), zipped = files.reduce((n, [p, b]) => n + (/\.(js|css|html)$|\/$/.test(p) ? gzipSync(b).length : b.length), 0);
-  ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 150 * 1024, `the phone's page is ${files.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
-
+  ok(await E.ended('full') && await E.sees(/All four seats are taken/i), 'a fifth phone is told the seats are taken');
+  const weigh = files.filter(([p]) => !/portraits/.test(p)), weight = weigh.reduce((n, [, b]) => n + b.length, 0), zipped = weigh.reduce((n, [p, b]) => n + (/\.(js|css|html)$|\/$/.test(p) ? gzipSync(b).length : b.length), 0);
+  ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 170 * 1024, `the phone's page is ${weigh.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
   ok(await A.evaluate(() => window.__awake > 0) && await E.evaluate(() => window.__posts.some(m => m.cmd === 'screen.keepAwake' && m.args.on)), 'a phone keeps its screen on, in a browser and in the app');
-  if (safari) ok(await C.evaluate(() => !BKPad.canFeel) && await A.evaluate(() => BKPad.canFeel), 'Safari cannot vibrate, and the phone says so');
 
-  /* ---------- the menus, then a race of four ---------- */
-  const players = await Promise.all([A, B, C, D].map(async p => { await until(p, () => BKPad.state.game.p > 0); return (await p.state()).game.p; }));
-  const byPlayer = [A, B, C, D].sort((x, y) => players[[A, B, C, D].indexOf(x)] - players[[A, B, C, D].indexOf(y)]);
-  ok([...players].sort().join() === '1,2,3,4' && (await byPlayer[0].state()).game.lead && !(await byPlayer[1].state()).game.lead, 'every phone knows its player number, and Player 1 leads');
-  for (let i = 0; i < 4; i++) { await byPlayer[i].evaluate(() => BKPad.press('confirm')); await sleep(700); }
-  ok(await tv.evaluate(() => BK.app.menus.screen?.spec.name !== 'racers' && new Set(BK.app.flow.racers).size === 4), 'each phone picks a racer with its OK button');
+  /* ---------- racers, and Player 1's start ---------- */
+  await Promise.all([A, B, C, D].map(p => until(p, () => document.querySelectorAll('.pad-grid .racer-tile').length === 16)));
+  const players = await Promise.all([A, B, C, D].map(async p => (await p.state()).game.p)), byPlayer = [1, 2, 3, 4].map(n => [A, B, C, D][players.indexOf(n)]);
+  ok(byPlayer.every(Boolean) && (await byPlayer[0].state()).game.lead && !(await byPlayer[1].state()).game.lead, 'every phone knows its player number, and Player 1 leads');
+  for (const [i, id] of ['dario', 'bezos', 'jensen', 'larrysergey'].entries()) {
+    await byPlayer[i].evaluate(id => { const t = document.querySelector(`.racer-tile[data-id="${id}"]`); if (t.disabled) throw new Error(id + ' is taken'); t.click(); document.querySelector('.pad .btn.go').click(); }, id).catch(e => ok(false, e.message));
+    await until(tv, ([i, id]) => BK.app.flow.racers[i] === id, [i, id]);
+  }
+  ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].map(e => e.textContent).join() === 'Dario,Bezos,Jensen,Larry & Sergey'), 'each picks a racer on the phone, and the screen shows it');
+  ok(await byPlayer[1].sees(/Waiting for Player 1 to start/i) && await byPlayer[1].evaluate(() => document.querySelector('.pad .btn').textContent === 'Change racer'), 'the others wait, and can change their racer');
+  await byPlayer[1].press('Change racer');
+  ok(await byPlayer[1].evaluate(() => document.querySelector('.racer-tile[data-id="dario"]').disabled && document.querySelector('.racer-tile[data-id="dario"] em').textContent === 'P1'), 'a racer somebody has is marked with their number');
+  await byPlayer[1].press('Choose Bezos');
+  ok(await byPlayer[0].press('Start') && await on('setup'), 'Start on Player 1\'s phone starts');
+  ok(await byPlayer[0].evaluate(() => new Promise(r => { const t = setInterval(() => { if (document.querySelector('.pad-keys')) { clearInterval(t); r(true); } }, 50); setTimeout(() => r(false), 4000); })) && await byPlayer[2].sees(/Player 1 is choosing the next race/i), 'then it has arrows and OK for the screen, and the others are told who chooses');
+  await byPlayer[0].press('OK'); await sleep(300); await byPlayer[0].press('OK');
+  ok(await on('tracks'), 'OK works the menus');
+  const focused = () => tv.evaluate(() => BK.app.menus.focusEl?.textContent);
+  const was = await focused(); await byPlayer[0].evaluate(() => { const b = document.querySelector('[data-k="right"]'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); }); await sleep(300);
+  ok(await focused() !== was, 'and an arrow moves the choice');
+  await byPlayer[0].press('OK');
+  ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.players.length === 4) && await byPlayer[3].evaluate(() => new Promise(r => { const t = setInterval(() => { if (document.querySelector('.pad.road .tc-foot')) { clearInterval(t); r(true); } }, 50); setTimeout(() => r(false), 8000); })), 'the race is on, and the controls are on the phones');
+
   const race = (n, laps = 30) => tv.evaluate(async ([n, laps]) => {
-    const A = BK.app; A.gp = null; A.flow.racers = ['dario', 'bezos', 'jensen', 'holmes'].slice(0, n);
+    const A = BK.app; A.gp = null;
     await A._race({ trackId: 'silicon-valley', cc: 100, level: 'easy', players: A._players(), mode: 'race', laps, intro: false });
     const s = A.session, step = s.race.step.bind(s.race); window.__in = [];
     s.race.step = (dt, inp) => { window.__in = inp.map(i => i && { steer: i.steer, throttle: i.throttle, brake: i.brake, away: !!i.away }); window.__step?.(inp); return step(dt, inp); };
@@ -181,7 +212,7 @@ try {
   const racing = () => until(tv, () => BK.app.session?.phase === 'racing' && !BK.app.session.paused, null, 60000);
   const input = p => tv.evaluate(i => window.__in[i], p);
   const inputIs = (p, test, ms = 4000) => until(tv, ([i, src]) => { const v = window.__in?.[i]; return v && new Function('v', 'return ' + src)(v); }, [p, test], ms);
-  await race(4); ok(await racing(), 'a race of four phones starts');
+  await race(4); await racing();
   for (let i = 0; i < 4; i++) {
     const others = await tv.evaluate(() => window.__in.map(v => v.throttle));
     await byPlayer[i].gas(true);
@@ -204,37 +235,38 @@ try {
   ok(await until(me, () => window.__felt.some(ms => ms > 20)) , `the boost is felt on that phone (${(await me.evaluate(() => window.__felt)).join(', ')} ms)`);
   await tv.screenshot({ path: join(out, 'four-phones.png') }); await A.screenshot({ path: join(out, 'phone-chromium.png') }); await C.screenshot({ path: join(out, 'phone-webkit.png') });
   await tv.evaluate(() => { const A = BK.app, was = A.onMenu.bind(A); window.__paused = 0; A.input.onMenu = (a, d) => { if (a === 'pause') window.__paused++; return was(a, d); }; });
-  await B.evaluate(() => document.querySelector('.tc-pause').click());
+  await B.evaluate(() => document.querySelector('.pad-pause').click());
   ok(await until(tv, () => BK.app.session.paused) && await until(B, () => BKPad.state.game.paused), 'pausing on a phone pauses the race, and the phones know');
   await sleep(600);
   ok(await tv.evaluate(() => window.__paused === 1), 'once');
-  await C.evaluate(() => BKPad.press('confirm'));
-  ok(await until(tv, () => !BK.app.session.paused), 'OK on a phone presses Resume');
+  ok(await C.sees(/Paused Resume Leave race/i) && await C.press('Resume') && await until(tv, () => !BK.app.session.paused), 'and Resume on another goes on');
 
   /* ---------- a phone locks and comes back ---------- */
   const lockTime = Date.now();
   await me.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
   me.net.held = true;   // a locked phone does not say goodbye
   ok(await inputIs(mine, 'v.throttle === 0 && v.steer === 0 && !v.away', 1500), `a phone that locks: its kart coasts after ${Date.now() - lockTime} ms`);
-  ok((await shown()).some(s => s.endsWith(` ${mine + 1} quiet`)), 'and the screen marks its player');
-  ok(await inputIs(mine, 'v.throttle > 0', 6000) && (await shown()).some(s => s.endsWith('away')), `the stand-in drives after ${((Date.now() - lockTime) / 1000).toFixed(1)} s`);
-  ok(await tv.evaluate(() => !BK.app.session.paused), 'and the race goes on for the others');
+  ok(await until(tv, n => document.querySelector('.pj-pill')?.textContent === `Reconnecting to Player ${n}’s phone`, mine + 1), 'and its pane says so');
+  ok(await inputIs(mine, 'v.throttle === 0 || v.away', 6000) && await until(tv, i => BK.app.input.states[i].away && BK.app.session.stoodIn?.has(i), mine, 6000), `the stand-in drives after ${((Date.now() - lockTime) / 1000).toFixed(1)} s`);
+  await tv.screenshot({ path: join(out, 'dropped-out.png') });
+  ok(await tv.evaluate(() => !BK.app.session.paused), 'and the race goes on for everybody');
   await sleep(1500);
   me.net.cut(); me.net.held = false;
   const backTime = Date.now();
   await me.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
   await me.gas(false); await me.gas(true); await me.steer(0.5);
   ok(await inputIs(mine, 'v.throttle === 1 && v.steer > 0.2 && !v.away'), `unlocked, it drives the same kart again after ${Date.now() - backTime} ms`);
+  ok(await until(tv, () => !document.querySelector('.pj-pill')), 'and the note is gone');
   await me.steer(null);
 
   /* ---------- a phone leaves, another takes its place ---------- */
-  await B.evaluate(() => BKPad.leave());
+  await B.evaluate(() => document.querySelector('.pad-pause').click()); await B.sees(/Paused/i); await B.press('Leave race'); await B.sees(/Leave the race\?/i); await B.press('Leave');
   const left = byPlayer.indexOf(B);
-  ok(await until(tv, () => BK.app.session.paused) && await tv.evaluate(n => BK.app.padNotice()?.[0] === `Player ${n}’s controller disconnected`, left + 1), 'a phone that leaves pauses the race, as a controller that disconnects does');
+  ok(await B.sees(/You left the race/i) && await until(tv, i => !BK.app.session.paused && BK.app.input.states[i].away, left), 'a phone that leaves: the race goes on, and the stand-in has its kart');
   await E.evaluate(c => BKPad.join(c), code);
-  ok(await E.link('on') && await until(tv, () => !BK.app.padNotice()), 'the fifth phone joins and takes over the place');
-  await E.evaluate(() => BKPad.press('confirm')); await racing(); await E.gas(true);
-  ok(await inputIs(left, 'v.throttle === 1'), 'resumes the race, and drives');
+  ok(await E.link('on') && await until(E, () => document.querySelector('.pad.road')), 'the fifth phone joins and takes that kart over');
+  await E.gas(true);
+  ok(await inputIs(left, 'v.throttle === 1 && !v.away'), 'and drives it');
   await tv.evaluate(i => BK.app.input.rumble(i, 1, 1, 400), left);
   ok(await until(E, () => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'hit')), 'in the app, a hit plays the app\'s own effect');
   byPlayer[left] = E;
@@ -248,50 +280,65 @@ try {
   ok((await Promise.all(byPlayer.map((p, i) => inputIs(i, 'v.throttle === 1 && !v.away', 10000)))).every(Boolean), `and is back: every phone drives its own kart again, with no tap (server gone in ${down} ms, back at ${up} ms, all driving at ${Date.now() - t0} ms)`);
   ok(await tv.evaluate(c => BK.app.input.phones.code === c && !BK.app.session.paused, code), 'under the same code');
 
+  /* ---------- the race ends ---------- */
+  const finish = () => tv.evaluate(async () => {
+    const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js'), r = BK.race, ai = r.players.map((k, i) => new AIDriver(k, 'hard', makeRng(i + 1)));
+    for (let i = 0; i < 60 * 600 && r.state !== 'done'; i++) { r.step(1 / 60, ai.map(a => (a.kart.finished ? undefined : a.think(1 / 60)))); for (const k of r.karts) k.events.length = 0; r.events.length = 0; }
+    return r.state;
+  });
+  await race(4, 1); await racing(); await finish();
+  ok(await on('results', 15000) && await byPlayer[0].sees(/Race again Change track/i) && await byPlayer[1].sees(/(1ST|2ND|3RD|\dTH).*Player 1 is choosing the next race/i), 'the race ends: every phone shows its place, and Player 1 has Race again and Change track');
+  await tv.screenshot({ path: join(out, 'results.png') });
+  await byPlayer[0].press('Race again');
+  ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.app.session.race.time < 5 && BK.app.session.race.players.length === 4), 'Race again on the phone starts another');
+  await race(4, 1); await racing(); await finish(); await on('results', 15000); await byPlayer[0].press('Change track');
+  ok(await on('tracks') && await byPlayer[1].sees(/Player 1 is choosing the next race.*Change racer/i), 'Change track goes to the tracks, and meanwhile the others can change racer');
+  await byPlayer[1].press('Change racer'); await byPlayer[1].evaluate(() => { document.querySelector('.racer-tile[data-id="holmes"]').click(); document.querySelector('.pad .btn.go').click(); });
+  await until(tv, () => BK.app.flow.racers[1] === 'holmes'); await sleep(300); await byPlayer[0].press('OK');
+  ok(await until(tv, () => BK.app.session && !BK.app.attract && BK.race.players[1]?.racer.id === 'holmes'), 'and races as the new one');
+
   /* ---------- the screen reloads ---------- */
   await tv.reload(); await until(A, () => !BKPad.state.screen, null, 10000);
-  ok(await until(tv, c => window.BK?.app?.input?.phones?.code === c && BK.app.input.phones.list().length === 4 && BK.app.menus.screen?.spec.name === 'title', code, 120000), 'the screen reloads: same code, same four phones');
-  ok(await until(A, () => BKPad.state.link === 'on' && BKPad.state.screen && BKPad.state.game.menu === 'title'), 'and the phones know where it is');
+  ok(await until(tv, c => window.BK?.app?.input?.phones?.code === c && BK.app.input.phones.ids().length === 4 && BK.app.menus.screen?.spec.name === 'title', code, 120000), 'the screen reloads: same code, same four phones');
+  const first = (await Promise.all(byPlayer.map(async p => ((await p.state()).game.lead ? p : null)))).find(Boolean) || byPlayer[0];
+  ok(await until(first, () => BKPad.state.link === 'on' && BKPad.state.screen && BKPad.state.game.nav), 'and one of them has the menus');
   await tv.waitForTimeout(800);
-  for (let i = 0; i < 3 && await tv.evaluate(() => BK.app.menus.screen?.spec.name === 'title'); i++) { await A.evaluate(() => BKPad.press('confirm')); await sleep(700); }
-  ok(await tv.evaluate(() => BK.app.menus.screen?.spec.name !== 'title'), 'and still work its menus');
+  for (let i = 0; i < 3 && await screen() === 'title'; i++) { await first.evaluate(() => BKPad.press('confirm')); await sleep(700); }
+  ok(await screen() !== 'title', 'and can work them');
 
   /* ---------- two phones and a controller ---------- */
-  for (const p of [C, D, E]) await p.evaluate(() => BKPad.leave());
-  await until(tv, () => BK.app.input.phones.list().length === 1);
-  await B.evaluate(c => BKPad.join(c), code); await B.link('on');
+  for (const p of byPlayer) await p.evaluate(() => BKPad.leave());
+  await until(tv, () => BK.app.input.phones.ids().length === 0);
   await tv.evaluate(() => {
     window.__rumbled = 0;
     const b = () => ({ pressed: false, value: 0 });
     window.__pad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, b), vibrationActuator: { playEffect: async () => { window.__rumbled++; }, reset: async () => {} } };
     window.__pads = [window.__pad];
-    BK.app.flow = { mode: 'race', cc: 100, level: 'easy', players: 3 }; BK.app.menus.reset('main'); BK.app.menus.open('join', { n: 3 });
   });
   const padPress = async i => { await tv.evaluate(i => { __pad.buttons[i] = { pressed: true, value: 1 }; }, i); await sleep(120); await tv.evaluate(i => { __pad.buttons[i] = { pressed: false, value: 0 }; }, i); await sleep(120); };
-  await A.evaluate(() => BKPad.press('confirm')); await sleep(200); await padPress(0); await B.evaluate(() => BKPad.press('confirm'));
-  ok(await until(tv, () => BK.app.flow.devices?.length === 3) && await tv.evaluate(() => BK.app.flow.devices[1] === 'pad0' && BK.app.flow.devices.filter(d => d.startsWith('phone')).length === 2), 'two phones and a controller join in the order they press');
+  await join4(3);
+  await A.evaluate(c => BKPad.join(c), code); await until(tv, () => BK.app.flow.devices.length === 1); await padPress(0); await until(tv, () => BK.app.flow.devices.length === 2);
+  await B.evaluate(c => BKPad.join(c), code); await until(tv, () => BK.app.flow.devices.length === 3);
+  ok(await tv.evaluate(() => BK.app.flow.devices[1] === 'pad0' && BK.app.flow.devices.filter(d => d.startsWith('phone')).length === 2), 'two phones and a controller join in the order they come');
+  await tv.screenshot({ path: join(out, 'join-three.png') });
+  await A.sees(/Pick your racer/i); await A.evaluate(() => document.querySelector('.pad .btn.go').click()); await A.sees(/Start/i); await A.press('Start');
+  ok(await on('racers') && await tv.evaluate(() => /Player 2/.test(document.querySelector('.menu-head h1').textContent)), 'Start: the player with the controller picks a racer on the screen');
+  await padPress(0); ok(await on('setup'), 'and then it goes on');
   await race(3); await racing();
-  await A.gas(false); await A.gas(true); await B.steer(0.6); await tv.evaluate(() => { __pad.buttons[0] = { pressed: true, value: 1 }; __pad.axes[0] = -0.8; });
+  await A.gas(false); await A.gas(true); await B.steer(null); await B.steer(0.6); await tv.evaluate(() => { __pad.buttons[0] = { pressed: true, value: 1 }; __pad.axes[0] = -0.8; });
   ok(await inputIs(0, 'v.throttle === 1 && Math.abs(v.steer) < 0.05') && await inputIs(1, 'v.throttle === 1 && v.steer < -0.4') && await inputIs(2, 'v.throttle === 0 && v.steer > 0.3'), 'each drives its own kart');
   await tv.evaluate(() => { window.__rumbled = 0; BK.app.input.rumble(1, 1, 1, 100); });
   ok(await tv.evaluate(() => window.__rumbled === 1), 'the controller rumbles for its own player');
+  await tv.evaluate(() => { window.__pads = []; });
+  ok(await until(tv, () => BK.app.session.paused && BK.app.padNotice()?.[0] === 'Player 2’s controller disconnected'), 'a controller that disconnects still pauses the race');
+  await tv.evaluate(() => { window.__pads = [window.__pad]; }); await until(tv, () => !BK.app.padNotice()); await A.press('Resume');
   await B.steer(null); await tv.screenshot({ path: join(out, 'two-phones-and-a-controller.png') });
 
-  /* ---------- the other two ways to hold it ---------- */
-  await A.gas(false);
-  await A.evaluate(async () => { const s = document.getElementById('layout'); s.value = 'wheel'; s.onchange(); await BKPad.tilt(); });
-  await A.evaluate(() => { Object.defineProperty(screen, 'orientation', { configurable: true, value: { angle: 90 } }); dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 14, gamma: 0 })); });
-  ok(await inputIs(0, 'v.steer > 0.4 && v.steer < 0.6'), 'wheel: tilting the phone half way steers half way');
-  const key = (id, type, y = 200) => A.evaluate(([id, type, y]) => document.getElementById(id).dispatchEvent(new PointerEvent(type, { pointerId: 5, clientX: 10, clientY: y, bubbles: true })), [id, type, y]);
-  await key('go', 'pointerdown'); const went = await inputIs(0, 'v.throttle === 1 && v.brake === 0'); await key('go', 'pointermove', 260);
-  ok(went && await inputIs(0, 'v.throttle === 0 && v.brake === 1'), 'wheel: GO goes, and pulled down it brakes'); await key('go', 'pointerup');
-  await A.evaluate(() => { const s = document.getElementById('layout'); s.value = 'buttons'; s.onchange(); });
-  ok(await inputIs(0, 'v.throttle === 1 && v.steer === 0'), 'buttons: the kart goes by itself'); await key('left', 'pointerdown');
-  ok(await inputIs(0, 'v.steer < -0.9 || v.steer === -0.6'), 'buttons: left steers left'); await key('left', 'pointerup');
-  await tv.evaluate(() => { const k = BK.race.players[0]; k.rouletteT = 0; k.item = 'boost3'; k.itemUses = 3; });
-  await key('right', 'pointerdown', 300); await key('right', 'pointermove', 280); await key('right', 'pointermove', 240); await key('right', 'pointerup', 240);
-  ok(await until(tv, () => BK.race.players[0].itemUses === 2, null, 2000), 'buttons: a flick up uses the item, once');
-  await A.evaluate(() => { const s = document.getElementById('layout'); s.value = 'thumbs'; s.onchange(); });
+  /* ---------- one player alone ---------- */
+  await B.evaluate(() => BKPad.leave()); await tv.evaluate(() => { window.__pads = []; BK.app.quitToMenu(); }); await on('main');
+  await join4(2); await until(tv, () => BK.app.flow.devices.length === 1); await A.sees(/Start/i); await A.press('Start'); await on('setup');
+  await race(1); await racing(); await A.gas(false); await A.gas(true);
+  ok(await inputIs(0, 'v.throttle === 1') && await tv.evaluate(() => BK.race.players.length === 1), 'one player alone races with a phone');
 
   /* ---------- thumb to kart ---------- */
   const measure = async (name, cond) => {
@@ -299,7 +346,7 @@ try {
     await A.evaluate(() => { window.__t = []; window.__sent = []; let was = 0; BKPad.onSent = (b, now) => { const s = Math.sign(b[6] << 24 >> 24); if (s !== was) { was = s; window.__sent.push([performance.timeOrigin + now, s]); } }; window.__note ||= addEventListener('pointermove', e => window.__t.push([performance.timeOrigin + e.timeStamp, Math.sign(e.clientX - 200)]), true) || true; });
     await tv.evaluate(() => {
       const relay = BK.app.input.phones.relay, take = relay.__take ||= relay.onBytes; let had = 0; window.__came = [];
-      relay.onBytes = b => { const s = Math.sign(b[6] << 24 >> 24); if (b[1] === +BK.app.input.assign[0].slice(5) && s !== had) { had = s; window.__came.push([performance.timeOrigin + performance.now(), s]); } take(b); };
+      relay.onBytes = b => { const s = Math.sign(b[6] << 24 >> 24); if (b[1] === BK.app.input.phones.seats.findIndex(s => s?.device === BK.app.input.lastDevice) && s !== had) { had = s; window.__came.push([performance.timeOrigin + performance.now(), s]); } take(b); };
     });
     await tv.evaluate(() => { let was = 0; window.__t = []; window.__step = inp => { const s = Math.sign(inp[0].steer); if (s !== was) { was = s; window.__t.push([performance.timeOrigin + performance.now(), s]); } }; });
     await A.steer(0.4);
@@ -322,7 +369,7 @@ try {
   };
   if (!QUICK) {
     await A.steer(null);
-    await race(3); await racing();
+    await race(1); await racing();
     const here = await measure('this machine', {}), far = await measure('13 ms added each way', { ms: 13 }), bad = await measure('13 ms each way, 2% loss, 10 ms jitter', { ms: 13, jitter: 10, loss: 0.02 });
     ok(here.n > SAMPLES * 0.9 && far.n > SAMPLES * 0.9 && bad.n > SAMPLES * 0.9, 'every turn of the thumb reached the kart');
     ok(here.median < 40 && far.median < 80, 'the delay is under the 80 ms limit on a good network');
@@ -331,7 +378,7 @@ try {
 
   /* ---------- the end ---------- */
   await tv.evaluate(() => BK.app.input.phones.close());
-  ok(await A.ended('ended') && await tv.evaluate(() => !BK.app.input.phones), 'closed on the screen, the phones are told, and the game is as it was before any');
+  ok(await A.ended('ended') && await A.sees(/That race has ended/i) && await tv.evaluate(() => !BK.app.input.phones), 'closed on the screen, the phones are told, and the game is as it was before any');
   await E.evaluate(c => BKPad.join(c), code);
   ok(await E.ended('no_code'), 'and the code no longer works');
 } catch (e) { ok(false, e.stack || String(e)); }

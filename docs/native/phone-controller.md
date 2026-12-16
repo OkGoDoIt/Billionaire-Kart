@@ -1,8 +1,7 @@
 # Phones as controllers
 
-A phone drives a kart in a race shown on another screen: an Apple TV, an Android TV, a computer, a Steam Deck. The
-screen shows a QR code and a four-letter code, the phone opens `/pad/#CODE`, and its thumbs drive that player. This is
-the connection, the pairing, and the input. The look is not built: `pad/index.html` is a plain test page.
+A phone drives a kart in a race shown on another screen: an Apple TV, an Android TV, a computer, a Steam Deck. The Join
+screen shows a QR code and a four-letter code, the phone opens `/pad/#CODE`, and its thumbs drive that player.
 
 ## How it works
 
@@ -16,29 +15,44 @@ thumbs -> src/pad/phone.js -> /ws/pad on our server -> src/pad/screen.js -> src/
 | `src/pad/wire.js` | The 16 bytes a phone sends, and what makes a press count once |
 | `src/pad/link.js` | The way there and back. The only file that knows it is a relay; another way would be another class with the same five calls. |
 | `src/pad/phone.js` | `PadPhone`: joining, sending, coming back, wake lock, vibration. No markup. |
-| `src/pad/controls.js` | The three ways to hold it: `thumbs` (the game's `src/ui/touch.js`), `wheel` (tilt), and `buttons` (two halves) |
-| `src/pad/screen.js` | `Phones`: the screen's side, loaded the first time `app.openPhones()` is called |
-| `pad/index.html`, `src/pad/test-page.js`, `src/pad/test-panel.js` | The plain phone page, and the plain panel that `?phones=1` shows in the game |
+| `src/pad/page.js`, `styles/pad.css`, `pad/index.html` | What the phone shows: one view for each thing the screen says is going on |
+| `src/pad/screen.js` | `Phones`: the screen's side, loaded the first time the Join screen opens |
+| `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too |
 
-**A phone is a device**, `phone0` to `phone3`, beside `kb1` and `pad0`. It joins on the Join screen, drives, pauses, works
-the menus, and rumbles by the same calls a controller makes. A player on a phone gets what a touch player gets: the
-steering help, and tricks by themselves unless the phone is being flicked. Solo play takes any paired phone, as it takes any
-controller. While no phone is paired, `input.phones` is null and none of this is loaded.
+**A phone is a device**, `phone0` to `phone3`, beside `kb1` and `pad0`. It joins, drives, pauses, works the menus, and rumbles
+by the same calls a controller makes. A player on a phone gets what a touch player gets: the steering help, and tricks by
+themselves unless the phone is being flicked. While no phone is paired, `input.phones` is null and none of this is loaded.
 
-**The phone runs the game's own input layer** (`src/core/input.js`), so tilt and flicks are the game's, and a keyboard or a
-controller attached to the phone works too. It loads none of the 3D game: 22 files, 80 KB
-compressed as the live site sends them, of which the two fonts are 47 KB. The code in `src/pad/` is not part of the race version.
+**The phone runs the game's own touch controls and input layer** (`src/ui/touch.js`, `src/core/input.js`), so flicks are the
+game's, and a keyboard or a controller attached to the phone works too. It loads none of the 3D game: the two fonts, the
+styles, and about 35 KB of code. The portraits come once it has joined. The code in `src/pad/` is not part of the race version.
+
+**When phones can play:** the game's server answers, and the game is not itself on a phone (`App.canPair`). Otherwise the
+Players and Join screens are what they were before.
+
+**Who decides what.** The screen has the last word on everything. It sends each phone a picture of what to show
+(`_picture`), and the phone shows that. Names come from the screen, so both editions show their own.
+
+- Player 1's phone presses Start, works the menus with arrows and OK, and after a race has the results screen's own first
+  two buttons (Race again and Change track). If Player 1 holds a controller, that does all this, and every phone waits.
+- The other phones wait. Between races, but not within a cup, everyone can change their racer.
+- Any phone can pause, resume, and leave. Leaving gives up the place, and the race goes on.
+- A phone that joins during a race is in the next one, or takes over the kart of a phone that has left.
+
+**The composition** of the phone's page, the leaned portrait with the name across its foot, is in one place: `stage()` in
+`page.js`, and "the racer" in `pad.css`. The thumb's travel is the game's own (`thumbTravel()` in `touch.js`), and the track
+is drawn to match.
 
 ## When something drops
 
 | What | What happens |
 |---|---|
-| A phone is silent for 0.5 s, or its page goes out of sight | Its kart coasts. `phones.list()` says `quiet`. |
-| Silent for 3 s | The stand-in drives (the one that drives for a paused player online): 70% pace, no items. `away`. |
-| It comes back | It has the kart again with its first frame, in the same place, by a key it was given. No tap. |
-| Nobody at all is left driving for 10 s | The race pauses, with the notice for a lost controller |
-| A phone leaves, or its place runs out | The race pauses in the same way. The next phone to join takes the place. |
-| The screen reloads or drops | Same code, same phones. The phones show that the screen is away. |
+| A phone is silent for 0.5 s, or its page goes out of sight | Its kart coasts, and its pane says "Reconnecting to Player 2’s phone". |
+| Silent for 3 s | The stand-in drives (the one that drives for a paused player online): 70% pace, no items. The race never pauses for it. |
+| It comes back | It has the kart again with its first frame, in the same place, by a key it was given. No tap. After two minutes the place is free, and it takes a new one by itself. |
+| A phone leaves | The stand-in has the kart for the rest of the race. If nobody else is driving, the screen goes to the main menu. |
+| A controller disconnects | The race pauses, as it always has. |
+| The screen reloads or drops | Same code, same phones. The phones say "Reconnecting…" meanwhile. |
 | The server restarts | Everyone comes back by key, and the server makes the same pairing again from the keys. Online races are waited for first, as before. |
 
 ## Messages
@@ -51,11 +65,12 @@ One WebSocket each, `/ws/pad`, from the same origins as `/ws`, with no player co
 | phone | `{t:"phone", code?, key?}` | First. The key gives back a place, and the code a new one. |
 | server | `{t:"code", code, key, seats:[{seat,on}]}` | To the screen |
 | server | `{t:"seat", seat, code, key, screen}` | To a phone |
-| server | `{t:"phone", seat, on, left?}` / `{t:"screen", on}` | The other end came or went |
+| server | `{t:"phone", seat, on, left?, late?}` / `{t:"screen", on}` | The other end came or went. `late`: its place ran out. |
 | phone | 16 bytes | What the thumbs are doing (`wire.js`). The server writes the seat into it. |
+| phone | `{t:"say", m}` → `{t:"say", seat, m}` | A choice: `{racer}`, `{act}` (one of the buttons it was shown), or `{resume}` |
 | screen | `{t:"to", seat, m}` → `{t:"game", m}` | Everything the phone may show: `_picture` in `screen.js`. Only the newest is kept. |
-| screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | A moment: `{r:[strong, weak, ms]}` or `{hit:{img, say}}` |
-| screen | `{t:"open", on}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close |
+| screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | `{r:[strong, weak, ms]}`, a rumble, or `{roster}`, the racers and their names |
+| screen | `{t:"open", on}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close. The game uses only `end`. |
 | phone | `{t:"leave"}` | Give the place up |
 | server | `{t:"err", code}` | `no_code`, `full`, `closed`, `tries`, `gone`, `dropped`, `ended`, `expired`, `busy`. Then it closes. |
 
@@ -84,20 +99,20 @@ The settings are in `/admin`. The code is in the address after `#`, so it is in 
 
 ## What phones cannot do
 
-- **An iPhone in Safari cannot vibrate.** There is no API for it. `phone.canFeel` is false there. Android vibrates, and
-  our own app plays its haptics.
-- Tilt, flicks, and the wake lock need a secure address. They work on the live site, not at `http://192.168…`.
-- iPhones ask before sharing motion, and only from a tap: call `phone.tilt()` from a button.
+- **An iPhone in Safari cannot vibrate.** There is no API for it. Android vibrates, and our own app plays its haptics.
+- **On an iPhone, flicks do no tricks.** Motion needs a permission prompt there, and the page does not ask, so tricks come by
+  themselves.
+- The wake lock and motion need a secure address. They work on the live site, not at `http://192.168…`.
 
 ## Trying it
 
 ```sh
 node tools/pad-check.mjs            # everything above, with delays; --quick leaves the delays out
+node tools/pad-check.mjs --only looks --shots --out <dir>      # every screen at every size, measured, with pictures
 ```
 
-By hand: start the local server (`docs/native-apps.md`), open the game with `?phones=1`, and open the address in the QR code in
-another window. For a real phone on the same network, open the game at the Mac's own address, listen on it
-(`--urls http://0.0.0.0:5210`), and allow it with `Kart__AllowedOrigins=http://192.168.1.5:5210`.
+By hand: start the local server (`docs/native-apps.md`), open the game, choose Quick Race and two players, and open the address
+in the QR code in another window.
 
 **On the live server** nginx must pass `/ws/pad` on. The rule is in `ops/nginx/billionaire-kart.conf` and needs
 `ops/deploy.sh --setup` once.

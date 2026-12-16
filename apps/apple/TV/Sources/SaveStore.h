@@ -8,7 +8,8 @@
 // - Time-trial ghosts (keys containing ":ghost:"): one file each in Library/Caches/save/, which tvOS may empty while
 //   the app is not running when the device is short of space. A lost ghost costs a replay, never a record: the best
 //   times are in the main save, and the page writes a ghost back from its own copy when it still has one.
-// - All keys together: at most 64 keys and 20 MB (architecture 3.4). A write that would pass a limit is dropped.
+// - All keys together: at most 256 keys and 20 MB (architecture 3.4; a ghost takes one key per track and
+//   engine class). A write that would pass a limit is dropped.
 #import <Foundation/Foundation.h>
 
 @interface BKSaveEntry : NSObject
@@ -20,7 +21,7 @@ typedef NS_ENUM(NSInteger, BKSetResult) {
     BKSetWritten,
     BKSetConflict,    // refused: `*mine` is the app's own value, sent back as store.changed {source:'conflict'}
     BKSetInvalid,     // bad key, stamp, or value
-    BKSetOverLimit,   // would pass 64 keys, 20 MB, or the 400 KB kept in user defaults
+    BKSetOverLimit,   // would pass 256 keys, 20 MB, or the 400 KB kept in user defaults
 };
 
 @interface BKSaveStore : NSObject

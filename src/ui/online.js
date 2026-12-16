@@ -660,13 +660,17 @@ export class Online {
       });
       /* a Steam Deck and the like: the app's own keyboard over the field, once a controller's confirm button picks it
          (the D-pad passing over the field moves focus onto it, and that alone must not open a keyboard) */
-      field.addEventListener('click', () => {
-        if (!P.has('textInput') || !M.keyClick || primaryInput() !== 'pad') return;
-        const r = field.getBoundingClientRect();
-        P.textInput({ title: 'Your name', value: field.value, maxLength: 16, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
-      });
+      const ask = async from => {
+        const r = from.getBoundingClientRect();
+        const answer = await P.textInput({ title: 'Your name', value: field.value, maxLength: field.maxLength, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
+        // a keyboard over the whole screen (Apple TV) hands the name back; one over the field has typed it already
+        if (!answer.ok || typeof answer.value.value !== 'string') return;
+        field.value = answer.value.value;   // (the field makes it one line)
+        field.value = field.value.slice(0, field.maxLength); showName(); send();
+      };
+      field.addEventListener('click', () => { if (P.has('textInput') && M.keyClick && primaryInput() === 'pad') ask(field); });
       if (tv) {
-        nameBtn = h('button', { class: 'ol-name-in ol-name-btn', 'data-f': true, 'data-nohover': true, 'aria-label': 'Your name', onclick: () => { nameBtn.replaceWith(field); field.focus(); } });
+        nameBtn = h('button', { class: 'ol-name-in ol-name-btn', 'data-f': true, 'data-nohover': true, 'aria-label': 'Your name', onclick: () => { if (P.has('textInput')) { ask(nameBtn); return; } nameBtn.replaceWith(field); field.focus(); } });
         field.addEventListener('blur', () => { if (!field.isConnected) return; showName(); field.replaceWith(nameBtn); if (M.focusEl === nameBtn) nameBtn.focus({ preventScroll: true }); });
       }
       return field;

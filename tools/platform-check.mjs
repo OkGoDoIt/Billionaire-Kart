@@ -24,7 +24,8 @@
      - a TV remote (form 'tv', keys as an Android WebView delivers them: key 'Enter' / 'ArrowDown' … with no code)
        starts the game from the title, moves through the main menu, opens and leaves Options, starts a race, and
        Play/Pause pauses and resumes it (and does nothing on a menu); the remote joins no one; a race hint never names
-       a key there: no hint with the remote alone, the controller's button with one connected.
+       a key there: the remote's buttons with the remote alone, the controller's with one connected. With the remote
+       alone the kart accelerates by itself, Down brakes, Left steers, and Back pauses; a controller turns that off.
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
        the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
@@ -47,8 +48,9 @@
        on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
        share.open with the link and the picture (shared, cancelled, failed); Save picture sends media.saveImage
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
-       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus; a
-       desktop app hides the pointer while racing.
+       rows, or Share, and its room name is a button; ui.textInput only on a controller's confirm, never on focus, and
+       a TV app that answers it gives the name (cut, saved, and sent), or changes nothing; a desktop app hides the
+       pointer while racing.
      - achievements, the Time Trial board, and app.state (W6): without an app a finished race adds no stats keys; with
        an app that offers services and says the player is signed in, a prepared save earns exactly its rows at boot,
        stored as numeric stats keys (ach:<id>) that survive a reload, another copy on the app's save, and a merge with
@@ -903,22 +905,38 @@ try {
     ok(w.screen === 'race', 'TV: Center through the menus starts a race');
     ok(await page.evaluate(() => !BK.app.session?.touch), 'TV: no touch controls in the race');
     await page.waitForFunction(() => BK.app.session?.phase === 'racing', null, { timeout: 60000 }).catch(() => {});
-    // the race hint: with no controller there is no button to name; with one, a held item names its button
+    // the remote alone drives: the gas is on from the start signal unless Down brakes, and Left steers without letting go
+    const drive = (key, ms = 900) => page.evaluate(async ([key, ms]) => {
+      const send = type => key && window.dispatchEvent(new KeyboardEvent(type, { key, code: '', bubbles: true }));
+      send('keydown'); await new Promise(r => setTimeout(r, ms));
+      const s = BK.app.inputs[0], got = { throttle: s.throttle, brake: s.brake, steer: Math.round(s.steer * 10) / 10 };
+      send('keyup'); return got;
+    }, [key, ms]);
+    const remoteDrive = { free: await drive(''), left: await drive('ArrowLeft'), down: await drive('ArrowDown'), after: await drive('') };
+    ok(JSON.stringify(remoteDrive) === JSON.stringify({ free: { throttle: 1, brake: 0, steer: 0 }, left: { throttle: 1, brake: 0, steer: -1 }, down: { throttle: 0, brake: 1, steer: 0 }, after: { throttle: 1, brake: 0, steer: 0 } }),
+      'TV: with the remote alone the kart accelerates by itself, Left steers, and Down brakes: ' + JSON.stringify(remoteDrive));
+    w = await (async () => { await page.evaluate(() => BK.app.onMenu('back', 'kb')); await wait(page, 300); return where(); })();
+    ok(w.screen === 'pause', 'TV: Back pauses the race');
+    w = await remote('MediaPlayPause', 'Play/Pause');
+    // the race hint: the remote's buttons with the remote alone; with a controller, a held item names its button
     const hint = pad => page.evaluate(async pad => {
       const list = pad ? [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 1 }] : [];
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => list });
       const k = BK.app.session.race.players[0], seen = new Set();
-      for (let i = 0; i < (pad ? 600 : 100); i++) {   // a hint rests 6 s of race time after the one before it: 10 s to see none, up to 60 to see one
+      const want = pad ? 'LB Use item' : 'Select Use item';   // (a card already up takes the controller's button a moment later)
+      for (let i = 0; i < 600; i++) {   // a hint rests 6 s of race time after the one before it: up to 60 s to see one
         k.item = 'boost'; k.itemUses = 1; k.rouletteT = 0;
         const card = document.querySelector('.hint-card');
-        if (card && !card.hidden) { seen.add(card.innerText.replace(/\s+/g, ' ').trim()); if (/Use item/.test(card.innerText)) break; }
+        if (card && !card.hidden) { const says = card.innerText.replace(/\s+/g, ' ').trim(); seen.add(says); if (says === want) break; }
         await new Promise(r => setTimeout(r, 100));
       }
       k.item = null;
       return [...seen];
     }, pad);
     const alone = await hint(false), padded = await hint(true);
-    ok(!alone.length, 'TV: no race hint with the remote alone: ' + JSON.stringify(alone));
+    ok(alone.includes('Select Use item') && alone.every(t => ['Select Use item', 'Left or Right Steer'].includes(t)), 'TV: with the remote alone, a held item says its button, and nothing names one it lacks: ' + JSON.stringify(alone));
+    const padDrive = await drive('');
+    ok(padDrive.throttle === 0, 'TV: with a controller connected the gas is the player\'s: ' + JSON.stringify(padDrive));
     ok(padded.includes('LB Use item') && !padded.some(t => /Space|Enter|Shift|[↑↓←→]/.test(t)), 'TV: with a controller, a held item says its button: ' + JSON.stringify(padded));
     await page.evaluate(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
     w = await remote('MediaPlayPause', 'Play/Pause');
@@ -1236,7 +1254,7 @@ try {
     const PADS = 'Each player presses their controller’s confirm button.';
     const ALONE = 'Connect controllers to race together on one screen.', FOUR = 'Up to four on one screen.';
     const cases = [
-      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: 'Controller', tips: 'Trick off ramps', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
+      ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: 'Remote, Controller', tips: 'Follow closely', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
       ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: 'Controller', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
       ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: 'Keyboard, Controller', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
       ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: 'Touch, Controller', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
@@ -1602,6 +1620,36 @@ try {
       }
       await clean(c, 'W4b TV');
     }
+    // a TV app with its own keyboard (Apple TV): confirming the name asks the app for text and never opens the field;
+    // the answer becomes the name, cut to the field's length, saved, and sent to the room; no answer changes nothing
+    {
+      const c = await open({ shell: { form: 'tv', platform: 'tvos', os: 'tvos', caps: [...TV, 'textInput'], replies: { 'ui.textInput': { ok: true, value: { value: 'Maximilian the\nThird of Geneva' } } } } });
+      const { page } = c;
+      await toMain(page);
+      await page.evaluate(async () => {
+        const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); await A.online.css;
+        window.__sent = []; A.online.conn = { send: m => window.__sent.push(m), close() {} };
+        A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
+        A.menus.open('onlineRoom');
+      });
+      const confirm = async () => {
+        await page.evaluate(() => { const M = BK.app.menus; M.focus(document.querySelector('.ol-name-btn'), false); M.handle('confirm', 'kb'); });
+        await page.waitForTimeout(200);
+        return page.evaluate(() => ({ shown: document.querySelector('.ol-name-btn')?.textContent, field: !!document.querySelector('input.ol-name-in'), saved: BK.app.save.data.online?.name, sent: window.__sent.filter(m => m.t === 'name').map(m => m.name) }));
+      };
+      const named = await confirm();
+      const asked = (await posts(page)).filter(m => m.cmd === 'ui.textInput');
+      ok(asked.length === 1 && asked[0].args.title === 'Your name' && asked[0].args.value === '' && asked[0].args.maxLength === 16, 'TV app with a keyboard: confirming the name asks for text: ' + JSON.stringify(asked[0]?.args));
+      const want = 'Maximilian theTh';   // one line, 16 characters
+      ok(!named.field && named.shown === want && named.saved === want && named.sent.join() === want, 'TV app with a keyboard: the answer is the name, cut to 16, saved, and sent: ' + JSON.stringify(named));
+      await page.evaluate(() => { window.__replies = { 'ui.textInput': { ok: false, error: { code: 'cancelled', message: '' } } }; });
+      const kept = await confirm();
+      ok(!kept.field && kept.shown === want && kept.saved === want && kept.sent.length === 1, 'TV app with a keyboard: leaving the keyboard changes nothing: ' + JSON.stringify(kept));
+      await page.evaluate(() => { window.__replies = { 'ui.textInput': { ok: true, value: { value: '' } } }; });
+      const bare = await confirm();
+      ok(bare.saved === '' && /\S/.test(bare.shown) && bare.shown !== want && bare.sent.at(-1) === '', 'TV app with a keyboard: an empty answer goes back to the given name: ' + JSON.stringify(bare));
+      await clean(c, 'TV app with a keyboard');
+    }
   }
   // 20. the review's fixes: the TV race hint, the game on a TV (Play on TV), typing is not a keyboard, the app's own
   //     landscape, and the pause card's device word
@@ -1613,20 +1661,20 @@ try {
       await page.waitForFunction(() => BK.app.session && !BK.app.attract && ['countdown', 'racing'].includes(BK.app.session.phase), null, { timeout: 60000 }).catch(() => {});
       await wait(page, 1200);
     };
-    // a TV with only its remote (arrow keys, as an Android TV delivers them): no key names in the race hint
+    // a TV with only its remote (arrow keys, as an Android TV delivers them): the remote's buttons, no key names
     {
       const c = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'live', 'links'] } });
       const { page } = c;
       await toMain(page);
       await page.keyboard.press('ArrowUp');
       await startRace(page);
-      const none = await hint(page);
+      const alone = await hint(page);
       await page.evaluate(() => BK.app.quitToMenu());
       await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
       await page.evaluate(p => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [p] }), XPAD);
       await startRace(page);
       const pad = await hint(page);
-      ok(none === '' && /^A Go/.test(pad) && !/[↑←→]/.test(none + pad), 'TV: the race hint never names keys: nothing with the remote alone, the controller\'s buttons with one connected: ' + JSON.stringify([none, pad]));
+      ok(alone === 'Left or Right Steer' && /^A Go/.test(pad) && !/[↑←→]/.test(pad), 'TV: the race hint never names keys: the remote\'s buttons with the remote alone, the controller\'s with one connected: ' + JSON.stringify([alone, pad]));
       await clean(c, 'TV hint');
     }
     // a phone app playing on a TV (Play on TV): no touch controls or touch hints there; they come back with the game

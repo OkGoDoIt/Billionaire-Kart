@@ -388,7 +388,7 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 - Haptics on a real motor, and Android 8 to 11
 - The "Update needed" screen on Android 8 and 9, where Chrome draws web pages
-- A real TV: speed, memory, the remote's key codes, the home row banner, and typing a name
+- A real TV: speed, memory, the remote's key codes, racing with the remote, the home row banner, and typing a name
 - Links to the site, once `assetlinks.json` is published
 
 **Desktop**
@@ -399,6 +399,5 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 
 **Apple TV**
 
-- A signed build on a real Apple TV: the Siri Remote, a controller, sound, speed, and keeping the screen on
+- A signed build on a real Apple TV: the Siri Remote (how swipes in the menus and steering with clicks feel), typing a name with it, a controller, sound, speed, and keeping the screen on
 - Whether tvOS clears the stored ghosts
-- Already known to be missing: remote swipes and text entry

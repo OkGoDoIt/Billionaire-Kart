@@ -229,7 +229,7 @@ export class RaceSession {
       // in split screen the countdown waits for the screen to finish dividing, and the HUDs fade in as it lands
       if (view.intro.done && !view.splitting) { this.phase = 'countdown'; for (const c of view.cams) c.snap(); for (const h of this.huds) { h.setVisible(true); if (this.huds.length > 1) h.root.classList.add('hud-enter'); } this.board?.setVisible(true); this.board?.root.classList.add('hud-enter'); this.touch?.setVisible(true); app.onCountdown?.(); app.audio?.event('countdownStart', this.def); }
     } else {
-      const inputs = this._withCarry(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
+      const inputs = this._withCarry(this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt)));
       let stepped = false;
       // hit pause: the world holds still for a few frames when a hit lands, so it feels heavy
       if (this.hitStopT > 0) { const hold = Math.min(this.hitStopT, dt); this.hitStopT -= hold; dt -= hold; }
@@ -263,6 +263,14 @@ export class RaceSession {
     app.gfx.render(dt, frameTime);
   }
 
+  /** A TV's remote is one thumb on one button at a time, so with no controller connected the kart accelerates by itself,
+      as Automatic accelerate does on touch (src/ui/touch.js): from the start signal, whenever the brake is up. */
+  _remoteGas(inputs) {
+    const s = inputs[0];
+    if (this.race.players.length === 1 && !s.brake && !this.race.frozen && this.app.input.remoteAlone?.()) s.throttle = 1;
+    return inputs;
+  }
+
   /** Buttons are read once a frame, but a frame can run no race step at all (a display faster than the
       simulation, or the frame after a stall). A press seen only in such a frame is held over to the next step,
       so every tap of item, drift, or a flick lands exactly as a press (#359). */
@@ -278,7 +286,7 @@ export class RaceSession {
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
   _frameOnline(dt) {
     const { race, view, app, net } = this;
-    const polled = app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt);
+    const polled = this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
     // with the pause menu up, a stand-in drives each of this screen's karts until the player resumes (a finished kart cruises as usual)
     const stand = !this.autopilots && this.menuOpen, drivers = this.autopilots || (stand ? this._standIns() : null);

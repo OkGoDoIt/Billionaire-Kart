@@ -23,6 +23,12 @@
 @implementation BKWindow
 - (void)sendEvent:(UIEvent *)event {
     if (event.type == UIEventTypePresses && [(BKGameController *)self.rootViewController takePresses:(UIPressesEvent *)event]) return;
+#if DEBUG
+    if (event.type == UIEventTypeTouches) for (UITouch *t in event.allTouches) if (t.phase == UITouchPhaseBegan || t.phase == UITouchPhaseEnded || t.phase == UITouchPhaseCancelled) {
+        CGPoint p = [t locationInView:nil];
+        BKSay(@"touch: type %ld phase %ld at %.0f,%.0f in %@", (long)t.type, (long)t.phase, p.x, p.y, NSStringFromClass(t.view.class));
+    }
+#endif
     [super sendEvent:event];
 }
 @end

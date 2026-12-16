@@ -255,3 +255,21 @@ over `architecture.md` wherever they differ.
 37. **The Apple TV app** shares `apps/apple/Shared/GameVersions.swift` with the iPhone app, so it now holds some Swift.
 38. **Play analytics** (`src/core/tally.js`) now run in every app's copy, as they did on the live page. The iPhone app used to
     send them only from Online. The privacy manifest already describes them.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Typing and racing with a TV remote
+
+Written on 15 December 2026. This part wins over "TV remote alone" and "Reached by nothing yet" above, and over
+`architecture.md` 3.2 and 3.6.13.
+
+39. **`ui.textInput` (3.6.13) has two kinds of reply.** An app whose keyboard covers the screen answers with the whole text,
+    `{value}`, when the player is done, and with the error `cancelled` when they leave it. The page cuts the text to the
+    field's length. An app whose keyboard types into the field answers `{}`, as before. **The page waits up to ten minutes**
+    for either one, not 60 seconds (3.2), because a name is slow to type with a remote. The Apple TV app announces
+    `textInput`. On Android TV the name is a text field with the system's own keyboard.
+40. **A TV remote alone can race.** On a TV (`form: 'tv'`) with no controller connected, the kart accelerates by itself from
+    the start signal, Left and Right steer, Select uses the item, Down brakes, and Menu or Back pauses. The page does all of
+    it, from the keys the apps already send, so the bridge has nothing new. A connected controller turns it off at once, and
+    split screen still needs controllers. The race hint and How to play name the remote's buttons. A remote has no button
+    for drifting or tricks.

@@ -91,19 +91,22 @@ export class DrivingGuide {
       const d = ahead(b.i0 * tr.ds);
       return b.len > 26 && d >= -4 && d <= k.speed * 1.3;
     });
-    const candidates = [
+    // a flick is explained by nothing but this in an app (a browser on an iPhone asks first, on a card that says what it is
+    // for), and without one the kart no longer tricks: the first ramp teaches it, over any other lesson
+    const flick = P.native && c.touch && ramp && !this.lesson('trick', c).shows;
+    const candidates = flick ? [['trick', true]] : [
       ['start', race.frozen || (!this.launched && race.time < 3)],
       ['release', c.drift && k.drifting && k.driftTier > 0],
       ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
     ];
-    if (this.active) {
+    if (this.active && !(flick && this.active !== 'trick')) {
       if (this.clock >= this.until || !candidates.some(([skill, yes]) => yes && skill === this.active)) this.hide();
       else this.draw(this.active, c);
       return;
     }
     for (const [skill, eligible] of candidates) {
       // The sparks are a short window. Teach release while this drift still has a boost.
-      if (!eligible || (this.clock < this.restUntil && skill !== 'release')) continue;
+      if (!eligible || (this.clock < this.restUntil && skill !== 'release' && !flick)) continue;
       const lesson = this.lesson(skill, c);
       const key = c.profile + '/' + skill + '/' + lesson.binding;
       if (this.shown.has(key) || lesson.uses >= USES_TO_LEARN || lesson.shows >= MAX_SHOWS) continue;

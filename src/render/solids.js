@@ -6,7 +6,9 @@
    or turns still does, and each model is still skipped when it is out of view. Textured, see-through, and repainted
    parts are left alone. Split screen's simplifier (splitgeometry.js) passes the joined mesh by, as it did most of its parts. */
 import * as THREE from 'three';
-import { isShared } from '../models/build.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isShared, plastic } from '../models/build.js';
+import { partsOf } from './scenery.js';
 
 const WIDTH = 1024;   // materials the table can hold
 const table = new THREE.DataTexture(new Float32Array(WIDTH * 2 * 4), WIDTH, 2, THREE.RGBAFormat, THREE.FloatType);
@@ -85,4 +87,27 @@ function join(parts) {
   g.setAttribute('solid', new THREE.BufferAttribute(solid, 1));
   g.computeBoundingSphere();
   return g;
+}
+
+/** The same color and finish without the clear coat: a plain plastic, which joinSolids can join. */
+export const matteOf = m => m.isMeshPhysicalMaterial ? plastic(m.color.getHex(), m.roughness, m.metalness) : m;
+
+/** Take the clear coat off a prop's paint, so it can be joined with the plain parts. For props too far from the road for the gloss to show. */
+export function matte(root) {
+  root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) o.material = matteOf(o.material); });
+  return root;
+}
+
+const foliage = new Map();
+/** A plant as one instancing part, not one for each material: the bark, leaf, and flower colors go into the geometry. Use it in place of partsOf. */
+export function plant(group) {
+  const parts = partsOf(group), main = (parts.find(p => !isShared(p.material)) || parts[0]).material;   // the leaves' own finish (both sides, on a palm); bark and flowers are plain plastic
+  for (const { geometry: g, material: m } of parts) {
+    const n = g.attributes.position.count, was = g.attributes.color, color = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { color[i * 3] = m.color.r * (was ? was.getX(i) : 1); color[i * 3 + 1] = m.color.g * (was ? was.getY(i) : 1); color[i * 3 + 2] = m.color.b * (was ? was.getZ(i) : 1); }
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  }
+  const key = `${main.roughness} ${main.side}`;
+  if (!foliage.has(key)) foliage.set(key, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: main.roughness, side: main.side }));
+  return [{ geometry: mergeGeometries(parts.map(p => p.geometry)), material: foliage.get(key) }];
 }

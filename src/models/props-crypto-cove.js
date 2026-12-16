@@ -7,15 +7,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT } from './build.js';
 import { canvasTex, whenFontsArrive } from '../render/textures.js';
 import { later } from '../render/uploads.js';
-import { joinSolids } from '../render/solids.js';
+import { joinSolids, matte, matteOf } from '../render/solids.js';
 
 const tintable = (color, rough = 0.7) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, envMapIntensity: 0.6 }); m.userData.tintable = true; return m; };
 const WOOD = plastic(0x8a5a36, 0.9), WOOD_DARK = plastic(0x5e3b22, 0.9), STRAW = plastic(0xd9b26a, 0.95), BAMBOO = plastic(0xc9a46a, 0.8);
 const GOLD = paint(0xffc23a, { rough: 0.3, metal: 0.6, clear: 0.4 });
 const SHELL = paint(0xf6f4ef, { rough: 0.28, clear: 0.8 }), GLASS = plastic(0x1d3346, 0.15, 0.6);
-const matteOf = m => m.isMeshPhysicalMaterial ? plastic(m.color.getHex(), m.roughness, m.metalness) : m;
-/** Take the clear coat off a prop's paint, so joinSolids can draw it together with the plain parts. For props too far from the road for the gloss to show. */
-export function matte(root) { root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) o.material = matteOf(o.material); }); return root; }
 /** The same picture on several flat panels of one prop, in one mesh. panels: [center, yaw, w, h]. */
 const picture = (map, rough, panels) => { const q = new Quads(); for (const [c, yaw, w, h] of panels) q.panel(c, yaw, w, h, [0, 0, 1, 1]); return new THREE.Mesh(q.geometry(), new THREE.MeshStandardMaterial({ map, roughness: rough })); };
 const FONT = '"Luckiest Guy", "Arial Black", sans-serif';

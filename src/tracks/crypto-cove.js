@@ -4,17 +4,15 @@
    a sea cave, and a fast run back down to the promenade. Over the bay towers
    a price chart the size of a rollercoaster: a rocket rides it up to the
    all-time high and off the cliff into the sea, lap after lap. */
-import { BufferAttribute, MeshStandardMaterial } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as C from '../models/props-crypto-cove.js';
 import { canvasTex, loadTexture } from '../render/textures.js';
-import { joinSolids } from '../render/solids.js';
+import { joinSolids, matte, plant } from '../render/solids.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
-import { ModelBuilder, box, cyl, plastic, paint, isShared } from '../models/build.js';
+import { ModelBuilder, box, cyl, plastic, paint } from '../models/build.js';
 
 /* The coastline: the land is inside this polygon, the sea outside it. */
 const COAST = [
@@ -203,7 +201,7 @@ function decorate(ctx) {
 
   // start/finish gantry and grandstands on the land side of the promenade
   const g0 = sc.beside(0, 1, -track.hwL[0]);
-  const gantry = C.matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'CRYPTO COVE', { color: 0x1fc3c8, color2: 0xffb347 }));
+  const gantry = matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'CRYPTO COVE', { color: 0x1fc3c8, color2: 0xffb347 }));
   sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
   for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
   view.startLights = gantry.userData.lights;
@@ -415,7 +413,7 @@ function decorate(ctx) {
   const cols = [[0xff6a3d, 0xffd23c], [0x1fc3c8, 0xffffff], [0xff4d8d, 0xffd23c], [0x7b5cff, 0xffb347], [0x2ee6a6, 0xffffff]];
   const cx = track.bounds.cx, cz = track.bounds.cz;
   const balloons = cols.map((c, i) => { const b = noShadow(P.balloon(c)); const a = (i / cols.length) * Math.PI * 2 + 0.9, r = 260 + (i % 2) * 80; b.position.set(cx + Math.cos(a) * r, 60 + i * 8, cz + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); ctx.group.add(b); return b; });
-  const ship = noShadow(C.matte(P.blimp('WITHDRAWALS PAUSED', { accent: 0xef4444 }))); ship.scale.setScalar(1.25); ctx.group.add(ship);
+  const ship = noShadow(matte(P.blimp('WITHDRAWALS PAUSED', { accent: 0xef4444 }))); ship.scale.setScalar(1.25); ctx.group.add(ship);
   anim.push((dt, time) => {
     balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.rotation.y += dt * 0.05; });
     const a = time * 0.03; ship.position.set(cx + Math.cos(a) * 170, 80 + Math.sin(time * 0.3) * 2, cz + Math.sin(a) * 150); ship.rotation.y = -a;
@@ -426,20 +424,6 @@ function decorate(ctx) {
 }
 
 const noShadow = root => { root.traverse(o => { o.castShadow = false; }); return root; };
-
-/** A plant as one instancing part, not one for each material: the bark, leaf, and flower colors go into the geometry. */
-const foliage = new Map();
-function plant(group) {
-  const parts = partsOf(group), main = parts.find(p => !isShared(p.material)).material;   // the leaves' own finish (both sides, on a palm); bark and flowers are plain plastic
-  for (const { geometry: g, material: m } of parts) {
-    const n = g.attributes.position.count, was = g.attributes.color, color = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { color[i * 3] = m.color.r * (was ? was.getX(i) : 1); color[i * 3 + 1] = m.color.g * (was ? was.getY(i) : 1); color[i * 3 + 2] = m.color.b * (was ? was.getZ(i) : 1); }
-    g.setAttribute('color', new BufferAttribute(color, 3));
-  }
-  const key = `${main.roughness} ${main.side}`;
-  if (!foliage.has(key)) foliage.set(key, new MeshStandardMaterial({ vertexColors: true, roughness: main.roughness, side: main.side }));
-  return [{ geometry: mergeGeometries(parts.map(p => p.geometry)), material: foliage.get(key) }];
-}
 
 /** A textured strip laid over the road between two control params. fade: soften both ends into the road. */
 function skin(ctx, from, to, map, tile, fade = false) {

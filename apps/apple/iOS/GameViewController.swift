@@ -485,10 +485,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        if locked && !onTV, let scene = view.window?.windowScene {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
-                BKLog.say("orientation: landscape request refused (\(error.localizedDescription))")
-            }
+        guard !onTV, let scene = view.window?.windowScene else { return }
+        // free again, the screen stays sideways until the phone next moves, unless asked to stand up with a phone that does
+        guard locked || UIDevice.current.orientation.isPortrait else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: locked ? .landscape : .portrait)) { error in
+            BKLog.say("orientation: \(locked ? "landscape" : "portrait") request refused (\(error.localizedDescription))")
         }
     }
 

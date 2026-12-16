@@ -94,7 +94,7 @@ function macMenuTemplate(name, fullscreen, game = null, choose = () => {}) {
     { label: 'View', submenu: [
       own('sound', 'Sound', null, { type: 'checkbox', checked: game?.sound !== false }),
       { type: 'separator' },
-      { role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
+      { id: 'fullscreen', role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
     ] },
     { role: 'windowMenu', submenu: [
       { role: 'minimize' },
@@ -188,9 +188,16 @@ class WindowControl {
   /* The page's first view of the mode (sent after app.hello: a remembered full screen is not visible to it). */
   hello() { if (this.form === 'desktop') this.send('window.changed', { mode: this.mode }); }
 
+  /* The menu bar is made once. After that its items change where they are: a new menu would close one that is open. */
   setMenu() {
     if (!this.Menu) return;
-    this.Menu.setApplicationMenu(this.platform === 'darwin' ? this.Menu.buildFromTemplate(macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }))) : null);
+    if (this.platform !== 'darwin') return this.Menu.setApplicationMenu(null);
+    const template = macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }));
+    if (!this.menu) return this.Menu.setApplicationMenu(this.menu = this.Menu.buildFromTemplate(template));
+    for (const want of template.flatMap(m => m.submenu)) {
+      const item = want.id && this.menu.getMenuItemById(want.id);
+      if (item) for (const k of ['label', 'enabled', 'visible', 'checked']) if (k in want && item[k] !== want[k]) item[k] = want[k];
+    }
   }
 
   /* menubar.state from the page; null when a new page is on its way. */

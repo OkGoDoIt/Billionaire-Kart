@@ -80,6 +80,7 @@ const SHELL = [
   'src/render/scenery.js',
   'src/render/showroom.js',
   'src/render/sky.js',
+  'src/render/solids.js',
   'src/render/splitcull.js',
   'src/render/splitgeometry.js',
   'src/render/splitlayout.js',

@@ -14,7 +14,7 @@ export function simplifyScenery(root) {
     const source = mesh.geometry, p = source.attributes.position;
     const triangles = (source.index?.count ?? p.count) / 3;
     if (triangles * (mesh.count ?? 1) < 4200 || triangles < 40 || source.drawRange.count !== Infinity ||
-        Object.keys(source.attributes).some(k => !['position', 'normal', 'color', 'uv'].includes(k))) return;
+        Object.keys(source.attributes).some(k => !['position', 'normal', 'color', 'uv', 'solid'].includes(k))) return;
     const repeated = mesh.isInstancedMesh && mesh.count > 200;
     const key = (mesh.material.map ? 1 : 0) + (repeated ? 2 : 0);
     let variants = cache.get(source);
@@ -26,6 +26,7 @@ export function simplifyScenery(root) {
     if (normal) { weights.push(0.04, 0.04, 0.04); attrs.push(normal); }
     if (uv && mesh.material.map) { weights.push(0.4, 0.4); attrs.push(uv); }
     if (color) { for (let j = 0; j < color.itemSize; j++) weights.push(0.2); attrs.push(color); }
+    if (g.attributes.solid) { weights.push(1); attrs.push(g.attributes.solid); }   // never blend two materials (solids.js)
     const data = new Float32Array(pos.count * weights.length);
     for (let i = 0, offset = 0; i < pos.count; i++) for (const a of attrs) {
       for (let j = 0; j < a.itemSize; j++) data[offset++] = a.getComponent(i, j);

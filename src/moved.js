@@ -34,6 +34,13 @@
     return;
   }
 
+  // A version kept for the store builds (/v/<race version>/, docs/native/offline-updates.md) is there for an online race
+  // only. Opened any other way, it is the game as it is now that was meant. And an installed game is always that one.
+  if (/^\/v\/[0-9a-f]+\/$/.test(location.pathname) && !window.BKShell) {
+    if (!/[?&]go=/.test(location.search)) { location.replace('/play' + location.search + location.hash); return; }
+    document.addEventListener('DOMContentLoaded', function () { document.querySelector('link[rel=manifest]').href = '/manifest.webmanifest'; });
+  }
+
   if (location.hash.indexOf(MARK) !== 0) return;
   // inside an app nothing comes in unasked: the game asks first (src/platform/links.js, src/ui/bring.js)
   if (window.BKShell) return;

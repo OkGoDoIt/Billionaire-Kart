@@ -16,7 +16,7 @@ import { TRACKS, loadTrack } from './content/tracks.js';
 import { makeRng } from './core/util.js';
 import { track } from './core/tally.js';
 import P from './platform/platform.js';
-import { goLink, hasServer } from './core/server.js';
+import { goLink, hasServer, keptAt, keepAddress } from './core/server.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -127,7 +127,7 @@ if (q.get('view') === 'kart') {
   const go = goLink(q), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
   if (go) {
     q.delete('room');
-    app.menus.reset('main'); app.goOnline(go);
+    app.menus.reset('main'); if (go.go !== 'menu') app.goOnline(go);
     // a reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
     if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
   }
@@ -141,6 +141,7 @@ if (q.get('view') === 'kart') {
   // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
+  keepAddress(go?.room);
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn

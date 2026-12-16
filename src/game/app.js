@@ -16,7 +16,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving } from '../core/tally.js';
-import { hasServer, api, goQuery, freshFiles, lastMove } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { Haptics } from '../platform/haptics.js';
@@ -421,11 +421,12 @@ export class App {
     });
   }
   async goOnline(opts) {
-    if (this.onlineState === 'old' && P.mode !== 'bundled') {   // an app's copy updates itself on the way in (Online#_old)
+    if (this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
     catch {
+      if (keptAt) { location.replace('/' + goQuery({ go: 'menu' })); return; }   // a kept version with no way online is no use: back to the game as it is now
       const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
       // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
       // version the site serves now and carry on, once, as Online#_old does

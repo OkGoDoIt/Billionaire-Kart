@@ -7,6 +7,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         true
     }
 
+    /// A request of the room's has an answer, and the app may have been started for it alone, with no window.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        guard identifier == RoomCall.session else { return completionHandler() }
+        RoomCall.shared.wake(completionHandler)
+    }
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        if UIDevice.current.userInterfaceIdiom == .pad { MenuBar.shared.build(builder) }
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         // iOS 17-26: a TV or monitor arrives as a scene with the external display role (Info.plist); iOS 27 sends

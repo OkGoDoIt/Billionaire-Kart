@@ -82,6 +82,27 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>bkart://open/?go=friends</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Race with Friends</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>person.2.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>bkart://open/?go=quick</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Quick Race</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>flag.checkered</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>

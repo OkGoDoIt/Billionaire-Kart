@@ -169,7 +169,9 @@ void Fill(dt::DataRequestedEventArgs const& args, std::shared_ptr<Sharing> const
       if (status == wf::AsyncStatus::Completed) {
         st::StorageFile file = operation.GetResults();
         data.SetBitmap(st::Streams::RandomAccessStreamReference::CreateFromFile(file));
-        data.SetStorageItems(winrt::single_threaded_vector<st::IStorageItem>({file}));
+        auto items = winrt::single_threaded_vector<st::IStorageItem>();
+        items.Append(file);
+        data.SetStorageItems(items);
       }
     } catch (...) { /* then it is shared without the picture */ }
     try { deferral.Complete(); } catch (...) { }

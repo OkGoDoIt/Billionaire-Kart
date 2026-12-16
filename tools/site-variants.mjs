@@ -32,7 +32,7 @@ export function siteMaker(out) {
   const tree = mkdtempSync(join(tmpdir(), 'bk-variants-'));
   process.on('exit', () => rmSync(tree, { recursive: true, force: true }));
   const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { maxBuffer: 1 << 30 });
-  execFileSync('tar', ['-x', '-C', tree], { input: git('archive', 'HEAD', 'index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'src', 'styles', 'assets', 't', 'vendor', 'tools', '.well-known') });
+  execFileSync('tar', ['-x', '-C', tree], { input: git('archive', 'HEAD', 'index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'vendor', 'tools', '.well-known') });
   if (existsSync(join(ROOT, 'node_modules'))) symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));   // for whatever the builder uses
   const at = +git('show', '-s', '--format=%ct', 'HEAD').toString(), head = git('rev-parse', 'HEAD').toString().trim();
   let made = 0;

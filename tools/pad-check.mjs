@@ -122,7 +122,7 @@ try {
   const tvNet = await network(SCREEN_PORT), tvCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await tvCtx.addInitScript(() => { window.__pads = []; Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads }); });
   const tv = watch(await tvCtx.newPage(), 'screen');
-  const title = async (q = '') => { await tv.goto(tvNet.url + q); await until(tv, () => window.BK?.app?.menus?.screen?.spec.name === 'title', null, 120000); };
+  const title = async (q = '') => { await tv.goto(tvNet.url + 'play' + q); await until(tv, () => window.BK?.app?.menus?.screen?.spec.name === 'title', null, 120000); };
   await title();
   ok(await tv.evaluate(() => !BK.app.input.phones && !performance.getEntriesByType('resource').some(e => /\/src\/pad\//.test(e.name))), 'a game nobody pairs a phone with loads nothing for phones');
   const screen = () => tv.evaluate(() => BK.app.menus.screen?.spec.name || null), on = (name, ms) => until(tv, n => BK.app.menus.screen?.spec.name === n, name, ms);

@@ -120,7 +120,7 @@ try {
     await p.setViewportSize(VIEW); await p.waitForTimeout(250);
   };
   const toTitleAndOnline = async (p, url = '') => {
-    await p.goto(BASE + '?netauto=1&netlaps=1' + url, { waitUntil: 'load' });
+    await p.goto(BASE + 'play?netauto=1&netlaps=1' + url, { waitUntil: 'load' });
     await waitScreen(p, 'title', 60000); await p.waitForTimeout(600);
     if (touch) await p.locator('.screen-title').tap(); else await p.keyboard.press('Enter');
     await p.waitForTimeout(400);

@@ -118,7 +118,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
 
   /* ---------- the screen ---------- */
   if (only !== 'phone') {
-    const page = await open(1920, 1080, 1, '', p => p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 }));
+    const page = await open(1920, 1080, 1, 'play', p => p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 }));
     await page.evaluate(() => {
       const A = BK.app; A.canPair = () => true; A.checkOnline = async () => 'ok'; window.__names = {};
       A.openPhones = async () => A.input.phones;

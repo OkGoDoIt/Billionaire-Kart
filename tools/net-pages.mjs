@@ -179,8 +179,9 @@ async function runLone(name, pages) {
   console.log(`      the player's kart: ${f1(last.k[own][0])} m, lap ${last.k[own][3]}, place ${place(last, own)}, item ${last.k[own][4]} at ${f1(last.t)} s; back at ${f1(first.k[own][0])} m, lap ${first.k[own][3]}, place ${place(first, own)}, item ${first.k[own][4]} at ${f1(first.t)} s; ${f1(end.k[own][0])} m at ${f1(end.t)} s`);
   console.log(`      before: ${row(last)}\n      back:   ${row(first)}`);
   ok(first.k.every((k, i) => k[0] > last.k[i][0] - 2 && k[3] >= last.k[i][3]), `${name}: no kart is behind where it was last seen`);
-  // the player's own kart has rolled out and is in its driver's hands again; the CPU karts have never stopped
-  ok(first.k.every((k, i) => k[0] > last.k[i][0] + (i === own ? 0 : gone * 10) && k[0] < last.k[i][0] + gone * 50), `${name}: every kart has gone on from there for as long as the page was away`);
+  // the player's own kart has rolled out and is in its driver's hands again; the CPU karts have never stopped (one that was
+  // hit on the way has still gone a little further)
+  ok(first.k.every((k, i) => k[0] > last.k[i][0] + (i === own ? 0 : gone * 3) && k[0] < last.k[i][0] + gone * 50), `${name}: every kart has gone on from there for as long as the page was away`);
   // it may have rolled into the wall of a bend, and has to back away first
   const best = Math.max(...after.slice(10).map((a, i) => a.k[own][0] - after[i].k[own][0]));
   console.log(`      furthest back between two samples ${f1(s.back)} m; the player's kart covers ${f1(best)} m in its best second`);

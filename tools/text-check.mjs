@@ -11,7 +11,9 @@
    sizes with the longest name the game knows in every slot (racers, tracks, cups, specials, player names, buttons) and
    a typed name of sixteen Ws, and fails when a visible text leaves its box, its panel, or the screen, is cut off by
    something that clips, sits on another text, is broken inside a word, or ends in an ellipsis that is not in the
-   words themselves. The name tags over the karts and the shared picture must draw their names unsqueezed.
+   words themselves. Each screen must also prove that it is showing: the names and labels it was given (wants, below) have
+   to be there to see, as often as they were given: not hidden, not faded out, not behind something, and within reach of a
+   scroll. An empty screen fails. The name tags over the karts and the shared picture must draw their names unsqueezed.
    No race server is needed: the rooms are made up in the page.
 
    Usage: node tools/text-check.mjs [--signs | --screens] [--out dir] [--root dir]      exits 1 if anything is flagged
@@ -108,12 +110,13 @@ function fakeShell(cfg) {
    each screen. A value that only one racer or track has today is given to all, so whoever is in a slot fills it. */
 async function fillWithLongest() {
   const load = p => import(p), A = BK.app, M = A.menus;
-  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { ACHIEVEMENTS }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/achievements.js'].map(load));
+  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js'].map(load));
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
   // nothing that moves or fades is measured half way, and the race behind the menus stands still
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
   A.wipe = { active: false, through: async fn => fn?.() }; A.raceBehind = () => {}; A.audio.say = A.audio.music = A.audio.event = A.audio.play = A.audio.ui = () => {};
   A.onRaceDone = () => {};
+  A.mustTurn = () => false;   // a phone held upright: the player has answered "Resume anyway" (pause-turn opens the question itself)
   const g = document.createElement('canvas').getContext('2d');
   const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
   const widest = (list, n = 1, font = '600 100px Fredoka') => { const s = [...new Set(list)].sort((a, b) => wide(b, font) - wide(a, font)); return n === 1 ? s[0] : s.slice(0, n); };
@@ -163,8 +166,10 @@ async function fillWithLongest() {
     players: menu('players'), setup: menu('setup'), 'setup-trial': menu('setup', {}, { mode: 'timetrial' }), cups: menu('cups'), tracks: menu('tracks', {}, { mode: 'vs' }),
     join: () => { menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
-    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { const was = A.input.lastDevice; A.input.lastDevice = 'pad0'; menu('howto')(); A.input.lastDevice = was; }, items: menu('items'), records: menu('records'),
+    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1).click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
+    // inside an app: a link that brings progress, and one that cannot be followed
+    ...(P.native ? { bring: menu('bringProgress', { packed: '', records: 88, trophies: 12, races: 8888 }), unreachable: menu('linkUnreachable') } : {}),
     quit: menu('quit'), flick: menu('flick', { go() {} }),
     pause: () => { noRace(); const can = A.canRescue; A.canRescue = () => true; M.reset('pause'); A.canRescue = can; },
     'pause-turn': () => { noRace(); const was = A.mustTurn; A.mustTurn = () => true; M.reset('pause'); A.mustTurn = was; },
@@ -205,6 +210,39 @@ async function fillWithLongest() {
     'install-have': () => { screens.main(); BKInstall.open(null, { room: 'WMWM', hasApp: true }); },
   };
 
+  /* what each screen has to show: a text, or [text, how many times]; '=Start' is the whole text, not part of one. The racers' names go round, so a list of eight has
+     the first two three times and the third twice. */
+  const person = handleName(handle), classes = Object.values(CLASSES).map(c => c.name), levels = ['Relaxed', 'Competitive', 'Ruthless'], tv = P.form === 'tv', quits = P.has('quit');
+  const times = list => [...new Set(list)].map(t => [t, list.filter(x => x === t).length]);
+  const racersIn = n => times(RACERS.slice(0, n).map(r => r.name)), tracksIn = list => times(list.map(t => t.name)), cupTracksOf = c => c.tracks.map(id => TRACK_BY_ID[id]);
+  const people = (n, pub) => times(Array.from({ length: n }, (_, i) => (!pub && typed[i % 3]) || person));
+  const exits = () => ['Race again', 'Change track', 'Main menu', !tv && '=Share', P.has('saveImage') && 'Save picture'].filter(Boolean);
+  const grid = [...racersIn(RACERS.length), title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
+  const roomOf = n => ['WMWM', ...people(n), ...racersIn(n), 'Change racer'];
+  const wants = {
+    title: ['A friend’s challenge', 'Beat 9:48.888', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
+    players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
+    tracks: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length], ...(tv ? [] : ['Share '])], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
+    options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
+    pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', 'Controller buttons', 'See the items'],
+    'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 5], 'Class unknown'],
+    bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
+    quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'], 'pause-turn': ['sideways', 'Resume anyway', 'Quit to menu'],
+    'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', [' in numbers', 4], ...exits()],
+    'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 0.100 s`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
+    'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
+    'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
+    'room-1': [...roomOf(1), 'Type their code', 'Change rules', '=Start', '=Host'], 'room-4': [...roomOf(4), 'Change rules', '=Start', '=Host', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Waiting for the host to start.', '=Host', 'Reconnecting'],
+    'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8)],
+    'public-8': [...people(8, true), ...racersIn(8), 'Change racer', 'Reconnecting'], 'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Everyone picks', 'Host picks', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...trackNames.map(t => [t, 3]), ...engines, ...levels],
+    'track-pick': [...tracksIn(TRACKS), 'Random', '14:48'], 'track-note': [...tracksIn(TRACKS), 'Random', '14:48', typed[0], 'is reconnecting'], 'track-vote': [...trackNames, 'Random', '14:48'],
+    'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
+    'online-results-public': [...racersIn(8), ...people(8, true), def.name, 'Your valuation', 'Waiting for the others', '=Leave'], 'rich-list': [[person, 21], '=8888', 'All time', 'This week'], 'online-pause': [def.name, '=Resume', 'Rescue kart', '=Options', 'Leave race'],
+    pill: ['The race server is updating. Back in a moment.', ...people(8)], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
+    'race-card': [def.name, `${cup.name} · Race 4 of 4`, tagline], 'race-banner': ['Race in progress. You are in the next one.', 'Reconnecting…', ...(O.tell ? [typed[0], 'is reconnecting'] : [])],
+  };
+  window.__wants = name => wants[name] || null;
+
   /* a race for one to four players on this screen, with the most that its HUD shows of each racer */
   const race = n => {
     noRace(); M.close(); A._clearScene();
@@ -226,8 +264,18 @@ async function fillWithLongest() {
     for (const r of rows.slice(0, 2)) h.feed(`<b>${r.name}</b> finished 8th`, 1e6);
     s.touch?.root.classList.add('done');
   };
-  for (const n of [1, 2, 3, 4]) screens['race-' + n] = () => race(n).huds.forEach(said);
+  for (const n of [1, 2, 3, 4]) {
+    screens['race-' + n] = () => {
+      race(n).huds.forEach(said);
+      // every pane's feed and speech bubble, and with three players and an empty cell the board, which lists the whole field
+      const field = A.session.board?.rect ? times(A.session.race.karts.map(k => k.racer.name)) : [];
+      wants['race-' + n] = [['got you with ' + item, n], [bark, n], ['=th', n], [names[0], n * 2 + (field.find(([t]) => t === names[0])?.[1] || 0)], ...field.filter(([t]) => t !== names[0])];
+    };
+  }
   screens['race-watch'] = watch(false); screens['race-watch-done'] = watch(true);
+  // seven others on the board (the wide names go round from the second), the third of them on the card, the first two in the feed, and you
+  wants['race-watch'] = [[typed[0], 3], [typed[1], 4], [person, 3], '=You', 'Watching', [' finished 8th', 2], 'Results in 1:28', '=th', ['3/3', 9]];
+  wants['race-watch-done'] = [...wants['race-watch'].slice(0, -1), ['9:48.888', 9]];
   screens['race-card'] = () => { race(1).huds[0].setVisible(false); A.session.touch?.setVisible(false); const c = A.trackCard = document.createElement('div'); c.className = 'track-card'; c.innerHTML = `<div class="cup-line">${cup.name} · Race 4 of 4</div><h1>${def.name}</h1><p>${tagline}</p>`; A.ui.append(c); };
   screens['race-banner'] = () => { race(1); inRoom(room(8)); O.setBanner('Race in progress. You are in the next one.'); O.setPill('Reconnecting…'); M.close(); O.room.phase = 'race'; A.session.huds.forEach(h => h.setVisible(false)); A.session.huds = []; O.tell?.('m3', 'is reconnecting'); };
   // what the screens draw on canvases: the tags over the karts (every racer's, then every person's) and the shared picture
@@ -240,12 +288,12 @@ async function fillWithLongest() {
       await share.drawCard({ racer, rank: 8, fieldSize: 8, track: { id: trackId, name: t }, time, cc: 200, ...o });
     return tags.concat(window.__textLog.splice(0).map(r => ({ ...r, where: 'shared picture' })));
   };
-  return { screens: Object.keys(screens), names, trackNames, handle: O.nameOf('m2'), achievements: ACHIEVEMENTS.length };
+  return { screens: Object.keys(screens), names, trackNames, handle: person };
 }
 
 /* Runs in the page: every fault in the text on screen now. */
-function measure() {
-  const faults = [], T = 1.5, W = innerWidth, H = innerHeight;
+function measure(wants) {
+  const faults = [], showing = [], T = 1.5, W = innerWidth, H = innerHeight;
   const ui = [...document.querySelectorAll('#ui, .install-overlay')].at(-1);
   // words that end in an ellipsis by themselves; any other is a name somebody cut short
   const OWN = /(Reconnecting|Connecting|Updating the game|Loading the track|Buttons|Keys|Press a button|One moment)…$/;
@@ -284,7 +332,19 @@ function measure() {
     const words = n.textContent.matchAll(/[^\s\-/]+/g);
     for (const m of words) { if (m[0].length < 3 || /^[WM]{9,}$/.test(m[0])) continue; r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); const tops = [...r.getClientRects()].filter(q => q.width > 0.5).map(q => Math.round(q.top)); if (Math.max(...tops) - Math.min(...tops) > size * 0.5) { say(`"${m[0]}" broken across lines`); break; } }
     if (!hidden) seen.push({ e, lines, text, box });
+    // there to see: at least as clear as a card that is off (0.35), and on the screen or where a scroll brings it, with nothing solid in front
+    let clear = 1; for (let a = e; a && a !== ui.parentElement; a = a.parentElement) clear *= +getComputedStyle(a).opacity;
+    if (clear < 0.3 || (!hidden && (box.right < 0 || box.left > W || box.bottom < 0 || box.top > H))) continue;
+    showing.push({ text: text.replace(/\s+/g, ' '), e, at: hidden ? null : lines[0] });
   }
+  for (const e of ui.querySelectorAll('input[type=text]')) if (e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden') showing.push({ text: e.value || e.placeholder, e, at: null });
+  // (the HUD lets touches through, so for this question everything takes them)
+  const all = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '* { pointer-events: auto !important; } .scroll-fade { display: none !important; }' }));
+  const solid = a => { const s = getComputedStyle(a), m = s.backgroundColor.match(/[\d.]+/g) || []; let o = 1; for (let b = a; b; b = b.parentElement) o *= +getComputedStyle(b).opacity; return o > 0.6 && s.visibility !== 'hidden' && ((m.length < 4 ? m.length > 0 : +m[3] > 0.6) || (s.backgroundImage !== 'none' && !/rgba\(|transparent/.test(s.backgroundImage)) || a.tagName === 'IMG' || a.tagName === 'CANVAS'); };
+  const behind = ({ e, at }) => { if (!at) return false; for (const a of document.elementsFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { if (a === e || a.contains(e) || e.contains(a)) return false; if (solid(a)) return true; } return false; };
+  const plain = showing.filter(t => !behind(t)).map(t => t.text); all.remove();
+  if (!wants) faults.push({ at: 'the check', text: '', what: 'has no list of what this screen must show' });
+  for (const w of wants || []) { const [ask, n] = [].concat(w), whole = ask[0] === '=', text = ask.slice(+whole).replace(/\s+/g, ' ').trim(), found = plain.filter(t => whole ? t === text : t.includes(text)).length; if (found < (n || 1)) faults.push({ at: 'the screen', text, what: 'does not show', few: `${found} of ${n || 1}` }); }
   // a name in a field: all of it, without moving the cursor
   for (const e of ui.querySelectorAll('input[type=text]')) {
     if (!e.getClientRects().length) continue;
@@ -323,20 +383,21 @@ async function screens() {
       && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|turn|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
+      await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens
       await page.evaluate(s => { for (const [k, v] of Object.entries({ t: s[0], r: s[1], b: s[2], l: s[3] })) for (const p of ['--safe-', '--inset-']) document.documentElement.style.setProperty(p + k, v + 'px'); }, safe || [0, 0, 0, 0]);
       for (const name of list) {
         const faults = await page.evaluate(async ([name, code]) => {
           await window.__screens[name]();
           for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r));
           await document.fonts.ready;
-          return (0, eval)('(' + code + ')')();
+          return (0, eval)('(' + code + ')')(window.__wants(name));
         }, [name, String(measure)]);
         looked++;
         const tag = `${place.name === 'touch' || place.name === 'computer' ? '' : place.name + ' '}${w}x${h}`;
         for (const f of faults) {   // one line for each place and kind of fault, with the texts and sizes that show it
           const px = +(f.what.match(/^(\d+) px/)?.[1] || 0), k = `${name} | ${f.at} | ${f.what.replace(/^\d+ px /, '').replace(/ ?".*?"/g, '')}`;
           if (!found.has(k)) found.set(k, { texts: new Set(), at: new Map() });
-          const x = found.get(k); x.texts.add(f.text); x.at.set(tag, Math.max(px, x.at.get(tag) || 0));
+          const x = found.get(k); x.texts.add(f.few ? `${f.text} (${f.few})` : f.text); x.at.set(tag, Math.max(px, x.at.get(tag) || 0));
         }
         if (opt.shots || faults.length) await page.screenshot({ path: join(outdir, `${name}-${tag.replace(/ /g, '-')}.jpg`), type: 'jpeg', quality: 80 });
       }

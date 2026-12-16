@@ -120,7 +120,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 modifiedSince: .distantPast, completionHandler: go)
         }
         loader.onStart = { [weak self] in self?.showSplash(true) }
-        loader.onStopped = { [weak self] in self?.showStopped() }
+        loader.onStopped = { [weak self] _ in self?.showStopped() }
         loader.onCommit = { [weak self] in self?.showSplash(false) }
         registerCommands()
         display = ExternalDisplay.attach(to: bridge, host: self, webView: webView, gameRoot: gameRoot)
@@ -171,7 +171,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
-    /// Shown on the splash after repeated crashes, when nothing reloads by itself: the words and the button of the
+    /// Shown on the splash when nothing loads by itself any more (repeated crashes, or a page that never came): the words and the button of the
     /// game's own boot failure (index.html .boot-fail).
     private var stoppedView: UIView?
 

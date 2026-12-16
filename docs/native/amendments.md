@@ -411,3 +411,14 @@ AppKit (`apps/apple/Mac/`), and the Electron one for downloads outside the store
       `support`, `privacy`, `website`. A new page forgets what the last one said, and until it speaks every item is gray.
     - The page's side is `src/platform/menubar.js`. Leaving a public race counts as last place, which only its button says, so there Leave Race
       opens the pause menu on that button.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Before the first App Store release
+
+Written on 16 December 2026. Faults found by reading the code, and what the apps do now.
+
+64. **The shipped copy has a clock too (iPhone, iPad, and the Mac App Store app).** With no other version to fall back to, a page
+    that cannot be loaded, or that has not said `app.boot` after 30 s, ends in "The game didn't load." with Try again. `app.boot` is the
+    first line of the page, so how long the game itself takes to start is never held against it, and time away from the screen does not
+    count. A page that still comes takes the words away again. From `app.boot` on, the page says so itself, as before.

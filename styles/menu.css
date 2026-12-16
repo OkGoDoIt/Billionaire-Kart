@@ -511,7 +511,7 @@ body.must-turn .hud, body.must-turn .track-card, body.must-turn .hint-card { vis
 @media (orientation: landscape) {
   .record-modes { position: relative; align-self: flex-end; gap: calc(var(--u) * 1); margin: calc(var(--u) * -8.4) 0 calc(var(--u) * 4.6); }
   .record-modes .chip { font-size: calc(var(--u) * 1.7); padding: calc(var(--u) * 0.55) calc(var(--u) * 1.8); border-width: calc(var(--u) * 0.3); box-shadow: 0 calc(var(--u) * 0.4) 0 rgba(0,0,0,0.4); }
-  .screen-records .menu-head { padding-right: calc(var(--u) * 28); }
+  .screen-records .menu-head { padding-right: calc(var(--u) * 23); }
   .panel.records { padding-block: calc(var(--u) * 0.9); }
   .records th, .records td { padding-block: calc(var(--u) * 0.2); }
 }

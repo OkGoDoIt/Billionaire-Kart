@@ -73,7 +73,7 @@ for (const size of SIZES) {
     Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad, null, null, null] });
   });
   // the game asks only addresses it knows a race server at: this one counts for the Rich List's stand-in
-  await ctx.route('**/src/core/server.js', async r => r.fulfill({ status: 200, contentType: 'text/javascript', body: (await readFile(join(ROOT, 'src/core/server.js'), 'utf8')).replace(/(const HOSTS = \[[^\]]*)\]/, '$1, location.host]') }));
+  await ctx.route('**/src/core/server.js', async r => r.fulfill({ status: 200, contentType: 'text/javascript', body: (await readFile(join(ROOT, 'src/core/server.js'), 'utf8')).replace(/DEV = \/.*?\$\//, 'DEV = /./') }));
   await ctx.route('**/api/leaderboard*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BOARD) }));
   await ctx.route('**/api/me*', r => r.fulfill({ status: 404, body: '' }));
   const page = await ctx.newPage(), errors = [];

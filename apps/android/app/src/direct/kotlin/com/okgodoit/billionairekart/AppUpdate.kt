@@ -93,7 +93,8 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
             } catch (e: Exception) { Log.i(TAG, "app update: ${e.message}"); found = null; waiting = host.racing || closed }
             host.post {
                 busy = false
-                prefs.edit().putLong("at", now).putBoolean("waiting", waiting).apply() // waiting: for Wi-Fi, or the end of a race
+                // found: looked up again at the next launch, when the file is here already. waiting: for Wi-Fi, or a race's end
+                prefs.edit().putLong("at", if (found != null) 0 else now).putBoolean("waiting", waiting).apply()
                 if (found == null) return@post
                 Log.i(TAG, "app update: ${found.version} (${found.build}) is here")
                 ready = found
@@ -128,7 +129,8 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(activity.packageName)
                     setSize(r.size)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction( // pressed Update: Android shows what happens to the game that is about to close
+                        if (offered) PackageInstaller.SessionParams.USER_ACTION_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
                 val id = installer.createSession(params)
                 installer.openSession(id).use { session ->

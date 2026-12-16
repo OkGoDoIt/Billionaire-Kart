@@ -191,7 +191,7 @@ function ready() {
       const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
-    if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
+    if (!process.windowsStore && !app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 

@@ -37,6 +37,8 @@ function fromArgv(argv, liveOrigin) {
   if (!Array.isArray(argv)) return null;
   const scheme = argv.find(a => typeof a === 'string' && a.toLowerCase().startsWith(SCHEME + '://'));
   if (scheme) return fromScheme(scheme, liveOrigin);
+  const web = argv.find(a => typeof a === 'string' && (a.startsWith(liveOrigin + '/') || a.startsWith(RELEASE_ORIGIN + '/')));   // a link of the site that the system gave to the app (Microsoft Store)
+  if (web) return fromPage(web, liveOrigin);
   const room = argv.find(a => typeof a === 'string' && a.startsWith('--room='));
   if (room) {
     const code = room.slice(7);
@@ -49,7 +51,7 @@ function fromArgv(argv, liveOrigin) {
 /* A command line without the links in it: one that was followed is not followed again when the app starts itself again. */
 function withoutLinks(argv) {
   const at = argv.indexOf('+bkroom');
-  return argv.filter((a, i) => !(a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith('--room=') || a.startsWith('+bkroom') || (at >= 0 && i === at + 1 && ROOM_RE.test(a))));
+  return argv.filter((a, i) => !(a.toLowerCase().startsWith(SCHEME + '://') || a.startsWith(RELEASE_ORIGIN + '/') || a.startsWith('--room=') || a.startsWith('+bkroom') || (at >= 0 && i === at + 1 && ROOM_RE.test(a))));
 }
 
 /* What kind of link it is, for the log, which holds no codes. */

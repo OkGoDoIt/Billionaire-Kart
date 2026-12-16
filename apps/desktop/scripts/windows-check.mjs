@@ -3,6 +3,7 @@
    graphics card, and nobody at the keyboard). Run on Windows, in apps/desktop:
      node scripts/windows-check.mjs helper      the native helper: the keyboard shortcuts, the full name, the Share window
      node scripts/windows-check.mjs installer   install, play, invitation, install over it, uninstall (after installer.mjs)
+     node scripts/windows-check.mjs store       the Microsoft Store's package: install, play, invitation, remove (after msix.mjs --test)
      node scripts/windows-check.mjs app         the unpackaged app over the debugging port: every feature of windows.js,
                                                 attention.js, and shortcuts.js, with pictures of the screen
    Pictures and the app's log go to $OUT (default out/check). It changes this user's settings and folders: not for a
@@ -92,6 +93,26 @@ async function installer() {
   ok(!existsSync(LINK) && reg('query', 'HKCU\\Software\\Classes\\bkart') === null && reg('query', UNINSTALL) === null, 'and the shortcut, the links, and the entry in Installed apps');
   const left = existsSync(DATA) ? readdirSync(DATA) : [];
   ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
+}
+
+/* ---- the Microsoft Store's package ---- */
+async function store() {
+  const name = 'OkGoDoIt.BillionaireKartTest', file = join(DESKTOP, 'out', `Billionaire-Kart-${process.arch}.msix`);
+  note('install', ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
+  const family = ps(`(Get-AppxPackage ${name}).PackageFamilyName`);
+  if (!ok(/^OkGoDoIt\.BillionaireKartTest_\w+$/.test(family), 'it installs: ' + family)) return;
+  // Windows keeps a packaged app's folders apart from the others
+  const own = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME, 'logs', 'game.log'), read = () => [own, LOG].filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8')).join('');
+  note('start', ps(`Invoke-CommandInDesktopPackage -PackageFamilyName '${family}' -AppId BillionaireKart -Command (Join-Path (Get-AppxPackage ${name}).InstallLocation '${NAME}.exe') -Args '${SOFTWARE.join(' ')}'`) || 'ok');
+  ok(await until(() => /load: ready/.test(read()), 180000), 'it starts');
+  ok(!/no Windows helper/.test(read()), 'with the native helper');
+  spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
+  ok(await until(() => /link scheme \(to the page\) room/.test(read()), 30000), 'an invitation goes to the window that is open');
+  await sleep(2000); picture('store');
+  note('log', existsSync(own) ? own : 'not in its own folder', read().split('\n').slice(-25).join('\n       '));
+  spawnSync('taskkill', ['/im', `${NAME}.exe`]); await until(() => !running(), 15000);
+  note('remove', ps(`Get-AppxPackage ${name} | Remove-AppxPackage`) || 'ok');
+  ok(!ps(`(Get-AppxPackage ${name}).PackageFamilyName`), 'and it goes');
 }
 
 /* ---- the app ---- */
@@ -190,6 +211,6 @@ async function app() {
   }
 }
 
-try { await ({ helper, installer, app }[what] || (() => { throw new Error('which: helper, installer, or app'); }))(); } catch (e) { ok(false, `${what}: ${e?.stack || e}`); }
+try { await ({ helper, installer, store, app }[what] || (() => { throw new Error('which: helper, installer, store, or app'); }))(); } catch (e) { ok(false, `${what}: ${e?.stack || e}`); }
 console.log(fails ? `windows-check ${what}: ${fails} failed` : `windows-check ${what}: all good`);
 process.exit(fails ? 1 : 0);

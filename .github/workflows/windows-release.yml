@@ -1,0 +1,57 @@
+# The Windows download, made by hand: Actions > Windows release > Run workflow. It builds the installer from the commit it
+# is started on, tries it, and leaves a DRAFT release that only the repository's own people can see. Nothing is public until
+# the owner presses Publish on it. Then windows.json, which is in the draft too, goes into download/ and is deployed: the
+# button on the website and the apps that are installed go by it (docs/native-apps.md, "The Windows download").
+name: Windows release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to make the draft
+
+concurrency:
+  group: windows-release
+
+jobs:
+  draft:
+    name: Draft
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0         # the build number is the number of commits
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dependencies
+        run: npm ci && node node_modules/electron/install.js && npm ci --ignore-scripts --prefix ../..
+      - name: Unit tests
+        run: npm test
+      - name: Package
+        run: node scripts/package.mjs win x64
+      - name: Installer
+        id: installer
+        run: |
+          version=$(node -p "require('./package.json').version"); build=$(git rev-list --count HEAD)
+          tag="windows-v$version-$build"; echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "version=$version" >> "$GITHUB_OUTPUT"
+          node scripts/installer.mjs --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Billionaire-Kart-Setup.exe"
+      - name: Install, play, and uninstall
+        run: node scripts/windows-check.mjs installer
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > out/notes.md <<'NOTES'
+          Billionaire Kart for Windows 10 and 11. Download **Billionaire-Kart-Setup.exe** and open it.
+
+          Windows may say “Windows protected your PC”, because the file has no paid signature. Press **More info**, then **Run anyway**.
+          NOTES
+          gh release create "${{ steps.installer.outputs.tag }}" out/Billionaire-Kart-Setup.exe out/windows.json \
+            --draft --target "$GITHUB_SHA" --title "Billionaire Kart ${{ steps.installer.outputs.version }} for Windows" --notes-file out/notes.md

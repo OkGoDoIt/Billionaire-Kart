@@ -273,6 +273,13 @@ jobs:
           path: apps/desktop/out/Billionaire-Kart-Setup.exe
           compression-level: 0
           retention-days: 7
+      # last, because it packages another edition of the game into the same folders
+      - name: Package for the Microsoft Store, installed and started
+        if: ${{ !cancelled() && matrix.arch == 'x64' && steps.package.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          BK_STORE: microsoft
+        run: node scripts/msix.mjs x64 --test && node scripts/windows-check.mjs store
       - name: Upload the pictures and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

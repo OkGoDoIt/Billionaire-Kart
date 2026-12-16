@@ -18,13 +18,15 @@ function jumpItems(s) {
     ['Race with Friends', go('go=friends')], ['Find a Race', go('go=find')]];
 }
 
-function jumpList({ app, exe, args = '', log }) {
+/** `packaged`: from the Microsoft Store, where only Windows itself may start the program: there the link alone is opened. */
+function jumpList({ app, exe, args = '', packaged = false, log }) {
+  const explorer = path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
   let told = '';
   return s => {
     const items = jumpItems(s), text = JSON.stringify(items);
     if (text === told) return;
     told = text;
-    const r = app.setJumpList([{ type: 'tasks', items: items.map(i => (i ? { type: 'task', title: i[0], description: i[0], program: exe, args: `${args}"${i[1]}"`, iconPath: exe, iconIndex: 0 } : { type: 'separator' })) }]);
+    const r = app.setJumpList([{ type: 'tasks', items: items.map(i => (i ? { type: 'task', title: i[0], description: i[0], program: packaged ? explorer : exe, args: packaged ? `"${i[1]}"` : `${args}"${i[1]}"`, iconPath: exe, iconIndex: 0 } : { type: 'separator' })) }]);
     if (r !== 'ok') log('jump list:', r);
   };
 }
@@ -119,7 +121,7 @@ function attach(kit) {
   if (kit.os !== 'windows') return;
   const { app, helper } = kit;
   require('./win-update').tidy(path.join(app.getPath('userData'), 'update'), Number(kit.pkg.buildNumber) || 0);
-  const list = jumpList({ app, exe: process.execPath, args: kit.dev ? `"${app.getAppPath()}" ` : '', log: kit.log });
+  const list = jumpList({ app, exe: process.execPath, args: kit.dev ? `"${app.getAppPath()}" ` : '', packaged: !!process.windowsStore, log: kit.log });
   kit.caps.push('shortcuts');
   kit.on('shortcuts.state', list);
   list(null);

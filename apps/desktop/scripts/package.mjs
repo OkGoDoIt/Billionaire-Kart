@@ -52,7 +52,8 @@ const appUpdates = platform === 'darwin' ? !!identity && (/^Developer ID/.test(i
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
 const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
-/* BK_STORE=steam BK_STEAM_APP_ID=<id>: the package for Steam (scripts/steam.mjs). */
+/* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
+const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
 
 /* The files of the app itself (inside app.asar): package.json and every .js file beside it. Everything else in this folder
@@ -97,7 +98,7 @@ const [dir] = await packager({
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, ...steam?.fields }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, ...microsoft, ...steam?.fields }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)

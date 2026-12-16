@@ -699,7 +699,8 @@ export class Online {
           row.who.append(row.line, row.sub); row.el.append(row.face, row.who, row.tags); rows.set(m.id, row);
         }
         const color = this.colorOf(m.id, room), racer = RACER_BY_ID[m.racer], me = m.id === this.you;
-        const away = !m.connected && !me;   // this device is here, whatever the room makes of it (a race on another version is on)
+        // during a race this list is only for someone waiting for the next one, with a newer version than the race: all who do count as not connected, and none of them is gone
+        const away = !m.connected && room.phase !== 'race';
         row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', away);
         const card = me && changeRacer;
         row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && tv);   // (Menus._move)

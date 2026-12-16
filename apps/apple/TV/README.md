@@ -25,6 +25,9 @@ section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`,
   In the menus a swipe on the touch surface moves the focus, as a click on an edge of the clickpad does. One flick is
   one step, a finger that keeps travelling makes more at a calm rate, and an edge held down keeps moving. A click is
   never also a swipe, and swipes do nothing on the title or in a race. The distances and times are at the top of `Sources/SwipeSteps.m`.
+- Racing with the remote alone: the kart accelerates by itself, clicks on Left and Right steer, Down brakes, Select uses
+  the item, and Menu or Play/Pause pauses. The game does this itself on any TV with no controller connected
+  (`remoteAlone` in `src/core/input.js`); a controller takes over as soon as it is used.
 - The picture fills the screen; menus and race displays stay inside tvOS's safe area (60 points top and bottom, 80 at
   the sides).
 - Typing: choosing your name in an online room opens tvOS's own full-screen keyboard. Done keeps the name; Menu changes

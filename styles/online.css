@@ -32,6 +32,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .menu-head p:has(+ .ol-note) { display: none; }
 .ol-res > .ol-note { position: absolute; left: auto; right: calc(var(--u) * 2.2); top: calc(var(--u) * -2.6); transform: none; }
 .ol-banner ~ .ol-note, .ol-pill ~ .ol-banner { top: calc(var(--u) * 6.4 + var(--safe-t)); }
+.ol-pill ~ .ol-banner ~ .ol-note { top: calc(var(--u) * 11.4 + var(--safe-t)); }   /* all three at once: one under the other */
 @media (orientation: portrait) {
   .ol-pill, .ol-note, .ol-banner { --u: min(1.78vw, var(--vh)); }
   /* a watcher's pause button: the banner runs nearly the width of an upright phone, so the button goes below its end */

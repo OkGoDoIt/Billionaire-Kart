@@ -214,7 +214,7 @@ node tools/site-variants.mjs /tmp/bk-sites a=same b=race@10 c=words@20 broken=br
 ln -sfn /tmp/bk-sites/a /tmp/bk-sites/current        # the site "serves" this one
 ```
 
-Start the server with `Kart__StaticRoot=/tmp/bk-sites/current` and build the app from the same commit. To deploy, point the link at another folder. The server takes the new race version within two seconds. The app looks three seconds after its title is up, and its log lines about this start with `versions:` and `load:`. `b` changes the race code and the words on the title, `c` only the words, and `broken` does not start. `node tools/version-check.mjs` runs the browser side of all this by itself.
+Start the server with `Kart__StaticRoot=/tmp/bk-sites/current` and build the app from the same commit. To deploy, point the link at another folder. The server takes the new race version within two seconds. The app looks three seconds after its title is up, and its log lines about this start with `versions:` and `load:`. `b` changes the race code and the words on the title, `c` only the words, and `broken` does not start. `fit` has an online module that does not load into a page from before it. `node tools/version-check.mjs` runs the browser side of all this by itself, in Chrome and in Safari's engine.
 
 ### Online play across apps
 
@@ -267,7 +267,7 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres and the .NET SDK. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, and `--only device` the ones about the copy on the device. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|

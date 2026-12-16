@@ -251,7 +251,7 @@ over `architecture.md` wherever they differ.
     `nav.goLive`. `mode` is always `bundled`. Builds from before this still load the site with `mode: 'live'`, and the page still
     supports that.
 36. **Crash recovery (amendment 4)** ends with the copy the app shipped with. A downloaded version that fails before
-    `app.ready` does not count as a crash: it is dropped.
+    `app.ready` does not count as a crash: the version before it loads ("What becomes of a version that did not boot").
 37. **The Apple TV app** shares `apps/apple/Shared/GameVersions.swift` with the iPhone app, so it now holds some Swift.
 38. **Play analytics** (`src/core/tally.js`) now run in every app's copy, as they did on the live page. The iPhone app used to
     send them only from Online. The privacy manifest already describes them.

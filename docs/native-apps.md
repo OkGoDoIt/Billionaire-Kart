@@ -32,7 +32,7 @@ The design record is in [docs/native/](native/). When its files disagree, this o
 
 - Run `npm ci` at the repository root. The iOS build reads the game's tracks, and they need the `three` package. In a worktree, linking the main checkout's `node_modules` also works.
 - **Commit before you build an app.** The bundled copy comes from the committed `HEAD` (`tools/build-site.mjs --stamp`), never from the working tree. An uncommitted web change is not in the app.
-- At most two heavy jobs may run on this Mac at once. Put `node tools/with-slot.mjs` in front of every build, as below. The repository's own tools (`tools/*-check.mjs`, `npm test`) take a slot themselves. While a simulator, emulator, or app window is running the game, hold a slot for it: `node tools/with-slot.mjs sleep 1500` in another shell, and stop it when you are done.
+- At most four heavy jobs may run on this Mac at once, counting every session. Put `node tools/with-slot.mjs` in front of every build, as below. The repository's own tools (`tools/*-check.mjs`, `npm test`) take a slot themselves. While a simulator, emulator, or app window is running the game, hold a slot for it: `node tools/with-slot.mjs sleep 1500` in another shell, and stop it when you are done.
 
 Debug switches work only in development builds: an Xcode Debug build, an Android debug APK, or an unpackaged desktop run. Release builds ignore them. A local server's address must look like `http://localhost:5210`. The server it points at is described under "Testing a web change inside the apps".
 

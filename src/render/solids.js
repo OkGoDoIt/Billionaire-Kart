@@ -3,8 +3,8 @@
    the same whether it draws ten triangles or ten thousand. Join the plain-colored parts of each model into one mesh.
    Each vertex carries the number of its old material, and the shader reads that material's color, glow, and finish
    from a small table, so one material draws them all. Parts stay with their own model: what an animation moves, hides,
-   or turns still does, and each model is still skipped when it is out of view. Textured, see-through, and repainted
-   parts are left alone. Split screen's simplifier (splitgeometry.js) passes the joined mesh by, as it did most of its parts. */
+   or turns still does, and each model is still skipped when it is out of view. Textured, see-through, repainted,
+   and fog-free parts are left alone. Split screen's simplifier (splitgeometry.js) passes the joined mesh by, as it did most of its parts. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isShared, plastic } from '../models/build.js';
@@ -49,7 +49,7 @@ function surface(side) {
 }
 
 const plain = o => o.isMesh && o.userData.part && !o.children.length && o.visible && o.material.type === 'MeshStandardMaterial' && isShared(o.material)
-  && !o.material.map && !o.material.transparent && !o.material.vertexColors && !o.geometry.index && column(o.material) >= 0;
+  && o.material.fog && !o.material.map && !o.material.transparent && !o.material.vertexColors && !o.geometry.index && column(o.material) >= 0;
 
 /** Join what can be joined in every model under root. Call it when a track's props are all placed. */
 export function joinSolids(root) {

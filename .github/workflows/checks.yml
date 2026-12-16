@@ -27,7 +27,7 @@ jobs:
     # the online server's tests use a real database
     services:
       postgres:
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18   # Docker's official image, from Amazon's copy: Docker's own registry has stopped a deploy
         env:
           POSTGRES_PASSWORD: postgres
         ports:

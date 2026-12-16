@@ -159,6 +159,7 @@ try {
     await a.ctx.close();
     // the film starts with the page, so on a real connection it is moving before the script comes in (this hid it once)
     const late = await open('/', { before: page => page.route('**/src/site/home.js', async r => { for (let i = 0; i < 100 && !await page.evaluate(() => { const v = document.querySelector('.hero-film video'); return v && !v.paused && v.currentTime > 0.2; }).catch(() => false); i++) await new Promise(res => setTimeout(res, 50)); await r.continue(); }) });
+    await late.page.waitForSelector('.hero-pause', { state: 'attached' });
     ok(await until(late.page, s => s.on && s.says === 'Pause the film'), 'a film that started before the script is seen too');
     await late.ctx.close();
     // a browser that refuses until it is touched (an iPhone in Low Power Mode)

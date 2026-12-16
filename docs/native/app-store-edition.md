@@ -1,0 +1,80 @@
+# The App Store edition
+
+The App Store gets the same game with other words and pictures: the racers' names are altered, and no real logo, brand, or
+product name appears. Every racer, track, mode, and joke slot stays. The website, Android, desktop, and the owner's own
+builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app has no
+updater.
+
+## What makes it
+
+`node tools/build-site.mjs <out> --stamp --edition store` builds the game from the commit, then changes it as
+`editions/store/` says:
+
+| In `editions/store/` | What it does |
+|---|---|
+| `edition.json`, `swaps` | `{ "<path>": [["exact source text", "replacement"], …] }`. Every place the text occurs changes. Text that is no longer there stops the build and is named. |
+| `files/<path>` | A whole file in place of `<path>`: pictures, sounds, and source files that are only words or only drawing. It must replace a file the game has. |
+| `edition.json`, `remove` | Files and folders to leave out |
+| `edition.json`, `banned` | Words the check refuses. In lower case: however it is written. With a capital: only as written or all in capitals, for names that are also ordinary words (`"Bill"`, `"Windows"`). Plurals and possessives count too. |
+| `edition.json`, `allowed` | `{ "file", "text", "why" }`: one exact string that may stay |
+| `edition.json`, `draws` | `{ "file", "why" }`: a race file (below) whose code, not only its words, is changed, and only in what it draws |
+| `seen.json` | Pictures and spoken lines that somebody looked at and found fine, each with its hash. Written by `node tools/edition-check.mjs --seen <path>`. |
+
+Swaps run on the source, before it is made compact, so they are written against the files in the repository. One file has
+swaps or a file of its own, never both. The words of the roster are all in `src/content/racer-words.js`, which the edition
+replaces whole.
+
+An edition holds only what an app runs: no source maps, no comments (three.js keeps its license line), no service worker,
+and no link pages.
+
+The game knows which copy it is: `P.edition` (`src/platform/platform.js`) is `'store'` in the edition and `''` everywhere
+else. The build writes it into `src/core/edition.js`.
+
+## The same race version
+
+Only equal race versions race together ([offline-updates.md](offline-updates.md)). The builder therefore takes the race
+version and each race file's hash from the normal copy first, and applies the edition after. The edition's files record the
+normal copy's hashes when they run, so a store build and the website from one commit report the same version, and the server
+needs to know nothing about editions.
+
+That is only honest if the edition changes nothing that decides a race, which is what the check proves. `racer-words.js`
+is not part of the race version at all.
+
+A track's scenery counts as race code: trees and pillars are solid, and drawing code puts them there.
+
+## The check
+
+`node tools/edition-check.mjs` builds both copies from the working tree, uncommitted edits included, and fails when the
+edition
+
+- shows a banned word in anything to read, or carries a picture or a spoken line that is neither its own nor in `seen.json`
+- lacks a racer, a track, a sound, or a file, or carries one it should have left out
+- would race differently: other hashes, other code in a race file once every string is emptied, other numbers in a track,
+  another result in the same simulated races, or other solid scenery on any track (built in a browser)
+
+`--quick` leaves out the races and the browser and takes seconds. `--built <folder>` checks a copy that is already built.
+CI runs the whole check on every pull request (`store-edition` in `checks.yml`), because an edit to any line the edition
+changes can break it. When it does: run the check, then fix the swap, or look at the picture and list it.
+
+It cannot judge a joke or read a picture. A new line about a real person, or a name not yet in `banned`, is for people to
+notice.
+
+## The app
+
+`apps/apple/project.yml` has a scheme of its own, **Billionaire Kart (App Store)**, with the same bundle id:
+
+| Configuration | For | Sets |
+|---|---|---|
+| `Store` | the archive that is uploaded | `BK_EDITION=store`, `BK_GAME_UPDATES=NO` |
+| `Store Debug` | trying the edition, with the debug switches | the same |
+
+`scripts/build-game.sh` builds the edition when `BK_EDITION` is set. It refuses one in an app that may update itself, and
+an archive also has to pass the quick check. The scheme `BillionaireKart-iOS` is unchanged.
+
+```sh
+cd apps/apple && xcodegen generate --spec project.yml
+node ../../tools/with-slot.mjs xcodebuild build -project BillionaireKart.xcodeproj -scheme "Billionaire Kart (App Store)" \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData
+```
+
+Both schemes have one bundle id, so on a device one replaces the other, and they share the save.

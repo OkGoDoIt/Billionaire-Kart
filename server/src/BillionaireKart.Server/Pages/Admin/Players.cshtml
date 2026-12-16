@@ -1,6 +1,6 @@
 @page "/admin/players"
 @model PlayersModel
-@{ ViewData["Title"] = "Players"; }
+@{ ViewData["Title"] = "Players"; ViewData["Charts"] = true; ViewData["Wide"] = true; }
 <h1>Players</h1>
 <form method="get" class="search">
   <label for="number">Handle number</label>
@@ -14,21 +14,21 @@
 else
 {
   <table class="players">
-    <thead><tr><th>Player</th><th class="num">Valuation</th><th class="num">Rated races</th><th>Last seen</th><th>Joined</th><th></th></tr></thead>
+    <thead><tr><th>Player</th><th class="num">Valuation</th><th>Skill</th><th class="num">Rated races</th><th>Last seen</th><th>Joined</th><th></th></tr></thead>
     <tbody>
     @foreach (var p in Model.Rows)
     {
       <tr class="@(p.BannedAt != null ? "banned" : "")">
-        <td>@Fmt.Handle(p.HandleTitle, p.HandleNumber)
+        <td><a href="/admin/analytics/person?player=@p.Id">@Model.Book.Of(p).Text</a>@if (Model.Book.Of(p).Also is { } also) { <span class="sub"> @also</span> }
           @if (p.BannedAt != null) { <span class="tag bad">Banned</span> }
           <div class="sub mono">@p.Id</div>
-          <div class="sub">Skill @p.Mu.ToString("0.00") ± @p.Sigma.ToString("0.00")</div>
         </td>
         <td class="num">@Fmt.Money(Model.Valuation(p))</td>
+        <td><span class="skill" data-tip="Skill @p.Mu.ToString("0.00") ± @p.Sigma.ToString("0.00")|The bar is where it probably is" role="img" aria-label="Skill @p.Mu.ToString("0.00") ± @p.Sigma.ToString("0.00")"><i style="left:@Fmt.Width(Math.Max(0, p.Mu - p.Sigma), 50);right:@Fmt.Width(Math.Max(0, 50 - p.Mu - p.Sigma), 50)"></i><b style="left:@Fmt.Width(p.Mu, 50)"></b></span></td>
         <td class="num">@p.Races</td>
-        <td>@Fmt.When(p.LastSeenAt)</td>
-        <td>@Fmt.When(p.CreatedAt)</td>
-        <td class="actions">
+        <td class="nowrap">@Fmt.When(p.LastSeenAt)</td>
+        <td class="nowrap">@Fmt.When(p.CreatedAt)</td>
+        <td><div class="actions">
           <form method="post" asp-page-handler="Reset"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Reset rating</button></form>
           @if (p.BannedAt == null)
           {
@@ -39,7 +39,7 @@ else
             <form method="post" asp-page-handler="Unban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Unban</button></form>
           }
           <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete everything about this player? This cannot be undone.')"><input type="hidden" name="id" value="@p.Id"><button type="submit" class="danger">Delete data</button></form>
-        </td>
+        </div></td>
       </tr>
     }
     </tbody>

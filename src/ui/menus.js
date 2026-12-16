@@ -12,8 +12,10 @@ import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } fr
 import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
+import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';
+import { coded, newCode } from '../core/links.js';
 import P from '../platform/platform.js';
 import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
@@ -262,12 +264,12 @@ export class Menus {
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
     const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
-    const button = (word, act) => {
+    const button = (word, act, sends = false) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-        const how = p ? await act(p, b) : failed ? 'failed' : 'preparing';
-        track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+        const code = sends && p?.url ? newCode() : null, how = p ? await act(p, b, code) : failed ? 'failed' : 'preparing';
+        track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, code: code || undefined, via: sends && how === 'shared' ? P.sharedWith : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
         if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
           clearTimeout(b.t); if (!b.style.width) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
           b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
@@ -276,7 +278,7 @@ export class Menus {
       b.classList.add('share');
       return b;
     };
-    const out = [button('Share', (q, el) => mod.sharePrepared(q, el))];
+    const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code), true)];
     // inside an app that can put a picture in the player's photos, the card can go there too
     if (P.has('saveImage')) out.push(button('Save picture', q => mod.savePrepared(q)));
     return out;
@@ -566,20 +568,20 @@ export class Menus {
     const shareTrack = this.btn('', async () => {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
-      const url = trackShareUrl(t.id);
+      const code = newCode(), url = coded(trackShareUrl(t.id), code), told = how => track('share', { how, mode: 'track', track: t.id, code: code || undefined, via: how === 'shared' ? P.sharedWith : undefined });
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
-        if (how === 'shared' || how === 'cancelled') return;
+        if (how === 'shared' || how === 'cancelled') return told(how);
         label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
-      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
+      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return told('shared'); } catch (e) { if (e?.name === 'AbortError') return told('cancelled'); /* no share sheet after all: fall through to the clipboard */ } }
       let how = 'Link copied';
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
       }
-      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
+      told('copied'); label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
@@ -611,6 +613,9 @@ export class Menus {
     return { el };
   }
 
+  /** A friend's challenge was raced. Its own method, as the results screens have a `track` of their own: the race's. */
+  challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
+
   /* ---------- results ---------- */
   s_results({ results, gp, track, records, best, trialCc, trialBest }) {
     const A = this.app;
@@ -632,7 +637,6 @@ export class Menus {
         time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
     });
     // The payoff strip: each human's race in numbers, from the stats the race already kept (#143).
-    // Top speed in honest mph: kart speed is m/s; 2.23694 is MPH_PER_MS in ui/hud.js (PR #160), so the strip matches the speedometer.
     const humans = results.filter(r => r.isPlayer);
     const strips = humans.map(r => {
       const s = r.stats || {}, parts = [];
@@ -640,7 +644,7 @@ export class Menus {
       if (s.hitsTaken) parts.push(`Lawsuits weathered: ${s.hitsTaken}`);
       parts.push(`Drifts: ${s.drifts || 0}`, `Boosts: ${s.boosts || 0}`);
       if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
-      parts.push(`Top speed: ${Math.round((s.topSpeed || 0) * 2.23694)} mph`, `Coins banked: ${s.coins || 0}`);
+      parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
         h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
@@ -668,6 +672,7 @@ export class Menus {
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
     if (vs?.beat) A.services?.challengeBeaten();
+    this.challengeRaced(vs);
     if (trialCc) {
       const run = humans[0], laps = run.kart.lapTimes;
       const difference = trialBest == null ? null : Math.round(run.time * 1000) - Math.round(trialBest * 1000);
@@ -717,6 +722,7 @@ export class Menus {
     const mine = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best);
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
     if (vs?.beat) A.services?.challengeBeaten();
+    this.challengeRaced(vs);
     const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },

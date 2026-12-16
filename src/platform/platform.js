@@ -12,8 +12,7 @@ const g = typeof window !== 'undefined' ? window : null;
 /* game-level event names -> the app's event names */
 const EVENTS = {
   pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed',
-  motion: 'motion.ask',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot', motion: 'motion.ask',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -59,7 +58,7 @@ const P = {
   has,
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',
-      'pads', 'services', 'motion', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
+      'pads', 'services', 'device', 'motion', 'saveChanged'). Returns a function that stops listening. Never fires in a browser. */
   on(name, fn) {
     if (name === 'saveChanged') return onRemoteSave(fn);
     const ev = EVENTS[name];
@@ -140,6 +139,7 @@ const P = {
       if (box && box.width > 0) args.anchor = { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
       const r = await request('share.open', args);
+      P.sharedWith = r.ok && typeof r.value.via === 'string' ? r.value.via.slice(0, 100) : undefined;
       return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
     }
     const nav = g?.navigator;
@@ -150,6 +150,8 @@ const P = {
     if (url) { try { await nav.clipboard.writeText(url); return 'copied'; } catch { /* no clipboard */ } }
     return 'unavailable';
   },
+  /** Where the last share went, when the app's system said ("com.whatsapp/…", "com.apple.UIKit.activity.Message"). */
+  sharedWith: undefined,
   /** Save a picture to the device. 'saved' | 'failed' | 'denied'. */
   async saveImage(blob, name = 'billionaire-kart.jpg') {
     if (has('saveImage')) {
@@ -209,6 +211,14 @@ const P = {
   },
   /** The game services instance (Game Center and others), set by the game once it exists. */
   services: null,
+  /** What the app knows of its device that a page cannot: the model, the system's version, Wi-Fi or mobile data, Low Power
+      Mode, how hot it runs, how the last run ended (apps with 'deviceInfo'; docs/analytics.md lists the fields).
+      Null in a browser and in an app without it. */
+  async deviceInfo() {
+    if (!has('deviceInfo')) return null;
+    const r = await request('device.info', {});
+    return r.ok ? r.value : null;
+  },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {
     if (!shell) return {};

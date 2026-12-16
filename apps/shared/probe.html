@@ -65,7 +65,7 @@ if (!shell) {
 }
 
 /* ---------- events: every name in contract v1 ---------- */
-const EVENTS = ['app.pause', 'app.resume', 'app.back', 'update.progress', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
+const EVENTS = ['app.pause', 'app.resume', 'app.back', 'app.screenshot', 'update.progress', 'link.open', 'store.changed', 'window.changed', 'screen.insets',
   'pads.changed', 'services.changed', 'display.changed', 'device.changed'];
 for (const ev of EVENTS) on(ev, data => {
   probe.events.push({ ev, data, t: Date.now() });

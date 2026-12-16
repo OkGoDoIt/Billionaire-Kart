@@ -202,7 +202,7 @@ class Bridge(
   nat.onmessage = function (e) { give(typeof e.data === 'string' ? e.data : String(e.data)); };
   window.BKShell = {
     v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
-    shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps,
+    shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps, units: s.units || null,
     mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
     bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: s.save, insets: s.insets,
     post: function (m) { nat.postMessage(String(m)); },

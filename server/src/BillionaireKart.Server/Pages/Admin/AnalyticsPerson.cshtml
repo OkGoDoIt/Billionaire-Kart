@@ -1,0 +1,191 @@
+@page "/admin/analytics/person"
+@model AnalyticsPersonModel
+@using System.Globalization
+@using BillionaireKart.Server.Analytics
+@using BillionaireKart.Server.Data
+@{
+  ViewData["Title"] = Model.Name;
+  ViewData["Wide"] = true;
+  ViewData["Charts"] = true;
+  var f = Model.First; var last = Model.Latest; var us = CultureInfo.InvariantCulture;
+  var device = Dimension.ByKey["device"];
+  string On(AnalyticsVisit v) => v.Model ?? device.NameOf(v.Device ?? "");
+  string Where(AnalyticsVisit v) => v.Country is not { Length: 2 } cc ? "" : v.City != null ? $"{Countries.PlaceName(string.Join('|', new[] { v.City, v.Region, cc }.Where(x => x != null)))}, {Countries.Name(cc)}" : Countries.Name(cc);
+  string Through(AnalyticsVisit v) => Dimension.Channel(v.Channel ?? "direct") is var how && v.Source != null ? $"{how} ({v.Source})" : how;
+  string At(AnalyticsVisit v) => AnalyticsPersonModel.Local(v, v.StartedAt).ToString("ddd, MMM d, yyyy 'at' h:mm tt", us);
+  string Form(AnalyticsPersonModel.RaceRow r) => r.Placed ? r.Place!.Value.ToString("0", us) : r.Outcome switch { "finished" => "T", "quit" => "Q", "restart" => "R", _ => "X" };
+  string Mark(AnalyticsPersonModel.RaceRow r) => r.Placed ? (r.Place == 1 ? "first" : r.Place <= 3 ? "podium" : "") : r.Outcome == "finished" ? "trial" : "out";
+  string Tell(AnalyticsPersonModel.RaceRow r) => $"{Names.Track(r.Track ?? "")}|{(r.Placed ? Fmt.Ordinal((int)r.Place!.Value) : r.Outcome switch { "finished" => "Time Trial", "quit" => "Quit", "restart" => "Restarted", _ => "Left mid-race" })}{(r.Seconds is double s ? " in " + Fmt.Time(s) : "")}|{(r.Racer is { } who ? Names.Racer(who) + ", " : "")}{r.Cc}cc{(r.Online == "yes" ? ", online" : "")}|{r.At.UtcDateTime.ToString("MMM d, yyyy", us)}";
+  var placed = Model.PlacedRaces.ToList(); int wins = placed.Count(r => r.Place == 1), raced = Model.Races.Count, finished = Model.Races.Count(r => r.Outcome == "finished");
+  var days = Model.Calendar(84); int busiest = Math.Max(1, days.Max(d => d.Minutes));
+  var devices = Model.Visits.GroupBy(On).Select(g => (Name: g.Key, N: g.Count(), Latest: g.First())).OrderByDescending(d => d.N).ToList();
+}
+<p><a href="/admin/analytics?view=people">People</a></p>
+<div class="page-head">
+  <div>
+    <h1>@Model.Name</h1>
+    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · plays from @Model.Browsers browsers or apps</text> }</p>
+    @if (Model.Now is { } now) { <p class="here"><span class="dot"></span>In @(now.Public ? "a public room" : "a friends’ room") now@(now.Typed != null ? $", as “{now.Typed}”" : "")</p> }
+  </div>
+  <details class="rename">
+    <summary>@(Model.Shown.Mine ? "Change name" : "Name this person")</summary>
+    <form method="post" asp-page-handler="Name">
+      <input type="hidden" name="id" value="@Model.Visitor">
+      <label for="mine">Your name for them</label>
+      <input id="mine" name="name" maxlength="@NameBook.MaxLength" autocomplete="off" value="@(Model.Shown.Mine ? Model.Shown.Name : "")">
+      <button type="submit">Save</button>
+      @if (Model.Shown.Mine) { <button type="submit" name="name" value="" class="quiet" formnovalidate onclick="this.form.mine.disabled = true">Remove</button> }
+    </form>
+  </details>
+</div>
+
+<div class="stats">
+  <partial name="_Stat" model='new StatTile("Days played", Fmt.Count(Model.DaysPlayed), Note: "First came " + AnalyticsPersonModel.Local(f, f.StartedAt).ToString("MMM d, yyyy", us))' />
+  <partial name="_Stat" model='new StatTile("Visits", Fmt.Count(Model.Visits.Count))' />
+  <partial name="_Stat" model='new StatTile("Time in the game", Fmt.Duration(Model.Seconds), Note: Fmt.Duration(Model.Seconds / (double)Math.Max(1, Model.DaysPlayed)) + " on a day they play")' />
+  <partial name="_Stat" model='new StatTile("Races", Fmt.Count(raced), Note: raced > 0 ? Fmt.Percent(finished, raced) + " finished" : null)' />
+  <partial name="_Stat" model='new StatTile("Wins", Fmt.Count(wins), Note: placed.Count > 0 ? Fmt.Percent(wins, placed.Count) + " of finished races" : null)' />
+  <partial name="_Stat" model='new StatTile("Average place", Fmt.One(placed.Count > 0 ? placed.Average(r => r.Place) : null))' />
+</div>
+
+<div class="grid cols-2 section">
+  <div class="stack">
+  <div class="card">
+    <h2>How they first came</h2>
+    <dl class="facts-list">
+      <dt>When</dt><dd>@At(f), their time</dd>
+      <dt>Arrived by</dt><dd>@Through(f)@if (f.UtmCampaign != null) { <text>, campaign “@f.UtmCampaign”</text> }</dd>
+      @if (f.Referrer != null && f.ReferrerHost != null) { <dt>Linked from</dt><dd class="wrap">@f.Referrer</dd> }
+      @if (Model.Node?.By is { } by) { <dt>@(Model.Node.How == Told.Maybe ? "Maybe told by" : "Brought by")</dt><dd><a href="@by.Url">@by.Name</a>@(Model.Node.How switch { Told.Link => ", whose address they opened", Told.Shared => ", who shared a result", Told.Room => ", whose room they joined", Told.Couch => ", on whose screen their phone was a controller", _ => ", who plays from the same city and provider" })</dd> }
+      @if (Where(f).Length > 0) { <dt>From</dt><dd>@Where(f)</dd> }
+      <dt>On</dt><dd>@On(f)@(f.System != null ? ", " + f.System : "")@(f.Browser != null ? ", " + Dimension.ByKey["browser"].NameOf(f.Browser) : "")</dd>
+      <dt>Got as far as</dt><dd>@(Model.Stories.FirstOrDefault(s => s.Visit.Id == f.Id) is { } s0 ? (s0.Races > 0 ? Fmt.Races(s0.Races) + (s0.Wins > 0 ? $", {s0.Wins} won" : "") : s0.Lines.Count > 0 ? s0.Lines[^1].Text : "The page opened") : Model.Races.Count(r => r.VisitId == f.Id) is var n and > 0 ? Fmt.Races(n) : f.Opened ? "The game, without racing" : "The front page")</dd>
+    </dl>
+  </div>
+    <div class="card">
+      <h2>The days they played</h2>
+      <span class="sub">The last 12 weeks. Deeper is longer.</span>
+      <div class="scroll plain"><div class="days" role="img" aria-label="Days played in the last 12 weeks">
+        @for (int blank = 0; blank < ((int)days[0].Day.DayOfWeek + 6) % 7; blank++) { <b></b> }
+        @foreach (var d in days) { <i style="@(d.Visits > 0 ? $"background:color-mix(in srgb, var(--accent) {(25 + 75.0 * d.Minutes / busiest).ToString("0", us)}%, var(--panel))" : "")" data-tip="@d.Day.ToString("ddd, MMM d", us)|@(d.Visits == 0 ? "Did not play" : $"{d.Minutes} min, {d.Visits} {(d.Visits == 1 ? "visit" : "visits")}")"></i> }
+      </div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Online</h2>
+    @if (Model.Player is { } p)
+    {
+      <dl class="facts-list">
+        @if (Model.Typed.Count > 0)
+        {
+          <dt>Calls themselves</dt>
+          <dd><ul class="typed">@foreach (var name in Model.Typed.Take(12)) { <li><b>@name.Name</b> <span class="sub">@(name.Rooms == 1 ? "1 room" : Fmt.Count(name.Rooms) + " rooms"), @(name.Rooms == 1 ? "" : "last ")@Fmt.When(name.Last)@(Model.Typed.Count > 1 && name.Last == Model.Typed.Max(x => x.Last) ? ", their latest" : "")</span></li> }</ul></dd>
+        }
+        <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (p.BannedAt != null) { <span class="tag bad">Banned</span> }</dd>
+        <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
+        <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>
+        <dt>Manage</dt><dd><a href="/admin/players?number=@p.HandleNumber">Reset, ban, or delete this player</a></dd>
+      </dl>
+      <h3 class="in-card">Results they shared</h3>
+      @if (Model.Shares.Count == 0) { <p class="empty">None in the last 60 days.</p> }
+      else { <ul class="plain-list">@foreach (var s in Model.Shares) { <li><a href="/s/@s.Id">@s.Title</a> <span class="sub">@Fmt.When(s.CreatedAt)</span></li> }</ul> }
+    }
+    else { <p class="empty">They have never gone online or shared a result, so they have no public name.</p> }
+  </div>
+</div>
+
+@if (Model.Node != null) { <partial name="_PersonCircle" model="Model" /> }
+
+<div class="card section" id="racing">
+  <div class="card-head"><h2>Racing</h2><span class="sub">Each race in order, latest last.</span></div>
+  @if (raced == 0) { <p class="empty">They have not raced yet.</p> }
+  else
+  {
+    <div class="form-guide">@foreach (var r in Model.Races.TakeLast(60)) { <i class="@Mark(r)" data-tip="@Tell(r)">@Form(r)</i> }</div>
+    <p class="sub">The number is the place. T is a Time Trial, Q a race they quit, R one they restarted, and X one they left by closing the game.</p>
+    <div class="grid cols-2">
+      <div>
+        <h3 class="in-card">Are they getting better?</h3>
+        @if (Model.Forms.Count == 0) { <p class="empty">Too few races to say.</p> }
+        else
+        {
+          var (was, isNow) = (Model.Forms[0], Model.Forms[1]);
+          <partial name="_Twins" model='new TwinList(isNow.Label + " races", was.Label + " races", [new("Average place", isNow.Place, was.Place, true), new("Won", isNow.Won, was.Won), new("Finished", isNow.Finished, was.Finished)])' />
+        }
+      </div>
+      <div>
+        <h3 class="in-card">What they go for</h3>
+        <dl class="facts-list">
+          @if (Model.Favorite(r => r.Racer) is { } racer) { <dt>Racer</dt><dd>@if (Names.IsRacer(racer)) { <img class="face" src="/assets/portraits/@(racer).webp" alt=""> }@Names.Racer(racer)</dd> }
+          @if (Model.Favorite(r => r.Cc) is { } speed) { <dt>Engine class</dt><dd>@(speed)cc</dd> }
+          @if (Model.Favorite(r => r.Online == "yes" ? null : r.Level) is { } skill) { <dt>CPU skill</dt><dd>@Dimension.ByKey["level"].NameOf(skill)</dd> }
+          @if (Model.Favorite(r => r.Mode) is { } mode) { <dt>Mode</dt><dd>@Dimension.ByKey["mode"].NameOf(mode)</dd> }
+          @if (Model.Favorite(r => r.Controls) is { } hands) { <dt>Drives with</dt><dd>@Dimension.ByKey["controls"].NameOf(hands)</dd> }
+          <dt>Online races</dt><dd>@Fmt.Count(Model.Races.Count(r => r.Online == "yes"))</dd>
+        </dl>
+      </div>
+    </div>
+    <h3 class="in-card">Tracks</h3>
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Track</th><th class="num">Races</th><th class="num">Best time</th><th>Average place</th><th>Wins</th><th class="num">Finished</th><th class="num">Quit</th><th>Last raced</th></tr></thead>
+        <tbody>
+        @foreach (var t in Model.Tracks)
+        {
+          <tr><td class="name"><span class="with-thumb">@if (Names.IsTrack(t.Track)) { <img class="thumb" src="/assets/tracks/@(t.Track).webp" alt="" loading="lazy"> }@Names.Track(t.Track)</span></td><td class="num">@Fmt.Count(t.Races)</td><td class="num">@Fmt.Time(t.Best)</td><td>@Viz.Place(t.Place)</td><td>@Viz.Share(t.Wins, t.Races, Fmt.Count(t.Wins), $"Won {Fmt.Percent(t.Wins, t.Races)} of their races here")</td><td class="num">@Fmt.Count(t.Finished)</td><td class="num">@Fmt.Count(t.Quit)</td><td class="nowrap">@Fmt.When(t.Last)</td></tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<div class="card section">
+  <h2>What they play on</h2>
+  <div class="scroll plain">
+    <table class="pivot">
+      <thead><tr><th>Device</th><th>System</th><th>Browser or app</th><th>Connection</th><th>Internet provider</th><th class="num">Visits</th><th>Last seen</th></tr></thead>
+      <tbody>
+      @foreach (var d in devices)
+      {
+        var v = d.Latest;
+        <tr><td class="name">@d.Name</td><td>@(v.System ?? "—")</td><td>@Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? ", installed" : "")</td><td>@(v.Connection != null ? Dimension.ByKey["connection"].NameOf(v.Connection) : "—")</td><td>@(v.Provider ?? "—")</td><td class="num">@Fmt.Count(d.N)</td><td class="nowrap">@Fmt.When(v.LastSeenAt)</td></tr>
+      }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="section-title" id="visits">Every visit, latest first</h2>
+@foreach (var s in Model.Stories)
+{
+  var v = s.Visit; bool firstEver = v.Id == f.Id;
+  <details class="card visit" open="@(s == Model.Stories[0])">
+    <summary>
+      <span class="when"><b>@AnalyticsPersonModel.Local(v, v.StartedAt).ToString("ddd, MMM d, h:mm tt", us)</b>@if (firstEver) { <span class="chip ok">First visit</span> } else if (s.Since is { } gap) { <span class="sub">@AnalyticsPersonModel.Ago(gap)</span> }</span>
+      <span class="sub">@Through(v) · @On(v)@(v.City != null && v.City != Model.Placed?.City ? " · " + v.City : "")</span>
+      <span class="sum">@(v.Opened ? Fmt.Duration(v.ActiveSeconds) : "Front page only")@if (s.Races > 0) { <text> · @Fmt.Races(s.Races)</text> }@if (s.Wins > 0) { <text> · @(s.Wins == 1 ? "1 win" : s.Wins + " wins")</text> }</span>
+    </summary>
+    @if (s.Lines.Count == 0) { <p class="empty">Nothing more was recorded.</p> }
+    else
+    {
+      <ol class="story">
+        @foreach (var line in s.Lines)
+        {
+          <li class="@line.Kind"><span class="t">@Fmt.Duration(line.At)</span><span>@if (line.Track != null && Names.IsTrack(line.Track)) { <img class="thumb small" src="/assets/tracks/@(line.Track).webp" alt="" loading="lazy"> }@line.Text@if (!string.IsNullOrEmpty(line.Detail)) { <small>@line.Detail</small> }</span></li>
+        }
+      </ol>
+    }
+    <a class="sub" href="/admin/analytics/visit?id=@v.Id">Every event of this visit</a>
+  </details>
+}
+@if (Model.Pages > 1)
+{
+  string Go(int n) => $"/admin/analytics/person?id={Model.Visitor}&p={n}#visits";
+  <nav class="pager" aria-label="Pages">
+    @if (Model.PageNumber > 1) { <a href="@Go(Model.PageNumber - 1)">Later visits</a> } else { <span></span> }
+    <span class="sub">Page @Model.PageNumber of @Model.Pages</span>
+    @if (Model.PageNumber < Model.Pages) { <a href="@Go(Model.PageNumber + 1)">Earlier visits</a> } else { <span></span> }
+  </nav>
+}
+@if (Model.Visits.Any(v => v.City != null || v.Provider != null)) { <p class="export"><span></span><a class="sub" href="https://db-ip.com">IP Geolocation by DB-IP</a></p> }

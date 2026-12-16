@@ -14,7 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
 import { later } from '../render/uploads.js';
-import { whenFontsArrive } from '../render/textures.js';
+import { whenFontsArrive, whiteTex } from '../render/textures.js';
 import { joinSolids, matte } from '../render/solids.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
@@ -415,11 +415,11 @@ function makeBaker(THREE, group, shadows, palette) {
 }
 
 /** Text panels packed into a few big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive. */
-function makeAtlas(THREE, group, S = 2048) {
+function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black.
   const pages = [], newPage = () => {
     const c = document.createElement('canvas'); c.width = c.height = S;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, alphaTest: cutout ? 0.5 : 0 });
     const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
   };
   newPage();
@@ -720,10 +720,10 @@ function decorate(ctx) {
   }
 
   // ---- the smog: a brown pall hanging over each plant and drifting off across the valley ----
-  const smogTex = canvasTexture(THREE, 256, 256, (g, w, h) => {
+  const smogTex = whiteTex(256, 256, (g, w, h) => {
     const r = makeRng(17); g.clearRect(0, 0, w, h);
     for (let k = 0; k < 70; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * w * 0.36, x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d, rr = w * (0.08 + r() * 0.12); const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(255,255,255,0.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
-  });
+  }, { mip: true });
   const smogDisc = new THREE.CircleGeometry(1, 40); smogDisc.rotateX(-Math.PI / 2);
   // one draw for them all: each pall's color and opacity is an attribute of its instance, highest first, as seen from below
   const palls = [], wl = Math.hypot(WIND[0], WIND[2]), wx = WIND[0] / wl, wz = WIND[2] / wl;
@@ -1508,12 +1508,13 @@ const HALL_EXTRAS = {
       for (let s = 4; s < len - 2; s += 9) { const t = s / len, p = curve.getPointAt(t), tg = curve.getTangentAt(t), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), tg), e = new THREE.Euler().setFromQuaternion(q); ov.add('flange', new THREE.TorusGeometry(r + 0.06, 0.13, 5, 16), { p: [p.x, p.y, p.z], r: [e.x, e.y, e.z] }); }
     }
     // gauges at driver height, and fans up high
-    const gauges = [['COOLANT', 'A LOT'], ['LAKE LEFT', 'SOME'], ['PRESSURE', 'YES']];
+    const gauges = [['COOLANT', 'A LOT'], ['LAKE LEFT', 'SOME'], ['PRESSURE', 'YES']], round = makeAtlas(THREE, api.ctxs.ctx.group, 1024, true);
     gauges.forEach(([a, b], k) => {
       const i = idx[Math.round((k + 1) / (gauges.length + 1) * (n - 1))], sd = k % 2 ? -1 : 1;
-      const r = atlas.add(320, 320, (g, w, h) => { g.fillStyle = '#e8ecef'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.47, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#3a414c'; g.stroke(); g.strokeStyle = '#e23b3b'; g.lineWidth = 22; g.beginPath(); g.arc(w / 2, h / 2, w * 0.36, -0.4, 0.5); g.stroke(); g.strokeStyle = '#1a1d29'; g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w * 0.86, h * 0.56); g.stroke(); fitText(g, a, w / 2, h * 0.3, w * 0.6, 40, SANS, '#1a1d29', { lines: 1 }); fitText(g, b, w / 2, h * 0.72, w * 0.55, 44, SANS, '#e23b3b', { lines: 1 }); });
-      atlas.place(r, at(i, sd * (Wd(i, sd) - 0.3), 3.0), Math.atan2(-sd * track.lx[i], -sd * track.lz[i]), 2.6, 2.6);
+      const r = round.add(320, 320, (g, w, h) => { g.fillStyle = '#e8ecef'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.47, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#3a414c'; g.stroke(); g.strokeStyle = '#e23b3b'; g.lineWidth = 22; g.beginPath(); g.arc(w / 2, h / 2, w * 0.36, -0.4, 0.5); g.stroke(); g.strokeStyle = '#1a1d29'; g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w * 0.86, h * 0.56); g.stroke(); fitText(g, a, w / 2, h * 0.3, w * 0.6, 40, SANS, '#1a1d29', { lines: 1 }); fitText(g, b, w / 2, h * 0.72, w * 0.55, 44, SANS, '#e23b3b', { lines: 1 }); });
+      round.place(r, at(i, sd * (Wd(i, sd) - 0.3), 3.0), Math.atan2(-sd * track.lx[i], -sd * track.lz[i]), 2.6, 2.6);
     });
+    round.flush();
     for (let k = 2; k < n - 2; k += 6) for (const sd of [-1, 1]) wallFan(api, idx[k], sd, 8.4, 1.4);
     void hw;
     return null;
@@ -1948,10 +1949,10 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, w / 2, 0, 7); g.fill();
     for (let arm = 0; arm < 5; arm++) { g.beginPath(); for (let t = 0; t <= 1; t += 0.02) { const r = 10 + t * (w / 2 - 14), a = arm * 1.2566 + t * 5.2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.strokeStyle = 'rgba(240,250,255,0.85)'; g.lineWidth = 7; g.stroke(); }
   });
-  const foamTex = canvasTexture(THREE, 256, 256, (g, w, h) => {
+  const foamTex = whiteTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h); const r = makeRng(5);
     for (let k = 0; k < 420; k++) { const a = r() * 6.283, rr = w * (0.36 + r() * 0.12); g.fillStyle = `rgba(255,255,255,${0.35 + r() * 0.5})`; g.beginPath(); g.arc(w / 2 + Math.cos(a) * rr, h / 2 + Math.sin(a) * rr, 3 + r() * 7, 0, 7); g.fill(); }
-  });
+  }, { mip: true });
   const disc = new THREE.CircleGeometry(1, 32); disc.rotateX(-Math.PI / 2);
   const swirlMat = new THREE.MeshBasicMaterial({ map: swirlTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const foamMat = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });

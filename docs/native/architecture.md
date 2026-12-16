@@ -177,6 +177,7 @@ window.BKShell = {
   bundledBuild: '<40-hex sha>',  // from the bundle's version.txt
   launchUrl: null | '<https URL on liveOrigin>',   // a deep link that started this load (section 5.6); delivered once
   save: { '<key>': { v: '<string>', at: <ms epoch> } },   // native store snapshot (3.6.1); {} if empty
+  units: null | 'metric' | 'ussystem' | 'uksystem',   // optional; only a measurement system the player chose in the system's settings
   insets: { t: 0, r: 0, b: 0, l: 0 },   // optional; CSS px; Android/TV only
   post(msg) {},                  // function: send one JSON string to the shell
   listen(fn) {},                 // function: fn(jsonString) for every message from the shell; buffered until first call
@@ -980,7 +981,7 @@ export const TRIAL_FLOOR_MS = { 'silicon-valley': 0 /* … one entry per track, 
 Platform ids (derived by each shell, never stored in the web):
 | Service | Achievement id | Leaderboard id |
 |---|---|---|
-| Game Center | `bk.ach.<id>` | `bk.<boardId>`, with a neutral name for two tracks (`BOARD_TRACK` in `gamekit.mjs`) (classic, Low→High, elapsed time, "Best Score") |
+| Game Center | `bk.ach.<id>` | `bk.<boardId>`, with underscores for hyphens and a neutral name for two tracks (`BOARD_TRACK` in `gamekit.mjs`) (classic, Low→High, elapsed time, "Best Score") |
 | Steam | `ACH_<ID UPPERCASE>` | `TT150_<TRACKID UPPERCASE, '-' → '_'>` (ascending, time ms) |
 | Play Games | Console-generated; mapped in `apps/android/app/src/play/res/values/games-ids.xml` (P2) with resource names `ach_<id>` / `lb_<boardId with '-' → '_'>` | same file |
 

@@ -2,7 +2,7 @@
 /* Headless screenshots of the running game, for PRs, the README, and checking
    work without a visible browser. Uses the installed Chrome via Playwright.
    Usage: node tools/shot.mjs --url "?auto=1&intro=0" --out shot.png [--wait 6] [--size 1280x720]
-          [--at 3,9,15 → one shot per time, saved as out-3.png …] [--eval "js"] [--mobile] [--port 8765]
+          [--at 3,9,15 → one shot per time, saved as out-3.png …] [--eval "js"] [--mobile] [--tz Europe/Berlin] [--port 8765]
    Starts its own static server if nothing is listening on the port. */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -34,7 +34,7 @@ const [w, h] = (opt.size || (opt.mobile ? '844x390' : '1280x720')).split('x').ma
 let browser;
 try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] }); }
 catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] }); }
-const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +(opt.dpr || 1), hasTouch: !!opt.mobile, isMobile: !!opt.mobile, serviceWorkers: 'block' });
+const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +(opt.dpr || 1), hasTouch: !!opt.mobile, isMobile: !!opt.mobile, ...(opt.tz ? { timezoneId: opt.tz } : {}), serviceWorkers: 'block' });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).map(l => l.trim()).join(' <- ')));

@@ -1,7 +1,7 @@
-# Runs the headless sim, a short blocking boot check, and the browser bot on every pull request to main and every
-# push to main (#91). A push to main publishes the game to GitHub Pages only after every blocking check passes, and
-# it publishes only the folder tools/build-site.mjs assembles (no docs, tools, or PR screenshots).
-# Bot screenshots are uploaded as an artifact when anything fails, so a red check can be diagnosed from the run page.
+# The checks that a deploy waits for, on every pull request to main and every push to main (#91): the headless sim, the
+# online server, and the page itself, in two jobs side by side. A push to main publishes the game only after both pass, and
+# it publishes only the folder tools/build-site.mjs assembles (no docs, tools, or PR screenshots). Pushes to main wait for
+# each other, so nothing that a deploy does not need belongs here: it goes in more-checks.yml.
 name: Checks
 
 on:
@@ -16,10 +16,11 @@ permissions:
 
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  # a merge waits for the deploy before it: one that cancelled it could keep the site from ever being updated on a busy day
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  sim-and-bot:
+  race-and-server:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -27,7 +28,7 @@ jobs:
     # the online server's tests use a real database
     services:
       postgres:
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18   # the official image, from a registry that does not rate-limit the runners as Docker Hub does
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -68,6 +69,26 @@ jobs:
       - name: Audio playback
         run: node tools/audio-check.mjs
 
+  # The page itself, on its own runner beside the job above: a deploy waits for both.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
       # Blocking: the page boots to the title, reaches the main menu, and a race runs, with no page errors or 404s.
       - name: Page boots
         run: node tools/boot-check.mjs
@@ -89,89 +110,17 @@ jobs:
         with:
           path: _site
 
-      # The bot races in real time; a GPU-less runner renders too slowly for its timing asserts, so on CI it is
-      # advisory (screenshots always uploaded). The full bot gate runs locally before every push (CONTRIBUTING.md).
-      - name: Bot, desktop (advisory)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node tools/bot.mjs --out bot-shots/desktop
-
-      - name: Bot, mobile (advisory)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node tools/bot.mjs --mobile --out bot-shots/mobile
-
-      - name: Upload bot screenshots
+      - name: Upload screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: bot-screenshots
+          name: site-screenshots
           path: bot-shots/
           if-no-files-found: ignore
           retention-days: 14
 
-  # The native apps' web half (src/platform/): without an app the game must not change, and with one the save, links,
-  # haptics, and achievements keep their contract. Also: a controller can scroll every list, and the iPhone app's Game
-  # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). A job of its own that
-  # no deploy waits for, because the bridge check is slow.
-  app-bridge:
-    runs-on: ubuntu-latest
-    timeout-minutes: 125   # more than the steps' own limits together
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Game Center configuration
-        run: node apps/apple/scripts/gamekit.mjs --check
-
-      - name: Install Chromium
-        if: ${{ !cancelled() }}
-        run: npx playwright install --with-deps chromium
-
-      # The runner has no GPU and draws a few frames a second, so both tools wait for frames and events, not for the
-      # clock. BK_SOFTWARE_GL=1 runs them the same way on a machine that has a GPU (tools/browser.mjs).
-      - name: Controller scrolling
-        if: ${{ !cancelled() }}
-        timeout-minutes: 20
-        run: node tools/pad-scroll-check.mjs
-
-      - name: Native app bridge
-        if: ${{ !cancelled() }}
-        timeout-minutes: 90
-        run: node tools/platform-check.mjs
-
-  # The App Store's edition of the game (docs/native/app-store-edition.md): it builds, shows none of the names and
-  # pictures it must not carry, and races exactly as the website does. It belongs here and not with the apps because any
-  # edit to a line the edition changes can break it. No deploy waits for it.
-  store-edition:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Build and check the App Store edition
-        run: node tools/edition-check.mjs store
-
   deploy:
-    needs: sim-and-bot
+    needs: [race-and-server, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -192,7 +141,7 @@ jobs:
   # the game files are not swapped, so the live client never runs ahead of its server. GitHub's key there can only
   # upload a release and ask for a commit to be installed (ops/site-deploy/).
   deploy-okgodoit:
-    needs: sim-and-bot
+    needs: [race-and-server, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -223,12 +172,14 @@ jobs:
       - name: Deploy to billionaire-kart.okgodoit.com
         env:
           DEPLOY_KEY: ${{ secrets.OKGODOIT_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}   # reads which of two commits is newer
           SHA: ${{ github.sha }}
         run: |
           if [ -z "$DEPLOY_KEY" ]; then echo "::error::OKGODOIT_DEPLOY_KEY is not set, so billionaire-kart.okgodoit.com was not updated (ops/site-deploy/README.md)"; exit 1; fi
-          # a newer push to main is already on its way: let that one deploy instead of rolling back
-          head=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$head" != "$SHA" ]; then echo "main has moved on to $head; skipping $SHA"; exit 0; fi
+          # Runs on main go one at a time, oldest first, so this one deploys even when main has moved on: the next follows it.
+          # Only an old run that somebody starts again could roll the site back, so stop if the live commit is newer.
+          live=$(curl -fsS -H 'Cache-Control: no-cache' "https://billionaire-kart.okgodoit.com/version.txt?check=$SHA" || true)
+          if [ -n "$live" ] && [ "$live" != "$SHA" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...$live" --jq .status || true)" = ahead ]; then echo "$live, which is newer, is already live; skipping $SHA"; exit 0; fi
           mkdir -p _upload
           # --stamp: the checked-out commit, with version.txt, and race.txt and bundle.json for the online server and the apps
           node tools/build-site.mjs _upload/site --stamp && [ "$(cat _upload/site/version.txt)" = "$SHA" ]

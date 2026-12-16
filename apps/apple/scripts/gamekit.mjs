@@ -27,7 +27,7 @@ const MAX_CS = 360000;   // one hour, in hundredths: the slowest time a board ac
 export const achievementId = id => `bk.ach.${id}`;
 /* App Store Connect never lets an id change, and App Review reads them, so two tracks have ids without a company's name. */
 const BOARD_TRACK = { 'apple-park': 'cupertino', 'wework-memorial': 'coworking' };
-export const leaderboardId = track => `bk.${boardId(BOARD_TRACK[track] ?? track)}`;
+export const leaderboardId = track => `bk.${boardId(BOARD_TRACK[track] ?? track).replaceAll('-', '_')}`;   // App Store Connect takes letters, digits, underscores, and periods
 const cs = ms => Math.round(ms / 10);
 
 function fail(msg) { console.error(`gamekit: ${msg}`); process.exit(1); }
@@ -85,7 +85,7 @@ const resources = tracks => {
     localID: `${leaderboardId(t.id)}-${LOCALE}`,
     locale: LOCALE,
     // what a player sees: the board holds only this class and mode, so the name says so (wording DRAFT for the owner)
-    name: `${t.name} · ${LEADERBOARD_CC}cc Time Trial`,
+    name: `${t.name} · ${LEADERBOARD_CC}cc`,
   }]]));
   return JSON.stringify({
     meta: { version: '2024-11-15' },

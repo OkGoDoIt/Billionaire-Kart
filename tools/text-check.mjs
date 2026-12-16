@@ -155,6 +155,9 @@ async function fillWithLongest() {
   const lastRace = people => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
   const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
+  // the controller's rows, tab, and button are there while one is connected
+  const held = on => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => (on ? [pad] : []) });
+  const withPad = open => () => { held(true); open(); held(false); };
   const menu = (name, params, flow = {}) => () => { noRace(); A.flow = { mode: 'gp', players: 1, racers: [RACERS[0].id], devices: ['any'], cc: 200, level: 'normal', ...flow }; M.reset('main'); M.open(name, params); };
   const result = (people, o = {}) => RACERS.slice(0, 8).map((r, i) => ({ racer: r, rank: i + 1, time, bestLap: 388.888, estimated: i === 6, isPlayer: i < people, playerIndex: i, points: 15, kart: { lapTimes: [time, time, time] }, stats: { hitsGiven: 88, hitsTaken: 88, drifts: 88, boosts: 88, overtakes: 88, topSpeed: 88, coins: 88 }, ...o }));
   const records = n => ({ newBestRace: true, newBestLap: true, raceBy: 0, lapBy: 1, players: n });
@@ -166,7 +169,7 @@ async function fillWithLongest() {
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
-    options: menu('options'), keyboard: menu('keyboard'), pad: menu('pad'), howto: menu('howto'), 'howto-pad': () => { menu('howto')(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1)?.click(); }, items: menu('items'), records: menu('records'),
+    options: withPad(menu('options')), keyboard: menu('keyboard'), pad: menu('pad'), howto: M.layer.classList.contains('tv') ? menu('howto') : withPad(menu('howto')), 'howto-pad': () => { withPad(menu('howto'))(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1)?.click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
     // inside an app: a link that brings progress, and one that cannot be followed
     ...(P.native ? { bring: menu('bringProgress', { packed: '', records: 88, trophies: 12, races: 8888 }), unreachable: menu('linkUnreachable') } : {}),
@@ -224,7 +227,7 @@ async function fillWithLongest() {
     players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
     tracks: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length], ...(tv ? [] : ['Share '])], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
     options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
-    pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', 'Controller buttons', 'See the items'],
+    pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', ...(tv ? [] : ['Controller buttons']), 'See the items'],
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 5], 'Class unknown'],
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
     quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
@@ -373,7 +376,7 @@ async function screens() {
   const found = new Map(); let looked = 0;
   for (const place of places()) {
     const sizes = place.sizes.filter(s => !want || want.includes(`${s.w}x${s.h}`) || want.includes(place.name)); if (!sizes.length) continue;
-    const ctx = await browser.newContext({ viewport: { width: sizes[0].w, height: sizes[0].h }, ...(place.touch ? { isMobile: true, hasTouch: true } : {}), serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: { width: sizes[0].w, height: sizes[0].h }, ...(place.touch ? { isMobile: true, hasTouch: true } : {}), timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
     await ctx.addInitScript(init); if (place.shell) await ctx.addInitScript(fakeShell, place.shell);
     await ctx.addInitScript(() => { try { sessionStorage.setItem('bk-sheet-seen', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage(); page.on('pageerror', e => { bad++; console.log(`FAIL ${place.name}: page error: ${e.message}`); });

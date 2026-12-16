@@ -20,7 +20,7 @@
   /* Three or four players share one field map where the panes meet (hud.js FieldBoard). The corner it reaches into
      moves its readouts along the seam by this much (splitlayout.js hubClearance); a moved item slot takes its card
      and the centre lane (feed and banners) with it, so nothing in the top lane narrows. */
-  --hub-tl: 0px; --hub-tr: 0px; --hub-bl: 0px; --hub-br: 0px; --hub-ty: 0px; }
+  --hub-tl: 0px; --hub-tr: 0px; --hub-bl: 0px; --hub-br: 0px; --hub-ty: 0px; --hub-down: 0px; }
 .hud.hidden { visibility: hidden; }
 /* Hud._warm(): copies of the parts that glow or blur, run once where the real ones are and all but transparent, so
    the browser has built their shaders before the race needs them */
@@ -103,7 +103,7 @@
 /* timer, top-right; minimap below it */
 .hud-time { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr)); top: calc(var(--edge) + var(--safe-t)); font-size: calc(var(--u) * 4.4); opacity: 0.95; }
 .hud-map { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr) - calc(var(--u) * 1)); top: calc(var(--edge) + var(--safe-t) + var(--hub-ty) + calc(var(--u) * 6.5)); width: calc(var(--u) * 30); height: calc(var(--u) * 30); opacity: 0.92; }
-/* speed readout, in the right-hand lane under the minimap: honest mph (kart speed is m/s in the sim) */
+/* speed readout, in the right-hand lane under the minimap: mph, or km/h in a metric country (core/units.js) */
 .hud-speed { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr) - calc(var(--u) * 1)); top: calc(var(--edge) + var(--safe-t) + calc(var(--u) * 38)); font-size: calc(var(--u) * 6); line-height: 1; color: #fff; text-align: right; filter: drop-shadow(0 calc(var(--u) * 0.6) 0 rgba(0, 0, 0, 0.35)); }
 .hud-speed span { font-size: calc(var(--u) * 3.4); opacity: 0.85; margin-left: calc(var(--u) * 0.9); }
 .hud-compact .hud-speed { top: calc(var(--edge) + var(--safe-t) + var(--hub-ty) + calc(var(--u) * 27.5)); }
@@ -176,8 +176,8 @@
 /* three or four players: the shared field map (the board, or the hub where the panes meet) shows the whole field, so a pane's own map steps aside */
 .hud-nomap .hud-map { display: none; }
 .hud-nomap .hud-speed { top: calc(var(--edge) + var(--safe-t)); }
-/* in a very narrow pane, the speed the hub has moved inward goes below the feed instead of into it */
-@container (max-width: 340px) { .hud-nomap .hud-speed { top: calc(var(--edge) + var(--safe-t) + min(var(--hub-tr), var(--u) * 14)); } }
+/* in a pane as narrow as a phone held upright, the speed goes below the hub: moved inward, it would be in the feed */
+@container (max-width: 440px) { .hud-nomap .hud-speed { right: calc(var(--edge) + var(--safe-r) - var(--u)); top: calc(var(--edge) + var(--safe-t) + var(--hub-down)); } }
 
 /* split screen: the HUDs and the board fade in as the panes land after the flyover */
 .hud-enter { animation: hud-enter 0.3s ease-out both; }

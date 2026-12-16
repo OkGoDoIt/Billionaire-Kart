@@ -26,6 +26,10 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", "phone" => "Phone", _ => v }),
         new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", "tv" => "TV", "handheld" => "Handheld", _ => v }),
         new("system", "System", false, "v.platform", v => v switch { "ios" => "iPhone or iPad", "android" => "Android", "desktop" => "Computer", _ => v }),
+        new("model", "Model", false, "v.model"),
+        new("os", "System version", false, "v.system"),
+        new("connection", "Connection", false, "v.connection", v => v switch { "wifi" => "Wi-Fi", "cellular" => "Mobile data", "wired" => "Wired", "cellular?" => "Probably mobile data", _ => v }, Empty: "The browser does not say"),
+        new("provider", "Internet provider", false, "v.provider", Empty: "Not known"),
         new("browser", "Browser", false, "v.browser", v => v switch { "chrome" => "Chrome", "safari" => "Safari", "firefox" => "Firefox", "edge" => "Edge", "inapp" => "Inside another app", "other" => "Another browser", "app" => "The app", _ => v }),
         new("installed", "Installed", false, "CASE WHEN v.browser = 'app' THEN 'app' WHEN v.standalone THEN 'yes' ELSE 'no' END", v => v switch { "app" => "The app", "yes" => "Installed from the browser", _ => "Browser" }),
         // what the native apps add to their visits (src/platform/, P.context()): which app, and where it came from
@@ -50,6 +54,8 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     {
         "invite" => "A room link",
         "share" => "A shared result",
+        "friend" => "A friend’s copy of the address",
+        "pad" => "A phone used as a controller",
         "resume" => "Back to an open game",
         "campaign" => "A tagged link",
         "page" => "A track’s page",
@@ -150,7 +156,7 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     string VisitFilters => string.Concat(Chosen(false).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
 
     /// <summary>Which visits (alias v) fit the slice's filters, whenever they happened.</summary>
-    string VisitMatch => $"NOT v.automated{VisitFilters}" +
+    string VisitMatch => $"NOT v.automated AND v.opened{VisitFilters}" +
         (HasRaceFilter ? $" AND EXISTS (SELECT 1 FROM analytics_races r WHERE r.visit_id = v.id{RaceFilters})" : "");
 
     /// <summary>Which visits (alias v) are in the slice.</summary>

@@ -23,6 +23,15 @@ class LinksTest {
         assertEquals("$rel/?room=BCDF", t("HTTPS://Billionaire-Kart.OkGoDoIt.com/?room=BCDF")?.url)
     }
 
+    @Test fun whoInvitedSurvives() {
+        for (rest in listOf("/?room=BCDF&i=abcdefghij", "/s/abcDEF1234?i=abcdefghij")) {
+            assertEquals(rel + rest, t(rel + rest)?.url)
+            assertEquals(rel + rest, t("bkart://open$rest")?.url)
+            assertEquals(dev + rest, Links.liveLink(dev + rest, dev))
+            assertFalse(Links.isWebsite(rel + rest))
+        }
+    }
+
     @Test fun aDebugBuildMapsAppLinksToItsLocalServer() {
         assertEquals("$dev/?room=BCDF", t("$rel/?room=BCDF", dev)?.url)
         assertEquals("$dev/t/silicon-valley/", t("bkart://open/t/silicon-valley/", dev)?.url)

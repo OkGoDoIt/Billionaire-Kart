@@ -197,7 +197,7 @@ const P = {
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {
     if (!shell) return {};
-    return { standalone: true, browser: 'app', app: P.os, app_form: P.form, app_store: String(shell.store || ''), app_version: P.version, bundled: P.mode === 'bundled' };
+    return { standalone: true, browser: 'app', app: P.os, app_form: P.form, app_store: String(shell.store || ''), app_version: P.version, bundled: P.mode === 'bundled', edition: edition || undefined };
   },
 };
 if (shell) {

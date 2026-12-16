@@ -15,7 +15,7 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving } from '../core/tally.js';
+import { track, context, whenLeaving, share } from '../core/tally.js';
 import { hasServer, api } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -92,10 +92,14 @@ export class App {
     });
     // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);
     // look when the game starts and whenever it comes back to the front
-    const claim = () => { announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
+    // the App Store's app is a guest until it goes online: it leaves the server no note that this device has it
+    const claim = () => { if (P.edition !== 'store') announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
     claim();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
   }
+
+  /** Share play statistics, the App Store edition's switch in Options (src/core/tally.js). */
+  shareStatistics(on) { share(on); if (on) this._describeVisit(); }
 
   /** What the tally (src/core/tally.js) knows about this visit beyond the browser's own facts: how the game is
       installed, the picture it is drawing, and how far the save has come. */

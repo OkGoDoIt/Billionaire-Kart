@@ -162,6 +162,12 @@ FROM analytics_visits v JOIN analytics_events s ON s.name = 'share' AND s.props-
 WHERE NOT v.automated AND NOT v.back;
 ```
 
+## The App Store's edition
+
+In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are off until the player turns on **Share play statistics** in Options. While it is off nothing is recorded, kept, or sent, script errors included, and no id is made. Nothing asks about it at launch. A visit that is shared begins when the switch is turned on, so it can lack the `boot` event, and its `context` has `"edition": "store"`. Turning the switch off drops whatever had not been sent. The id stays on the device, unused, because deleting what was shared before needs it.
+
+Everywhere else nothing has changed. The store's players are therefore mostly missing from these figures.
+
 ## Limits
 
 All three are settings in `/admin/settings` under Analytics: how long visits are kept (730 days), how many events one visit may store (5,000), and how many reports one network address may send in 10 minutes (1,200). A report is at most 64 KB and 100 events.

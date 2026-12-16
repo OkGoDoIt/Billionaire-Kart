@@ -13,7 +13,7 @@ import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/k
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
-import { track } from '../core/tally.js';
+import { track, sharing } from '../core/tally.js';
 import P from '../platform/platform.js';
 import { siteOrigin } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
@@ -749,6 +749,14 @@ export class Menus {
       ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']])
       : cycle('Automatic tricks', 'autoTrick', onoff);
     // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
+    /* the App Store's edition: the switch for play statistics, which starts off, and the two pages, opened in the
+       system's browser. "My online data" (deleting it), which every copy of the game gets, goes between them. */
+    const statsRow = () => {
+      const val = h('b', {}, sharing() ? 'On' : 'Off');
+      return h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+    };
+    const pageRow = (label, page) => h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://billionaire-kart.okgodoit.com/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')));
+    const store = P.edition === 'store';
     const portraitRow = !P.native || (touch && !P.has('orientation.lock'));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
@@ -759,7 +767,9 @@ export class Menus {
       hasKeyboard() && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('keyboard') }, h('span', {}, 'Keyboard'), h('span', { class: 'opt-ctl' }, h('b', {}, 'Keys…'))),
       padRow(),
       cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
-      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff)));
+      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+      store && statsRow(),
+      store && pageRow('Privacy policy', 'privacy'), store && pageRow('Support', 'support')));
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;

@@ -31,5 +31,8 @@ test('strangers in a public room are no news, its race is; another room starts o
   const pub = (phase, n) => room(phase, n, { public: true, joined: 'Someone' });
   assert.deepEqual(play(['away', pub('lobby', 1), pub('lobby', 5), pub('racing', 5)]), ['starting 0']);
   assert.deepEqual(play(['away', room('lobby', 1), room('racing', 4, { code: 'GHJK' })]), []);
+  const told = []; const n = new RoomNews({ away: () => true, tell: t => told.push(t.who) });
+  for (const m of [1, 2, 3, 2]) n.room(room('lobby', m, { joined: m > 2 ? 'Bo' : null }));
+  assert.deepEqual(told, ['', 'Bo', null], 'a friend without a name is still one; a smaller number is nobody');
   assert.deepEqual(play(['away', undefined, 7, {}, { code: 3 }]), []);
 });

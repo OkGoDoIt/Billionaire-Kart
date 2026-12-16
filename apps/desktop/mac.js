@@ -70,7 +70,7 @@ function attach(kit) {
     tell: n => {
       if (kit.dev) log('room news:', n.kind, n.count);
       still();
-      if (n.kind === 'starting') bounce = dock.bounce('critical'); else if (n.kind === 'joined' && n.who) bounce = dock.bounce('informational');
+      if (n.kind === 'starting') bounce = dock.bounce('critical'); else if (n.kind === 'joined' && n.who !== null) bounce = dock.bounce('informational');
       dock.setBadge(n.count ? String(n.count) : '');
     },
   });
@@ -121,6 +121,7 @@ function attach(kit) {
   /* Phones as controllers: while the Join screen shows its code, the player's own iPhone offers the page beside it. */
   kit.caps.push('padOffer');
   const handoff = url => { if (url) app.setUserActivity('NSUserActivityTypeBrowsingWeb', {}, url); else app.invalidateCurrentActivity(); };
+  kit.on('app.hello', () => handoff(null));   // a new page has offered nothing yet
   kit.on('pad.offer', a => {
     let u = null;
     try { u = new URL(a.url); } catch { /* none */ }

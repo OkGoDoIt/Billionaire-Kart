@@ -16,6 +16,21 @@ export function canvasTex(w, h, draw, { repeat = true, aniso = 8, srgb = true, m
   return t;
 }
 
+/** A soft white shape with see-through edges (smoke, sparks, foam): the canvas gives only its shape, and the color is
+    plain white. Safari and the iPhone and iPad apps change the pixels of every canvas a little, as protection against
+    tracking, and in pixels that are nearly clear that shows as colored grain. */
+export function whiteTex(w, h, draw, { mip = false } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  draw(g, w, h);
+  const from = g.getImageData(0, 0, w, h).data, px = new Uint8Array(from.length).fill(255);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[((h - 1 - y) * w + x) * 4 + 3] = from[(y * w + x) * 4 + 3];
+  const t = new THREE.DataTexture(px, w, h);
+  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
 /* A bitmap decoded off the page's own thread, the right way up for the graphics card. three.js's own loaders
    leave Safari before 17 and Firefox before 98 on plain images for the same reason: their bitmaps were unreliable. */
 const UA = typeof navigator === 'undefined' ? '' : navigator.userAgent;
@@ -221,16 +236,16 @@ export function gridPaintTexture() {
 
 /** Soft round sprite for particles. */
 export function glowTexture(size = 64, hard = 0.0) {
-  return canvasTex(size, size, (g, w) => {
+  return whiteTex(size, size, (g, w) => {
     const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(Math.max(0.01, hard), 'rgba(255,255,255,1)');
     gr.addColorStop(0.6 + hard * 0.3, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, w);
-  }, { repeat: false, srgb: true, mip: false });
+  });
 }
 
 export function puffTexture(size = 128, seed = 5) {
-  return canvasTex(size, size, (g, w) => {
+  return whiteTex(size, size, (g, w) => {
     const rng = makeRng(seed);
     for (let i = 0; i < 14; i++) {
       const a = rng() * Math.PI * 2, d = rng() * w * 0.2, r = w * (0.16 + rng() * 0.16);
@@ -239,7 +254,7 @@ export function puffTexture(size = 128, seed = 5) {
       gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr; g.fillRect(0, 0, w, w);
     }
-  }, { repeat: false, mip: false });
+  });
 }
 
 /** Number of illustrated sponsor boards in assets/ads (ad-01.webp ...). */

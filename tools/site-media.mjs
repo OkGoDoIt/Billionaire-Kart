@@ -20,7 +20,28 @@ import { takeSlot } from './slot.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(ROOT, 'assets/site');
 const FPS = 30;
 /* kind 'clip' (an mp4 and a webp poster) or 'still' (a webp). from: race seconds at the first frame. */
-export const SHOTS = {};
+const track = (id, r, seed, from, poster = 2.5) => ({ kind: 'clip', track: id, r, seed, out: 960, crf: 30, poster, cuts: [{ from, secs: 5.5 }] });
+export const SHOTS = {
+  hero: { kind: 'clip', crf: 31, poster: 0.9, cuts: [
+    { track: 'international-waters', r: 'bezos', seed: 4, from: 28.2, secs: 2.8 }, { track: 'mars-colony', r: 'elon', seed: 4, from: 17.9, secs: 2.5 }, { track: 'burning-circuit', r: 'murdoch', seed: 9, from: 15.4, secs: 2.9 },
+    { track: 'davos', r: 'elon', seed: 4, from: 27.3, secs: 2.8 }, { track: 'singularity-speedway', r: 'sam', seed: 4, from: 5.4, secs: 2.5 }, { track: 'crypto-cove', r: 'jensen', seed: 4, from: 17.6, secs: 2.6 }] },
+  items: { kind: 'clip', track: 'burning-circuit', r: 'murdoch', seed: 9, hud: true, out: 960, crf: 29, poster: 2.4, cuts: [{ from: 14.6, secs: 5 }, { from: 25.4, secs: 6.4 }] },
+  split: { kind: 'clip', track: 'silicon-valley', r: 'elon,jensen,trump,larrysergey', seed: 7, hud: true, out: 1120, crf: 30, poster: 2.2, cuts: [{ from: 25, secs: 7 }] },
+  phone: { kind: 'still', track: 'davos', r: 'zuck', seed: 4, hud: true, touch: true, size: [844, 390], scale: 2, from: 9.2, out: 1200 },
+  'track-silicon-valley': track('silicon-valley', 'larrysergey', 4, 31.4),
+  'track-bliss-hills': track('bliss-hills', 'bill', 4, 12),
+  'track-crypto-cove': track('crypto-cove', 'jensen', 4, 16),
+  'track-datacenter-dash': track('datacenter-dash', 'satya', 4, 8.6),
+  'track-capitol-hill': track('capitol-hill', 'trump', 4, 18.6),
+  'track-burning-circuit': track('burning-circuit', 'murdoch', 9, 14.6),
+  'track-mars-colony': track('mars-colony', 'elon', 4, 16.4),
+  'track-singularity-speedway': track('singularity-speedway', 'sam', 4, 4.6),
+  'track-davos': track('davos', 'elon', 4, 26.4),
+  'track-international-waters': track('international-waters', 'bezos', 4, 25.4),
+  'track-wework-memorial': track('wework-memorial', 'holmes', 4, 3),
+  'track-boring-tunnel': track('boring-tunnel', 'elon', 4, 22),
+  'track-apple-park': track('apple-park', 'cook', 4, 4),
+};
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
 await takeSlot('site-media');   // two heavy jobs at a time on this machine: see slot.mjs

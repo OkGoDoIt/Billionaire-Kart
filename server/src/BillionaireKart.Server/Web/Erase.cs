@@ -14,7 +14,7 @@ namespace BillionaireKart.Server.Web;
 /// row stops saying who that was and loses its time and rating (player_id and cpu_level are then both null). A race
 /// with nobody else in it goes altogether. Other people's ratings do not change.
 /// </summary>
-public sealed class PlayerEraser(KartDb db, RoomManager rooms, ILogger<PlayerEraser> log)
+public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stats, ILogger<PlayerEraser> log)
 {
     /// <param name="player">The player, proven by their cookie or token (or picked by the admin). Null for someone who never played online.</param>
     /// <param name="visitor">The random id the game keeps on this device for its statistics. Nobody else ever sees it, so holding it is the proof.</param>
@@ -53,6 +53,7 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, ILogger<PlayerEra
             await db.Players.Where(p => p.Id == pid).ExecuteDeleteAsync(ct);   // and their shares, which hang off it
             await tx.CommitAsync(ct);
         }
+        stats.Forget();
         if (player != null) await rooms.ForgetAsync(pid);
         log.LogInformation("Deleted someone's online data at their request");   // not whose: the log outlives the data
     }

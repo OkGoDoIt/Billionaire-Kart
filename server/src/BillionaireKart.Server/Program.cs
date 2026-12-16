@@ -76,6 +76,7 @@ builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
 builder.Services.AddScoped<PlayerEraser>();
+builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
@@ -151,6 +152,7 @@ PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
 EraseApi.Map(app);
+StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.MapRazorPages();
 

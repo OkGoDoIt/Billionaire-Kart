@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -110,9 +111,19 @@ public sealed class EraseTests(TestApp app)
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Http().SendAsync(foreign)).StatusCode);
         Assert.True(await Db(db => db.Players.AnyAsync(p => p.Id == leaver.Id)));
 
+        // The website's front page has the leaver's time on it: the fastest on that track.
+        var fastest = await Db(db => db.RaceResults.Where(r => r.PlayerId == leaver.Id && r.Rank == 1 && r.RaceId != alone).Select(r => new { r.Race.TrackId, r.TimeSeconds }).SingleAsync());
+        JsonElement? Record(JsonElement s) => s.Arr("records").Where(r => r.Str("track") == fastest.TrackId).Select(r => (JsonElement?)r).FirstOrDefault();
+        app.Factory.Services.GetRequiredService<StatsService>().Forget();
+        var stats = JsonDocument.Parse(await app.Http().GetStringAsync("/api/stats")).RootElement;
+        Assert.Equal(fastest.TimeSeconds, Record(stats)!.Value.GetProperty("seconds").GetDouble());
+
         var res = await Post("/api/player/delete", Body(new { visitor = phone }), leaver.Cookie);
         Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
         Assert.Contains(res.Headers.GetValues("Set-Cookie"), c => c.StartsWith("bk_player=;"));
+
+        stats = JsonDocument.Parse(await app.Http().GetStringAsync("/api/stats")).RootElement;
+        Assert.NotEqual(fastest.TimeSeconds, Record(stats)?.GetProperty("seconds").GetDouble());
 
         // Everything of the leaver's is gone, on every device.
         Assert.False(await Db(db => db.Players.AnyAsync(p => p.Id == leaver.Id)));

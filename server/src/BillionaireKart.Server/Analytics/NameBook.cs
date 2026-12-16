@@ -25,21 +25,21 @@ public sealed class NameBook
     sealed class Row { public Guid Id { get; set; } public string Name { get; set; } = ""; }
     sealed class TypedRow { public Guid Id { get; set; } public string Name { get; set; } = ""; public int Rooms { get; set; } public DateTimeOffset Last { get; set; } }
 
-    /// <summary>A name belongs to a person, so it holds for the browser it was given to, the player that browser carries, and every other browser of that player.</summary>
+    /// <summary>A name belongs to a person, so it holds for every browser, app, and player of theirs. Two people with names who turn out to be one go by the newer name.</summary>
     public static async Task<NameBook> Load(KartDb db)
     {
         var book = new NameBook();
         foreach (var r in await db.Database.SqlQuery<Row>($"""
             SELECT x.id AS "Id", k.name AS "Name" FROM known_people k CROSS JOIN LATERAL (
-              SELECT k.visitor_id AS id UNION SELECT k.player_id
-              UNION SELECT v.player_id FROM analytics_visits v WHERE v.visitor_id = k.visitor_id
-              UNION SELECT v.visitor_id FROM analytics_visits v WHERE v.player_id = k.player_id) x
+              SELECT unnest(array[v.visitor_id, v.player_id]) AS id FROM analytics_visits v WHERE v.person_id IN (SELECT w.person_id FROM analytics_visits w WHERE w.visitor_id = k.visitor_id)
+              UNION SELECT k.player_id WHERE NOT EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = k.visitor_id)) x
             WHERE x.id IS NOT NULL ORDER BY k.set_at
             """).ToListAsync()) book._mine[r.Id] = r.Name;
         // "dan" and "Dan" are one name, spelled as it was last
         foreach (var who in (await db.Database.SqlQuery<TypedRow>($"""
-            SELECT player_id AS "Id", (array_agg(name ORDER BY joined_at DESC))[1] AS "Name", count(DISTINCT room)::int AS "Rooms", max(joined_at) AS "Last"
-            FROM room_stays WHERE name IS NOT NULL AND NOT public GROUP BY player_id, lower(name)
+            WITH who AS (SELECT DISTINCT person_id, player_id FROM analytics_visits WHERE player_id IS NOT NULL UNION SELECT DISTINCT player_id, player_id FROM room_stays WHERE name IS NOT NULL)
+            SELECT w.player_id AS "Id", (array_agg(s.name ORDER BY s.joined_at DESC))[1] AS "Name", count(DISTINCT s.room)::int AS "Rooms", max(s.joined_at) AS "Last"
+            FROM room_stays s JOIN who t ON t.player_id = s.player_id JOIN who w ON w.person_id = t.person_id WHERE s.name IS NOT NULL AND NOT s.public GROUP BY w.player_id, lower(s.name)
             """).ToListAsync()).GroupBy(t => t.Id))
             book._typed[who.Key] = who.OrderByDescending(t => t.Rooms).ThenByDescending(t => t.Last).Select(t => new TypedName(t.Name, t.Rooms, t.Last)).ToList();
         return book;

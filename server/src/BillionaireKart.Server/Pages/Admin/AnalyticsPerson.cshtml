@@ -18,13 +18,12 @@
   string Tell(AnalyticsPersonModel.RaceRow r) => $"{Names.Track(r.Track ?? "")}|{(r.Placed ? Fmt.Ordinal((int)r.Place!.Value) : r.Outcome switch { "finished" => "Time Trial", "quit" => "Quit", "restart" => "Restarted", _ => "Left mid-race" })}{(r.Seconds is double s ? " in " + Fmt.Time(s) : "")}|{(r.Racer is { } who ? Names.Racer(who) + ", " : "")}{r.Cc}cc{(r.Online == "yes" ? ", online" : "")}|{r.At.UtcDateTime.ToString("MMM d, yyyy", us)}";
   var placed = Model.PlacedRaces.ToList(); int wins = placed.Count(r => r.Place == 1), raced = Model.Races.Count, finished = Model.Races.Count(r => r.Outcome == "finished");
   var days = Model.Calendar(84); int busiest = Math.Max(1, days.Max(d => d.Minutes));
-  var devices = Model.Visits.GroupBy(On).Select(g => (Name: g.Key, N: g.Count(), Latest: g.First())).OrderByDescending(d => d.N).ToList();
 }
 <p><a href="/admin/analytics?view=people">People</a></p>
 <div class="page-head">
   <div>
     <h1>@Model.Name</h1>
-    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · plays from @Model.Browsers browsers or apps</text> }</p>
+    <p>@(f.Country is { Length: 2 } cc ? Countries.Flag(cc) + " " : "")@(Model.Placed is { } at ? Where(at) + " · " : "")Last seen @Fmt.When(last.LastSeenAt)@if (Model.Shown.Also != null) { <text> · @Model.Shown.Also</text> }@if (Model.Player == null) { <text> · <span class="mono">@Who.Code(Model.Visitor)</span></text> }@if (Model.Browsers > 1) { <text> · <a href="#same">@Model.Browsers browsers and apps</a></text> }</p>
     @if (Model.Now is { } now) { <p class="here"><span class="dot"></span>In @(now.Public ? "a public room" : "a friends’ room") now@(now.Typed != null ? $", as “{now.Typed}”" : "")</p> }
   </div>
   <details class="rename">
@@ -82,6 +81,7 @@
           <dd><ul class="typed">@foreach (var name in Model.Typed.Take(12)) { <li><b>@name.Name</b> <span class="sub">@(name.Rooms == 1 ? "1 room" : Fmt.Count(name.Rooms) + " rooms"), @(name.Rooms == 1 ? "" : "last ")@Fmt.When(name.Last)@(Model.Typed.Count > 1 && name.Last == Model.Typed.Max(x => x.Last) ? ", their latest" : "")</span></li> }</ul></dd>
         }
         <dt>Public name</dt><dd><b>@Fmt.Handle(p.HandleTitle, p.HandleNumber)</b>@if (p.BannedAt != null) { <span class="tag bad">Banned</span> }</dd>
+        @if (Model.OtherPlayers.Count > 0) { <dt>Also plays as</dt><dd>@string.Join(", ", Model.OtherPlayers.Select(x => Fmt.Handle(x.HandleTitle, x.HandleNumber)))</dd> }
         <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
         <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>
         <dt>Manage</dt><dd><a href="/admin/players?number=@p.HandleNumber">Reset, ban, or delete this player</a></dd>
@@ -140,20 +140,48 @@
   }
 </div>
 
-<div class="card section">
-  <h2>What they play on</h2>
+<div class="card section" id="same">
+  <h2>@(Model.Places.Count > 1 ? $"The {Model.Places.Count} browsers and apps they play in" : "What they play on")</h2>
   <div class="scroll plain">
     <table class="pivot">
-      <thead><tr><th>Device</th><th>System</th><th>Browser or app</th><th>Connection</th><th>Internet provider</th><th class="num">Visits</th><th>Last seen</th></tr></thead>
+      <thead><tr><th>Device</th>@if (Model.Places.Count > 1) { <th></th> }<th>Last seen</th><th>System</th><th>Connection</th><th>Internet provider</th><th class="num">Visits</th><th class="num">Races</th></tr></thead>
       <tbody>
-      @foreach (var d in devices)
+      @foreach (var d in Model.Places)
       {
         var v = d.Latest;
-        <tr><td class="name">@d.Name</td><td>@(v.System ?? "—")</td><td>@Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? ", installed" : "")</td><td>@(v.Connection != null ? Dimension.ByKey["connection"].NameOf(v.Connection) : "—")</td><td>@(v.Provider ?? "—")</td><td class="num">@Fmt.Count(d.N)</td><td class="nowrap">@Fmt.When(v.LastSeenAt)</td></tr>
+        <tr><td class="name">@On(v), @Dimension.ByKey["browser"].NameOf(v.Browser ?? "")@(v.Standalone && v.Browser != "app" ? ", installed" : "")@if (d.Why.Length > 0) { <small class="sub">@d.Why</small> }</td>
+          @if (Model.Places.Count > 1) { <td><form method="post" asp-page-handler="Separate" class="plain-form"><input type="hidden" name="id" value="@(d.Visitor == Model.Visitor ? Model.Places.First(x => x.Visitor != d.Visitor).Visitor : Model.Visitor)"><input type="hidden" name="other" value="@d.Visitor"><button type="submit" class="quiet nowrap">Not them</button></form></td> }
+          <td class="nowrap">@Fmt.When(v.LastSeenAt)</td><td>@(v.System ?? "—")</td><td>@(v.Connection != null ? Dimension.ByKey["connection"].NameOf(v.Connection) : "—")</td><td>@(v.Provider ?? "—")</td><td class="num">@Fmt.Count(d.Visits)</td><td class="num">@Fmt.Count(d.Races)</td></tr>
       }
       </tbody>
     </table>
   </div>
+  @if (Model.Alike.Count > 0)
+  {
+    <h3 class="in-card">Maybe them too</h3>
+    <div class="alike"><ul>
+    @foreach (var l in Model.Alike)
+    {
+      var o = l.Other(Model.Node!);
+      <li>
+        <div><div class="pair-of"><a href="@o.Url"><b>@o.Name</b><span class="sub">@l.On(o)</span></a></div><p class="sub"><span class="chip">@l.Word</span> @string.Join(". ", l.Reasons).</p></div>
+        <div class="actions">
+          <form method="post" asp-page-handler="Same"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="other" value="@o.Visitor"><button type="submit">Same person</button></form>
+          <form method="post" asp-page-handler="Apart"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="other" value="@o.Visitor"><button type="submit" class="quiet">Not the same</button></form>
+        </div>
+      </li>
+    }
+    </ul></div>
+  }
+  @if (Model.Others.Count > 0)
+  {
+    <form method="post" asp-page-handler="Same" class="pick">
+      <input type="hidden" name="id" value="@Model.Visitor">
+      <label for="other">Also the same person as</label>
+      <select id="other" name="other" required><option value="">Choose someone</option>@foreach (var (who, label) in Model.Others) { <option value="@who.Visitor">@label</option> }</select>
+      <button type="submit">Combine</button>
+    </form>
+  }
 </div>
 
 <h2 class="section-title" id="visits">Every visit, latest first</h2>

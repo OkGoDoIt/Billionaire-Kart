@@ -43,11 +43,9 @@ const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
 const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
 
-/* The files of the app itself (inside app.asar). Everything else in this folder (tests, scripts, the game copy,
-   node_modules: the app has no runtime dependencies) stays out. */
-const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js', '/units.js',
-  '/window.js', '/smoke.js', '/message.js', '/versions.js', '/device.js', '/graphics.js']);
-const ignore = p => !(p === '' || APP_FILES.has(p));
+/* The files of the app itself (inside app.asar): package.json and every .js file beside it. Everything else in this folder
+   (tests, scripts, the game copy, node_modules: the app has no runtime dependencies) stays out. */
+const ignore = p => !(p === '' || p === '/package.json' || /^\/[\w-]+\.js$/.test(p));
 
 /* Security fuses (10.3). Cookie encryption is off on Linux: gaming mode on a Steam Deck has no keyring. */
 const fuses = {

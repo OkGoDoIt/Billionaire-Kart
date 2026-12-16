@@ -21,6 +21,7 @@ const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
 const { Graphics } = require('./graphics');
 const pkg = require('./package.json');
+const FEATURES = [].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -123,6 +124,18 @@ let smoke = null;
 let wantAwake = false;        // the page asked to keep the display awake (screen.keepAwake, 3.6.8)
 let awakeId = null;           // the powerSaveBlocker holding it
 
+/* Feature modules: one file each, with attach(kit), called once when the window is there and before the first page. Each adds
+   what it offers: capabilities (kit.caps), fields of BKShell (kit.fields), and answers to the page's commands:
+   kit.on('cmd', (args, answer) => {}), where `answer` is null for a notice, else { ok(value), fail(code, message) }. */
+const commands = new Map();
+const kit = {
+  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
+  get win() { return win; },
+  get screen() { return lastScreen; },         // the page's app.state
+  on: (cmd, fn) => { commands.set(cmd, fn); },
+  link: url => takeLink(url, 'menu'),          // a game link from the app's own menus
+};
+
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
 else start();
@@ -224,6 +237,7 @@ function ready() {
     windowCtl.place();
     win.show();   // the background colour is the splash until the page draws its own loading screen
     windowCtl.start();
+    for (const f of FEATURES) f.attach(kit);
   }
 
   wc.on('will-navigate', guardNavigation);
@@ -313,7 +327,7 @@ function bootData() {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
-    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(),
+    player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields,
   };
 }
 
@@ -386,7 +400,11 @@ function onMessage(from, raw) {
       const r = openExternal(args.url, 'app.openExternal');
       return r === true ? reply(id, {}) : fail(id, r);
     }
-    default: if (id) fail(id, 'unsupported', m.cmd);
+    default: {
+      const own = commands.get(m.cmd);
+      if (own) return own(args, id ? { ok: value => reply(id, value), fail: (code, message) => fail(id, code, message) } : null);
+      if (id) fail(id, 'unsupported', m.cmd);
+    }
   }
 }
 

@@ -45,7 +45,8 @@ const P = {
   /** Where the app came from ('appstore', 'play', 'direct', …); '' in a browser. */
   store: shell ? String(shell.store || '') : '',
   version: shell ? (shell.shellVersion ?? null) : null,
-  liveOrigin: shell?.liveOrigin || g?.location?.origin || '',
+  /** The site, which is also the game's server; '' in an app that has none to talk to (the desktop app's self-test). */
+  liveOrigin: shell && shell.mode === 'bundled' ? String(shell.liveOrigin || '') : shell?.liveOrigin || g?.location?.origin || '',
   has,
 
   /** Listen for a game-level event ('pause', 'resume', 'back', 'link', 'updateProgress', 'insets', 'window', 'display',

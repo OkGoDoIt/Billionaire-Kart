@@ -284,7 +284,8 @@ function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS,
-    liveOrigin, player, bundledBuild: BUNDLED_BUILD, launchUrl, save: store.snapshot(),
+    liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
+    player, bundledBuild: BUNDLED_BUILD, launchUrl, save: store.snapshot(),
   };
 }
 

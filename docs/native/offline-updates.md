@@ -32,6 +32,10 @@ them, were 46 KB at the median, 224 KB at the 90th percentile, and 2.1 MB at mos
 about 1.6 MB before any track's art. An update is smaller in almost every case, and what it fetches then works offline.
 So no app streams the game, and the live-page switching is gone.
 
+Measured at 1.5 Mbit/s with 100 ms of delay: a change to one race file and one screen takes 0.7 seconds and 70 KB, list
+of files included. Every file of the game would take 148 seconds and 26 MB, but no app ever needs that, because it ships
+with a complete copy.
+
 ## The race version
 
 `tools/build-site.mjs` starts from the files that run a race (`RACE_ROOTS`) and follows their real imports. That takes in
@@ -95,6 +99,10 @@ only changed may lag: the old one stands in, and the rest is fetched later. Code
 **Did it boot?** For a downloaded version the app expects `app.boot` within 10 seconds and `app.ready` within 60.
 `app.bootFailed`, a renderer crash before `app.ready`, or either limit drops the version and loads the one before it.
 Leaving the app stops the clock. The shipped copy has no clock: nothing is left to fall back to.
+
+**Changing version in a running app** also empties the web view's caches (never its storage). WebKit hands a new page the
+scripts that the page before it had preloaded, whatever their headers say. Found on the Apple TV Simulator: one broken
+version made the good one, and then the shipped copy, fail after it.
 
 **Off switch, per build:** `BK_GAME_UPDATES=NO` for the iPhone, iPad, and Apple TV apps, where the updater is then not
 compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Off means the

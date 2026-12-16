@@ -16,8 +16,9 @@ export function keepInView(field, row) {
     if (!under && !guessing) return;
     const at = screen.scrollTop;
     room.remove(); room.style.height = screen.scrollHeight + tall + 'px'; screen.append(room); screen.scrollTop = at;
-    // not known yet: less than the tallest keyboards leave
-    const end = under ? tall - under : tall * (tall > screen.clientWidth ? 0.42 : 0.16), top = parseFloat(getComputedStyle(screen).getPropertyValue('--safe-t')) || 0;
+    // not known yet: what the tallest keyboards leave, of a tablet's screen and of a phone's
+    const [up, wide] = Math.min(window.screen.width, window.screen.height) >= 600 ? [0.58, 0.42] : [0.42, 0.16];
+    const end = under ? tall - under : tall * (tall > screen.clientWidth ? up : wide), top = parseFloat(getComputedStyle(screen).getPropertyValue('--safe-t')) || 0;
     const fits = row.offsetHeight + 2 * GAP <= end - top, box = (fits ? row : field).getBoundingClientRect(), from = box.top - screen.getBoundingClientRect().top;
     if (fits && from >= top + GAP && from + box.height <= end - GAP) return;
     screen.scrollTop += from + box.height / 2 - (fits ? top + end : end) / 2;

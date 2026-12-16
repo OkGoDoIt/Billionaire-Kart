@@ -60,7 +60,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!existsSync(join(app, 'billionaire-kart.bin'))) { console.error(`no package in ${app}: run scripts/package.mjs linux ${arch} first`); process.exit(1); }
   const { version, buildNumber } = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
   const root = join(OUT, `.deb-${arch}`), file = join(OUT, `billionaire-kart-linux-${ARCH[arch]}.deb`);
-  lay({ root, app, version: `${version}-${process.env.BK_BUILD || buildNumber}`, arch });
+  lay({ root, app, version: `${version}-${buildNumber}`, arch });
   // xz, which every Debian reads; -z3 is within a few percent of the best and takes a tenth of the time
   execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '-z3', '--build', root, file], { stdio: 'inherit' });
   rmSync(root, { recursive: true, force: true });

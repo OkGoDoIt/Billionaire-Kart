@@ -277,7 +277,7 @@ async function shareInApp(p, anchor, url) {
   if (p.url) upload(p).catch(() => {});
   try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
   const how = await P.share({ title: p.words.title, text: p.words.head, url: url || undefined, image: p.ready?.file, anchor });
-  return how === 'shared' || how === 'cancelled' ? how : 'failed';
+  return how === 'menu' ? 'cancelled' : ['shared', 'cancelled', 'copied'].includes(how) ? how : 'failed';   // 'menu': a menu was shown, and nobody can know what was picked
 }
 
 /** Save a prepared result's picture to the player's photos (an app with 'saveImage'). 'photos' (saved), 'denied'

@@ -596,8 +596,9 @@ export class Menus {
       if (P.form === 'handheld') { const { qrSvg } = await import('./qr.js'); this.showQr(await qrSvg(url)); return told('qr'); }   // a Steam Deck: for a phone
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
-        if (how === 'shared' || how === 'cancelled') return told(how);
-        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
+        if (how === 'shared' || how === 'cancelled' || how === 'menu') return told(how === 'menu' ? 'cancelled' : how);
+        if (how === 'copied') told(how);
+        label.textContent = how === 'copied' ? 'Link copied' : 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
       if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return told('shared'); } catch (e) { if (e?.name === 'AbortError') return told('cancelled'); /* no share sheet after all: fall through to the clipboard */ } }
@@ -695,7 +696,7 @@ export class Menus {
       }));
     }
     // around a big screen, somebody may want to come in for the next race
-    if ((P.form === 'tv' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join' }));
+    if ((P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join' }));
     const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });

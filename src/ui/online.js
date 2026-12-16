@@ -17,7 +17,7 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
-import { api, openSession, socket, siteOrigin } from '../core/server.js';
+import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 import { primaryInput, handheldWord } from '../platform/device.js';
@@ -33,9 +33,10 @@ const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online 
 const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the way in, per leg; a lost connection; any other request
 const NBSP = '\u00a0';
 const RESULTS_MS = 5000;        // the results stay up this long before the game moves to a new version
-const MOVED = 'bk-moved-to';    // sessionStorage: the race version this page was loaded to get
+const CLOSED_BY_UPDATE = 'bk-room-closed';   // sessionStorage: the page is moving to a new version, and its room has gone
 const STORE_NAME = { appstore: 'the App Store', play: 'Google Play' };
 const UPDATING = 'The race server is updating. Back in a moment.', UPDATED = 'That room closed for an update.';
+const WATCHING = 'Race in progress. You are in the next one.';
 const JOIN_ERRORS = { no_room: 'No room has that code.', full: 'That room is full.' };
 
 /** The room code in a scanned QR code or a pasted link ("https://…/?room=BCDF"), or a bare code; null if neither. */
@@ -137,14 +138,21 @@ export class Online {
     deadline();
     try {
       const me = await openSession(CONNECT_MS);
+      if (attempt !== this.attempt) return;
+      this.me = me;
+    } catch {
+      this.unreachable(attempt);
+      return;
+    }
+    try {
       if (!this.NetRace) {
         const [c, n] = await Promise.all([import('../net/conn.js'), import('../net/netrace.js')]);
         this.Conn = c.Conn; this.NetRace = n.NetRace;
       }
       if (attempt !== this.attempt) return;
-      this.me = me;
     } catch {
-      this.unreachable(attempt);
+      // the server has just answered: these files are from a newer deploy than the page, and do not fit it
+      if (attempt === this.attempt) this._old('files');
       return;
     }
     deadline();
@@ -190,7 +198,8 @@ export class Online {
     if (conn !== this.conn) return;
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     this.setPill(null);
-    try { sessionStorage.removeItem(MOVED); } catch { /* no storage */ }
+    lastMove.set(null);
+    try { if (sessionStorage.getItem(CLOSED_BY_UPDATE)) { sessionStorage.removeItem(CLOSED_BY_UPDATE); this.notice = UPDATED; } } catch { /* no storage */ }
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
@@ -221,9 +230,8 @@ export class Online {
       get, it stops and says so, so it can never go round in circles. */
   async _old(race) {
     if (this.updating) return;
-    const room = this.room?.code || this.joining || this.pendingJoin, go = this.asked || this.pendingGo;
-    let moved = null; try { moved = sessionStorage.getItem(MOVED); } catch { /* no storage */ }
-    track('online_update', { race, again: moved === race, in_room: !!this.room, phase: this.room?.phase });
+    const again = lastMove.get() === race;
+    track('online_update', { race, again, in_room: !!this.room, phase: this.room?.phase });
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer); clearTimeout(this.lostTimer);
     const attempt = ++this.attempt, gone = () => attempt !== this.attempt, seated = !!this.room && !this.inRace(), reading = this.room?.phase === 'results' ? RESULTS_MS : 0;
     const end = state => {
@@ -232,15 +240,22 @@ export class Online {
       this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null;
       if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
     };
-    if (moved === race) { try { sessionStorage.removeItem(MOVED); } catch { /* no storage */ } return end('stuck'); }
+    if (again) { lastMove.set(null); return end('stuck'); }
     this.updating = true;
     if (this.room) this.setPill('Updating the game…', true);
     if (!seated && !reading) {   // on the way in: the hub shows how far it is
       this.state = 'updating'; this.progress = null;
       if (this.inRace()) this.toScene(() => this.show('online')); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
     }
-    const wait = new Promise(r => setTimeout(r, reading)), query = new URLSearchParams({ go: go || 'online', ...(room ? { room } : {}) });
-    const arrive = () => { try { sessionStorage.setItem(MOVED, race); } catch { /* no storage: the server still has the last word */ } };
+    const wait = new Promise(r => setTimeout(r, reading));
+    // where to carry on, asked just before moving: the player may have left the room meanwhile, and a room from before
+    // the server restarted has gone
+    const arrive = () => {
+      const closed = this.byeClosed && !!this.room, go = this.asked || this.pendingGo, room = closed ? null : this.room?.code || this.joining || this.pendingJoin;
+      lastMove.set(race);
+      try { if ((closed || this.notice === UPDATED) && !go && !room) sessionStorage.setItem(CLOSED_BY_UPDATE, '1'); } catch { /* no storage */ }
+      return { go, room };
+    };
     if (P.mode === 'bundled') {
       let drawn = 0;
       const got = await P.update.get((done, total) => {
@@ -249,17 +264,15 @@ export class Online {
       });
       await wait;
       if (gone()) return;
-      if (got === 'ready') { arrive(); P.update.use(`${siteOrigin()}/?${query}`); setTimeout(() => end('stuck'), 15000); return; }
+      if (got === 'ready') { P.update.use(`${siteOrigin()}/${goQuery(arrive())}`); setTimeout(() => end('stuck'), 15000); return; }
       // this is what the site serves already: the server has not caught up with a deploy that is landing now
-      if (got === 'current') { await new Promise(r => setTimeout(r, 2500)); if (gone()) return; arrive(); this.updating = false; this.setPill(null); this.conn?.close(); this.conn = null; if (room) this.pendingJoin = room; else this.pendingGo = go; this.leaveRoom(); this.show('online'); this.connect(); return; }
+      if (got === 'current') { await new Promise(r => setTimeout(r, 2500)); if (gone()) return; const { go, room } = arrive(); this.updating = false; this.setPill(null); this.conn?.close(); this.conn = null; this.leaveRoom(); this.pendingJoin = room; this.pendingGo = room ? null : go; this.show('online'); this.connect(); return; }
       end(got === 'store' ? 'store' : 'stuck');
       return;
     }
-    const worker = Promise.resolve(navigator.serviceWorker?.getRegistration?.()).then(r => r?.update()).catch(() => {});
-    await Promise.all([wait, Promise.race([worker, new Promise(r => setTimeout(r, 3000))])]);
+    await Promise.all([wait, freshFiles()]);
     if (gone()) return;
-    arrive();
-    location.replace(`${location.pathname}?${query}`);
+    location.replace(location.pathname + goQuery(arrive()));
   }
 
   /** The small pill at the top of the screen ("Reconnecting…"); null hides it. A calm one is news, not trouble. */
@@ -366,7 +379,12 @@ export class Online {
         break;
       case 'race': {
         // a race that began on another version than ours (we just updated, or are about to): the room's own screen until it ends
-        if (this.updating || me?.connected === false) { if (!this.inRace()) this.show(room.public ? 'onlinePublic' : 'onlineRoom'); break; }
+        if (this.updating || me?.connected === false) {
+          if (this.inRace()) break;
+          const home = room.public ? 'onlinePublic' : 'onlineRoom';
+          if ([home, 'onlineRacers'].includes(name) && prev?.code === room.code) s.onRoom(room); else this.show(home);
+          break;
+        }
         const n = room.race?.n;
         if (n == null || this.startedN === n || this.app.session?.net?.raceN === n) { this.retag(this.app.session, room); break; }
         this.startedN = n;
@@ -411,7 +429,7 @@ export class Online {
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
       A._onTurn();
-      if (!session.race.players.length) this.setBanner('Race in progress. You are in the next one.');
+      if (!session.race.players.length) this.setBanner(WATCHING);
       this.tagHumans(session, room);
     });
   }
@@ -681,7 +699,8 @@ export class Online {
           row.who.append(row.line, row.sub); row.el.append(row.face, row.who, row.tags); rows.set(m.id, row);
         }
         const color = this.colorOf(m.id, room), racer = RACER_BY_ID[m.racer], me = m.id === this.you;
-        row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', !m.connected);
+        const away = !m.connected && !me;   // this device is here, whatever the room makes of it (a race on another version is on)
+        row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', away);
         const card = me && changeRacer;
         row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && tv);   // (Menus._move)
         if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small ol-change' }); row.el.appendChild(row.btn); }
@@ -697,7 +716,7 @@ export class Online {
         } else row.line.textContent = this.nameOf(m.id, room);
         row.sub.textContent = card ? (racer ? `${racer.name} · ${racer.title}` : 'No racer yet') : (racer ? racer.name : 'Choosing a racer') + (me ? ' (you)' : '') + (valuation && m.valuation != null ? ` · ${fmtMoney(m.valuation)}` : '');
         row.tags.replaceChildren(...[!room.public && room.host === m.id && h('span', { class: 'ol-tag' }, 'Host'),
-          !m.connected && h('span', { class: 'ol-tag away' }, 'Reconnecting')].filter(Boolean));
+          away && h('span', { class: 'ol-tag away' }, 'Reconnecting')].filter(Boolean));
       }
       const want = order.map(id => rows.get(id).el);
       if (want.length !== el.children.length || want.some((r, i) => el.children[i] !== r)) el.replaceChildren(...want);
@@ -756,7 +775,7 @@ export class Online {
     const standings = h('div', { style: 'display:contents' });
     let hostShown = null;
     const update = r => {
-      const amHost = r.host === this.you;
+      const racing = r.phase === 'race', amHost = r.host === this.you && !racing;   // a race that this device is not in: the host's turn comes after it
       list.update(r);
       instead.hidden = r.members.length > 1; grid.classList.toggle('alone', r.members.length < 2); members.classList.toggle('many', r.members.length > 4);
       rules.textContent = rulesLine(r.rules);
@@ -764,10 +783,11 @@ export class Online {
       const ready = r.members.every(m => !m.connected || m.racer);
       start.disabled = !ready; startLabel.textContent = ready ? 'Start' : 'Waiting for everyone to pick a racer';
       start.toggleAttribute('data-default', ready);
-      if (hostShown !== amHost) {
+      const wait = racing ? WATCHING : 'Waiting for the host to start.';
+      if (hostShown !== (amHost || wait)) {
         const had = M.focusEl && foot.contains(M.focusEl);
-        foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, 'Waiting for the host to start.'));
-        hostShown = amHost; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
+        foot.replaceChildren(amHost ? start : h('p', { class: 'ol-wait' }, wait));
+        hostShown = amHost || wait; if (had || (amHost && ready && !M.focusEl)) M.focus(start, false);
       }
       // (never while the player types their name: on a TV the field stands in for the name button, which is off the page)
       const typing = document.activeElement?.tagName === 'INPUT' && members.contains(document.activeElement);
@@ -802,7 +822,7 @@ export class Online {
     const head = M.header('Public race', ' '), sub = head.querySelector('p');
     const list = this.memberList({ valuation: true, changeRacer: true }), members = list.el;
     const update = r => list.update(r);
-    const tick = () => { const r = this.room; sub.textContent = r?.until && !this.bye ? `Starts in ${clockText(r.until - this.now())}` : ' '; };
+    const tick = () => { const r = this.room; sub.textContent = r?.phase === 'race' ? WATCHING : r?.until && !this.bye ? `Starts in ${clockText(r.until - this.now())}` : ' '; };
     update(room); tick();
     const timer = setInterval(tick, 250);
     const el = h('div', {}, head, h('div', { class: 'ol-lobby' }, members), h('p', { class: 'ol-line ol-foot' }, 'Empty seats go to CPUs.'));

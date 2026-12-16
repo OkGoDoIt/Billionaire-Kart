@@ -23,9 +23,12 @@ export function raceFingerprint(files) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
 }
 
+/* Every page has run these by the time it asks. One that has not recorded itself is from before files did (a tab left open
+   since then), and is not the one on the list either. */
+const ALWAYS = ['src/race/race.js', 'src/race/kart.js'];
 /** This page's race version now: '' for files served straight from the repository, 'mixed' for a page put together from
     two. Files can still arrive (a track, the online modules), so ask again when they have. */
 export function raceVersion() {
   const ran = globalThis.BKR || {};
-  return Object.keys(ran).some(path => ran[path] !== files[path]) ? 'mixed' : raceFingerprint(files);
+  return [...Object.keys(ran), ...ALWAYS].some(path => ran[path] !== files[path]) ? 'mixed' : raceFingerprint(files);
 }

@@ -73,6 +73,8 @@ public sealed class StatsService(IServiceScopeFactory scopes, SettingsService se
             WHERE x.time_seconds IS NOT NULL AND NOT x.estimated AND NOT x.voided AND r.voided_at IS NULL AND p.banned_at IS NULL AND r.cc = {settings.Current.PublicCc}
             ORDER BY r.track_id, x.time_seconds
             """).ToListAsync();
+        // small totals make the game look empty: the page leaves out what it is not given, until there is something to show
+        if (totals.Finishes < settings.Current.FrontPageTotalsFrom) (totals, track, racer) = (new(0, 0, 0), null, null);
         return JsonSerializer.Serialize(new
         {
             finishes = totals.Finishes, laps = totals.Laps, hits = totals.Hits, track = track?.Id, racer = racer?.Id,

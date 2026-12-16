@@ -365,6 +365,7 @@ Written on 16 December 2026. The owner asked that the apps stop asking and waiti
 52. **A race goes either way up (3.6.8).** Nothing pauses when the screen is turned upright, and the Options row Pause in portrait is
     gone. `screen.orientation {lock:'landscape'}` is sent during a race only while tilt steers, or while a phone is held sideways
     (`accelerationIncludingGravity`, for 0.4 s), because the system's rotation lock would show the race upright there. Held
-    upright, it is `any`. The page no longer reads `orientation.lock`; the apps go on announcing it for older pages.
+    upright, it is `any`, with the optional field `upright: true`: iOS leaves a screen sideways that it is free to turn, so the
+    iPhone app then asks for portrait. The page no longer reads `orientation.lock`; the apps go on announcing it for older pages.
 53. **The reminder to turn the phone** is a race hint at the bottom, for five seconds, on a screen whose short side is under 600
     points: every phone and a closed iPhone Duo (466), not an opened one (669) or an iPad mini (744). A player sees it five times at most.

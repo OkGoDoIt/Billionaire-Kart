@@ -67,8 +67,9 @@ export function primaryInput() {
 }
 
 /** A phone's screen: too small to race upright as well as sideways. An iPad mini and an opened folding phone are not, and a
-    folding phone that is closed is. Asked each time, because a phone can be opened. */
-export const smallScreen = () => Math.min(g.screen.width, g.screen.height) < 600;
+    folding phone that is closed is. Asked each time, because a phone can be opened; the window is
+    looked at too, in case the screen is still given as it was. */
+export const smallScreen = () => Math.max(Math.min(g.screen.width, g.screen.height), Math.min(g.innerWidth, g.innerHeight)) < 600;
 
 /** "phone" or "tablet", for words like "flick your phone". */
 export function handheldWord() {

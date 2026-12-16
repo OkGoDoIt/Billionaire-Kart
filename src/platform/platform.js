@@ -106,9 +106,10 @@ const P = {
       } catch { /* not supported here */ }
     },
   },
-  /** Hold the screen sideways ('landscape') or let it turn ('any'). True if the lock is really held by the app. */
-  orientation(lock) {
-    if (has('orientation')) { notify('screen.orientation', { lock: lock === 'landscape' ? 'landscape' : 'any' }); return has('orientation.lock'); }
+  /** Hold the screen sideways ('landscape') or let it turn ('any'); `upright`: the phone is being held that way now, for an
+      app whose system would leave the screen sideways. True if the lock is really held by the app. */
+  orientation(lock, upright = false) {
+    if (has('orientation')) { notify('screen.orientation', { lock: lock === 'landscape' ? 'landscape' : 'any', ...(upright && { upright: true }) }); return has('orientation.lock'); }
     try { if (lock === 'landscape') g.screen.orientation?.lock?.('landscape')?.catch(() => {}); else g.screen.orientation?.unlock?.(); } catch { /* not supported here */ }
     return false;
   },

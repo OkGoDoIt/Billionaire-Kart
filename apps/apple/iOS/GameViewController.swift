@@ -329,7 +329,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         bridge.onNotice("screen.orientation", cap: "orientation") { [weak self] a in
             guard let lock = a.string("lock", max: 20), lock == "landscape" || lock == "any" else { return }
-            self?.setOrientation(locked: lock == "landscape")
+            self?.setOrientation(locked: lock == "landscape", upright: a.bool("upright") == true)
         }
         bridge.onNotice("screen.chrome", cap: "chrome") { [weak self] a in
             guard let self, let r = a.bool("racing"), r != self.racing else { return }
@@ -478,7 +478,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     // MARK: orientation and system chrome (3.6.8)
 
-    private func setOrientation(locked: Bool) {
+    private func setOrientation(locked: Bool, upright: Bool = false) {
         guard locked != orientationLocked else { return }
         orientationLocked = locked
         BKLog.say("orientation: \(locked ? "landscape" : "any")\(isPad ? " (iPad: held once the game is sideways)" : "")")
@@ -486,8 +486,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard !isPad else { return }
         setNeedsUpdateOfSupportedInterfaceOrientations()
         guard !onTV, let scene = view.window?.windowScene else { return }
-        // free again, the screen stays sideways until the phone next moves, unless asked to stand up with a phone that does
-        guard locked || UIDevice.current.orientation.isPortrait else { return }
+        // let go of, the screen stays sideways until the phone next moves: the page says when the phone is upright already
+        guard locked || upright else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: locked ? .landscape : .portrait)) { error in
             BKLog.say("orientation: \(locked ? "landscape" : "portrait") request refused (\(error.localizedDescription))")
         }

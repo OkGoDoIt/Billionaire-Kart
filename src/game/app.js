@@ -309,7 +309,10 @@ export class App {
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
       (Android's, in full screen), while tilt steers, because then the phone is turned like a wheel; and on a phone that is
       held sideways, because the system's rotation lock would show the race upright there. */
-  _turnScreen() { P.orientation(this._racing && (this.save.settings.tilt || this.input.heldSideways && smallScreen()) ? 'landscape' : 'any'); }
+  _turnScreen() {
+    const held = smallScreen() ? this.input.heldSideways : null;
+    P.orientation(this._racing && (this.save.settings.tilt || held) ? 'landscape' : 'any', held === false);
+  }
   /* ---------- a controller drops out mid-race (#353) ----------
      Like switching away, losing a controller pauses the race, and the pause panel
      says whose it was. Online the race cannot stop, so the panel shows without pausing. Plugging a controller back

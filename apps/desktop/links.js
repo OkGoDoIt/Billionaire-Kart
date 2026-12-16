@@ -1,7 +1,8 @@
 'use strict';
 /* Links into the app (contract 3.6.3, 5.6). Every inbound form becomes one URL on the live origin, which the page
    routes: bkart://open/<path>?<query>#<fragment> -> <liveOrigin>/<path>?<query>#<fragment>, and --room=XXXX ->
-   <liveOrigin>/?room=XXXX. Everything else on the command line is ignored. Plain Node, unit-tested. */
+   <liveOrigin>/?room=XXXX, as is +bkroom XXXX, which Steam adds when a friend presses Join Game. Everything else on the
+   command line is ignored. Plain Node, unit-tested. */
 
 const SCHEME = 'bkart';
 const RELEASE_ORIGIN = 'https://billionaire-kart.okgodoit.com';
@@ -41,7 +42,16 @@ function fromArgv(argv, liveOrigin) {
     const code = room.slice(7);
     if (ROOM_RE.test(code)) return liveOrigin + '/?room=' + code;
   }
-  return null;
+  const at = argv.findIndex(a => typeof a === 'string' && /^\+bkroom(\s|$)/.test(a));
+  return at < 0 ? null : fromConnect(argv[at] + ' ' + (argv[at + 1] || ''), liveOrigin);
+}
+
+/* How a friend gets into a room through Steam: the words that Steam keeps beside the player's name, and gives back to the
+   friend's game. They are another computer's words, so only a room code is ever taken from them. */
+const connectText = code => (ROOM_RE.test(code) ? '+bkroom ' + code : null);
+function fromConnect(text, liveOrigin) {
+  const m = /^\s*\+bkroom\s+([A-Z]{4})(?=\s|$)/.exec(typeof text === 'string' ? text.slice(0, 300) : '');
+  return m && ROOM_RE.test(m[1]) ? liveOrigin + '/?room=' + m[1] : null;
 }
 
 /* Linux: the system finds a bkart:// handler through a desktop entry (MimeType=x-scheme-handler/bkart), and a plain
@@ -67,4 +77,4 @@ function installDesktopEntry({ env = {}, home, exe, icon, fs = require('node:fs'
   } catch (e) { return String(e && e.message || e); }
 }
 
-module.exports = { SCHEME, ROOM_RE, fromScheme, fromArgv, fromPage, knownPath, desktopEntry, installDesktopEntry, DESKTOP_FILE };
+module.exports = { SCHEME, ROOM_RE, fromConnect, connectText, fromScheme, fromArgv, fromPage, knownPath, desktopEntry, installDesktopEntry, DESKTOP_FILE };

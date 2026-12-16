@@ -163,10 +163,11 @@ function ready() {
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
-  store = new SaveStore(saveDir({
-    platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'), steamId: SMOKE ? null : require('./steam').start({ pkg, log }).id,
+  const saves = saveDir({
+    platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
-  }), { log });
+  });
+  store = new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
   log('save folder', store.dir, `(${store.items.size} keys)`);
 
   versions = new GameVersions({ shipped: GAME, dir: path.join(app.getPath('userData'), 'game'), enabled: !noUpdates, origin: liveOrigin, fetch: (u, o) => net.fetch(u, o), log });

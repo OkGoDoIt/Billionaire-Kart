@@ -282,7 +282,19 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 
 ### What a move costs
 
-Filled in from measurements below.
+Measured on 16 December 2026 in Chrome at 1.5 Mbit/s with 100 ms of delay, through the site's own nginx rules, from pressing
+Join to being back in the room. The two versions differed in one race file and one screen.
+
+| On the device already | To the kept version | Back to the current one |
+|---|---|---|
+| Nothing | 14.6 to 16.0 s, 2.2 to 2.6 MB | 11.2 to 13.3 s, 1.7 to 2.1 MB |
+| The current version, in the browser's cache only | 13.1 to 14.0 s, 1.9 to 2.2 MB | 2.4 s, 32 KB |
+| The current version, kept by the service worker (anyone who has played before) | 2.7 s, 71 KB | 2.5 s, 32 KB |
+
+Real versions lie further apart. Comparing the last month of `main`: of the 976 KB of code that a page starts with, 574 KB was
+different after a week and 704 KB after four. That adds three to four seconds to the 2.7 (worked out, not measured). Every case
+stays inside the 30 seconds that a room waits. While it takes longer than a moment, the hub shows "Updating the game" with how
+far it is, and a room shows the usual note at the top.
 
 ### On the web page
 

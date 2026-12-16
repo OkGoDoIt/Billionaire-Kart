@@ -20,7 +20,7 @@ const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
 const pkg = require('./package.json');
-const FEATURES = [].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -121,14 +121,15 @@ let awakeId = null;           // the powerSaveBlocker holding it
 
 /* Feature modules: one file each, with attach(kit), called once when the window is there and before the first page. Each adds
    what it offers: capabilities (kit.caps), fields of BKShell (kit.fields), and answers to the page's commands:
-   kit.on('cmd', (args, answer) => {}), where `answer` is null for a notice, else { ok(value), fail(code, message) }. */
+   kit.on('cmd', (args, answer) => {}), where `answer` is null for a notice, else { ok(value), fail(code, message) }.
+   Several may listen to one notice, also to those this file handles itself (app.hello, app.ready, app.state). */
 const commands = new Map();
 const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
   get win() { return win; },
   get screen() { return lastScreen; },         // the page's app.state
-  on: (cmd, fn) => { commands.set(cmd, fn); },
-  link: url => takeLink(url, 'menu'),          // a game link from the app's own menus
+  on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },
+  link: (url, source = 'menu') => takeLink(url, source),   // a game link, by default from the app's own menus
 };
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
@@ -331,7 +332,8 @@ function onMessage(from, raw) {
   const r = readMessage(raw);
   if (r.drop) return logOnce('bk:msg dropped:', r.drop);
   if (r.error) { log('bk:msg refused:', r.message); return fail(r.id, r.error, r.message); }
-  const { m, id, args } = r;
+  const { m, id, args } = r, own = commands.get(m.cmd);
+  if (own) for (const fn of own) fn(args, id ? { ok: value => reply(id, value), fail: (code, message) => fail(id, code, message) } : null);
   switch (m.cmd) {
     case 'app.hello':
       if (windowCtl) windowCtl.hello();
@@ -389,11 +391,7 @@ function onMessage(from, raw) {
       const r = openExternal(args.url, 'app.openExternal');
       return r === true ? reply(id, {}) : fail(id, r);
     }
-    default: {
-      const own = commands.get(m.cmd);
-      if (own) return own(args, id ? { ok: value => reply(id, value), fail: (code, message) => fail(id, code, message) } : null);
-      if (id) fail(id, 'unsupported', m.cmd);
-    }
+    default: if (id && !own) fail(id, 'unsupported', m.cmd);
   }
 }
 

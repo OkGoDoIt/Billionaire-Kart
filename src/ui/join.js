@@ -7,6 +7,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { keyName } from '../core/keyboard.js';
 import { hasKeyboard } from '../platform/device.js';
 import P from '../platform/platform.js';
+import { connectButton } from './phone-rows.js';
 
 const svg = inner => `<svg viewBox="0 0 30 20" aria-hidden="true">${inner}</svg>`;
 /** What a player holds, drawn. */
@@ -58,7 +59,7 @@ export function fitName(el) {
 export function joinScreen(M, h, colors, { cup = null } = {}) {
   const A = M.app, f = A.flow, phones = () => A.input.phones, places = cup ? cup.racers.length : 4;
   const t = table(h, colors, places), pj = t.el;
-  const start = M.btn('Start', () => go(), { cls: 'go', def: true }), foot = h('div', { class: 'pj-foot' }, start);
+  const start = M.btn('Start', () => go(), { cls: 'go', def: true }), foot = h('div', { class: 'pj-foot' }, start, connectButton(M));
   const head = M.header(cup ? 'Continue cup' : 'Join the race', ' '), say = head.querySelector('p'), el = h('div', {}, head, pj, foot);
   head.classList.add('pj-head');
 

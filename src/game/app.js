@@ -508,7 +508,7 @@ export class App {
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
     const f = this.flow; this.gp = null; this.input.phones?.lineup();
-    if (f.mode === 'timetrial') { this.save.data.last.trialTrack = trackId; this.save.write(); this.onShortcuts?.(); }
+    if (f.mode === 'timetrial') { this.save.data.last.trialTrack = trackId; /* (a field of `last` that the save only carries) */ this.save.write(); this.onShortcuts?.(); }
     this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
   }
   /** A friend's challenge (ui/challenge.js), once the racer is picked: its track, or its cup. */

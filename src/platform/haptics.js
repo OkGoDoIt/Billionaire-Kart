@@ -132,7 +132,7 @@ const STEAM = '28de:11ff';
     two is left out, and only while the other is there. */
 export function gamepads() {
   const all = g?.navigator?.getGamepads?.() || globalThis.navigator?.getGamepads?.() || [], out = [];
-  for (let i = 0; i < Math.min(PADS, all.length); i++) out.push(all[i]?.connected ? all[i] : null);
+  for (let i = 0; i < Math.min(PADS, all.length); i++) out.push(all[i] && all[i].connected !== false ? all[i] : null);
   if (!doubled.size) return out;
   const ours = !doubled.has(STEAM), there = out.some(p => p && (padUsb(p.id) === STEAM) === ours);   // the ones that stay: Steam's, or the real ones
   return there ? out.map(p => (p && (padUsb(p.id) === STEAM) !== ours && doubled.has(padUsb(p.id)) ? null : p)) : out;

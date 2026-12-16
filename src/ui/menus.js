@@ -22,7 +22,9 @@ import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, addPhoneScreen, KINDS } from './join.js';
+import { outputRow, detailsRow } from './system-rows.js';
 import { newVersionRow } from './new-version.js';
+import { soundOutputRow, homeScreenButton, connectButton } from './phone-rows.js';
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -474,7 +476,7 @@ export class Menus {
     draw();
     // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
     const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
-    const head = this.header(cup ? 'Continue cup' : 'Join the race', how()), el = h('div', {}, head, list);
+    const head = this.header(cup ? 'Continue cup' : 'Join the race', how()), connect = connectButton(this), el = h('div', {}, head, list, connect && h('div', { class: 'foot' }, connect));
     // the keyboard sentence appears with the first key press, as on the players screen
     return {
       el, onBack: () => { if (cup) A.gp = null; }, onClose: this._onHeld(() => { head.querySelector('p').textContent = how(); }), onAction: (a, dev) => {
@@ -591,6 +593,7 @@ export class Menus {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
       const code = newCode(), url = coded(trackShareUrl(t.id), code), told = how => track('share', { how, mode: 'track', track: t.id, code: code || undefined, via: how === 'shared' ? P.sharedWith : undefined });
+      if (P.form === 'handheld') { const { qrSvg } = await import('./qr.js'); this.showQr(await qrSvg(url)); return told('qr'); }   // a Steam Deck: for a phone
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
         if (how === 'shared' || how === 'cancelled') return told(how);
@@ -607,7 +610,8 @@ export class Menus {
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
+    const foot = [P.form !== 'tv' && P.edition !== 'store' && shareTrack, homeScreenButton(this, () => focused)].filter(Boolean);   // a track's link opens the website's game, so the App Store's edition offers none
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), foot.length > 0 && h('div', { class: 'foot' }, foot)) };
   }
 
   /* ---------- pause ---------- */
@@ -828,12 +832,14 @@ export class Menus {
     const store = P.edition === 'store';
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
     // the browser, or with none (a TV), the address to open elsewhere
-    const pageRow = (label, page) => P.has('openExternal')
+    // (in a Steam Deck's gaming mode a browser opens behind the game)
+    const pageRow = (label, page) => P.has('openExternal') && P.form !== 'handheld'
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
-      : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
+      : (P.form === 'tv' || P.form === 'handheld') && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       newVersionRow(A, offs),
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
+      soundOutputRow(A), outputRow(A, offs),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,
       P.fullscreen.supported && fullScreenRow(),
@@ -844,7 +850,7 @@ export class Menus {
       store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu
       hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
-      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));
+      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)));
     // a controller connecting or leaving, a first key press, or a TV attached or detached redraws those rows in place
     offs.push(this._onHeld(live), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };

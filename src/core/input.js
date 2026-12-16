@@ -43,7 +43,7 @@ const BUTTON_NAMES_PS = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L
 /* A Nintendo pad prints its face buttons the other way round: B at the bottom, A on the right, Y on the left, X on top. */
 const BUTTON_NAMES_NIN = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'Minus', 'Plus', ...BUTTON_NAMES_XB.slice(10, 16), 'Home', 'Capture'];
 /* A Steam Deck: Xbox letters, and shoulder buttons called as PlayStation calls them. */
-const BUTTON_NAMES_DECK = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'View', 'Menu', ...BUTTON_NAMES_XB.slice(10, 16), 'Steam'];
+const BUTTON_NAMES_DECK = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'View', 'Menu', ...BUTTON_NAMES_XB.slice(10, 16), 'Steam', 'Quick access', 'Left trackpad', 'Right trackpad', 'L4', 'R4', 'L5', 'R5'];   // past 16 as Chromium numbers them (Valve2Buttons in its gamepad_standard_mappings_linux.cc)
 const BUTTON_NAMES = { xb: BUTTON_NAMES_XB, ps: BUTTON_NAMES_PS, nin: BUTTON_NAMES_NIN, deck: BUTTON_NAMES_DECK };
 /** Which naming family a pad uses: inside an app, the app's word for that pad (pads.changed: 'xb', 'ps', 'nin', or 'deck')
     when it has one; otherwise from its Gamepad id: PlayStation pads get the shapes, Nintendo's and the Steam Deck their own

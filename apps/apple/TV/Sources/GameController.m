@@ -288,6 +288,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _scriptPath = [a stringForKey:@"BKScript"];
     _fakePad = [a stringForKey:@"BKFakePad"];
     _fakeCloud = [a stringForKey:@"BKFakeCloud"];
+    if ([a stringForKey:@"BKLink"]) _opener = [NSURL URLWithString:[a stringForKey:@"BKLink"]];
     if ([a objectForKey:@"BKInstallDays"]) _installEnds = [NSDate dateWithTimeIntervalSinceNow:[a doubleForKey:@"BKInstallDays"] * 86400 + 60];
 #endif
 }
@@ -852,6 +853,8 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
         if (me && pad) [me->_origin controller:pad down:DownNow(g) time:Now()];
     };
 }
+/// What every controller holds at this moment, for a press that has just come: its handler above may not have run yet.
+- (void)readControllers { for (GCController *c in _pads) [_origin controller:c down:DownNow(c.extendedGamepad) time:Now()]; }
 - (void)controllerLeft:(GCController *)c {
     BKSay(@"controller: %@ (%@) disconnected", c.vendorName, c.productCategory);
     [_remotes removeObject:c];
@@ -868,7 +871,12 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
     __weak typeof(self) weakSelf = self;
     for (GCController *c in _remotes) {
         c.microGamepad.reportsAbsoluteDpadValues = on;   // where the thumb is on the surface, not how far it has moved
-        c.microGamepad.dpad.valueChangedHandler = !on ? nil : ^(GCControllerDirectionPad *d, float x, float y) { [weakSelf thumbAt:x y:y]; };
+        // (WebKit listens to the four buttons of this pad; the axes are free)
+        GCControllerDirectionPad *pad = c.microGamepad.dpad;
+        __weak GCControllerDirectionPad *d = pad;
+        GCControllerAxisValueChangedHandler moved = ^(GCControllerAxisInput *axis, float value) { [weakSelf thumbAt:d.xAxis.value y:d.yAxis.value]; };
+        pad.xAxis.valueChangedHandler = on ? moved : nil;
+        pad.yAxis.valueChangedHandler = on ? moved : nil;
     }
 }
 - (void)thumbAt:(double)x y:(double)y {
@@ -923,6 +931,7 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
         if (!b->key) return _pads.count && !p.key ? b : nil;
     } else if (!_backHandling && ![UIApplication.sharedApplication respondsToSelector:@selector(suspend)]) return nil;
     b->button = ButtonFor(p);
+    [self readControllers];
     switch (p.key ? BKMakerRemote : [_origin makerOf:b->button time:b->began]) {
         case BKMakerRemote: [self act:b]; break;
         case BKMakerController: BKSay(@"remote: press %ld skipped (a controller made it)", (long)p.type); break;
@@ -931,6 +940,7 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kBKPressWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (!b->waiting) return;
                 b->waiting = NO;
+                [self readControllers];
                 if ([self->_origin makerOfWaiting:b->button began:b->began] == BKMakerController) { BKSay(@"remote: press %ld skipped (a controller made it)", (long)b->button); return; }
                 [self act:b];
                 if (b->over) [self release:b];
@@ -1103,7 +1113,7 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
 // press made with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`, `net <up|down>` (what the
 // network monitor would say), `type <text>` (letters into the open keyboard), `pad add <remote|controller>`, `pad gone <n>`, and
 // `pad <n> <a|b|x|menu|up|down|left|right> [ms]` (a GCController that is not there, which WebKit and this app take for a real one:
-// n counts them from 0), `crash` (ends the page's process).
+// n counts them from 0), `crash` (ends the page's process), and `link <url>` (as the system hands one over; `-BKLink <url>` is the one that opened the app. `simctl openurl` asks first).
 - (void)runScript {
     NSString *js = _scriptPath ? [NSString stringWithContentsOfFile:_scriptPath encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!js) return;
@@ -1170,6 +1180,7 @@ static NSUInteger DownNow(GCExtendedGamepad *g) {
     if ([verb isEqual:@"js"]) return [self js:rest];
     if ([verb isEqual:@"net"]) { BKSay(@"cmd: %@", line); [_device pretendWithOnline:[rest isEqual:@"up"]]; return [self networkIs:[rest isEqual:@"up"]]; }
     if ([verb isEqual:@"pad"]) return [self padCommand:w];
+    if ([verb isEqual:@"link"]) return [self openLink:[NSURL URLWithString:rest] launch:NO];
     if ([verb isEqual:@"crash"]) { BKSay(@"cmd: crash"); SEL kill = NSSelectorFromString(@"_killWebContentProcess"); if ([_web respondsToSelector:kill]) ((void (*)(id, SEL))[(id)_web methodForSelector:kill])(_web, kill); return; }
     if ([verb isEqual:@"type"]) { BKSay(@"cmd: %@", line); return [_text insertText:rest]; }
     NSDictionary *usage = [verb isEqual:@"remote"]

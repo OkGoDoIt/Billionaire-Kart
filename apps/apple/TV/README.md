@@ -46,7 +46,8 @@ section 3), with `platform: 'tvos'`, `form: 'tv'`, and the capabilities `store`,
 
 The app runs as the person whose profile the Apple TV is on (`com.apple.developer.user-management`), so tvOS keeps a save, the
 downloads, and the settings apart for each of them. There is no code for it. The save from before belongs to the Apple TV's
-default user. To change the person, hold the TV button on the remote and choose one under Control Center; tvOS ends the app, so the save is written
+default user. iCloud is the person's own as well: the same save as on their iPhone, iPad, and Mac (`../Shared/CloudSave.swift`), and without an
+iCloud account the save stays on this Apple TV. To change the person, hold the TV button on the remote and choose one under Control Center; tvOS ends the app, so the save is written
 to disk at every pause. A new person starts fresh, and downloads the newest version of the game once.
 
 ## Build and run
@@ -75,8 +76,8 @@ Debug builds only (compiled out of Release): `-BKLiveURL http://localhost:<port>
 for online play and updates; `-BKGameDir <folder>` runs the game from a folder on the Mac; `-BKStartPath <path>` opens that page at launch; `-BKScript <file>`
 runs a JavaScript file in every page after it loads; `-BKCmd <file>` polls a command file for remote presses
 (`remote select`, `remote menu`, `key Enter`, `js …`, `wait <ms>`, `net down`, `net up`, `type <text>` into the open
-keyboard, `pad add remote`, `pad add controller`, `pad 1 a 200`, and `crash`); `-BKFakePad ps` connects a controller that only writes its
-rumble to the log; `-BKInstallDays 10` shows the note about the install's end. The rules for swipes, for whose press it was, and for the thumb have their
+keyboard, `pad add remote`, `pad add controller`, `pad 1 a 200`, `link bkart://open/t/davos/`, and `crash`); `-BKFakePad ps` connects a controller that only writes its
+rumble to the log; `-BKLink <url>` opens the app with a link; `-BKFakeCloud <folder>` keeps the iCloud copies in a folder on the Mac; `-BKInstallDays 10` shows the note about the install's end. The rules for swipes, for whose press it was, and for the thumb have their
 own checks, which run on the Mac: the command is at the top of each `scripts/test-*.m`.
 
 To relaunch in the Simulator, terminate the app, wait two seconds, then launch it. `simctl launch

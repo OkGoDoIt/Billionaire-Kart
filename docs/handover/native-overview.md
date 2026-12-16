@@ -1,0 +1,67 @@
+# The native apps: 1.0.0, and the platform features after it
+
+Written 16 December 2026 by the coordinating session, from the code, the commits, and each agent's own reports, after the session that led this work stopped. "Proven" is what an agent reported, unless it says otherwise. Every branch is pushed as it was at 3:51 PM Pacific.
+
+## 1. The road to the App Store
+
+Roger publishes under his own Apple account. iPhone, iPad, and a native Mac app, at the same time.
+
+**Done:** the App Store edition (altered names and no logos; only Apple jokes changed besides), listing text (`apps/apple/AppStore/listing.md`), achievement art, Game Center files, signed archives, TestFlight with `apps/apple/scripts/testflight.mjs`, and store pictures: eight each for iPhone, iPad, and Mac, not uploaded and not in the repository (private handover folder, `store-screenshots/`).
+
+**Left, in this order**
+1. #495 and #499 live ([bug-fixes.md](bug-fixes.md)).
+2. The memory fix live ([race-memory.md](race-memory.md)). The submission waits for it.
+3. Crash and problem reports live ([problem-reports.md](problem-reports.md)). Roger wants them before he shares the game widely.
+4. Builds for all three from that one commit, on `apps/store-versions.json` (`appstore` and `macappstore`), deployed before release.
+5. Upload the pictures and the listing. Look at two things first: some trackside boards are cut at the edge, and the signs "Hoover Tower" and "Sand Hill Rd" are real places.
+6. **Only Roger:** test on his real iPhone and iPad, say yes to the wording and pictures, press Add for Review, and release.
+
+Also his: accounts for Steam ($100) and Google Play ($25), and a Developer ID certificate for the signed Mac download. He asked about the Microsoft Store too: the package is prepared on `claude/pf-windows`.
+
+## 2. Asked for by Roger, not delivered yet
+
+| What | Where |
+|---|---|
+| Show who is who in a race: people and computer drivers, controller symbols, friends' names in labels and taunts | `claude/pf-whoiswho` |
+| A share sheet that says whose room it is, with a picture | `claude/pf-rooms` |
+| See who invited whom, and count one person's devices as one | `claude/pf-gamecenter`, `claude/pf-apple-system`, and #498 |
+| Deeper integration with every system | Section 3 |
+| A link to invite somebody to TestFlight | Answered in the old session; check that his friend has the app |
+
+## 3. The feature branches
+
+After 1.0.0. All are based on an early state of #495. Each has its contract in `docs/native/amendments-<name>.md` on its branch. The shared contract and the builders' rules are in the private handover folder (`private-docs/reports/platforms/CONTRACT.md` and `RULES.md`), as are each agent's full brief and reports (`native-helpers/`).
+
+| Branch | What it adds | Proven | Not proven or unfinished |
+|---|---|---|---|
+| `pf-rooms` | Rooms nearby, invitation cards at `/r/CODE`, paste to join, a suggested name, `room.state` for the apps, `?go=` links, the player kept with the save | 21 room tests; `--only rooms` at its first step | The link page's tests, the newer page cases, and every look at the new screens. Adds SkiaSharp (MIT) to draw the cards |
+| `pf-couch` | Continue a cup or a room, join with a phone at any time, names on phones, the pad inside the app, controller names | A cup survives a reload | Looks, platform cases, HUD checks |
+| `pf-gamecenter` | Game Center friends, rooms as activities, challenges, boards in Records | Run in a simulator with a stand-in player: warm links, parties, the nickname | Needs `d6366a3c` from `pf-rooms` for links straight into the room; a real Game Center account |
+| `pf-apple-system` | One save through iCloud, icon actions, Siri, Spotlight, SharePlay, the iPad menu bar, the room calling a player back | 22 unit tests; another device's save came in on the iPad Simulator | The last commit `9220d34e` was never built. The room calling back, the share sheet, and archives with the new entitlements |
+| `pf-mac` | Dock, share menu, Handoff, quiet behind other windows, a download that updates itself | Its page cases; the processor use falls from 53% to 8% behind other windows | The Mac unit tests and a real self-update between two signed packages |
+| `pf-windows` | Installer, own update, taskbar, jump list, Share window, no Sticky Keys question, recovery from a graphics crash, a Store package | On GitHub: install, race, update over a running game, uninstall; Windows 11 on ARM | Sharing on Windows 11, that progress is kept after an uninstall. The game's window looked blank in pictures there |
+| `pf-linux` | A `.deb`, a launcher for Steam, gaming mode, Steam behind a stand-in | 141 unit tests; installs and starts on Ubuntu and in Valve's container | A real Deck, sound, Steam Input. Contains `pf-windows` up to `e58f973a` |
+| `pf-android` | Power modes, 90 and 120 Hz, notices, shortcuts, links, sound output | Power modes, notices, and sharing on the emulator | A phone that folds mid-race, the update feed (its test package was not committed), a real phone |
+| `pf-whoiswho` | One rule for what each driver is called, used by tags, bubbles, feed, maps, and boards | Works on its first run, with the same number of draw calls | The last commit `83eafef5` was never run. The sheet with three layouts to choose from, and the longest names |
+| `pf-tv` | Apple TV: remote, rumble, Top Shelf, saves for each person | See its `docs/native/amendments-apple-tv.md` | **Paused by Roger. Do not work on it until he says so** |
+
+`claude/race-start-crash` holds only a merge and can be deleted after the memory fix has landed.
+
+### Order to combine them
+
+1. **`pf-rooms`** first: everything else listens to it.
+2. **`pf-apple-system`**, which has its own copy of an early `pf-rooms` commit, so the conflicts in 13 files are mostly the same lines twice. Take the version of `pf-rooms`.
+3. **`pf-android`**, for the same reason (12 files).
+4. **`pf-gamecenter`** and **`pf-couch`**.
+5. **`pf-linux`** (it brings most of `pf-windows`), then **`pf-windows`**, then **`pf-mac`**.
+6. **`pf-whoiswho`** on its own whenever it is ready. It had no conflict with any other branch.
+
+Files that conflict: `tools/platform-check.mjs` (nearly every pair; keep both sides), `apps/apple/iOS/GameViewController.swift`, `apps/apple/Mac/GameViewController.swift`, `apps/apple/project.yml`, `src/ui/menus.js`, `src/game/app.js`, `src/main.js`, `offline-shell.js`, and `tools/build-site.mjs`. The three desktop branches conflict in `apps/desktop/main.js`, `README.md`, and `scripts/package.mjs`. `claude/problem-reports` conflicts with nearly all of them, so land it first.
+
+Land them in three or four pull requests, not ten: rooms with Apple; Android; couch with Game Center; the desktops. New names the pages need from each other are at the end of `CONTRACT.md`.
+
+### Rules learned the hard way
+
+- **Never test against the live server.** An installed app knows only the real one: the Windows check once opened an invitation there. On GitHub's runners the site's name must point to the machine itself, as `pf-windows` does now. Do not start the Apps workflow on an older commit of that branch.
+- Clean up only folders and processes that you started. One agent's cleanup deleted another's work folder.
+- Send the server only what the App Privacy answers cover. If Roger wants a Game Center name there, it has to be declared to Apple first, not disguised.

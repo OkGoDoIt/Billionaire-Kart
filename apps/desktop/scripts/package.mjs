@@ -45,7 +45,7 @@ const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
 
 /* The files of the app itself (inside app.asar). Everything else in this folder (tests, scripts, the game copy,
    node_modules: the app has no runtime dependencies) stays out. */
-const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js',
+const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js', '/units.js',
   '/window.js', '/smoke.js', '/message.js', '/versions.js']);
 const ignore = p => !(p === '' || APP_FILES.has(p));
 

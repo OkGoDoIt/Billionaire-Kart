@@ -262,6 +262,11 @@ offline-updates.md):
 - **Bridge.** Capability `updates.kept`, the optional arguments `race` and `at` of `update.get`, and the optional field
   `BKShell.kept`. Every app that announces `updates` has all three.
 
+Added on 16 December 2026, for km/h and mph (`src/core/units.js`):
+
+- **Bridge.** The optional field `BKShell.units`: the measurement system the player chose in the system's settings (`metric`,
+  `ussystem`, or `uksystem`), or null when it only follows their region. The page then goes by the time zone.
+
 ---------------------------------------------------------------------------------------------------------------------
 
 # Typing and racing with a TV remote

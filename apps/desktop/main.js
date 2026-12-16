@@ -17,6 +17,7 @@ const { downloadPath, checkPicture } = require('./downloads');
 const { WindowControl } = require('./window');
 const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
+const { chosenUnits } = require('./units');
 const pkg = require('./package.json');
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
@@ -34,6 +35,7 @@ const FORM = (() => {
   }
   return 'desktop';
 })();
+const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
 const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', ...(FORM === 'desktop' ? ['window'] : [])];
 
@@ -284,7 +286,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 function bootData() {
   return {
     v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS,
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units: UNITS,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(),
   };

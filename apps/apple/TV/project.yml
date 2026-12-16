@@ -29,6 +29,7 @@ targets:
       - path: Sources
       - path: ../Shared/GameVersions.swift   # the copies of the game on the device, shared with the iPhone app
       - path: ../Shared/Log.swift
+      - path: ../Shared/Units.swift
       - path: Assets.xcassets
       - path: ../build/Game        # the same stamped game copy the iPhone app ships, written by ../scripts/build-game.sh
         type: folder

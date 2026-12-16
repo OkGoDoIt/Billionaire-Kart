@@ -97,7 +97,7 @@ html { scroll-behavior: smooth; }
   .pitch { font-size: 17px; line-height: 1.38; margin: 5px 0 14px; } .pitch span { display: none; } .ways { gap: 13px; } .ways .btn { width: 100%; } .btn.big { font-size: 31px; padding: 13px 20px 9px; } .ways .btn:not(.big) { font-size: 22px; padding: 10px 16px 7px; } .also { justify-content: center; margin-top: 4px; font-size: 16px; } .also a { padding: 8px 0; }
   .hero-pause { width: 44px; height: 44px; right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); }
   .racers h2 { margin-bottom: 36px; } .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 12px; } .lineup li:last-child { grid-column: auto; } .racer { padding: 0 12px 14px; border-radius: 20px; } .racer img { height: 128px; margin-top: -36px; max-width: 116%; } .racer h3 { font-size: 25px; } .racer .title { font-size: 17px; } .racer q { font-size: 15.5px; margin: 8px 0 12px; } .racer dt { font-size: 13px; }
-  .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; } .items img { width: 104px; }
+  .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; } .items img { width: 104px; } .items h3 { font-size: clamp(16px, 5.4vw, 21px); }
   .tracks .grid { grid-template-columns: minmax(0, 1fr); } .solo .film { aspect-ratio: 16/9; } .cup header { gap: 14px; align-items: flex-start; } .about { padding: 13px 15px 17px; gap: 12px; } .film button i { width: 64px; height: 64px; }
   .phone { padding: 7px 16px; border-radius: 26px; } .panel { padding: 14px; } .rich-list li { padding: 9px 13px 9px 4px; gap: 8px; } .podium img { width: 25%; } .podium img:nth-child(1), .podium img:nth-child(5) { display: none; } .podium img { width: 33%; }
 }

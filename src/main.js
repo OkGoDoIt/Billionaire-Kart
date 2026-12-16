@@ -125,7 +125,7 @@ if (q.get('view') === 'kart') {
   for (const used of ['go', 'race', 'racer', 'get', 'app']) q.delete(used);
   // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
-  if (SERVER_HOSTS.includes(location.host)) history.replaceState(history.state, '', (location.pathname === '/' ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
+  history.replaceState(history.state, '', (location.pathname === '/' && SERVER_HOSTS.includes(location.host) ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

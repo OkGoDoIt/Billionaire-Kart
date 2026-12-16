@@ -32,6 +32,7 @@ const SHELL = [
   'src/game/session.js',
   'src/main.js',
   'src/models/build.js',
+  'src/models/driver-marks.js',
   'src/models/driver.js',
   'src/models/hair.js',
   'src/models/items.js',

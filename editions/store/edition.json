@@ -31,7 +31,8 @@
       ["'APPLE III'", "'COMPUTER III'"],
       ["'Touch Bar'", "'Key strip'"],
       ["'PIPPIN MATCHMAKING'", "'CONSOLE MATCHMAKING'"],
-      ["'LISA'", "'BRENDA'"]
+      ["'LISA'", "'BRENDA'"],
+      ["['#fc7476', '#fa9b47', '#ffca4a', '#82d46b', '#4ec8e9', '#a783d8']", "['#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea']"]
     ],
     "src/models/props-apple-park-garden.js": [
       ["'BLUE BUBBLES'", "'DIRECT MESSAGE'"],
@@ -47,7 +48,8 @@
       ["'Titan test deck trestles'", "'Test deck trestles'"],
       ["'Canceled Project Titan test vehicle'", "'Canceled test vehicle'"],
       ["'PROJECT TITAN'", "'PROJECT SOMEDAY'"],
-      ["'CUPERTINO → OpenAI'", "'THIS CAMPUS → NEXT CAMPUS'"]
+      ["'CUPERTINO → OpenAI'", "'THIS CAMPUS → NEXT CAMPUS'"],
+      ["['cyan', 'violet', 'aqua', 'red'].entries()", "['amber', 'orange', 'amber', 'orange'].entries()"]
     ],
     "src/models/props-apple-park-plaza-parody.js": [
       ["'U2'", "'LP'"],
@@ -89,7 +91,10 @@
       ["'FIND MY KART'", "'WHERE’S MY KART'"],
       ["'FORMER DARK SKY DIVISION'", "'FORMER WEATHER DIVISION'"],
       ["'iPOD HI-FI'", "'OFFICE HI-FI'"],
-      ["'iPOD WINDSOCKS • $29'", "'KNITTED WINDSOCKS • $29'"]
+      ["'iPOD WINDSOCKS • $29'", "'KNITTED WINDSOCKS • $29'"],
+      ["color: 'red', radius: 13.3", "color: 'cyan', radius: 13.3"],
+      ["color: 'green', radius: 12.4", "color: 'warm', radius: 12.4"],
+      ["color: 'cyan', radius: 11.5", "color: 'red', radius: 11.5"]
     ],
     "src/models/props-apple-park-sideload.js": [
       ["'Sideload service paving'", "'Side door service paving'"],
@@ -117,7 +122,11 @@
       ["\"YOU'VE GOT MAIL\"", "'INBOX (9,999)'"],
       ["['ZUNE', 'CLIPPY', 'VISTA', 'WINDOWS PHONE', 'GOOGLE+', 'INTERNET EXPLORER']", "['THE OTHER MP3 PLAYER', 'THE PAPER CLIP', 'THE BIG UPDATE', 'THE THIRD PHONE', 'THAT SOCIAL NETWORK', 'THE OLD BROWSER']"],
       ["'MINESWEEPER'", "'MINEFIELD'"],
-      ["'ZUNES'", "'FRIENDS'"]
+      ["'ZUNES'", "'FRIENDS'"],
+      ["gloss(0, w, '#92c5ff', '#174fc5', '#123782')", "gloss(0, w, '#cbb2ff', '#5a37b4', '#331c72')"],
+      ["gloss(0, 220, '#b3f983', '#328522', '#104813')", "gloss(0, 220, '#ffcb94', '#dc5a20', '#82300e')"],
+      ["fitText(g, 'start', 108", "fitText(g, 'START', 108"],
+      ["gloss(505, 263, '#8cedff', '#167cb9', '#0b4e83')", "gloss(505, 263, '#a98cf0', '#412490', '#26125a')"]
     ],
     "src/tracks/boring-tunnel.js": [
       ["'MINDPONG'", "'BRAIN TENNIS'"],
@@ -171,7 +180,10 @@
     "src/tracks/mars-colony.js": [
       ["'OCCUPY MARS (LEAVE EARTH ON READ)'", "'SETTLE MARS (LEAVE EARTH ON READ)'"],
       ["'FULL SELF-DRIVING'", "'DRIVES ITSELF'"],
-      ["'@GROK'", "'@CHATBOT'"]
+      ["'@GROK'", "'@CHATBOT'"],
+      ["const X_HEX = '#1d9bf0'", "const X_HEX = '#0f8f80'"],
+      ["color: 0x1d9bf0 }", "color: 0x0f8f80 }"],
+      ["    mb.add('ink', box(0.45, 2.5, 0.56, 0.1, 1), { p: [9.9, -6.7, 0.07], r: [0, 0, -0.7] });\n", "    for (const sx of [-0.55, 0.55]) mb.add('ink', box(0.42, 0.85, 0.56, 0.1, 1), { p: [9.9 + sx, -6.35, 0.07] });\n    mb.add('ink', box(1.4, 0.3, 0.56, 0.1, 1), { p: [9.9, -7.45, 0.07] });\n"]
     ],
     "src/tracks/silicon-valley.js": [
       ["'HOOVER TOWER'", "'DONOR TOWER'"],
@@ -202,6 +214,29 @@
     ],
     "src/ui/online.js": [
       ["'Google Play'", "'the App Store'"]
+    ],
+    "src/models/props-bliss-hills.js": [
+      ["  for (const s of [1, -1]) {\n    const ex = s * 2.4, ey = h - 0.2;\n    b.add('eye', sphere(1.5, 20, 14)", "  for (const s of [0]) {\n    const ex = s * 2.4, ey = h + 0.1;\n    b.add('eye', sphere(2, 20, 14)"],
+      ["b.add('pupil', sphere(0.72, 14, 10), { p: [ex + s * 0.25, ey - 0.45, -1.62]", "b.add('pupil', sphere(0.95, 14, 10), { p: [ex + s * 0.25, ey - 0.45, -1.85]"],
+      ["wire: plastic(0xdfe5ee, 0.18, 1), foot", "wire: plastic(0xe0452f, 0.32), foot"],
+      ["for (const x of [-2.6, 1.6]) { b.add('eye', sphere(2.0 * k, 20, 14)", "for (const x of [-1]) { b.add('eye', sphere(3 * k, 24, 16)"],
+      ["b.add('pupil', sphere(0.9 * k, 14, 10), { p: [(x + 0.35) * k, 23.6 * k, 2.3 * k]", "b.add('pupil', sphere(1.35 * k, 16, 12), { p: [(x + 0.35) * k, 23.5 * k, 2.85 * k]"],
+      ["wire: plastic(0xdfe5ee, 0.16, 1), eye", "wire: plastic(0xe0452f, 0.3), eye"],
+      ["for (const [x, r] of [[-2.6, 0.25], [1.6, -0.25]]) bb.add('brow', box(3.4 * k", "for (const [x, r] of [[-1, 0.12]]) bb.add('brow', box(5.4 * k"],
+      ["{ p: [x * k, 27 * k, 1.6 * k], r: [0, 0, r] }", "{ p: [x * k, 28.2 * k, 1.6 * k], r: [0, 0, r] }"],
+      ["g.fillStyle = '#2f9a3a'", "g.fillStyle = '#dc5a20'"]
+    ],
+    "src/models/props-mars-colony.js": [
+      ["Math.cos(a * 8)", "Math.cos(a * 16)"],
+      ["b.build({ blue: X_BLUE, white: plastic(0xffffff, 0.4) })", "b.build({ blue: plastic(0xf2b632, 0.35, 0.4), white: plastic(0x2a2026, 0.5) })"],
+      ["  face.add('face', box(len, s * 0.2, 1.0, 0.3, 2), { r: [0, 0, -Math.PI / 4] });\n  face.add('face', box(len * 0.98, s * 0.09, 1.1, 0.2, 2), { r: [0, 0, Math.PI / 4] });\n  rim.add('rim', box(len + 0.8, s * 0.2 + 0.8, 0.8, 0.3, 1), { p: [0, 0, -0.45], r: [0, 0, -Math.PI / 4] });\n  rim.add('rim', box(len * 0.98 + 0.8, s * 0.09 + 0.8, 0.8, 0.2, 1), { p: [0, 0, -0.45], r: [0, 0, Math.PI / 4] });\n", "  const flat = [Math.PI / 2, 0, 0], ring = { r: [0, 0, 0.38], s: [1, 0.3, 1] };\n  face.add('face', cyl(s * 0.3, s * 0.3, 1.0, 36), { r: flat });\n  face.add('face', torus(len * 0.4, s * 0.06, 8, 44), { ...ring, p: [0, 0, 1.5] });\n  rim.add('rim', cyl(s * 0.3 + 0.5, s * 0.3 + 0.5, 0.8, 36), { p: [0, 0, -0.45], r: flat });\n  rim.add('rim', torus(len * 0.4, s * 0.06 + 0.6, 8, 44), { ...ring, p: [0, 0, 0.3] });\n"]
+    ],
+    "src/render/textures.js": [
+      ["'ZERO TO ONE'", "'ONE TO ZERO'"]
+    ],
+    "src/models/props-international-waters.js": [
+      ["const coral = paint(0xf97070,", "const coral = paint(0x3fb8ab,"],
+      ["lip:paint(0xffb078,", "lip:paint(0xd8fff2,"]
     ]
   },
   "remove": [
@@ -209,39 +244,21 @@
     "assets/og.jpg",
     "assets/tracks/og"
   ],
-  "draws": [],
+  "draws": [
+    {"file": "src/models/props-bliss-hills.js", "why": "the paper clips are red plastic with one eye, not the assistant everybody knows"},
+    {"file": "src/models/props-mars-colony.js", "why": "a ringed planet on the headquarters in place of a company's letter, and a gold seal in place of a blue check mark"},
+    {"file": "src/tracks/mars-colony.js", "why": "a chat bubble in another color, and a face on the chatbot's picture in place of its logo"},
+    {"file": "src/models/props-international-waters.js", "why": "the scallop over the shell company is sea green, not an oil company's red and yellow"}
+  ],
   "banned": [
-    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars",
-    "Sam", "altman", "openai", "chatgpt", "sora",
-    "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray",
-    "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery",
-    "jensen", "nvidia", "geforce", "cuda", "tensor cores",
-    "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github",
-    "dario", "amodei", "anthropic", "claude",
-    "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel",
-    "trump", "donald", "mar-a-lago", "truth social", "MAGA",
-    "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll",
-    "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader",
-    "Bill", "Gates",
-    "Peter", "thiel", "palantir", "paypal",
-    "holmes", "theranos", "elizabeth",
-    "ellison", "Oracle", "tiktok", "paramount",
-    "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced",
-    "wework", "neumann",
-    "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser",
-    "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx",
-    "safari", "chrome", "firefox", "playstation", "nintendo", "mario",
-    "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong",
-    "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles",
-    "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "bitcoin", "safu", "fdic", "lfg",
-    "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death"
+    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars", "Sam", "altman", "openai", "chatgpt", "sora", "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray", "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery", "jensen", "nvidia", "geforce", "cuda", "tensor cores", "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github", "dario", "amodei", "anthropic", "claude", "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel", "trump", "donald", "mar-a-lago", "truth social", "MAGA", "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll", "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader", "Bill", "Gates", "Peter", "thiel", "palantir", "paypal", "holmes", "theranos", "elizabeth", "ellison", "Oracle", "tiktok", "paramount", "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced", "wework", "neumann", "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser", "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx", "safari", "chrome", "firefox", "playstation", "nintendo", "mario", "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong", "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles", "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "bitcoin", "safu", "fdic", "lfg", "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death"
   ],
   "allowed": [
-    { "file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress" },
-    { "file": "src/ui/install.js", "text": "It’s in Safari’s toolbar.", "why": "how to add the website to a Home Screen: an app never shows it" },
-    { "file": "src/ui/install.js", "text": "Or “Open in Safari” or “Open in Chrome”.", "why": "the same" },
-    { "file": "src/ui/install.js", "text": "Safari", "why": "the same" },
-    { "file": "src/ui/install.js", "text": "Chrome", "why": "the same" },
-    { "file": "src/ui/install.js", "text": "Firefox", "why": "the same" }
+    {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"},
+    {"file": "src/ui/install.js", "text": "It’s in Safari’s toolbar.", "why": "how to add the website to a Home Screen: an app never shows it"},
+    {"file": "src/ui/install.js", "text": "Or “Open in Safari” or “Open in Chrome”.", "why": "the same"},
+    {"file": "src/ui/install.js", "text": "Safari", "why": "the same"},
+    {"file": "src/ui/install.js", "text": "Chrome", "why": "the same"},
+    {"file": "src/ui/install.js", "text": "Firefox", "why": "the same"}
   ]
 }

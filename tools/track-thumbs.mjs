@@ -2,12 +2,14 @@
 /* Capture the menu thumbnail for every registered track (or the ids given) from
    the running game: assets/tracks/<id>.webp, 640x360.
    The picture is the track's opening shot. A track can choose another with
-   `thumbView: { at, lat, h, back, look }` in its definition (at = control-point param). */
+   `thumbView: { at, lat, h, back, look }` in its definition (at = control-point param).
+   --edition <name> photographs that edition's tracks, with its words and pictures, into editions/<name>/files. */
 import http from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import { TRACKS } from './tracks.mjs';
 import { takeSlot } from './slot.mjs';
@@ -15,10 +17,13 @@ import { takeSlot } from './slot.mjs';
 await takeSlot('track-thumbs');   // two heavy jobs at a time on this machine: see slot.mjs
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ids = process.argv.slice(2).length ? process.argv.slice(2) : TRACKS.map(t => t.id);
+const args = process.argv.slice(2), e = args.indexOf('--edition'), EDITION = e < 0 ? '' : args.splice(e, 2)[1];
+const ids = args.length ? args : TRACKS.map(t => t.id);
+const SITE = EDITION ? await mkdtemp(join(tmpdir(), 'bk-thumbs-')) : ROOT, OUT = resolve(ROOT, EDITION ? `editions/${EDITION}/files/assets/tracks` : 'assets/tracks');
+if (EDITION) execFileSync('node', [resolve(ROOT, 'tools/build-site.mjs'), SITE, '--edition', EDITION], { stdio: ['ignore', 'ignore', 'inherit'] });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const server = http.createServer(async (req, res) => {
-  try { let p = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname))); if (p.endsWith('/') || p === ROOT) p = join(p, 'index.html'); const d = await readFile(p); res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(d); }
+  try { let p = normalize(join(SITE, decodeURIComponent(new URL(req.url, 'http://x').pathname))); if (p.endsWith('/') || p === SITE) p = join(p, 'index.html'); const d = await readFile(p); res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(d); }
   catch { res.writeHead(404); res.end('nf'); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -26,7 +31,7 @@ const port = server.address().port;
 let browser;   // installed Chrome when there is one, else Playwright's own browser (same as shot.mjs)
 try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); }
 catch { browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] }); }
-await mkdir(resolve(ROOT, 'assets/tracks'), { recursive: true });
+await mkdir(OUT, { recursive: true });
 for (const id of ids) {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })).newPage();
   // the thumbnail is the track's own opening shot (its composed hero view), with the HUD hidden;
@@ -44,7 +49,8 @@ for (const id of ids) {
     await page.waitForTimeout(2600);
   }
   const png = `/tmp/bk-thumb-${id}.png`; await page.screenshot({ path: png });
-  execFileSync('magick', [png, '-resize', '640x360', '-quality', '82', resolve(ROOT, `assets/tracks/${id}.webp`)]);
+  execFileSync('magick', [png, '-resize', '640x360', '-quality', '82', join(OUT, `${id}.webp`)]);
   console.log('thumb:', id); await page.close();
 }
 await browser.close(); server.close();
+if (EDITION) await rm(SITE, { recursive: true, force: true });

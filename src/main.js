@@ -36,12 +36,13 @@ await Promise.all([
   preloadFaces(firstGrid),
   loadTrack(firstTrack).catch(error => { boot.fail(); throw error; }),
 ]);
-/** The tracks and faces the title did without. Their files are asked for together; running them is spread out, so the title's race stays smooth. */
-async function theRest() {
-  boot.more?.();
+/** The tracks and faces the title did without. Running them is spread out, so the title's race stays smooth. */
+async function runTheRest() {
   for (const t of TRACKS) { await loadTrack(t.id).catch(() => {}); await new Promise(r => setTimeout(r, 50)); }
   await preloadFaces();
 }
+/** Ask for all their files together. Done once the files are in, which on a slow device is long before they have all run; a browser that does not say (Safari before 17) is done when they have. */
+const theRest = () => { const files = boot.more?.(); return Promise.race([files, runTheRest()]); };
 boot.step(4);
 const cadence = await boot.cadence?.() || 0;   // read before anything is drawn: from here on the gaps between frames are the game's own doing
 const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });

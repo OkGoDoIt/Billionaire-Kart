@@ -48,7 +48,6 @@ jobs:
         run: |
           version=$(node -p 'require("./package.json").version')
           [ "$TAG" = "desktop-v$version" ] || { echo "::error::the tag is $TAG, and apps/desktop/package.json says $version"; exit 1; }
-          npm pkg set buildNumber="$(git rev-list --count HEAD)"
 
       - name: Install dependencies
         run: npm ci
@@ -61,6 +60,8 @@ jobs:
         run: npm test
 
       - name: Package
+        env:
+          BK_RELEASE: '1'   # this copy looks for a newer one, and says so in Options
         run: |
           node scripts/package.mjs linux ${{ matrix.arch }}
           node scripts/deb.mjs ${{ matrix.arch }}

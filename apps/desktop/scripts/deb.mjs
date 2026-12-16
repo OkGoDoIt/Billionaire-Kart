@@ -58,9 +58,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arch = process.argv[2], OUT = join(DESKTOP, 'out'), app = join(OUT, `Billionaire Kart-linux-${arch}`);
   if (!ARCH[arch]) { console.error('usage: node scripts/deb.mjs <x64|arm64>'); process.exit(2); }
   if (!existsSync(join(app, 'billionaire-kart.bin'))) { console.error(`no package in ${app}: run scripts/package.mjs linux ${arch} first`); process.exit(1); }
-  const { version, buildNumber } = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
+  const { version } = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
+  const build = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DESKTOP, encoding: 'utf8' }).trim();   // as package.mjs counts
   const root = join(OUT, `.deb-${arch}`), file = join(OUT, `billionaire-kart-linux-${ARCH[arch]}.deb`);
-  lay({ root, app, version: `${version}-${buildNumber}`, arch });
+  lay({ root, app, version: `${version}-${build}`, arch });
   // xz, which every Debian reads; -z3 is within a few percent of the best and takes a tenth of the time
   execFileSync('dpkg-deb', ['--root-owner-group', '-Zxz', '-z3', '--build', root, file], { stdio: 'inherit' });
   rmSync(root, { recursive: true, force: true });

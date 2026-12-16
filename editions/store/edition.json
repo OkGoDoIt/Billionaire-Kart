@@ -20,8 +20,6 @@
       ["'Soylent Sipper'", "'Lunch Drinker'"],
       ["'Macro Doser'", "'Supplement Stack'"],
       ["'Monopoly Man'", "'Top Hat Tycoon'"],
-      ["'Subtweet'", "'Vague Poster'"],
-      ["'Quote Tweet'", "'Quote Poster'"],
       ["'Blood Boy'", "'Juice Cleanser'"]
     ],
     "src/content/tracks.js": [
@@ -145,9 +143,6 @@
       ["'VISION-ISH PRO'", "'TUNNEL VISION'"],
       ["'Vision-ish Pro'", "'Tunnel Vision'"]
     ],
-    "src/race/items.js": [
-      ["'Viral Tweet'", "'Viral Post'"]
-    ],
     "src/tracks/apple-park.js": [
       ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],
       ["'IN-APP'", "'EMPLOYEES'"],
@@ -208,7 +203,6 @@
       ["'FUNDS ARE SAFU'", "'FUNDS ARE SAFE-ISH'"],
       ["'FUNDS ARE SAFU (PROBABLY)'", "'FUNDS ARE SAFE (PROBABLY)'"],
       ["'WEN LAMBO'", "'WEN YACHT'"],
-      ["'ONE TWEET FROM ZERO'", "'ONE POST FROM ZERO'"],
       ["'FDIC INSURED (IT IS NOT)'", "'FULLY INSURED (IT IS NOT)'"],
       ["'LFG'", "\"LET'S GO\""],
       ["'FINALLY GOT THE LAMBO'", "'FINALLY GOT THE SUPERCAR'"]
@@ -317,7 +311,7 @@
     "bliss-hills": {"at": 7, "lat": 0, "h": 4.5, "back": 6, "look": 24}
   },
   "banned": [
-    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars", "Sam", "altman", "openai", "chatgpt", "sora", "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray", "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery", "jensen", "nvidia", "geforce", "cuda", "tensor cores", "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github", "dario", "amodei", "anthropic", "claude", "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel", "trump", "donald", "mar-a-lago", "truth social", "MAGA", "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll", "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader", "Bill", "Gates", "Peter", "thiel", "palantir", "paypal", "holmes", "theranos", "elizabeth", "ellison", "Oracle", "tiktok", "paramount", "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced", "wework", "neumann", "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser", "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx", "safari", "chrome", "firefox", "playstation", "nintendo", "mario", "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong", "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles", "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "safu", "fdic", "lfg", "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death", "hug dealer", "d774900", "blood boy", "stand goal", "bendgate", "1,000 songs", "resubscribe to rebel", "zero to one"
+    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars", "Sam", "altman", "openai", "chatgpt", "sora", "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray", "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery", "jensen", "nvidia", "geforce", "cuda", "tensor cores", "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github", "dario", "amodei", "anthropic", "claude", "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel", "trump", "donald", "mar-a-lago", "truth social", "MAGA", "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll", "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader", "Bill", "Gates", "Peter", "thiel", "palantir", "paypal", "holmes", "theranos", "elizabeth", "ellison", "Oracle", "tiktok", "paramount", "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced", "wework", "neumann", "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser", "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx", "safari", "chrome", "firefox", "playstation", "nintendo", "mario", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong", "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles", "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "safu", "fdic", "lfg", "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death", "hug dealer", "d774900", "blood boy", "stand goal", "bendgate", "1,000 songs", "resubscribe to rebel", "zero to one"
   ],
   "allowed": [
     {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"}

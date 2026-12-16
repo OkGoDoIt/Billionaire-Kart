@@ -189,7 +189,7 @@ export const WORDS = {
       pass: ['One drop is all I need.', 'Trust me. I’m wearing the turtleneck.'],
       win: 'Now a major motion picture.', lose: 'The data will show I won.',
     },
-    special: { name: 'Vaporware', text: 'Now and then the drivetrain loses power. But 30% of Viral Posts aimed at you lose the thread.' },
+    special: { name: 'Vaporware', text: 'Now and then the drivetrain loses power. But 30% of Viral Tweets aimed at you lose the thread.' },
   },
   ellison: {
     name: 'Elision', title: 'The Media Mogul',

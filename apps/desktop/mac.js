@@ -79,6 +79,7 @@ function attach(kit) {
   win.on('focus', () => news.clear());
 
   const front = () => { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); app.focus({ steal: true }); };
+  app.on('activate', (_e, visible) => { if (!visible) front(); });   // a click on the Dock's icon: Electron leaves a minimized window there
   const menu = s => dock.setMenu(Menu.buildFromTemplate(dockItems(s, kit.liveOrigin).map(i => ({ label: i.label, click: () => { front(); kit.link(i.link); } }))));
   kit.caps.push('shortcuts');
   kit.on('shortcuts.state', menu);

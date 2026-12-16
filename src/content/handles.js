@@ -1,5 +1,6 @@
 /* Online names. A player's handle is one of these titles plus a number the server hands out
-   ("Thought Leader 4821"). Nobody types a name, so there is nothing to moderate.
+   ("Thought Leader 4821"). The only names in public rooms and on the Rich List,
+   so there is nothing to moderate there; in a friends' room a player may type one of their own (online.js).
    The server stores only the title's INDEX: never reorder or delete entries, only append
    (the server accepts indexes 0 to 199; raise its limit before going past 200). */
 export const HANDLE_TITLES = [

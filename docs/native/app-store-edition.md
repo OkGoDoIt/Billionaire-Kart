@@ -92,7 +92,6 @@ What the edition does differently, all of it through `P.edition`:
 | | In the edition | Where |
 |---|---|---|
 | Play statistics | On, as everywhere else, with a switch: **Share play statistics** in Options. Nothing asks at launch. Off means nothing is recorded or sent, and the lasting id and anything unsent are gone. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
-| Names in friends' rooms | Preset names only. There is no text field, a name typed in another copy of the game is never sent, and a friend's typed name shows as their preset one. | `TYPED` in `src/ui/online.js` |
 | The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
 | Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |
@@ -115,7 +114,7 @@ player, and nothing is used for tracking:
 | Data type | For | What it is |
 |---|---|---|
 | User ID | App functionality, analytics | The online player |
-| Gameplay Content | App functionality | Races, rating, and shared results |
+| Gameplay Content | App functionality, analytics | Races, rating, shared results, and the name typed in a friends' room, which the server keeps for the owner's admin pages |
 | Device ID | Analytics | The random id of the statistics |
 | Product Interaction, Performance Data | Analytics | The statistics, with how fast the game runs and how long the app takes to start |
 | Crash Data, Other Diagnostic Data | App functionality, analytics | Script errors, files that did not load, and that the game's page crashed in the run before. What the game runs on ([amendment 41](amendments.md)): the device's model, its system's version, memory, and screen rate, the kind of connection, low power mode, and heat, which copy of the game is running, and what the last look for an update came to. The name of the internet provider, which the server looks up from the network address |

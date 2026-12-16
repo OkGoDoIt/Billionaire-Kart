@@ -43,7 +43,8 @@
      - device.info: never asked of an app without 'deviceInfo'; an app that never answers it, or sends a device.changed
        the page has no words for, changes nothing for the player;
      - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
-       Options turns statistics off and on, its two pages open outside the game, and online names are preset ones only;
+       Options turns statistics off and on, its two pages open outside the game, and a friends' room takes and shows typed
+       names as everywhere else, while a public room shows none;
      - orientation, chrome, and keepAwake notices at race start and end when the app offers them; none without;
      - P.state does no JSON work when handed the object it was handed last;
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
@@ -504,7 +505,7 @@ async function deviceCases() {
     await clean(c, 'device.info unanswered');
   }
   // the App Store's edition: statistics with a switch that turns them off, the two pages in the system's browser, and
-  // preset names only, whatever a friend on the website typed
+  // typed names in a friends' room as in every other edition, and none in a public one
   {
     const server = fakes(), you = '00000000-0000-0000-0000-000000000001';
     const c = await open({ shell: device({ caps: ['store', 'links', 'openExternal', 'share'], store: 'appstore', player: 'tok_cookie', replies: { 'app.openExternal': { ok: true, value: {} } } }), local: { [KEY]: save({ online: { name: 'Typed Before' } }) },
@@ -525,15 +526,20 @@ async function deviceCases() {
     await page.evaluate(() => { BK.app.menus.back(); BK.app.goOnline(); });
     ok(await state(page, 'ready'), 'store edition: Online connects from the app\'s own copy');
     const room = await page.evaluate(async you => {
-      const members = [{ id: you, handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: 'Typed Before' }, { id: 'm2', handle: { title: 5, number: 77 }, racer: 'sam', connected: true, name: 'RUDE WORD' }];
+      const members = [{ id: you, handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: null }, { id: 'm2', handle: { title: 5, number: 77 }, racer: 'sam', connected: true, name: 'Aunt Pat' }];
       const room = { code: 'BCDF', public: false, host: 'm2', phase: 'lobby', rules: { mode: 'single', cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members }, O = BK.app.online;
       O.route(room); await new Promise(r => setTimeout(r, 600));
-      const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText, fields = lobby.querySelectorAll('input').length;
+      const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText, field = lobby.querySelector('input.ol-name-in')?.value;
       O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
-      return { seen, fields, results: document.querySelector('.menu-layer').innerText, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name').length };
+      const results = document.querySelector('.menu-layer').innerText;
+      O.leaveRoom(); O.leaving = false; const open = { ...room, code: 'PQRS', public: true };
+      O.route(open); await new Promise(r => setTimeout(r, 600));
+      const layer = document.querySelector('.menu-layer');
+      return { seen, field, results, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
     }, you);
-    ok(room.fields === 0 && room.names === 0 && /Unpaid Intern 0077/i.test(room.seen) && /Serial Founder 0002/i.test(room.seen) && /Unpaid Intern 0077/i.test(room.results) && room.tag === 'Unpaid Intern 0077' && !/rude word|typed before/i.test(room.seen + room.results),
-      'store edition: a friends\' room has no field for a name, sends none, and shows everyone\'s preset name: ' + JSON.stringify(room).slice(0, 400));
+    ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
+      'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));
+    ok(room.pubFields === 0 && /Unpaid Intern 0077/i.test(room.pub) && room.pubTag === 'Unpaid Intern 0077' && !/aunt pat|typed before/i.test(room.pub), 'store edition: a public room has no field and shows preset names only: ' + room.pub.slice(0, 200));
     await page.waitForTimeout(16000);
     ok(talk().filter(p => p === '/api/tally').length === sent && await ids() === 'billionaire-kart-tally-on', 'store edition: nothing more is sent once statistics are off');
     await page.evaluate(() => localStorage.removeItem('billionaire-kart-tally-on'));   // the web view's storage was emptied; the app still has the save

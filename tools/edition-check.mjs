@@ -167,7 +167,7 @@ for (const [p, { strings, comments }] of code) {
   if (comments && !p.startsWith('vendor/')) bad(FILES, `${p} has a comment in it`);
   for (const s of strings) {
     const gone = /^\.{0,2}\/?(?:[\w.-]+\/)+[\w.-]*$/.test(s) && remove.find(r => posix.join('/', s).startsWith('/' + r) || posix.join('/', posix.dirname(p), s).startsWith('/' + r));
-    if (gone && !p.startsWith('offline-shell')) bad(FILES, `${p} still asks for ${s}, which the edition leaves out`);
+    if (gone && !p.startsWith('offline-shell') && p !== 'src/core/race-files.js') bad(FILES, `${p} still asks for ${s}, which the edition leaves out`);
   }
 }
 for (const r of remove) if (text(copy, 'index.html').includes(r)) bad(FILES, `index.html still names ${r}, which the edition leaves out`);

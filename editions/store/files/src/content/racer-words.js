@@ -171,7 +171,7 @@ export const WORDS = {
     bio: 'Matte black, no lights, nothing to hide. Competition is for losers, so he bought second place and closed it.',
     barks: {
       hit: ['That interaction was logged.', 'Deleting that footage…'],
-      boost: ['One to zero!', 'Total track awareness.', 'Doom lecture at nine, racing at ten!'],
+      boost: ['From nothing to first!', 'Total track awareness.', 'Doom lecture at nine, racing at ten!'],
       taunt: ['I would short you, but you are already down.', 'Competition is for losers.'],
       pass: ['I would explain, but you signed an NDA.', 'There’s one, and there’s zero. You’re the zero.'],
       win: 'We knew. We always know.', lose: 'This result is a consensus view.',
@@ -235,7 +235,7 @@ export const RIVAL_PASS = {
 export const HIT_REPLY = {
   antitrust: { bill: 'Again? I unbundled the browser!', cook: 'I only cornered the bread market!', larrysergey: 'What if we paid to be the default winner?' },
   subpoena: { zuck: 'Senator, we run laps.', holmes: 'Will a very small sample do?', bezos: 'Does this need a signature?' },
-  tweet: { elon: 'Who put the bird back?', murdoch: 'That story was behind a paywall!', sam: 'Please disregard my earlier prediction.' },
+  tweet: { elon: 'Who gave everyone an account?', murdoch: 'That story was behind a paywall!', sam: 'Please disregard my earlier prediction.' },
   pinkslip: { ellison: 'I’m keeping the island.', cook: 'I was already at the retirement party!' },
   leak: { dario: 'That was the load-bearing guardrail.', sam: 'Call it a research preview.' },
 };

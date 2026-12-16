@@ -1,5 +1,5 @@
 /* The App Store edition's marks, in place of src/models/driver-marks.js: a bread roll glowing on Baker's laptop lid, a
-   floppy disk, a cloud, and a lizard on the three banners, and a chess knight on the pendant. Each racer wears the same
+   floppy disk, a cloud, and a robot's head on the three banners, and a chess knight on the pendant. Each racer wears the same
    one in his portrait (editions/store/files/assets/portraits). All are drawn here and belong to nobody. */
 import * as THREE from 'three';
 import { canvasTex } from '../render/textures.js';
@@ -35,22 +35,21 @@ const cloud = tex(256, 192, g => {
   fill(g, sky, d); line(g, '#d8f1ff', 9, 'M84 78C90 60 108 50 128 52');
 });
 
-/** A lizard from above, legs out, tail curled. */
-const lizard = tex(256, 256, g => {
-  const blue = '#1f78e0';
-  line(g, blue, 17, 'M122 150C126 190 148 220 182 214C214 208 216 168 190 164C170 162 162 180 172 190');
-  line(g, blue, 15, 'M106 98L72 88L52 60M140 98L174 88L194 60M108 146L74 156L54 186M138 142L168 136L190 124');
-  line(g, blue, 8, 'M52 60L36 58M52 60L50 42M194 60L210 58M194 60L196 42M54 186L38 188M54 186L60 202M190 124L206 128M190 124L202 112');
-  fill(g, blue, 'M123 74C146 74 152 98 150 124C148 150 138 166 123 166C108 166 98 150 96 124C94 98 100 74 123 74Z');
-  fill(g, blue, 'M123 14C150 14 162 36 154 56C148 72 138 82 123 82C108 82 98 72 92 56C84 36 96 14 123 14Z');
-  fill(g, '#ffffff', 'M92 36a11 11 0 1 0 22 0a11 11 0 1 0 -22 0M132 36a11 11 0 1 0 22 0a11 11 0 1 0 -22 0'); fill(g, '#10151f', 'M98 35a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M137 35a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0');
+/** A robot's head: one round eye that is nearly a person's, one square one that is not, and a speaker for a mouth. */
+const robot = tex(256, 256, g => {
+  const blue = '#1f78e0', dark = '#10151f';
+  line(g, blue, 11, 'M128 60V34'); fill(g, blue, 'M114 24a14 14 0 1 0 28 0a14 14 0 1 0 -28 0');
+  fill(g, blue, 'M22 116Q22 108 30 108H42V166H30Q22 166 22 158ZM234 116Q234 108 226 108H214V166H226Q234 166 234 158Z');
+  fill(g, blue, 'M48 90Q48 60 78 60H178Q208 60 208 90V190Q208 220 178 220H78Q48 220 48 190Z');
+  fill(g, '#ffffff', 'M66 120a27 27 0 1 0 54 0a27 27 0 1 0 -54 0M140 95H190V145H140Z'); fill(g, dark, 'M82 122a13 13 0 1 0 26 0a13 13 0 1 0 -26 0'); fill(g, '#ff5a4d', 'M153 108H177V132H153Z');
+  fill(g, '#ffffff', 'M78 172Q78 166 84 166H172Q178 166 178 172V194Q178 200 172 200H84Q78 200 78 194Z'); line(g, blue, 7, 'M103 168V198M128 168V198M153 168V198');
 });
 
 export const LID = { map: roll, w: 0.36, h: 0.36 };
 export const BANNERS = {
   bill: { map: floppy, w: 0.76, h: 0.57, top: 1.4 },
   satya: { map: cloud, w: 0.72, h: 0.54, top: 1.4, backing: 'cloth' },
-  zuck: { map: lizard, w: 0.62, h: 0.62, x: 0.44, top: 1.4, backing: 'cloth' },
+  zuck: { map: robot, w: 0.62, h: 0.62, x: 0.44, top: 1.4, backing: 'cloth' },
 };
 
 const KNIGHT = [[-9, 13.4], [-9, 10.8], [-6.8, 9], [-5.6, 4.6], [-2.6, 1.6], [-1.8, -0.8], [-4.6, 0.9], [-7.6, 2.4], [-9.6, 3], [-11, 1.6], [-10.2, -1.6], [-8, -5.4], [-6.2, -8.8],

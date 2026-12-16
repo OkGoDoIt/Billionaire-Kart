@@ -575,7 +575,7 @@ export class Menus {
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && h('div', { class: 'foot' }, shareTrack)) };
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
   }
 
   /* ---------- pause ---------- */

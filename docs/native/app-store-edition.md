@@ -26,11 +26,14 @@ replaces whole.
 
 Its pictures: `node tools/gen-store-portraits.mjs` paints the emblems over the logos on the portraits and
 proves that nothing else in them changed. `node tools/track-thumbs.mjs --edition store [track id] …` takes the menu pictures
-of the tracks with the edition's signs: run it after a sign changes. The marks that the drivers wear and fly are drawn in
+of the tracks with the edition's signs: run it after a sign changes. `thumbs` in `edition.json` moves a picture to another
+view of the track: Bliss Hills shows its road, not the hill that everybody knows. The marks that the drivers wear and fly are drawn in
 `src/models/driver-marks.js`, and the edition has its own.
 
 An edition holds only what an app runs: no source maps, no comments (three.js keeps its license line), no service worker,
-and no link pages.
+no link pages, and none of the website's own pages. `src/ui/install.js` is a short file of its own there, because an app has
+nothing to install, and the track for trying out scenery (`src/tracks/_lab.js`) is left out. The title always opens on the
+start line of Silicon Valley Circuit, not on any track.
 
 The game knows which copy it is: `P.edition` (`src/platform/platform.js`) is `'store'` in the edition and `''` everywhere
 else. The build writes it into `src/core/edition.js`.
@@ -75,12 +78,15 @@ What the edition does differently, all of it through `P.edition`:
 | The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
 | Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |
-| The share sheet for a room or a track | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
+| **Share** on the track list | Not there. A track's link names the track as the website does and opens the website's game. | `s_tracks` in `src/ui/menus.js` |
+| The share sheet for a room | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
+| A phone that joins an iPad as a controller | It opens the website's small controller page (`/pad/`). The racers' names come from the iPad, and their portraits, which have the logos, are left out: each racer is a card in their color. | `plain` in `src/pad/` |
 
 **No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
 (`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's
-own files. Shared links do lead to the website, for the friend who gets them, and a chat app's preview of a room or track
-link shows the website's title and picture. A shared result's preview is the edition's own picture.
+own files. Two kinds of shared link lead to the website, for a friend who does not have the app: a room's and a result's. A chat
+app's preview of a room link shows the website's title and picture, and a result's shows the edition's own picture. The
+review notes have to say so: these links open the website's edition of the game, and the app never loads it.
 
 **What the app sends with statistics off:** a check that the server is there, and a question whether a room link opened in
 Safari a moment ago is waiting for this device. Going online or sharing a result makes a player on the server.

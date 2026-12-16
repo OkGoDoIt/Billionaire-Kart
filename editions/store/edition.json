@@ -12,7 +12,8 @@
       ["<meta property=\"og:image:alt\" content=\"Billionaire Kart: tech moguls on the starting grid in their karts\">\n", ""],
       ["<meta property=\"og:site_name\" content=\"Billionaire Kart\">\n", ""],
       ["<meta name=\"twitter:card\" content=\"summary_large_image\">\n", ""],
-      [" Plays in your browser.\">", "\">"]
+      [" Plays in your browser.\">", "\">"],
+      ["ids[Math.floor(Math.random() * ids.length)]", "'silicon-valley'"]
     ],
     "src/content/handles.js": [
       ["'TED Talker'", "'Headset Mic Guy'"],
@@ -20,7 +21,8 @@
       ["'Macro Doser'", "'Supplement Stack'"],
       ["'Monopoly Man'", "'Top Hat Tycoon'"],
       ["'Subtweet'", "'Vague Poster'"],
-      ["'Quote Tweet'", "'Quote Poster'"]
+      ["'Quote Tweet'", "'Quote Poster'"],
+      ["'Blood Boy'", "'Juice Cleanser'"]
     ],
     "src/content/tracks.js": [
       ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],
@@ -30,16 +32,20 @@
       ["  b.add('core', lathe([[0.1, 0.02], [0.1, -0.08], [0.06, -0.24], [0, -0.38]], 14), { p: [0, ay, -1.08], r: [PI / 2, 0, 0] });\n", "  b.add('core', lathe([[0, -0.38], [0.06, -0.24], [0.1, -0.08], [0.1, 0.02]], 14), { p: [0, ay, -1.08], r: [PI / 2, 0, 0] });\n"]
     ],
     "src/models/props-apple-park-gags.js": [
-      ["'JOBS MAUSOLEUM'", "'KEYNOTE MAUSOLEUM'"],
-      ["'ONE MORE THING'", "'ONE LAST SLIDE'"],
+      ["'JOBS MAUSOLEUM'", "'MEETING ROOM MAUSOLEUM'"],
+      ["'ONE MORE THING'", "'THIS COULD HAVE BEEN AN EMAIL'"],
       ["'INSERT PROFIT'", "'VISITOR PARKING'"],
       ["'27¢'", "'$40'"],
       ["'FROM YOUR $1'", "'FIRST 10 MINUTES'"],
       ["'STEERING PENALTY'", "'STEERING COMMITTEE'"],
       ["'€500M FOR THE TURN SIGNAL'", "'STILL WEIGHING THE OPTIONS'"],
       ["'DESIGN DIVORCE'", "'DESIGN REORG'"],
-      ["'HE GOT THE PORTS'", "'THEY GOT THE PORTS'"],
-      ["  block(relicBuilder, 'dark', [3.15, 1.55, 0.76], [0, 0.76, 0], 0.32);\n  block(relicBuilder, 'dark', [0.98, 0.67, 0.71], [0, 1.68, 0], 0.21);\n  spherePart(relicBuilder, 'peach', 0.82, [0, 2.31, 0.10], [0.89, 1.09, 0.83]);\n  spherePart(relicBuilder, 'peach', 0.23, [0, 2.24, 0.71], [0.83, 1.08, 0.93]);\n  block(relicBuilder, 'metal', [0.65, 0.21, 0.14], [0, 1.97, 0.63], 0.07);\n  for (const side of [-1, 1]) {\n    block(relicBuilder, 'dark', [0.61, 1.62, 0.62], [side * 1.43, 1.13, 0], 0.2, [0, 0, side * 0.55]);\n    spherePart(relicBuilder, 'peach', 0.29, [side * 1.82, 1.89, 0.07], [0.91, 1.32, 0.75]);\n    relicBuilder.add('metal', torus(0.24, 0.058, 7, 21), { p: [side * 0.32, 2.52, 0.73] });\n    spherePart(relicBuilder, 'ink', 0.067, [side * 0.28, 2.52, 0.745], [1, 1.2, 0.4]);\n  }\n  block(relicBuilder, 'metal', [0.19, 0.058, 0.07], [0, 2.53, 0.77], 0.023);\n", "  // a projector screen, with the chart that always goes up\n  block(relicBuilder, 'dark', [4.3, 2.35, 0.3], [0, 2.1, 0], 0.12);\n  block(relicBuilder, 'white', [4.0, 2.05, 0.1], [0, 2.1, 0.14], 0.04);\n  [['cyan', 0.5], ['violet', 0.85], ['lime', 1.2], ['pink', 1.6]].forEach(([color, h], i) => block(relicBuilder, color, [0.56, h, 0.12], [-1.32 + i * 0.88, 1.22 + h / 2, 0.2], 0.03));\n"]
+      ["'HE GOT THE PORTS'", "'PORTS NOW REPORT TO NOBODY'"],
+      ["  block(relicBuilder, 'dark', [3.15, 1.55, 0.76], [0, 0.76, 0], 0.32);\n  block(relicBuilder, 'dark', [0.98, 0.67, 0.71], [0, 1.68, 0], 0.21);\n  spherePart(relicBuilder, 'peach', 0.82, [0, 2.31, 0.10], [0.89, 1.09, 0.83]);\n  spherePart(relicBuilder, 'peach', 0.23, [0, 2.24, 0.71], [0.83, 1.08, 0.93]);\n  block(relicBuilder, 'metal', [0.65, 0.21, 0.14], [0, 1.97, 0.63], 0.07);\n  for (const side of [-1, 1]) {\n    block(relicBuilder, 'dark', [0.61, 1.62, 0.62], [side * 1.43, 1.13, 0], 0.2, [0, 0, side * 0.55]);\n    spherePart(relicBuilder, 'peach', 0.29, [side * 1.82, 1.89, 0.07], [0.91, 1.32, 0.75]);\n    relicBuilder.add('metal', torus(0.24, 0.058, 7, 21), { p: [side * 0.32, 2.52, 0.73] });\n    spherePart(relicBuilder, 'ink', 0.067, [side * 0.28, 2.52, 0.745], [1, 1.2, 0.4]);\n  }\n  block(relicBuilder, 'metal', [0.19, 0.058, 0.07], [0, 2.53, 0.77], 0.023);\n", "  // a projector screen, with the chart that always goes up\n  block(relicBuilder, 'dark', [4.3, 2.35, 0.3], [0, 2.1, 0], 0.12);\n  block(relicBuilder, 'white', [4.0, 2.05, 0.1], [0, 2.1, 0.14], 0.04);\n  [['cyan', 0.5], ['violet', 0.85], ['lime', 1.2], ['pink', 1.6]].forEach(([color, h], i) => block(relicBuilder, color, [0.56, h, 0.12], [-1.32 + i * 0.88, 1.22 + h / 2, 0.2], 0.03));\n"],
+      ["'D774900'", "'PATENT PENDING'"],
+      ["      block(b, 'casing', [size, size, size], [side * x, 1.31 + size / 2, z], 0.08);\n      block(b, 'gold', [size * 0.23, size * 1.02, size * 1.02], [side * x, 1.31 + size / 2, z], 0.03);\n", "      // paper coffee cups\n      b.add('peach', cyl(size * 0.42, size * 0.3, size, 12), { p: [side * x, 1.31 + size / 2, z] });\n      b.add('casing', cyl(size * 0.46, size * 0.46, size * 0.16, 12), { p: [side * x, 1.31 + size * 1.04, z] });\n"],
+      ["      block(b, 'ink', [0.55, 0.85, 0.36], [side * x, 1.42 + height * 0.42, z], 0.13);\n", "      // white shirts and visitor lanyards\n      block(b, 'casing', [0.55, 0.85, 0.36], [side * x, 1.42 + height * 0.42, z], 0.13);\n      block(b, 'pink', [0.09, 0.5, 0.05], [side * x, 1.52 + height * 0.42, z + 0.19], 0.02);\n"],
+      ["line(b, 'dark', [[side * x, 1.78, z + 0.2]", "line(b, 'casing', [[side * x, 1.78, z + 0.2]"]
     ],
     "src/models/props-apple-park-gallery-parody.js": [
       ["'MACOS ESTIMATE: ONE LAP REMAINING'", "'ESTIMATE: ONE LAP REMAINING'"],
@@ -47,7 +53,10 @@
       ["'Touch Bar'", "'Key strip'"],
       ["'PIPPIN MATCHMAKING'", "'CONSOLE MATCHMAKING'"],
       ["'LISA'", "'BRENDA'"],
-      ["['#fc7476', '#fa9b47', '#ffca4a', '#82d46b', '#4ec8e9', '#a783d8']", "['#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea']"]
+      ["['#fc7476', '#fa9b47', '#ffca4a', '#82d46b', '#4ec8e9', '#a783d8']", "['#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea', '#e5484d', '#f7f3ea']"],
+      ["'BENDGATE'", "'SAT ON IT AGAIN'"],
+      ["'YOU’RE SITTING ON IT WRONG.'", "'THE POCKET WON.'"],
+      ["['☺', '♥', '☀', '♪']", "['☺︎', '♥︎', '☀︎', '♪︎']"]
     ],
     "src/models/props-apple-park-garden.js": [
       ["'BLUE BUBBLES'", "'DIRECT MESSAGE'"],
@@ -72,13 +81,26 @@
       ["'PING BACKSTAGE'", "'FAN NETWORK'"],
       ["'iMAC ICE CREAM'", "'DESKTOP ICE CREAM'"],
       ["'AIRPOWER'", "'WIRELESS POWER'"],
-      ["'THINK DIFFERENT • TERMS APPLY'", "'THINK OTHERWISE • TERMS APPLY'"],
-      ["'BIG BROTHER+'", "'BIG BOSS+'"],
-      ["'BIG BROTHER'", "'BIG BOSS'"],
-      ["'IN YOUR POCKET'", "'ALL SKIPPED'"],
+      ["'THINK DIFFERENT • TERMS APPLY'", "'ALL-HANDS MEETING'"],
+      ["'BIG BROTHER+'", "'HOUR SIX'"],
+      ["'BIG BROTHER'", "'SLIDE 4 OF 212'"],
+      ["'IN YOUR POCKET'", "'ON REPEAT'"],
       ["'Snow Leopard ", "'Snooze Leopard "],
       ["'SNOW LEOPARD'", "'SNOOZE LEOPARD'"],
-      ["'OS X 10.6'", "'NAP 10.6'"]
+      ["'OS X 10.6'", "'NAP 2.0'"],
+      ["'RESUBSCRIBE TO REBEL'", "'PLEASE HOLD YOUR APPLAUSE'"],
+      ["'SMASH SCREEN TO CONTINUE'", "'THROW MUG TO SKIP AHEAD'"],
+      ["  block(hammerBuilder, 'orange', [0.37, 2.59, 0.34], [0, -0.78, 0], undefined, 0.12);\n  block(hammerBuilder, 'steel', [2.32, 0.79, 0.76], [0, 0.55, 0], undefined, 0.17);\n  for (const x of [-1.13, 1.13]) block(hammerBuilder, 'navy', [0.31, 1.03, 0.94], [x, 0.55, 0], undefined, 0.2);\n", "  // a coffee mug\n  hammerBuilder.add('orange', cyl(0.72, 0.66, 1.5, 20), { p: [0, 0, 0] });\n  hammerBuilder.add('ink', cyl(0.6, 0.6, 0.06, 20), { p: [0, 0.74, 0] });\n  hammerBuilder.add('orange', torus(0.42, 0.13, 8, 18), { p: [0.86, 0, 0] });\n"],
+      ["[[-5.2, 'steel'], [-4.1, 'putty'], [-2.98, 'steel'], [-1.8, 'putty'], [-0.65, 'steel'], [0.5, 'putty'], [1.6, 'steel']]", "[[-5.2, 'aqua'], [-4.1, 'orange'], [-2.98, 'pink'], [-1.8, 'green'], [-0.65, 'blue'], [0.5, 'orange'], [1.6, 'aqua']]"],
+      ["    ball(b, shade, [x, 1.19, 2.02], [0.32, 0.34, 0.28]);\n", "    ball(b, 'skin', [x, 1.19, 2.02], [0.32, 0.34, 0.28]);\n"],
+      ["'STRAWBERRY'", "'BUBBLEGUM'"],
+      ["'BLUEBERRY'", "'COTTON CANDY'"],
+      ["'GRAPE'", "'TARO'"],
+      ["'LIME'", "'PISTACHIO'"],
+      ["'TANGERINE'", "'MANGO'"],
+      ["'1,000 SONGS'", "'ONE SONG'"],
+      ["  b.add('steel', cyl(1.12, 1.12, 0.16, 32), { p: [-2.63, 2.16, -0.07], r: flat });\n  b.add('shell', cyl(0.47, 0.47, 0.19, 24), { p: [-2.63, 2.16, -0.02], r: flat });\n", "  // back, play, and forward: three buttons in a row\n  for (const [x, y, r] of [[-3.66, 2.06, 0.38], [-2.6, 2.2, 0.54], [-1.54, 2.34, 0.38]]) b.add('navy', cyl(r, r, 0.24, 24), { p: [x, y, -0.07], r: flat });\n"],
+      ["block(b, 'shell', [4.13, 5.10, 0.92]", "block(b, 'aqua', [4.13, 5.10, 0.92]"]
     ],
     "src/models/props-apple-park-race-parody.js": [
       ["'MAC MINI. MAX CRAWL.'", "'MINI BOX. MAX CRAWL.'"],
@@ -92,7 +114,7 @@
       ["'GREEN BUBBLES REPORT TO HR'", "'REPLY-ALLS REPORT TO HR'"],
       ["'DESIGNED IN CALIFORNIA'", "'REDESIGNED IN CALIFORNIA'"],
       ["'EU LEFT ON READ'", "'LEGAL LEFT ON READ'"],
-      ["'STAGE MANAGER NEEDS A STAGE'", "'OFFICE MANAGER NEEDS AN OFFICE'"],
+      ["'STAGE MANAGER NEEDS A STAGE'", "'STAGE FRIGHT? ASK THE MANAGER'"],
       ["'SIGN IN WITH APPLE. AGAIN.'", "'SIGN IN WITH YOUR BADGE. AGAIN.'"],
       ["'ONE MORE THING: THE DRIVE BACK'", "'ONE LAST MEETING: THE DRIVE BACK'"],
       ["'Apple Park barrier wraps'", "'Cupertino barrier wraps'"]
@@ -108,8 +130,9 @@
       ["'iPOD HI-FI'", "'OFFICE HI-FI'"],
       ["'iPOD WINDSOCKS • $29'", "'KNITTED WINDSOCKS • $29'"],
       ["color: 'red', radius: 13.3", "color: 'cyan', radius: 13.3"],
-      ["color: 'green', radius: 12.4", "color: 'warm', radius: 12.4"],
-      ["color: 'cyan', radius: 11.5", "color: 'red', radius: 11.5"]
+      ["color: 'green', radius: 12.4", "color: 'cyan', radius: 12.4"],
+      ["'STAND GOAL WHILE SEATED'", "'THIS ONE IS THE OFFICE'"],
+      ["'2002 MEMORY SURCHARGE: +$100'", "'BULB SOLD SEPARATELY'"]
     ],
     "src/models/props-apple-park-sideload.js": [
       ["'Sideload service paving'", "'Side door service paving'"],
@@ -141,12 +164,21 @@
       ["gloss(0, w, '#92c5ff', '#174fc5', '#123782')", "gloss(0, w, '#cbb2ff', '#5a37b4', '#331c72')"],
       ["gloss(0, 220, '#b3f983', '#328522', '#104813')", "gloss(0, 220, '#ffcb94', '#dc5a20', '#82300e')"],
       ["fitText(g, 'start', 108", "fitText(g, 'START', 108"],
-      ["gloss(505, 263, '#8cedff', '#167cb9', '#0b4e83')", "gloss(505, 263, '#a98cf0', '#412490', '#26125a')"]
+      ["gloss(505, 263, '#8cedff', '#167cb9', '#0b4e83')", "gloss(505, 263, '#a98cf0', '#412490', '#26125a')"],
+      ["'YOUR KART RAN INTO A PROBLEM'", "'YOUR KART NEEDS A MOMENT'"],
+      ["'AND NEEDS TO RESTART.'", "'PLEASE DO NOT UNPLUG IT.'"],
+      ["'0% COMPLETE'", "'0% SORRY'"],
+      ["'STOP CODE: SKILL_ISSUE'", "'REASON: SKILL_ISSUE'"],
+      ["'YOUR SEAT RAN INTO A PROBLEM'", "'YOUR SEAT NEEDS A MOMENT'"],
+      ["\"WE'RE COLLECTING SOME ERROR INFO, THEN THE RACE RESTARTS · 0% COMPLETE\"", "\"WE'RE COLLECTING SOME EXCUSES, THEN THE RACE RESTARTS · 0% SORRY\""],
+      ["'YOUR WORLD RAN INTO A PROBLEM'", "'YOUR WORLD NEEDS A MOMENT'"],
+      ["':('", "':/'"],
+      ["'social'", "'music'"]
     ],
     "src/tracks/boring-tunnel.js": [
       ["'MINDPONG'", "'BRAIN TENNIS'"],
       ["'ROADSTER 2 PICKUP'", "'SPORTS CAR PICKUP'"],
-      ["'NOT A FLAMETHROWER'", "'NOT A LEAF BLOWER'"],
+      ["'NOT A FLAMETHROWER'", "'TECHNICALLY A LEAF BLOWER'"],
       ["'HYPERLOOP SOON'", "'VACUUM TUBE SOON'"]
     ],
     "src/tracks/burning-circuit.js": [
@@ -159,11 +191,11 @@
       ["'CAMP QUESTIONMARK'", "'CAMP NO COMMENT'"],
       ["'WELCOME TO BLACK ROCK CITY'", "'WELCOME TO BEIGE ROCK CITY'"],
       ["'EGO DEATH (VIP ENTRANCE)'", "'EGO CHECK (VIP ENTRANCE)'"],
-      ["'NOT A FLAMETHROWER'", "'NOT A LEAF BLOWER'"],
+      ["'NOT A FLAMETHROWER'", "'TECHNICALLY A LEAF BLOWER'"],
       ["'- LARRY & SERGEY'", "'- LORRY & SURGE'"],
       ["'BURNING MAN IS SILICON VALLEY'", "'THE DESERT IS SILICON VALLEY'"],
       ["'- ELON MUSK'", "'- MELON'"],
-      ["'HUG DEALER'", "'HUG LEADER'"]
+      ["'HUG DEALER'", "'HUG BROKER'"]
     ],
     "src/tracks/capitol-hill.js": [
       ["'DOES TIKTOK USE WIFI?'", "'DOES THE APP USE WIFI?'"],
@@ -176,7 +208,6 @@
       ["'FUNDS ARE SAFU'", "'FUNDS ARE SAFE-ISH'"],
       ["'FUNDS ARE SAFU (PROBABLY)'", "'FUNDS ARE SAFE (PROBABLY)'"],
       ["'WEN LAMBO'", "'WEN YACHT'"],
-      ["'THIS IS GOOD FOR BITCOIN'", "'THIS IS GOOD FOR CRYPTO'"],
       ["'ONE TWEET FROM ZERO'", "'ONE POST FROM ZERO'"],
       ["'FDIC INSURED (IT IS NOT)'", "'FULLY INSURED (IT IS NOT)'"],
       ["'LFG'", "\"LET'S GO\""],
@@ -203,8 +234,6 @@
     ],
     "src/tracks/silicon-valley.js": [
       ["'HOOVER TOWER'", "'DONOR TOWER'"],
-      ["'THE FARM · PARKING $47'", "'THE RANCH · PARKING $47'"],
-      ["'THE FARM'", "'THE RANCH'"],
       ["'SAND HILL CAPITAL'", "'SANDPIT CAPITAL'"]
     ],
     "src/tracks/singularity-speedway.js": [
@@ -240,7 +269,8 @@
       ["wire: plastic(0xdfe5ee, 0.16, 1), eye", "wire: plastic(0xe0452f, 0.3), eye"],
       ["for (const [x, r] of [[-2.6, 0.25], [1.6, -0.25]]) bb.add('brow', box(3.4 * k", "for (const [x, r] of [[-1, 0.12]]) bb.add('brow', box(5.4 * k"],
       ["{ p: [x * k, 27 * k, 1.6 * k], r: [0, 0, r] }", "{ p: [x * k, 28.2 * k, 1.6 * k], r: [0, 0, r] }"],
-      ["g.fillStyle = '#2f9a3a'", "g.fillStyle = '#dc5a20'"]
+      ["g.fillStyle = '#2f9a3a'", "g.fillStyle = '#dc5a20'"],
+      ["['#8e5a34', '#7d4b2a', '#b0794b', '#3cc4bd', '#0b0b0e']", "['#5f4796', '#4d3880', '#ff9f43', '#3cc4bd', '#0b0b0e']"]
     ],
     "src/models/props-mars-colony.js": [
       ["Math.cos(a * 8)", "Math.cos(a * 16)"],
@@ -248,34 +278,48 @@
       ["  face.add('face', box(len, s * 0.2, 1.0, 0.3, 2), { r: [0, 0, -Math.PI / 4] });\n  face.add('face', box(len * 0.98, s * 0.09, 1.1, 0.2, 2), { r: [0, 0, Math.PI / 4] });\n  rim.add('rim', box(len + 0.8, s * 0.2 + 0.8, 0.8, 0.3, 1), { p: [0, 0, -0.45], r: [0, 0, -Math.PI / 4] });\n  rim.add('rim', box(len * 0.98 + 0.8, s * 0.09 + 0.8, 0.8, 0.2, 1), { p: [0, 0, -0.45], r: [0, 0, Math.PI / 4] });\n", "  const flat = [Math.PI / 2, 0, 0], ring = { r: [0, 0, 0.38], s: [1, 0.3, 1] };\n  face.add('face', cyl(s * 0.3, s * 0.3, 1.0, 36), { r: flat });\n  face.add('face', torus(len * 0.4, s * 0.06, 8, 44), { ...ring, p: [0, 0, 1.5] });\n  rim.add('rim', cyl(s * 0.3 + 0.5, s * 0.3 + 0.5, 0.8, 36), { p: [0, 0, -0.45], r: flat });\n  rim.add('rim', torus(len * 0.4, s * 0.06 + 0.6, 8, 44), { ...ring, p: [0, 0, 0.3] });\n"]
     ],
     "src/render/textures.js": [
-      ["'ZERO TO ONE'", "'ONE TO ZERO'"]
+      ["'ZERO TO ONE'", "'ZERO TO NONE'"]
     ],
     "src/models/props-international-waters.js": [
       ["const coral = paint(0xf97070,", "const coral = paint(0x3fb8ab,"],
       ["lip:paint(0xffb078,", "lip:paint(0xd8fff2,"]
+    ],
+    "src/models/props-apple-park-antennagate.js": [
+      ["'HOLD IT WRONG'", "'HOLD IT HIGHER'"]
+    ],
+    "src/render/cloudcard.js": [
+      ["+cover.rows[j][i] - 1.2", "+cover.rows[j][cw - 1 - i] - 1.2"]
+    ],
+    "src/models/items.js": [
+      ["body: plastic(0x2f9bff, 0.45), belly: plastic(0xd9efff, 0.6), beak: plastic(0xffa41c, 0.5)", "body: plastic(0xffc21f, 0.45), belly: plastic(0xfff0bf, 0.6), beak: plastic(0xf0592a, 0.5)"]
+    ],
+    "src/render/raceview.js": [
+      ["tweet: 0x4da3ff", "tweet: 0xffc21f"],
+      ["color: [0.3, 0.7, 1], size: 0.4", "color: [1, 0.72, 0.15], size: 0.4"]
     ]
   },
   "remove": [
     "assets/logos",
     "assets/og.jpg",
-    "assets/tracks/og"
+    "assets/tracks/og",
+    "src/tracks/_lab.js"
   ],
   "draws": [
     {"file": "src/models/props-bliss-hills.js", "why": "the paper clips are red plastic with one eye, not the assistant everybody knows"},
     {"file": "src/models/props-mars-colony.js", "why": "a ringed planet on the headquarters in place of a company's letter, and a gold seal in place of a blue check mark"},
     {"file": "src/tracks/mars-colony.js", "why": "a chat bubble in another color, and a face on the chatbot's picture in place of its logo"},
     {"file": "src/models/props-international-waters.js", "why": "the scallop over the shell company is sea green, not an oil company's red and yellow"},
-    {"file": "src/models/props-apple-park-gags.js", "why": "a slide rises from the casket, not a man"}
+    {"file": "src/models/props-apple-park-gags.js", "why": "a slide rises from the casket, not a man, coffee cups stand where gifts stood, and the visitors wear white shirts"},
+    {"file": "src/models/props-apple-park-plaza-parody.js", "why": "a coffee mug, not a hammer, flies at the screen, its audience has colors and faces, and the music player has three buttons"},
+    {"file": "src/render/cloudcard.js", "why": "the clouds over Bliss Hills are the other way round, so the opening view is not a famous photograph"}
   ],
+  "thumbs": {
+    "bliss-hills": {"at": 7, "lat": 0, "h": 4.5, "back": 6, "look": 24}
+  },
   "banned": [
-    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars", "Sam", "altman", "openai", "chatgpt", "sora", "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray", "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery", "jensen", "nvidia", "geforce", "cuda", "tensor cores", "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github", "dario", "amodei", "anthropic", "claude", "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel", "trump", "donald", "mar-a-lago", "truth social", "MAGA", "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll", "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader", "Bill", "Gates", "Peter", "thiel", "palantir", "paypal", "holmes", "theranos", "elizabeth", "ellison", "Oracle", "tiktok", "paramount", "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced", "wework", "neumann", "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser", "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx", "safari", "chrome", "firefox", "playstation", "nintendo", "mario", "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong", "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles", "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "bitcoin", "safu", "fdic", "lfg", "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death", "hug dealer", "zero to one"
+    "elon", "musk", "spacex", "tesla", "neuralink", "mindpong", "starlink", "boring company", "hyperloop", "grok", "twitter", "called X", "full self-driving", "Roadster", "occupy mars", "Sam", "altman", "openai", "chatgpt", "sora", "zuck", "zuckaissance", "zuckerberg", "Meta", "facebook", "instagram", "whatsapp", "oculus", "sweet baby ray", "bezos", "amazon", "alexa", "kindle", "blue origin", "prime delivery", "jensen", "nvidia", "geforce", "cuda", "tensor cores", "satya", "nadella", "microsoft", "azure", "copilot", "Teams", "Windows", "internet explorer", "clippy", "zune", "Vista", "minesweeper", "xbox", "linkedin", "github", "dario", "amodei", "anthropic", "claude", "demis", "hassabis", "deepmind", "alphago", "alphafold", "gemini", "nobel", "trump", "donald", "mar-a-lago", "truth social", "MAGA", "Cook", "Tim", "apple", "iphone", "ipad", "ipod", "imac", "Mac", "macos", "macbook", "airpods", "airpower", "siri", "os x", "snow leopard", "face id", "touch id", "touch bar", "genius bar", "liquid glass", "stage manager", "vision pro", "Lisa", "pippin", "Find My", "dark sky", "project titan", "titan", "Ping", "U2", "think different", "big brother", "jobs mausoleum", "Steve", "wozniak", "sideload", "exit toll", "larry", "sergey", "brin", "page & brin", "google", "android", "gmail", "youtube", "waymo", "like reader", "Bill", "Gates", "Peter", "thiel", "palantir", "paypal", "holmes", "theranos", "elizabeth", "ellison", "Oracle", "tiktok", "paramount", "murdoch", "rupert", "lachlan", "news corp", "fox news", "fair and balanced", "fair & balanced", "wework", "neumann", "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser", "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx", "safari", "chrome", "firefox", "playstation", "nintendo", "mario", "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong", "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles", "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "safu", "fdic", "lfg", "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death", "hug dealer", "d774900", "blood boy", "stand goal", "bendgate", "1,000 songs", "resubscribe to rebel", "zero to one"
   ],
   "allowed": [
-    {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"},
-    {"file": "src/ui/install.js", "text": "It’s in Safari’s toolbar.", "why": "how to add the website to a Home Screen: an app never shows it"},
-    {"file": "src/ui/install.js", "text": "Or “Open in Safari” or “Open in Chrome”.", "why": "the same"},
-    {"file": "src/ui/install.js", "text": "Safari", "why": "the same"},
-    {"file": "src/ui/install.js", "text": "Chrome", "why": "the same"},
-    {"file": "src/ui/install.js", "text": "Firefox", "why": "the same"}
+    {"file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress"}
   ]
 }

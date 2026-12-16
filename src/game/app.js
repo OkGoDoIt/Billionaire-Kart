@@ -55,6 +55,7 @@ export class App {
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
+    this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = device => this.menus.screen?.spec.name === 'join' && device !== 'kb' && this.menus.handle('confirm', device);
     this.input.onAnyInput = () => this.audio?.unlock?.();
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
@@ -159,6 +160,15 @@ export class App {
     else if (action === 'reset') this.rescue(this.playerFor(device));
   }
 
+  /** Cmd+W in the Mac app closes the window, and with it the game. W also drives, so while a race is on the game's own
+      question comes first; Cancel goes back to the paused race. */
+  _systemKey(e) {
+    if (e.code !== 'KeyW' || !P.has('quit') || !this.session || this.attract || this.session.race.state === 'done') return;
+    e.preventDefault();
+    if (e.repeat || this.menus.screen?.spec.name === 'quit') return;
+    this.pause();
+    if (this.menus.visible) this.menus.open('quit');
+  }
   /** The local player a device drives: in solo play every device drives player 0; in split screen, whoever joined with it. -1 for nobody. */
   playerFor(device) { const a = this.input.assign; return a.length === 1 && a[0] === 'any' ? 0 : a.indexOf(device); }
   /** Rescue one local player's kart, under the kart's own guards (once per rescue, never past the line or before the start). */

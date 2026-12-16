@@ -224,6 +224,7 @@ export class Phones {
       if (!s) continue;
       s.silent += Math.min(dt, 0.1);   // a frame this screen was slow to draw is not the phone's silence
       for (const p of s.presses.splice(0)) {
+        if (s.guest) continue;
         if (DRIVING[p]) { s.pulses.push(p); continue; }
         if (p === 'pause') this.pausedBy = s.device;
         this.app.input.onAnyInput?.(); this.app.input._menu(p, s.device);

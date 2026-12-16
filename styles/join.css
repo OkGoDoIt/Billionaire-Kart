@@ -31,7 +31,7 @@
 .pj-seat:not(.in) .pj-n { color: rgba(255,255,255,0.4); font-size: calc(var(--u) * 6.4); } .pj-seat:not(.in) span { font: 600 calc(var(--u) * 2.3)/1.2 var(--body); color: rgba(255,255,255,0.75); text-wrap: balance; }
 .pj-seat.next { border-color: var(--gold); } .pj-seat.next .pj-n, .pj-seat.next span { color: #fff; }
 /* a name, and what its player has to do: a cup that goes on waits for them (App.continueCup) */
-.pj-seat:not(.in) .pj-name { grid-column: auto; padding-left: 0; opacity: 0.85; }
+.pj-seat:not(.in) .pj-name { align-self: stretch; padding-left: 0; opacity: 0.85; }
 /* a cup of two */
 .pj.two:not(.full) .pj-seats { grid-template-columns: minmax(0, calc(var(--u) * 44)); justify-content: center; }
 /* everyone is in: the code has done its job, and the four stand side by side like a starting grid */

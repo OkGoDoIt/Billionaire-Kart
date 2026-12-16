@@ -4,6 +4,7 @@
      ?fly=1 (with the above) parks the camera on the track; ?fly=top is an aerial view
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
+     ?go=create|find|online goes straight on into online play (the website's links)
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
 import { App } from './game/app.js';
@@ -112,6 +113,13 @@ if (q.get('view') === 'kart') {
   app.toTitle(firstGrid);
   boot.step(5);
   app.run();
+  // ?go=create (a room to share), find (a race with strangers), or online: the website's links, straight on from here
+  const go = q.get('go');
+  if (['online', 'find', 'create'].includes(go)) {
+    q.delete('go');
+    history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+    app.menus.reset('main'); app.goOnline({ go });
+  }
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

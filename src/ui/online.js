@@ -101,14 +101,23 @@ export class Online {
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null } = {}) {
+  async enter({ room: code = null, go = null } = {}) {
     if (code) { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u); }
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
+    this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // the website's own links: straight into a new room, or a race
     this.show('online');
     if (!this.conn) this.connect();
-    else if (this.conn.ready && this.pendingJoin) { this.join(this.pendingJoin); this.pendingJoin = null; }
+    else if (this.conn.ready) this._carryOn();
+  }
+
+  /** Connected: into the room or the race that was asked for on the way in, if any. */
+  _carryOn() {
+    const { pendingJoin: code, pendingGo: go } = this;
+    this.pendingJoin = this.pendingGo = null;
+    if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create();
+    return !!(code || go);
   }
 
   async connect() {
@@ -182,9 +191,9 @@ export class Online {
     // back after an update: the new server has no rooms, so ours has gone
     if (updated && this.room) this.roomClosed(UPDATED);
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
-    if (this.pendingJoin) { this.join(this.pendingJoin); this.pendingJoin = null; }
+    if (this._carryOn()) return;
     // back after a drop: the server sends our room straight away if we still have a seat; if none comes, it has gone
-    else if (!first && this.room && !this.leaving) {
+    if (!first && this.room && !this.leaving) {
       clearTimeout(this.lostTimer);
       this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn) this.roomClosed(); }, 2500);
     }

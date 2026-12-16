@@ -19,6 +19,8 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     public ILogger Log { get; } = log;
 
     public ConcurrentDictionary<string, Room> Rooms { get; } = new();
+    /// <summary>Called with a room, its gate held, whenever its members are sent its new state, and when it closes.</summary>
+    public Action<Room>? Changed { get; set; }
     /// <summary>Which room a player has a seat in. Changed only with that room's gate held.</summary>
     public ConcurrentDictionary<Guid, Room> MemberOf { get; } = new();
     public ConcurrentDictionary<Guid, Connection> Connections { get; } = new();

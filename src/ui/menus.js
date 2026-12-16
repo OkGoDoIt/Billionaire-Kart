@@ -54,6 +54,8 @@ const PAD_SVG = `<svg class="pad-svg" viewBox="0 0 360 216" role="img" aria-labe
 </svg>`;
 const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
+/** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
+const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
@@ -98,7 +100,10 @@ function nextFocus(from, all, dir) {
 
 export class Menus {
   constructor(app) {
-    this.app = app; this.layer = h('div', { class: 'menu-layer' + (P.form === 'tv' ? ' tv' : '') }); app.ui.appendChild(this.layer);
+    this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
+    // a TV's sizes, also for a phone's game while it plays on one (Play on TV)
+    const onTv = () => this.layer.classList.toggle('tv', P.form === 'tv' || P.display.using === 'external');
+    onTv(); P.on('display', onTv);
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');
@@ -719,7 +724,8 @@ export class Menus {
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
-    const onoff = [[true, 'On'], [false, 'Off']], touch = P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches;
+    // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
+    const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
     // full screen is a row like the others; it follows the browser's own state (or the app window's), since Esc, F11, and
@@ -772,7 +778,7 @@ export class Menus {
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;
-    offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', live));
+    offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
   }
 
@@ -995,7 +1001,7 @@ export class Menus {
   /* ---------- how to play ---------- */
   s_howto() {
     // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, and controllers everywhere
-    const touch = P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches;
+    const touch = touchHere();
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap

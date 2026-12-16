@@ -19,7 +19,8 @@ const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div'
 let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
-const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = `assets/portraits/${id}.webp`; return i; };
+const BLANK = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>';   // the racer's color alone
+const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = phone.state.plain ? BLANK : `assets/portraits/${id}.webp`; return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
 const PHONE = '<svg viewBox="0 0 30 20" aria-hidden="true"><rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // KINDS.phone in src/ui/join.js

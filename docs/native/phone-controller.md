@@ -26,7 +26,8 @@ steering help, and tricks by themselves unless the phone is being flicked. Solo 
 controller. While no phone is paired, `input.phones` is null and none of this is loaded.
 
 **The phone runs the game's own input layer** (`src/core/input.js`), so tilt and flicks are the game's, and a keyboard or a
-controller attached to the phone works too. It loads none of the 3D game.
+controller attached to the phone works too. It loads none of the 3D game: 22 files, 80 KB
+compressed as the live site sends them, of which the two fonts are 47 KB. The code in `src/pad/` is not part of the race version.
 
 ## When something drops
 

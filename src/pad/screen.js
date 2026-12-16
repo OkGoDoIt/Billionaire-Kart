@@ -186,8 +186,9 @@ export class Phones {
     return g;
   }
   _show(s) {
-    const text = JSON.stringify(this._picture(s));
+    const g = this._picture(s), text = JSON.stringify(g);
+    if (g.p !== s.p) { s.p = g.p; this.onChange?.(this); }
     if (text === s.shown || this.link !== 'on') return;
-    s.shown = text; this.relay.text({ t: 'to', seat: s.i, m: JSON.parse(text) });
+    s.shown = text; this.relay.text({ t: 'to', seat: s.i, m: g });
   }
 }

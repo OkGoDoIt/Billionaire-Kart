@@ -6,7 +6,8 @@
    `hello` is asked each time for what to introduce itself with. */
 import { siteOrigin } from '../core/server.js';
 
-const WAITS = [100, 400, 800, 1500], OPEN_MS = 5000, SILENT_MS = 5000;
+/* Between tries, ms: quick, because a race is waiting, and after half a minute of nothing, unhurried. */
+const WAITS = [100, 300, 600, 800], PATIENT = 5000, HURRIED = 40, OPEN_MS = 5000, SILENT_MS = 5000;
 /** Bytes still waiting in the browser past this mean that the last frames have not left: hold the next one back. */
 const BACKLOG = 2 * 16;
 
@@ -46,7 +47,7 @@ export class RelayLink {
     try { ws.close(); } catch { /* already gone */ }
     const was = this.up; this.up = false;
     if (was) this.onLink(false);
-    if (!this.closed) this._retry = setTimeout(() => this._connect(), WAITS[Math.min(this.tries++, WAITS.length - 1)] * (0.75 + Math.random() / 2));
+    if (!this.closed) this._retry = setTimeout(() => this._connect(), (this.tries < HURRIED ? WAITS[Math.min(this.tries, WAITS.length - 1)] : PATIENT) * (0.75 + Math.random() / 2)); this.tries++;
   }
   /** The page is back in front, or the network is: a link that may have died in the meantime is replaced at once. */
   wake() {

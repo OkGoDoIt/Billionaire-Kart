@@ -103,7 +103,7 @@
 /* timer, top-right; minimap below it */
 .hud-time { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr)); top: calc(var(--edge) + var(--safe-t)); font-size: calc(var(--u) * 4.4); opacity: 0.95; }
 .hud-map { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr) - calc(var(--u) * 1)); top: calc(var(--edge) + var(--safe-t) + var(--hub-ty) + calc(var(--u) * 6.5)); width: calc(var(--u) * 30); height: calc(var(--u) * 30); opacity: 0.92; }
-/* speed readout, in the right-hand lane under the minimap: honest mph (kart speed is m/s in the sim) */
+/* speed readout, in the right-hand lane under the minimap: mph, or km/h in a metric country (core/units.js) */
 .hud-speed { position: absolute; right: calc(var(--edge) + var(--safe-r) + var(--hub-tr) - calc(var(--u) * 1)); top: calc(var(--edge) + var(--safe-t) + calc(var(--u) * 38)); font-size: calc(var(--u) * 6); line-height: 1; color: #fff; text-align: right; filter: drop-shadow(0 calc(var(--u) * 0.6) 0 rgba(0, 0, 0, 0.35)); }
 .hud-speed span { font-size: calc(var(--u) * 3.4); opacity: 0.85; margin-left: calc(var(--u) * 0.9); }
 .hud-compact .hud-speed { top: calc(var(--edge) + var(--safe-t) + var(--hub-ty) + calc(var(--u) * 27.5)); }

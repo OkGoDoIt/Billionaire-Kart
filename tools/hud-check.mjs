@@ -222,7 +222,7 @@ const stress = async () => {
 const RACERS4 = ['larrysergey', 'elon', 'sam', 'zuck'];
 let total = 0;
 for (const c of CASES) {
-  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.touch ? 2 : 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.touch ? 2 : 1, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });   // km/h: the longer unit
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${base}?track=bliss-hills&intro=0&seed=3&r=${(c.r || RACERS4.slice(0, c.racers || 1)).join(',')}`, { waitUntil: 'load' });

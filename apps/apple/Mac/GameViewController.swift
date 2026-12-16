@@ -42,7 +42,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private var awake: NSObjectProtocol?
     private var blurredAt: Date?, unseenAt: Date?
     private var sharing: ShareMenu?
-    private var dock: DockCall?, pads: PadOffer?
+    private var dock: DockCall?, pads: PadOffer?, padLights: PadLights?
     private lazy var keyboard = KeyboardLayout(bridge: bridge)
     /// "The game stopped." is being asked.
     private var asking = false
@@ -232,6 +232,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         #endif
         dock = DockCall(rooms: rooms)
         invites.suggest(name: ThisMac.firstName(), from: .computer)
+        padLights = PadLights.attach(to: bridge)
         pads = PadOffer.attach(to: bridge) { [config] in ShellConfig.origin(of: $0) == config.liveOrigin }
         services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
 
@@ -348,6 +349,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         device.pageChanged()
         menus.update(nil)
         pads?.offer(nil)
+        padLights?.pageChanged()
         wantsAwake = false   // what a page asked for goes with it
         holdAwake()
         loader.didCommit()

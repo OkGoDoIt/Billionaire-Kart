@@ -292,13 +292,8 @@ export class Online {
       return;
     }
     if (at) {
-      let drawn = 0;
-      try {
-        await Promise.all([wait, fetchKept(at, race, (done, total) => {
-          if (gone() || (performance.now() - drawn < 100 && done < total)) return;
-          drawn = performance.now(); this.progress = { done, total, files: true }; this.refreshHub();
-        })]);
-      } catch { keptFailed(); return; }
+      try { await Promise.all([wait, fetchKept(at, race, (done, total) => { if (!gone()) { this.progress = { done, total, files: true }; this.refreshHub(); } })]); }
+      catch { keptFailed(); return; }
     } else await Promise.all([wait, !here && keptAt ? null : freshFiles()]);   // (from a kept version, none of the site's own files are loaded)
     if (gone()) return;
     const to = arrive();

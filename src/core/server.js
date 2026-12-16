@@ -8,7 +8,7 @@ import { mirrorSet } from '../platform/store.js';
 import { readParty } from './party-code.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
-const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):52\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
+const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):5[23]\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
 export { LIVE as SITE };
 /** The game runs from inside an app, not from the site. */
 const onDevice = P.mode === 'bundled';

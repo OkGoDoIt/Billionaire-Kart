@@ -74,7 +74,7 @@ public sealed class EraseTests(TestApp app)
         await keeper.Room(r => r.GetProperty("public").GetBoolean());
         await leaver.Send(new { t = "find" });
         var race = await NextRace(keeper, leaver);
-        await leaver.Send(new { t = "finish", slot = race.SlotOf(leaver.Id).Int("slot"), time = 0.1 });
+        await leaver.Send(new { t = "finish", slot = race.SlotOf(leaver.Id).Int("slot"), time = 0.07 });   // a time no other test finishes in: they share the database, and an equal record on the same track would outlive this one
         for (int s = 0; s < 6; s++) await keeper.Send(new { t = "finish", slot = s, time = 0.2 + s * 0.01 });
         await keeper.Send(new { t = "finish", slot = race.SlotOf(keeper.Id).Int("slot"), time = 0.9 });
         await keeper.Room(r => r.Str("phase") == "results");

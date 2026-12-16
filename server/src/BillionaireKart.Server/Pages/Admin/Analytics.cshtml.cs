@@ -19,7 +19,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
 {
     /// <summary>The page's sections. Each looks at the same slice; the address's <c>view</c> says which is open.</summary>
     public static readonly (string Key, string Label)[] Views =
-        [("", "Overview"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("health", "Health")];
+        [("", "Overview"), ("people", "People"), ("journeys", "Journeys"), ("arriving", "Arriving"), ("returning", "Coming back"), ("sharing", "Sharing"), ("racing", "Fun and balance"), ("online", "Online"), ("devices", "Devices"), ("health", "Health")];
     public string View { get; private set; } = "";
 
     public static readonly (int Days, string Label)[] Ranges = [(1, "24 hours"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "1 year")];
@@ -56,7 +56,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
     public List<Finding> Findings { get; } = [];
     public List<ErrorRow> Errors { get; private set; } = [];
     public List<VisitRow> Latest { get; private set; } = [];
-    public bool Empty => Now.Visits == 0;
+    public bool Empty => Now.Visits == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
 
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
@@ -87,14 +87,16 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
         Earlier = before;
 
         var lately = DateTimeOffset.UtcNow.AddSeconds(-150);   // the game says it is still open once a minute while it is on screen
-        PlayingNow = await db.AnalyticsVisits.CountAsync(v => !v.Automated && v.LastSeenAt > lately);
+        PlayingNow = await db.AnalyticsVisits.CountAsync(v => !v.Automated && v.Opened && v.LastSeenAt > lately);
         Now = await Slice.Totals(db);
         Before = await before.Totals(db);
         Series = await Slice.Series(db, Step);
         SeriesBefore = await before.Series(db, Step);
         if (View.Length > 0)
         {
-            if (!Empty) await (View switch { "arriving" => LoadArriving(), "returning" => LoadReturning(), "sharing" => LoadSharing(), "racing" => LoadRacing(), "online" => LoadOnline(), _ => LoadHealth() });
+            // the front page's visits count in these two, so they can have something to show when nobody has played
+            if (View is "people" or "journeys") { await (View == "people" ? LoadPeople() : LoadJourneys()); return; }
+            if (!Empty) await (View switch { "arriving" => LoadArriving(), "devices" => LoadDevices(), "returning" => LoadReturning(), "sharing" => LoadSharing(), "racing" => LoadRacing(), "online" => LoadOnline(), _ => LoadHealth() });
             return;
         }
         if (!Slice.HasRaceFilter) Funnel = await Slice.Funnel(db);   // narrowed to certain races, every visit has raced: the steps say nothing
@@ -230,12 +232,12 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
         Response.ContentType = "text/csv; charset=utf-8";
         Response.Headers.ContentDisposition = $"attachment; filename=\"billionaire-kart-events-{days}d-{DateTimeOffset.UtcNow:yyyyMMdd}.csv\"";
         await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(false));
-        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,region,city,latitude,longitude,channel,source,returning");
+        await writer.WriteLineAsync("at,visit_id,visitor_id,player_id,seq,name,props,automated,installed,device,platform,browser,language,landing,referrer_host,utm_source,build,country,region,city,latitude,longitude,channel,source,returning,model,system,connection,provider,opened_game");
         var rows = from e in db.AnalyticsEvents.AsNoTracking()
                    join v in db.AnalyticsVisits.AsNoTracking() on e.VisitId equals v.Id
                    where e.At >= since
                    orderby e.At, e.Id
-                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build, v.Country, v.Region, v.City, v.Latitude, v.Longitude, v.Channel, v.Source, v.Back };
+                   select new { e.At, e.VisitId, e.VisitorId, v.PlayerId, e.Seq, e.Name, e.Props, v.Automated, v.Standalone, v.Device, v.Platform, v.Browser, v.Language, v.Landing, v.ReferrerHost, v.UtmSource, v.Build, v.Country, v.Region, v.City, v.Latitude, v.Longitude, v.Channel, v.Source, v.Back, v.Model, v.System, v.Connection, v.Provider, v.Opened };
         await foreach (var r in rows.AsAsyncEnumerable().WithCancellation(HttpContext.RequestAborted))
         {
             await writer.WriteLineAsync(string.Join(',', new[]
@@ -243,7 +245,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
                 r.At.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture), r.VisitId.ToString(), r.VisitorId.ToString(), r.PlayerId?.ToString() ?? "",
                 r.Seq.ToString(CultureInfo.InvariantCulture), r.Name, r.Props, r.Automated ? "true" : "false", r.Standalone && r.Browser != "app" ? "true" : "false",
                 r.Device ?? "", r.Platform ?? "", r.Browser ?? "", r.Language ?? "", r.Landing ?? "", r.ReferrerHost ?? "", r.UtmSource ?? "", r.Build ?? "",
-                r.Country ?? "", r.Region ?? "", r.City ?? "", r.Latitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Longitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false",
+                r.Country ?? "", r.Region ?? "", r.City ?? "", r.Latitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Longitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false", r.Model ?? "", r.System ?? "", r.Connection ?? "", r.Provider ?? "", r.Opened ? "true" : "false",
             }.Select(Csv)));
         }
         await writer.FlushAsync();

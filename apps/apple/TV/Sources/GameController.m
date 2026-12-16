@@ -7,7 +7,7 @@
 //   downloaded (docs/native/offline-updates.md; the versions are ../Shared/GameVersions.swift, the same file as the
 //   iPhone app's). A downloaded version that does not reach its title is dropped for the one before it;
 // - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, updates,
-//   updates.kept, keepAwake, insets, textInput), answers only the main frame of an allowed origin (3.4);
+//   updates.kept, keepAwake, insets, textInput, deviceInfo), answers only the main frame of an allowed origin (3.4);
 // - keeps the one save with compare-and-set (3.6.1, SaveStore.h says where);
 // - turns Siri Remote presses into the keys the game reads from a TV remote (src/core/input.js): arrows, Enter,
 //   MediaPlayPause, with no key code, as an Android TV remote arrives, repeating while a direction is held; Menu is
@@ -94,6 +94,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
     // loading
     BKGameVersions *_versions;
+    BKDeviceInfo *_device;         // what the game runs on, for its play statistics
     BKPhase _phase;
     dispatch_block_t _timer;       // a downloaded version's time to start
     BOOL _away, _endedAway;        // the app is off the screen, and the page's process ended there
@@ -150,7 +151,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
     // tvOS keeps nothing but caches for an app; what it clears is found missing and fetched again
     _versions = [[BKGameVersions alloc] initWithShipped:gameRoot dir:[caches URLByAppendingPathComponent:@"game" isDirectory:YES] origin:_liveOrigin];
-    _caps = BKGameVersions.canUpdate ? @[ @"store", @"updates", @"updates.kept", @"keepAwake", @"insets", @"textInput" ] : @[ @"store", @"keepAwake", @"insets", @"textInput" ];
+    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo" ]];
+    __weak typeof(self) weakSelf = self;
+    _device = [[BKDeviceInfo alloc] initWithVersions:_versions folder:caches send:^(NSDictionary *state) { [weakSelf send:@"device.changed" data:state]; }];
 
     if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
     Class WV = NSClassFromString(@"WKWebView"), CFG = NSClassFromString(@"WKWebViewConfiguration");
@@ -193,7 +196,6 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKSay(@"shell: tvOS %@, version %@ (%@), bundled build %@, caps %@, live origin %@", UIDevice.currentDevice.systemVersion,
           _shellVersion, _shellBuild, [_bundledBuild substringToIndex:MIN(12, _bundledBuild.length)], [_caps componentsJoinedByString:@","], _liveOrigin);
 
-    __weak typeof(self) weakSelf = self;
     _monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(_monitor, dispatch_get_main_queue());
     nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) { [weakSelf networkIs:nw_path_get_status(path) == nw_path_status_satisfied]; });   // an Apple TV's network is never metered
@@ -354,12 +356,12 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *args = obj[@"args"] ?: @{};
     if (![args isKindOfClass:NSDictionary.class]) return [self reply:rid code:@"invalid" message:@"args"];
 
-    // Every command this app knows, with the capability it needs ("": core). All are notices but update.get and ui.textInput.
+    // Every command this app knows, with the capability it needs ("": core). All are notices but update.get, device.info, and ui.textInput.
     static NSDictionary *known;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo" };
     });
     NSString *cap = known[cmd];
 #if DEBUG
@@ -368,7 +370,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     else if (![cmd isEqual:@"haptic.play"] && ![cmd isEqual:@"haptic.stop"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
 #endif
     if (!cap) return [self reply:rid code:@"unsupported" message:cmd];   // an unknown notice is dropped silently
-    BOOL request = [cmd isEqual:@"update.get"] || [cmd isEqual:@"ui.textInput"];
+    BOOL request = [cmd isEqual:@"update.get"] || [cmd isEqual:@"device.info"] || [cmd isEqual:@"ui.textInput"];
     if (cap.length && ![_caps containsObject:cap]) return [self reply:rid code:@"unsupported" message:cmd];
     if (request != (rid != nil)) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
     if (size > ([cmd isEqual:@"store.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) {
@@ -419,6 +421,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         _keepAwake = [args[@"on"] boolValue];
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         BKSay(@"keepAwake: idle timer %@", _keepAwake ? @"disabled" : @"enabled");
+    } else if ([cmd isEqual:@"device.info"]) {
+        if (args.count) return [self reply:rid code:@"invalid" message:cmd];
+        [_device answerWithScreen:_web.window.screen reply:^(NSDictionary *value) { [self deliver:JSON(@{ @"v": @1, @"re": rid, @"ok": @YES, @"value": value })]; }];
     } else if ([cmd isEqual:@"ui.textInput"]) {
         [self textInput:args rid:rid];
     }
@@ -486,6 +491,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [self expect];
     [self rebuildScript];
     NSURLRequest *page = [NSURLRequest requestWithURL:[NSURL URLWithString:[kBundledOrigin stringByAppendingString:_startPath ?: @"/"]]];
+    [_device loading];
     if (!changed) { [_web loadRequest:page]; return; }
     // WebKit hands a new page the scripts the one before it had preloaded, whatever their headers say: without this, one
     // version that cannot start would take the next ones down with it. Caches only, never the storage.
@@ -565,6 +571,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 /// The page the app knew is gone (a new document, or its process died): nothing it asked for holds any more.
 - (void)forgetPage {
+    [_device pageChanged];
     _helloSeen = NO;              // events wait for the next page's hello; those for the page that left are void
     [_pending removeAllObjects];
     _lastScreen = nil;
@@ -620,6 +627,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         BKSay(@"load: web content process ended while the app was away");
         return [self forgetPage];
     }
+    [_device webProcessEnded];
     if ([self starting] && [self hasOther]) { [self forgetPage]; return [self bootFailed:@"the web content process ended" broken:NO]; }
     NSDate *now = [NSDate date];
     [_crashes addObject:now];
@@ -948,7 +956,7 @@ static BOOL FromController(UIPress *p) {
     NSArray *w = [rest componentsSeparatedByString:@" "];
     double hold = w.count > 1 ? [w[1] doubleValue] : 80;
     if ([verb isEqual:@"js"]) return [self js:rest];
-    if ([verb isEqual:@"net"]) { BKSay(@"cmd: %@", line); return [self networkIs:[rest isEqual:@"up"]]; }
+    if ([verb isEqual:@"net"]) { BKSay(@"cmd: %@", line); [_device pretendWithOnline:[rest isEqual:@"up"]]; return [self networkIs:[rest isEqual:@"up"]]; }
     if ([verb isEqual:@"type"]) { BKSay(@"cmd: %@", line); return [_text insertText:rest]; }
     NSDictionary *usage = [verb isEqual:@"remote"]
         ? @{ @"menu": @0x40, @"select": @0x41, @"up": @0x42, @"down": @0x43, @"left": @0x44, @"right": @0x45, @"playpause": @0xCD }

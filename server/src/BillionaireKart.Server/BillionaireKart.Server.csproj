@@ -27,6 +27,8 @@
     <EmbeddedResource Include="../../../src/content/racer-words.js" LogicalName="racer-words.js" />
     <EmbeddedResource Include="../../../src/content/cups.js" LogicalName="cups.js" />
     <EmbeddedResource Include="../../../src/race/items.js" LogicalName="items.js" />
+    <!-- what phones and tablets are called (tools/gen-devices.mjs) -->
+    <EmbeddedResource Include="Analytics/devices.tsv" LogicalName="devices.tsv" />
     <EmbeddedResource Include="../../../t/**/index.html" LogicalName="track/%(RecursiveDir)index.html" />
   </ItemGroup>
 

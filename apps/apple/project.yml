@@ -106,6 +106,7 @@ targets:
       - path: Shared/CrashLimit.swift
       - path: Shared/LoadController.swift
       - path: Shared/GameVersions.swift
+      - path: Shared/DeviceInfo.swift
       - path: Shared/ExternalDisplay.swift
       - path: Shared/Services.swift
       - path: Shared/GameCenterIds.swift

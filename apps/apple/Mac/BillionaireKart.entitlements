@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What the Mac app may do, and no more:
+       app-sandbox            the Mac App Store asks for it
+       network.client         online races and the statistics; without it a web view stays empty, even offline
+       files.downloads        Save picture puts the result in Downloads, with no dialog
+       game-center            achievements and the Time Trial boards
+       associated-domains     a room or result link on the game's site opens the app
+     Not here: the camera (a room code is typed on a Mac), and USB or Bluetooth. The sandbox lets every app that uses WebKit
+     talk to the system's controller service, which knows Xbox, PlayStation, Nintendo, and MFi controllers; USB access would
+     only add pads the system itself does not know. Debug.entitlements is this file and one line more. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.files.downloads.read-write</key>
+	<true/>
+	<key>com.apple.developer.game-center</key>
+	<true/>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:billionaire-kart.okgodoit.com</string>
+	</array>
+</dict>
+</plist>

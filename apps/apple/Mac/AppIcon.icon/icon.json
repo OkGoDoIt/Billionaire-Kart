@@ -1,0 +1,14 @@
+{
+  "fill" : "none",
+  "groups" : [
+    {
+      "layers" : [
+        { "glass" : false, "image-name" : "icon-1024.png", "name" : "icon-1024" }
+      ],
+      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "specular" : false,
+      "translucency" : { "enabled" : false, "value" : 0 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}

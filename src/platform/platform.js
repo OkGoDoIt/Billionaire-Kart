@@ -174,6 +174,7 @@ const P = {
         gives up on a connection that stops. */
     async get(onProgress, kept = null) {
       if (!has('updates')) return 'store';
+      if (kept && !has('updates.kept')) return 'failed';
       const off = onProgress ? P.on('updateProgress', d => onProgress(+d.done || 0, +d.total || 0)) : () => {};
       const r = await request('update.get', kept || {}, { timeout: 15 * 60000 });
       off();

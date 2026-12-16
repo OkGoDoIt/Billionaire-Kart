@@ -456,7 +456,7 @@ async function deviceCases() {
     await ctx.addInitScript(([site, reply]) => {
       window.__socks = [];
       window.WebSocket = class { constructor(url, protocols) { this.url = url; this.protocols = protocols; this.readyState = 0; this.sent = []; window.__socks.push(this); setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 20); }
-        send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply === 'old' ? { t: 'old', race: 'bbbbbbbbbbbbbb' } : { t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), 20); }
+        send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => this.onmessage?.({ data: JSON.stringify(reply === 'old' ? { t: 'old', race: 'bbbbbbbbbbbbbb' } : reply === 'kept' ? { t: 'old', race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' } : { t: 'welcome', you: '00000000-0000-0000-0000-000000000001', now: 0 }) }), 20); }
         close() { this.readyState = 3; } };
     }, [SITE, hello]);
   };
@@ -516,6 +516,17 @@ async function deviceCases() {
     await page.keyboard.press('Escape'); await wait(page, 400);
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'main'), `device copy, ${what}: Back leaves it`);
     await clean(c, what);
+  }
+  // which other versions an app can load, as it tells the server: none for a store build, the site's own for one whose
+  // shell only knows that, any for one that can fetch the kept ones too, and then it is asked for that one
+  for (const [caps, move] of [[['store', 'links'], 'none'], [['store', 'links', 'updates'], 'site'], [['store', 'links', 'updates', 'updates.kept'], 'any']]) {
+    const c = await open({ shell: device({ caps, launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'kept' }) });
+    const { page } = c;
+    await wait(page, 800); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => ['updating', 'store', 'stuck'].includes(BK.app.online?.state), null, { timeout: 15000 }).catch(() => {});
+    const hello = await page.evaluate(() => __socks[0].sent[0]), ask = (await updates(page))[0];
+    ok(hello.move === move && hello.to === 'BCDF' && (move !== 'any' ? !ask : JSON.stringify(ask.args) === JSON.stringify({ race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' })), `device copy: hello says move "${hello.move}" and where it is headed` + (ask ? `, and the app is asked for ${JSON.stringify(ask.args)}` : ''));
+    await clean(c, 'device copy, move ' + move);
   }
   {
     // no server to be reached: no Online, a challenge link says why, and the same link twice is one screen

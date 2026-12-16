@@ -7,6 +7,10 @@
    in and out by playing its karts slightly slower or faster, never by a jump.
    Events that happen TO a kart are decided by its owner only.
 
+   A device that has been away (a hidden tab, a reload, a long stall) first hears what happened meanwhile
+   (_awake), catches up with every kart where its driver has it, and only then asks for its own (_claim). A
+   kart it is given is taken over from its newest known state, never from this device's old copy (_ready).
+
    The Race calls pre() at the start of each step and post() at the end; the
    items and karts call spawn/gone/boom/commit at the few places they need to.
    Nothing here runs offline (race.net is null there). */
@@ -33,6 +37,9 @@ const SMOOTH_RATE = 0.6;           // metres per step at most that a correction 
 const LAG_WINDOW = 240;            // steps of lateness history kept (4 s)
 const LAG_PCT = 0.8;               // the share of recent snapshots the delay should cover
 const LAG_MAX = 24;                // steps: the delay never grows past this (400 ms)
+const AWAY = 120;                  // steps (2 s): a device this far behind has been away, and others drive its karts by now
+const AWAKE_MS = 3000;             // how long a device that was away waits to hear what happened meanwhile
+const CLAIM_MS = 1000;             // how often it asks for its kart
 const LAG_FALL = 1.5 / 60;         // steps per step the wanted delay falls by once the link is calm (1.5 steps a second)
 const SLEW_UP = 0.2;               // steps per step the delay grows by at most (puppets play at 0.8x for a moment)
 const SLEW_DOWN = 0.04;            // steps per step the delay shrinks by at most (puppets play at 1.04x)
@@ -75,8 +82,21 @@ export class NetRace {
     race.players = race.karts.filter(k => k.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     this.heard = this.slots.map(s => s.owner);    // owners as of the latest room message to arrive (pre() applies it later)
     this.mine = new Set();
-    for (const k of race.karts) if (this.slots[k.slot].owner === me) this._adopt(k, true);
+    this.due = new Set();                          // karts the server has given this device that it has yet to take over
+    this.aim = 0;                                  // the step this frame is stepping up to
+    this.resting = false;                          // the page went out of sight: see rest()
+    this.awayAt = null; this.asked = null; this.answered = -Infinity; this.claimedAt = -Infinity;   // see _awake() and _claim()
+    // a race already under way (a reload, or a seat taken up again): its karts are somewhere out on the track
+    this.late = conn.you != null && conn.now() - this.startAt > AWAY * STEP_MS;
+    if (this.late) {
+      this.inbox.push({ t: 'room', room });
+      // with nobody else there to drive them, some are still this device's: due from the start, so that _snap keeps
+      // where they were last seen and _ready waits for it
+      for (const s of this.slots) if (s.owner === me) this.due.add(s.slot);
+    } else for (const k of race.karts) if (this.slots[k.slot].owner === me) this._adopt(k, true);
     this.off = [
+      conn.on('pong', m => { this.answered = m.c; }),
+      conn.on('welcome', () => { this.asked = null; }),   // a new connection: what was asked on the old one may be lost
       conn.on('snap', b => this._snap(b)),
       conn.on('ev', m => this.inbox.push(m)),
       conn.on('room', m => this._roomArrived(m.room)),
@@ -104,17 +124,19 @@ export class NetRace {
 
   dispose() { for (const f of this.off) f(); this.off = []; if (this.race.net === this) this.race.net = null; }
 
-  /** After a long stall (a hidden tab): let the server know this device is back. */
-  wake() { this.conn.ping?.(); }
+  /** The page is out of sight and no longer steps the race: say so, so that someone stands in at once. */
+  rest() { if (!this.ended) { this.resting = true; this.conn.ping(false); } }
 
   owns(k) { return !k.puppet; }
   kart(slot) { return slot >= 0 ? this.race.karts[slot] || null : null; }
 
-  /** Steps that should have been taken by now on the shared clock. */
+  /** Steps that should have been taken by now on the shared clock. A device that has been away takes none until it has
+      heard what happened meanwhile. */
   targetStep(now = this.conn.now()) {
     if (this.conn.synced === false) return this.n;   // no clock yet: wait for the first pong
-    const t = now - this.startAt;
-    return t < 0 ? 0 : Math.floor(t / STEP_MS) + 1;
+    const t = now - this.startAt, target = t < 0 ? 0 : Math.floor(t / STEP_MS) + 1;
+    if ((this.resting || target - this.n > AWAY) && !this._awake()) return this.n;
+    return this.aim = target;
   }
   /** Fractional step for rendering between the last two steps. */
   stepFraction(now = this.conn.now()) { return clamp((now - this.startAt) / STEP_MS - (this.n - 1), 0, 1); }
@@ -129,6 +151,7 @@ export class NetRace {
       catch (err) { if (typeof console !== 'undefined') console.warn('net: bad message', m, err); }
     }
     this.applying = false;
+    for (const slot of this.due) if (this._ready(slot)) { this.due.delete(slot); this._adopt(this.race.karts[slot], !this.buf[slot].length && !this.n); }
     for (const L of this.lag.values()) this._slew(L);
     for (const k of this.race.karts) if (k.puppet) this._puppet(k, dt);
   }
@@ -137,10 +160,13 @@ export class NetRace {
     this._scan();
     if (this.n % this.sendEvery === 0 && !this.ended) for (const slot of this.mine) {
       const k = this.race.karts[slot], buf = encodeSnap(k, this.n);
-      this.conn.sendBinary(buf); this.stats.snapsOut++;
+      // while catching up, a moment further back than any device still shows is not worth sending (and a burst of them
+      // for a whole field would break the server's limit on frames)
+      if (this.aim - this.n <= LAG_MAX) { this.conn.sendBinary(buf); this.stats.snapsOut++; }
       this._keep(slot, decodeSnap(buf));            // our own history: if the kart is taken from us, its puppet carries on from here
     }
     this.n++;
+    if (this.n >= this.aim) this._claim();
   }
 
   /** A shot or hazard was made by an owned kart: name it and tell everyone. */
@@ -213,9 +239,9 @@ export class NetRace {
 
   _snap(data) {
     const d = decodeSnap(data);
-    if (!d || d.slot >= this.buf.length || this.heard[d.slot] === this.me) return;   // ours, as of the latest room to arrive
+    if (!d || d.slot >= this.buf.length || (this.heard[d.slot] === this.me && !this.due.has(d.slot))) return;   // ours, as of the latest room to arrive
     this.stats.snapsIn++;
-    this._late(this.heard[d.slot], d.step);
+    if (this.heard[d.slot] !== this.me) this._late(this.heard[d.slot], d.step);
     const b = this.buf[d.slot];
     if (this.fresh[d.slot]) {   // a new owner's stream replaces whatever the old one said about the same moments
       this.fresh[d.slot] = false;
@@ -237,6 +263,8 @@ export class NetRace {
   _roomArrived(room) {
     if (room?.race && room.race.n === this.raceN) {
       for (const s of room.race.slots) if (s.slot < this.heard.length && this.heard[s.slot] !== s.owner) { this.fresh[s.slot] = true; this.heard[s.slot] = s.owner; }
+      // a device that drives nothing now was late because it stopped: if it comes back, that says nothing about its link
+      for (const id of this.lag.keys()) if (!this.heard.includes(id)) this.lag.delete(id);
     }
     this.inbox.push({ t: 'room', room });
   }
@@ -250,8 +278,8 @@ export class NetRace {
         const k = this.race.karts[s.slot]; if (!k) continue;
         const was = this.mine.has(s.slot), now = s.owner === this.me;
         this.slots[s.slot] = s;
-        if (!was && now) this._adopt(k);
-        else if (was && !now) this._release(k);
+        if (!was && now) this.due.add(s.slot);
+        else if (!now) { this.due.delete(s.slot); if (was) this._release(k); }
       }
       this._applyFinished(rr.finished || []);
     }
@@ -337,6 +365,35 @@ export class NetRace {
   }
 
   /* ---------- ownership ---------- */
+
+  /** True once everything the server sent while this device was away has arrived: its answer to a ping sent on the way
+      back comes after all of that. Without an answer for AWAKE_MS the race goes on from what is known, unless that is
+      only the grid: a device that has just come in also asks where every kart is, and waits until it has been told. */
+  _awake() {
+    const now = this.conn.now();
+    this.awayAt ??= now;
+    if (this.asked == null && this.conn.ready) { if (this.late) this.conn.send({ t: 'loaded' }); this.asked = this.conn.ping(); }
+    const heard = this.asked != null && this.answered >= this.asked;
+    if (!heard && (this.late || now - this.awayAt < AWAKE_MS)) return false;
+    if (heard) this.late = false;
+    this.lag.clear();   // how late things came while this device was away says nothing about the links
+    this.awayAt = this.asked = null; this.resting = false;
+    return true;
+  }
+
+  /** Whether a kart given to this device can be taken over: it has been shown where its last driver had it, and this device
+      has caught up with that moment (or with the clock). One that nobody has driven yet is still where it is here. */
+  _ready(slot) {
+    const last = this.buf[slot].at(-1), pp = this.pp[slot];
+    return last ? (last.step <= this.n || this.n + 1 >= this.aim) && !!(pp.raw || pp.cont) : !this.late;
+  }
+
+  /** Back and caught up, with this device's kart still in other hands: ask for it. */
+  _claim() {
+    const s = this.slots.find(s => s.member === this.me), now = this.conn.now();
+    if (!s || this.ended || this.heard[s.slot] === this.me || !this.pp[s.slot].raw || now - this.claimedAt < CLAIM_MS) return;
+    this.claimedAt = now; this.conn.ping(true);
+  }
 
   _adopt(k, initial = false) {
     k.puppet = false; this.mine.add(k.slot);

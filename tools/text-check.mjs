@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('text-check');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('text-check');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }

@@ -94,6 +94,7 @@ export class Online {
       this.menus['s_' + name] = params => this['s_' + name](params || {});
     this.pill = null; this.banner = null; this.note = null;
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
     // (never on a TV: its app gives the game no camera)

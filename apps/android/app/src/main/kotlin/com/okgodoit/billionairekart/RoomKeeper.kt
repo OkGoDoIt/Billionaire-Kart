@@ -68,6 +68,7 @@ class RoomKeeper(private val context: Context) {
         prefs.edit().putString("origin", origin).putLong("until", System.currentTimeMillis() + r.holdMs).apply()
         save(r)
         return try {
+            RoomService.wanted = true
             context.startForegroundService(Intent(context, RoomService::class.java))
             Log.i(TAG, "room: kept open while away")
             true
@@ -138,7 +139,7 @@ class RoomKeeper(private val context: Context) {
         }
 
         fun quiet(context: Context) {
-            context.stopService(Intent(context, RoomService::class.java))
+            RoomService.stop(context)
             context.getSystemService(JobScheduler::class.java)?.cancel(RoomJob.ID)
             NotificationManagerCompat.from(context).run { cancel(OPEN_ID); cancel(NEWS_ID) }
         }
@@ -215,7 +216,8 @@ class RoomService : Service() {
             ServiceCompat.startForeground(this, RoomKeeper.OPEN_ID, notice,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0)
         } catch (e: Exception) { Log.w("BKRoom", "room: no service: ${e.message}"); room?.let { RoomJob.next(this) }; stopSelf(); return START_NOT_STICKY }
-        if (room == null) { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
+        up = true
+        if (room == null || !wanted) { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
         else { main.removeCallbacks(over); main.postDelayed(over, MAX_MS) }
         return START_NOT_STICKY
     }
@@ -231,9 +233,22 @@ class RoomService : Service() {
         stopSelf()
     }
 
-    override fun onDestroy() { main.removeCallbacks(over); super.onDestroy() }
+    /** The player closed the game in the list of recent apps: that is not "away". */
+    override fun onTaskRemoved(rootIntent: Intent?) = RoomKeeper.quiet(this)
 
-    private companion object { const val MAX_MS = 170_000L }
+    override fun onDestroy() { up = false; main.removeCallbacks(over); super.onDestroy() }
+
+    companion object {
+        private const val MAX_MS = 170_000L
+        private var up = false
+        var wanted = false
+
+        /** A service that is stopped between its start and its notice takes the whole app down with it: it stops itself then. */
+        fun stop(context: Context) {
+            wanted = false
+            if (up) context.stopService(Intent(context, RoomService::class.java))
+        }
+    }
 }
 
 /** Asks the server about the room once, and comes again in a minute, until the seat is given up. */

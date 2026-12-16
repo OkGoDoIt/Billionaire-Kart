@@ -796,6 +796,7 @@ async function menubarCases() {
 const SKIP = Symbol('skip');
 /* cases in files of their own (tools/platform-cases/), handed the tools above */
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
+const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);   // --only android: what only Android's app says
 const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
@@ -803,6 +804,7 @@ try {
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'rooms') { await rooms(); throw SKIP; }
+  if (ONLY === 'android') { await android(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -2175,6 +2177,7 @@ try {
   }
   await nameCases();
   await rooms();
+  await android();
   await servicesCases();
   await menubarCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }

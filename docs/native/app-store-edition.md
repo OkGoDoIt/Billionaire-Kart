@@ -1,7 +1,7 @@
 # The App Store edition
 
-The App Store gets the same game with a few other words and pictures. The website, Android, desktop, and the owner's own
-builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app has no
+The App Store gets the same game with a few other words and pictures, and so does Google Play. The website, the downloads, and
+the owner's own builds keep the originals. Nothing in the edition can bring the originals back: they are not in its files, and the app has no
 updater.
 
 ## What is changed
@@ -150,6 +150,8 @@ node ../../tools/with-slot.mjs xcodebuild build -project BillionaireKart.xcodepr
 ```
 
 Both schemes have one bundle id, so on a device one replaces the other, and they share the save.
+
+Android's app for Google Play has the same edition, as the flavor `play` of `apps/android` ([amendments-android.md](amendments-android.md)).
 
 Game Center shows the names entered in App Store Connect, not names from the app. `editions/store/gameCenterResources.json`
 has them with the edition's track names. `apps/apple/scripts/gamekit.mjs` writes it, and its `--check` fails when it is stale.

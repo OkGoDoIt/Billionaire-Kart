@@ -1,7 +1,7 @@
 namespace BillionaireKart.Server.Analytics;
 
-/// <summary>Country names for the two-letter codes the analytics store (a visit's country comes from its time zone;
-/// the zones are the <c>analytics_zones</c> table). The server runs without the system's own language tables.</summary>
+/// <summary>Country names for the two-letter codes the analytics store, and how a region or city is written with its
+/// country. The server runs without the system's own language tables.</summary>
 public static class Countries
 {
     static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase)
@@ -256,6 +256,19 @@ public static class Countries
     };
 
     public static string Name(string code) => Known.TryGetValue(code, out var name) ? name : code;
+
+    /// <summary>A region ("Oregon|US") or a city ("Portland|Oregon|US") as the analytics key it, in words: "Oregon",
+    /// "Portland, Oregon". A city that is its own region (Singapore, Tokyo) is named once.</summary>
+    public static string PlaceName(string key)
+    {
+        var p = key.Split('|');
+        return p.Length > 2 && p[1] != p[0] ? $"{p[0]}, {p[1]}" : p[0];
+    }
+
+    /// <summary>The flag of the country such a key ends with.</summary>
+    public static string PlaceFlag(string key) => key.Contains('|') ? Flag(key[(key.LastIndexOf('|') + 1)..]) : "";
+
+    public static string Place(string key) => $"{PlaceFlag(key)} {PlaceName(key)}".Trim();
 
     /// <summary>The country's flag: two regional-indicator letters, which every current system draws as the flag.</summary>
     public static string Flag(string code) =>

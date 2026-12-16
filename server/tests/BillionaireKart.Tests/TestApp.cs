@@ -49,6 +49,10 @@ public sealed class TestApp : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__Kart", ConnectionString);
         Environment.SetEnvironmentVariable("Kart__AdminToken", AdminToken);
         Environment.SetEnvironmentVariable("Kart__AllowedOrigins", Origin);
+        // a city database dated far ahead, so the server opens it and never goes looking for a newer one
+        var cities = Directory.CreateTempSubdirectory("bk-cities-").FullName;
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "cities-test.mmdb"), Path.Combine(cities, "cities-2099-12.mmdb"));
+        Environment.SetEnvironmentVariable("Kart__CityDirectory", cities);
         // Development: migrates on start and allows plain-http cookies.
         Factory = new WebApplicationFactory<Program>();
         _ = Factory.Server;

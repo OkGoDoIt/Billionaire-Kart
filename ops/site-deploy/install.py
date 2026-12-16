@@ -3,7 +3,8 @@
 appears; ops/deploy.sh can use it too. One commit, one go-live path:
 
   incoming/<sha>/server/   the online server (dotnet publish output), optional
-  incoming/<sha>/site/     the game files (tools/build-site.mjs output), optional
+  incoming/<sha>/site/     the game files (tools/build-site.mjs output), optional; in v/, the versions kept for the store
+                           builds (tools/keep-versions.mjs), which go live and away with their release
   incoming/<sha>/index.html ...   (older uploads: the game files at the top level)
 
 The server goes first: database dump, migrations as the migrate identity, symlink swap, restart, and a health
@@ -28,13 +29,14 @@ KEEP = 6
 
 def plain_tree(folder):
     """Refuse anything but plain files and folders (a symlink could expose a root-only file), and huge uploads."""
-    total = 0
+    total, counted = 0, set()
     for root, dirs, files in os.walk(folder, followlinks=False):
         for name in dirs + files:
             info = os.lstat(os.path.join(root, name))
             if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 return f'not a plain file or folder: {os.path.relpath(os.path.join(root, name), folder)}'
-            total += info.st_size if stat.S_ISREG(info.st_mode) else 0
+            if stat.S_ISREG(info.st_mode) and info.st_ino not in counted:   # a hard link costs nothing
+                counted.add(info.st_ino); total += info.st_size
     return f'upload is {total // 1048576} MB, over the limit' if total > MAX_BYTES else None
 
 
@@ -46,7 +48,12 @@ def copy_release(src, releases, sha):
         return dest
     staging = releases / f'.{sha}.staging'
     shutil.rmtree(staging, ignore_errors=True)
-    shutil.copytree(src, staging, symlinks=True)
+    # files that were one file in the upload (a version kept for the store builds shares most of them) stay one
+    copied = {}
+    def copy(a, b):
+        info = os.lstat(a); first = copied.setdefault(info.st_ino, b)
+        return shutil.copy2(a, b) if first == b else os.link(first, b) or b
+    shutil.copytree(src, staging, symlinks=True, copy_function=copy)
     for root, dirs, files in os.walk(staging):
         os.chown(root, 0, 0); os.chmod(root, 0o755)
         for f in files:

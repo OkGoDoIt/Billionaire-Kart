@@ -83,6 +83,8 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKFakeHaptics YES` | Offers haptics in the Simulator and logs each effect |
 | `-BKFakePad xb` | Adds a pretend controller (`xb`, `ps`, `nin`, or `other`) and logs its rumble |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
+| `-BKFakeSignIn 8` | The pretend player signs in after 8 seconds |
+| `-BKFakeActivity friends=000-443` | A Game Center invitation opened the app, here to the room BCDF; `trial=bk.tt150_davos` is a challenge ([amendments-gamecenter.md](native/amendments-gamecenter.md)) |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
 
@@ -116,7 +118,7 @@ open -n "build/DerivedData/Build/Products/Debug/Billionaire Kart.app" --stdout /
   --args -BKLiveURL http://localhost:5210 -BKFakeGameCenter YES
 ```
 
-The launch arguments are the iPhone app's: `-BKLiveURL`, `-BKGameDir`, `-BKGameUpdates`, `-BKStartPath`, `-BKTestLink`, `-BKScript`, and `-BKFakeGameCenter`. A folder or a script must be under `/Users` or `/private/tmp`: a Debug build may read those (`Mac/Debug.entitlements`), a Store build nothing outside its own container. A script can press real keys, click, and use the menu bar through the notices in `Mac/DebugTools.swift`.
+The launch arguments are the iPhone app's: `-BKLiveURL`, `-BKGameDir`, `-BKGameUpdates`, `-BKStartPath`, `-BKTestLink`, `-BKScript`, and the three for a pretend Game Center. A folder or a script must be under `/Users` or `/private/tmp`: a Debug build may read those (`Mac/Debug.entitlements`), a Store build nothing outside its own container. A script can press real keys, click, and use the menu bar through the notices in `Mac/DebugTools.swift`.
 
 - **The save** is in `~/Library/Containers/com.okgodoit.billionairekart/Data/Library/Application Support/save/`, apart from the Electron app's. All builds of this app share it, and the window's place (`window.json`) is beside it.
 - **What it may do** is in `Mac/BillionaireKart.entitlements`, with the reason for each line. Controllers need none.
@@ -334,7 +336,7 @@ Done in code:
 
 - [x] Automatic signing with team `R73F7TNT65`. A signed Release build has been installed on the owner's iPhone.
 - [x] Privacy manifest, permission texts, associated domain, and Game Center entitlement
-- [x] 32 achievements and 13 leaderboards, generated into `apps/apple/iOS/BillionaireKart.gamekit`
+- [x] 32 achievements, 13 leaderboards, 13 challenges, and 2 activities, generated into `apps/apple/iOS/BillionaireKart.gamekit`
 - [x] The app link file, `.well-known/apple-app-site-association`, published with the site
 
 To do:
@@ -342,6 +344,7 @@ To do:
 - [ ] Owner: create the App Store Connect record, with the privacy answers, screenshots, and age rating. Every field is in
   [apps/apple/AppStore/listing.md](../apps/apple/AppStore/listing.md).
 - [ ] Owner: turn on Game Center for the version and add the achievements, each with a 1024 by 1024 image, and the leaderboards. First open the `.gamekit` file once in Xcode, because its format was worked out from Xcode itself and not from a published description. To test against it, tick GameKit Debug Mode in the scheme's Run options.
+- [ ] The two Game Center activities and 13 challenges (iOS and macOS 26): [apps/apple/AppStore/game-center.md](../apps/apple/AppStore/game-center.md), with the test for two accounts.
 - [x] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
 - [x] Owner, once, before the first build goes on that list: run `ops/site-deploy/setup.sh` (see [site-deploy/README.md](../ops/site-deploy/README.md)). The installer on the host loses the kept versions at a rollback until then.
 - [ ] With every build that goes to review: `node tools/keep-versions.mjs --add appstore <version> <commit>`, commit `apps/store-versions.json`, and let it deploy before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).

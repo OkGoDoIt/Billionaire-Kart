@@ -199,7 +199,9 @@ An unpackaged run without `--user-data-dir` uses the same save folder as an inst
 | `BK_GAME_UPDATES=0` | Does not look for a newer version of the game. When packaging, it makes a package that never does |
 | `BK_START_PATH=/__dev/probe.html` | Opens the bridge probe page in place of the game |
 | `BK_EXTERNAL_DRY=1` | Logs links to the system browser instead of opening them |
-| `SteamDeck=1` | Behaves as on a Steam Deck: full screen, and no window options. Packages read this one too. |
+| `SteamDeck=1` | Behaves as on a Steam Deck in gaming mode: full screen, and no window options. Packages read this one too. |
+| `BK_STEAM=standin` | Plays with a pretend Steam and logs what it is told. `BK_STEAM=480` uses the real one with Valve's test app ([steam.md](native/steam.md)) |
+| `BK_EDITION=store` | For `npm run game` and for packaging: the edition with altered names |
 
 Package it, then start the package in its self-test:
 
@@ -307,7 +309,7 @@ Other changes that reach the apps:
 
 Neither the Apps workflow nor `app-bridge` holds up a deploy of the site. Apps signs nothing and uploads nothing to a store. Its desktop packages and debug APK can be downloaded from the run page for seven days. The Apple TV app is not in CI.
 
-As of 15 December 2026 the Apps workflow has not run on GitHub, so the Windows and Linux packages have never been started.
+The Linux job starts the app in three ways, each with the sandbox on: installed from the `.deb` under Ubuntu's own block, as a folder, and inside Valve's container for Steam games. See [linux.md](native/linux.md). `desktop-release.yml`, started by a tag such as `desktop-v1.0.1`, makes a draft release of the Linux files.
 
 ## Releasing
 
@@ -412,7 +414,8 @@ To do:
 
 - [ ] Owner: the Mac download, below.
 - [ ] Owner: decide where downloads live, the publisher name (now "OkGoDoIt"), and whether to sign the Windows app. It is unsigned.
-- [ ] Linux: a plain folder does not start where the system blocks Chromium's sandbox, as Ubuntu 24.04 and later do. A `.deb` or an AppImage with an AppArmor profile is needed. Never ship `--no-sandbox`.
+- [x] Linux: a `.deb` with an AppArmor profile, and the folder for the Steam Deck and other systems. Releasing them is in [linux.md](native/linux.md).
+- [ ] Owner: an hour with a Steam Deck, with the list in [linux.md](native/linux.md#an-afternoon-with-a-deck).
 - [x] The app around the game updates itself on a Mac, from the first signed release on (`apps/desktop/app-update.js`). Windows and Linux use the same file on our site.
 
 **The Mac download.** Without a certificate, `scripts/package.mjs` signs for this Mac only, as always. The owner does this once:
@@ -435,9 +438,12 @@ To try an update on one Mac without any of this, use an Apple Development identi
 
 ### Steam
 
-- [ ] Owner: a Steamworks account ($100) and a store page.
-- [ ] No Steam code exists. The contract keeps names for it.
-- [ ] Decide the Steam Deck build after testing the sandbox there: native Linux, or the Windows app under Proton.
+[steam.md](native/steam.md) has the owner's steps in order, with prices, and the draft of the store page.
+
+- [x] Join Game, invitations, achievements, leaderboards, the name, the keyboard, and a save for each player, tried only against a pretend Steam
+- [ ] Owner: decide which names go to Steam, the altered ones or the original.
+- [ ] Owner: try it with Valve's free test app, then a Steamworks account ($100) and a store page.
+- [ ] Decide the Steam Deck build on a Deck: native Linux starts in Valve's container in CI, else the Windows app under Proton.
 
 ### Apple TV
 

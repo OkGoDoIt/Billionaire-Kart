@@ -302,8 +302,9 @@ export class Menus {
       const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
       press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
     };
-    A.challengeAsk?.then(c => {
-      if (!c || !card.isConnected) return;
+    const asked = A.challengeAsk;
+    asked?.then(c => {
+      if (!c || !card.isConnected || asked !== A.challengeAsk) return;
       challenge = c;
       track('challenge_open', { id: c.id, mode: c.mode, track: c.track || undefined, cup: c.cup || undefined, cc: c.cc });
       const [goal, where] = challengeLines(c);
@@ -317,7 +318,7 @@ export class Menus {
     label();
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     autoInstall({ room: roomNow() || null, onPlay: go, when: () => this.screen?.el === el });
-    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: label };
+    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); } };
   }
   /** Race a friend's challenge: pick a racer, then straight onto its track (or into its cup) at its engine class. */
   raceChallenge(c) {

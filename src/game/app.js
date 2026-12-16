@@ -118,9 +118,18 @@ export class App {
       anywhere else in the menus it opens the room. */
   openRoomLink(room) {
     if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
-    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
+    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
+    this.titleOffers();
     this.goOnline({ room });
+  }
+  /** What the title's tap leads to: the room or the friend's challenge of the last link ({ room } or { c }, kept in the
+      address), or neither once another link was taken. */
+  titleOffers(offer = {}) {
+    const u = new URL(location.href);
+    for (const k of ['room', 'c']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
+    history.replaceState(history.state, '', u);
+    this.challengeAsk = null;
   }
 
   /* ---------- loop ---------- */

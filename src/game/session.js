@@ -361,7 +361,7 @@ export class RaceSession {
   setPaused(p) {
     if (this.net) {   // online the race never stops: the menu opens over it, a stand-in drives, and the others see this player is away
       if (p === this.menuOpen) return;
-      this.menuOpen = p; if (p) this.tally?.paused();
+      this.menuOpen = p; if (p) this.tally?.paused(); else this.net.wake();
       this.watchPause?.setVisible(!p);
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, FRESH); }
       this.net.conn?.send?.({ t: 'away', on: !!p });

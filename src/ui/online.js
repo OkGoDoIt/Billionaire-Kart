@@ -95,6 +95,9 @@ export class Online {
     this.pill = null; this.banner = null; this.note = null;
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
+    // a computer going to sleep does not hide its page: without a word, everyone would see its karts stand still first
+    P.on('pause', d => { if (d?.reason === 'suspend' && this.inRace()) this.app.session.net.rest(true); });
+    P.on('resume', () => { if (this.inRace()) this.app.session.net.wake(); });
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
     // (never on a TV: its app gives the game no camera)
@@ -167,6 +170,9 @@ export class Online {
     // the server is restarting for an update (docs/online-protocol.md, "Server updates"): say so calmly and keep the
     // screen; the room's countdowns stop showing (this.bye), since nothing moves on until the server is back
     conn.on('bye', () => { if (conn === this.conn) { this.bye = true; this.setPill(UPDATING, true); } });
+    // silent in a race without having closed (Conn.alive)
+    conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill('Reconnecting…'); });
+    conn.on('found', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill(null); });
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
       if (!this.bye) {

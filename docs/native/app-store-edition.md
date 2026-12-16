@@ -24,6 +24,11 @@ Swaps run on the source, before it is made compact, so they are written against 
 swaps or a file of its own, never both. The words of the roster are all in `src/content/racer-words.js`, which the edition
 replaces whole.
 
+Its pictures: `node tools/gen-store-portraits.mjs` paints the emblems over the logos on the portraits and
+proves that nothing else in them changed. `node tools/track-thumbs.mjs --edition store [track id] …` takes the menu pictures
+of the tracks with the edition's signs: run it after a sign changes. The marks that the drivers wear and fly are drawn in
+`src/models/driver-marks.js`, and the edition has its own.
+
 An edition holds only what an app runs: no source maps, no comments (three.js keeps its license line), no service worker,
 and no link pages.
 

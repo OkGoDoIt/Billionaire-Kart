@@ -594,19 +594,22 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
     const c = B.clippy({ H: CLIPPY.H }); sc.place(c, p.x, p.z, { yaw: p.yaw, y: p.y });
     c.updateMatrixWorld(true); startYard.add(c.userData.paper);
     taken.push([p.x, p.z, 26]);
-    const r = atlas.add(1024, 600, (g, w, h) => {
-      const pad = 18, bw = w - pad * 2, bh = h * 0.78;
+    // what it says, twice as big as it was (it was easy to miss), wide and low so that all of it stays on screen on the way to
+    // the line, with its tail toward Clippy
+    const W = 50, H = W * 0.52, bubble = S.makeAtlas(group, { S: 1024, cutout: true }), r = bubble.add(1024, 532, (g, w, h) => {
+      const pad = 10, bw = w - pad * 2, bh = h * 0.84, x0 = w * 0.68, x1 = w * 0.82;
       g.fillStyle = '#ffffe1'; g.strokeStyle = '#12142b'; g.lineWidth = 12;
-      g.beginPath(); g.roundRect(pad, pad, bw, bh, 50); g.fill(); g.stroke();
-      g.beginPath(); g.moveTo(w * 0.22, pad + bh - 6); g.lineTo(w * 0.1, h - 12); g.lineTo(w * 0.36, pad + bh - 6); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = '#ffffe1'; g.fillRect(w * 0.22 + 6, pad + bh - 14, w * 0.14 - 12, 16);
-      fitText(g, "IT LOOKS LIKE YOU'RE TRYING TO WIN.", w / 2, pad + bh * 0.22, bw * 0.9, 74, SANS, '#12142b', { lines: 2 });
-      fitText(g, 'WOULD YOU LIKE HELP LOSING?', w / 2, pad + bh * 0.55, bw * 0.9, 70, SANS, '#0a4fd6', { lines: 1 });
-      button(g, w * 0.16, pad + bh * 0.72, w * 0.3, bh * 0.2, 'YES'); button(g, w * 0.54, pad + bh * 0.72, w * 0.3, bh * 0.2, 'ALSO YES');
+      g.beginPath(); g.roundRect(pad, pad, bw, bh, 46); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x0, pad + bh - 6); g.lineTo(w * 0.95, h - 12); g.lineTo(x1, pad + bh - 6); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#ffffe1'; g.fillRect(x0 + 7, pad + bh - 15, x1 - x0 - 14, 17);
+      fitText(g, "IT LOOKS LIKE YOU'RE TRYING TO WIN.", w / 2, pad + bh * 0.255, bw * 0.95, 98, SANS, '#12142b', { lines: 2 });
+      fitText(g, 'WOULD YOU LIKE HELP LOSING?', w / 2, pad + bh * 0.6, bw * 0.95, 90, SANS, '#0a4fd6', { lines: 1 });
+      button(g, w * 0.07, pad + bh * 0.735, w * 0.41, bh * 0.2, 'YES'); button(g, w * 0.52, pad + bh * 0.735, w * 0.41, bh * 0.2, 'ALSO YES');
     });
-    const bp = local(p, -21, 1, p.y + CLIPPY.H * 0.86), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-    atlas.place(r, bp, p.yaw, 30, 17.6);
-    atlas.place(r, [bp[0] - fx * 0.2, bp[1], bp[2] - fz * 0.2], p.yaw + Math.PI, 30, 17.6);
+    const bp = local(p, -9 - W / 2, 1, p.y + CLIPPY.H * 0.8), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    bubble.place(r, bp, p.yaw, W, H);
+    bubble.place(r, [bp[0] - fx * 0.2, bp[1], bp[2] - fz * 0.2], p.yaw + Math.PI, W, H);
+    bubble.flush();
     const { brows, body } = c.userData;
     anim.push((dt, time) => { const t = time % 4; brows.position.y = t < 0.5 ? Math.sin(t / 0.5 * Math.PI) * 1.4 : t > 1 && t < 1.5 ? Math.sin((t - 1) / 0.5 * Math.PI) * 1.4 : 0; body.rotation.z = Math.sin(time * 0.9) * 0.05; body.rotation.x = Math.sin(time * 0.6) * 0.03; });
   }
@@ -777,6 +780,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
       else { for (const [dx, dy] of [[0, -0.5], [-0.5, 0.2], [0.5, 0.2]]) { g.moveTo(x + dx * s + s * 0.45, y + dy * s); g.arc(x + dx * s, y + dy * s, s * 0.45, 0, 7); } g.fill(); g.fillRect(x - s * 0.12, y, s * 0.24, s * 0.95); }
     };
     const tex = canvasTex(1024, 360, (g, w, h) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);   // the cards are solid, corners too
       faces.forEach(([rank, col, kind], k) => {
         const x = k * 256 + 6, cw = 244, ch = h - 12;
         g.fillStyle = '#ffffff'; g.strokeStyle = '#12142b'; g.lineWidth = 6; g.beginPath(); g.roundRect(x, 6, cw, ch, 22); g.fill(); g.stroke();

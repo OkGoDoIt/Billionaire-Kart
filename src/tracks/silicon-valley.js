@@ -3,6 +3,7 @@
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
+import { joinSolids, matte, plant } from '../render/solids.js';
 import { loadTexture, whenFontsArrive } from '../render/textures.js';
 import * as P from '../models/props.js';
 import * as S from '../models/props-silicon-valley.js';
@@ -151,7 +152,7 @@ export default {
     ...VC.posts.map(at => ({ kind: 'static', model: 'hidden', at, lat: VC_LAT, radius: ISLAND_R, effect: 'bump' })),
     ...GAUNTLET.map(([at, lat]) => ({ kind: 'static', model: 'cone', at, lat, radius: 0.9, effect: 'bump' })),
   ],
-  models: { hidden: () => S.nothing(), cone: () => P.cone3d() },
+  models: { hidden: () => S.nothing(), cone: () => S.joined(P.cone3d()) },
   shortcuts: [
     // Peninsula Run (#135): the VC fork at the start/finish. Inside the office island is the shorter way round,
     // but it runs the due-diligence cone gauntlet; outside is clean and carries the item row. The two sides are
@@ -193,6 +194,7 @@ export default {
     },
   },
   look: {
+    batchRaceMeshes: true,   // the item boxes as one mesh, and the player's kart as few, like the rivals'
     road: { base: 0x5d6373, line: 0xffffff, center: 0xffd23c },
     kerb: [0xe23b3b, 0xf7f7f2],
     shoulder: 0xd2bb86,
@@ -204,7 +206,7 @@ export default {
   decorate(ctx) {
     const { THREE, track, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng;
 
-    const atlas = S.makeAtlas(ctx.group), bake = S.makeBaker(ctx.group, sc.shadows, { batchFinishes: true });
+    const atlas = S.makeAtlas(ctx.group), bake = S.makeBaker(ctx.group, sc.shadows, { sun: ctx.gfx.sun });
     const taken = [];                                                   // footprints of the gags: [x, z, r]; trees and campus blocks keep out
     const free = (x, z) => !taken.some(([tx, tz, r]) => (tx - x) ** 2 + (tz - z) ** 2 < r * r);
     /** Local frame of a placement: u to its right, v forward (toward the road for things facing it), y up. */
@@ -229,6 +231,7 @@ export default {
     const gantry = P.gantry(span + 1.5, 'START-UP LINE', { gridOffset: -mid });
     sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
     view.startLights = gantry.userData.lights;
+    for (const o of view.startLights) o.castShadow = false;   // the box they hang on casts the same shadow
     // The same line is a startup's entire funding history, with a literal bridge before the exit.
     anim.push(() => {
       const title = view.showLap <= 1 ? 'START-UP LINE' : view.finalLap ? 'EXIT STRATEGY' : 'BRIDGE ROUND';
@@ -315,12 +318,12 @@ export default {
     sc.place(ring, RING.x, RING.z, { y: 2.1, cast: true }); bake.add(ring);
     // a concrete foundation ring under the outer wall: toward the start straight the lawn falls
     // away and the glass hovered up to 0.7 m over it (#242)
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(RING.r + 0.5, RING.r + 1.1, 1.6, 96, 1, true), new THREE.MeshStandardMaterial({ color: 0x9aa0ab, roughness: 0.85, side: THREE.DoubleSide }));
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(RING.r + 0.5, RING.r + 1.1, 1.6, 96, 1, true), new THREE.MeshStandardMaterial({ color: 0x9aa0ab, roughness: 0.85 }));
     skirt.position.set(RING.x, 2.1 - 0.75, RING.z); ctx.group.add(skirt); bake.add(skirt);
     // garden inside the ring (seated on the rendered terrain, like every scatter planting: #242)
     const inner = sc.scatter({ count: 46, min: 60, max: 400, where: (x, z) => { const d = Math.hypot(x - RING.x, z - RING.z); return d > POND.r * 1.15 && d < RING.r - RING.band - 3; } }).map(p => ({ ...p, y: track.terrainHeight(p.x, p.z) }));
-    sc.instances(partsOf(P.roundTree(11, { h: 6.5, leafA: 0x57b548, leafB: 0x8fd25a })), inner.slice(0, 26), { scale: [0.8, 1.3], yaw: 'random', sink: 0.25 });
-    sc.instances(partsOf(P.bush(4, { color: 0x6cc24f, flower: 0xff7eb6 })), inner.slice(26), { scale: [1, 1.8], yaw: 'random', sink: 0.15 });
+    sc.instances(plant(P.roundTree(11, { h: 6.5, leafA: 0x57b548, leafB: 0x8fd25a })), inner.slice(0, 26), { scale: [0.8, 1.3], yaw: 'random', sink: 0.25 });
+    sc.instances(plant(P.bush(4, { color: 0x6cc24f, flower: 0xff7eb6 })), inner.slice(26), { scale: [1, 1.8], yaw: 'random', sink: 0.15 });
 
     // rocket on the hill beyond turn one; it launches every so often
     const pad = P.rocketPad({ h: 36 });
@@ -366,13 +369,13 @@ export default {
     // (scatter seatings are re-based on the rendered terrain: scatter seats by the kart ground(),
     // which parts company with the visible mesh on the conform slopes — #242)
     const oakSpots = sc.scatter({ count: 300, min: 15, max: 190, maxSlope: 0.6, minGap: 5, where: clearOfBuildings }).map(p => ({ ...p, y: track.terrainHeight(p.x, p.z) }));
-    const oakA = partsOf(P.roundTree(1, { h: 7.5 })), oakB = partsOf(P.roundTree(2, { h: 9, leafA: 0x3f9e3a, leafB: 0x5dbb45 })), oakC = partsOf(P.roundTree(3, { h: 6, leafA: 0x6fc94a, leafB: 0x9ad65a }));
+    const oakA = plant(P.roundTree(1, { h: 7.5 })), oakB = plant(P.roundTree(2, { h: 9, leafA: 0x3f9e3a, leafB: 0x5dbb45 })), oakC = plant(P.roundTree(3, { h: 6, leafA: 0x6fc94a, leafB: 0x9ad65a }));
     sc.instances(oakA, oakSpots.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.5], yaw: 'random', tilt: 0.04, sink: 0.25 });
     sc.instances(oakB, oakSpots.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.6], yaw: 'random', tilt: 0.04, sink: 0.25 });
     sc.instances(oakC, oakSpots.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.4], yaw: 'random', tilt: 0.04, sink: 0.25 });
-    const cyp = partsOf(P.cypress(1, { h: 12 }));
+    const cyp = plant(P.cypress(1, { h: 12 }));
     sc.instances(cyp, [...sc.along({ from: 7.2, to: 8.3, side: -1, offset: 14.5, spacing: 9 }), ...sc.along({ from: 3.3, to: 5.4, side: 1, offset: 14.5, spacing: 9 }), ...sc.along({ from: 3.3, to: 5.4, side: -1, offset: 14.5, spacing: 9 })].filter(p => clearView(p.x, p.z)), { scale: [0.85, 1.2] });
-    const palmA = partsOf(P.palm(1, { h: 10 })), palmB = partsOf(P.palm(5, { h: 8.5 }));
+    const palmA = plant(P.palm(1, { h: 10 })), palmB = plant(P.palm(5, { h: 8.5 }));
     // palms line the shores and the climb; sc.along skips bridge samples, so none land on the deck
     const palmSpots = [...sc.along({ from: 20.35, to: 22.6, side: -1, offset: 14, spacing: 12 }), ...sc.along({ from: 1.6, to: 2.9, side: -1, offset: 14, spacing: 12 }), ...sc.along({ from: 22.15, to: 22.6, side: 1, offset: 14, spacing: 12 }),
       // Palm Drive: an unbroken avenue, close to the kerb on both sides
@@ -382,8 +385,8 @@ export default {
     // shrubs and rocks close to the action (rendered-terrain seating, as the oaks: #242)
     const low = sc.scatter({ count: 240, min: 12.5, max: 46, maxSlope: 0.7, minGap: 2.5, where: clearOfBuildings }).map(p => ({ ...p, y: track.terrainHeight(p.x, p.z) }));
     sc.instances(partsOf(P.bush(1, { color: 0x58b548 })), low.filter((_, i) => i % 3 === 0), { scale: [0.8, 1.7], yaw: 'random', sink: 0.15 });
-    sc.instances(partsOf(P.bush(2, { color: 0x79c94f, flower: 0xffd23c })), low.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', sink: 0.15 });
-    sc.instances(partsOf(P.bush(3, { color: 0x4aa544, flower: 0xff7eb6 })), low.filter((_, i) => i % 6 === 2), { scale: [0.8, 1.5], yaw: 'random', sink: 0.15 });
+    sc.instances(plant(P.bush(2, { color: 0x79c94f, flower: 0xffd23c })), low.filter((_, i) => i % 3 === 1), { scale: [0.8, 1.5], yaw: 'random', sink: 0.15 });
+    sc.instances(plant(P.bush(3, { color: 0x4aa544, flower: 0xff7eb6 })), low.filter((_, i) => i % 6 === 2), { scale: [0.8, 1.5], yaw: 'random', sink: 0.15 });
     sc.instances(partsOf(P.rock(1, { r: 1.3 })), low.filter((_, i) => i % 6 === 5), { scale: [0.6, 2], yaw: 'random', sink: 0.35, tints: [0xa8a096, 0x8f8880, 0xb7ada0] });
 
     // arrow boards on the outside of every real corner
@@ -413,16 +416,20 @@ export default {
 
     // life in the sky
     const cols = [[0xff4d6d, 0xffd23c], [0x38b6ff, 0xffffff], [0x2ee6a6, 0xffd23c], [0x9b6bff, 0xff7eb6], [0xff8a3c, 0xffffff]];
-    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.4, r = 230 + (i % 2) * 90; b.position.set(Math.cos(a) * r, 55 + i * 9, 90 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); ctx.group.add(b); return b; });
-    const ship = P.blimp('LOSING MONEY AT SCALE'); ship.scale.setScalar(1.25); ctx.group.add(ship);
+    const balloons = cols.map((c, i) => { const b = noShadow(P.balloon(c)); const a = (i / cols.length) * Math.PI * 2 + 0.4, r = 230 + (i % 2) * 90; b.position.set(Math.cos(a) * r, 55 + i * 9, 90 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); ctx.group.add(b); return b; });
+    const ship = noShadow(matte(P.blimp('LOSING MONEY AT SCALE'))); ship.scale.setScalar(1.25); ctx.group.add(ship);
     anim.push((dt, time) => {
       balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.rotation.y += dt * 0.05; });
       const a = time * 0.035; ship.position.set(RING.x + Math.cos(a) * 150, 78 + Math.sin(time * 0.3) * 2, RING.z + Math.sin(a) * 120); ship.rotation.y = -a;
     });
     bake.flush();
     atlas.flush();
+    joinSolids(ctx.group);
   },
 };
+
+/** For things too high in the sky for their shadow to be seen. */
+const noShadow = root => { root.traverse(o => { o.castShadow = false; }); return root; };
 
 /* ---------- the gags ---------- */
 function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, local, sign, board, legs, anim, view }) {
@@ -1009,7 +1016,7 @@ function campus({ faceTraffic, clearView, THREE, track, group, sc, rng, atlas, b
     // entire dollar from a kart halfway down Palm Drive.
     const yaw = t.rotation.y, lp = local({ x: ox, z: oz, yaw }, 0, 3.65, oy + 1.48);
     // the flower bed leaves a gap in front of the name, so no bush grows up over its bottom edge
-    sc.instances(partsOf(P.bush(6, { color: 0x4fae3f, flower: 0xe8273a })), beds.filter(b => Math.hypot(b.x - lp[0], b.z - lp[2]) > 4.8), { scale: [0.65, 0.9], cast: false, sink: 0.2 });
+    sc.instances(plant(P.bush(6, { color: 0x4fae3f, flower: 0xe8273a })), beds.filter(b => Math.hypot(b.x - lp[0], b.z - lp[2]) > 4.8), { scale: [0.65, 0.9], cast: false, sink: 0.2 });
     const label = board('THE OVAL', { bg: '#245036', fg: '#fff4cc', kicker: 'NO PITCHING ON THE LAWN', kfg: '#ffda68', size: 118 }, 768, 256);
     atlas.place(label, lp, yaw, 8.6, 2.5);
     taken.push([ox, oz, 18]);
@@ -1117,11 +1124,11 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
     const surfBase = dz => (c.y - 0.08) + (yB - yA) * dz / L;   // the pitched island's base plane, at dz along it
     // the office slab: glass, pitched with the island, seated on the plinth's lawn (its top is surfBase + 0.56)
     const slab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8, 19), new THREE.MeshStandardMaterial({ color: 0x8fb8d8, metalness: 0.4, roughness: 0.22 }));
-    slab.position.set(c.x, surfBase(0) + 0.56 + 4, c.z); slab.rotation.y = c.yaw; slab.rotateX(Math.atan2(yA - yB, L)); group.add(slab);
+    slab.position.set(c.x, surfBase(0) + 0.56 + 4, c.z); slab.rotation.y = c.yaw; slab.rotateX(Math.atan2(yA - yB, L)); group.add(slab); bake.add(slab, false);
     const signY = surfBase(0) + 0.56 + 6.9, signT = board('SAND HILL CAPITAL', { bg: '#12395c', fg: '#ffffff', kicker: 'TERM SHEET TOWERS', kfg: '#ffd23c', size: 110 }, 1024, 300);
     for (const s of [-1, 1]) { const q = local({ ...c, yaw: c.yaw }, s * 2.16, 0, signY); atlas.place(signT, q, c.yaw + s * Math.PI / 2, 11.5, 3.4); }
     const trees = [-13, 13].map(dz => ({ x: c.x + Math.sin(c.yaw) * dz, z: c.z + Math.cos(c.yaw) * dz, y: surfBase(dz) + 0.48, yaw: rng() * 6.28 }));
-    sc.instances(partsOf(P.roundTree(21, { h: 6.5, leafA: 0x3f9e3a, leafB: 0x5dbb45 })), trees, { scale: [0.9, 1.1] });
+    sc.instances(plant(P.roundTree(21, { h: 6.5, leafA: 0x3f9e3a, leafB: 0x5dbb45 })), trees, { scale: [0.9, 1.1] });
     for (const [k, z] of [[0, VC.z0 + 2], [1, VC.z1 - 2]]) {
       const n = at(zToCp(z), VC_LAT), mon = S.monument(4.2), my = n.y + 0.45; sc.place(mon, n.x, n.z, { yaw: n.back, y: my }); bake.add(mon, false);
       const pn = mon.userData.panel; atlas.place(firmPlate(k), [n.x + Math.sin(n.back) * pn.z, my + pn.y, n.z + Math.cos(n.back) * pn.z], n.back, pn.w, pn.h);

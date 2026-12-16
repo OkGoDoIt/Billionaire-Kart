@@ -377,7 +377,12 @@ try {
   await broken.route('**' + folder + 'src/game/app.js', r => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("not today")' }));
   broken.removeAllListeners('pageerror');
   await title(broken, `?room=${await shop.evaluate(() => BK.app.online.room.code)}`);
-  ok(await broken.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 60000 }).then(() => true, () => false) && await version(broken) === N.race, 'K24: a kept version that does not start leads to the title of the current game');
+  ok(await broken.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.online?.state === 'stuck', null, { timeout: 60000 }).then(() => true, () => false) && await version(broken) === N.race && /Couldn’t update the game/.test(await words(broken)), 'K24: a kept version that does not start: the current game loads, and says so');
+  await broken.waitForTimeout(3000);
+  ok(broken.loads <= 2 && await online(broken) === 'stuck', `and does not go round in circles (${broken.loads} page loads)`);
+  await broken.unrouteAll(); await press(broken, 'Try again');
+  ok(await moved(broken, K.race, folder), 'Try again takes it there once it starts');
+  await broken.evaluate(() => { BK.app.online.leaveRoom(); });
   await broken.context().close(); await stranger.context().close();
 
   // K25: an address that was kept somewhere

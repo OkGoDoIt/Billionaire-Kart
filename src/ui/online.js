@@ -203,7 +203,7 @@ export class Online {
     if (conn !== this.conn) return;
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     this.setPill(null);
-    lastMove.set(null);
+    lastMove.arrived();
     try { if (sessionStorage.getItem(CLOSED_BY_UPDATE)) { sessionStorage.removeItem(CLOSED_BY_UPDATE); this.notice = UPDATED; } } catch { /* no storage */ }
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
@@ -237,7 +237,7 @@ export class Online {
       round in circles. */
   async _old(race, at = null) {
     if (this.updating) return;
-    const again = lastMove.get() === race, here = ['files', 'mixed'].includes(race);   // here: the same version, with its files put right
+    const again = lastMove.is(race), here = ['files', 'mixed'].includes(race);   // here: the same version, with its files put right
     track('online_update', { race, again, kept: !!at || undefined, in_room: !!this.room, phase: this.room?.phase });
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer); clearTimeout(this.lostTimer);
     const attempt = ++this.attempt, gone = () => attempt !== this.attempt, seated = !!this.room && !this.inRace(), reading = this.room?.phase === 'results' ? RESULTS_MS : 0;

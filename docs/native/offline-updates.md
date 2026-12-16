@@ -271,7 +271,7 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 | K21 | An old open tab whose version happens to be K | It is let in, and can race a store player without moving. It moves to the current version when it asks for anything that needs it | `KeptVersionTests` |
 | K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests`, `version-check` |
 | K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check` |
-| K24 | The kept version loads but does not start | The current version loads instead, at its title | `version-check` |
+| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again | `version-check` |
 | K25 | An old address of a kept version that is gone | Leads to the current version | `KeptVersionTests`, `version-check` |
 | K26 | A page reloads while on K | Back into the same room on K, with no tap | `version-check` |
 | K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |

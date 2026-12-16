@@ -116,6 +116,10 @@ export const stayHere = {
     go round in circles. */
 export const lastMove = {
   get() { try { return sessionStorage.getItem(MOVED); } catch { return null; } },
+  /** This page was loaded for `race`, or a page before it was and did not start (index.html leaves 'failed:' and the version). */
+  is(race) { const was = lastMove.get(); return was === race || was === 'failed:' + race; },
+  /** The server let this page in: done, unless it stands in for one that did not start. */
+  arrived() { if (!lastMove.get()?.startsWith('failed:')) lastMove.set(null); },
   set(race) { try { if (race) sessionStorage.setItem(MOVED, race); else sessionStorage.removeItem(MOVED); } catch { /* no storage: the server still has the last word */ } },
 };
 /** The room socket's address, and the subprotocols that carry an app's token. */

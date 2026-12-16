@@ -31,7 +31,9 @@ function roomNow(told, state) {
 }
 
 const achievement = id => 'ACH_' + id.toUpperCase();
-const board = id => id.toUpperCase().replace(/-/g, '_');
+/* A board's name can be seen on Steam, so two tracks have the plain names they have in Game Center (gamekit.mjs). */
+const PLAIN = { 'apple-park': 'cupertino', 'wework-memorial': 'coworking' };
+const board = id => id.replace(/^tt150_(.+)$/, (_, track) => 'tt150_' + (PLAIN[track] ?? track)).toUpperCase().replace(/-/g, '_');
 
 /* One connection for each run, made at the first call: the save folder needs the player before there is a window. */
 let client;

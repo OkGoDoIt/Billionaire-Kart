@@ -125,3 +125,11 @@ test('a save for each player: the first takes over what was there, the second st
   _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), base);   // two players: nobody's
   _reset(); fs.rmSync(path.dirname(base), { recursive: true, force: true });
 });
+
+test('the lists for Steamworks name what the app sends', async () => {
+  const { achievements, boards } = await import('../steam/lists.mjs'), { kit, told } = up();
+  assert.ok(achievements.length > 30 && boards.length > 12); for (const l of [achievements, boards]) assert.equal(new Set(l.map(x => x.api)).size, l.length);
+  kit.page('achievement.unlock', { id: 'board_meeting' }, false); kit.page('leaderboard.submit', { board: 'tt150_apple-park', value: 60000 }, false);
+  await new Promise(r => setImmediate(r));
+  assert.ok(achievements.some(a => a.api === told.unlocked[0])); assert.ok(boards.some(b => b.api === told.scores[0][0])); assert.doesNotMatch(boards.map(b => b.api).join(), /APPLE|WEWORK/);
+});

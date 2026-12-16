@@ -47,7 +47,7 @@ pkg.buildNumber = execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: DE
 const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
+const gameUpdates = process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=steam BK_STEAM_APP_ID=<id>: the package for Steam (scripts/steam.mjs). */
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
 

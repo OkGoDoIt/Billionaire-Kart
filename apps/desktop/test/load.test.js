@@ -1,5 +1,5 @@
 'use strict';
-/* What the window loads, with fake timers: a downloaded version that does not start is dropped, crashes have an end, and
+/* What the window loads, with fake timers: a downloaded version that does not start steps back, crashes have an end, and
    nothing looks for updates during a race. Which version is picked is versions.test.js. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,7 +9,7 @@ const LIVE = 'http://localhost:5210', B = 'bkapp://game';
 
 /** A controller over pretend versions: `have` in the order they would be picked; the shipped copy is always last. */
 function rig(have = []) {
-  const timers = [], loads = [], blamed = [], updates = [];
+  const timers = [], loads = [], blamed = [], updates = [], tries = [];
   let t = 0, stopped = 0;
   const timersApi = { setTimeout: (fn, ms) => { const h = { fn, at: t + ms, live: true }; timers.push(h); return h; }, clearTimeout: h => { if (h) h.live = false; } };
   const advance = async ms => {
@@ -24,12 +24,12 @@ function rig(have = []) {
   const shipped = { sha: 'shipped', downloaded: false };
   const list = have.map(sha => ({ sha, downloaded: true }));
   const versions = { enabled: true, shipped, running: shipped, job: null, answer: 'current',
-    pick: () => list[0] || shipped, loading(v) { this.running = v; }, booted() {}, stop: () => false,
-    failed(v, why) { blamed.push(`${v.sha}: ${why}`); list.splice(list.indexOf(v), 1); },
+    pick: () => list[0] || shipped, loading(v) { this.running = v; tries.push(1); }, left() { tries.pop(); }, booted() {}, stop: () => false,
+    failed(v, why, broken) { blamed.push(`${v.sha}: ${why}${broken ? ' (its code)' : ''}`); list.splice(list.indexOf(v), 1); },
     update(o = {}) { updates.push(o.online ? 'online' : 'quiet'); return Promise.resolve(this.answer); } };
   const c = new LoadController({ versions, origin: B, timers: timersApi, now: () => t, load: () => loads.push(versions.running.sha), onStopped: () => { stopped++; } });
   const boot = () => { c.onMessage('app.boot'); c.onMessage('app.ready'); };
-  return { c, versions, list, loads, blamed, updates, advance, boot, stops: () => stopped };
+  return { c, versions, list, loads, blamed, updates, tries, advance, boot, stops: () => stopped };
 }
 
 test('a version that starts is left alone, however long it then runs', async () => {
@@ -43,7 +43,8 @@ test('a downloaded version that does not start is dropped for the one before it,
   for (const [why, go] of [
     ['no app.boot in 10 s', async r => r.advance(10000)],
     ['no app.ready in 60 s', async r => { r.c.onMessage('app.boot'); await r.advance(60000); }],
-    ['app.bootFailed', async r => { r.c.onMessage('app.boot'); r.c.onMessage('app.bootFailed'); }],
+    ['app.bootFailed silence', async r => { r.c.onMessage('app.boot'); r.c.onMessage('app.bootFailed', 'silence '); }],
+    ['app.bootFailed module x is not defined (its code)', async r => { r.c.onMessage('app.boot'); r.c.onMessage('app.bootFailed', 'module x is not defined'); }],
     ['renderer crashed', async r => r.c.onCrash('crashed')],
     ['load failed -6', async r => r.c.onFailLoad(-6)],
   ]) {
@@ -61,6 +62,19 @@ test('sleep, and a load replaced by another, are nobody\u2019s fault', async () 
   const { c, loads, blamed, advance } = rig(['new']);
   c.start(); c.onFailLoad(-3); c.onSuspend(); await advance(3600000);
   assert.deepEqual([loads, blamed], [['new'], []]);
+  c.onAwake(); await advance(9000); assert.equal(blamed.length, 0); await advance(1000); assert.equal(blamed.length, 1);
+});
+
+test('while the window cannot be seen the clock waits, and leaving then is not a try', async () => {
+  const r = rig(['new']), { c, loads, blamed, tries, advance, boot } = r;
+  c.start(); await advance(5000); c.onHidden(true); await advance(3600000); assert.equal(tries.length, 0);
+  c.onMessage('app.boot'); await advance(3600000);          // it got that far in the background: still no clock
+  c.onCrash('killed'); assert.deepEqual([loads, blamed, tries.length], [['new', 'new'], [], 0]);
+  c.onHidden(false); assert.equal(tries.length, 1); await advance(9000); c.onMessage('app.boot');
+  await advance(59000); assert.deepEqual(blamed, []); await advance(1000);
+  assert.deepEqual([loads.at(-1), blamed], ['shipped', ['new: no app.ready in 60 s']]);
+  // it is up: hiding means nothing any more
+  boot(); tries.length = 0; c.onHidden(true); c.onHidden(false); assert.equal(tries.length, 0);
 });
 
 test('crashes: three reloads a minute, then the shipped copy once, then a stop until the app is back in front', () => {
@@ -73,6 +87,17 @@ test('crashes: three reloads a minute, then the shipped copy once, then a stop u
   c.onCrash('crashed');
   assert.deepEqual([loads.length, c.state, stops()], [5, 'stopped', 1]);
   c.reload(); assert.equal(loads.at(-1), 'new');
+});
+
+test('crashes of long ago are forgotten: back in front, or when the page asks for a version', () => {
+  for (const back of [c => c.onForeground(1000), () => {}]) {
+    const { c, loads, boot } = rig(['new']);
+    c.start(); boot();
+    for (let i = 0; i < 4; i++) { c.onCrash('crashed'); boot(); }
+    assert.equal(loads.at(-1), 'shipped');
+    back(c); assert.equal(c.use(), true); boot(); assert.equal(loads.at(-1), 'new');
+    c.onCrash('crashed'); assert.equal(loads.at(-1), 'new');
+  }
 });
 
 test('updates are looked for after the title, then every ten minutes, sooner after a failure, and never in a race', async () => {

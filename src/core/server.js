@@ -6,15 +6,15 @@ import P from '../platform/platform.js';
 import { shell } from '../platform/bridge.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
-const HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212', 'localhost:5213', '127.0.0.1:5213'];   // 5211: tools/net-bot.mjs; 5212: a second local server; 5213: tools/version-check.mjs
+const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):521\d$/;   // 5210 and 5212 by hand; the tools that start a server of their own take the others
 /** The game runs from inside an app, not from the site. */
 const onDevice = P.mode === 'bundled';
 /** The server's address: '' for this page's own, null when there is none (a plain file server, the old address). */
-const base = () => (onDevice ? P.liveOrigin || null : typeof location !== 'undefined' && HOSTS.includes(location.host) ? '' : null);
+const base = () => (onDevice ? P.liveOrigin || null : typeof location !== 'undefined' && (location.host === LIVE || DEV.test(location.host)) ? '' : null);
 
 export const hasServer = () => base() !== null;
 /** This page is the live site itself. */
-export const onLiveSite = () => location.host === HOSTS[0];
+export const onLiveSite = () => location.host === LIVE;
 /** The site's address, for links and QR codes. */
 export const siteOrigin = () => (onDevice ? P.liveOrigin : location.origin);
 
@@ -48,6 +48,26 @@ export function goLink(q) {
   const go = q.get('go'), room = (q.get('room') || '').trim().toUpperCase();
   return ['online', 'find', 'create'].includes(go) ? { go, ...(/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(room) ? { room } : {}) } : null;
 }
+/** The address goLink reads. */
+export const goQuery = ({ go, room } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room ? { room } : {}) });
+
+/* Moving a web page to the version the site serves now. */
+const FRESH_MS = 8000, MOVED = 'bk-moved-to';
+/** Before a reload that is meant to bring new code: Safari hands a new page the scripts that the page before it had
+    preloaded, whatever their headers say, so each is asked for again first. Waits FRESH_MS at most: a page that still
+    ends up with an old file is turned away as "mixed" (src/core/version.js), never let in. */
+export function freshFiles() {
+  const scripts = new Set([...(typeof SHELL === 'undefined' ? [] : SHELL.filter(path => path.endsWith('.js'))), ...Object.keys(globalThis.BKR || {})]);   // SHELL: offline-shell.js
+  const asks = [...scripts].map(path => fetch(path, { cache: 'no-cache' }).then(r => r.arrayBuffer()));
+  asks.push(Promise.resolve(navigator.serviceWorker?.getRegistration?.()).then(r => r?.update()));
+  return Promise.race([Promise.allSettled(asks), new Promise(r => setTimeout(r, FRESH_MS))]);
+}
+/** The version this page was loaded to get. Told again that it needs that one, a page stops and says so, so it can never
+    go round in circles. */
+export const lastMove = {
+  get() { try { return sessionStorage.getItem(MOVED); } catch { return null; } },
+  set(race) { try { if (race) sessionStorage.setItem(MOVED, race); else sessionStorage.removeItem(MOVED); } catch { /* no storage: the server still has the last word */ } },
+};
 /** The room socket's address, and the subprotocols that carry an app's token. */
 export function socket() {
   const at = new URL('/ws', siteOrigin());

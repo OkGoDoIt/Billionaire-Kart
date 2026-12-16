@@ -12,6 +12,11 @@ const { contextBridge, ipcRenderer } = require('electron');
   const boot = ipcRenderer.sendSync('bk:boot');
   if (!boot || typeof boot !== 'object') return;
 
+  // minimized, hidden, or covered by another window: the app's start clock waits (load.js)
+  const seen = () => ipcRenderer.send('bk:hidden', document.hidden);
+  seen();
+  document.addEventListener('visibilitychange', seen);
+
   let listener = null;
   const queue = [];
   ipcRenderer.on('bk:msg', (_e, s) => {

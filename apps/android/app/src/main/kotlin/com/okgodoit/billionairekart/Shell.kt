@@ -2,13 +2,16 @@ package com.okgodoit.billionairekart
 
 /**
  * What the WebView shows (docs/native/offline-updates.md). The game always loads from the device, at one address, from the
- * version [Versions] picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within 60, and no
- * `app.bootFailed` or crash before that, or it is dropped and the one before it loads. The copy the app shipped with has
- * no clock on it: there is nothing left to fall back to.
+ * version [GameVersions] picks. A downloaded version must prove itself: `app.boot` within 10 s, `app.ready` within 60, and
+ * no `app.bootFailed` or crash before that, or the one before it loads ([GameVersions.failed] says what becomes of it).
+ * While the app is off the screen nothing is held against a version: the clock stands still, and a renderer the system
+ * takes back is started again on return. The copy the app shipped with has no clock on it: there is nothing left to fall
+ * back to.
  *
  * A renderer that crashes is started again at most three times a minute, then the shipped copy loads once, and then
  * nothing reloads until the app comes back to the foreground, is launched again, or the player presses Reload
- * (amendment 4). This also decides when to look for a newer version: never during a race.
+ * (amendment 4). Coming back, or the page asking for a version, starts that count over. This also decides when to look
+ * for a newer version: never during a race.
  *
  * Plain Kotlin with every side effect behind [Effects], so the JVM tests drive it with a fake clock.
  */
@@ -42,30 +45,38 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     private var checkAt = 0L
     private var online = true
     private val crashes = ArrayDeque<Long>()
-    private var crashLoop = false
+    private var shippedTried = false
+    /** The app is off the screen, and the renderer died there. */
+    private var away = false
+    private var goneWhileAway = false
 
-    fun start(reason: String = "launch") {
-        val v = if (crashLoop || startPath.isNotEmpty()) versions.shipped else versions.pick()
+    private val starting get() = phase == Phase.LOADING || phase == Phase.BOOTING
+
+    fun start(reason: String = "launch", shippedOnly: Boolean = false) {
+        val v = if (shippedOnly || startPath.isNotEmpty()) versions.shipped else versions.pick()
         val changed = phase != Phase.IDLE && v.sha != versions.running.sha
         versions.loading(v)
         phase = Phase.LOADING
+        goneWhileAway = false
         lastScreen = null
         fx.log("$reason: ${if (v.downloaded) "downloaded" else "shipped"} version ${v.sha.take(7)}")
-        expect(BOOT_MS, "no app.boot in 10 s")
+        if (away) versions.left()
+        expect()
         fx.load(Origins.BUNDLED + startPath.ifEmpty { "/" }, changed)
     }
 
-    /** Only a downloaded version is on the clock. */
-    private fun expect(ms: Long, why: String) {
+    /** Only a downloaded version is on the clock, and only while the player can see it. */
+    private fun expect() {
         watch?.invoke()
-        watch = if (versions.running.downloaded) fx.after(ms) { bootFailed(why) } else null
+        val (ms, why) = if (phase == Phase.LOADING) BOOT_MS to "no app.boot in 10 s" else READY_MS to "no app.ready in 60 s"
+        watch = if (starting && !away && versions.running.downloaded) fx.after(ms) { bootFailed(why) } else null
     }
 
-    private fun bootFailed(why: String): Boolean {
+    private fun bootFailed(why: String, broken: Boolean = false): Boolean {
         watch?.invoke()
         watch = null
-        if ((phase != Phase.LOADING && phase != Phase.BOOTING) || !versions.running.downloaded) return false
-        versions.failed(versions.running, why)
+        if (!starting || !versions.running.downloaded) return false
+        versions.failed(versions.running, why, broken)
         start("the version before it")
         return true
     }
@@ -75,10 +86,10 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         when (cmd) {
             "app.boot" -> if (phase == Phase.LOADING) {
                 phase = Phase.BOOTING
-                expect(READY_MS, "no app.ready in 60 s")
+                expect()
             }
-            "app.bootFailed" -> bootFailed("app.bootFailed $detail")
-            "app.ready" -> if (phase == Phase.LOADING || phase == Phase.BOOTING) {
+            "app.bootFailed" -> bootFailed("app.bootFailed $detail", broken = detail.startsWith("module")) // the page's word for a script that failed
+            "app.ready" -> if (starting) {
                 watch?.invoke()
                 watch = null
                 phase = Phase.READY
@@ -91,24 +102,31 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
 
     fun onMainFrameError(what: String) { bootFailed("main frame failed: $what") }
 
-    /** The app left the screen: a clock that runs out meanwhile would blame the version. */
+    /** The app left the screen. If it is closed from there, that says nothing about the version that was loading. */
     fun onBackground() {
-        watch?.invoke()
-        watch = null
+        if (away) return
+        away = true
+        if (starting) versions.left()
+        expect()
     }
 
     /**
-     * The renderer died (the caller has already put a fresh, empty WebView in place). Returns true when a page loads
-     * again, false when the shell has stopped: then nothing loads until [onForeground], Reload, or a relaunch.
+     * The renderer died (the caller has already put a fresh, empty WebView in place). [crashed] false: the system took it
+     * back, for memory. Off the screen the page waits for [onForeground]. Returns false when the shell has stopped: then
+     * nothing loads until [onForeground], Reload, or a relaunch.
      */
-    fun onRendererGone(): Boolean {
-        if (bootFailed("renderer gone")) return true
+    fun onRendererGone(crashed: Boolean = true): Boolean {
+        if (away) {
+            goneWhileAway = true
+            return true
+        }
+        if (crashed && bootFailed("renderer gone")) return true
         val t = fx.now()
         while (crashes.isNotEmpty() && t - crashes.first() >= CRASH_WINDOW_MS) crashes.removeAt(0)
         crashes.addLast(t)
-        if (!crashLoop) {
-            crashLoop = crashes.size > CRASH_MAX
-            start(if (crashLoop) "the page keeps crashing" else "renderer gone (${crashes.size} in a minute)")
+        if (!shippedTried) {
+            shippedTried = crashes.size > CRASH_MAX
+            start(if (shippedTried) "the page keeps crashing" else "renderer gone (${crashes.size} in a minute)", shippedOnly = shippedTried)
             return true
         }
         watch?.invoke()
@@ -118,9 +136,17 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         return false
     }
 
-    /** The app came back to the foreground after [awayMs] in the background. After a crash stop: start, counts cleared. */
+    /** The app came back to the foreground after [awayMs] in the background. After a crash stop: start. Counts cleared. */
     fun onForeground(awayMs: Long) {
+        val wasAway = away
+        away = false
         if (restartAfterStop("foreground")) return
+        forgetCrashes()
+        if (goneWhileAway) return start("the page ended while the app was away")
+        if (wasAway && starting) {
+            versions.loading(versions.running)
+            expect()
+        }
         val onMenu = phase == Phase.READY && (lastScreen == "title" || lastScreen == "main")
         if (awayMs >= LONG_AWAY_MS && onMenu && versions.pick().sha != versions.running.sha) return start("back after a while")
         check()
@@ -129,11 +155,15 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     /** Reload pressed on the stopped screen, the same as coming back to the foreground. False when it was not stopped. */
     fun restartAfterStop(why: String): Boolean {
         if (phase != Phase.STOPPED) return false
-        crashes.clear()
-        crashLoop = false
+        forgetCrashes()
         fx.stopped(false)
         start("$why after repeated crashes")
         return true
+    }
+
+    private fun forgetCrashes() {
+        crashes.clear()
+        shippedTried = false
     }
 
     fun onNetwork(up: Boolean) {
@@ -161,6 +191,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     fun use(beforeLoad: () -> Unit): Boolean {
         if (versions.pick().sha == versions.running.sha) return false
         beforeLoad()
+        forgetCrashes()
         start("asked for")
         return true
     }

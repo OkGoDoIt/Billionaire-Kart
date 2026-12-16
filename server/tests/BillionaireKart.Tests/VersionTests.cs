@@ -169,6 +169,31 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         foreach (var g in new[] { host, friend, third }) await g.DisposeAsync();
     }
 
+    [Fact]
+    public async Task Find_a_race_never_leads_to_a_race_on_another_version()
+    {
+        await app.UseSettings(new() { ["TrackPickSeconds"] = "0.2" });
+        await using var racing = await app.NewGamer(race: A);
+        await racing.Send(new { t = "find" });
+        var old = await racing.Room(r => r.Str("phase") == "race");
+        racing.KeepAlive();
+
+        // while the site stays the same, others land in it and watch until the next race
+        await using var watcher = await app.NewGamer(race: A);
+        await watcher.Send(new { t = "find" });
+        Assert.Equal(old.Str("code"), (await watcher.Room(_ => true)).Str("code"));
+
+        // after a deploy they could neither race nor watch: the next two meet in a room of their own
+        await app.Deploy(B);
+        await using var first = await app.NewGamer(race: B);
+        await using var second = await app.NewGamer(race: B);
+        await first.Send(new { t = "find" });
+        var fresh = (await first.Room(_ => true)).Str("code");
+        Assert.NotEqual(old.Str("code"), fresh);
+        await second.Send(new { t = "find" });
+        Assert.Equal(fresh, (await second.Room(_ => true)).Str("code"));
+    }
+
     [Theory]
     [InlineData("bkapp://game")]
     [InlineData("https://appassets.androidplatform.net")]

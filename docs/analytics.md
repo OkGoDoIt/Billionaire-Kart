@@ -24,7 +24,7 @@ Tracking runs only where the game has its server beside it (`SERVER_HOSTS` in `s
 
 ## What a visit records
 
-A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`). The browser keeps a random **visitor** id in its own storage, so visits by the same browser can be counted as one person; the installed game on an iPhone has its own storage, so it counts as another. When the browser has an online player's cookie, the visit also carries that player's id.
+A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). The browser keeps a random **visitor** id in its own storage, so visits by the same browser can be counted as one person; the installed game on an iPhone has its own storage, so it counts as another. When the browser has an online player's cookie, the visit also carries that player's id.
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 

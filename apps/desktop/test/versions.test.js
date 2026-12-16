@@ -19,7 +19,7 @@ function build(sha, at, files, race = 'aaaaaaaa', contract = 1) {
 function device(t, shipped) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-versions-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const asked = [], world = { site: null, alter: null, home, asked, metered: false };
+  const asked = [], world = { site: null, alter: null, home, asked, metered: false, time: 1e12 };
   const install = b => {
     world.root = path.join(home, 'app-' + b.sha.slice(0, 4));
     for (const [p, d] of [...Object.entries(b.files), ['bundle.json', b.bundle]]) { fs.mkdirSync(path.dirname(path.join(world.root, p)), { recursive: true }); fs.writeFileSync(path.join(world.root, p), d); }
@@ -34,7 +34,7 @@ function device(t, shipped) {
     if (body == null) throw new TypeError('network');
     return { status: 200, body: new Blob([body]).stream() };
   };
-  const launch = opts => new GameVersions({ shipped: world.root, dir: path.join(home, 'game'), origin: 'https://site', fetch, metered: () => world.metered, ...opts });
+  const launch = opts => new GameVersions({ shipped: world.root, dir: path.join(home, 'game'), origin: 'https://site', fetch, metered: () => world.metered, now: () => world.time, ...opts });
   /** A launch that reaches the title; returns the versions and what the page would read. */
   const boot = opts => { const v = launch(opts), now = v.pick(); v.loading(now); v.booted(now); return v; };
   const read = (v, p = 'src/main.js') => { const f = v.file(p); return f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; };
@@ -92,21 +92,67 @@ test('a race stops a download, and a player going online takes over a quiet one'
   assert.deepEqual(await Promise.all([second, online]), ['failed', 'ready']);
 });
 
-test('a version that will not start is dropped for the last good one and never fetched again', async t => {
+test('a version whose code does not work is dropped for the last good one and never fetched again', async t => {
   const d = device(t, ONE); d.site = TWO;
   await d.boot().update(); d.boot();                            // two has started: it is the good one now
   const BAD = build(id('3'), 300, { 'src/main.js': 'bad' }); d.site = BAD;
   let v = d.boot(); assert.equal(await v.update(), 'ready');
   v = d.launch(); v.loading(v.pick()); assert.equal(d.read(v), 'bad');
-  v.failed(v.running, 'test'); v.loading(v.pick());
+  v.failed(v.running, 'test', true); v.loading(v.pick());
   assert.equal(d.read(v), 'two');
   v.booted(v.running);
   assert.equal(await v.update({ online: true }), 'failed');     // the site still serves it: no loop
+  assert.equal(await d.boot().update({ online: true }), 'failed');
   d.site = build(id('4'), 400, { 'src/main.js': 'four' });
   assert.equal(await v.update(), 'ready'); assert.equal(d.read(d.boot()), 'four');
-  // killed twice before the title counts as not starting; once does not
-  d.site = build(id('5'), 500, { 'src/main.js': 'five' }); await d.boot().update();
-  for (const want of ['five', 'five', 'four']) { const l = d.launch(); l.loading(l.pick()); assert.equal(d.read(l), want); }
+});
+
+test('one that was slow, or lost its process, steps back, and is tried again: at the next launch, a day later, or when a player goes online', async t => {
+  const d = device(t, ONE); d.site = TWO;
+  await d.boot().update();
+  const fail = () => { const v = d.launch(); v.loading(v.pick()); assert.equal(d.read(v), 'two'); v.failed(v.running, 'slow'); v.loading(v.pick()); assert.equal(d.read(v), 'one'); v.booted(v.running); return v; };
+  assert.equal(await fail().update(), 'current');               // not again while this launch lasts
+  let v = fail();                                               // the next launch tries once more
+  assert.equal(await v.update(), 'current'); assert.equal(d.read(d.boot()), 'one');
+  assert.equal(await v.update({ online: true }), 'ready');      // a player who asks gets it at once
+  v.loading(v.pick()); assert.equal(d.read(v), 'two'); v.failed(v.running, 'slow');
+  fail();
+  d.time += 23 * 3600000; assert.equal(await d.boot().update(), 'current');
+  d.time += 2 * 3600000; assert.equal(await d.boot().update(), 'ready');
+  // ended twice before the title, by whatever: the same
+  for (const want of ['two', 'two', 'one']) { v = d.launch(); v.loading(v.pick()); assert.equal(d.read(v), want); }
+  assert.equal(await v.update(), 'current'); assert.equal(await v.update({ online: true }), 'ready');
+  // but leaving while it loads is not a try
+  for (let i = 0; i < 5; i++) { v = d.launch(); v.loading(v.pick()); assert.equal(d.read(v), 'two'); v.left(); }
+});
+
+test('a version that has started before is not given up on after one bad start, whatever it was', async t => {
+  const d = device(t, ONE); d.site = TWO;
+  await d.boot().update(); d.boot();
+  for (let i = 0; i < 3; i++) {
+    const v = d.launch(); v.loading(v.pick()); v.failed(v.running, 'test', true); v.loading(v.pick()); assert.equal(d.read(v), 'one');
+    assert.equal(await v.update(), 'current');
+    assert.equal(d.read(d.boot()), 'two');
+  }
+  for (let i = 0; i < 2; i++) { const v = d.launch(); v.loading(v.pick()); assert.equal(d.read(v), 'two'); v.failed(v.running, 'test', true); }
+  const v = d.boot(); assert.equal(d.read(v), 'one');           // twice in a row: not for a day, unless asked for
+  assert.equal(await v.update(), 'current'); assert.equal(await v.update({ online: true }), 'ready'); assert.equal(d.read(d.boot()), 'two');
+});
+
+test('a file that went bad on the device is found when a version does not start, and fetched again', async t => {
+  const d = device(t, ONE); d.site = TWO;
+  await d.boot().update(); d.boot();
+  const f = path.join(d.home, 'game', 'f', hash('two')), rot = () => fs.writeFileSync(f, '\0\0\0');
+  rot();
+  // the version it is in has started before; a newer one that uses the same file has not
+  const THREE = build(id('3'), 300, { 'src/main.js': 'two', 'src/new.js': 'newer' }); d.site = THREE;
+  assert.equal(await d.boot().update(), 'ready');
+  let v = d.launch(); v.loading(v.pick()); assert.equal(v.running.sha, THREE.sha); assert.equal(d.read(v), '\0\0\0');
+  v.failed(v.running, 'test', true); assert.ok(!fs.existsSync(f));
+  v.loading(v.pick()); assert.equal(d.read(v), 'one'); v.booted(v.running);
+  d.asked.length = 0;
+  assert.equal(await v.update(), 'ready'); assert.deepEqual(d.asked.filter(p => p.startsWith('src/')), ['src/main.js']);
+  v = d.boot(); assert.deepEqual([v.running.sha, d.read(v)], [THREE.sha, 'two']);
 });
 
 test('the app\u2019s own newer copy wins over a download, and an older one does not', async t => {
@@ -148,6 +194,29 @@ test('files lost or cut short on the device: the version is not used', async t =
   fs.writeFileSync(f, 't'); assert.equal(d.read(d.boot()), 'one');
   assert.equal(await d.boot().update(), 'ready'); assert.equal(d.read(d.boot()), 'two');
   fs.writeFileSync(path.join(d.home, 'game', 'state.json'), '{"v":1,"nex'); assert.equal(d.read(d.boot()), 'one');
+});
+
+test('one file that cannot be had ends the whole download before it is reported', async t => {
+  const d = device(t, ONE), files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/f${i}.js`, `file ${i}`])); d.site = build(id('2'), 200, files);
+  d.alter = async (p, b) => { if (p === 'src/f3.js') return null; if (p.startsWith('src/')) await new Promise(r => setTimeout(r, 400)); return b; };
+  const v = d.boot(); assert.equal(await v.update({ online: true }), 'failed');
+  assert.equal(v.job, null); const asked = d.asked.length;
+  await new Promise(r => setTimeout(r, 900)); assert.equal(d.asked.length, asked);
+});
+
+test('a slow file is waited for as long as it keeps coming, and a silent one is not', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const d = device(t, ONE); d.site = TWO;
+  // src/new.js comes one letter at a time, 20 s apart; with `stall`, nothing after the first
+  const letters = async function* (signal, stall) { for (const c of 'new') { yield Buffer.from(c); await new Promise((ok, no) => { if (!stall) setTimeout(ok, 20000); signal.addEventListener('abort', () => no(signal.reason)); }); } };
+  for (const stall of [false, true]) {
+    const v = d.boot(), plain = v.fetch;
+    v.fetch = async (url, o) => (url.includes('src/new.js') ? { status: 200, body: letters(o.signal, stall) } : plain(url, o));
+    fs.rmSync(path.join(d.home, 'game'), { recursive: true, force: true });
+    let answer = null; v.update({ online: true }).then(a => { answer = a; });
+    for (let i = 0; i < 60 && !answer; i++) { await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); t.mock.timers.tick(5000); await new Promise(r => setImmediate(r)); }
+    assert.equal(answer, stall ? 'failed' : 'ready');
+  }
 });
 
 test('a full disk is a failed update', async t => {

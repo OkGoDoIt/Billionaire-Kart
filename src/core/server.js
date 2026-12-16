@@ -7,6 +7,7 @@ import { shell } from '../platform/bridge.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
 const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):52\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
+export { LIVE as SITE };
 /** The game runs from inside an app, not from the site. */
 const onDevice = P.mode === 'bundled';
 /** The server's address: '' for this page's own, null when there is none (a plain file server, the old address). */

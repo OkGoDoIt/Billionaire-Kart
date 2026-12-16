@@ -17,6 +17,7 @@ class LinksTest {
         assertEquals(Links.Link("$rel/?room=BCDF", "applink"), t("$rel/?room=BCDF"))
         assertEquals(Links.Link("$rel/s/abcDEF1234", "applink"), t("$rel/s/abcDEF1234"))
         assertEquals(Links.Link("$rel/t/silicon-valley/", "applink"), t("$rel/t/silicon-valley/"))
+        assertEquals(Links.Link("$rel/play?room=BCDF", "applink"), t("$rel/play?room=BCDF"))
         assertEquals("$rel/?c=abcdefghij#x", t("$rel/?c=abcdefghij#x")?.url)
         assertEquals("$rel/", t(rel)?.url) // no path at all is the root
         assertEquals("$rel/?room=BCDF", t("HTTPS://Billionaire-Kart.OkGoDoIt.com/?room=BCDF")?.url)
@@ -55,6 +56,13 @@ class LinksTest {
         assertNull(t("bkart://open/?room=BC DF"))             // no spaces or controls
         assertNull(t("bkart://open/?room=BCDF\n"))
         assertNull(t("bkart://open/#moved=" + "a".repeat(Links.MAX_LINK)))
+    }
+
+    @Test fun theWebsitesFrontPageIsNotALinkIntoTheGame() {
+        for (site in listOf(rel, "$rel/", "$rel/?utm_source=x", "$rel/#tracks", "$rel/?room=")) assertTrue(site, Links.isWebsite(site))
+        for (game in listOf("$rel/?room=BCDF", "$rel/?a=1&c=abcdefghij", "$rel/?go=online", "$rel/?race=davos", "$rel/#moved=abc",
+            "$rel/play", "$rel/play?room=BCDF", "$rel/s/abcDEF1234", "$rel/t/davos/", "bkart://open/", "https://evil.com/", null))
+            assertFalse(game.toString(), Links.isWebsite(game))
     }
 
     @Test fun aLinkOpensOnceNotAgainOnRestoreOrFromRecents() {

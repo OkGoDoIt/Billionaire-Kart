@@ -40,9 +40,9 @@ struct LinkRouter {
         return onLiveOrigin(comps)
     }
 
-    /// The paths a game link can have (5.6): `/` (room, challenge, online, progress), `/s/<id>` (a challenge), and
-    /// `/t/<id>/` (a track).
-    static let pathRegex = try! NSRegularExpression(pattern: #"^(/|/s/[A-Za-z0-9_-]{1,64}/?|/t/[A-Za-z0-9_-]{1,64}/?)\z"#)
+    /// The paths a game link can have (5.6): `/` and the game's own address `/play` (room, challenge, online, race,
+    /// progress), `/s/<id>` (a challenge), and `/t/<id>/` (a track).
+    static let pathRegex = try! NSRegularExpression(pattern: #"^(/|/play/?|/s/[A-Za-z0-9_-]{1,64}/?|/t/[A-Za-z0-9_-]{1,64}/?)\z"#)
 
     static func isGamePath(_ path: String) -> Bool {
         pathRegex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil

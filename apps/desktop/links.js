@@ -19,8 +19,8 @@ function fromScheme(raw, liveOrigin) {
   return u.origin === liveOrigin && knownPath(u.pathname) ? u.href : null;
 }
 
-/* The paths the game reads a link from (the page's parseGameLink): /, /s/<id>, and /t/<id>/. */
-function knownPath(p) { return p === '/' || /^\/[st]\/[^/]+\/?$/.test(p); }
+/* The paths the game reads a link from (the page's parseGameLink): / and /play, /s/<id>, and /t/<id>/. */
+function knownPath(p) { return /^\/(play\/?)?$/.test(p) || /^\/[st]\/[^/]+\/?$/.test(p); }
 
 /* A link the page hands to update.use {url}: where the new version of the game should carry on. It is checked exactly as a link from outside: on the live origin or the
    public site, a path the game knows, and then rebuilt on the live origin. Returns that URL, or null. */

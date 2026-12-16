@@ -22,6 +22,8 @@ test('only paths the game reads are taken', () => {
   for (const bad of ['bkart://open/admin', 'bkart://open/admin/users', 'bkart://open/api/rooms', 'bkart://open/s/', 'bkart://open/s/a/b', 'bkart://open/t/x/y/', 'bkart://open/index.html'])
     assert.equal(fromScheme(bad, LIVE), null, bad);
   assert.equal(fromScheme('bkart://open/t/silicon-valley/', LIVE), LIVE + '/t/silicon-valley/');
+  assert.equal(fromScheme('bkart://open/play?room=BCDF', LIVE), LIVE + '/play?room=BCDF');
+  assert.equal(fromScheme('bkart://open/playground', LIVE), null);
 });
 
 test('a link the page hands back with nav.goLive is checked as a link from outside (amendment 11)', () => {

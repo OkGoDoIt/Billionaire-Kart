@@ -42,6 +42,17 @@ object Links {
         return Link(liveOrigin + p + rest, source)
     }
 
+    /** The game's own address, and what a link there can ask for (`parseGameLink`). */
+    private val GAME_QUERY = Regex("[?&](room|c|go|race|racer)=[^&]")
+
+    /** A link to the website's front page: the bare address, with nothing in it for the game. (`/play` is the game.) */
+    fun isWebsite(raw: String?): Boolean {
+        val h = HTTPS_FORM.find(raw ?: return false) ?: return false
+        val (host, path, query, fragment) = h.destructured
+        return host.equals(RELEASE_HOST, ignoreCase = true) && (path.isEmpty() || path == "/") &&
+            !GAME_QUERY.containsMatchIn(query) && !fragment.startsWith("#moved=")
+    }
+
     /**
      * `update.use {url}`: where the new version of the game should carry on. Checked exactly as a link from outside: it must be on the live origin or the production origin,
      * and pass [translate]'s rules for an App Link with the same path, query, and fragment. Returns it on [liveOrigin],

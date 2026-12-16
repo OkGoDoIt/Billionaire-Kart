@@ -1,6 +1,6 @@
 /* Links into the game inside an app (architecture 5.6): a room link, a friend's challenge (/?c=<id> or /s/<id>), a
-   shared track (/t/<id>/), online play (?go=, how the game carries on after an update), and progress brought from a
-   browser (#moved=). They arrive as the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
+   shared track (/t/<id>/), online play (?go=, how the game carries on after an update), a race on a track or with a racer
+   (?race=, ?racer=, the website's), and progress brought from a browser (#moved=). The game's own address, /play, is the same as /. They arrive as the app's launch link (BKShell.launchUrl, handled once after the title is up) or as link.open while the game runs.
    Loaded only inside an app (src/main.js); a browser reads its own address as it always has.
 
    A link never interrupts a race, its results, a cup, or an online room: one that arrives then is held (busy, hold), and
@@ -22,13 +22,13 @@ const KNOWN = { tracks: TRACKS.map(t => t.id), racers: RACERS.map(r => r.id) };
 /** The origins a link may name: the app's live origin (a local server in a debug build) and the public site. */
 const ORIGINS = new Set([P.liveOrigin, 'https://billionaire-kart.okgodoit.com'].filter(Boolean));
 
-/** What a link asks for ({ room } | { challenge } | { track } | { go, room } | { moved }), or null. */
+/** What a link asks for ({ room } | { challenge } | { track } | { race, racer } | { go, room } | { moved }), or null. */
 export function parseGameLink(url) {
   let u;
   try { u = new URL(String(url)); } catch { return null; }
   if (!ORIGINS.has(u.origin)) return null;
   const path = u.pathname;
-  if (path === '/' || path === '') {
+  if (/^\/?(play\/?)?$/.test(path)) {
     if (u.hash.startsWith(MARK) && u.hash.length > MARK.length) return { moved: u.hash.slice(MARK.length) };
     const go = goLink(u.searchParams);
     if (go) return go;
@@ -36,7 +36,8 @@ export function parseGameLink(url) {
     if (ROOM_RE.test(room)) return { room };
     const c = u.searchParams.get('c') || '';
     if (CHALLENGE_RE.test(c)) return { challenge: c };
-    return null;
+    const race = KNOWN.tracks.find(id => id === u.searchParams.get('race')), racer = KNOWN.racers.find(id => id === u.searchParams.get('racer'));
+    return race || racer ? { race, racer } : null;
   }
   let m = /^\/s\/([^/]+)\/?$/.exec(path);
   if (m) return CHALLENGE_RE.test(m[1]) ? { challenge: m[1] } : null;
@@ -116,6 +117,12 @@ export function routeLink(app, link) {
     app.flow = { mode: 'vs', players: 1, devices: ['any'] };
     app.save.data.last.track = link.track; app.save.write();
     M.reset('main'); M.open('racers', { player: 0 });
+    return true;
+  }
+  if (link.race || link.racer) {   // as src/main.js reads them
+    app.titleOffers();
+    app.flow = { mode: 'vs', players: 1, devices: ['any'], track: link.race };
+    M.reset('main'); M.open('racers', { player: 0, current: link.racer });
     return true;
   }
   if (link.go) {

@@ -11,6 +11,13 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <!-- which browser the player uses, to hand the website's own links on to it (MainActivity.toWebsite) -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -44,7 +51,8 @@
                 <!-- the TV home screen (Android TV, Google TV) -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- App Links (5.6): room links (/?room=), challenges (/?c= and /s/<id>), and shared tracks (/t/<id>/).
+            <!-- App Links (5.6): room links (/?room=), challenges (/?c= and /s/<id>), shared tracks (/t/<id>/), and the
+                 game's own address (/play). The bare address is the website's front page: the app hands it on to the browser.
                  Never /api, /admin, or the game's files. Verified against /.well-known/assetlinks.json once a release
                  signing fingerprint exists; until then `adb shell pm set-app-links` approves the domain for tests. -->
             <intent-filter android:autoVerify="true">
@@ -54,6 +62,8 @@
                 <data android:scheme="https" />
                 <data android:host="billionaire-kart.okgodoit.com" />
                 <data android:path="/" />
+                <data android:path="/play" />
+                <data android:path="/play/" />
                 <data android:pathPrefix="/s/" />
                 <data android:pathPrefix="/t/" />
                 <!-- Known difference from the AASA (5.6): /s/<id>.jpg, the share card's picture, also matches here, so a

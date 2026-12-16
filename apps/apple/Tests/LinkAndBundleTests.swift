@@ -46,6 +46,9 @@ final class LinkAndBundleTests: XCTestCase {
     func testOutsideLinksNeedAGamePath() {
         let r = LinkRouter(liveOrigin: live)
         XCTAssertNotNil(r.translate(URL(string: "bkart://open/?room=BCDF")!))
+        XCTAssertEqual(r.translate(URL(string: "https://billionaire-kart.okgodoit.com/play?room=BCDF")!)?.url, live + "/play?room=BCDF")
+        XCTAssertNotNil(r.translate(URL(string: "bkart://open/play/?race=mars-colony")!))
+        XCTAssertNil(r.translate(URL(string: "bkart://open/playground")!))
         XCTAssertNil(r.translate(URL(string: "bkart://open/admin")!))
         XCTAssertNil(r.translate(URL(string: "https://billionaire-kart.okgodoit.com/assets/x.png")!))
     }

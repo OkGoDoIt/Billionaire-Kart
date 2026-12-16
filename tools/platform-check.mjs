@@ -896,6 +896,7 @@ try {
     if (w.focus !== 'Options') for (let i = 0; i < 6 && w.focus !== 'Options'; i++) w = await remote('ArrowLeft');
     w = await remote('Enter', 'Center');
     ok(w.screen === 'options', 'TV: Center on Options opens Options');
+    ok(await page.evaluate(() => [...document.querySelectorAll('.opt.address')].map(e => e.innerText.replace(/\s+/g, ' ')).join('|') === 'Privacy policy billionaire-kart.okgodoit.com/privacy|Support billionaire-kart.okgodoit.com/support'), 'TV: with no browser to open them in, Options gives the addresses of the privacy policy and the support page');
     for (let i = 0; i < 20 && w.focus !== 'Back'; i++) w = await remote('ArrowUp');
     w = await remote('Enter', 'Center');
     ok(w.screen === 'main', 'TV: the Back button (Up to it, Center) leaves Options');
@@ -969,6 +970,16 @@ try {
     await page.waitForFunction(() => BK.app.online?.pendingJoin === 'QRST', null, { timeout: 30000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'QRST'), 'room link on the main menu: straight into the online hub, joining QRST');
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
+    // the website's links, at the game's own address
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/play?room=BCDF', source: 'universal' } }));
+    await page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 30000 }).catch(() => {});
+    ok(await page.evaluate(() => BK.app.online?.pendingJoin === 'BCDF'), 'room link at /play: joining BCDF');
+    await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
+    await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/play/?race=mars-colony&racer=dario', source: 'universal' } }));
+    await wait(page, 400);
+    const race = await page.evaluate(() => [BK.app.menus.screen?.spec.name, BK.app.menus.stack.map(s => s.name).join(), BK.app.flow.track, document.querySelector('.racer-tile.sel')?.innerText.trim()].join('|'));
+    ok(race.toLowerCase() === 'racers|main|mars-colony|dario', 'the website\'s race link: the racers, on Dario, for a race on Mars Colony: ' + race);
+    await page.evaluate(() => BK.app.menus.reset('main'));
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'applink' } }));
     await wait(page, 400);
     const t = await page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, under: BK.app.menus.stack.map(s => s.name).join(), mode: BK.app.flow.mode, players: BK.app.flow.players, last: BK.app.save.data.last.track, dev: !!new URLSearchParams(location.search).get('track') }));
@@ -1303,7 +1314,7 @@ try {
   // 19. app-only rows and buttons (W4b): Quit, Full screen, Vibration, Play on TV, Share, Save picture, a TV, the cursor
   {
     // what an iPhone app offers (no quit, no window), and an Android TV app (no share, no haptics)
-    const PHONE = ['store', 'live', 'links', 'share', 'saveImage', 'haptics', 'externalDisplay', 'orientation', 'orientation.lock', 'padRumble'];
+    const PHONE = ['store', 'live', 'links', 'openExternal', 'share', 'saveImage', 'haptics', 'externalDisplay', 'orientation', 'orientation.lock', 'padRumble'];
     const TV = ['store', 'live', 'links', 'insets', 'padRumble'];
     const text = page => page.evaluate(() => document.querySelector('.menu-layer').innerText);
     const rowsOf = page => page.evaluate(() => [...document.querySelectorAll('.panel.options .opt')].filter(e => e.offsetParent).map(e => e.querySelector('span').textContent));
@@ -1448,6 +1459,10 @@ try {
       let rows = await rowsOf(page);
       ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Pause in portrait') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
         'W4b phone app: Vibration; no Full screen, Keyboard, Pause in portrait (the app holds landscape), or Play on TV yet: ' + rows.join(', '));
+      const p0 = (await posts(page)).length;
+      for (const row of ['Privacy policy', 'Support']) { await clickRow(page, row); await wait(page, 100); }
+      const pages = (await posts(page)).slice(p0).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join();
+      ok(pages === 'https://billionaire-kart.okgodoit.com/privacy/,https://billionaire-kart.okgodoit.com/support/', 'W4b phone app: Privacy policy and Support open the website\'s pages in the browser: ' + pages);
       ok(await optRow(page, 'Vibration') === 'Vibration On', 'W4b phone app: Vibration On by default');
       await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       await clickRow(page, 'Vibration'); await wait(page, 100);

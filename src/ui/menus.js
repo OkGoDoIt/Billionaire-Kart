@@ -15,7 +15,7 @@ import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track } from '../core/tally.js';
 import P from '../platform/platform.js';
-import { siteOrigin } from '../core/server.js';
+import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
@@ -494,7 +494,7 @@ export class Menus {
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
     const stage = h('div', { class: 'r-stage' });
-    const el = h('div', {}, this.header(heading || (n > 1 ? `Player ${player + 1}: pick your racer` : 'Pick your racer')),
+    const el = h('div', {}, ...(heading || n < 2 ? [this.header(heading || 'Pick your racer')] : [this.header(`Player ${player + 1}`, 'Pick your racer')]),   // who, and then what: on one line it ran over the racer on the turntable
       h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
     return {
       el, onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
@@ -780,6 +780,11 @@ export class Menus {
       : cycle('Automatic tricks', 'autoTrick', onoff);
     // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
     const portraitRow = !P.native || (touch && !P.has('orientation.lock'));
+    // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
+    // the browser, or with none (a TV), the address to open elsewhere
+    const pageRow = (label, page) => P.has('openExternal')
+      ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
+      : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
@@ -791,7 +796,8 @@ export class Menus {
       cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
       // only where there is something to delete, and not from a race's pause menu
-      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')))));
+      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
+      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;

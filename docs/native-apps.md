@@ -332,6 +332,7 @@ To do:
 - [ ] Owner: open a Play Console account. A new personal account must run a closed test with 12 testers for 14 days first.
 - [ ] Owner: create an upload key and keep it out of the repository. Set `bkKeystore`, `bkKeystorePassword`, `bkKeyAlias`, and `bkKeyPassword` in `~/.gradle/gradle.properties`, or the variables `BK_KEYSTORE`, `BK_KEYSTORE_PASSWORD`, `BK_KEY_ALIAS`, and `BK_KEY_PASSWORD`.
 - [ ] Build with `./gradlew :app:bundleRelease`. The file is `apps/android/app/build/outputs/bundle/release/app-release.aab`.
+- [x] The website's bare address goes on to the browser, although the link filter has to claim it (a room link has the same path). `MainActivity.toWebsite`
 - [ ] Once the release key exists, add `.well-known/assetlinks.json` with the SHA-256 fingerprint of the key Play signs with. The form is in architecture 5.6. Never publish the debug key's fingerprint. Until then, links to the site do not open the app by themselves.
 
 ### Desktop downloads

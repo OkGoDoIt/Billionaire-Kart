@@ -53,6 +53,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -121,6 +122,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
     private var pendingCamera: PermissionRequest? = null
     private var racing = false
+    /** The page asked for the screen sideways (a race). */
+    private var wantsLandscape = false
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -153,6 +156,11 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (pkg == null || (major != null && major < cfg.minWebViewMajor)) {
             showUpdateScreen(pkg?.packageName)
             keepSplash = false
+            return
+        }
+
+        if (Links.isNewLaunch(savedInstanceState != null, intent.flags) && toWebsite(intent)) {
+            finish()
             return
         }
 
@@ -368,7 +376,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
             caps.put("orientation")
-            if (!isInMultiWindowMode) caps.put("orientation.lock") // the system holds no lock for a window beside another app
+            // Held whatever way up the device is, on phones only. An upright tablet would show the race as a band across a
+            // black screen, so there the game asks the player to turn it. A window beside another app is never held.
+            if (form == "phone" && !isInMultiWindowMode) caps.put("orientation.lock")
         }
         if (haptics.available) caps.put("haptics")
         // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
@@ -542,6 +552,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      */
     private fun takeLink(intent: Intent?, warm: Boolean) {
         if (intent?.action != Intent.ACTION_VIEW) return
+        if (warm && toWebsite(intent)) return consumeLink()
         consumeLink()
         val link = Links.translate(intent.dataString, cfg.liveOrigin)
         if (link == null) {
@@ -554,6 +565,21 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             return
         }
         deliverLink(link)
+    }
+
+    /**
+     * A link to the website's front page goes on to the browser. The front page and a room link (`/?room=`) share the
+     * path that the manifest's filter matches, and before Android 15 no filter can tell them apart. Named, because the
+     * system would hand the link straight back to this app. False when it is no such link, or there is no browser (a TV).
+     */
+    private fun toWebsite(intent: Intent): Boolean {
+        if (intent.action != Intent.ACTION_VIEW || !Links.isWebsite(intent.dataString)) return false
+        val browser = CustomTabsClient.getPackageName(this, null) ?: return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, intent.data).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser))
+            Log.i(TAG, "link: the website, on to $browser")
+            true
+        } catch (e: ActivityNotFoundException) { false }
     }
 
     /** The activity's intent no longer carries the link, so nothing that reads it later opens the link again. */
@@ -617,11 +643,18 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Screen commands (3.6.8) ------------------------------------------------------------------------------------
 
-    /** `screen.orientation`: held sideways for a race on phones and tablets; never on TV, ChromeOS, or beside another app. */
+    /** `screen.orientation`: held sideways for a race on phones, and on tablets once they are sideways (an iPad does the
+        same); never on TV, ChromeOS, or beside another app. */
     private fun orientation(lock: String) {
         if (form != "phone" && form != "tablet") return
-        val want = if (lock == "landscape" && !isInMultiWindowMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        wantsLandscape = lock == "landscape"
+        holdOrientation()
+    }
+
+    private fun holdOrientation() {
+        val hold = wantsLandscape && !isInMultiWindowMode &&
+            (form == "phone" || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val want = if (hold) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (requestedOrientation != want) {
             requestedOrientation = want
             Log.i(TAG, "orientation ${if (want == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) "free" else "landscape"}")
@@ -844,6 +877,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         immersive()
+        holdOrientation()
     }
 
     /**

@@ -77,7 +77,7 @@ export function joinScreen(M, h, colors) {
     const i = f.devices.findIndex((d, j) => j >= from && !d.startsWith('phone'));
     if (i >= 0) {
       const takenBy = Object.fromEntries(f.racers.map((id, j) => [id, colors[j]]).filter((_, j) => j !== i));
-      M.open('racers', { player: i, takenBy, current: f.racers[i], title: n > 1 ? `Player ${i + 1}: pick your racer` : 'Pick your racer', onChoose: () => go(i + 1) });
+      M.open('racers', { player: i, takenBy, current: f.racers[i], onChoose: () => go(i + 1) });
       return;
     }
     if (n === 1) { f.joined = f.devices; f.devices = ['any']; }   // alone, every device drives, as it always has

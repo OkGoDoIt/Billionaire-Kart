@@ -114,16 +114,26 @@ jobs:
         id: package
         run: node scripts/package.mjs ${{ matrix.target }} --skip-game
 
-      # Ubuntu 23.10 and later (ubuntu-latest) block the unprivileged user namespaces Chromium's sandbox uses; allow
-      # them, so the smoke runs with the sandbox on (the app never ships --no-sandbox).
-      - name: Allow the Chromium sandbox (Linux)
+      # Linux, as players start it and always with the sandbox on: the installed .deb under Ubuntu's own block, the plain
+      # folder where there is none, and the folder inside Valve's container (apps/desktop/linux/check.sh)
+      - name: Make the .deb
         if: runner.os == 'Linux'
-        run: |
-          # (an image without the setting has no such block; if the sandbox still cannot start, the smoke says so)
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor user-namespace setting here"
-          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+        run: node scripts/deb.mjs x64
+
+      - name: The .deb starts, installed on this Ubuntu
+        if: runner.os == 'Linux'
+        run: linux/check.sh x64 deb
+
+      - name: The folder starts
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.package.outcome == 'success' }}
+        run: linux/check.sh x64 folder
+
+      - name: The folder starts as Steam starts it
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.package.outcome == 'success' }}
+        run: linux/check.sh x64 steam
 
       - name: Smoke test the package
+        if: runner.os != 'Linux'
         env:
           BK_SOFTWARE_GL: ${{ matrix.software_gl }}
           APP: out/${{ matrix.folder }}/${{ matrix.exe }}
@@ -131,9 +141,7 @@ jobs:
           result="$RUNNER_TEMP/smoke-${{ runner.os }}.json"   # an absolute path; on Windows it is D:\a\_temp\...
           rm -f "$result"
           code=0
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a "$APP" --smoke="$result" --smoke-timeout=300 || code=$?
-          elif [ "$RUNNER_OS" = macOS ]; then
+          if [ "$RUNNER_OS" = macOS ]; then
             # the last switch: without it macOS asks whether to reopen windows after a run that was cut off, and waits
             "$APP" --smoke="$result" --smoke-timeout=300 -ApplePersistenceIgnoreState YES || code=$?
           else
@@ -164,7 +172,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.name }}
-          path: apps/desktop/out/${{ matrix.archive }}
+          path: |
+            apps/desktop/out/${{ matrix.archive }}
+            apps/desktop/out/*.deb
           compression-level: 0
           retention-days: 7
 
@@ -174,7 +184,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-smoke-${{ matrix.name }}
-          path: ${{ runner.temp }}/smoke-${{ runner.os }}.*
+          path: ${{ runner.temp }}/smoke-${{ runner.os }}*.*
           if-no-files-found: ignore
           retention-days: 7
 

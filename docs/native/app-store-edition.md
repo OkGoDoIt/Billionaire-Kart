@@ -62,7 +62,7 @@ edition
   another result in the same simulated races, or other solid scenery on any track (built in a browser)
 
 `--quick` leaves out the races and the browser and takes seconds. `--built <folder>` checks a copy that is already built.
-CI runs the whole check on every pull request (`store-edition` in `checks.yml`), because an edit to any line the edition
+CI runs the whole check on every pull request (`store-edition` in `more-checks.yml`), because an edit to any line the edition
 changes can break it. When it does: run the check, then fix the swap, or look at the picture and list it.
 
 It cannot judge a joke or read a picture. A new line about a real person, or a name not yet in `banned`, is for people to

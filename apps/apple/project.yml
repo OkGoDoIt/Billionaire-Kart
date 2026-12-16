@@ -129,7 +129,7 @@ targets:
     sources:
       - path: MacTests
       - path: Mac
-        includes: [GameWindow.swift, MainMenu.swift, Pictures.swift]
+        includes: [GameWindow.swift, MainMenu.swift, Pictures.swift, RoomNews.swift, ShareMenu.swift, ThisMac.swift]
       - *shared
       - path: Mac/GameViewController.swift
       - path: Mac/DebugTools.swift

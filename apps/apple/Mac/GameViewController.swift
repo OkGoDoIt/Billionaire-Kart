@@ -118,6 +118,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         bridge.onHello = { [weak self] in
             guard let self else { return }
             self.bridge.send(event: "window.changed", data: ["mode": self.control.mode])
+            self.keyboard.tell()
         }
         let sleep = NSWorkspace.shared.notificationCenter
         for (name, event) in [(NSWorkspace.willSleepNotification, "app.pause"), (NSWorkspace.didWakeNotification, "app.resume")] {
@@ -229,7 +230,9 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         #else
         let fakeGameCenter = false
         #endif
-        _ = (rooms, invites)
+        dock = DockCall(rooms: rooms)
+        invites.suggest(name: ThisMac.firstName(), from: .computer)
+        pads = PadOffer.attach(to: bridge) { [config] in ShellConfig.origin(of: $0) == config.liveOrigin }
         services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
 
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
@@ -344,6 +347,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         bridge.pageChanged()
         device.pageChanged()
         menus.update(nil)
+        pads?.offer(nil)
         wantsAwake = false   // what a page asked for goes with it
         holdAwake()
         loader.didCommit()

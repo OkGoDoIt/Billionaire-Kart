@@ -193,6 +193,8 @@ try {
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, '%05d.jpg'), '-vf', `scale=${s.out || 1280}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(s.crf || 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '.mp4')]);
         // the one that plays by itself is sent at half the size to the browsers that can show it
         if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-c:v', 'libsvtav1', '-preset', '3', '-crf', '55', '-pix_fmt', 'yuv420p10le', '-movflags', '+faststart', '-an', join(OUT, name + '.av1.mp4')]);
+        // and a small one for an iPhone in Low Power Mode, which shows it as a moving picture (src/site/home.js)
+        if (name === 'hero') execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, name + '.mp4'), '-vf', 'scale=640:-2,fps=24', '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'veryslow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', join(OUT, name + '-small.mp4')]);
         execFileSync('magick', [join(frames, `${String(Math.round((s.poster || 0) * FPS)).padStart(5, '0')}.jpg`), '-resize', `${s.out || 1280}x`, '-quality', '78', join(OUT, name + '.webp')]);
         await rm(frames, { recursive: true });
       }

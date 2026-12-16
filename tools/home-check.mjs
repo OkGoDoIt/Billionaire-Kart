@@ -62,8 +62,9 @@ const BUSY = {
   '/api/leaderboard': { rows: [[107, 9999, 1.02e12], [4, 4821, 6.1e7], [0, 77, 2.4e7], [47, 3120, 8.2e6], [150, 615, 9.4e5]].map(([title, number, valuation], i) => ({ rank: i + 1, handle: { title, number }, valuation, current: valuation, races: 3, me: false })), me: null },
   '/api/stats': { finishes: 1284201, laps: 3852603, hits: 9120344, track: 'singularity-speedway', racer: 'larrysergey', records: TRACKS.map(t => ({ track: t.id, cc: 150, seconds: 117.65, racer: 'elon', handle: { title: 107, number: 9999 } })) },
 };
-async function open(path, { size = [1280, 800], ua, touch = false, standalone = false, scale = 1, context = {} } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, userAgent: ua, serviceWorkers: 'block', ...context });
+async function open(path, { size = [1280, 800], ua, touch = false, standalone = false, scale = 1, init, calm = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, userAgent: ua, serviceWorkers: 'block', reducedMotion: calm ? 'reduce' : 'no-preference' });
+  if (init) await ctx.addInitScript(init);
   if (standalone) await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -135,6 +136,31 @@ try {
     if (!await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) console.log('skip films: this browser (plain Chromium, on CI) has no H.264');
     else ok((await play('davos')).join() === 'track-davos' && (await play('international-waters')).join() === 'track-international-waters', 'a film plays when pressed, and only one at a time');
     await ctx.close();
+  }
+
+  /* ---------- the film behind the title, and the game behind Play ---------- */
+  {
+    const film = page => page.evaluate(() => { const f = document.querySelector('.hero-film'), v = f.querySelector('video'); return { on: !!v && !v.paused && f.classList.contains('on'), says: document.querySelector('.hero-pause').getAttribute('aria-label') }; });
+    const until = async (page, want) => { let s; for (let i = 0; i < 60; i++) { s = await film(page); if (want(s)) return true; await page.waitForTimeout(100); } console.log('  ', JSON.stringify(s)); return false; };
+    const a = await open('/');
+    ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'the film at the top plays by itself');
+    await a.page.click('.hero-pause'); ok(await until(a.page, s => !s.on && s.says === 'Play the film'), 'and stops when asked');
+    await a.page.click('.hero-pause'); ok(await until(a.page, s => s.on && s.says === 'Pause the film'), 'and goes on again');
+    // Play opens a game that is here already: the track picked in advance, and nothing big left to fetch
+    const next = await (async () => { for (let i = 0; i < 100; i++) { const t = await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')); if (t) return t; await a.page.waitForTimeout(100); } })();
+    await a.page.waitForTimeout(2500);
+    ok(await a.page.evaluate(t => performance.getEntriesByType('resource').some(r => r.name.endsWith(`/src/tracks/${t}.js`)) && performance.getEntriesByType('resource').some(r => r.name.endsWith('/vendor/three/build/three.core.js')), next), 'the game is fetched while someone looks around');
+    await a.page.goto(base + '/play'); ok(await a.page.evaluate(() => BKBoot.track) === next && !await a.page.evaluate(() => sessionStorage.getItem('bk-next-track')), 'and opens on the track that was fetched');
+    ok(!a.errors.length, `the console is clean${a.errors.length ? ': ' + a.errors.slice(0, 3).join('; ') : ''}`);
+    await a.ctx.close();
+    // a browser that refuses until it is touched (an iPhone in Low Power Mode)
+    const b = await open('/', { size: [390, 664], touch: true, init: () => { let touched = false; addEventListener('touchend', () => { touched = true; }, true); const real = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (touched) return real.call(this); this.pause(); return Promise.reject(new DOMException('no', 'NotAllowedError')); }; new MutationObserver(() => { for (const v of document.querySelectorAll('video[autoplay]')) v.removeAttribute('autoplay'); }).observe(document, { childList: true, subtree: true }); } });
+    ok(await until(b.page, s => !s.on && s.says === 'Play the film'), 'a film the browser refuses says so');
+    await b.page.touchscreen.tap(195, 260); ok(await until(b.page, s => s.on && s.says === 'Pause the film'), 'and starts at the first touch');
+    await b.ctx.close();
+    const c = await open('/', { calm: true });
+    await c.page.waitForTimeout(600); ok(!await c.page.evaluate(() => document.querySelector('.hero-film video')) && (await film(c.page)).says === 'Play the film', 'someone who asked for less motion gets the picture');
+    await c.ctx.close();
   }
 
   /* ---------- stores ---------- */

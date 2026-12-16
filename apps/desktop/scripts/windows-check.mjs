@@ -185,7 +185,7 @@ async function app() {
     // called back to the room
     const room = { code: 'BCDF', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', public: false, host: true, members: 1, capacity: 8, phase: 'lobby', title: 'Sam’s room', joined: null, holdMs: 120000 };
     await tell(c, 'room.state', { room });
-    spawn('notepad', [], { detached: true, stdio: 'ignore' }).unref();
+    spawn('charmap', [], { detached: true, stdio: 'ignore' }).unref();
     if (await until(() => c.run('!document.hasFocus()'), 15000)) {
       await tell(c, 'room.state', { room: { ...room, members: 2, joined: 'Kim' } });
       ok(await until(() => /room news: joined 1/.test(read()), 5000), 'a friend who joins is news while another window is in front');
@@ -195,7 +195,7 @@ async function app() {
       await sleep(1500); picture('starting');
       note('log', read().split('\n').filter(l => /notification|room news/.test(l)).join(' | '));
     } else note('no other window took the keyboard: the news was not tried');
-    spawnSync('taskkill', ['/f', '/im', 'notepad.exe']);
+    spawnSync('taskkill', ['/f', '/im', 'charmap.exe']);
 
     // the graphics process dies twice
     const drawing = async () => { const f = () => c.run('BK.gfx.renderer.getContext().isContextLost() ? 0 : BK.gfx.renderer.info.render.frame'); const a = await f(); await sleep(4000); const b = await f(); return b && b !== a; };

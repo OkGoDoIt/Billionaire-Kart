@@ -20,3 +20,18 @@ Written on 16 December 2026. The code is in `apps/apple/TV`, `apps/apple/Shared/
 6. **The Apple TV app takes links** (`links`; amendments 19 and 28 say that it does not): `bkart://open/…`, which its Top Shelf uses. It reads `shortcuts.state` for the
    cup that can be continued.
 7. **Notice `tv.pads`** goes from `pads.js` to the Apple TV app's log only: what WebKit lists, and what the game sees of it.
+
+## Where this stands (paused on 16 December 2026)
+
+Run in the tvOS 27 Simulator, with controllers made by the Debug build (`pad add …`), never with real ones: WebKit lists a remote with an empty mapping and the
+game does not see it; a race with the remote alone; one controller beside the remote; the number light's message; a pretend controller's rumble in the log; the
+screen with Try again after five crashes, and Try again; four players. Run in Chromium: the first nine cases of `--only tv`.
+
+Written, type-checked, and not run:
+
+- The fix for a controller's press that counted twice. The Simulator showed the fault, also for X, which counted as Play/Pause. The fix came after that run.
+- The thumb on the remote. In the Simulator it steered nowhere; the way it listens was changed after that. Its row in Options does not exist.
+- The save in iCloud, links into the app, and the Top Shelf. The Top Shelf built, but nobody has seen it on the Home Screen.
+- The cases for the thumb and for a phone beside the remote in `--only tv`, and that whole file after the merges.
+- `install.mjs` past its search for an Apple TV, the Release build for a device, and the Apple TV step in `apps.yml`. That step is in the iPhone job and can turn it red.
+- The couch features on the TV, and text sizes with two, three, and four panes.

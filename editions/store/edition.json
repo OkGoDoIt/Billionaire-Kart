@@ -3,12 +3,205 @@
     "index.html": [
       ["<meta property=\"og:image\" content=\"https://billionaire-kart.okgodoit.com/assets/og.jpg\">\n", ""]
     ],
+    "src/content/handles.js": [
+      ["'TED Talker'", "'Headset Mic Guy'"],
+      ["'Soylent Sipper'", "'Lunch Drinker'"],
+      ["'Macro Doser'", "'Supplement Stack'"],
+      ["'Monopoly Man'", "'Top Hat Tycoon'"],
+      ["'Subtweet'", "'Vague Poster'"],
+      ["'Quote Tweet'", "'Quote Poster'"]
+    ],
     "src/content/tracks.js": [
       ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],
       ["name: 'WeWork Memorial'", "name: 'WeWere Memorial'"]
     ],
-    "src/content/racer-words.js": [
-      ["name: 'Elon'", "name: 'Melon'"]
+    "src/models/props-apple-park-gags.js": [
+      ["'JOBS MAUSOLEUM'", "'KEYNOTE MAUSOLEUM'"],
+      ["'ONE MORE THING'", "'ONE LAST SLIDE'"],
+      ["'INSERT PROFIT'", "'VISITOR PARKING'"],
+      ["'27¢'", "'$40'"],
+      ["'FROM YOUR $1'", "'FIRST 10 MINUTES'"],
+      ["'STEERING PENALTY'", "'STEERING COMMITTEE'"],
+      ["'€500M FOR THE TURN SIGNAL'", "'STILL WEIGHING THE OPTIONS'"],
+      ["'DESIGN DIVORCE'", "'DESIGN REORG'"],
+      ["'HE GOT THE PORTS'", "'THEY GOT THE PORTS'"]
+    ],
+    "src/models/props-apple-park-gallery-parody.js": [
+      ["'MACOS ESTIMATE: ONE LAP REMAINING'", "'ESTIMATE: ONE LAP REMAINING'"],
+      ["'APPLE III'", "'COMPUTER III'"],
+      ["'Touch Bar'", "'Key strip'"],
+      ["'PIPPIN MATCHMAKING'", "'CONSOLE MATCHMAKING'"],
+      ["'LISA'", "'BRENDA'"]
+    ],
+    "src/models/props-apple-park-garden.js": [
+      ["'BLUE BUBBLES'", "'DIRECT MESSAGE'"],
+      ["'GREEN BUBBLES'", "'REPLY ALL'"]
+    ],
+    "src/models/props-apple-park-glass.js": [
+      ["'Liquid Glass polished lane'", "'Polished glass lane'"],
+      ["'LIQUID GLASS'", "'GLASS FLOOR'"]
+    ],
+    "src/models/props-apple-park-labs.js": [
+      ["'Titan Manual Override wayfinding'", "'Manual Override wayfinding'"],
+      ["'Titan roof test deck'", "'Roof test deck'"],
+      ["'Titan test deck trestles'", "'Test deck trestles'"],
+      ["'Canceled Project Titan test vehicle'", "'Canceled test vehicle'"],
+      ["'PROJECT TITAN'", "'PROJECT SOMEDAY'"],
+      ["'CUPERTINO → OpenAI'", "'THIS CAMPUS → NEXT CAMPUS'"]
+    ],
+    "src/models/props-apple-park-plaza-parody.js": [
+      ["'U2'", "'LP'"],
+      ["'FREE U2'", "'FREE ALBUM'"],
+      ["'PING BACKSTAGE'", "'FAN NETWORK'"],
+      ["'iMAC ICE CREAM'", "'DESKTOP ICE CREAM'"],
+      ["'AIRPOWER'", "'WIRELESS POWER'"],
+      ["'THINK DIFFERENT • TERMS APPLY'", "'THINK OTHERWISE • TERMS APPLY'"],
+      ["'BIG BROTHER+'", "'BIG BOSS+'"],
+      ["'BIG BROTHER'", "'BIG BOSS'"],
+      ["'IN YOUR POCKET'", "'ALL SKIPPED'"],
+      ["'Snow Leopard ", "'Snooze Leopard "],
+      ["'SNOW LEOPARD'", "'SNOOZE LEOPARD'"],
+      ["'OS X 10.6'", "'NAP 10.6'"]
+    ],
+    "src/models/props-apple-park-race-parody.js": [
+      ["'MAC MINI. MAX CRAWL.'", "'MINI BOX. MAX CRAWL.'"],
+      ["'FACE ID FAILED'", "'FACE SCAN FAILED'"],
+      ["'U2'", "'LP'"],
+      ["'ONE MORE THING … LAP 4 SOLD SEPARATELY'", "'BUT WAIT … LAP 4 SOLD SEPARATELY'"],
+      ["'WELCOME TO THE WALLED GARDEN'", "'WELCOME. PLEASE SIGN THE NDA.'"],
+      ["'OPEN PLAN. CLOSED PLATFORM.'", "'OPEN PLAN. CLOSED DOORS.'"],
+      ["'GENIUS BAR: WAIT TIME 3 LAPS'", "'HELP DESK: WAIT TIME 3 LAPS'"],
+      ["'IT JUST WORKS. TERMS APPLY.'", "'IT MOSTLY WORKS. TERMS APPLY.'"],
+      ["'GREEN BUBBLES REPORT TO HR'", "'REPLY-ALLS REPORT TO HR'"],
+      ["'DESIGNED IN CALIFORNIA'", "'REDESIGNED IN CALIFORNIA'"],
+      ["'EU LEFT ON READ'", "'LEGAL LEFT ON READ'"],
+      ["'STAGE MANAGER NEEDS A STAGE'", "'OFFICE MANAGER NEEDS AN OFFICE'"],
+      ["'SIGN IN WITH APPLE. AGAIN.'", "'SIGN IN WITH YOUR BADGE. AGAIN.'"],
+      ["'ONE MORE THING: THE DRIVE BACK'", "'ONE LAST MEETING: THE DRIVE BACK'"],
+      ["'Apple Park barrier wraps'", "'Cupertino barrier wraps'"]
+    ],
+    "src/models/props-apple-park-roof-eggs.js": [
+      ["'FORMERLY: MAC PRO'", "'FORMERLY: A WORKSTATION'"]
+    ],
+    "src/models/props-apple-park-roof-parody.js": [
+      ["'CLOSE YOUR RINGS'", "'MIND YOUR RINGS'"],
+      ["'iMAC G4 SOLAR FARM'", "'DESK LAMP SOLAR FARM'"],
+      ["'FIND MY KART'", "'WHERE’S MY KART'"],
+      ["'FORMER DARK SKY DIVISION'", "'FORMER WEATHER DIVISION'"],
+      ["'iPOD HI-FI'", "'OFFICE HI-FI'"],
+      ["'iPOD WINDSOCKS • $29'", "'KNITTED WINDSOCKS • $29'"]
+    ],
+    "src/models/props-apple-park-sideload.js": [
+      ["'Sideload service paving'", "'Side door service paving'"],
+      ["'Planted sideload splitter'", "'Planted side door splitter'"],
+      ["'SIDELOAD / EU SERVICE LANE'", "'SIDE DOOR / INTERNS & DELIVERIES'"],
+      ["'SIDELOAD'", "'SIDE DOOR'"],
+      ["'EU SERVICE LANE'", "'INTERNS & DELIVERIES'"]
+    ],
+    "src/models/props-apple-park-vision-theater.js": [
+      ["'VISION-ISH PRO'", "'TUNNEL VISION'"],
+      ["'Vision-ish Pro'", "'Tunnel Vision'"]
+    ],
+    "src/race/items.js": [
+      ["'Viral Tweet'", "'Viral Post'"]
+    ],
+    "src/tracks/apple-park.js": [
+      ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],
+      ["'IN-APP'", "'EMPLOYEES'"],
+      ["'OUTSIDE CHECKOUT'", "'VISITORS'"],
+      ["'27% EXIT TOLL'", "'BADGE DECLINED'"]
+    ],
+    "src/tracks/bliss-hills.js": [
+      ["'I MISS CLIPPY'", "'I MISS MY MODEM'"],
+      ["'A/S/L?'", "'ROFL'"],
+      ["\"YOU'VE GOT MAIL\"", "'INBOX (9,999)'"],
+      ["['ZUNE', 'CLIPPY', 'VISTA', 'WINDOWS PHONE', 'GOOGLE+', 'INTERNET EXPLORER']", "['THE OTHER MP3 PLAYER', 'THE PAPER CLIP', 'THE BIG UPDATE', 'THE THIRD PHONE', 'THAT SOCIAL NETWORK', 'THE OLD BROWSER']"],
+      ["'MINESWEEPER'", "'MINEFIELD'"],
+      ["'ZUNES'", "'FRIENDS'"]
+    ],
+    "src/tracks/boring-tunnel.js": [
+      ["'MINDPONG'", "'BRAIN TENNIS'"],
+      ["'ROADSTER 2 PICKUP'", "'SPORTS CAR PICKUP'"],
+      ["'NOT A FLAMETHROWER'", "'NOT A LEAF BLOWER'"],
+      ["'HYPERLOOP SOON'", "'VACUUM TUBE SOON'"]
+    ],
+    "src/tracks/burning-circuit.js": [
+      ["'THE ORGY DOME'", "'THE NAP DOME'"],
+      ["'CONSENT IS SEXY'", "'NAPPING IS NETWORKING'"],
+      ["'ASK FIRST. ALWAYS.'", "'KNOCK FIRST. ALWAYS.'"],
+      ["'EL PULPO MECÁNICO'", "'THE TIN OCTOPUS'"],
+      ["'ROBOT HEART'", "'ROBOT SPLEEN'"],
+      ["'OPULENT TEMPLE OF NOISE'", "'AFFLUENT TEMPLE OF NOISE'"],
+      ["'CAMP QUESTIONMARK'", "'CAMP NO COMMENT'"],
+      ["'WELCOME TO BLACK ROCK CITY'", "'WELCOME TO BEIGE ROCK CITY'"],
+      ["'EGO DEATH (VIP ENTRANCE)'", "'EGO CHECK (VIP ENTRANCE)'"],
+      ["'NOT A FLAMETHROWER'", "'NOT A LEAF BLOWER'"],
+      ["'- LARRY & SERGEY'", "'- LORRY & SURGE'"],
+      ["'BURNING MAN IS SILICON VALLEY'", "'THE DESERT IS SILICON VALLEY'"],
+      ["'- ELON MUSK'", "'- MELON'"]
+    ],
+    "src/tracks/capitol-hill.js": [
+      ["'DOES TIKTOK USE WIFI?'", "'DOES THE APP USE WIFI?'"],
+      ["'IMPEACHMENT TRIAL II'", "'ETHICS HEARING II'"],
+      ["'57 GUILTY · 43 NOT GUILTY'", "'57 AWAKE · 43 NAPPING'"],
+      ["'67 NEEDED · ACQUITTED'", "'67 NEEDED · ADJOURNED'"],
+      ["'JANUARY 6, 2021', 'ELECTORAL COUNT'", "'THE ALL-NIGHT SESSION', 'COUNTING THE DONORS'"]
+    ],
+    "src/tracks/crypto-cove.js": [
+      ["'FUNDS ARE SAFU'", "'FUNDS ARE SAFE-ISH'"],
+      ["'FUNDS ARE SAFU (PROBABLY)'", "'FUNDS ARE SAFE (PROBABLY)'"],
+      ["'WEN LAMBO'", "'WEN YACHT'"],
+      ["'THIS IS GOOD FOR BITCOIN'", "'THIS IS GOOD FOR CRYPTO'"],
+      ["'ONE TWEET FROM ZERO'", "'ONE POST FROM ZERO'"],
+      ["'FDIC INSURED (IT IS NOT)'", "'FULLY INSURED (IT IS NOT)'"],
+      ["'LFG'", "\"LET'S GO\""],
+      ["'FINALLY GOT THE LAMBO'", "'FINALLY GOT THE SUPERCAR'"]
+    ],
+    "src/tracks/datacenter-dash.js": [
+      ["'ONE MORE THING...'", "'ONE LAST SLIDE...'"],
+      ["'DEEPTHIRST DEVDAY · LIVE'", "'DEEPTHIRST KEYNOTE · LIVE'"]
+    ],
+    "src/tracks/davos.js": [
+      ["'GLOBAL SHAPERS GYM'", "'THOUGHT LIFTERS GYM'"],
+      ["'A SPIRIT OF DIALOGUE'", "'A SPIRIT OF MONOLOGUE'"]
+    ],
+    "src/tracks/international-waters.js": [
+      ["'FAIR & BALANCED'", "'FAIR & UNBALANCED'"]
+    ],
+    "src/tracks/mars-colony.js": [
+      ["'OCCUPY MARS (LEAVE EARTH ON READ)'", "'SETTLE MARS (LEAVE EARTH ON READ)'"],
+      ["'FULL SELF-DRIVING'", "'DRIVES ITSELF'"],
+      ["'@GROK'", "'@CHATBOT'"]
+    ],
+    "src/tracks/silicon-valley.js": [
+      ["'HOOVER TOWER'", "'DONOR TOWER'"],
+      ["'THE FARM · PARKING $47'", "'THE RANCH · PARKING $47'"],
+      ["'THE FARM'", "'THE RANCH'"],
+      ["'SAND HILL CAPITAL'", "'SANDPIT CAPITAL'"]
+    ],
+    "src/tracks/singularity-speedway.js": [
+      ["'SAM 2.0'", "'SLAM 2.0'"],
+      ["'PRIME BEZOS'", "'PRIME BESOS'"],
+      ["'MR. TEAMS'", "'MR. STRATUS'"],
+      ["'SAFETY DARIO'", "'SAFETY DAREO'"],
+      ["'DR. DEMIS'", "'DR. DEMOS'"],
+      ["'THE DONALD'", "'THE TROMP'"],
+      ["'TIM APPLE'", "'THE BAKER'"],
+      ["'PAGE & BRIN'", "'LORRY & SURGE'"],
+      ["'BILL G.'", "'PHIL 1.0'"],
+      ["'LARRY E.'", "'CAPT. ELISION'"],
+      ["'RUPERT M.'", "'MUDROCK'"],
+      ["'NEED $7 TRILLION. VENMO OK.'", "'NEED $7 TRILLION. CASH OK.'"],
+      ["'COPILOT: NOW IN YOUR TOASTER'", "'AI: NOW IN YOUR TOASTER'"]
+    ],
+    "src/tracks/wework-memorial.js": [
+      ["name: 'WeWork Memorial'", "name: 'WeWere Memorial'"],
+      ["'WEWORK MEMORIAL'", "'WEWERE MEMORIAL'"],
+      ["'DO WHAT", "'RENT WHAT"],
+      ["'ELEVATE THE WORLD’S CONSCIOUSNESS'", "'ELEVATE THE WORLD’S RENT'"]
+    ],
+    "src/ui/online.js": [
+      ["'Google Play'", "'the App Store'"]
     ]
   },
   "remove": [
@@ -37,7 +230,11 @@
     "wework", "neumann",
     "burning man", "black rock city", "robot heart", "pulpo", "camp questionmark", "opulent temple", "orgy", "consent is sexy", "macro doser",
     "lambo", "lamborghini", "venmo", "soylent", "ted talker", "monopoly man", "global shapers", "stanford", "hoover tower", "uber", "airbnb", "coinbase", "binance", "ftx",
-    "safari", "chrome", "firefox", "playstation", "nintendo", "mario"
+    "safari", "chrome", "firefox", "playstation", "nintendo", "mario",
+    "tweet", "subtweet", "feeling lucky", "don’t be evil", "where do you want to go today", "free and always will be", "the world’s information", "there’s a pass for that", "holding it wrong",
+    "one more thing", "it just works", "designed in california", "in your pocket", "close your rings", "In-App", "outside checkout", "green bubbles", "blue bubbles",
+    "vision-ish pro", "you've got mail", "not a flamethrower", "do what you love", "spirit of dialogue", "bitcoin", "safu", "fdic", "lfg",
+    "devday", "bathroom breaks", "my wife", "antichrist", "the jury", "impeachment", "january 6", "ego death"
   ],
   "allowed": [
     { "file": "src/tracks/capitol-hill.js", "text": "BILL: 4,000 PAGES. READ: 0", "why": "a bill before Congress" },

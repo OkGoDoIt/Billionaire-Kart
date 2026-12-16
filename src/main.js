@@ -127,6 +127,8 @@ if (q.get('view') === 'kart') {
     q.delete('go'); q.delete('room');
     history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
     app.menus.reset('main'); app.goOnline(go);
+    // the reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
+    if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
   }
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});

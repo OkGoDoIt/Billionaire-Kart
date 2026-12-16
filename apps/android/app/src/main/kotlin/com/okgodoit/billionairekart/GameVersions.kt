@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /** One file of a version, by content. */
 data class GameFile(val hash: String, val size: Int)
@@ -79,6 +80,8 @@ class GameVersions(
     enabled: Boolean,
     private val post: (() -> Unit) -> Unit,
     private val log: (String) -> Unit,
+    /** The time of day, ms. */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private class Kept(val sha: String, var tries: Int = 0, /** The site serves it although it is older than the app's own copy. */ var asked: Boolean = false)
     private class Job { @Volatile var stopped = false; val open: MutableSet<HttpURLConnection> = Collections.newSetFromMap(ConcurrentHashMap()); lateinit var thread: Thread }
@@ -96,6 +99,10 @@ class GameVersions(
     private var next: Kept? = null
     private var good: Kept? = null
     private var bad = listOf<String>()
+    /** The last one that used up its tries, and when: left alone for a day, unless a player asks for it. */
+    private var later: Pair<String, Long>? = null
+    /** Versions that did not start since this launch: not again by themselves until the next one. */
+    private val benched = HashSet<String>()
     @Volatile private var job: Job? = null
     val updating get() = job != null
     /** How one file is fetched from the site (path and query, most bytes); the tests put a stand-in here. */
@@ -111,6 +118,7 @@ class GameVersions(
                 good = one("good")
                 if (s.optString("shipped") == shipped.sha) {
                     bad = s.optJSONArray("bad")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+                    later = s.optJSONObject("later")?.let { it.getString("sha") to it.getLong("at") }
                 } else { // the app itself was updated: its own copy, unless a download is newer still
                     next?.asked = false
                     good?.asked = false
@@ -127,11 +135,12 @@ class GameVersions(
         if (!enabled) return shipped
         for (isNext in listOf(true, false)) {
             val want = (if (isNext) next else good) ?: continue
+            if (want.sha in benched) continue
             val spent = want.tries >= LAUNCHES
             val v = if (spent) null else open(want.sha)
             if (v != null && (v.at > shipped.at || want.asked)) return v
             log("versions: ${want.sha.take(7)} dropped (${if (v != null) "the app came with a newer one" else if (spent) "it never started" else "not complete"})")
-            if (spent) blame(want.sha)
+            if (spent) later = want.sha to now()
             if (isNext) next = null else good = null
             save()
         }
@@ -144,26 +153,61 @@ class GameVersions(
         next?.takeIf { it.sha == v.sha }?.let { it.tries++; save() }
     }
 
+    /** The player left while it was loading: if it never comes back from there, that says nothing about the version. */
+    @Synchronized fun left() {
+        next?.takeIf { it.sha == running.sha && it.tries > 0 }?.let { it.tries--; save() }
+    }
+
     /** It reached the title: the one to go back to from now on. */
     @Synchronized fun booted(v: GameVersion) {
-        val n = next?.takeIf { it.sha == v.sha } ?: return
+        benched -= v.sha
+        val n = next?.takeIf { it.sha == v.sha }
+        if (n == null) {
+            good?.takeIf { it.sha == v.sha && it.tries > 0 }?.let { it.tries = 0; save() }
+            return
+        }
         good = Kept(n.sha, 0, n.asked)
         next = null
+        later = null
         save()
         clean(null)
     }
 
-    /** It did not. Never again this commit. */
-    @Synchronized fun failed(v: GameVersion, why: String) {
+    /**
+     * It did not, and the one before it loads instead. [broken]: the game's own code failed. Only that, in a version that
+     * has never started and with every file intact, rules the commit out for good. Anything else (a slow start, a lost
+     * process) may be this device's moment: it gets another try at the next launch, and after two in a row a day later,
+     * or whenever a player goes online.
+     */
+    @Synchronized fun failed(v: GameVersion, why: String, broken: Boolean = false) {
         if (!v.downloaded) return
-        log("versions: ${v.sha.take(7)} would not start ($why)")
-        blame(v.sha)
-        if (next?.sha == v.sha) next = null
-        if (good?.sha == v.sha) good = null
+        val proven = good?.takeIf { it.sha == v.sha }
+        val damaged = sweep(v)
+        val out = damaged == 0 && broken && proven == null
+        log("versions: ${v.sha.take(7)} would not start ($why${if (damaged > 0) "; $damaged damaged files removed" else ""})")
+        if (out) bad = (bad + v.sha).takeLast(5)
+        else if (damaged == 0) {
+            benched += v.sha
+            proven?.let { it.tries++ }
+        }
+        // damaged: the next check fetches what is missing, and it is as new
+        fun over(k: Kept?) = k != null && k.sha == v.sha && (out || damaged > 0 || k.tries >= LAUNCHES)
+        val spent = over(next) || over(good)
+        if (over(next)) next = null
+        if (over(good)) good = null
+        if (spent && !out && damaged == 0) later = v.sha to now()
         save()
     }
 
-    private fun blame(sha: String) { if (sha !in bad) bad = (bad + sha).takeLast(5) }
+    /**
+     * Removes every downloaded file of this version that is not what it should be (worn storage, a write cut short);
+     * returns how many. Reading them all is worth it only once something has gone wrong.
+     */
+    private fun sweep(v: GameVersion): Int = v.found!!.values.filterIsInstance<File>().distinct().count {
+        val whole = try { sha256(it.readBytes()) == it.name } catch (e: IOException) { false }
+        if (!whole) it.delete()
+        !whole
+    }
 
     /** Where a file with this content is (a path in the shipped copy, or a [File]), or null. */
     private fun have(f: GameFile): Any? = pathOfHash[f.hash] ?: File(dir, "f/${f.hash}").takeIf { it.length() == f.size.toLong() && it.isFile }
@@ -223,8 +267,12 @@ class GameVersions(
         if (!GameManifest.SHA.matches(live)) throw IOException("the site did not answer with a version") // a sign-in page, an error page
         if (live == run.sha && run.missing.isEmpty()) return "current"
         synchronized(this) {
-            if (live == next?.sha && open(live) != null) return "ready"
-            if (live in bad) throw IOException("${live.take(7)} did not start on this device before")
+            if (live in bad) throw IOException("${live.take(7)} does not work on this device")
+            if (!online && (live in benched || later?.let { it.first == live && abs(now() - it.second) < LATER_MS } == true)) {
+                log("versions: ${live.take(7)} did not start here; not again yet")
+                return "current"
+            }
+            if (live == next?.sha && live !in benched && open(live) != null) return "ready"
         }
         val text = String(get("bundle.json", GameManifest.MAX_BYTES))
         val m = GameManifest.read(text) ?: throw IOException("the site did not answer with a list of files")
@@ -263,6 +311,7 @@ class GameVersions(
             write(File(dir, "${m.sha}.json"), text.toByteArray())
             if (open(m.sha) == null) throw IOException("not complete after all")
             next = Kept(m.sha, 0, m.at <= shipped.at)
+            benched -= m.sha // only a player going online gets here with one of those
             save() // the switch: from here on pick() gives the new version
         }
         log("versions: ${m.sha.take(7)} is ready")
@@ -320,6 +369,7 @@ class GameVersions(
     private fun save() {
         fun one(k: Kept?) = k?.let { JSONObject().put("sha", it.sha).put("tries", it.tries).put("asked", it.asked) } ?: JSONObject.NULL
         val s = JSONObject().put("v", 1).put("shipped", shipped.sha).put("next", one(next)).put("good", one(good)).put("bad", JSONArray(bad))
+            .put("later", later?.let { JSONObject().put("sha", it.first).put("at", it.second) } ?: JSONObject.NULL)
         try { write(File(dir, "state.json"), s.toString().toByteArray()) } catch (e: IOException) { log("versions: state not written: ${e.message}") }
     }
 
@@ -339,8 +389,10 @@ class GameVersions(
         /** The newest bridge contract this app speaks. */
         const val CONTRACT = 1
         const val METERED_MAX = 10L shl 20
-        /** Launches a new version gets to reach the title. */
+        /** Starts a version gets to reach the title. */
         const val LAUNCHES = 2
+        /** One that used them up is left alone this long, unless a player asks for it. */
+        const val LATER_MS = 24 * 3_600_000L
         private const val AT_ONCE = 4
         private const val FILE_TRIES = 3
         private const val TIMEOUT_MS = 30_000

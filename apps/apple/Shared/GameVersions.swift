@@ -85,8 +85,9 @@ struct GameManifest {
 
     @objc func pick() -> GameVersion { shipped }
     @objc func loading(_ v: GameVersion) {}
+    @objc func left() {}
     @objc func booted(_ v: GameVersion) {}
-    @objc func failed(_ v: GameVersion, why: String) {}
+    @objc func failed(_ v: GameVersion, why: String, broken: Bool) {}
     @objc func stop() -> Bool { false }
     /// The file for a path of a downloaded version; nil means the shipped copy answers.
     @objc func downloadedFile(_ path: String) -> URL? { nil }
@@ -98,7 +99,8 @@ struct GameManifest {
     /// The newest bridge contract this app speaks.
     static let contract = 1
     static let meteredMaxBytes = 10 << 20
-    static let launches = 2                // launches a new version gets to reach the title
+    static let launches = 2                // starts a version gets to reach the title
+    static let laterFor: TimeInterval = 86_400   // one that used them up is left alone this long, unless a player asks for it
     static let atOnce = 4, fileTries = 3
     @objc static let canUpdate = true
 
@@ -114,6 +116,12 @@ struct GameManifest {
         var next: Kept?
         var good: Kept?
         var bad: [String] = []
+        var later: Later?
+    }
+    /// The last one that used up its tries, and when.
+    private struct Later: Codable {
+        var sha: String
+        var at: Date
     }
     struct Failure: LocalizedError {
         let errorDescription: String?
@@ -125,6 +133,8 @@ struct GameManifest {
     private let enabled: Bool
     private let pathOfHash: [String: String]
     private var state: State
+    /// Versions that did not start since this launch: not again by themselves until the next one.
+    private var benched: Set<String> = []
     private var job: Task<String, Never>?
     private let lock = NSLock()
     private var current: GameVersion
@@ -137,6 +147,8 @@ struct GameManifest {
     @objc var metered = false
     /// How one file is fetched from the site (path and query, most bytes); the tests put a stand-in here.
     var fetch: (String, Int) async throws -> Data
+    /// The time of day; the tests put their own here.
+    var now: () -> Date = { Date() }
 
     @objc init(shipped root: URL, dir: URL, origin: String) {
         self.root = root
@@ -157,6 +169,7 @@ struct GameManifest {
             s.next?.asked = false
             s.good?.asked = false
             s.bad = []
+            s.later = nil
             state = s
             save()
         } else {
@@ -170,12 +183,12 @@ struct GameManifest {
     @objc func pick() -> GameVersion {
         guard enabled else { return shipped }
         for which in [\State.next, \State.good] {
-            guard let want = state[keyPath: which] else { continue }
+            guard let want = state[keyPath: which], !benched.contains(want.sha) else { continue }
             let v = want.tries < GameVersions.launches ? open(want.sha) : nil
             if let v, v.at > shipped.at || want.asked { return v }
             let spent = want.tries >= GameVersions.launches
             BKLog.say("versions: \(want.sha.prefix(7)) dropped (\(v != nil ? "the app came with a newer one" : spent ? "it never started" : "not complete"))")
-            if spent { blame(want.sha) }
+            if spent { state.later = Later(sha: want.sha, at: now()) }
             state[keyPath: which] = nil
             save()
         }
@@ -191,31 +204,66 @@ struct GameManifest {
         }
     }
 
+    /// The player left while it was loading: if it never comes back from there, that says nothing about the version.
+    @objc func left() {
+        guard let next = state.next, next.sha == running.sha, next.tries > 0 else { return }
+        state.next?.tries -= 1
+        save()
+    }
+
     /// It reached the title: the one to go back to from now on.
     @objc func booted(_ v: GameVersion) {
-        guard let next = state.next, next.sha == v.sha else { return }
+        benched.remove(v.sha)
+        guard let next = state.next, next.sha == v.sha else {
+            if let good = state.good, good.sha == v.sha, good.tries > 0 {
+                state.good?.tries = 0
+                save()
+            }
+            return
+        }
         state.good = Kept(sha: next.sha, asked: next.asked)
         state.next = nil
+        state.later = nil
         save()
         clean()
     }
 
-    /// It did not. Never again this commit.
-    @objc func failed(_ v: GameVersion, why: String) {
+    /// It did not, and the one before it loads instead. `broken`: the game's own code failed. Only that, in a version that
+    /// has never started and with every file intact, rules the commit out for good. Anything else (a slow start, a lost
+    /// process) may be this device's moment: it gets another try at the next launch, and after two in a row a day later,
+    /// or whenever a player goes online.
+    @objc func failed(_ v: GameVersion, why: String, broken: Bool) {
         guard v.downloaded else { return }
-        BKLog.say("versions: \(v.sha.prefix(7)) would not start (\(why))")
-        blame(v.sha)
-        if state.next?.sha == v.sha { state.next = nil }
-        if state.good?.sha == v.sha { state.good = nil }
+        let proven = state.good?.sha == v.sha, damaged = sweep(v), out = damaged == 0 && broken && !proven
+        BKLog.say("versions: \(v.sha.prefix(7)) would not start (\(why)\(damaged > 0 ? "; \(damaged) damaged files removed" : ""))")
+        if out {
+            state.bad = (state.bad + [v.sha]).suffix(5)
+        } else if damaged == 0 {
+            benched.insert(v.sha)
+            if proven { state.good?.tries += 1 }
+        }
+        for which in [\State.next, \State.good] {
+            guard let it = state[keyPath: which], it.sha == v.sha, out || damaged > 0 || it.tries >= GameVersions.launches else { continue }
+            state[keyPath: which] = nil      // damaged: the next check fetches what is missing, and it is as new
+            if !out && damaged == 0 { state.later = Later(sha: v.sha, at: now()) }
+        }
         save()
     }
 
+    /// Removes every downloaded file of this version that is not what it should be (worn storage, a write cut short);
+    /// returns how many. Reading them all is worth it only once something has gone wrong.
+    private func sweep(_ v: GameVersion) -> Int {
+        Set(v.files.filter { v.found[$0.key] == file("f/" + $0.value.hash) }.map(\.value.hash)).filter { hash in
+            let url = file("f/" + hash)
+            if let data = try? Data(contentsOf: url), GameVersions.hash(data) == hash { return false }
+            try? FileManager.default.removeItem(at: url)
+            return true
+        }.count
+    }
+    private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
     /// The file for a path of a downloaded version; nil means the shipped copy answers, or there is none.
     @objc func downloadedFile(_ path: String) -> URL? { running.found[path] }
-
-    private func blame(_ sha: String) {
-        if !state.bad.contains(sha) { state.bad = (state.bad + [sha]).suffix(5) }
-    }
 
     private func file(_ name: String) -> URL { dir.appendingPathComponent(name) }
 
@@ -287,8 +335,12 @@ struct GameManifest {
         let live = String(decoding: try await fetch("version.txt", 100), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard live.range(of: #"\A[0-9a-f]{40}\z"#, options: .regularExpression) != nil else { throw Failure("the site did not answer with a version") }   // a sign-in page, an error page
         if live == run.sha && run.missing.isEmpty { return "current" }
-        if live == state.next?.sha && open(live) != nil { return "ready" }
-        if state.bad.contains(live) { throw Failure("\(live.prefix(7)) did not start on this device before") }
+        if state.bad.contains(live) { throw Failure("\(live.prefix(7)) does not work on this device") }
+        if !online, benched.contains(live) || state.later.map({ $0.sha == live && abs(now().timeIntervalSince($0.at)) < GameVersions.laterFor }) == true {
+            BKLog.say("versions: \(live.prefix(7)) did not start here; not again yet")
+            return "current"
+        }
+        if live == state.next?.sha && !benched.contains(live) && open(live) != nil { return "ready" }
         let text = try await fetch("bundle.json", GameManifest.maxBytes)
         guard let m = GameManifest(text) else { throw Failure("the site did not answer with a list of files") }
         if m.contract > GameVersions.contract { return "store" }
@@ -331,6 +383,7 @@ struct GameManifest {
         try text.write(to: file(m.sha + ".json"), options: .atomic)
         guard open(m.sha) != nil else { throw Failure("not complete after all") }
         state.next = Kept(sha: m.sha, asked: m.at <= shipped.at)
+        benched.remove(m.sha)                  // only a player going online gets here with one of those
         save()                                 // the switch: from here on pick() gives the new version
         BKLog.say("versions: \(m.sha.prefix(7)) is ready")
         return "ready"
@@ -341,7 +394,7 @@ struct GameManifest {
         for n in 1... {
             do {
                 let data = try await fetch("\(path)?v=\(f.hash.prefix(12))", f.size)
-                guard data.count == f.size, SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == f.hash else {
+                guard data.count == f.size, GameVersions.hash(data) == f.hash else {
                     throw Failure("\(path) is not the file that was promised")
                 }
                 return try data.write(to: folder.appendingPathComponent(f.hash), options: .atomic)

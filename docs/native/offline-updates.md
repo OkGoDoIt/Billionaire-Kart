@@ -17,8 +17,8 @@ The owner asked for two things:
   the SHA-256 and size of every game file. The copy inside an app carries the same file for itself.
 - **An update is the files that changed.** The app reads the site's `bundle.json`, downloads the files whose hashes it
   does not hold, checks each one, and only then names the new version in its state file. That one write is the switch.
-- **A downloaded version must boot.** If it does not reach the title, the app drops it, never takes that commit again,
-  and loads the last version that booted, or else the copy it shipped with.
+- **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
+  the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
   a menu, a picture, or a sound does not touch it. The server compares it for equality with what the site serves now.
 - **A room changes version only between races.** Members on the old version are told, update, and come back to their
@@ -52,7 +52,8 @@ Each of those files is published with one extra last line, which records the has
 The builder also writes the whole list into `src/core/race-files.js`. `raceVersion()` in `src/core/version.js` is the
 fingerprint of that list, provided that every race file that has run so far is the one on it. A page that loaded half its
 files before a deploy and half after, fetched a track after one, or got an old file from a cache reports `mixed`, which
-no site ever publishes, and the server turns it away. The page asks again just before each online race. Files served
+no site ever publishes, and the server turns it away. So does a page whose `race.js` or `kart.js` has recorded nothing:
+a tab left open since before files did. The page asks again just before each online race. Files served
 straight from the repository have no such line and an empty list. Their version is empty, and a development server
 without `race.txt` accepts it.
 
@@ -72,7 +73,8 @@ than that. Without the file (a site from before this change) the server checks n
 | Origin | `bkapp://game` | `bkapp://game` | `https://appassets.androidplatform.net` | `bkapp://game` |
 
 ```
-game/state.json      {"v":1,"shipped":sha,"next":{"sha","tries","asked"}|null,"good":{"sha","asked"}|null,"bad":[sha]}
+game/state.json      {"v":1,"shipped":sha,"next":{"sha","tries","asked"}|null,"good":{"sha","tries","asked"}|null,
+                      "bad":[sha],"later":{"sha","at"}|null}
 game/<sha>.json      that version's bundle.json
 game/f/<sha256>      one downloaded file, named by its hash
 ```
@@ -98,16 +100,39 @@ itself a download (the site was rolled back). On a metered connection it leaves 
 **What Online takes:** exactly what the site serves, older or newer (`asked`). Code comes first. A picture or sound that
 only changed may lag: the old one stands in, and the rest is fetched later. Code and new files never lag.
 
+**When one file fails,** the whole download ends before it is reported. A download may be silent for 30 seconds, and a file
+may take ten minutes.
+
 **Limits:** HTTPS to the game's own origin, no redirects, SHA-256 on every file, `bundle.json` at most 2 MB, 5,000 files,
 20 MB a file, 300 MB in all. An answer that is not our `bundle.json`, such as a Wi-Fi sign-in page, is a failed check.
 
-**Did it boot?** For a downloaded version the app expects `app.boot` within 10 seconds and `app.ready` within 60.
-`app.bootFailed`, a renderer crash before `app.ready`, or either limit drops the version and loads the one before it.
-Leaving the app stops the clock. The shipped copy has no clock: nothing is left to fall back to.
+**Did it boot?** For a downloaded version the app expects `app.boot` within 10 seconds and `app.ready` within 60. At
+`app.bootFailed`, a renderer crash before `app.ready`, or either limit, the one before it loads. The shipped copy has no
+clock: nothing is left to fall back to.
+
+**What becomes of a version that did not boot** depends on why:
+
+- *Its code failed* (`app.bootFailed` with reason `module`), it has never booted here, and its files are intact: `bad`.
+  That commit is never taken again.
+- *A downloaded file is damaged.* The app hashes the version's downloaded files whenever one does not boot, and removes
+  those that do not match. The next check fetches them, and nothing is held against the version. A damaged picture or
+  sound in a version that boots is not noticed.
+- *Anything else* (a slow start, a lost process, or a version that has booted before): it is not loaded again until the
+  next launch. Two in a row, and it is left alone for a day (`later`). A launch that ends before the title counts as one.
+  Going Online, and Try again there, take it at once in every case.
+
+**While nobody can see the game** nothing counts. Leaving a phone or TV app, minimizing or covering the desktop window, or
+sleep stops the clock, and it starts over on return. Closing the app from there is not a failed launch. A web process the
+system takes back meanwhile is started again with the same version on return. On Android the same goes for one it takes
+back in front of the player (`didCrash()` is false), within the crash limit.
+
+**Crashes after the title** reload the page three times a minute, then load the shipped copy once, then stop. Returning to
+the app, or `update.use`, starts that count over.
 
 **Changing version in a running app** also empties the web view's caches (never its storage). WebKit hands a new page the
 scripts that the page before it had preloaded, whatever their headers say. Found on the Apple TV Simulator: one broken
-version made the good one, and then the shipped copy, fail after it.
+version made the good one, and then the shipped copy, fail after it. A web page in Safari has the same trouble and cannot
+empty its caches, so it asks for every script again just before it reloads (`freshFiles` in `src/core/server.js`).
 
 **Off switch, per build:** `BK_GAME_UPDATES=NO` for the iPhone, iPad, and Apple TV apps, where the updater is then not
 compiled at all; `-PbkGameUpdates=false` on Android; and `BK_GAME_UPDATES=0` when packaging the desktop app. Off means the
@@ -140,9 +165,10 @@ Then both carry on to what was asked for, with no extra tap.
 | 0 | Current copy, Online pressed | Nothing extra: the check is a field in the `hello` that is sent anyway | `VersionTests`, timing in the report |
 | 1a | Deploy while a room is in its lobby or picking tracks | Members are told and move. The room holds its timers for them (`UpdateWaitSeconds`, 30), then goes on | `VersionTests`, `version-check` |
 | 1b | Deploy during a race | Nothing until the race ends. It is scored as usual, then as 1c | `VersionTests`, `version-check`, real apps |
-| 1c | Deploy while results show, or just after 1b | Members are told, see the results for a few seconds, and move. They come back to the same results | `version-check` |
-| 1d | Reconnecting mid-race after a deploy | Same version as the race: the kart comes back. Any other version: the stand-in keeps driving, and the player watches until the next race | `VersionTests` |
-| 1e | The deploy also restarts the server | As before this change: races get `ShutdownDrainSeconds`, then rooms close with one line | `ShutdownTests` |
+| 1c | Deploy while results show, or just after 1b | Members are told, see the results for a few seconds, and move. They come back to the same results. Someone who leaves the room meanwhile moves too, to the hub | `version-check` |
+| 1d | Reconnecting mid-race after a deploy | Same version as the race: the kart comes back. Any other version: the stand-in keeps driving, and the player waits in the room for the next race | `VersionTests` |
+| 1f | Find a Race, or a friend's link, while a race from before the deploy runs | Find a Race takes another room. The link leads to the room, which says a race is on | `VersionTests`, `version-check` |
+| 1e | The deploy also restarts the server | As before this change: races get `ShutdownDrainSeconds`, then rooms close with one line. A page that moves as well is told after it has moved | `ShutdownTests`, `version-check` |
 | 2a | A friend joins with an older or newer copy | Told before they take a seat; they move, then join | `VersionTests`, `version-check` |
 | 2b | The host is the one with the old copy | Same. The host keeps the room and the host's seat while moving | `VersionTests` |
 | 3a | Site and server go live apart, or the site alone | The server follows the site's own file, so there is one answer | `VersionTests` |
@@ -154,10 +180,11 @@ Then both carry on to what was asked for, with no extra tap.
 | 6a | Room link, cold start, old copy | Title, tap, update with progress, then straight into the room | real apps |
 | 6b | The room closed meanwhile | "No room has that code." on the join screen, as for any closed room | existing screen |
 | 7a | The update fails | "Couldn’t update the game", with Try again and Back. Everything offline is unaffected | real apps |
-| 7b | The update will not boot | The last good version loads, and that commit is never taken again. Online shows 7a until the next deploy | unit tests, real apps |
+| 7b | The update's code does not run | The last good version loads, and that commit is never taken again. Online shows 7a until the next deploy | unit tests, real apps |
+| 7d | The update is slow to start, loses its process, or has a damaged file | The last good version loads. The update is tried again later, and at once when the player goes Online | unit tests, real apps |
 | 7c | A page that has just moved is told again | It does not move a second time by itself. It shows 7a | `version-check` |
-| 8a | An old open tab, or a copy from the service worker | Told, then a reload. The worker is network-first, so the reload is current | `version-check` |
-| 8b | Pages from before this change send no version | Told. They already answer `old` with a reload, after which they are current. They land on the title | `VersionTests` |
+| 8a | An old open tab, or a copy from the service worker | Told, then a reload. The worker is network-first, so the reload is current. A tab that the new online module does not even load into reloads the same way | `version-check` |
+| 8b | Pages from before this change send no version | Told. They already answer `old` with a reload, after which they are current. They land on the title. One that opens Online only after the deploy gets today's online module, reports `mixed`, and moves as in 8a | `VersionTests`, `version-check` |
 | 9 | A build with updates off | Offline unaffected. Online says "Update needed" once the site's race version moves on. See below | `platform-check`, symbol check in the report |
 | 10a | The version changes again between races | 1a to 1c again. Each race records the version it began with | `VersionTests` |
 | 10b | Several players on one device | One connection and one copy of the game, so one version. Nothing to do | none needed |

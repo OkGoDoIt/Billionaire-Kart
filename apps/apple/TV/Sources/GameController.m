@@ -96,6 +96,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKGameVersions *_versions;
     BKPhase _phase;
     dispatch_block_t _timer;       // a downloaded version's time to start
+    BOOL _away, _endedAway;        // the app is off the screen, and the page's process ended there
     NSDate *_startedAt, *_checkAt; // no check for a newer version before _checkAt
     dispatch_block_t _nextCheck;
     NSString *_lastScreen;         // the page's last app.state screen (nil: a new page has not said)
@@ -381,9 +382,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         [_pending removeAllObjects];
         for (NSString *t in q) [self deliver:t];
     } else if ([cmd isEqual:@"app.boot"]) {
-        if (_phase == BKPhaseLoading) { _phase = BKPhaseBooting; [self expectWithin:kReadyTimeout why:@"no app.ready in 60 s"]; }
+        if (_phase == BKPhaseLoading) { _phase = BKPhaseBooting; [self expect]; }
     } else if ([cmd isEqual:@"app.bootFailed"]) {
-        [self bootFailed:[NSString stringWithFormat:@"app.bootFailed %@ %@", args[@"reason"], args[@"detail"] ?: @""]];
+        [self bootFailed:[NSString stringWithFormat:@"app.bootFailed %@ %@", args[@"reason"], args[@"detail"] ?: @""] broken:[args[@"reason"] isEqual:@"module"]];   // the page's word for a script that failed
     } else if ([cmd isEqual:@"app.ready"]) {
         [self pageReady];
     } else if ([cmd isEqual:@"app.state"]) {
@@ -407,6 +408,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         if (link && (link.length > 400 || ![link hasPrefix:[_liveOrigin stringByAppendingString:@"/?"]])) { BKSay(@"load: update.use with a url that is not a game link, ignored"); return; }
         if ([[_versions pick].sha isEqual:_versions.running.sha]) { BKSay(@"load: update.use: no other version is ready"); return; }
         _launchUrl = link;
+        [self forgetCrashes];
         [self startReason:@"asked for" shippedOnly:NO];
 #endif
     } else if ([cmd isEqual:@"screen.keepAwake"]) {
@@ -470,11 +472,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKGameVersion *v = shippedOnly || _startPath ? _versions.shipped : [_versions pick];
     BOOL changed = _phase != BKPhaseIdle && ![v.sha isEqual:_versions.running.sha];
     [_versions loading:v];
+    if (_away) [_versions left];
+    _endedAway = NO;
     _phase = BKPhaseLoading;
     _startedAt = [NSDate date];
     [self showSplash:YES];
     BKSay(@"load: %@: %@ version %@", reason, v.downloaded ? @"downloaded" : @"shipped", [v.sha substringToIndex:MIN(7, v.sha.length)]);
-    [self expectWithin:kBootTimeout why:@"no app.boot in 10 s"];
+    [self expect];
     [self rebuildScript];
     NSURLRequest *page = [NSURLRequest requestWithURL:[NSURL URLWithString:[kBundledOrigin stringByAppendingString:_startPath ?: @"/"]]];
     if (!changed) { [_web loadRequest:page]; return; }
@@ -484,22 +488,28 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         modifiedSince:NSDate.distantPast completionHandler:^{ [self->_web loadRequest:page]; }];
 }
 
-/// Only a downloaded version is on the clock: the copy the app came with has nothing left to fall back to.
-- (void)expectWithin:(NSTimeInterval)seconds why:(NSString *)why {
+- (BOOL)starting { return _phase == BKPhaseLoading || _phase == BKPhaseBooting; }
+
+/// Only a downloaded version is on the clock (the copy the app came with has nothing left to fall back to), and only while
+/// the player can see it.
+- (void)expect {
     [self cancelTimer];
-    if (!_versions.running.downloaded) return;
+    if (![self starting] || _away || !_versions.running.downloaded) return;
+    NSTimeInterval seconds = _phase == BKPhaseLoading ? kBootTimeout : kReadyTimeout;
+    NSString *why = _phase == BKPhaseLoading ? @"no app.boot in 10 s" : @"no app.ready in 60 s";
     __weak typeof(self) weakSelf = self;
-    _timer = dispatch_block_create(0, ^{ [weakSelf bootFailed:why]; });
+    _timer = dispatch_block_create(0, ^{ [weakSelf bootFailed:why broken:NO]; });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), _timer);
 }
 - (void)cancelTimer { if (_timer) dispatch_block_cancel(_timer); _timer = nil; }
 
-- (void)bootFailed:(NSString *)why {
+/// `broken`: the game's own code failed (GameVersions.swift failed).
+- (void)bootFailed:(NSString *)why broken:(BOOL)broken {
     [self cancelTimer];
-    if (_phase != BKPhaseLoading && _phase != BKPhaseBooting) return;
+    if (![self starting]) return;
     BKSay(@"load: did not start (%@) at %@", why, [self elapsed]);
     if (!_versions.running.downloaded) return;
-    [_versions failed:_versions.running why:why];
+    [_versions failed:_versions.running why:why broken:broken];
     [self startReason:@"the version before it" shippedOnly:NO];
 }
 
@@ -591,13 +601,18 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 - (void)webView:(id)wv didFailProvisionalNavigation:(id)nav withError:(NSError *)e {
     if ([e.domain isEqual:NSURLErrorDomain] && e.code == NSURLErrorCancelled) return;   // replaced by another load
-    [self bootFailed:[NSString stringWithFormat:@"load failed %@ %ld", e.domain, (long)e.code]];
+    [self bootFailed:[NSString stringWithFormat:@"load failed %@ %ld", e.domain, (long)e.code] broken:NO];
 }
 
 /// Amendment 4: three restarts a minute, then the shipped copy once, then nothing until the app is back in the
-/// foreground. A downloaded version that ends before its title never counts: it is dropped.
+/// foreground. A downloaded version that ends before its title never counts: the one before it loads.
 - (void)webViewWebContentProcessDidTerminate:(id)wv {
-    if ((_phase == BKPhaseLoading || _phase == BKPhaseBooting) && _versions.running.downloaded) { [self forgetPage]; return [self bootFailed:@"the web content process ended"]; }
+    if (_away) {   // the system takes memory back from apps nobody is looking at: the page loads again on return
+        _endedAway = YES;
+        BKSay(@"load: web content process ended while the app was away");
+        return [self forgetPage];
+    }
+    if ([self starting] && _versions.running.downloaded) { [self forgetPage]; return [self bootFailed:@"the web content process ended" broken:NO]; }
     NSDate *now = [NSDate date];
     [_crashes addObject:now];
     [_crashes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDate *d, id b) { return [now timeIntervalSinceDate:d] < 60; }]];
@@ -629,7 +644,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
         [_store flush];
-        [self cancelTimer];   // a clock that runs out meanwhile would blame the version
+        // if it is closed from there, that says nothing about the version that was loading
+        if (!_away) { _away = YES; if ([self starting]) [_versions left]; [self expect]; }
     }
     if (!pause && [reason isEqual:@"inactive"]) {
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
@@ -637,12 +653,15 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     }
 }
 
+- (void)forgetCrashes { [_crashes removeAllObjects]; _bundledAfterCrashes = NO; _stopped = NO; }
+
 - (void)cameToForegroundAfter:(NSTimeInterval)away {
-    BOOL wasStopped = _stopped;
-    [_crashes removeAllObjects];
-    _bundledAfterCrashes = NO;
-    _stopped = NO;
+    BOOL wasStopped = _stopped, wasAway = _away;   // (the first scene comes to the front without having been away)
+    _away = NO;
+    [self forgetCrashes];
     if (wasStopped) return [self startReason:@"foreground after repeated crashes" shippedOnly:NO];
+    if (_endedAway) return [self startReason:@"the page ended while the app was away" shippedOnly:NO];
+    if (wasAway && [self starting]) { [_versions loading:_versions.running]; [self expect]; }
     BOOL onMenu = _phase == BKPhaseReady && ([_lastScreen isEqual:@"title"] || [_lastScreen isEqual:@"main"]);
     if (away >= kLongAway && onMenu && ![[_versions pick].sha isEqual:_versions.running.sha]) return [self startReason:@"back after a while" shippedOnly:NO];
     [self check];

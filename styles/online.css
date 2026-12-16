@@ -290,6 +290,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-bottom { flex-direction: column; align-items: stretch; }
   .ol-bottom .ol-rules-line { justify-content: center; flex-wrap: wrap; }
   .ol-bottom .ol-rules-line .ol-line { text-align: center; }
+  .ol-bottom .ol-wait { white-space: normal; text-align: center; text-wrap: balance; }
   .ol-foot .btn.go { width: 100%; min-width: 0; }
   .ol-rules { grid-template-columns: minmax(0, 1fr); }
   .ol-rules .cards.ol-cc { grid-template-columns: repeat(2, minmax(0, 1fr)); }

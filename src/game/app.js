@@ -16,7 +16,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving } from '../core/tally.js';
-import { hasServer, api } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
 import { Haptics } from '../platform/haptics.js';
@@ -416,10 +416,18 @@ export class App {
   }
   async goOnline(opts) {
     if (this.onlineState === 'old' && P.mode !== 'bundled') {   // an app's copy updates itself on the way in (Online#_old)
-      try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return;
+      await freshFiles(); location.reload(); return;
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
-    catch { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = 'Can’t reach the online server.'; return; }
+    catch {
+      const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
+      // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
+      // version the site serves now and carry on, once, as Online#_old does
+      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
+      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
+      say('Updating the game…');
+      lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
     this.online.enter(opts);
   }
 

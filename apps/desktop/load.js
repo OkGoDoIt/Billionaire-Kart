@@ -1,10 +1,12 @@
 'use strict';
 /* What the window shows (docs/native/offline-updates.md). The game always loads from the device, at one address, from
    the version `versions` picks. A downloaded version must prove itself: app.boot within 10 s, app.ready within 60, and no
-   app.bootFailed or crash before that, or it is dropped and the one before it loads. The copy the app shipped with has
-   no clock on it: there is nothing left to fall back to.
+   app.bootFailed or crash before that, or the one before it loads (versions.js failed() says what becomes of it). The
+   clock stands still while the window cannot be seen: Chromium draws nothing then, so no page can get there. The copy
+   the app shipped with has no clock on it: there is nothing left to fall back to.
    A renderer that crashes is reloaded at most CRASH_MAX times within CRASH_WINDOW_MS, then the shipped copy loads once,
-   and if that crashes too nothing reloads until the app comes back to the foreground (amendment 4).
+   and if that crashes too nothing reloads until the app comes back to the foreground (amendment 4). Coming back, or the
+   page asking for a version, starts that count over.
    This also decides when to look for a newer version: never during a race.
    The Electron parts (loading, timers) are passed in, so this file runs under plain Node in tests. */
 
@@ -18,34 +20,42 @@ class LoadController {
     Object.assign(this, { versions, origin, startPath, load, log, onStopped, timers, now });
     this.state = 'idle';                // idle | loading | booting | ready | stopped
     this.screen = null;                 // the page's last app.state screen
-    this.crashes = []; this.crashLoop = false;
+    this.crashes = []; this.shippedTried = false;
+    this.hidden = false;                // the window cannot be seen: minimized, hidden, or covered
     this.checkAt = 0;                   // no check before this time
     this._t = null; this._checkT = null;
   }
 
   _clear() { if (this._t) this.timers.clearTimeout(this._t); this._t = null; }
-  _watch(ms, why) { this._clear(); if (this.versions.running.downloaded) this._t = this.timers.setTimeout(() => this._bootFailed(why), ms); }
+  get _starting() { return this.state === 'loading' || this.state === 'booting'; }
+  _watch() {
+    this._clear();
+    if (this.hidden || !this._starting || !this.versions.running.downloaded) return;
+    const [ms, why] = this.state === 'loading' ? [BOOT_MS, 'no app.boot in 10 s'] : [READY_MS, 'no app.ready in 60 s'];
+    this._t = this.timers.setTimeout(() => this._bootFailed(why), ms);
+  }
 
-  start(reason = 'launch') {
-    const v = this.crashLoop || this.startPath ? this.versions.shipped : this.versions.pick();
+  start(reason = 'launch', shippedOnly = false) {
+    const v = shippedOnly || this.startPath ? this.versions.shipped : this.versions.pick();
     const changed = this.state !== 'idle' && v.sha !== this.versions.running.sha;
     this.versions.loading(v);
     this.state = 'loading'; this.screen = null;
     this.log(`load: ${reason}: ${v.downloaded ? 'downloaded' : 'shipped'} version ${v.sha.slice(0, 7)}`);
-    this._watch(BOOT_MS, 'no app.boot in 10 s');
+    if (this.hidden) this.versions.left();
+    this._watch();
     this.load(this.origin + (this.startPath || '/'), changed);
   }
-  _bootFailed(why) {
+  _bootFailed(why, broken = false) {
     this._clear();
-    if (this.state === 'ready' || this.state === 'stopped' || !this.versions.running.downloaded) return;
-    this.versions.failed(this.versions.running, why);
+    if (!this._starting || !this.versions.running.downloaded) return;
+    this.versions.failed(this.versions.running, why, broken);
     this.start('the version before it');
   }
 
   /** The page's own boot messages, already checked for sender and origin. */
   onMessage(cmd, detail = '') {
-    if (cmd === 'app.boot' && this.state === 'loading') { this.state = 'booting'; this._watch(READY_MS, 'no app.ready in 60 s'); }
-    else if (cmd === 'app.bootFailed') this._bootFailed(('app.bootFailed ' + detail).trim());
+    if (cmd === 'app.boot' && this.state === 'loading') { this.state = 'booting'; this._watch(); }
+    else if (cmd === 'app.bootFailed') this._bootFailed(('app.bootFailed ' + detail).trim(), detail.startsWith('module'));   // the page's word for a script that failed
     else if (cmd === 'app.ready' && this.state !== 'ready') {
       this._clear(); this.state = 'ready';
       this.versions.booted(this.versions.running);
@@ -56,6 +66,14 @@ class LoadController {
   onFailLoad(code) { if (code !== -3) this._bootFailed('load failed ' + code); }   // -3: replaced by another load
   /** The computer is going to sleep: a clock that runs out meanwhile would blame the version. */
   onSuspend() { this._clear(); }
+  onAwake() { this._watch(); this.check(); }
+  /** The page can be seen, or not (the preload tells). Closing the app from there says nothing about the version. */
+  onHidden(hidden) {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    if (this._starting) { if (hidden) this.versions.left(); else this.versions.loading(this.versions.running); }
+    this._watch();
+  }
 
   onScreen(screen) {
     const was = this.screen;
@@ -63,7 +81,8 @@ class LoadController {
     if (screen === 'race') { if (this.versions.stop()) this.checkAt = 0; } else if (was === 'race' || this.checkAt <= this.now()) this.check();
   }
   onForeground(awayMs = 0) {
-    if (this.state === 'stopped') { this.crashes = []; this.crashLoop = false; return this.start('foreground after crashes'); }
+    this.crashes = []; this.shippedTried = false;
+    if (this.state === 'stopped') return this.start('foreground after crashes');
     if (awayMs >= AWAY_MS && this.onMenu() && this.versions.pick().sha !== this.versions.running.sha) return this.start('back after a while');
     this.check();
   }
@@ -71,11 +90,12 @@ class LoadController {
   reload() { if (this.state === 'stopped') this.onForeground(); }
 
   onCrash(reason) {
-    if (this.state !== 'ready' && this.versions.running.downloaded) return this._bootFailed('renderer ' + reason);
+    // while nobody can see it the system may have taken the process back: the same version again, within the limit below
+    if (this._starting && !this.hidden && this.versions.running.downloaded) return this._bootFailed('renderer ' + reason);
     const t = this.now();
     this.crashes = [...this.crashes.filter(x => t - x < CRASH_WINDOW_MS), t];
-    if (!this.crashLoop && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
-    if (!this.crashLoop) { this.crashLoop = true; return this.start('the page keeps crashing'); }
+    if (!this.shippedTried && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
+    if (!this.shippedTried) { this.shippedTried = true; return this.start('the page keeps crashing', true); }
     this._clear(); this.state = 'stopped';
     this.log('load: the page keeps crashing; not reloading');
     this.onStopped();   // the window is empty now: the player is told, and can reload or quit
@@ -97,6 +117,7 @@ class LoadController {
   /** Load the version that is ready. False when there is none. */
   use() {
     if (this.versions.pick().sha === this.versions.running.sha) return false;
+    this.crashes = []; this.shippedTried = false;
     this.start('asked for');
     return true;
   }

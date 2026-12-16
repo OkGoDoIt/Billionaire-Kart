@@ -33,6 +33,7 @@ Everyone in a race must run the same version of the code that decides it: tracks
 - **A race is never interrupted.** When the site's version changes, rooms in **lobby**, **track**, or **results** are told at once, and a room in **race** when it reaches **results**: every member on another version gets ← `{t:"old", race}`, and the socket stays open.
 - A member who has been told keeps their seat, host powers, racer, and pick, but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
 - A member who comes back during a race with another version than it began on watches: `connected` stays false for them, and a stand-in keeps their kart.
+- `find` never leads to a race that began on another version than the asker's: it picks another room, or opens one.
 
 On `old` the client gets the site's version and carries on to what it was doing, with no tap. An installed app downloads the files that changed and loads them. A web page reloads at `/?go=online`, `find`, or `create`, with `&room=CODE` if it was in a room or on its way to one. It shows results for five seconds first. Told again about the version it has just loaded, it stops and says so, so it never loops.
 

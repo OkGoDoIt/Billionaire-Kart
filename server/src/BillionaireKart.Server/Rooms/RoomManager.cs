@@ -331,6 +331,8 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 await WithRoom(room, r =>
                 {
                     if (r.Closed || r.Members.Count >= max || !r.Members.Any(m => m.Connected)) return Task.CompletedTask;
+                    // A race that began before an update can be neither raced nor watched by a device that has it.
+                    if (r.Phase == Phase.Race && !r.RacingOn(conn.Version)) return Task.CompletedTask;
                     double gap = Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal);
                     if (gap < bestGap) { bestGap = gap; best = r; }
                     return Task.CompletedTask;

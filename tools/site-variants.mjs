@@ -7,7 +7,7 @@
      and some music, a few megabytes), broken (the race code
      changed, and the game no longer starts). @<minutes> moves its time away from HEAD's. Makes <folder>/<name> for each. */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -17,7 +17,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const edit = (file, from, to) => ({ file, change: text => { if (!text.includes(from)) throw new Error(`${file} no longer holds "${from}"`); return text.replace(from, to); } });
 /* Same length on purpose: a cache that went by name and size alone would show the old file. */
 const WORDS = edit('src/ui/menus.js', 'Eight egos. One trophy.', 'Eight egos. TWO trophy.');
-const RACE = { file: 'src/race/kart.js', change: text => text + '\n// another version of the race\n' };
+const RACE = { file: 'src/race/kart.js', change: text => text + '\nexport const PRACTICE_DEPLOY = true;\n' };
 const KINDS = {
   same: [],
   words: [WORDS],
@@ -32,6 +32,7 @@ export function siteMaker(out) {
   process.on('exit', () => rmSync(tree, { recursive: true, force: true }));
   const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { maxBuffer: 1 << 30 });
   execFileSync('tar', ['-x', '-C', tree], { input: git('archive', 'HEAD', 'index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'src', 'styles', 'assets', 't', 'vendor', 'tools', '.well-known') });
+  if (existsSync(join(ROOT, 'node_modules'))) symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));   // for whatever the builder uses
   const at = +git('show', '-s', '--format=%ct', 'HEAD').toString(), head = git('rev-parse', 'HEAD').toString().trim();
   return (name, kind, minutes = 0) => {
     if (!KINDS[kind]) throw new Error(`unknown kind "${kind}"`);

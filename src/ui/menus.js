@@ -75,6 +75,16 @@ const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay
 const CC_LIST = [50, 100, 150, 200];
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
 
+/* Names that players typed, on the results and the standings: each is set a little smaller where it would not fit beside what
+   is there already. It is never cut. Run when the layout is settled. */
+function fitNames(root) {
+  const fit = (el, room) => { el.style.fontSize = ''; const { width } = el.getBoundingClientRect(), left = room(); if (width > left && left > 0) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) * left / width * 98) / 100 + 'px'; };
+  for (const em of root.querySelectorAll('.res-name em')) fit(em, () => em.parentElement.getBoundingClientRect().right - em.getBoundingClientRect().left);
+  const head = root.querySelector('.panel.results h1'), ink = document.createRange();
+  if (head) ink.selectNodeContents(head);
+  for (const b of root.querySelectorAll('.badges .badge')) fit(b, () => { const h = ink.getBoundingClientRect(), q = b.getBoundingClientRect(); return h.bottom <= q.top || h.top >= q.bottom ? Infinity : q.right - h.right - parseFloat(getComputedStyle(head).fontSize) / 2; });
+}
+
 /* The results screen's record callouts, as saved (App._finishRace): with several players racing, each names who set it.
    One player's new best time covers their best lap too. */
 function recordBadges(records, called) {
@@ -735,16 +745,16 @@ export class Menus {
       !gp && vsLine,
       h('div', { class: 'res-table' + (gp ? ' gp' : '') }, rows),
       strips.length && h('div', { class: 'res-strips' }, strips),
-      // the winner's line and the last finisher's: each stays in one piece, side by side when both fit
+      // the winner's line and the last finisher's: each stays in one piece, side by side when both fit (three and four players' numbers need the room)
       photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${photo.gap < 0.001 ? 'less than 0.001' : photo.gap.toFixed(3)} s`) :
-      h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
+      humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
         results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
       h('div', { class: 'foot' + many }, buttons)));
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, leaveBy, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
-      : { el, leaveBy };
+      ? { el, leaveBy, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
+      : { el, leaveBy, onLayout: () => fitNames(el) };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -763,7 +773,7 @@ export class Menus {
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
       h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
-    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
+    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
   }
 
   /* ---------- options ---------- */

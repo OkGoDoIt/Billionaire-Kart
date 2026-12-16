@@ -44,6 +44,8 @@ class Seat {
     this.guest = false;                       // came while one player alone was racing with something else: in the next race, and drives nothing until then
     this.place = 0;                           // where it finished, until the screen moves on
   }
+  /** Somebody is, or was, at it: not a phone that took the place and was gone before its player picked a racer. */
+  get real() { return this.chosen || this.state !== 'away'; }
   get state() { return this.silent > AWAY ? 'away' : this.silent > QUIET ? 'quiet' : 'ok'; }
 }
 
@@ -185,13 +187,13 @@ export class Phones {
     return [...last, ...(rivals || RACERS.map(r => r.id))].find(id => RACER_BY_ID[id] && !t[id] && (!rivals || rivals.includes(id)));
   }
   /** The phones that will be in from the next race on. */
-  waiting() { const f = this.app.flow, guests = this.seats.filter(s => s?.guest); return this._alone() ? guests : this.seats.filter(s => s && !f.devices?.includes(s.device)); }
+  waiting() { const f = this.app.flow, guests = this.seats.filter(s => s?.guest && s.real); return this._alone() ? guests : this.seats.filter(s => s?.real && !f.devices?.includes(s.device)); }
   /** Before every race: phones that left are out, and phones that came since are in. Within a cup a new player takes over a
       rival, points and all, and a rival takes over from a player who left. */
   lineup() {
     const A = this.app, f = A.flow, g = A.gp;
     if (!f.racers?.length || f.mode === 'timetrial') return;
-    const here = this.seats.filter(Boolean), guests = here.filter(s => s.guest), alone = this._alone();
+    const here = this.seats.filter(s => s?.real), guests = here.filter(s => s.guest), alone = this._alone();
     let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any' }));
     const extra = !alone ? here : guests.length ? guests : here.length > 1 ? here : [];
     // the one player who had the screen alone needs a device of their own now

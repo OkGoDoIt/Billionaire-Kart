@@ -100,7 +100,7 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
     if (M.screen?.el !== el) return;
     const p = phones();
     for (let i = f.devices.length - 1; i >= 0; i--) if (f.devices[i] && !there(f.devices[i])) { if (cup) f.devices[i] = null; else { f.devices.splice(i, 1); f.racers.splice(i, 1); } }
-    for (const d of p?.ids() || []) if (!f.devices.includes(d)) { if (add(d)) A.audio?.ui('select'); }
+    for (const d of p?.ids() || []) if (!f.devices.includes(d) && (!cup || p.seat(d).real)) { if (add(d)) A.audio?.ui('select'); }
     draw();
   };
 

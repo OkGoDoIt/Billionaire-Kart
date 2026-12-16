@@ -31,7 +31,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// The player's own music, read before the first page is there.
-    private let audio = AudioWatch()
+    private lazy var audio: AudioWatch = {
+        #if DEBUG
+        if config.otherAudio { return AudioWatch(read: { true }) }
+        #endif
+        return AudioWatch()
+    }()
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
     private var pads: Pads!

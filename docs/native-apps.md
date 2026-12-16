@@ -82,6 +82,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKScript <file>` | Runs a JavaScript file from the Mac in each page after it loads |
 | `-BKFakeHaptics YES` | Offers haptics in the Simulator and logs each effect |
 | `-BKFakePad xb` | Adds a pretend controller (`xb`, `ps`, `nin`, or `other`) and logs its rumble |
+| `-BKOtherAudio YES` | Behaves as if the player's own music were playing, which the Simulator never reports |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |

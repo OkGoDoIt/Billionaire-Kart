@@ -1,0 +1,59 @@
+@model AnalyticsPersonModel
+@using BillionaireKart.Server.Analytics
+@{
+  var me = Model.Node!; var net = Model.Net!;
+  var ties = me.Ties.Where(t => t.Real || t.Maybe).OrderByDescending(t => t.Closeness).ToList(); var friends = ties.Where(t => t.Rooms > 0).ToList(); var others = ties.Where(t => t.Rooms == 0).ToList();
+  var around = net.Around(me, 3); var line = Network.Line(me);
+  var map = around.Where(a => a.Value <= 2).OrderBy(a => a.Value).ThenByDescending(a => a.Key.Ties.Sum(t => t.Closeness)).Select(a => a.Key).Take(120).ToList();
+  string Pair(Node o) => $"/admin/analytics/pair?a={me.Visitor}&b={o.Visitor}";
+}
+<script type="module" src="/admin/network.js" asp-append-version="true"></script>
+<div class="card section" id="circle">
+  <div class="card-head"><h2>Their circle</h2><span class="sub">@(ties.Count == 0 ? "" : $"{Fmt.People(around.Count(a => a.Value == 1))} they know, {Fmt.Count(around.Count(a => a.Value == 2))} friends of friends, and {Fmt.Count(around.Count(a => a.Value == 3))} a step further")</span></div>
+  @if (ties.Count == 0) { <p class="empty">Nothing connects them to anyone yet: no link opened, and no time in a friends’ room.</p> }
+  else
+  {
+    <bk-network height="460" label="Their circle" still><script type="application/json">@Html.Raw(NetworkView.Map(map, n => n == me ? 1 : n.Ties.Where(t => t.Other(n) == me).Sum(t => t.Closeness) / 160))</script></bk-network>
+    @if (line.Count > 1)
+    {
+      <h3 class="in-card">How the game got to them</h3>
+      <ol class="path">@foreach (var p in line) { <li><a class="@(p == me ? "on" : "")" href="@p.Url">@p.Name</a></li> }</ol>
+      <p class="sub">@NetworkView.How(me.How), @(me.First - me.By!.First is { TotalDays: >= 1 } gap ? Fmt.Duration(gap.TotalSeconds) + " after that friend first came" : "the same day that friend first came").</p>
+    }
+    @if (me.Reach > 0)
+    {
+      <h3 class="in-card">Who came through them</h3>
+      <p class="sub">@Fmt.People(me.Brought.Count) directly@(me.Reach > me.Brought.Count ? $", and {Fmt.Count(me.Reach - me.Brought.Count)} through those" : "").</p>
+      <bk-chains><script type="application/json">@Html.Raw(NetworkView.Chains([me]))</script></bk-chains>
+    }
+    @if (friends.Count > 0)
+    {
+      <h3 class="in-card">Everyone they have played with in a friends’ room</h3>
+      <div class="scroll plain">
+        <table class="pivot">
+          <thead><tr><th>Who</th><th>How close</th><th class="num">Days together</th><th class="num">Races</th><th class="num">Time together</th><th>First</th><th>Last</th><th></th></tr></thead>
+          <tbody>
+          @foreach (var t in friends.Take(100))
+          {
+            var o = t.Other(me);
+            <tr>
+              <td class="name"><a href="@o.Url"><span>@(o.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span>@o.Name</a></td>
+              <td class="closecell" title="@t.Why"><span class="meter"><i style="width:@Fmt.Width(t.Closeness, 100)"></i></span><span>@t.Word</span></td>
+              <td class="num">@Fmt.Count(t.Days)</td><td class="num">@Fmt.Count(t.Races)</td><td class="num nowrap">@Fmt.Duration(t.Minutes * 60)</td><td class="nowrap">@Fmt.When(t.First)</td><td class="nowrap">@Fmt.When(t.Last)</td><td class="nowrap"><a href="@Pair(o)">The two of them</a></td>
+            </tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    }
+    @if (others.Count > 0)
+    {
+      <h3 class="in-card">Connected some other way</h3>
+      <div class="scroll plain">
+        <table class="pivot">
+          <tbody>@foreach (var t in others.Take(40)) { var o = t.Other(me); <tr><td class="name"><a href="@o.Url"><span>@(o.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span>@o.Name</a></td><td>@(t.Couch > 0 ? "Played on one screen, one with a phone as a controller" : o.By == me ? (o.How == Told.Maybe ? "They probably told them" : "They brought them") : me.By == o ? (me.How == Told.Maybe ? "Probably told them about it" : "Brought them here") : t.Why)</td><td class="nowrap">@Fmt.When(t.Last == DateTimeOffset.MinValue ? o.First : t.Last)</td><td class="nowrap"><a href="@Pair(o)">The two of them</a></td></tr> }</tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

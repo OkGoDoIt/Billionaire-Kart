@@ -262,6 +262,47 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.ToTable("analytics_visits", (string)null);
                 });
 
+            modelBuilder.Entity("BillionaireKart.Server.Data.LinkView", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("App")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("app");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("ShareId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("share_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_link_views");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_link_views_at");
+
+                    b.HasIndex("ShareId")
+                        .HasDatabaseName("ix_link_views_share_id");
+
+                    b.ToTable("link_views", (string)null);
+                });
+
             modelBuilder.Entity("BillionaireKart.Server.Data.Player", b =>
                 {
                     b.Property<Guid>("Id")
@@ -447,6 +488,63 @@ namespace BillionaireKart.Server.Data.Migrations
                         .HasDatabaseName("ix_race_results_player_id_race_id");
 
                     b.ToTable("race_results", (string)null);
+                });
+
+            modelBuilder.Entity("BillionaireKart.Server.Data.RoomStay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("Host")
+                        .HasColumnType("boolean")
+                        .HasColumnName("host");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<DateTimeOffset?>("LeftAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("left_at");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<bool>("Public")
+                        .HasColumnType("boolean")
+                        .HasColumnName("public");
+
+                    b.PrimitiveCollection<int[]>("Races")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("races");
+
+                    b.Property<Guid>("Room")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room");
+
+                    b.HasKey("Id")
+                        .HasName("pk_room_stays");
+
+                    b.HasIndex("JoinedAt")
+                        .HasDatabaseName("ix_room_stays_joined_at");
+
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_room_stays_player_id");
+
+                    b.HasIndex("Room")
+                        .HasDatabaseName("ix_room_stays_room");
+
+                    b.ToTable("room_stays", (string)null);
                 });
 
             modelBuilder.Entity("BillionaireKart.Server.Data.SettingRow", b =>

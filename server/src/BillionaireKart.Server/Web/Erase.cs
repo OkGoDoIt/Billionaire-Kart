@@ -8,13 +8,13 @@ namespace BillionaireKart.Server.Web;
 /// Deletes a person's online data, for good: "Delete my online data" in the game's Options, and the admin's Players
 /// page for someone who wrote in without the device. Everything goes in one transaction or nothing does.
 ///
-/// Gone: the player (name, rating, dates), their shared results and pictures, and every visit and event of theirs.
+/// Gone: the player (name, rating, dates), their shared results and pictures, who they were in rooms with, and every visit and event of theirs.
 /// Their player id also comes out of other people's race statistics ("with").
 /// Kept, because the other people in a race need it: the race itself, and that some racer took some place in it. The
 /// row stops saying who that was and loses its time and rating (player_id and cpu_level are then both null). A race
 /// with nobody else in it goes altogether. Other people's ratings do not change.
 /// </summary>
-public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stats, ILogger<PlayerEraser> log)
+public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stats, Analytics.Networks networks, ILogger<PlayerEraser> log)
 {
     /// <param name="player">The player, proven by their cookie or token (or picked by the admin). Null for someone who never played online.</param>
     /// <param name="visitor">The random id the game keeps on this device for its statistics. Nobody else ever sees it, so holding it is the proof.</param>
@@ -50,10 +50,13 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
                   mu_after = NULL, sigma_after = NULL, valuation_before = NULL, valuation_after = NULL
                 WHERE player_id = {pid}
                 """, ct);
+            await db.RoomStays.Where(s => s.PlayerId == pid).ExecuteDeleteAsync(ct);
+            await db.LinkViews.Where(x => db.Shares.Any(s => s.Id == x.ShareId && s.PlayerId == pid)).ExecuteDeleteAsync(ct);
             await db.Players.Where(p => p.Id == pid).ExecuteDeleteAsync(ct);   // and their shares, which hang off it
             await tx.CommitAsync(ct);
         }
         stats.Forget();
+        networks.Forget();
         if (player != null) await rooms.ForgetAsync(pid);
         log.LogInformation("Deleted someone's online data at their request");   // not whose: the log outlives the data
     }

@@ -17,6 +17,7 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
+import { coded, codeIn, newCode } from '../core/links.js';
 import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
@@ -54,8 +55,8 @@ const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object'
 /** A room's address: what Share sends and what the QR code holds. */
 const roomUrl = code => siteOrigin() + (P.mode === 'bundled' || keptAt ? '/' : new URL('./', location.href).pathname) + '?room=' + code;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
-function qrSvg(encode, code) {
-  const { data, size } = encode(roomUrl(code), { ecc: 'M', border: 2 });
+function qrSvg(encode, code, i) {
+  const { data, size } = encode(coded(roomUrl(code), i), { ecc: 'M', border: 2 });
   let d = '';
   data.forEach((row, y) => { for (let x = 0; x < size; x++) { if (!row[x]) continue; let w = 1; while (row[x + w]) w++; d += `M${x} ${y}h${w}v1h-${w}z`; x += w - 1; } });
   return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#12142b"/></svg>`;
@@ -125,6 +126,7 @@ export class Online {
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
+    this.joinedBy = code ? { how: go ? 'back' : 'link' } : null;   // how they came to the room, for the tally
     this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // what the website's link said, or what was asked for before an update
     this.orFind = !!code && go === 'find';   // back to a race with strangers: if it has gone meanwhile, any other will do
     this.show('online');
@@ -430,8 +432,8 @@ export class Online {
     const prev = this.room; this.room = room; this.asked = null; this.orFind = false;
     if (prev?.code !== room.code) keepAddress(room.code);
     this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
-    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
-    this.joining = null;
+    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', ...(this.joining && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
+    this.joining = this.joinedBy = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) {
       if (!m.name && this.gone.get(m.id) === 'left') continue;   // just back in: the name they typed follows in a moment
@@ -709,6 +711,7 @@ export class Online {
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = c => {
       if (c === this.room?.code) { say('That’s your own room.'); stale = true; draw(); return; }
+      this.joinedBy ||= { how: 'typed' };
       this.join(c);
     };
     const add = c => {
@@ -746,6 +749,7 @@ export class Online {
       if (!found || !scanning) return;
       const c = roomFromText(found);
       if (!c) { say('That isn’t a room code.'); return; }
+      this.joinedBy = { how: 'scan', code: codeIn(found) };
       setScan(false); text = c; stale = false; draw(); this.app.audio?.ui('select');
       submit(c);
     };
@@ -878,25 +882,32 @@ export class Online {
     return { el, update, flush: () => { if (debounce) field.dispatchEvent(new Event('blur')); } };
   }
 
+  /** The code in a room's QR code: one for each room, recorded the first time it is shown. */
+  _qrCode(room) {
+    if (this.qrFor?.room !== room) { this.qrFor = { room, code: newCode() }; if (this.qrFor.code) track('qr', this.qrFor); }
+    return this.qrFor.code;
+  }
+
   /** Room (private, lobby): the code to share, who is here, the rules, and Start for the host. */
   s_onlineRoom() {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
-    const code = room.code, url = roomUrl(code);
+    const code = room.code;
     const share = M.btn('Share link', async () => {
+      const i = newCode(), url = coded(roomUrl(code), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url, anchor: share });
-        track('invite', { room: code, how: how === 'shared' ? 'shared' : 'cancelled', members: room.members.length });
+        track('invite', { room: code, code: i || undefined, how: how === 'shared' ? 'shared' : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
         if (how !== 'shared' && how !== 'cancelled') { label.textContent = 'Try again'; clearTimeout(share.t); share.t = setTimeout(() => { label.textContent = 'Share link'; }, 2000); }
         return;
       }
       if (navigator.share) {
         let how = 'shared';
         try { await navigator.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url }); } catch { how = 'cancelled'; }
-        track('invite', { room: code, how, members: room.members.length });
+        track('invite', { room: code, code: i || undefined, how, members: room.members.length });
         return;
       }
-      track('invite', { room: code, how: 'copied', members: room.members.length });
+      track('invite', { room: code, code: i || undefined, how: 'copied', members: room.members.length });
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { /* nothing more to try */ } ta.remove();
@@ -909,7 +920,7 @@ export class Online {
     const qr = h('button', { class: 'ol-qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
     const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
-    this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
+    this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code, this._qrCode(code)); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
     /* alone in the room: the way into a friend's instead, gone as soon as anyone joins */
     const scanInstead = M.btn('Scan their code', () => M.open('onlineJoin', { scan: true }), { cls: 'small', icon: h('span', { html: CAMERA_SVG }) });
     scanInstead.hidden = true;

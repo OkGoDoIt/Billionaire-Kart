@@ -150,16 +150,30 @@ public static partial class ShareApi
         if (row == null) return Results.Redirect("/");
 
         var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
-        bool previewer = Previewer().IsMatch(ctx.Request.Headers.UserAgent.ToString());
+        var agent = ctx.Request.Headers.UserAgent.ToString();
+        bool previewer = Previewer().IsMatch(agent);
+        // Which sending of it this is, and where it was pasted: an app that makes a preview asks for the page itself.
+        var code = ctx.Request.Query["i"].ToString() is { Length: >= 8 and <= 16 } i && i.All(char.IsAsciiLetterOrDigit) ? i : null;
+        db.LinkViews.Add(new LinkView { At = DateTimeOffset.UtcNow, ShareId = id, Code = code, App = previewer ? PreviewedBy(agent) : null });
+        await db.SaveChangesAsync();
         ctx.Response.Headers.CacheControl = "no-cache";
-        return Results.Content(Html(origin, id, row.Title, row.Description, redirect: !previewer), "text/html; charset=utf-8");
+        return Results.Content(Html(origin, id, code, row.Title, row.Description, redirect: !previewer), "text/html; charset=utf-8");
     }
 
-    static string Html(string origin, string id, string title, string description, bool redirect)
+    /// <summary>The app that asks for a link's preview, by how it calls itself. Apple's Messages says it is Facebook and Twitter at once.</summary>
+    internal static string PreviewedBy(string agent)
+    {
+        bool Says(string s) => agent.Contains(s, StringComparison.OrdinalIgnoreCase);
+        return Says("facebookexternalhit") && Says("Twitterbot") ? "Messages" : Says("WhatsApp") ? "WhatsApp" : Says("Discord") ? "Discord" : Says("Slack") ? "Slack" : Says("Telegram") ? "Telegram"
+            : Says("Twitterbot") ? "X" : Says("facebook") || Says("facebot") ? "Facebook or Instagram" : Says("LinkedIn") ? "LinkedIn" : Says("Pinterest") ? "Pinterest" : Says("Skype") || Says("Teams") ? "Microsoft Teams"
+            : Says("reddit") ? "Reddit" : Says("vkShare") ? "VK" : Says("Googlebot") || Says("bingbot") ? "A search engine" : "Another app";
+    }
+
+    static string Html(string origin, string id, string? code, string title, string description, bool redirect)
     {
         var e = HtmlEncoder.Default;
         string T = e.Encode(title), D = e.Encode(description);
-        string url = $"{origin}/s/{id}", image = $"{origin}/s/{id}.jpg", game = $"/?c={id}";
+        string url = $"{origin}/s/{id}", image = $"{origin}/s/{id}.jpg", game = $"/?c={id}{(code != null ? "&i=" + code : "")}";
         // The page a person sees for a moment (or for good, without scripts): the card, the challenge, and one way in.
         return $$"""
             <!doctype html>

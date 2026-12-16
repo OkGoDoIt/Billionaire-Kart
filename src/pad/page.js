@@ -180,3 +180,13 @@ function go(code) { if (codeFrom(location.hash) !== code) history.replaceState(h
 const opened = () => { const c = codeFrom(location.hash), s = phone.state; if (!c) { if (s.link === 'ended') { s.why = 'code'; draw(); } } else if (c !== s.code || s.link === 'ended') go(c); };
 addEventListener('hashchange', opened);   // another code scanned into the same tab
 opened();
+
+/* ---------- statistics (docs/analytics.md) ---------- */
+/* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */
+let told = null;
+const tell = setInterval(() => {
+  const { link, code } = phone.state;
+  if (link !== 'on' || !code || code === told) return;
+  told = code; globalThis.BKTallyPage = 'pad';
+  import('../core/tally.js').then(({ track }) => track('page', { name: 'pad', pad: code })).catch(() => clearInterval(tell));
+}, 3000);

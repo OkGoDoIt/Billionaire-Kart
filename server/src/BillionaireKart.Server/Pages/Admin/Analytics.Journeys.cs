@@ -134,7 +134,7 @@ public sealed partial class AnalyticsModel
 
 /// <summary>Everything one person has done: how they first arrived, every visit since, and how their racing goes. A person
 /// is one browser, or every browser that carries the same online player.</summary>
-public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService settings) : PageModel
+public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService settings, Networks networks) : PageModel
 {
     public const int VisitsPerPage = 25;
     const int MostRaces = 2000;
@@ -159,7 +159,6 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public sealed record VisitStory(AnalyticsVisit Visit, TimeSpan? Since, List<StoryLine> Lines, int Races, int Wins);
     public sealed record TrackRow(string Track, int Races, int Finished, int Wins, double? Place, double? Best, int Quit, DateTimeOffset Last);
     public sealed record Form(string Label, int Races, double? Finished, double? Won, double? Place);
-    public sealed record Link(Guid Visitor, string Name, string How);
 
     public Guid Visitor { get; private set; }
     public int Browsers { get; private set; }
@@ -170,8 +169,9 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public List<TrackRow> Tracks { get; private set; } = [];
     public List<Form> Forms { get; private set; } = [];
     public List<Share> Shares { get; private set; } = [];
-    public Link? BroughtBy { get; private set; }
-    public List<Link> Brought { get; private set; } = [];
+    /// <summary>Their place among everyone, and everyone.</summary>
+    public Node? Node { get; private set; }
+    public Network? Net { get; private set; }
     public int PageNumber { get; private set; } = 1;
     public int Pages => Math.Max(1, (int)Math.Ceiling(Visits.Count / (double)VisitsPerPage));
 
@@ -241,7 +241,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
 
         if (Player != null) Shares = await db.Shares.AsNoTracking().Where(s => s.PlayerId == Player.Id).OrderByDescending(s => s.CreatedAt).Take(12)
             .Select(s => new Share { Id = s.Id, TrackId = s.TrackId, CupId = s.CupId, Title = s.Title, CreatedAt = s.CreatedAt, Rank = s.Rank }).ToListAsync();
-        await LoadLinks(ids);
+        Net = await networks.GetAsync();
+        Node = Net.Of(Visitor);
         return Page();
     }
 
@@ -249,35 +250,5 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     {
         var placed = races.Where(r => r.Placed).ToList();
         return new(label, races.Count, races.Count(r => r.Outcome == "finished") / (double)races.Count, placed.Count > 0 ? placed.Count(r => r.Place == 1) / (double)placed.Count : null, placed.Count > 0 ? placed.Average(r => r.Place) : null);
-    }
-
-    sealed class Tie { public Guid Visitor { get; set; } public Guid? PlayerId { get; set; } public string? City { get; set; } public string? Country { get; set; } public string How { get; set; } = ""; }
-
-    /// <summary>Who sent the link this person first came by, and who came by theirs: shared results by the link's id, rooms by their code around the same days.</summary>
-    async Task LoadLinks(Guid[] ids)
-    {
-        var first = First.Id;
-        var by = await db.Database.SqlQuery<Tie>($"""
-            SELECT e.visitor_id AS "Visitor", s.player_id AS "PlayerId", s.city AS "City", s.country AS "Country", CASE WHEN e.name = 'share' THEN 'share' ELSE 'room' END AS "How"
-            FROM analytics_visits v
-            JOIN analytics_events e ON (e.name = 'share' AND v.context->>'share' <> '' AND e.props->>'id' = v.context->>'share')
-                                    OR (e.name IN ('invite', 'room_enter') AND v.context->>'room' <> '' AND e.props->>'room' = v.context->>'room' AND e.at BETWEEN v.started_at - interval '3 days' AND v.started_at + interval '5 minutes')
-            JOIN analytics_visits s ON s.id = e.visit_id
-            WHERE v.id = {first} AND NOT (e.visitor_id = ANY({ids})) ORDER BY e.name, e.at LIMIT 1
-            """).ToListAsync();
-        var brought = await db.Database.SqlQuery<Tie>($"""
-            WITH mine AS (SELECT DISTINCT e.name, CASE WHEN e.name = 'share' THEN e.props->>'id' ELSE e.props->>'room' END AS key, e.at FROM analytics_events e
-                          WHERE e.visitor_id = ANY({ids}) AND e.name IN ('share', 'invite')),
-                 f AS (SELECT DISTINCT ON (v.visitor_id) v.visitor_id, v.player_id, v.city, v.country, v.context, v.started_at FROM analytics_visits v
-                       WHERE NOT v.automated AND (v.context->>'share' <> '' OR v.context->>'room' <> '') AND NOT (v.visitor_id = ANY({ids})) ORDER BY v.visitor_id, v.started_at)
-            SELECT DISTINCT ON (f.visitor_id) f.visitor_id AS "Visitor", f.player_id AS "PlayerId", f.city AS "City", f.country AS "Country", CASE WHEN m.name = 'share' THEN 'share' ELSE 'room' END AS "How"
-            FROM f JOIN mine m ON (m.name = 'share' AND m.key = f.context->>'share') OR (m.name = 'invite' AND m.key = f.context->>'room' AND f.started_at BETWEEN m.at - interval '5 minutes' AND m.at + interval '3 days')
-            LIMIT 40
-            """).ToListAsync();
-        var players = by.Concat(brought).Select(t => t.PlayerId).OfType<Guid>().ToList();
-        var known = await db.Players.AsNoTracking().Where(p => players.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
-        Link Of(Tie t) => new(t.Visitor, Who.Name(t.PlayerId is Guid g ? known.GetValueOrDefault(g) : null, t.City, t.Country), t.How);
-        BroughtBy = by.Select(Of).FirstOrDefault();
-        Brought = brought.Select(Of).ToList();
     }
 }

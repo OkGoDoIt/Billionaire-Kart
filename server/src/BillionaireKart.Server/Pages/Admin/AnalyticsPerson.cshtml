@@ -45,7 +45,7 @@
       <dt>When</dt><dd>@At(f), their time</dd>
       <dt>Arrived by</dt><dd>@Through(f)@if (f.UtmCampaign != null) { <text>, campaign “@f.UtmCampaign”</text> }</dd>
       @if (f.Referrer != null && f.ReferrerHost != null) { <dt>Linked from</dt><dd class="wrap">@f.Referrer</dd> }
-      @if (Model.BroughtBy is { } by) { <dt>Brought by</dt><dd><a href="@Who.Link(by.Visitor)">@by.Name</a>@(by.How == "share" ? ", who shared a result" : ", who was in the room")</dd> }
+      @if (Model.Node?.By is { } by) { <dt>@(Model.Node.How == Told.Maybe ? "Maybe told by" : "Brought by")</dt><dd><a href="@by.Url">@by.Name</a>@(Model.Node.How switch { Told.Link => ", whose address they opened", Told.Shared => ", who shared a result", Told.Room => ", whose room they joined", Told.Couch => ", on whose screen their phone was a controller", _ => ", who plays from the same city and provider" })</dd> }
       @if (Where(f).Length > 0) { <dt>From</dt><dd>@Where(f)</dd> }
       <dt>On</dt><dd>@On(f)@(f.System != null ? ", " + f.System : "")@(f.Browser != null ? ", " + Dimension.ByKey["browser"].NameOf(f.Browser) : "")</dd>
       <dt>Got as far as</dt><dd>@(Model.Stories.FirstOrDefault(s => s.Visit.Id == f.Id) is { } s0 ? (s0.Races > 0 ? Fmt.Races(s0.Races) + (s0.Wins > 0 ? $", {s0.Wins} won" : "") : s0.Lines.Count > 0 ? s0.Lines[^1].Text : "The page opened") : Model.Races.Count(r => r.VisitId == f.Id) is var n and > 0 ? Fmt.Races(n) : f.Opened ? "The game, without racing" : "The front page")</dd>
@@ -75,14 +75,10 @@
       else { <ul class="plain-list">@foreach (var s in Model.Shares) { <li><a href="/s/@s.Id">@s.Title</a> <span class="sub">@Fmt.When(s.CreatedAt)</span></li> }</ul> }
     }
     else { <p class="empty">They have never gone online or shared a result, so they have no public name.</p> }
-    @if (Model.Brought.Count > 0)
-    {
-      <h3 class="in-card">People they brought</h3>
-      <ul class="plain-list">@foreach (var b in Model.Brought.Take(10)) { <li><a href="@Who.Link(b.Visitor)">@b.Name</a> <span class="sub">@(b.How == "share" ? "by a shared result" : "by a room link")</span></li> }</ul>
-      @if (Model.Brought.Count > 10) { <p class="sub more">And @(Model.Brought.Count >= 40 ? "many" : Model.Brought.Count - 10) more.</p> }
-    }
   </div>
 </div>
+
+@if (Model.Node != null) { <partial name="_PersonCircle" model="Model" /> }
 
 <div class="card section" id="racing">
   <div class="card-head"><h2>Racing</h2><span class="sub">Each race in order, latest last.</span></div>

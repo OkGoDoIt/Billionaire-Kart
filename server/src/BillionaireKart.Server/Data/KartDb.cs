@@ -156,6 +156,36 @@ public sealed class AnalyticsEvent
     public string Props { get; set; } = "{}";
 }
 
+/// <summary>One player's time in one online room (Rooms/RoomLog.cs): who was there together, whether they raced or not.</summary>
+public sealed class RoomStay
+{
+    public Guid Id { get; set; }
+    /// <summary>The room itself: its four-letter code is used again by later rooms.</summary>
+    public Guid Room { get; set; }
+    public string Code { get; set; } = "";
+    public bool Public { get; set; }
+    public Guid PlayerId { get; set; }
+    /// <summary>They opened the room, or ended up running it.</summary>
+    public bool Host { get; set; }
+    public DateTimeOffset JoinedAt { get; set; }
+    /// <summary>Null while they are there.</summary>
+    public DateTimeOffset? LeftAt { get; set; }
+    /// <summary>The room's races they drove in, by number: two stays with a number in common raced each other.</summary>
+    public int[] Races { get; set; } = [];
+}
+
+/// <summary>A shared result's link was asked for: by an app making a preview of it (so it was pasted there), or by a person.</summary>
+public sealed class LinkView
+{
+    public long Id { get; set; }
+    public DateTimeOffset At { get; set; }
+    public string ShareId { get; set; } = "";
+    /// <summary>Which sending of it: each tap on Share has a code of its own.</summary>
+    public string? Code { get; set; }
+    /// <summary>The app that made the preview ("WhatsApp"), or null for a person.</summary>
+    public string? App { get; set; }
+}
+
 public sealed class SettingRow
 {
     public string Key { get; set; } = "";
@@ -172,6 +202,8 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<Share> Shares => Set<Share>();
     public DbSet<AnalyticsVisit> AnalyticsVisits => Set<AnalyticsVisit>();
     public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
+    public DbSet<RoomStay> RoomStays => Set<RoomStay>();
+    public DbSet<LinkView> LinkViews => Set<LinkView>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -248,6 +280,23 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasIndex(x => new { x.VisitId, x.Seq }).IsUnique();
             e.HasIndex(x => new { x.Name, x.At });
             e.HasIndex(x => new { x.VisitorId, x.At });
+            e.HasIndex(x => x.At);
+        });
+        b.Entity<RoomStay>(e =>
+        {
+            e.ToTable("room_stays");
+            e.Property(x => x.Code).HasMaxLength(8);
+            e.HasIndex(x => x.Room);
+            e.HasIndex(x => x.PlayerId);
+            e.HasIndex(x => x.JoinedAt);
+        });
+        b.Entity<LinkView>(e =>
+        {
+            e.ToTable("link_views");
+            e.Property(x => x.ShareId).HasMaxLength(16);
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.Property(x => x.App).HasMaxLength(40);
+            e.HasIndex(x => x.ShareId);
             e.HasIndex(x => x.At);
         });
         b.Entity<SettingRow>(e =>

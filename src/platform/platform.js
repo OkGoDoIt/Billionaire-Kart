@@ -12,7 +12,7 @@ const g = typeof window !== 'undefined' ? window : null;
 /* game-level event names -> the app's event names */
 const EVENTS = {
   pause: 'app.pause', resume: 'app.resume', back: 'app.back', link: 'link.open', updateProgress: 'update.progress',
-  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed',
+  insets: 'screen.insets', window: 'window.changed', display: 'display.changed', pads: 'pads.changed', services: 'services.changed', device: 'device.changed', screenshot: 'app.screenshot',
 };
 
 /** Today's platform rule (src/ui/install.js installContext), for a browser. */
@@ -136,6 +136,7 @@ const P = {
       if (box && box.width > 0) args.anchor = { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
       const r = await request('share.open', args);
+      P.sharedWith = r.ok && typeof r.value.via === 'string' ? r.value.via.slice(0, 100) : undefined;
       return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
     }
     const nav = g?.navigator;
@@ -146,6 +147,8 @@ const P = {
     if (url) { try { await nav.clipboard.writeText(url); return 'copied'; } catch { /* no clipboard */ } }
     return 'unavailable';
   },
+  /** Where the last share went, when the app's system said ("com.whatsapp/…", "com.apple.UIKit.activity.Message"). */
+  sharedWith: undefined,
   /** Save a picture to the device. 'saved' | 'failed' | 'denied'. */
   async saveImage(blob, name = 'billionaire-kart.jpg') {
     if (has('saveImage')) {

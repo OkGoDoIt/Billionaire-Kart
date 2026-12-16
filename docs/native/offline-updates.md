@@ -17,6 +17,8 @@ The owner asked for two things:
   the SHA-256 and size of every game file. The copy inside an app carries the same file for itself.
 - **An update is the files that changed.** The app reads the site's `bundle.json`, downloads the files whose hashes it
   does not hold, checks each one, and only then names the new version in its state file. That one write is the switch.
+- **A race can need another version.** A store build cannot change its version, so for a race with such a player the app
+  loads that player's version, kept on the site, and goes back to its usual one afterwards.
 - **A downloaded version must boot.** If it does not reach the title, the app loads the last version that booted, or else
   the copy it shipped with. Only a version whose code fails is ruled out for good; anything else gets another try.
 - **The race version decides who can race together.** It is a fingerprint of the code that decides a race, so a change to
@@ -74,7 +76,7 @@ than that. Without the file (a site from before this change) the server checks n
 
 ```
 game/state.json      {"v":1,"shipped":sha,"next":{"sha","tries","asked"}|null,"good":{"sha","tries","asked"}|null,
-                      "bad":[sha],"later":{"sha","at"}|null}
+                      "kept":{"sha","race","started"}|null,"bad":[sha],"later":{"sha","at"}|null}
 game/<sha>.json      that version's bundle.json
 game/f/<sha256>      one downloaded file, named by its hash
 ```
@@ -87,11 +89,18 @@ changes, so every version reads and writes the same save.
 complete; else the shipped copy. A download older than the shipped copy counts only when it was `asked` for (below).
 When the app itself has been updated, `asked` is cleared first, so a newer shipped copy wins.
 
+**A kept version** (`kept`) is one that Online asked for because a store player is on it. It has a place of its own and
+replaces neither `next` nor `good`, so `pick` never gives it and no file of the usual version goes. `wanted` does, once: for
+the `update.use` that follows the `update.get` that fetched it. Whatever loads next is the usual version again: the next
+`update.use` (Online needs the site's version, or the player left Online), a launch, or a start after a crash. So the way
+back asks the site for its `version.txt` at most, unless a deploy came meanwhile. The last one stays on the device, one at a
+time, and the next race on it needs no download. If the shipped copy has that race version already, it is used as it is.
+
 **When it changes:** at launch; when the app comes back after ten minutes or more away and is on the title or the main
 menu; and when the page asks, which it does only on the way into Online.
 
 **When it checks:** three seconds after the title is up, on a return to the front, when the network comes back, and on
-leaving a race, at most every ten minutes (one minute after a failure). Never during a race: entering one stops a
+leaving a race, at most every ten minutes (one minute after a failure). While a kept version runs, it looks for what is newer than the usual one. Never during a race: entering one stops a
 download where it is, and files already fetched are kept.
 
 **What it takes by itself:** a version newer than the one running, or any different one when the running version was
@@ -121,6 +130,9 @@ clock: nothing is left to fall back to.
   next launch. Two in a row, and it is left alone for a day (`later`). A launch that ends before the title counts as one.
   Going Online, and Try again there, take it at once in every case.
 
+A kept version that does not boot gives way to the usual one in the same way. One whose code fails the first time is ruled
+out for good, a damaged file is fetched again, and anything else gets another try whenever the player asks.
+
 **While nobody can see the game** nothing counts. Leaving a phone or TV app, minimizing or covering the desktop window, or
 sleep stops the clock, and it starts over on return. Closing the app from there is not a failed launch. A web process the
 system takes back meanwhile is started again with the same version on return. On Android the same goes for one it takes
@@ -148,7 +160,9 @@ field `BKShell.player`, the `bk_player` cookie an earlier build of the app was g
 For the kept versions (below): capability `updates.kept`, and the optional arguments `update.get {race, at}`. With them the app
 fetches the version in the site's folder `at` (`/v/<race version>/`, with a `bundle.json` of its own) in place of the one the
 site serves now. The answer, the progress, and `update.use` are the same. The page sends them only to an app that has the
-capability.
+capability. An app answers `invalid` to a `race` that is not 8 to 64 hex digits, or an `at` that is not its folder. While a
+kept version runs, `BKShell.kept` is true, and `update.use` with nothing new asked for goes back to the usual version. The
+page sends that, with `?go=menu`, when the player leaves Online.
 
 Retired in new apps: `live`, `liveLink`, `nav.goLive`, `app.liveAvailable`. `mode` stays `bundled` for a page that runs
 from the device. App builds from before this change still load the website, and that keeps working.
@@ -299,8 +313,8 @@ is; after a race, once the results have been up for five seconds.
 ### On the web page
 
 - A browser says `move: "any"` in its `hello`, and a copy in an app without updates `move: "none"` (`canMove` in
-  `src/core/server.js`). An app that updates says `"any"` once its shell has the capability `updates.kept`, and `"site"`
-  until then.
+  `src/core/server.js`). An app that updates says `"any"` if its shell has the capability `updates.kept`. Every app
+  built since has it. Older ones say `"site"`.
 - Before it leaves for `/v/K/`, the page asks for every file that version starts with (`fetchKept`), behind the usual
   "Updating the game". It then opens `/v/K/?go=online&room=CODE`.
 - Over there it is an ordinary copy of the game, with the same save and the same player. Its address keeps the way back into

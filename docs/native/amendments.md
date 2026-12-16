@@ -256,6 +256,12 @@ over `architecture.md` wherever they differ.
 38. **Play analytics** (`src/core/tally.js`) now run in every app's copy, as they did on the live page. The iPhone app used to
     send them only from Online. The privacy manifest already describes them.
 
+Added on 16 December 2026, for races with players whose app may not update itself ("A build that may not update itself" in
+offline-updates.md):
+
+- **Bridge.** Capability `updates.kept`, the optional arguments `race` and `at` of `update.get`, and the optional field
+  `BKShell.kept`. Every app that announces `updates` has all three.
+
 ---------------------------------------------------------------------------------------------------------------------
 
 # Typing and racing with a TV remote

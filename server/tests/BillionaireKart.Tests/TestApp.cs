@@ -12,7 +12,8 @@ namespace BillionaireKart.Tests;
 /// <summary>One app for the whole run, on a fresh billionaire_kart_test database, with timers made tiny through the settings service.</summary>
 public sealed class TestApp : IAsyncLifetime
 {
-    public const string Database = "billionaire_kart_test";
+    /// <summary>BK_TEST_DB names another database, so two checkouts can test at once without dropping each other's.</summary>
+    static readonly string Database = Environment.GetEnvironmentVariable("BK_TEST_DB") is { Length: > 0 } d ? d : "billionaire_kart_test";
     /// <summary>BK_TEST_PG names the database server (CI: "Host=localhost;Username=postgres;Password=postgres"); a developer machine needs nothing.</summary>
     static readonly string Server = Environment.GetEnvironmentVariable("BK_TEST_PG") is { Length: > 0 } s ? s.TrimEnd(';') : "Host=localhost";
     public static readonly string ConnectionString = $"{Server};Database={Database}";

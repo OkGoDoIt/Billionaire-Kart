@@ -41,7 +41,7 @@ public sealed class RaceResult
     public Race Race { get; set; } = null!;
     public int Slot { get; set; }
     public string Racer { get; set; } = "";
-    /// <summary>Null for a CPU kart.</summary>
+    /// <summary>Null for a CPU kart, and for a person who deleted their data since (then CpuLevel is null too).</summary>
     public Guid? PlayerId { get; set; }
     public CpuLevel? CpuLevel { get; set; }
     public int Rank { get; set; }

@@ -53,6 +53,10 @@ Search engines no longer pass on the words searched for. The rare referrer that 
 - Visits from before this was added have no city, because their addresses were never kept.
 - Locally, set `Kart__CityDirectory` to a folder to turn it on.
 
+### Deleting a visitor
+
+"Delete my online data" in Options (`src/core/erase.js`, `POST /api/player/delete`) removes every visit and event of that device, and of any other device that carried the same player's cookie. The player's id also comes out of the `with` list in other people's `race_start` events. The device then forgets its visitor id, records nothing more that visit, and is a new visitor the next time. Nightly database dumps keep a copy for 14 days, and the host's weekly snapshots for about four weeks.
+
 ## Events
 
 Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number within the visit), `at`, `name`, and `props` (JSON).

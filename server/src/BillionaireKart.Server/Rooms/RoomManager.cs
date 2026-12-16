@@ -342,6 +342,13 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         if (Connections.TryGetValue(id, out var c)) c.Close(WebSocketCloseStatus.PolicyViolation, "banned");
     }
 
+    /// <summary>The player no longer exists: out of any room, and the connection closed.</summary>
+    public async Task ForgetAsync(Guid id)
+    {
+        await LeaveCurrentAsync(id, Clock.Now);
+        if (Connections.TryGetValue(id, out var c)) c.Close(WebSocketCloseStatus.NormalClosure, "deleted");
+    }
+
     public async Task TickAsync()
     {
         foreach (var room in Rooms.Values)

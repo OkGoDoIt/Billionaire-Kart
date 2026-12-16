@@ -285,12 +285,12 @@ export class Online {
     const words = () => [h('b', {}, this.nameOf(id)), ' ' + what], s = this.app.session, M = this.menus;
     if (this.inRace() && !s.reported && s.huds.length) {
       for (const hud of s.huds) {
-        for (const old of hud.$.feed.children) if (old.dataset.who === id) old.remove();   // "is back" takes the place of "is reconnecting"
+        for (const old of [...hud.$.feed.children]) if (old.dataset.who === id) old.remove();   // "is back" takes the place of "is reconnecting"
         const row = hud.feed('', NOTE_MS); row.dataset.who = id; row.append(...words());
       }
       return;
     }
-    if (this.room?.phase === 'lobby' || this.asking) return;
+    if (this.room?.phase === 'lobby' || this.asking || this.updating) return;
     this.clearNote();
     this.note = h('div', { class: 'ol-note', role: 'status' }, words());
     this.placeNote(M.screen?.noteAt || this.app.ui);
@@ -391,6 +391,7 @@ export class Online {
     // (in a cup the next race would start at once, so there the results' own clock runs)
     const goOn = () => { if (room.phase === 'results' && !me.ready && room.rules.mode !== 'cup') { me.ready = true; this.conn.send({ t: 'ready' }); } };
     if (this.asking && me && name === 'onlineRacers' && !racing && room.phase !== 'lobby') { s.onRoom(room); goOn(); return; }
+    if (this.asking && name === 'onlineRacers' && room.phase === 'lobby') { this.asking = false; this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this.openRacers(); return; }   // a cup ended meanwhile: the room is behind the picker now
     this.asking = false;
     if (me && !me.racer && !racing && me.connected && !this.updating && room.phase !== 'lobby' && this.askedRacer !== room.code) {
       this.askedRacer = room.code;

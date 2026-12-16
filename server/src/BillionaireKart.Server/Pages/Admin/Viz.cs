@@ -31,6 +31,19 @@ public static class Viz
         return new HtmlString($"<span class=\"dots\" role=\"img\" aria-label=\"{E(said)}\" data-tip=\"{E(said)}\">{string.Concat(Enumerable.Repeat("<i class=\"on\"></i>", f))}{string.Concat(Enumerable.Repeat("<i></i>", h))}{(more > 0 ? $"<small>+{more}</small>" : "")}</span>");
     }
 
+    /// <summary>A share of a whole as a short bar, with what it says beside it.</summary>
+    public static IHtmlContent Share(double part, double whole, string text, string said) =>
+        new HtmlString($"<span class=\"share-of\" data-tip=\"{E(said)}\"><span class=\"meter\"><i style=\"width:{Fmt.Width(part, whole)}\"></i></span><span>{E(text)}</span></span>");
+
+    /// <summary>How races ended, as one bar: finished, started over, quit, and (what is left) the game closed. Shares from 0 to 1.</summary>
+    public static IHtmlContent Ends(double finished, double restarted, double quit)
+    {
+        double closed = Math.Max(0, 1 - finished - restarted - quit);
+        var said = $"{Fmt.Rate(finished)} finished|{Fmt.Rate(restarted)} started over|{Fmt.Rate(quit)} quit|{Fmt.Rate(closed)} closed the game";
+        return new HtmlString($"<span class=\"race-ends\" role=\"img\" aria-label=\"{E(said.Replace("|", ", "))}\" data-tip=\"{E(said)}\"><i class=\"done\" style=\"flex:{N3(finished)}\"></i><i class=\"again\" style=\"flex:{N3(restarted)}\"></i><i class=\"quit\" style=\"flex:{N3(quit)}\"></i><i class=\"shut\" style=\"flex:{N3(closed)}\"></i></span>");
+    }
+    static string N3(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
     /// <summary>An average place on a line from 1st (left) to 8th.</summary>
     public static IHtmlContent Place(double? place) => place is not double p ? new HtmlString("<span class=\"sub\">—</span>")
         : new HtmlString($"<span class=\"placed\"><span class=\"place-line\"><i style=\"left:{N(Math.Clamp((p - 1) / 7, 0, 1) * 100)}%\"></i></span><span>{p.ToString("0.0", CultureInfo.InvariantCulture)}</span></span>");

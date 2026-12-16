@@ -101,7 +101,7 @@ class NetworkMap extends HTMLElement {
     const p = this.lit, here = q => q.here !== false, k = this.k, size = 14 / k, high = 16 / k;
     const order = p ? [p, ...this.ties.filter(t => t.A === p || t.B === p).sort((a, b) => b.close - a.close).map(t => (t.A === p ? t.B : t.A))].filter(here) : [...this.data.people].filter(here).sort((a, b) => !!b.mine - !!a.mine || (b.size || 0) - (a.size || 0)).slice(0, this.W < 620 ? 6 : 14);
     this.names.style.fontSize = size + 'px'; this.names.style.strokeWidth = 4 / k + 'px';
-    const taken = [], shown = new Set(), hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const taken = k > 1 ? [] : [{ x: this.W - 46, y: this.H - 92, w: 46, h: 92 }], shown = new Set(), hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const dots = order.slice(0, p ? 1 : 8).map(q => ({ q, x: q.x - q.r, y: q.y - q.r, w: 2 * q.r, h: 2 * q.r }));
     for (const q of new Set(order)) {
       const w = q.wide / k + 4 / k, gap = q.r + 3 / k;
@@ -179,10 +179,9 @@ class Chains extends HTMLElement {
     // each person has a row of their own, under whoever brought them, so no name ever sits on another
     const place = (p, depth) => { p.row = rows.length; p.depth = depth; rows.push(p); for (const k of (kids.get(p.id) || []).sort((a, b) => a.first - b.first)) place(k, depth + 1); };
     roots.forEach((r, i) => { if (i) rows.push(null); place(r, 0); });
-    const names = 14 + Math.max(...P.map(p => widthOf(p.name, 13))), from = Math.min(...P.map(p => p.first)), to = Math.max(...P.map(p => p.first)), span = Math.max(DAY, to - from);
+    const names = 14 + Math.max(...P.map(p => widthOf(p.name, 13))), from = Math.min(...P.map(p => p.first)), to = Math.max(...P.map(p => p.first)), marks = narrow ? 2 : 5, span = Math.max(DAY * (marks - 1), to - from);
     const left = 12, right = W - names - 10, x = t => left + (t - from) / span * (right - left), y = r => 34 + r * ROW, H = 34 + rows.length * ROW;
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'group', 'aria-label': 'Who told whom, from left to right' });
-    const marks = narrow ? 2 : 5;
     for (let i = 0; i < marks; i++) {
       const t = from + span * i / (marks - 1);
       svg.append(el('line', { x1: x(t), x2: x(t), y1: 24, y2: H, class: 'grid' }), el('text', { x: x(t), y: 14, class: 'tick', 'text-anchor': i === 0 ? 'start' : i === marks - 1 ? 'end' : 'middle' }, new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })));

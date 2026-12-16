@@ -26,7 +26,7 @@
 @if (Model.Meetings.Count > 0)
 {
   <div class="card section">
-    <div class="card-head"><h2>When they played together</h2><span class="sub">A bigger dot is a longer evening. Gray is a public room, where the game put them together.</span></div>
+    <div class="card-head"><h2>When they played together</h2><span class="sub">A bigger dot is a longer time.@(Model.Meetings.Any(m => m.What == "public") ? " Gray is a public room, where the game put them together." : "")</span></div>
     @Viz.Timeline(Model.Meetings.Select(m => new Viz.Moment(m.At, m.Minutes, $"{AnalyticsPairModel.Date(m.At)}|{Fmt.Duration(m.Minutes * 60)}, {Fmt.Races(m.Races)}|{(m.Others == 0 ? "Just the two of them" : $"With {Fmt.Count(m.Others)} more")}", m.What == "public")).ToList(), from, to)
   </div>
 }

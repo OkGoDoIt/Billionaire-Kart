@@ -18,7 +18,7 @@
     {
       <h3 class="in-card">How the game got to them</h3>
       <ol class="path">@foreach (var p in line) { <li><a class="@(p == me ? "on" : "")" href="@p.Url">@p.Name</a></li> }</ol>
-      <p class="sub">@NetworkView.How(me.How), @(me.First - me.By!.First is { TotalDays: >= 1 } gap ? Fmt.Duration(gap.TotalSeconds) + " after that friend first came" : "the same day that friend first came").</p>
+      <p class="sub">@NetworkView.How(me.How), @(me.First - me.By!.First is { TotalDays: >= 1 } gap ? (gap.TotalDays < 2 ? "a day" : $"{(int)gap.TotalDays} days") + " after that friend first came" : "the same day that friend first came").</p>
     }
     @if (me.Reach > 0)
     {

@@ -418,7 +418,10 @@ bk-chains .leaf:hover .who, bk-chains .leaf:focus-visible .who { fill: var(--acc
 .group-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
 .group h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
 .group p { margin: 4px 0 10px; }
-td.closecell { min-width: 170px; }
+td.closecell { min-width: 170px; white-space: nowrap; }
+.group .weeks { display: flex; margin: 0 0 12px; }
+table.people .place-line { width: 46px; } table.people .share-of { grid-template-columns: 34px auto; gap: 8px; } table.people td, table.people th { padding-left: 9px; padding-right: 9px; }
+table.people td.name small.sub { display: block; }
 td.pull .meter { display: block; width: 110px; }
 td.closecell .meter { display: inline-block; width: 74px; vertical-align: middle; margin-right: 10px; }
 .chain { list-style: none; margin: 14px 0; padding: 0; }
@@ -436,6 +439,11 @@ td.closecell .meter { display: inline-block; width: 74px; vertical-align: middle
 .placed { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .place-line { position: relative; display: inline-block; width: 72px; height: 2px; background: var(--base); border-radius: 1px; }
 .place-line i { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--accent); }
+.share-of { display: inline-grid; grid-template-columns: 56px auto; gap: 10px; align-items: center; font-variant-numeric: tabular-nums; }
+.race-ends { display: flex; width: 150px; height: 12px; border-radius: 4px; overflow: hidden; gap: 1px; }
+.race-ends .done, .ends-key .done { background: var(--accent); } .race-ends .again, .ends-key .again { background: var(--warn); } .race-ends .quit, .ends-key .quit { background: var(--crit); } .race-ends .shut, .ends-key .shut { background: var(--other); }
+.ends-key { display: inline-grid; grid-template-columns: auto auto auto auto; gap: 2px 6px; align-items: center; justify-content: start; font-weight: 500; }
+.ends-key i { width: 9px; height: 9px; border-radius: 3px; }
 .skill { position: relative; display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: var(--grid); vertical-align: middle; }
 .skill i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
 .skill b { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--accent); }

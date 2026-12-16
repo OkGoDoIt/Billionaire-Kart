@@ -105,7 +105,7 @@
         else
         {
           var (was, isNow) = (Model.Forms[0], Model.Forms[1]);
-          <partial name="_Twins" model='new TwinList(was.Label + " races", isNow.Label + " races", [new("Average place", was.Place, isNow.Place, true), new("Won", was.Won, isNow.Won), new("Finished", was.Finished, isNow.Finished)])' />
+          <partial name="_Twins" model='new TwinList(isNow.Label + " races", was.Label + " races", [new("Average place", isNow.Place, was.Place, true), new("Won", isNow.Won, was.Won), new("Finished", isNow.Finished, was.Finished)])' />
         }
       </div>
       <div>
@@ -127,7 +127,7 @@
         <tbody>
         @foreach (var t in Model.Tracks)
         {
-          <tr><td class="name"><span class="with-thumb">@if (Names.IsTrack(t.Track)) { <img class="thumb" src="/assets/tracks/@(t.Track).webp" alt="" loading="lazy"> }@Names.Track(t.Track)</span></td><td class="num">@Fmt.Count(t.Races)</td><td class="num">@Fmt.Time(t.Best)</td><td>@Viz.Place(t.Place)</td><td>@Viz.Dots(t.Wins, 0, t.Wins == 1 ? "1 win" : $"{t.Wins} wins", 8)</td><td class="num">@Fmt.Count(t.Finished)</td><td class="num">@Fmt.Count(t.Quit)</td><td class="nowrap">@Fmt.When(t.Last)</td></tr>
+          <tr><td class="name"><span class="with-thumb">@if (Names.IsTrack(t.Track)) { <img class="thumb" src="/assets/tracks/@(t.Track).webp" alt="" loading="lazy"> }@Names.Track(t.Track)</span></td><td class="num">@Fmt.Count(t.Races)</td><td class="num">@Fmt.Time(t.Best)</td><td>@Viz.Place(t.Place)</td><td>@Viz.Share(t.Wins, t.Races, Fmt.Count(t.Wins), $"Won {Fmt.Percent(t.Wins, t.Races)} of their races here")</td><td class="num">@Fmt.Count(t.Finished)</td><td class="num">@Fmt.Count(t.Quit)</td><td class="nowrap">@Fmt.When(t.Last)</td></tr>
         }
         </tbody>
       </table>

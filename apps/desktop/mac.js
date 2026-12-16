@@ -17,14 +17,24 @@ function firstName(full) {
   return word && !NOBODY.has(word.toLowerCase()) && /\p{L}/u.test(word) && word.length <= 16 ? word : null;
 }
 
-/* The Dock's menu above what macOS adds itself, from the page's shortcuts.state (null before it has spoken): the room and
-   the cup that can be gone back to, then the ways in that are always there. Each is a game link. */
+/* The Dock's menu above what macOS adds itself, word for word the Mac App Store app's (apps/apple/Shared/IconMenu.swift),
+   from the page's shortcuts.state (null before it has spoken): the room and the cup that can be gone back to, and three ways
+   in. Each is a game link. */
 function dockItems(s, origin) {
-  const go = q => `${origin}/play?${q}`, items = [];
-  if (s?.room && /^[A-Z]{4}$/.test(s.room.code)) items.push({ label: 'Back to Room', link: `${origin}/?room=${s.room.code}` });
-  if (s?.cup) items.push({ label: 'Continue Cup', link: go('go=cup') });
-  if (items.length) items.push(null);
-  return [...items, { label: 'Race with Friends', link: go('go=friends') }, { label: 'Quick Race', link: go('go=quick') }, { label: 'Time Trial', link: go('go=trial') }];
+  const { room, cup, track } = s || {}, text = v => typeof v === 'string' && v.length <= 80 ? v : '', items = [];
+  const add = (title, detail, link) => items.push({ label: detail ? `${title}: ${detail}` : title, link: origin + link });
+  if (/^[A-Z]{4}$/.test(room?.code ?? '')) add('Back to the Room', text(room.title), `/?room=${room.code}`);
+  if (text(cup?.title)) add('Continue Cup', cup.title + (cup.race > 0 && cup.races > 0 ? `, race ${cup.race | 0} of ${cup.races | 0}` : ''), '/play?go=cup');
+  add('Race with Friends', '', '/play?go=friends');
+  add('Quick Race', '', '/play?go=quick');
+  const known = /^[a-z0-9-]{1,60}$/.test(track?.id ?? '') && text(track.name);
+  add('Time Trial', known && known + (track.best > 0 ? `, ${time(track.best)} to beat` : ''), '/play?go=trial' + (known ? `&track=${track.id}` : ''));
+  return items;
+}
+/* As the game writes times (src/core/util.js): 1:23.456. */
+function time(seconds) {
+  const ms = Math.round(Math.min(seconds, 35999) * 1000), two = (n, w = 2) => String(n).padStart(w, '0');
+  return `${Math.floor(ms / 60000)}:${two(Math.floor(ms / 1000) % 60)}.${two(ms % 1000, 3)}`;
 }
 
 /* share.open, checked: { url, sharing } for the menu, or null. Only web pages (`own`: the game's server, which
@@ -69,7 +79,7 @@ function attach(kit) {
   win.on('focus', () => news.clear());
 
   const front = () => { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); app.focus({ steal: true }); };
-  const menu = s => dock.setMenu(Menu.buildFromTemplate(dockItems(s, kit.liveOrigin).map(i => i ? { label: i.label, click: () => { front(); kit.link(i.link); } } : { type: 'separator' })));
+  const menu = s => dock.setMenu(Menu.buildFromTemplate(dockItems(s, kit.liveOrigin).map(i => ({ label: i.label, click: () => { front(); kit.link(i.link); } }))));
   kit.caps.push('shortcuts');
   kit.on('shortcuts.state', menu);
   menu(null);

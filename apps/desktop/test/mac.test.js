@@ -9,13 +9,13 @@ test('the suggested name is the first word of a person\'s name, whole, and never
     ['Administrator', null], ['Guest User', null], ['admin', null], ['', null], [undefined, null], ['1234', null], ['Wolfeschlegelsteinhausen B', null]]) assert.equal(firstName(full), want, String(full));
 });
 
-test('the Dock offers the room and the cup to go back to, and the three ways in', () => {
-  const O = 'https://x.example', labels = s => dockItems(s, O).map(i => i ? i.label : '-');
-  assert.deepEqual(labels(null), ['Race with Friends', 'Quick Race', 'Time Trial']);
-  const all = dockItems({ room: { code: 'BCDF', title: 'Sam’s room' }, cup: { title: 'Disruption Cup', race: 2, races: 4 }, track: null }, O);
-  assert.deepEqual(all.filter(Boolean).map(i => i.link), [O + '/?room=BCDF', O + '/play?go=cup', O + '/play?go=friends', O + '/play?go=quick', O + '/play?go=trial']);
-  assert.equal(all[2], null);
-  assert.deepEqual(labels({ room: { code: '../x' } }), labels(null));
+test('the Dock offers the room and the cup to go back to, and three ways in', () => {
+  const O = 'https://x.example', all = s => dockItems(s, O).map(i => `${i.label} ${i.link.slice(O.length)}`);
+  assert.deepEqual(all(null), ['Race with Friends /play?go=friends', 'Quick Race /play?go=quick', 'Time Trial /play?go=trial']);
+  assert.deepEqual(all({ room: { code: 'BCDF', title: 'Sam’s room' }, cup: { title: 'Unicorn Cup', race: 3, races: 4 }, track: { id: 'crypto-cove', name: 'Crypto Cove', best: 83.4567 } }), [
+    'Back to the Room: Sam’s room /?room=BCDF', 'Continue Cup: Unicorn Cup, race 3 of 4 /play?go=cup', 'Race with Friends /play?go=friends', 'Quick Race /play?go=quick',
+    'Time Trial: Crypto Cove, 1:23.457 to beat /play?go=trial&track=crypto-cove']);
+  assert.deepEqual(all({ room: { code: '../x' }, cup: {}, track: { id: 'a b', name: 'x' } }), all(null));
 });
 
 test('a link is shared as a link, a picture as a file with the link in its words, and nothing else at all', () => {

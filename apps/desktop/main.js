@@ -21,7 +21,8 @@ const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
 const { Graphics } = require('./graphics');
 const pkg = require('./package.json');
-const FEATURES = [].map(f => require(f));   // see kit, below
+const { loadHelper } = require('./winhelp');
+const FEATURES = ['./shortcuts'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -125,6 +126,7 @@ let awakeId = null;           // the powerSaveBlocker holding it
 const commands = new Map();
 const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
+  helper: loadHelper({ dev: DEV, log }),       // Windows' own calls (winhelp.js), or null
   get win() { return win; },
   get screen() { return lastScreen; },         // the page's app.state
   on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },

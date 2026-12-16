@@ -75,6 +75,7 @@ builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
+builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddHostedService<CityRefresh>();
 builder.Services.AddHostedService<RoomTicker>();
@@ -149,6 +150,7 @@ app.MapGet("/healthz", (RoomManager rooms, Cities cities, IConfiguration c) =>
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
+EraseApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);
 app.MapRazorPages();
 

@@ -38,6 +38,7 @@ else
           {
             <form method="post" asp-page-handler="Unban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Unban</button></form>
           }
+          <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete everything about this player? This cannot be undone.')"><input type="hidden" name="id" value="@p.Id"><button type="submit" class="danger">Delete data</button></form>
         </td>
       </tr>
     }

@@ -32,6 +32,8 @@ public sealed class PlayerCookie(IDataProtectionProvider dp, IHostEnvironment en
             Path = "/",
             IsEssential = true,
         });
+
+    public static void Clear(HttpContext ctx) => ctx.Response.Cookies.Delete(Name, new CookieOptions { Path = "/" });
 }
 
 /// <summary>Which browser origins may open /ws and call /api.</summary>

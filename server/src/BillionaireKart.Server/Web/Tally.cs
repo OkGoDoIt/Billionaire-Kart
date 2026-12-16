@@ -103,7 +103,8 @@ public static partial class TallyApi
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
         if (seen > visit.LastSeenAt) visit.LastSeenAt = seen;
         if (active > visit.ActiveSeconds) visit.ActiveSeconds = active;
-        visit.PlayerId = cookie.Read(ctx.Request) ?? visit.PlayerId;
+        // a cookie can outlive its player: another of their devices still has it after they deleted their data
+        if (cookie.Read(ctx.Request) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
         visit.Automated = visit.Automated || Flag(v, "webdriver") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;

@@ -4,7 +4,8 @@
 #   check.sh <x64|arm64> deb       the installed .deb, with Ubuntu's block on namespaces left on; what the folder says there; removal
 #   check.sh <x64|arm64> folder    the plain folder, where namespaces are allowed (most other systems, and the Deck)
 #   check.sh x64 steam             the folder inside Valve's container, started as Steam does it, on a desktop and in gaming mode
-# Each start is the app's self-test (smoke.js), and its line and picture go to $RUNNER_TEMP/smoke-Linux-<name>.*
+# Each start is the app's self-test (smoke.js), in two of them with the first seconds of a race. Its line and pictures go to
+# $RUNNER_TEMP/smoke-Linux-<name>.*
 set -euo pipefail
 cd "$(dirname "$0")/.."
 arch=$1 what=$2
@@ -20,12 +21,12 @@ RUNTIME_SHA=bd338a0cd8eab72b3095fd602831f71ccb0cbdd3277a7205e71cb21c30ec13f1
 fail() { echo "::error::$*"; exit 1; }
 allow() { [ ! -e $block ] || sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns="$1"; }
 
-# smoke <name> <command...>: the self-test, through the command given
+# smoke <name> <command...>: the self-test, through the command given. RACE=1: with a race
 smoke() {
   local name=$1 result="$RUNNER_TEMP/smoke-Linux-$1.json" code=0; shift
   rm -f "$result"
   echo "--- $name: $*"
-  timeout 400 xvfb-run -a -s '-screen 0 1280x800x24' "$@" --smoke="$result" --smoke-timeout=300 || code=$?
+  timeout 400 xvfb-run -a -s '-screen 0 1280x800x24' "$@" --smoke="$result" --smoke-timeout=380 ${RACE:+--smoke-race} || code=$?
   [ -s "$result" ] || fail "$name: no result (exit $code)"
   cat "$result"
   node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!r.ok) { console.log("::error::" + process.argv[2] + ": " + (r.reason || "failed")); process.exit(1); }' "$result" "$name"
@@ -45,7 +46,7 @@ deb)
   node -p 'require("./linux-entry").desktopEntry({ exe: "/home/p/My Games/$(x)/billionaire-kart", icon: "/home/p/My Games/icon.png", own: true })' > "$RUNNER_TEMP/billionaire-kart.desktop"
   desktop-file-validate "$RUNNER_TEMP/billionaire-kart.desktop"   # the one a plain folder writes
   [ "$(cat $block 2>/dev/null || echo 0)" = 0 ] || [ -e /etc/apparmor.d/billionaire-kart ] || fail 'the AppArmor profile is not installed'
-  smoke deb billionaire-kart
+  RACE=1 smoke deb billionaire-kart
   # the plain folder under the same block: one line that says what to do, and no start without a sandbox
   if [ "$(cat $block 2>/dev/null || echo 0)" = 1 ]; then
     if said=$("$app" --smoke="$RUNNER_TEMP/never.json" 2>&1); then fail 'the folder started although namespaces are blocked'; fi
@@ -72,7 +73,7 @@ steam)
   [ -x "$enter" ] || fail "no entry point in Valve's archive: $(ls "$dir"/*)"
   # (--verb=run, not Steam's waitforexitandrun, which first waits for an earlier game to end)
   smoke steam-desktop env SteamAppId=480 SteamGameId=480 SteamClientLaunch=1 XDG_CURRENT_DESKTOP=KDE "$enter" --verb=run -- "$app"
-  smoke steam-gaming-mode env SteamAppId=480 SteamGameId=480 SteamClientLaunch=1 SteamDeck=1 SteamGamepadUI=1 XDG_CURRENT_DESKTOP=gamescope "$enter" --verb=run -- "$app"
+  RACE=1 smoke steam-gaming-mode env SteamAppId=480 SteamGameId=480 SteamClientLaunch=1 SteamDeck=1 SteamGamepadUI=1 XDG_CURRENT_DESKTOP=gamescope "$enter" --verb=run -- "$app"
   ;;
 *) fail "what is '$what'?" ;;
 esac

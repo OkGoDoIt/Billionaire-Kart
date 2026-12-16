@@ -307,8 +307,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         pads = Pads.attach(to: bridge, pretend: nil)
         let fakeGameCenter = false
         #endif
-        _ = (rooms, invites)
-        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter, rooms: rooms, invites: invites) { [weak self] in self?.receiveLink($0, warm: true) }
 
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }

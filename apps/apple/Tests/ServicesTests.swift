@@ -1,4 +1,5 @@
 import XCTest
+import GameKit
 
 /// Game Center (3.6.12, 7.1): web ids map to the ids BillionaireKart.gamekit defines, times become hundredths, and
 /// the reported-set sends each thing once.
@@ -68,11 +69,79 @@ final class ServicesTests: XCTestCase {
         XCTAssertTrue(l.shouldProgress("wins_25", 44))
         XCTAssertFalse(l.shouldProgress("wins_25", 41))        // never backwards
         XCTAssertFalse(l.shouldProgress("first_race", 50))     // earned already
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_500))
-        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_500))
-        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_600))   // slower
-        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
         l.reset()
         XCTAssertTrue(l.shouldUnlock("first_race"))
+    }
+
+    func testTimesSetWhileSignedOutWaitForTheirPlayer() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/scores.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        var w = WaitingScores.read(file)                 // no file yet
+        XCTAssertTrue(w.keep("tt150_davos", 9_500))
+        XCTAssertFalse(w.keep("tt150_davos", 9_600))     // a better one waits
+        XCTAssertTrue(w.keep("tt150_davos", 9_400))
+        w.write(file)
+        w = WaitingScores.read(file)                     // the app was closed in between
+        XCTAssertEqual(w.take(for: "ann"), ["tt150_davos": 9_400])
+        XCTAssertEqual(w.take(for: "ann"), [:])          // sent once
+        XCTAssertTrue(w.keep("tt150_davos", 9_300))      // signed out again
+        XCTAssertEqual(w.take(for: "bob"), [:])          // ann's, not bob's
+        XCTAssertEqual(w.take(for: "ann"), [:])
+    }
+
+    /// Every room code must make a code that Apple takes, and lead back to its room on the other phone.
+    func testEveryRoomHasAPartyCode() {
+        XCTAssertEqual(GameParty.code(room: "BBBB"), "000-000")
+        XCTAssertEqual(GameParty.code(room: "BCDF"), "000-443")   // the website reads the same (docs/native/amendments-gamecenter.md)
+        XCTAssertEqual(GameParty.code(room: "ZZZZ"), "159-999")
+        for n in stride(from: 0, to: 160_000, by: 7) {
+            let room = String([8000, 400, 20, 1].map { GameParty.letters[n / $0 % 20] })
+            guard let code = GameParty.code(room: room) else { return XCTFail(room) }
+            XCTAssertEqual(GameParty.room(code: code), room)
+            if #available(iOS 26.0, macOS 26.0, *), n % 49 == 0 { XCTAssertTrue(GKGameActivity.isValidPartyCode(code), code) }
+        }
+        for bad in ["", "BCD", "BCDFG", "ABCD", "bcdf", "B-DF"] { XCTAssertNil(GameParty.code(room: bad), bad) }
+        for other in ["160-000", "2MP4-9CMF", "12-34", "0000-0443", "000443", "000-44", "٠٠٠-٤٤٣"] { XCTAssertNil(GameParty.room(code: other), other) }
+    }
+
+    func testWhereAnActivityLeads() {
+        func link(_ id: String, _ code: String? = nil, _ p: [String: String] = [:]) -> String? {
+            GameParty.link(activity: id, partyCode: code, properties: p)?.absoluteString.replacingOccurrences(of: GameParty.site, with: "")
+        }
+        XCTAssertEqual(link("bk.activity.friends", "000-443"), "?room=BCDF")
+        XCTAssertEqual(link("bk.activity.friends", "2MP4-9CMF"), "?c=2MP4-9CMF")   // begun in the Games app
+        XCTAssertEqual(link("bk.activity.friends"), "?go=friends")
+        XCTAssertNil(link("bk.activity.friends", "x&go=menu"))
+        XCTAssertEqual(link("bk.activity.trial", nil, ["board": "bk.tt150_cupertino"]), "?go=trial&track=apple-park&cc=150")
+        XCTAssertEqual(link("bk.activity.trial", nil, ["board": "bk.tt150_nowhere"]), "?go=trial")
+        XCTAssertNil(link("bk.activity.other", "000-443"))
+        for id in GameCenterIds.boardIds.values {
+            let url = GameParty.link(activity: "bk.activity.trial", partyCode: nil, properties: ["board": id])!
+            XCTAssertNotNil(LinkRouter(liveOrigin: ShellConfig.releaseLiveOrigin).translate(url), id)   // as a link from anywhere
+        }
+        XCTAssertEqual(Set(GameCenterIds.challengeIds.keys), Set(GameCenterIds.boardIds.keys))
+        XCTAssertEqual(Set(GameCenterIds.challengeIds.values).count, GameCenterIds.challengeIds.count)
+    }
+
+    func testTheActivityLivesAsLongAsItsRoom() {
+        let t = Date()
+        // begun with an invitation from the room
+        var own = PartySeat(activity: 0, code: "000-443", inRoom: "BCDF", now: t)
+        XCTAssertTrue(own.follow("BCDF", at: t))
+        XCTAssertFalse(own.follow(nil, at: t))
+        // tapped on another phone: through the title, perhaps out of another room, and into its own
+        var friend = PartySeat(activity: 0, code: "000-443", inRoom: "GHJK", now: t)
+        XCTAssertTrue(friend.follow(nil, at: t.addingTimeInterval(5)))
+        XCTAssertTrue(friend.follow("BCDF", at: t.addingTimeInterval(9)))
+        XCTAssertTrue(friend.follow("BCDF", at: t.addingTimeInterval(900)))
+        XCTAssertFalse(friend.follow("GHJK", at: t.addingTimeInterval(901)))
+        // Apple's own code: the room is the one the player lands in
+        var apple = PartySeat(activity: 0, code: "2MP4-9CMF", inRoom: nil, now: t)
+        XCTAssertNil(apple.room)
+        XCTAssertTrue(apple.follow("KLMN", at: t.addingTimeInterval(5)))
+        XCTAssertEqual(apple.room, "KLMN")
+        // the room was gone: one entered much later is another matter
+        var late = PartySeat(activity: 0, code: "2MP4-9CMF", inRoom: nil, now: t)
+        XCTAssertFalse(late.follow("KLMN", at: t.addingTimeInterval(600)))
     }
 }

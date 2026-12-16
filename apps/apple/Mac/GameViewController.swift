@@ -227,8 +227,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         #else
         let fakeGameCenter = false
         #endif
-        _ = (rooms, invites)
-        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter, rooms: rooms, invites: invites) { [weak self] in self?.receiveLink($0) }
 
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
         bridge.onNotice("app.quit", cap: "quit") { _ in NSApp.terminate(nil) }

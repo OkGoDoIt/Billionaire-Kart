@@ -84,4 +84,25 @@ enum GameCenterIds {
     ]
     /// The slowest time a board accepts, in milliseconds.
     static let boardMaxMs = 3600000
+    /// The engine class every board is for.
+    static let boardClass = 150
+    /// Each board's challenge (iOS and macOS 26).
+    static let challengeIds: [String: String] = [
+        "tt150_silicon-valley": "bk.challenge.tt150_silicon_valley",
+        "tt150_bliss-hills": "bk.challenge.tt150_bliss_hills",
+        "tt150_crypto-cove": "bk.challenge.tt150_crypto_cove",
+        "tt150_datacenter-dash": "bk.challenge.tt150_datacenter_dash",
+        "tt150_capitol-hill": "bk.challenge.tt150_capitol_hill",
+        "tt150_burning-circuit": "bk.challenge.tt150_burning_circuit",
+        "tt150_mars-colony": "bk.challenge.tt150_mars_colony",
+        "tt150_singularity-speedway": "bk.challenge.tt150_singularity_speedway",
+        "tt150_davos": "bk.challenge.tt150_davos",
+        "tt150_international-waters": "bk.challenge.tt150_international_waters",
+        "tt150_wework-memorial": "bk.challenge.tt150_coworking",
+        "tt150_boring-tunnel": "bk.challenge.tt150_boring_tunnel",
+        "tt150_apple-park": "bk.challenge.tt150_cupertino",
+    ]
+    /// The activities: a room with friends, and a Time Trial on the track that its property "board" names.
+    static let friendsActivity = "bk.activity.friends"
+    static let trialActivity = "bk.activity.trial"
 }

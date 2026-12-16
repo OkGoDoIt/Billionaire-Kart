@@ -38,12 +38,11 @@ enum ServiceIds {
     }
 }
 
-/// What this app has already told Game Center for the signed-in player (the reported-set of 3.6.12): an unlock once,
-/// progress only forward, and a score only when it beats the last one submitted.
+/// What this app has already told Game Center for the signed-in player (the reported-set of 3.6.12): an unlock once, and
+/// progress only forward.
 struct ServiceLedger {
     private(set) var unlocked = Set<String>()
     private(set) var progress: [String: Double] = [:]
-    private(set) var best: [String: Int] = [:]
 
     /// Game Center's own record for the player, read at sign-in: web id to percent complete.
     mutating func seed(_ percents: [String: Double]) {
@@ -61,23 +60,53 @@ struct ServiceLedger {
         return true
     }
 
-    /// Lower is better.
-    mutating func shouldSubmit(_ board: String, _ score: Int) -> Bool {
-        if let b = best[board], b <= score { return false }
-        best[board] = score
+    mutating func reset() { self = ServiceLedger() }
+}
+
+/// Times set while nobody was signed in, the best for each board, kept in a small file until somebody is. They belong to
+/// whoever used this app last: another Game Center player does not get them. (Once a player is signed in, Game Center itself
+/// keeps and repeats what it could not send.)
+struct WaitingScores: Codable, Equatable {
+    private(set) var scores: [String: Int] = [:]
+    private(set) var player: String?
+
+    /// Lower is better. False if a better one waits already.
+    mutating func keep(_ board: String, _ score: Int) -> Bool {
+        if let s = scores[board], s <= score { return false }
+        scores[board] = score
         return true
     }
 
-    mutating func reset() { self = ServiceLedger() }
+    /// Somebody signed in: what is theirs to send.
+    mutating func take(for id: String) -> [String: Int] {
+        let theirs = player == nil || player == id ? scores : [:]
+        scores = [:]
+        player = id
+        return theirs
+    }
+
+    static func read(_ file: URL) -> WaitingScores {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(WaitingScores.self, from: $0) } ?? WaitingScores()
+    }
+
+    func write(_ file: URL) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(self).write(to: file, options: .atomic)
+    }
 }
 
 /// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title or main menu
 /// (lead decision), the access point only there too, achievements, Time Trial scores, and Game Center's own screens.
 /// Debug builds with `-BKFakeGameCenter YES` stand in a signed-in player that never reaches Game Center: every unlock,
 /// progress step, score, and screen is written to the log instead (the Simulator has no signed-in account). The stand-in
-/// and everything it logs are compiled only into Debug builds.
+/// and everything it logs are compiled only into Debug builds. With it, `-BKFakeSignIn <seconds>` signs in later, and
+/// `-BKFakeActivity friends=<party code>` or `trial=<board's Game Center id>` is an invitation or a challenge that opened the game.
+///
+/// With iOS and macOS 26 also: inviting friends into the room, arriving from an invitation or a challenge, and challenging
+/// friends to a track (GameParty.swift).
 final class Services: NSObject, GKGameCenterControllerDelegate {
     static let caps = ["services", "services.achievements", "services.leaderboards"]
+    static let inviteKind = "gamecenter", inviteLabel = "Invite friends"
     static let accessPointScreens: Set<String> = ["title", "main"]
 
     private weak var bridge: BridgeHost?
@@ -86,6 +115,11 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private let fake: Bool
     #endif
     private var ledger = ServiceLedger()
+    private let waitingFile: URL
+    private let rooms: RoomWatch, invites: Invites
+    private let open: (URL) -> Void
+    /// `GameActivities`, where the system has them.
+    private var activities: NSObject?
     private(set) var signedIn = false
     private(set) var alias: String?
     /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
@@ -98,18 +132,28 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// False while something else owns the screen's corners (the game is on the TV).
     var overlaysAllowed: () -> Bool = { true }
 
-    private init(bridge: BridgeHost, host: ScreenController, fake: Bool) {
+    private init(bridge: BridgeHost, host: ScreenController, fake: Bool, rooms: RoomWatch, invites: Invites, open: @escaping (URL) -> Void) {
         self.bridge = bridge
         self.host = host
+        self.rooms = rooms
+        self.invites = invites
+        self.open = open
+        waitingFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("scores.json")
         #if DEBUG
         self.fake = fake
         #endif
     }
 
-    /// Announces `services` with achievements and leaderboards, registers its commands, and starts signing in.
-    static func attach(to bridge: BridgeHost, host: ScreenController, fake: Bool) -> Services {
-        let s = Services(bridge: bridge, host: host, fake: fake)
+    /// Announces `services` with achievements and leaderboards, registers its commands, and starts signing in. `open` takes a
+    /// game link, as from anywhere else.
+    static func attach(to bridge: BridgeHost, host: ScreenController, fake: Bool, rooms: RoomWatch, invites: Invites,
+                       open: @escaping (URL) -> Void) -> Services {
+        let s = Services(bridge: bridge, host: host, fake: fake, rooms: rooms, invites: invites, open: open)
         bridge.addCaps(caps)
+        if #available(iOS 26.0, macOS 26.0, *) {
+            bridge.addCaps(["services.challenges"])
+            bridge.onRequest("services.challenge", cap: "services.challenges") { [weak s] a, reply in s?.challenge(a, reply: reply) }
+        }
         bridge.onRequest("services.status", cap: "services") { [weak s] _, reply in
             reply(.success(s?.statusData ?? ["kind": "gamecenter", "signedIn": false]))
         }
@@ -128,8 +172,20 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private var statusData: [String: Any] {
         var d: [String: Any] = ["kind": "gamecenter", "signedIn": signedIn]
         if signedIn, let alias { d["alias"] = alias }
+        if signedIn { d["challenges"] = hasChallenges }
         return d
     }
+
+    private var hasChallenges: Bool {
+        guard #available(iOS 26.0, macOS 26.0, *) else { return false }
+        #if DEBUG
+        if fake { return true }
+        #endif
+        return activity?.challenges.isEmpty == false
+    }
+
+    @available(iOS 26.0, macOS 26.0, *)
+    private var activity: GameActivities? { activities as? GameActivities }
 
     // MARK: signing in
 
@@ -137,12 +193,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         guard !started else { return }
         started = true
         #if DEBUG
-        if fake {
-            BKLog.say("services: stand-in player signed in (debug; nothing reaches Game Center)")
-            setSignedIn(true, alias: "Debug Player", player: "debug")
-            return
-        }
+        if fake { return pretend() }
         #endif
+        if #available(iOS 26.0, macOS 26.0, *) {
+            let a = GameActivities(open: open) { [weak self] in self?.activitiesLoaded() }
+            activities = a
+            rooms.observe { [weak a] room in a?.follow(room.flatMap { $0.isPublic ? nil : $0.code }) }
+        }
+        NotificationCenter.default.addObserver(forName: .GKPlayerDidChangeNotificationName, object: nil, queue: .main) { [weak self] _ in self?.suggestName() }
         BKLog.say("services: signing in to Game Center")
         GKLocalPlayer.local.authenticateHandler = { [weak self] vc, error in
             DispatchQueue.main.async { self?.authenticated(vc, error) }
@@ -191,6 +249,24 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
     }
 
+    private func suggestName() {
+        #if DEBUG
+        if fake { return invites.suggest(name: signedIn ? alias : nil, from: .gameCenter) }
+        #endif
+        invites.suggest(name: signedIn ? GKLocalPlayer.local.alias : nil, from: .gameCenter)
+    }
+
+    /// The room can be an activity, and there are challenges, once App Store Connect has them.
+    private func activitiesLoaded() {
+        guard #available(iOS 26.0, macOS 26.0, *), signedIn else { return }
+        if activity?.canInvite == true { offerInvite() }
+        bridge?.send(event: "services.changed", data: statusData)
+    }
+
+    private func offerInvite() {
+        invites.offer(Services.inviteKind, label: Services.inviteLabel) { [weak self] _, answer in self?.invite(answer) }
+    }
+
     /// `player` is Game Center's id for the player; a change of player while signed in must go through signed out first.
     private func setSignedIn(_ on: Bool, alias: String?, player: String?) {
         let changed = on != signedIn || (on && alias != self.alias)
@@ -199,10 +275,13 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         self.alias = on ? alias : nil
         playerID = on ? player : nil
         updateAccessPoint()
+        suggestName()
+        if on, let player { sendWaiting(player) }
         guard changed else { return }
-        var data: [String: Any] = ["signedIn": on]
-        if on, let alias { data["alias"] = alias }
-        bridge?.send(event: "services.changed", data: data)
+        bridge?.send(event: "services.changed", data: statusData)
+        if !on { invites.withdraw(Services.inviteKind) }
+        guard #available(iOS 26.0, macOS 26.0, *) else { return }
+        if on { activity?.signedIn() } else { activity?.signedOut() }
     }
 
     private func presentSignInIfOnMenu() {
@@ -228,6 +307,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     func refresh() {
         updateAccessPoint()
         presentSignInIfOnMenu()
+        if #available(iOS 26.0, macOS 26.0, *), signedIn { activity?.load() }
     }
 
     private func updateAccessPoint() {
@@ -297,18 +377,38 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
               let score = ServiceIds.score(board: board, value: value) else {
             return BKLog.say("services: leaderboard.submit with bad arguments or an impossible time, dropped")
         }
-        guard signedIn else { return BKLog.say("services: score for \(lid) not sent (not signed in)") }
-        guard ledger.shouldSubmit(board, score) else {
-            return BKLog.say("services: score for \(lid) not sent (not better than \(ledger.best[board] ?? 0))")
-        }
-        let what = "\(lid) \(score) hundredths (\(Int(value)) ms)"
+        guard signedIn else { return keep(board, score) }
+        send(board, lid, score)
+    }
+
+    /// Every finished run, not only a best: a challenge counts the tries, and the board itself keeps the best.
+    private func send(_ board: String, _ lid: String, _ score: Int) {
         #if DEBUG
-        if fake { return BKLog.say("services: submit \(what) [stand-in, not sent]") }
+        if fake { return BKLog.say("services: submit \(lid) \(score) hundredths [stand-in, not sent]") }
         #endif
-        BKLog.say("services: submit \(what)")
-        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { error in
-            if let error { BKLog.say("services: submit \(lid) failed (\((error as NSError).code))") }
+        BKLog.say("services: submit \(lid) \(score) hundredths")
+        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { [weak self] error in
+            guard let error = error as NSError? else { return }
+            DispatchQueue.main.async {
+                BKLog.say("services: submit \(lid) failed (\(error.code))")
+                if error.domain == GKErrorDomain, error.code == GKError.Code.notAuthenticated.rawValue { self?.keep(board, score) }
+            }
         }
+    }
+
+    private func keep(_ board: String, _ score: Int) {
+        var w = WaitingScores.read(waitingFile)
+        guard w.keep(board, score) else { return }
+        w.write(waitingFile)
+        BKLog.say("services: \(board) waits for a player to sign in")
+    }
+
+    private func sendWaiting(_ player: String) {
+        let before = WaitingScores.read(waitingFile)
+        var w = before
+        let theirs = w.take(for: player)
+        if w != before { w.write(waitingFile) }
+        for (board, score) in theirs { if let lid = ServiceIds.leaderboard(board) { send(board, lid, score) } }
     }
 
     // MARK: Game Center's own screens
@@ -321,28 +421,112 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             guard let id = ServiceIds.leaderboard(b) else { return reply(.failure(.invalid("board"))) }
             lid = id
         }
-        guard signedIn else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "signed out"))) }
-        guard let host, isFree(host) else {
-            return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
-        }
+        if let busy { return reply(.failure(busy)) }
+        guard let host else { return }
+        let what = "show \(view)\(lid.map { " \($0)" } ?? "")"
         #if DEBUG
         if fake {
-            BKLog.say("services: show \(view)\(lid.map { " \($0)" } ?? "") [stand-in, nothing shown]")
+            BKLog.say("services: \(what) [stand-in, nothing shown]")
             return reply(.success([:]))
         }
         #endif
+        BKLog.say("services: \(what)")
+        // A board opens among friends. The overlay's own handler is not waited for: it is known not to come.
+        if #available(iOS 26.0, macOS 26.0, *) {
+            let point = accessPoint()
+            switch view {
+            case "achievements": point.trigger(state: .achievements) {}
+            case "leaderboard":
+                if let lid { point.trigger(leaderboardID: lid, playerScope: .friendsOnly, timeScope: .allTime, handler: nil) }
+                else { point.trigger(state: .leaderboards) {} }
+            default: point.trigger(state: .dashboard) {}
+            }
+            return reply(.success([:]))
+        }
         let vc: GKGameCenterViewController
         switch view {
         case "achievements": vc = GKGameCenterViewController(state: .achievements)
         case "leaderboard":
-            if let lid { vc = GKGameCenterViewController(leaderboardID: lid, playerScope: .global, timeScope: .allTime) }
+            if let lid { vc = GKGameCenterViewController(leaderboardID: lid, playerScope: .friendsOnly, timeScope: .allTime) }
             else { vc = GKGameCenterViewController(state: .leaderboards) }
         default: vc = GKGameCenterViewController(state: .dashboard)
         }
         vc.gameCenterDelegate = self
-        BKLog.say("services: show \(view)\(lid.map { " \($0)" } ?? "")")
         present(vc, over: host) { reply(.success([:])) }
     }
+
+    /// Game Center's overlay comes up in the window that the access point knows, shown or not.
+    private func accessPoint() -> GKAccessPoint {
+        GKAccessPoint.shared.parentWindow = host?.view.window
+        return GKAccessPoint.shared
+    }
+
+    /// Nil when an overlay may come up now, else why not.
+    private var busy: BridgeHost.Failure? {
+        guard signedIn else { return BridgeHost.Failure(code: "unavailable", message: "signed out") }
+        guard let host, isFree(host) else { return BridgeHost.Failure(code: "unavailable", message: "busy") }
+        return nil
+    }
+
+    /// Challenge friends to a track: Apple's own screen, for the challenge of that board.
+    @available(iOS 26.0, macOS 26.0, *)
+    private func challenge(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
+        guard let board = a.string("board", max: 100), let id = GameCenterIds.challengeIds[board] else { return reply(.failure(.invalid("board"))) }
+        if let busy { return reply(.failure(busy)) }
+        #if DEBUG
+        if fake {
+            BKLog.say("services: challenge \(id) [stand-in, nothing shown]")
+            return reply(.success([:]))
+        }
+        #endif
+        guard activity?.challenges.contains(id) == true else {
+            return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "no such challenge")))
+        }
+        BKLog.say("services: challenge \(id)")
+        accessPoint().trigger(challengeDefinitionID: id) {}
+        reply(.success([:]))
+    }
+
+    /// Invite friends into the room: Apple's friend list, with the room's party code in the invitation.
+    private func invite(_ answer: @escaping (Result<String, BridgeHost.Failure>) -> Void) {
+        guard let room = rooms.room, !room.isPublic, let party = GameParty.code(room: room.code) else {
+            return answer(.failure(BridgeHost.Failure(code: "unavailable", message: "no room")))
+        }
+        if let busy { return answer(.failure(busy)) }
+        #if DEBUG
+        if fake {
+            BKLog.say("services: invite friends with party code \(party) [stand-in, nothing shown]")
+            return answer(.success("menu"))
+        }
+        #endif
+        guard #available(iOS 26.0, macOS 26.0, *), let running = activity?.activity(for: room.code) else {
+            return answer(.failure(BridgeHost.Failure(code: "failed", message: "activity")))
+        }
+        BKLog.say("services: invite friends")
+        accessPoint().trigger(gameActivity: running) {}
+        answer(.success("menu"))
+    }
+
+    #if DEBUG
+    /// The stand-in player, and what `-BKFakeSignIn` and `-BKFakeActivity` ask for.
+    private func pretend() {
+        func arg(_ name: String) -> String? {
+            let all = ProcessInfo.processInfo.arguments
+            return all.firstIndex(of: name).flatMap { $0 + 1 < all.count ? all[$0 + 1] : nil }
+        }
+        let signIn = { [weak self] in
+            guard let self else { return }
+            BKLog.say("services: stand-in player signed in (debug; nothing reaches Game Center)")
+            self.setSignedIn(true, alias: "Debug Player", player: "debug")
+            self.offerInvite()
+            guard let a = arg("-BKFakeActivity")?.split(separator: "=", maxSplits: 1).map(String.init), a.count == 2,
+                  let url = GameParty.link(activity: "bk.activity." + a[0], partyCode: a[1], properties: ["board": a[1]]) else { return }
+            BKLog.say("services: Game Center opens bk.activity.\(a[0]) [stand-in]")
+            self.open(url)
+        }
+        if let late = arg("-BKFakeSignIn").flatMap(Double.init) { DispatchQueue.main.asyncAfter(deadline: .now() + late, execute: signIn) } else { signIn() }
+    }
+    #endif
 
     func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
         #if os(macOS)

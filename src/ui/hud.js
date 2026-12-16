@@ -6,6 +6,8 @@ import { TUNE } from '../race/kart.js';
 import { CAP_COUNTDOWN } from '../race/race.js';
 import { fmtTime, ordinalSuffix, clamp } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
+import { PLAYER_COLORS, whoIs } from '../game/who.js';
+import { SYMBOLS, nameHtml } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
@@ -91,7 +93,8 @@ function mapFace(g, img, x, y, r, ring, w = 1) {
 }
 
 export class Hud {
-  constructor(parent, race, kart, rect = [0, 0, 1, 1], { compact = false, showMap = true, trialBest = null } = {}) {
+  constructor(parent, race, kart, rect = [0, 0, 1, 1], { compact = false, showMap = true, trialBest = null, who = whoIs } = {}) {
+    this.who = who;   // a kart's driver, as everything here names them (src/game/who.js)
     this.race = race; this.kart = kart; this.t = 0; this.mapT = 0; this.lastRank = 0; this.lastCoins = -1; this.lastLap = -1; this.lastItem = undefined; this.rouletteI = 0; this.rouletteT = 0;
     const root = this.root = el('div', 'hud' + (compact ? ' hud-compact' : ''));
     this.setRect(rect);
@@ -151,7 +154,8 @@ export class Hud {
       if (section && clamp(k.lap, 1, this.sectionMaps.length) !== section) continue;
       const [x, y] = this.mapXY(k.x, k.z);
       const face = this.mapFaces?.get(k.racer.portrait), hasFace = !!(face?.complete && face.naturalWidth);
-      if (hasFace) this._mapFace(g, face, x, y, k === this.mapWatch ? 18 : 15, k === this.mapWatch ? '#ffd23c' : undefined);   // after the line: the one you are watching wears gold
+      const who = this.who(k);   // a person wears a ring in their color; after the line, the one you are watching wears gold
+      if (hasFace) this._mapFace(g, face, x, y, k === this.mapWatch ? 18 : 15, k === this.mapWatch ? '#ffd23c' : who.person ? who.color : undefined);
       else { g.fillStyle = '#12142b'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = hex(k.racer.color); g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); }
       // Total Awareness (Thiel's special): what each rival is holding, beside their marker
       if (this.kart.sp.seeItems && k.item) {
@@ -204,10 +208,10 @@ export class Hud {
     setTimeout(() => { f.classList.add('out'); setTimeout(() => f.remove(), 350); }, ms);
     return f;
   }
-  /** A rival has something to say: their face, their name, and the line in a speech bubble. Returns false if one is already up. */
-  talk(racer, line, ms = 3000) {
+  /** A rival has something to say: their racer's face, their name, and the line in a speech bubble. Returns false if one is already up. */
+  talk(racer, line, ms = 3000, who = { first: racer.name }) {
     if (!line || this.quiet || this.kart.finished || this.t < (this._talkUntil || 0)) return false;   // nothing talks over the finish
-    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.textContent = racer.name; $.talkLine.textContent = line;
+    const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = line;
     $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show'); void $.talk.offsetWidth; $.talk.classList.add('show');
     this._talkUntil = this.t + ms / 1000 + 0.6; clearTimeout(this._kt); this._kt = setTimeout(() => $.talk.classList.remove('show'), ms);
     return true;
@@ -239,7 +243,7 @@ export class Hud {
       case 'draft': this.banner('SLIPSTREAM!', 'good small', 800); break;
       case 'absorbed': this.banner('COVERED!', 'good small', 1100); break;        // Bill's special took the hit
       case 'sputter': this.banner('POWER LOSS!', 'bad small', 900); break;       // Holmes's special
-      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(`<b>${e.data.racer.name}</b> stole your item`); break;
+      case 'robbed': this.banner(ITEMS.insider.hit, 'bad small', 1300, 2); this.feed(`<b>${nameHtml(this.who(e.data))}</b> stole your item`); break;
       case 'itemUse': { const line = ITEMS[e.data]?.use; if (line) this.banner(line, 'good small', 1000); break; }
       case 'inked': this.banner(ITEMS.smear.hit, 'bad small', 1200, 2); break;
       case 'dodged': if (e.data === 'antitrust') this.banner('CASE DISMISSED!', 'good small', 1200, 2); break;
@@ -366,15 +370,12 @@ export class Hud {
   dispose() { this.root.remove(); clearTimeout(this._bt); this._bNext = null; clearTimeout(this._wt); clearTimeout(this._kt); clearTimeout(this._ct); clearTimeout(this._warmT); }
 }
 
-/** P1 to P4, the colors the join screen and the results use. */
-const PLAYER_COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];
-
 /* The field for three or four players: one map of every kart, each player ringed in their color, and the race clock.
    Shared by everyone, so it sits outside any pane. In a split screen's empty cell (three players on a two-by-two grid)
    it is the board, with the running order beside the map. With no empty cell it is the hub: just the map and the
    clock, small, where the panes meet (splitlayout.js fieldHub), as Mario Kart puts its one map mid-screen. */
 export class FieldBoard {
-  constructor(parent, race) {
+  constructor(parent, race, who = whoIs) {
     this.race = race; this.t = 0; this.order = ''; this.clockT = -1; this.size = 0;
     const root = this.root = el('div', 'board hidden');
     const canvas = this.canvas = el('canvas', 'board-map');
@@ -387,8 +388,8 @@ export class FieldBoard {
       const li = el('li', k.isPlayer ? 'me' : '');
       li.style.setProperty('--rc', hex(k.racer.color));
       if (k.isPlayer) li.style.setProperty('--pc', PLAYER_COLORS[k.playerIndex]);
-      const rank = el('b'), img = el('img'), name = el('span', '', ''); img.src = k.racer.portrait; img.alt = ''; name.textContent = k.racer.name;
-      if (k.isPlayer) name.append(el('em', '', `P${k.playerIndex + 1}`));
+      const rank = el('b'), img = el('img'), name = el('span', '', ''); img.src = k.racer.portrait; img.alt = ''; const w = who(k), pn = `P${k.playerIndex + 1}`; name.textContent = k.isPlayer && w.first !== pn ? w.first : k.racer.name;
+      if (k.isPlayer) name.append(el('em', '', (w.symbol ? `<i class="who-sym">${SYMBOLS[w.symbol]}</i>` : '') + pn));
       li.append(rank, img, name); list.append(li);
       return [k, { li, rank }];
     }));

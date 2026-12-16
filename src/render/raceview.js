@@ -45,7 +45,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _coinBounds = new THREE.Sphere();
 
 export class RaceView {
-  constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null } = {}) {
+  constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null, who } = {}) {
     this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
     const scene = gfx.scene, track = race.track;
     gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
@@ -97,7 +97,7 @@ export class RaceView {
 
     // karts and cameras
     // Rivals share the batched rig so a full grid still fits the draw budget (#361).
-    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this }));
+    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this, who }));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
     const many = race.players.length > 2;
     gfx.contactOnly = many;   // and it stays so if the quality is changed in Options mid-race
@@ -225,9 +225,10 @@ export class RaceView {
     }
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
+    cam.updateMatrixWorld();
     for (const kv of this.karts) {
       kv.rig.root.visible = kv.kart === own || (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3;
-      kv.prepareTag(v.camera);
+      kv.prepareTag(v.camera, this.gfx.height * (v.drawRect || v.rect)[3]);
     }
   }
   /** Pack the coins used by this pane and its shadow pass. Close coins would fill the lens during the finish shot. */

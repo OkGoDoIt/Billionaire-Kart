@@ -2,6 +2,7 @@
    human's race on a board at the top left (place, face, name, and how far through the race they are, or their
    time once they are home), with the wait for the results under it. Lives in one player's HUD. */
 import { fmtTime, ordinalSuffix } from '../core/util.js';
+import { nameHtml } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,7 +29,7 @@ export class WatchPanel {
   }
 
   /**
-   * state: { target: row, rows: [{ kart, name, color, me, finished, rank, lap, laps, prog, time }], until: seconds|null,
+   * state: { target: row, rows: [{ kart, who, me, finished, rank, lap, laps, prog, time }], until: seconds|null,
    *          switchable: bool, board: bool (one board per screen) }
    */
   render(state) {
@@ -39,13 +40,13 @@ export class WatchPanel {
     this.card.classList.toggle('solo', !state.switchable);
     if (target) {
       const line = target.finished ? (target.time ? `${place(target.rank)} · ${fmtTime(target.time)}` : `Finished ${place(target.rank)}`) : `${place(target.rank)} · Lap ${target.lap}/${target.laps}`;
-      const key = `${target.kart.slot}|${target.name}|${line}`;
+      const name = target.me ? 'You' : nameHtml(target.who, true), key = `${target.kart.slot}|${name}|${line}`;
       if (key !== this.cardKey) {
         this.cardKey = key;
         if ($.face.dataset.src !== target.kart.racer.portrait) { $.face.src = $.face.dataset.src = target.kart.racer.portrait; }
-        this.card.style.setProperty('--wc', target.color);
+        this.card.style.setProperty('--wc', target.who.color);
         $.label.textContent = target.me ? 'Your kart' : 'Watching';
-        $.name.textContent = target.me ? 'You' : target.name;
+        $.name.innerHTML = name;
         $.line.innerHTML = line;
       }
     }
@@ -53,13 +54,13 @@ export class WatchPanel {
     this.board.classList.toggle('show', !!state.board && rows.length > 0);
     this.hud.root.classList.toggle('hud-board', !!state.board && rows.length > 0);
     if (state.board) {
-      const shape = rows.map(r => `${r.kart.slot}${r.finished ? 'f' : ''}${r === target ? 'w' : ''}`).join(',');
+      const shape = rows.map(r => `${r.kart.slot}${r.finished ? 'f' : ''}${r === target ? 'w' : ''}${r.who.symbol}${r.who.first}${r.who.second}`).join(',');
       if (shape !== this.shape) {
         this.shape = shape;
         this.list.replaceChildren(...rows.map((r, i) => {
           const li = el('li', 'wa-row' + (r.finished ? ' done' : '') + (r === target ? ' on' : '') + (r.me ? ' me' : ''));
-          li.dataset.i = i; li.style.setProperty('--wc', r.color); li.style.setProperty('--laps', r.laps);
-          li.innerHTML = `<i class="wa-rank"></i><img alt="" src="${esc(r.kart.racer.portrait)}"><b>${esc(r.me ? 'You' : r.name)}</b>`
+          li.dataset.i = i; li.style.setProperty('--wc', r.who.color); li.style.setProperty('--laps', r.laps);
+          li.innerHTML = `<i class="wa-rank"></i><img alt="" src="${esc(r.kart.racer.portrait)}"><b>${r.me ? 'You' : nameHtml(r.who, true)}</b>`
             + (r.finished ? `<span class="wa-time"></span>` : `<span class="wa-bar"><i></i><em></em></span>`);
           return li;
         }));

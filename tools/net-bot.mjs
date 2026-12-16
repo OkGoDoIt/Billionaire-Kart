@@ -213,7 +213,7 @@ try {
   const trackA = await A.evaluate(() => BK.app.session.config.trackId), trackB = await B.evaluate(() => BK.app.session.config.trackId);
   if (trackA !== trackB) fail(`different tracks: ${trackA} / ${trackB}`);
   log('racing on', trackA);
-  if (!await A.evaluate(() => { const o = BK.app.session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer); return o.length > 0 && o.every(v => v.tag.scale.x > 3); })) fail('A: the other human\'s kart does not wear their name');
+  if (!await A.evaluate(() => { const o = BK.app.session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer); return o.length > 0 && o.every(v => v.who.person && v.who.first === BK.app.online.nameOf(BK.app.online.room.race.slots.find(s => s.slot === v.kart.slot).member) && v.who.second === v.kart.racer.name); })) fail('A: the other human\'s kart does not wear their name');
   await A.waitForFunction(() => BK.app.session.race.time > 4, null, { timeout: 40000 });
   await A.screenshot({ path: join(out, '15-race-A.jpg'), type: 'jpeg', quality: 80 });
   await B.screenshot({ path: join(out, '15-race-B.jpg'), type: 'jpeg', quality: 80 });
@@ -223,8 +223,8 @@ try {
   await A.keyboard.press('Escape'); await waitScreen(A, 'onlinePause');
   if (await A.evaluate(() => BK.app.session.paused)) fail('A: the online pause menu stopped the race');
   if (!(await A.locator('.screen-onlinePause').textContent()).includes('Your kart is on autopilot.')) fail('A: the online pause menu does not say the kart is on autopilot');
-  const awayOnB = () => B.evaluate(() => BK.app.session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer).map(v => !!v.tag.userData.away));
-  await B.waitForFunction(() => BK.app.session.view.karts.some(v => v.kart.human && !v.kart.isPlayer && v.tag.userData.away), null, { timeout: 4000 }).catch(() => {});
+  const awayOnB = () => B.evaluate(() => BK.app.session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer).map(v => v.who.symbol === 'robot'));
+  await B.waitForFunction(() => BK.app.session.view.karts.some(v => v.kart.human && !v.kart.isPlayer && v.who.symbol === 'robot'), null, { timeout: 4000 }).catch(() => {});
   if (!(await awayOnB()).every(Boolean)) fail('B: A\'s name tag does not show A is away');
   const d0 = await A.evaluate(() => BK.app.session.race.players[0].raceDistance); await A.waitForTimeout(1500);
   const moved = await A.evaluate(d => BK.app.session.race.players[0].raceDistance - d, d0);
@@ -238,7 +238,7 @@ try {
   await shoot(A, '16-pause', { check: false });
   await A.keyboard.press('Escape'); await A.waitForTimeout(300);
   if (await screen(A)) fail('A: Escape did not close the online pause menu');
-  await B.waitForFunction(() => BK.app.session.view.karts.every(v => !v.tag?.userData.away), null, { timeout: 4000 }).catch(() => fail('B: A still shows as away after resuming'));
+  await B.waitForFunction(() => BK.app.session.view.karts.every(v => !v.who.person || v.who.symbol !== 'robot'), null, { timeout: 4000 }).catch(() => fail('B: A still shows as away after resuming'));
   await A.evaluate(() => { const s = BK.app.session; s.autopilots = s._testAuto; });
 
   // B leaves and comes back by code during the race: the kart is theirs again, and so are the results and the racer

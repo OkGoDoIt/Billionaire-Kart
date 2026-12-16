@@ -5,7 +5,6 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
-import * as THREE from 'three';
 import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
@@ -549,7 +548,7 @@ export class Online {
       if (room?.phase !== 'race' || !room.race) { this.show('online'); return; }
       // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
       if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return; }
-      const session = A.session = new RaceSession(A, { net: { conn: this.conn, room, me: this.you, NetRace: this.NetRace }, auto: this.auto });
+      const session = A.session = new RaceSession(A, { net: { conn: this.conn, room, me: this.you, NetRace: this.NetRace }, auto: this.auto, names: this.peopleIn(room), open: room.public });
       if (this.laps) session.race.laps = this.laps;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];
       const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
@@ -559,54 +558,22 @@ export class Online {
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
       if (!session.race.players.length) this.setBanner(WATCHING);
-      this.tagHumans(session, room);
     });
   }
   clearRace() { this.setBanner(null); }
 
-  /** The other humans' karts wear their handle on the name tag over the kart, in place of the racer's name. */
-  tagHumans(session, room) {
-    // what the after-the-line board and card call each human: the same name and color as their tag
-    session.names = new Map(room.race.slots.filter(s => s.member).map(s => [s.slot, { name: s.member === this.you ? 'You' : this.nameOf(s.member, room), color: this.colorOf(s.member, room) }]));
-    for (const kv of session.view.karts) {
-      const k = kv.kart, slot = room.race.slots.find(s => s.slot === k.slot);
-      if (!k.human || k.isPlayer || !slot?.member || !kv.tag) continue;
-      const { name, color } = session.names.get(k.slot);
-      this.drawTag(kv, name, color, this.isAway(slot.member, room));
-    }
+  /** Who drives which kart in this race, as everything in it names them (src/game/who.js): slot -> { name, color, away }.
+      was: what the race has now. A color goes by place in the room, which moves when someone leaves, so it stays what they started in. */
+  peopleIn(room, was = null) {
+    return new Map(room.race.slots.filter(s => s.member).map(s => [s.slot, { name: this.nameOf(s.member, room), color: was?.get(s.slot)?.color || this.colorOf(s.member, room), away: this.isAway(s.member, room) }]));
   }
   /** Not at the wheel: their menu is open, their connection has dropped, or they have left. Something else drives their kart. */
   isAway(id, room) { const m = room.members.find(x => x.id === id); return !m || !m.connected || !!m.away; }
 
-  /** One human's name tag: their name on their color, and a pause sign while they are away (their kart is driving itself). */
-  drawTag(kv, text, color, away) {
-    const c = document.createElement('canvas'), g = c.getContext('2d'), font = px => `${px}px "Luckiest Guy", "Arial Black", sans-serif`;
-    // the tag is as wide as the name; a very long one is set a little smaller, never squeezed or cut
-    g.font = font(34);
-    const px = Math.min(34, Math.floor(34 * 400 / g.measureText(text).width)); g.font = font(px);
-    const icon = away ? 26 : 0, tw = g.measureText(text).width, bw = tw + 44 + icon;
-    c.width = Math.ceil(bw) + 8; c.height = 72; g.font = font(px);
-    const x = (c.width - bw) / 2;
-    g.fillStyle = away ? 'rgba(14,16,34,0.6)' : 'rgba(14,16,34,0.82)'; g.beginPath(); g.roundRect(x, 8, bw, 50, 25); g.fill();
-    g.fillStyle = color; g.beginPath(); g.roundRect(x, 8, 12, 50, [25, 0, 0, 25]); g.fill();
-    g.fillStyle = away ? 'rgba(255,255,255,0.7)' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + 28 + tw / 2, 35);
-    if (away) { g.fillStyle = '#fff'; const ix = x + 28 + tw + 8; g.beginPath(); g.roundRect(ix, 21, 6, 24, 2); g.roundRect(ix + 12, 21, 6, 24, 2); g.fill(); }
-    const old = kv.tag.material.map, tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = old.anisotropy; tex.minFilter = old.minFilter; tex.generateMipmaps = old.generateMipmaps;
-    kv.tag.material.map = tex; kv.tag.material.needsUpdate = true; old.dispose();
-    kv.tag.scale.x = kv.tag.scale.y * c.width / c.height; kv.tag.userData.wide = true;
-    kv.tag.userData.wFrac = bw / c.width; kv.tag.userData.away = away;
-  }
-
-  /** A room message during the race: redraw the tags of humans who went away or came back, and make sure the server has ours right. */
+  /** A room message during the race: whoever went away, came back, or changed their name shows it, and make sure the server has us right. */
   retag(session, room) {
     if (!session?.names || session.net?.raceN !== room.race?.n) return;
-    for (const kv of session.view.karts) {
-      const k = kv.kart, slot = room.race.slots.find(s => s.slot === k.slot);
-      if (!k.human || k.isPlayer || !slot?.member || !kv.tag?.userData.wide) continue;
-      const away = this.isAway(slot.member, room), { name, color } = session.names.get(k.slot);   // the color they started in: it goes by place in the room, which moves when someone leaves
-      if (away !== !!kv.tag.userData.away) this.drawTag(kv, name, color, away);
-    }
+    session.setPeople(this.peopleIn(room, session.names), room.public);
     const me = this.mine(room), racing = room.race.slots.some(s => s.member === this.you);
     if (me && racing && !!me.away !== !!session.menuOpen && this.awaySent !== `${room.race.n}:${!!session.menuOpen}:${!!me.away}`) {
       this.awaySent = `${room.race.n}:${!!session.menuOpen}:${!!me.away}`;   // once per disagreement, so a refusal cannot loop
@@ -918,7 +885,7 @@ export class Online {
           const done = M.btn('Done', () => { this.standingsSeen = key; standings.replaceChildren(); M.focus(M.screen.el.querySelector('[data-f]:not(.back):not(:disabled)'), false); }, { cls: 'small go', def: true });
           standings.replaceChildren(h('div', { class: 'panel ol-standings' }, h('h3', {}, `${cup.name} · Final standings`),
             cs.ended && h('p', { class: 'ol-line' }, `Ended after race ${cs.index + 1} of ${cs.tracks.length}. Everyone else left.`),
-            h('div', { class: 'res-table final' }, rows.map(([id, pts], i) => { const racer = RACER_BY_ID[id], who = humans.get(id); return h('div', { class: 'res-row' + (who === this.you ? ' me' : ''), style: `--d:${i * 50}ms;--rc:${hex(racer?.color || 0xffffff)}` + (who ? `;--pc:${this.colorOf(who, r)}` : '') }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: racer?.portrait, alt: '' }), h('span', { class: 'res-name' }, racer?.name || id), h('span', { class: 'res-total' }, String(pts))); })),
+            h('div', { class: 'res-table final' }, rows.map(([id, pts], i) => { const racer = RACER_BY_ID[id], who = humans.get(id); return h('div', { class: 'res-row' + (who === this.you ? ' me' : ''), style: `--d:${i * 50}ms;--rc:${hex(racer?.color || 0xffffff)}` + (who ? `;--pc:${this.colorOf(who, r)}` : '') }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: racer?.portrait, alt: '' }), h('span', { class: 'res-name' }, who ? this.nameOf(who, r) : racer?.name || id, who && h('small', {}, (racer?.name || id) + (who === this.you ? ' (you)' : ''))), h('span', { class: 'res-total' }, String(pts))); })),
             h('div', { class: 'foot' }, done)));
           M.focus(done, false);
         }
@@ -1080,12 +1047,12 @@ export class Online {
     const results = listOf(last.results).sort((a, b) => a.rank - b.rank);
     const rows = results.map((r, i) => {
       const racer = RACER_BY_ID[r.racer], me = r.member && r.member === this.you;
-      const who = r.member ? this.nameOf(r.member, room) : 'CPU';
+      const name = racer?.name || r.racer, who = r.member ? this.nameOf(r.member, room) : 'CPU', [first, second] = r.member && !pub ? [who, name] : [name, who];   // friends by their own name first
       const time = r.estimated || r.time == null ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF')) : h('span', { class: 'res-time' }, fmtTime(r.time));
       const delta = pub && r.member && r.before != null && r.after != null ? r.after - r.before : null;
       return h('div', { class: 'res-row' + (me ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(racer?.color || 0xffffff)}` + (me ? `;--pc:${this.colorOf(r.member, room)}` : '') },
         h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: racer?.portrait, alt: '' }),
-        h('span', { class: 'res-name' }, racer?.name || r.racer, h('small', {}, who + (me ? ' (you)' : ''))),
+        h('span', { class: 'res-name' }, first, h('small', {}, second + (me ? ' (you)' : ''))),
         time,
         inCup && h('span', { class: 'res-pts' }, `+${r.points}`), inCup && h('span', { class: 'res-total' }, String(cs.totals?.[r.racer] ?? r.points)),
         pub && h('span', { class: 'ol-delta' + (delta > 0 ? ' up' : delta < 0 ? ' down' : '') }, delta == null ? '' : fmtMoneyChange(delta)));

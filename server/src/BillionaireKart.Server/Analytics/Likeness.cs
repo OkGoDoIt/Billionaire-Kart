@@ -24,14 +24,21 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     sealed class Row
     {
         public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public DateTimeOffset Last { get; set; } public int Active { get; set; } public string? Country { get; set; } public string? City { get; set; } public string? Provider { get; set; }
-        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; } public string? Kind { get; set; }
+        public string? Model { get; set; } public string? System { get; set; } public string? Browser { get; set; } public bool Standalone { get; set; } public string? Screen { get; set; } public string? Dpr { get; set; } public string? Gpu { get; set; } public string? Tz { get; set; } public string? Lang { get; set; } public string? Via { get; set; } public string? Hw { get; set; } public string? Cores { get; set; } public string? Kind { get; set; } public string? View { get; set; } public string? Connection { get; set; }
     }
     sealed record Visited(Node Who, List<Row> Visits, Row Device, HashSet<(string?, string?, string?)> Places, HashSet<string> Via);
 
     [GeneratedRegex(@"Apple M\d\w*(?: (?:Pro|Max|Ultra))?|GeForce[^,)]*|Radeon[^,)]*|Adreno[^,)]*|Mali[^,)]*|Intel[^,)]*Graphics[^,)]*")]
     private static partial Regex Chip();
     /// <summary>The screen whichever way it is held: "402x874@3".</summary>
-    static string? Screen(Row r) { if (r.Screen == null) return null; try { var d = JsonSerializer.Deserialize<double[]>(r.Screen)!; return d.Length == 2 ? $"{d.Min()}x{d.Max()}@{r.Dpr}" : null; } catch (JsonException) { return null; } }
+    static string? Screen(Row r)
+    {
+        if (r.Screen == null) return null;
+        using var doc = JsonDocument.Parse($"{{\"screen\":{r.Screen},\"view\":{r.View ?? "null"},\"dpr\":{r.Dpr ?? "1"}}}");
+        return Devices.Screen(doc.RootElement);
+    }
+    /// <summary>On a phone carrier's network, whose addresses can be placed cities away (a phone in one state can show as a town in the next).</summary>
+    static bool Roams(Row r) => r.Connection?.StartsWith("cellular", StringComparison.Ordinal) == true;
     /// <summary>A graphics chip that names itself. "Apple GPU" is every iPhone and Mac in Safari.</summary>
     static string? Gpu(Row r) => r.Gpu != null && Chip().Match(r.Gpu) is { Success: true } m ? m.Value : null;
     static string Family(Row r) => r.System?.Split(' ')[0] switch { "iPadOS" => "iPadOS", "iOS" => "iOS", "macOS" => "macOS", { Length: > 0 } s when char.IsLetter(s[0]) => s, _ => "" };
@@ -44,7 +51,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
     {
         var rows = await db.Database.SqlQuery<Row>($"""
             SELECT visitor_id AS "Visitor", started_at AS "At", last_seen_at AS "Last", active_seconds AS "Active", country AS "Country", city AS "City", provider AS "Provider", model AS "Model", system AS "System", browser AS "Browser", standalone AS "Standalone",
-                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind"
+                   context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind", context->>'view' AS "View", connection AS "Connection"
             FROM analytics_visits WHERE NOT automated AND last_seen_at > now() - interval '90 days' ORDER BY started_at DESC LIMIT 20000
             """).ToListAsync();
         return rows.GroupBy(r => r.Visitor).Where(g => net.Of(g.Key) != null).Select(g =>
@@ -52,7 +59,7 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
             var all = g.ToList();
             // what each of its visits said about the device, put together: an older one may not have said everything
             string? First(Func<Row, string?> f) => all.Select(f).FirstOrDefault(x => !string.IsNullOrEmpty(x));
-            var device = new Row { Model = First(r => r.Model), System = First(r => r.System), Browser = all[0].Browser, Standalone = all[0].Standalone, Screen = First(r => r.Screen), Dpr = First(r => r.Dpr), Gpu = First(r => Gpu(r) != null ? r.Gpu : null), Tz = First(r => r.Tz), Lang = First(r => r.Lang), Hw = First(r => r.Hw), Cores = First(r => r.Cores), Kind = First(r => r.Kind) };
+            var device = new Row { Model = First(r => r.Model), System = First(r => r.System), Browser = all[0].Browser, Standalone = all[0].Standalone, Screen = First(r => r.Screen), View = all.FirstOrDefault(r => r.Screen != null)?.View, Dpr = First(r => r.Dpr), Gpu = First(r => Gpu(r) != null ? r.Gpu : null), Tz = First(r => r.Tz), Lang = First(r => r.Lang), Hw = First(r => r.Hw), Cores = First(r => r.Cores), Kind = First(r => r.Kind) };
             return new Visited(net.Of(g.Key)!, all, device, all.Where(r => r.City != null).Select(r => (r.Country, r.City, r.Provider)).ToHashSet(), all.Select(r => r.Via).OfType<string>().ToHashSet());
         }).ToList();
     }
@@ -78,7 +85,9 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
             if (n <= Crowd) { score += 2; why.Add($"The same internet provider in {together[0].Item2}"); if (n <= 4) { score++; why.Add(n <= 2 ? "Nobody else plays from there" : $"Only {n} people play from there"); } }
         }
         else if (a.Places.Select(p => (p.Item1, p.Item2)).Intersect(b.Places.Select(p => (p.Item1, p.Item2))).FirstOrDefault() is { Item2: { } city }) { score++; why.Add($"Both in {city}"); }
-        else if (a.Places.Count > 0 && b.Places.Count > 0) return null;
+        // a carrier's addresses say whose network it is, and not where the phone is
+        else if (a.Visits.Where(Roams).Select(r => r.Provider).OfType<string>().Intersect(b.Visits.Where(Roams).Select(r => r.Provider).OfType<string>()).FirstOrDefault() is { } carrier) { score++; why.Add($"Both on {carrier}"); }
+        else if (a.Places.Count > 0 && b.Places.Count > 0 && !a.Visits.Any(Roams) && !b.Visits.Any(Roams)) return null;
 
         if (a.Via.Overlaps(b.Via)) { score += 2; why.Add("Both came by the very same link"); }
         // one ends where the other begins

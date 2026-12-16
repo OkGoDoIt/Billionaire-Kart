@@ -17,10 +17,11 @@ public sealed class SamePersonTests(TestApp app)
     const string Safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
     const string Sydney = "1.128.0.5";   // Telstra in the test files
     async Task<T> Db<T>(Func<KartDb, Task<T>> ask) { using var scope = app.Factory.Services.CreateScope(); return await ask(scope.ServiceProvider.GetRequiredService<KartDb>()); }
+    static HttpClient? _admin;   // one sign-in for all of these: there is a limit on them
     Task Do(Func<KartDb, Task> act) => Db(async db => { await act(db); return true; });
 
     /// <summary>One visit by an iPhone that says <paramref name="more"/> of itself. Returns the browser's cookie, as the browser would keep it.</summary>
-    async Task<string?> Visit(Guid visitor, double minutesAgo, object? more = null, string? cookies = null, string origin = TestApp.Origin, string? from = Sydney, int minutes = 3, string? player = null)
+    async Task<string?> Visit(Guid visitor, double minutesAgo, object? more = null, string? cookies = null, string origin = TestApp.Origin, string? from = Sydney, int minutes = 3, string? player = null, string agent = Safari)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), at = now - (long)(minutesAgo * 60_000);
         var v = JsonSerializer.SerializeToNode(new { landing = "home", device = "phone", platform = "ios", screen = new[] { 402, 874 }, dpr = 3, tz = "Australia/Sydney", gpu = "Apple GPU" })!.AsObject();
@@ -31,7 +32,7 @@ public sealed class SamePersonTests(TestApp app)
         {
             var body = new { v, sent = now, live = false, active = minutes * 60, player, e = new[] { new { n = "boot", t = at + 500, s = 1, p = new { ms = 900 } }, new { n = "screen", t = at + minutes * 60_000L, s = 2, p = (object)new { name = "main" } } as object } };
             var req = new HttpRequestMessage(HttpMethod.Post, "/api/tally") { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "text/plain") };
-            req.Headers.Add("Origin", origin); req.Headers.TryAddWithoutValidation("User-Agent", Safari);
+            req.Headers.Add("Origin", origin); req.Headers.TryAddWithoutValidation("User-Agent", agent);
             if (from != null) req.Headers.Add("X-Forwarded-For", from);
             if (kept != null) req.Headers.Add("Cookie", kept);
             var res = await app.Http().SendAsync(req);
@@ -59,12 +60,12 @@ public sealed class SamePersonTests(TestApp app)
         // they are one new person, not three
         Assert.Equal([false, true, true], await Db(db => db.AnalyticsVisits.Where(v => new[] { before, after, home }.Contains(v.VisitorId)).OrderBy(v => v.StartedAt).Select(v => v.Back).ToListAsync()));
 
-        // One Game Center account on a phone and a TV; a made-up short one joins nothing; an app gets no cookie
-        Guid phone = Guid.NewGuid(), tv = Guid.NewGuid(), odd = Guid.NewGuid(), other = Guid.NewGuid(); string account = Guid.NewGuid().ToString("N");
+        // One iCloud account on a phone and a Mac; a made-up short one joins nothing; an app gets no cookie
+        Guid phone = Guid.NewGuid(), mac = Guid.NewGuid(), odd = Guid.NewGuid(), other = Guid.NewGuid(); string account = Guid.NewGuid().ToString("N");
         Assert.Null(await Visit(phone, 200, new { browser = "app", app = "ios", hw = new { model = "iPhone18,1", account } }, origin: "bkapp://game"));
-        await Visit(tv, 100, new { browser = "app", app = "tvos", device = "tv", hw = new { model = "AppleTV14,1", account } }, origin: "bkapp://game");
+        await Visit(mac, 100, new { browser = "app", app = "macos", device = "desktop", hw = new { model = "Mac17,9", account } }, origin: "bkapp://game");
         await Visit(odd, 90, new { hw = new { account = "0" } }); await Visit(other, 80, new { hw = new { account = "0" } });
-        Assert.True(await Same(phone, tv)); Assert.False(await Same(odd, other)); Assert.False(await Same(phone, home));
+        Assert.True(await Same(phone, mac)); Assert.False(await Same(odd, other)); Assert.False(await Same(phone, home));
 
         // The same online player in a browser and an app
         await using var gamer = await app.NewGamer();
@@ -93,7 +94,7 @@ public sealed class SamePersonTests(TestApp app)
         await using var one = await app.NewGamer(); await using var two = await app.NewGamer();
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), a2 = Guid.NewGuid();
         await Visit(a, 400, cookies: one.Cookie); await Visit(b, 300, new { screen = new[] { 1800, 1169 }, dpr = 2 }, cookies: two.Cookie); await Visit(c, 200, new { screen = new[] { 820, 1180 } });
-        var admin = await AdminTests.SignedIn(app);
+        var admin = _admin ??= await AdminTests.SignedIn(app);
         async Task<string> Page(string q) { var res = await admin.GetAsync("/admin/analytics" + q); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, q + "\n" + html); return html; }
         async Task Post(string path, params (string, string)[] fields)
         {
@@ -161,5 +162,58 @@ public sealed class SamePersonTests(TestApp app)
         // a no is remembered
         await Do(db => SamePerson.ApartAsync(db, safari, appOn));
         Assert.False(Has(await Found(), safari, appOn));
+    }
+
+    /// <summary>A phone on a carrier that places it in another state, and Safari giving a made-up screen.</summary>
+    [Fact]
+    public async Task A_carriers_far_off_city_and_a_made_up_screen_do_not_hide_a_match()
+    {
+        await app.UseSettings();
+        Guid inApp = Guid.NewGuid(), safari = Guid.NewGuid(), elsewhere = Guid.NewGuid();
+        await Visit(inApp, 900, new { browser = "app", app = "ios", hw = new { model = "iPhone18,3", osVersion = "27.2" } }, origin: "bkapp://game", from: null);
+        await Visit(safari, 894, new { screen = new[] { 414, 896 }, view = new[] { 402, 660 } }, from: null);
+        await Visit(elsewhere, 880, from: null);
+        Assert.StartsWith("iPhone 16 Pro, 17", await Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == safari).Select(v => v.Model).SingleAsync()));
+        async Task Place(Guid who, string city, string provider, string? connection) => await Do(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).ExecuteUpdateAsync(u => u.SetProperty(v => v.Country, "US").SetProperty(v => v.City, city).SetProperty(v => v.Provider, provider).SetProperty(v => v.Connection, connection)));
+        await Place(inApp, "Bay Town", "Phone Company", "cellular"); await Place(safari, "Desert Town", "Phone Company", "cellular?"); await Place(elsewhere, "Boston", "Harbor Cable", "wifi");
+        var net = await Net(); var found = await Db(db => Likeness.Best(db, net, 100));
+        var pair = Assert.Single(found, l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([inApp, safari]));
+        Assert.Contains("Both on Phone Company", pair.Reasons);
+        // a home connection in another city does say something
+        await Place(safari, "Desert Town", "Desert Cable", "wifi"); await Place(inApp, "Bay Town", "Bay Cable", "wifi");
+        Assert.DoesNotContain(await Db(db => Likeness.Best(db, net, 100)), l => l.A.Visitors.Concat(l.B.Visitors).ToHashSet().SetEquals([inApp, safari]));
+    }
+
+    [Fact]
+    public async Task Testing_is_in_no_figure_however_it_is_done_and_the_admin_can_say_so_too()
+    {
+        await app.UseSettings();
+        const string Chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
+        Guid claude = Guid.NewGuid(), dev = Guid.NewGuid(), runner = Guid.NewGuid(), early = Guid.NewGuid(), driven = Guid.NewGuid(), real = Guid.NewGuid(), desktop = Guid.NewGuid(), atWork = Guid.NewGuid();
+        object desk(string? store = null) => new { device = "desktop", platform = "desktop", browser = store == null ? "chrome" : "app", app = store == null ? null : "windows", app_store = store, screen = new[] { 1024, 768 } };
+        await Visit(claude, 50, desk(), agent: Chrome.Replace("Chrome/", "Claude/19.28495.1 Chrome/")); await Visit(dev, 50, desk("dev"), origin: "bkapp://game", agent: Chrome + " Electron/45.7.0 BillionaireKart/1.0.0");
+        await Visit(early, 50, desk(), agent: Chrome + " Electron/45.7.0"); await Visit(driven, 50, new { webdriver = true }); await Visit(real, 50, agent: Chrome); await Visit(desktop, 50, desk("direct"), origin: "bkapp://game", agent: Chrome + " Electron/45.7.0 BillionaireKart/1.0.0");
+        Task<bool> Left(Guid who) => Db(db => db.AnalyticsVisits.Where(v => v.VisitorId == who).AllAsync(v => v.Automated));
+        foreach (var who in new[] { claude, dev, early, driven }) Assert.True(await Left(who));
+        foreach (var who in new[] { real, desktop }) Assert.False(await Left(who));   // someone in Chrome, and someone with the desktop app
+        using (var app_ = JsonDocument.Parse("{\"app\":\"windows\",\"app_store\":\"direct\"}")) using (var web = JsonDocument.Parse("{}"))
+        {
+            Assert.True(Testing.Is(app_.RootElement, Chrome, "Microsoft Corporation"));   // a GitHub machine trying the app
+            Assert.False(Testing.Is(web.RootElement, Chrome, "Microsoft Corporation"));   // somebody at Microsoft
+            Assert.False(Testing.Is(app_.RootElement, Chrome, "Google LLC"));
+        }
+
+        var admin = _admin ??= await AdminTests.SignedIn(app);
+        async Task Mark(Guid who, bool on)
+        {
+            var token = Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={who}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+            Assert.Equal(HttpStatusCode.Redirect, (await admin.PostAsync("/admin/analytics/person?handler=Testing", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = who.ToString(), ["on"] = on ? "true" : "false", ["__RequestVerificationToken"] = token }))).StatusCode);
+        }
+        await Mark(real, true); await Visit(real, 10, agent: Chrome);   // and whatever it does from now on
+        Assert.True(await Left(real)); Assert.Null((await Net()).Of(real));
+        Assert.Contains("Left out as testing", await admin.GetStringAsync($"/admin/analytics/person?id={real}"));
+        Assert.Contains("the browser in Claude", await admin.GetStringAsync("/admin/analytics?days=7&view=people"));
+        await Mark(real, false);
+        Assert.False(await Left(real)); Assert.NotNull((await Net()).Of(real));
     }
 }

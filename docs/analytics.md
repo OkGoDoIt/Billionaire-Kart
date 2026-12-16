@@ -158,16 +158,24 @@ A **visitor** is one browser or one app. Figures about people count `person_id` 
 |---|---|
 | The same online player | The player cookie, or the app's token. |
 | The same browser | A cookie the server sets, `bk_browser` (a random id, not readable by the page; `browser_id` on the visit). It outlives Safari clearing a site's storage after a week without a visit, which otherwise makes a returning player a new visitor. Since iOS 17.2 the game added to the Home Screen starts with a copy of Safari's cookies, so it joins the browser it was added from. |
-| The same Game Center account | `context.hw.account`, a one-way hash the Apple apps may send: the same on one person's iPhone, iPad, Mac, and Apple TV. |
+| The same iCloud account | `context.hw.account`, a random id of our own that the Apple apps may keep in the player's iCloud and send: the same on one person's iPhone, iPad, and Mac. It is never a Game Center id, hashed or not: App Review Guideline 4.5.3 forbids relating people by those. |
 | The admin says so | Ticked in the People list, or on a person's page. Kept in `person_links`. |
 
 Everything else is a suggestion (`Analytics/Likeness.cs`), shown in the People section and on the person's page with its reasons, and joins nothing until the admin says so. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, or are in different time zones, are never suggested. Two different devices in one home are not either: they are as likely two people as one.
 
 The admin's word outranks the rest, both ways. **Not the same** is remembered, and nothing joins those two again by itself; **Not them** takes one browser or app out of a person, and the others stay together. Deleting a player's data deletes these answers too.
 
+A phone carrier's addresses can be placed cities away (a phone in one state can show as a town in the next), so on mobile data a different city says nothing against two being one person, the same carrier says a little for it, and a person is shown where their other connections are. Nor does a shared carrier make a word-of-mouth guess.
+
 What cannot be known: a browser and an app on one iPhone share nothing until the player goes online as the same player in both or the admin combines them, and neither do two browsers on one computer. When the games are in the stores, Google Play can pass a code from the website to the app (its install referrer); Apple has nothing like it.
 
 New queries about people count `v.person_id`, never `visitor_id`. `SamePerson.CatchUpAsync` brings it up to date and runs before the admin's pages read. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
+
+### Testing is left out
+
+`automated` marks visits that are our own testing. They are stored and shown nowhere. `Analytics/Testing.cs` decides: a driven or headless browser, a simulator, a development build of an app, the browser pane in the Claude desktop app, and an app on GitHub's machines. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back. The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
+
+A real browser that an agent drives on somebody's computer says nothing about it, and neither does a finished app run by hand on a test machine: mark those on their page.
 
 ### Who told whom
 

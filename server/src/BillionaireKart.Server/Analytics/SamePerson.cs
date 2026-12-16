@@ -9,7 +9,8 @@ public enum SameBy { Admin, Player, Browser, Account }
 /// <summary>
 /// Which visitors are one person. A visitor is one browser or one app; a person can have several. Only what is certain
 /// joins them: the admin says so, they carry the same online player, the same browser (its cookie outlived its storage,
-/// or was copied into the game on the Home Screen), or the same Game Center account. Anything that merely looks alike is
+/// or was copied into the game on the Home Screen), or the same iCloud, by a random id the Apple apps keep there
+/// (never a Game Center id: Apple forbids relating people by those). Anything that merely looks alike is
 /// a suggestion for the admin (Likeness.cs) and joins nothing. The admin's "not the same" always wins.
 /// The answer is kept on each visit (person_id), so every figure about people can count it.
 /// </summary>

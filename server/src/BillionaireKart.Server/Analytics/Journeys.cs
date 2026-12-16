@@ -172,12 +172,12 @@ public sealed partial class Slice
             ? $"SELECT person_id FROM ({StoppedAt(s.Steps, s.People, s.Step)}) q"
             : $"SELECT v.person_id FROM analytics_visits v WHERE {ArrivalWhere}";
         return db.Database.SqlQueryRaw<PersonRow>($"""
-            WITH v AS (SELECT x.person_id AS person, x.id, x.visitor_id, x.player_id, x.started_at, x.last_seen_at, x.active_seconds, x.opened, x.country, x.region, x.city, x.device, x.model, x.channel, x.source
+            WITH v AS (SELECT x.person_id AS person, x.id, x.visitor_id, x.player_id, x.started_at, x.last_seen_at, x.active_seconds, x.opened, x.country, x.region, x.city, x.device, x.model, x.channel, x.source, coalesce(x.connection, '') LIKE 'cellular%' AS roams
                        FROM analytics_visits x WHERE NOT x.automated AND x.person_id IN ({among})),
                  p AS (SELECT person, (array_agg(visitor_id ORDER BY started_at DESC))[1] AS visitor_id, (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id, count(DISTINCT visitor_id) AS devices,
                               min(started_at) AS first_at, max(last_seen_at) AS last_at, count(*) AS visits, count(DISTINCT (started_at AT TIME ZONE 'UTC')::date) AS days, sum(active_seconds) AS seconds,
                               (array_agg(country ORDER BY started_at DESC) FILTER (WHERE country IS NOT NULL))[1] AS country,
-                              (array_agg(region ORDER BY started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS region, (array_agg(city ORDER BY started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS city,
+                              (array_agg(region ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS region, (array_agg(city ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS city,
                               (array_agg(device ORDER BY started_at DESC) FILTER (WHERE device IS NOT NULL))[1] AS device, (array_agg(model ORDER BY started_at DESC) FILTER (WHERE model IS NOT NULL))[1] AS model,
                               (array_agg(channel ORDER BY started_at))[1] AS channel, (array_agg(source ORDER BY started_at))[1] AS source
                        FROM v GROUP BY person),

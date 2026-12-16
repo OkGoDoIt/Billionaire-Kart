@@ -38,6 +38,11 @@
   </details>
 </div>
 
+@if (Model.Testing)
+{
+  <div class="card left-out"><p><b>Left out as testing.</b> They are in no figure and no list.</p><form method="post" asp-page-handler="Testing" class="plain-form"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="on" value="false"><button type="submit" class="quiet">Count them</button></form></div>
+}
+
 <div class="stats">
   <partial name="_Stat" model='new StatTile("Days played", Fmt.Count(Model.DaysPlayed), Note: "First came " + AnalyticsPersonModel.Local(f, f.StartedAt).ToString("MMM d, yyyy", us))' />
   <partial name="_Stat" model='new StatTile("Visits", Fmt.Count(Model.Visits.Count))' />
@@ -181,6 +186,10 @@
       <select id="other" name="other" required><option value="">Choose someone</option>@foreach (var (who, label) in Model.Others) { <option value="@who.Visitor">@label</option> }</select>
       <button type="submit">Combine</button>
     </form>
+  }
+  @if (!Model.Testing)
+  {
+    <form method="post" asp-page-handler="Testing" class="pick"><input type="hidden" name="id" value="@Model.Visitor"><input type="hidden" name="on" value="true"><span>Not a player?</span><button type="submit" class="quiet">Leave out as testing</button></form>
   }
 </div>
 

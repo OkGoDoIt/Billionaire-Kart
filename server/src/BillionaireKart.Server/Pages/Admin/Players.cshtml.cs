@@ -24,7 +24,8 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
         var q = db.Players.AsNoTracking();
         Rows = Number is int n
             ? await q.Where(p => p.HandleNumber == n).OrderByDescending(p => p.LastSeenAt).ToListAsync()
-            : await q.OrderByDescending(p => p.LastSeenAt).Take(25).ToListAsync();
+            : await q.Where(p => p.Races > 0 || db.AnalyticsVisits.Any(v => v.PlayerId == p.Id && !v.Automated)).OrderByDescending(p => p.LastSeenAt)   // players the tests made can still be found by number
+                .Take(25).ToListAsync();
     }
 
     public async Task<IActionResult> OnPostResetAsync(Guid id)

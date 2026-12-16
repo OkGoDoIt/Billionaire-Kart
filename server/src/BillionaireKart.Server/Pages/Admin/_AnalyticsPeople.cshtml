@@ -82,3 +82,10 @@
     }
   }
 </div>
+@if (Model.Tests.Count > 0)
+{
+  <details class="card section every">
+    <summary>Left out as testing: @Fmt.Count(Model.Tests.Count)</summary>
+    <ul class="plain-list">@foreach (var t in Model.Tests) { <li><a href="@Who.Link(t.Visitor)">@t.What</a> <span class="sub">@(t.City != null ? t.City + ", " : "")@Fmt.When(t.Last)</span></li> }</ul>
+  </details>
+}

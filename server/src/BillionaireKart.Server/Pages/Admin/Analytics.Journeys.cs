@@ -38,6 +38,10 @@ public sealed partial class AnalyticsModel
     /// <summary>The address's own values, so that a button comes back to the same view.</summary>
     public Dictionary<string, string> Here => Request.Query.Where(q => q.Key != "handler" && q.Value.Count > 0).ToDictionary(q => q.Key, q => q.Value[0] ?? "");
 
+    public sealed record LeftOut(Guid Visitor, string What, string? City, DateTimeOffset Last);
+    /// <summary>What was taken for testing and is not plainly a driven browser: here to check that nobody real is among it.</summary>
+    public List<LeftOut> Tests { get; private set; } = [];
+
     /// <summary>Everyone the admin has named, whenever they were last here.</summary>
     public List<Node> Known { get; private set; } = [];
     public string Order { get; private set; } = "last";
@@ -58,6 +62,9 @@ public sealed partial class AnalyticsModel
         PlayersById = await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         Book = await NameBook.Load(db);
         if (Stopped == null && PageNumber == 1) Alike = await Likeness.Best(db, Net, 6);
+        if (Stopped == null && PageNumber == 1)
+            Tests = (await db.AnalyticsVisits.FromSqlInterpolated($"SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE automated AND last_seen_at >= {Slice.From} AND context->>'webdriver' IS NULL AND user_agent !~* 'headless|bot|crawl|spider|playwright' ORDER BY person_id, last_seen_at DESC").AsNoTracking().ToListAsync())
+                .OrderByDescending(v => v.LastSeenAt).Take(40).Select(v => new LeftOut(v.VisitorId, $"{v.Model ?? Dimension.ByKey["device"].NameOf(v.Device ?? "")}, {(v.UserAgent?.Contains("Claude/") == true ? "the browser in Claude" : Dimension.ByKey["browser"].NameOf(v.Browser ?? ""))}", v.City, v.LastSeenAt)).ToList();
         Known = Net.People.Where(p => p.Shown.Mine).OrderByDescending(p => p.Last).ToList();
     }
 
@@ -202,7 +209,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
 
     public AnalyticsVisit First => Visits[^1];
     public AnalyticsVisit Latest => Visits[0];
-    public AnalyticsVisit? Placed => Visits.FirstOrDefault(v => v.City != null) ?? Visits.FirstOrDefault(v => v.Country != null);
+    /// <summary>The visit that says best where they are: a phone carrier's address can be placed cities away.</summary>
+    public AnalyticsVisit? Placed => Visits.FirstOrDefault(v => v.City != null && v.Connection?.StartsWith("cellular") != true) ?? Visits.FirstOrDefault(v => v.City != null) ?? Visits.FirstOrDefault(v => v.Country != null);
     public Shown Shown { get; private set; }
     /// <summary>The names they typed in friends' rooms, the usual one first.</summary>
     public IReadOnlyList<TypedName> Typed { get; private set; } = [];
@@ -311,9 +319,19 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         {
             var rest = each.Where(x => x.Visitor != e.Visitor).ToList();
             string why = rest.Count == 0 ? "" : rest.Any(x => x.Players.Overlaps(e.Players)) ? "The same online player" : rest.Any(x => x.Browsers.Overlaps(e.Browsers)) ? (e.All.Any(v => v.Standalone) ? "Added to the Home Screen from their browser" : "The same browser")
-                : rest.Any(x => x.Accounts.Overlaps(e.Accounts)) ? "The same Game Center account" : "You combined them";
+                : rest.Any(x => x.Accounts.Overlaps(e.Accounts)) ? "The same iCloud account" : "You combined them";
             return new Place(e.Visitor, e.All[0], e.All.Count, e.All.Sum(v => raced[v.Id].Count()), why);
         }).OrderByDescending(p => p.Latest.LastSeenAt).ToList();
+    }
+
+    /// <summary>All of it is testing: in no figure and no list, until it is counted again.</summary>
+    public bool Testing => Visits.All(v => v.Automated);
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostTestingAsync(Guid id, bool on)
+    {
+        var (_, visitors) = await WhoIs(id, null);
+        await db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, on));
+        networks.Forget();
+        return Redirect(Who.Link(id));
     }
 
     /// <summary>The admin says who is whom. Each can be taken back: combining by separating, and the other way round.</summary>

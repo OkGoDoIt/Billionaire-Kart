@@ -55,6 +55,11 @@ namespace BillionaireKart.Server.Data.Migrations
             migrationBuilder.Sql("""
                 UPDATE analytics_visits SET person_id = visitor_id;
 
+                -- what Testing.cs takes for our own testing, in what is already here
+                UPDATE analytics_visits SET automated = true WHERE NOT automated AND (user_agent ~ 'Claude/[0-9]' OR context->>'app_store' = 'dev' OR (context->>'app' IS NULL AND user_agent LIKE '%Electron/%')
+                  OR (context->>'app' IS NOT NULL AND (provider ILIKE 'Microsoft Corp%' OR provider ILIKE 'GitHub%')));
+                -- Safari's made-up screen: the page was as wide as these are
+                UPDATE analytics_visits SET model = 'iPhone 16 Pro, 17, 17 Pro, or 18 Pro' WHERE platform = 'ios' AND model LIKE 'iPhone XS Max%' AND context->'screen' = '[414, 896]' AND context->'view'->0 = '402';
                 -- a simulator's first visits, from before its app said what it was, were tests too
                 UPDATE analytics_visits v SET automated = true WHERE NOT v.automated AND EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = v.visitor_id AND w.automated);
 

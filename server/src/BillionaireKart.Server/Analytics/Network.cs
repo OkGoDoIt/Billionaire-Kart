@@ -25,6 +25,7 @@ public sealed class Node
     public bool Opened { get; init; }
     public string? City { get; init; }
     public string? Country { get; init; }
+    /// <summary>Their home's or work's, not a phone carrier's: half a country can share one of those.</summary>
     public string? Provider { get; init; }
     /// <summary>What they played on last, in words.</summary>
     public string? Device { get; init; }
@@ -185,8 +186,8 @@ public sealed class Network
                    coalesce(array_agg(DISTINCT v.player_id) FILTER (WHERE v.player_id IS NOT NULL), array[]::uuid[]) AS "Players",
                    min(v.started_at) AS "First", max(v.last_seen_at) AS "Last", count(*)::int AS "Visits", count(DISTINCT (v.started_at AT TIME ZONE 'UTC')::date) FILTER (WHERE v.opened)::int AS "Days",
                    coalesce(max(r.n), 0)::int AS "Races", bool_or(v.opened) AS "Opened",
-                   (array_agg(v.city ORDER BY v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
-                   (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL))[1] AS "Provider", (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
+                   (array_agg(v.city ORDER BY coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
+                   (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL AND coalesce(v.connection, '') NOT LIKE 'cellular%'))[1] AS "Provider", (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
             FROM v LEFT JOIN r ON r.person = v.person GROUP BY v.person ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
             """).ToListAsync();
         var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id);

@@ -22,8 +22,8 @@ final class MacTests: XCTestCase {
         let off = WindowPlace.start(saved: WindowPlace(CGRect(x: 1300, y: -300, width: 1000, height: 700), fullScreen: false), areas: [laptop], titleBar: 32)
         XCTAssertTrue(laptop.contains(off.frame))
         XCTAssertEqual(off.frame.size, CGSize(width: 1000, height: 700))
-        let huge = WindowPlace.start(saved: WindowPlace(monitor, fullScreen: false), areas: [laptop], titleBar: 32)
-        XCTAssertFalse(laptop.contains(CGPoint(x: huge.frame.maxX + 1, y: huge.frame.midY)))
+        let huge = WindowPlace.start(saved: WindowPlace(CGRect(x: 100, y: 100, width: 2560, height: 1415), fullScreen: false), areas: [laptop], titleBar: 32)
+        XCTAssertEqual(huge.frame, laptop)
     }
 
     func testAWindowOnAScreenThatIsGoneStartsOver() {

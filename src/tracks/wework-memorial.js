@@ -12,8 +12,11 @@
 import { Scenery, partsOf } from '../render/scenery.js';
 import * as P from '../models/props.js';
 import * as W from '../models/props-wework-memorial.js';
-import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
-import * as S from '../models/props-silicon-valley.js';   // the sign kit: canvas atlas + static baker (draw calls, #237 step 5)
+import { canvasTex, fitText } from '../render/textures.js';
+import { plastic, glow } from '../models/build.js';
+import { joinSolids, matte } from '../render/solids.js';
+import { makeAtlas } from '../models/props-silicon-valley.js';   // the sign kit (draw calls, #237 step 5)
+import { makeBaker } from '../models/props-crypto-cove.js';
 
 /* ---------- centreline, built row by row from the design doc's table ----------
    Plan geometry and corner radii are the doc's; heights follow its
@@ -198,7 +201,7 @@ export default {
     { kind: 'static', model: 'papers', at: between('L15 entry', 'L16 entry', 0.5), lat: 4, effect: 'squash', radius: 1.6 },  // repossession paperwork
     { kind: 'patrol', model: 'bot', at: between('HP entry', 'L1 entry', 1.8), lats: [-8.4, -6.0], speed: 1.6, effect: 'spin', radius: 1.2 },  // the cleaning bot
   ],
-  models: { dolly: () => W.moversDolly(), booth: () => W.phoneBooth(), neonO: () => W.neonO(), papers: () => W.paperStack(), bot: () => W.cleaningBot() },
+  models: { dolly: () => joined(W.moversDolly()), booth: () => joined(W.phoneBooth()), neonO: () => joined(W.neonO()), papers: () => joined(W.paperStack()), bot: () => joined(W.cleaningBot()) },
   look: {
     road: { base: 0x9aa0a8, line: 0xffffff, center: false, skin: 'stone' },
     kerb: [0xe8e4da, 0xb9b2a4],
@@ -253,6 +256,9 @@ function normalOf(a, b, c) {
 const FONT = "'Arial Black', Arial, sans-serif";
 const DEG = Math.PI / 180;
 
+/** An obstacle moves or hides as a whole, so its parts can be one mesh. */
+function joined(model) { joinSolids(matte(model)); return model; }
+
 function decorate(ctx) {
   const { THREE, track, group, view } = ctx, sc = new Scenery(ctx);
   const atPos = (at, lat = 0, lift = 0) => {
@@ -264,18 +270,20 @@ function decorate(ctx) {
 
   // start gantry at point 0
   const g0 = atPos(0, 0);
-  const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'WEWORK MEMORIAL');
+  const gantry = matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'WEWORK MEMORIAL'));
   sc.place(gantry, g0.x, g0.z, { yaw: g0.yaw, y: g0.y });
+  gantry.traverse(o => { if (o.isMesh && !o.userData.part) o.castShadow = false; });   // the beam and the light pod already cast the sign's and the lamps'
   view.startLights = gantry.userData.lights;
 
   /* ---- sign machinery: one shared canvas atlas for every flat sign (fitText, never squashed) ----
      Was: ~45 signs, each with its own canvas texture + MeshBasicMaterial + mesh (~45 draw calls and
      ~45 canvases against Safari's canvas-memory budget, PR #211). Now every putSign() packs its panel
      into the atlas (Davos pattern, PR #219) and the panels bake into one mesh per atlas page.
-     signMat/sign survive only where a real material/mesh is needed: banner cloth, the ATM screen,
-     the founder portrait. */
-  const atlas = S.makeAtlas(group), bake = S.makeBaker(group, sc.shadows);
-  function signDraw(lines, { w = 1024, h = 256, bg = '#23262d', fg = '#f5efe0', size = 120, after = null } = {}) {
+     Banner cloth, the ATM screen, and the founder portrait are unlit, and some hang from a rod: they share a
+     page of their own (picture), and bake into one mesh.
+     A panel is 1020 pixels wide at most, so that two stand side by side on a page. */
+  const atlas = makeAtlas(group), pictures = makeAtlas(group), bake = makeBaker(group, sc.shadows, { solid: true });
+  function signDraw(lines, { w = 1020, h = 256, bg = '#23262d', fg = '#f5efe0', size = 120, after = null } = {}) {
     return (g) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       const ls = lines.map(l => typeof l === 'string' ? { t: l } : l);
@@ -287,17 +295,16 @@ function decorate(ctx) {
       if (after) after(g, w, h);
     };
   }
-  function signMat(lines, opts = {}) {
-    const draw = signDraw(lines, opts);
-    const tex = canvasTex(opts.w || 1024, opts.h || 256, draw, { repeat: false });
-    whenFontsArrive(() => { draw(tex.image.getContext('2d')); tex.needsUpdate = true; });
-    return new THREE.MeshBasicMaterial({ map: tex });
+  const unlit = new Map();
+  /** Put a picture on a mesh, unlit: the mesh's UVs move to the picture's place on its page. */
+  function picture(mesh, lines, { w = 1020, h = 256, ...opts } = {}) {
+    const r = pictures.add(w, h, signDraw(lines, { w, h, ...opts })), size = r.p.c.width, uv = mesh.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (r.x + 1 + uv.getX(i) * (w - 2)) / size, 1 - (r.y + h - 1 - uv.getY(i) * (h - 2)) / size);
+    if (!unlit.has(r.p)) unlit.set(r.p, new THREE.MeshBasicMaterial({ map: r.p.tex }));
+    mesh.material = unlit.get(r.p);
+    return mesh;
   }
-  function sign(lines, wM, hM, opts = {}) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(wM, hM), signMat(lines, opts));
-    return m;
-  }
-  const putSign = (lines, wM, hM, x, y, z, yawDeg = 0, opts = {}) => { atlas.place(atlas.add(opts.w || 1024, opts.h || 256, signDraw(lines, opts)), [x, y, z], yawDeg * DEG, wM, hM); };
+  const putSign = (lines, wM, hM, x, y, z, yawDeg = 0, opts = {}) => { const o = { w: 1020, h: 256, ...opts }; atlas.place(atlas.add(o.w, o.h, signDraw(lines, o)), [x, y, z], yawDeg * DEG, wM, hM); };
 
   /* ---- shared interior textures ---- */
   const wallTex = canvasTex(256, 256, (g) => {
@@ -440,9 +447,10 @@ function decorate(ctx) {
   const mail = new Quads(THREE); mail.box(58.5, 0, 25.7, 77.5, 3.05, 26.3);
   group.add(mail.mesh(new THREE.MeshStandardMaterial({ map: pigeonTex, vertexColors: true, roughness: .8, side: THREE.DoubleSide })));
 
-  const kit = { sc, atPos, put, putSign, sign, track, atlas, bake };
+  const kit = { sc, atPos, put, putSign, picture, track, atlas, pictures, bake };
   furnishOffice(ctx, kit);
   dressSectors(ctx, kit);
+  joinSolids(group);
 }
 
 /* Spline-following soffit: a strip under the road between two control
@@ -455,7 +463,7 @@ function splineSlab(ctx, at0, at1, drop, mat) {
   for (let i = i0; i < i1; i += step) {
     const j = Math.min(i + step, i1);
     const A = pt(track, i, track.hwL[i], drop), B = pt(track, i, -track.hwR[i], drop), C = pt(track, j, -track.hwR[j], drop), D = pt(track, j, track.hwL[j], drop);
-    q.quad(A, B, C, D, 1, (j - i) * track.ds / 3);
+    q.quad(A, B, C, D); q.quad(D, C, B, A);   // seen from below, and from above at the rim
   }
   const m = q.mesh(mat); group.add(m); return m;
   function pt(tr, i, lat, d) { const h = Math.hypot(tr.lx[i], tr.lz[i]) || 1; return [tr.px[i] + tr.lx[i] / h * lat, tr.py[i] + tr.ly[i] * lat - d, tr.pz[i] + tr.lz[i] / h * lat]; }
@@ -464,11 +472,11 @@ function splineSlab(ctx, at0, at1, drop, mat) {
 /* ================= sector dressing ================= */
 function dressSectors(ctx, H) {
   const { THREE, group, track, view, anim } = ctx;
-  const { sc, atPos, put, putSign, sign, atlas, bake } = H;
-  /* Place-and-bake: static props merge into one mesh per material at flush (draw calls, #237 step 5). */
+  const { sc, atPos, put, putSign, picture, atlas, pictures, bake } = H;
+  /* Place-and-bake: static props merge at flush (draw calls, #237 step 5). */
   const bakePlace = (obj, x, z, o = {}) => { sc.place(obj, x, z, o); bake.add(obj, o.cast !== false); return obj; };
   const bakePut = (obj, x, y, z, yawDeg = 0) => { put(obj, x, y, z, yawDeg); bake.add(obj); return obj; };
-  const soffitMat = new THREE.MeshStandardMaterial({ color: 0xc8b693, roughness: .8, metalness: .2, side: THREE.DoubleSide });
+  const soffitMat = plastic(0xc8b693, .8, .2);
   const ATT = (name) => AT[name];
 
   /* ---- soffits under the elevated roads ---- */
@@ -497,7 +505,7 @@ function dressSectors(ctx, H) {
   /* ---- emergency light strips: green in Stair A, red in Stair B ---- */
   const stripMats = new Map();
   const strip = (x, y, z, len, color, yawDeg = 0) => {
-    if (!stripMats.has(color)) stripMats.set(color, new THREE.MeshBasicMaterial({ color }));
+    if (!stripMats.has(color)) stripMats.set(color, glow(color, 1));
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, .14, .07), stripMats.get(color));
     m.position.set(x, y, z); m.rotation.y = yawDeg * DEG; group.add(m); bake.add(m);
   };
@@ -528,21 +536,18 @@ function dressSectors(ctx, H) {
   // The upper meeting gallery has a row of desks along its west wall.
   bakePut(W.workPods(0x426f71), -112.5, 5.95, -6.5, 90);
   // glass entrance doors in the C1 braking zone, with the notice on them
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0xaad4e2, roughness: .15, transparent: true, opacity: .4 });
-  for (const x of [33, 38.5]) { const d = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.3, .14), doorMat); d.position.set(x, 1.65, 49.3); group.add(d); bake.add(d); }
+  for (const x of [33, 38.5]) { const d = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.3, .14), W.GLASS); d.position.set(x, 1.65, 49.3); group.add(d); bake.add(d); }
   putSign(['NOTICE', 'TO VACATE'], .95, 1.25, 35.8, 1.7, 49.15, 180, { bg: '#f4f1e8', fg: '#22242a', size: 100 });
   // hanging banners over the atrium floor
-  const bannerMat = (lines, opts) => sign(lines, .1, .1, opts).material;
-  const hb1 = W.hangingBanner(2.6, 4.6, bannerMat(['HUSTLE'], { bg: '#7a1f3a', fg: '#ffe9a8', size: 130 }));
+  const banner = (w, h, lines, opts) => { const b = W.hangingBanner(w, h); picture(b.getObjectByName('cloth'), lines, opts); return b; };
+  const hb1 = banner(2.6, 4.6, ['HUSTLE'], { bg: '#7a1f3a', fg: '#ffe9a8', size: 130 });
   bakePut(hb1, -30, 12.3, 47, -72);
-  const hb2 = W.hangingBanner(2.6, 4.6, bannerMat(['COMMUNITY'], { bg: '#274b63', fg: '#ffe9a8', size: 110 }));
+  const hb2 = banner(2.6, 4.6, ['COMMUNITY'], { bg: '#274b63', fg: '#ffe9a8', size: 110 });
   bakePut(hb2, 8, 12.3, 47, -70);
-  const hb3 = W.hangingBanner(2.6, 4.6, bannerMat(['DO WHAT', 'YOU LOVE'], { bg: '#2a4a2f', fg: '#ffe9a8', size: 110 }));
+  const hb3 = banner(2.6, 4.6, ['DO WHAT', 'YOU LOVE'], { bg: '#2a4a2f', fg: '#ffe9a8', size: 110 });
   bakePut(hb3, 44, 15.8, 50.3, -66);
   { // warm pendant lights over the atrium, between the two lanes (baked: cord + shade + bulb)
-    const cordMat = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: .6, metalness: .4 });
-    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x8a6d2f, roughness: .35, metalness: .7 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
+    const cordMat = plastic(0x2a2c33, .6, .4), shadeMat = plastic(0x8a6d2f, .35, .7), bulbMat = glow(0xffd9a0, 1);
     for (const x of [-44, -22, 0, 22, 44]) {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 2.6, 6), cordMat); cord.position.set(x, 11.2, 45); group.add(cord); bake.add(cord);
       const shade = new THREE.Mesh(new THREE.CylinderGeometry(.28, .85, .55, 12, 1, true), shadeMat); shade.position.set(x, 9.75, 45); group.add(shade); bake.add(shade);
@@ -566,7 +571,7 @@ function dressSectors(ctx, H) {
       }
       g.fillStyle = 'rgba(10,12,20,.55)'; g.fillRect(0, h - 8, w, 8);
     };
-    [-95, -78, -61].forEach((x, i) => { const r = atlas.add(1024, 288, skyline(i + 1)); atlas.place(r, [x, 6, 75.55], Math.PI, 15, 4.2); });
+    [-95, -78, -61].forEach((x, i) => { const r = atlas.add(1020, 288, skyline(i + 1)); atlas.place(r, [x, 6, 75.55], Math.PI, 15, 4.2); });
   }
 
   /* ================= S11: atrium return + hairpin ================= */
@@ -593,7 +598,7 @@ function dressSectors(ctx, H) {
   /* ================= S3: cubicle field ================= */
   // canvas at the board's shape, so the type fills it (#397: squeezed into 1024x256 it read at half the size). The O fell into the
   // road (the neonO obstacle on the field), so its gap shows the empty socket: a dark tube outline, its clips, and the cut wires.
-  putSign(['DO WHAT YOU L  VE'], 26, 3.6, -88.5, 4.6, -28, 90, { bg: '#14060d', fg: '#ff7dbe', size: 150, w: 1024, h: 142, after: (g, w, h) => {
+  putSign(['DO WHAT YOU L  VE'], 26, 3.6, -88.5, 4.6, -28, 90, { bg: '#14060d', fg: '#ff7dbe', size: 150, w: 1020, h: 142, after: (g, w, h) => {
     const full = g.measureText('DO WHAT YOU L  VE').width, x = w / 2 - full / 2 + g.measureText('DO WHAT YOU L').width + g.measureText('  ').width / 2;
     const o = g.measureText('O').width, r = o * 0.4, y = h / 2, lw = Math.max(3, o * 0.13);
     g.save(); g.lineCap = 'round';
@@ -631,9 +636,7 @@ function dressSectors(ctx, H) {
   bakePlace(W.paperStack(), 62, -45, { yaw: .7, y: 0 });
   bakePlace(W.paperStack(), -72, -44, { yaw: 2.1, y: 0 });
   { // e-waste: a pile of dead monitors by the field exit — one screen still faintly alive
-    const deadMat = new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: .35, metalness: .3 });
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: .6 });
-    const aliveMat = new THREE.MeshBasicMaterial({ color: 0x2e4a3a });
+    const deadMat = plastic(0x14181f, .35, .3), shellMat = plastic(0x2c313a, .6), aliveMat = glow(0x2e4a3a, 1);
     const mon = (x, y, z, yaw, tilt, alive = false) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1.15, .72, .07), shellMat); m.position.set(x, y, z); m.rotation.set(tilt, yaw, 0); group.add(m); bake.add(m);
       const sc2 = new THREE.Mesh(new THREE.PlaneGeometry(1.02, .6), alive ? aliveMat : deadMat); sc2.position.set(x, y, z); sc2.rotation.set(tilt, yaw, 0); sc2.translateZ(.045); group.add(sc2); bake.add(sc2);
@@ -651,9 +654,9 @@ function dressSectors(ctx, H) {
   putSign(['HUSTLE HARDER', '(RENT DUE)'], 3.6, 1.8, -69.55, 2.9, 22, 90, { bg: '#7a1f3a', fg: '#ffe9a8', size: 100 });
   bakePlace(W.keg(), -30, 6.5, { yaw: 0, y: 0 });
   bakePlace(W.keg(), -32.2, 6.2, { yaw: .5, y: 0 });
-  const counterMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: .6 });
+  const counterMat = plastic(0xd8d2c2, .6);
   for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 5.4), counterMat); c.position.set(-67.5, .53, 8 + i * 5.6); c.castShadow = true; group.add(c); bake.add(c); }
-  const tgim1 = W.hangingBanner(7, 1.7, bannerMat(["THANK GOD IT'S MONDAY"], { bg: '#7a1f3a', fg: '#ffe9a8', size: 100 }));
+  const tgim1 = banner(7, 1.7, ["THANK GOD IT'S MONDAY"], { bg: '#7a1f3a', fg: '#ffe9a8', size: 100 });
   bakePut(tgim1, 42, 7.6, 17, -90);
 
   /* ================= S5: service corridor ================= */
@@ -675,8 +678,9 @@ function dressSectors(ctx, H) {
     }
   });
   atlas.place(meeting,[121.9,5.7,12],-Math.PI/2,15,5.0);   // high enough that its caption clears the chair backs, under the room's ceiling
-  const atmScreen = sign(['OUT OF CASH', 'SEE THE COMMUNITY MANAGER'], .1, .1, { bg: '#0d2138', fg: '#9fd0ff', size: 64, w: 512, h: 320 }).material;
-  bakePut(W.atm(atmScreen), 85.8, 0, -2, -90);
+  const atm = W.atm();
+  picture(atm.getObjectByName('face'), ['OUT OF CASH', 'SEE THE COMMUNITY MANAGER'], { bg: '#0d2138', fg: '#9fd0ff', size: 64, w: 512, h: 320 });
+  bakePut(atm, 85.8, 0, -2, -90);
   putSign(['STAIR A — MIND THE PAPERWORK'], 5.4, .8, 113, 4.6, -10, -90, { bg: '#23262d', fg: '#f5efe0', size: 80 });
   putSign(['PERKS INCLUDE:', 'EXPOSURE'], 3.2, 1.6, 85.82, 3.2, -2, -90, { bg: '#274b63', fg: '#ffe9a8', size: 95 });
   bakePlace(W.paperStack(), 46.5, 8.5, { yaw: 1.9, y: 0 });
@@ -684,7 +688,7 @@ function dressSectors(ctx, H) {
   /* ================= S6: Stairwell A ================= */
   bakePlace(W.piano(), 143, -43, { y: 2.94, yaw: Math.PI / 2, scale: 2.4 });
   bakePut(W.stairFlight(5, 2.2), 138, 2.94, -41.5, 180);
-  const exitWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, .25), new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: .9 }));
+  const exitWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, .25), plastic(0xe9e4d8, .9));
   exitWall.position.set(138, 4.6, -39.9); group.add(exitWall); bake.add(exitWall);
   putSign(['EXIT'], 1.6, .5, 138, 5.9, -39.7, 0, { bg: '#123d22', fg: '#7dffce', size: 110 });
   bakePut(W.elevatorDoors(), 175.6, 2.9, -29.6, -90);
@@ -714,20 +718,20 @@ function dressSectors(ctx, H) {
   putSign(['DISRUPTION'], 5.1, 1.2, -83.5, 8.9, 10.0, 213, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
   putSign(['SYNERGY → ??? → PROFIT'], 3.4, 1.1, -83.5, 7.4, 11.2, 180, { bg: '#f4f1e8', fg: '#2a4a8f', size: 80 });
   putSign(['EXIT STRATEGY'], 10, 2.4, -97, 9.2, -15.5, 0, { bg: '#3a2a4a', fg: '#e8d8ff' });
-  const tgim2 = W.hangingBanner(7.5, 1.9, bannerMat([{ t: "THANK GOD IT'S MONDAY", strike: '#ff3b30' }, { t: "THANK GOD IT'S OVER", fg: '#ff8a7a' }], { bg: '#23262d', fg: '#f5efe0', size: 92 }));
+  const tgim2 = banner(7.5, 1.9, [{ t: "THANK GOD IT'S MONDAY", strike: '#ff3b30' }, { t: "THANK GOD IT'S OVER", fg: '#ff8a7a' }], { bg: '#23262d', fg: '#f5efe0', size: 92 });
   bakePut(tgim2, -90, 11.6, 34, 90);
 
   /* ================= S9: south balcony dressing ================= */
   for (const x of [-58, 24]) bakePlace(W.planter(3), x, 43.8, { yaw: 0, y: 5.94 });
   { // the fallen banner, draped over the balcony railing
-    const fb = W.hangingBanner(2.6, 4.2, bannerMat(['DO WHAT', 'YOU LOVE'], { bg: '#2a4a2f', fg: '#ffe9a8', size: 110 }));
+    const fb = banner(2.6, 4.2, ['DO WHAT', 'YOU LOVE'], { bg: '#2a4a2f', fg: '#ffe9a8', size: 110 });
     fb.position.set(-16, 7.3, 45.9); fb.rotation.x = -1.05; group.add(fb); bake.add(fb);
   }
 
   /* ================= S10: Stairwell B ================= */
   putSign(['FIRE EXIT'], 3.4, .8, 100, 9.2, 65.55, 180, { bg: '#123d22', fg: '#7dffce', size: 110 });
   { // the founder's portrait, tilted, at the landing
-    const pm = sign([''], 2.2, 2.8, {
+    const pm = picture(new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8)), [''], {
       bg: '#191410', w: 512, h: 640,
       after: (g, w, h) => {
         g.strokeStyle = '#c9a227'; g.lineWidth = 16; g.strokeRect(14, 14, w - 28, h - 28);
@@ -740,7 +744,7 @@ function dressSectors(ctx, H) {
     pm.position.set(124.7, 5.3, 45); pm.rotation.y = -90 * DEG; pm.rotation.z = .07; group.add(pm); bake.add(pm);
     putSign(['OUR FOUNDER (FORMER)'], 4.5, .85, 124.5, 3.45, 45, -111, { bg: '#8a6d2f', fg: '#fff3c4', size: 80 });
   }
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0xb03024, roughness: .5 }));
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, 3.2, 8), plastic(0xb03024, .5));
   pipe.position.set(84, 1.6, 62); pipe.castShadow = true; group.add(pipe); bake.add(pipe);
 
   { // dust motes drifting in the atrium light and over the cubicle field — the air of a closed office
@@ -753,8 +757,8 @@ function dressSectors(ctx, H) {
     });
   }
 
-  /* ---- one mesh per atlas page + one per prop material: the draw-call fix ---- */
-  atlas.flush(); bake.flush();
+  /* ---- one mesh per atlas page, and one for all the props that are neither glass nor a picture: the draw-call fix ---- */
+  atlas.flush(); pictures.flush(); bake.flush();
 }
 /* Architectural fittings share one painted mesh. Box sizes are architectural
    metres. Workstations and the kitchen island read at 100 km/h from both ends. */
@@ -825,7 +829,7 @@ function furnishOffice(ctx, H) {
   for (const z of [11.1,23.7]) box(16.5,7.91,z,.12,.79,.12,ink);
   box(16.5,4.92,17.4,.22,3.02,14.7,teal);
   putSign(['UNLIMITED KOMBUCHA', 'UNTIL THE LEASE RUNS OUT'],14.5,2.96,16.37,6.43,17.4,-90,
-    {bg:'#17493f',fg:'#fff0b9',w:1024,h:320,size:143});
+    {bg:'#17493f',fg:'#fff0b9',w:1020,h:320,size:143});
   box(16.5,5.65,5.35,.32,2.47,.32,oak);
 
   // Ribbed walnut frames and a brass cornice set the executive gallery apart.

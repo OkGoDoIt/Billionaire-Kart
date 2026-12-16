@@ -4,7 +4,8 @@ import CryptoKit
 #endif
 
 /// The copies of the game on this device: the one the app shipped with and, in a build that may update its game, at
-/// most two downloaded ones (docs/native/offline-updates.md has the rules; `apps/desktop/versions.js` and
+/// most two downloaded ones, and one that Online asked for because a store player is on it (a kept version: it runs while
+/// the player is in Online, and no launch picks it) (docs/native/offline-updates.md has the rules; `apps/desktop/versions.js` and
 /// `GameVersions.kt` are the same thing for the other apps).
 ///
 /// The build setting `BK_GAME_UPDATES` decides at compile time. Without it this file holds only the shipped copy:
@@ -16,14 +17,16 @@ import CryptoKit
     @objc let sha: String
     @objc let downloaded: Bool
     let at: Int
+    let race: String
     let files: [String: GameFile]
     /// A downloaded version: where each of its files is, and the pictures and sounds an older one stands in for.
     let found: [String: URL]
     let missing: [String]
 
-    init(sha: String = "", at: Int = 0, files: [String: GameFile] = [:], found: [String: URL]? = nil, missing: [String] = []) {
+    init(sha: String = "", at: Int = 0, race: String = "", files: [String: GameFile] = [:], found: [String: URL]? = nil, missing: [String] = []) {
         self.sha = sha
         self.at = at
+        self.race = race
         self.files = files
         self.found = found ?? [:]
         self.missing = missing
@@ -83,6 +86,8 @@ struct GameManifest {
         try? FileManager.default.removeItem(at: dir)   // an earlier build of the app may have left one
     }
 
+    /// Only an app that updates can be on another version for a race online.
+    @objc var onKept: Bool { false }
     @objc func pick() -> GameVersion { shipped }
     @objc func loading(_ v: GameVersion) {}
     @objc func left() {}
@@ -115,8 +120,15 @@ struct GameManifest {
         var shipped: String
         var next: Kept?
         var good: Kept?
+        var kept: Visit?
         var bad: [String] = []
         var later: Later?
+    }
+    /// The last version kept for store builds that was here. `started`: it has reached its title.
+    private struct Visit: Codable {
+        var sha: String
+        var race: String
+        var started = false
     }
     /// The last one that used up its tries, and when.
     private struct Later: Codable {
@@ -138,6 +150,9 @@ struct GameManifest {
     private var job: Task<String, Never>?
     private let lock = NSLock()
     private var current: GameVersion
+    /// A kept version that is ready, for `wanted()`, and the one that is running, if one is.
+    private var coming: GameVersion?, visiting: GameVersion?
+    @objc var onKept: Bool { visiting != nil }
     /// The version the page is running. Pages ask for files on other threads.
     @objc var running: GameVersion {
         get { lock.withLock { current } }
@@ -156,7 +171,7 @@ struct GameManifest {
         self.origin = origin
         let m = GameManifest(try? Data(contentsOf: root.appendingPathComponent("bundle.json")))
         enabled = m != nil
-        shipped = GameVersion(sha: m?.sha ?? "", at: m?.at ?? 0, files: m?.files ?? [:])
+        shipped = GameVersion(sha: m?.sha ?? "", at: m?.at ?? 0, race: m?.race ?? "", files: m?.files ?? [:])
         pathOfHash = Dictionary((m?.files ?? [:]).map { ($1.hash, $0) }, uniquingKeysWith: { a, _ in a })
         current = shipped
         state = State(shipped: shipped.sha)
@@ -179,7 +194,7 @@ struct GameManifest {
 
     // MARK: which version loads
 
-    /// The version to load now. Anything that cannot be used is dropped on the way.
+    /// The version to load now: never a kept one. Anything that cannot be used is dropped on the way.
     @objc func pick() -> GameVersion {
         guard enabled else { return shipped }
         for which in [\State.next, \State.good] {
@@ -195,8 +210,16 @@ struct GameManifest {
         return shipped
     }
 
+    /// The version the page asked for: the kept one that is ready, else the usual one. That is also the way back from a
+    /// kept one.
+    @objc func wanted() -> GameVersion { coming ?? pick() }
+
     /// A page is being loaded from this version.
     @objc func loading(_ v: GameVersion) {
+        if v === coming {
+            visiting = v
+            coming = nil
+        } else if v !== visiting { visiting = nil }
         running = v
         if state.next?.sha == v.sha {
             state.next?.tries += 1
@@ -214,6 +237,10 @@ struct GameManifest {
     /// It reached the title: the one to go back to from now on.
     @objc func booted(_ v: GameVersion) {
         benched.remove(v.sha)
+        if let kept = state.kept, kept.sha == v.sha, !kept.started {
+            state.kept?.started = true
+            save()
+        }
         guard let next = state.next, next.sha == v.sha else {
             if let good = state.good, good.sha == v.sha, good.tries > 0 {
                 state.good?.tries = 0
@@ -234,14 +261,16 @@ struct GameManifest {
     /// or whenever a player goes online.
     @objc func failed(_ v: GameVersion, why: String, broken: Bool) {
         guard v.downloaded else { return }
-        let proven = state.good?.sha == v.sha, damaged = sweep(v), out = damaged == 0 && broken && !proven
+        let good = state.good?.sha == v.sha, visit = state.kept?.sha == v.sha
+        let proven = good || (visit && state.kept?.started == true), damaged = sweep(v), out = damaged == 0 && broken && !proven
         BKLog.say("versions: \(v.sha.prefix(7)) would not start (\(why)\(damaged > 0 ? "; \(damaged) damaged files removed" : ""))")
         if out {
             state.bad = (state.bad + [v.sha]).suffix(5)
         } else if damaged == 0 {
             benched.insert(v.sha)
-            if proven { state.good?.tries += 1 }
+            if good { state.good?.tries += 1 }
         }
+        if visit && (out || damaged > 0) { state.kept = nil }   // else the player may try it again
         for which in [\State.next, \State.good] {
             guard let it = state[keyPath: which], it.sha == v.sha, out || damaged > 0 || it.tries >= GameVersions.launches else { continue }
             state[keyPath: which] = nil      // damaged: the next check fetches what is missing, and it is as new
@@ -293,23 +322,27 @@ struct GameManifest {
             found[path] = old
             missing.append(path)
         }
-        return GameVersion(sha: m.sha, at: m.at, files: m.files, found: found, missing: missing)
+        return GameVersion(sha: m.sha, at: m.at, race: m.race, files: m.files, found: found, missing: missing)
     }
 
     // MARK: getting a newer one
 
     /// Bring the version the site serves onto the device. Answers on the main thread: "ready" (`pick()` now gives it),
     /// "current" (nothing to do), "failed", or "store" (only a new app can run it). `online`: a player is waiting to
-    /// race, so any version the site serves will do, newer or older, and changed pictures may follow later. `progress`
+    /// race, so any version the site serves will do, newer or older, and changed pictures may follow later. `kept`: not the
+    /// site's version but the one it keeps for store builds with this race version, for `wanted()` only. `progress`
     /// gets the bytes done and all of them, on the main thread.
-    @objc func update(online: Bool, progress: @escaping (Int, Int) -> Void, done: @escaping (String) -> Void) {
+    @objc func update(online: Bool, kept: String? = nil, progress: @escaping (Int, Int) -> Void, done: @escaping (String) -> Void) {
         guard enabled else { return done(online ? "store" : "current") }
         if job != nil && !online { return done("current") }
         let before = job
         before?.cancel()                       // a quiet check gives way; what it fetched is kept
         let task = Task { @MainActor [self] () -> String in
             _ = await before?.value
-            do { return try await bring(online: online, progress: progress) } catch {
+            do {
+                if let kept { return try await bringKept(kept, progress: progress) }
+                return try await bring(online: online, progress: progress)
+            } catch {
                 BKLog.say("versions: not updated: \(Task.isCancelled ? "stopped" : error.localizedDescription)")
                 return "failed"
             }
@@ -331,9 +364,12 @@ struct GameManifest {
     @objc var isUpdating: Bool { job != nil }
 
     @MainActor private func bring(online: Bool, progress: @escaping (Int, Int) -> Void) async throws -> String {
-        let run = running
+        if online { coming = nil }
         let live = String(decoding: try await fetch("version.txt", 100), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard live.range(of: #"\A[0-9a-f]{40}\z"#, options: .regularExpression) != nil else { throw Failure("the site did not answer with a version") }   // a sign-in page, an error page
+        let away = onKept && !(online && live == running.sha)
+        let run = away ? pick() : running                       // on a kept version, the usual one is what may be behind
+        if away && online && live == run.sha { return "ready" }   // it never left the device
         if live == run.sha && run.missing.isEmpty { return "current" }
         if state.bad.contains(live) { throw Failure("\(live.prefix(7)) does not work on this device") }
         if !online, benched.contains(live) || state.later.map({ $0.sha == live && abs(now().timeIntervalSince($0.at)) < GameVersions.laterFor }) == true {
@@ -347,35 +383,7 @@ struct GameManifest {
         // by itself the app only moves forward, or back when the site went back from a version it got here
         if !online && m.sha != run.sha && m.at <= run.at && !run.downloaded { return "current" }
 
-        func rank(_ path: String) -> Int { !GameVersions.isMedia(path) ? 0 : standIn(path) != nil ? 2 : 1 }
-        var seen = Set<String>()
-        let list = m.files.filter { have($1) == nil }.sorted { (rank($0.key), $0.key) < (rank($1.key), $1.key) }
-            .filter { (!online || rank($0.key) < 2) && seen.insert($0.value.hash).inserted }
-        let total = list.reduce(0) { $0 + $1.value.size }
-        if !online && metered && total > GameVersions.meteredMaxBytes { throw Failure("\(total) bytes can wait for a connection that is not metered") }
-        BKLog.say("versions: \(m.sha.prefix(7)) on the site, \(list.count) files, \(total) bytes to fetch")
-        clean(coming: m)
-        try FileManager.default.createDirectory(at: file("f"), withIntermediateDirectories: true)
-        var folder = dir, values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
-        progress(0, total)
-        let into = file("f"), fetch = self.fetch
-        var bytes = 0
-        try await withThrowingTaskGroup(of: Int.self) { group in
-            var rest = list[...]
-            func more() {
-                guard let (path, f) = rest.popFirst() else { return }
-                group.addTask { try await GameVersions.bring(path, f, into: into, fetch: fetch); return f.size }
-            }
-            for _ in 0..<GameVersions.atOnce { more() }
-            while let n = try await group.next() {
-                bytes += n
-                progress(bytes, total)
-                more()
-            }
-        }
-        try Task.checkCancellation()
+        try await bringFiles(of: m, online: online, progress: progress)
         if m.sha == run.sha {
             BKLog.say("versions: the rest of the pictures are here")
             return "current"
@@ -387,6 +395,74 @@ struct GameManifest {
         save()                                 // the switch: from here on pick() gives the new version
         BKLog.say("versions: \(m.sha.prefix(7)) is ready")
         return "ready"
+    }
+
+    /// The version that the site keeps for store builds with this race version. It stands beside the usual ones and replaces
+    /// none of them, so the way back needs no download. The last one stays on the device for the next time.
+    @MainActor private func bringKept(_ race: String, progress: @escaping (Int, Int) -> Void) async throws -> String {
+        coming = nil
+        if running.race == race { return "current" }
+        if pick().race == race { return "ready" }                // an update that has not loaded yet
+        if let here = shipped.race == race ? shipped : state.kept.flatMap({ $0.race == race ? open($0.sha) : nil }) {
+            coming = here
+            BKLog.say("versions: \(here.sha.prefix(7)), kept for store builds, is here already")
+            return "ready"
+        }
+        let folder = "v/\(race)/", text = try await fetch(folder + "bundle.json", GameManifest.maxBytes)
+        guard let m = GameManifest(text), m.race == race else { throw Failure("the site does not keep that version") }
+        if state.bad.contains(m.sha) { throw Failure("\(m.sha.prefix(7)) does not work on this device") }
+        if m.contract > GameVersions.contract { return "store" }
+        state.kept = nil                       // one at a time
+        try await bringFiles(of: m, from: folder, online: true, progress: progress)
+        try text.write(to: file(m.sha + ".json"), options: .atomic)
+        guard let got = open(m.sha) else { throw Failure("not complete after all") }
+        state.kept = Visit(sha: m.sha, race: race)
+        save()
+        coming = got
+        BKLog.say("versions: \(m.sha.prefix(7)), kept for store builds, is ready")
+        return "ready"
+    }
+
+    /// Fetch every file of `m` that is not here yet from the site's `folder`.
+    @MainActor private func bringFiles(of m: GameManifest, from folder: String = "", online: Bool, progress: @escaping (Int, Int) -> Void) async throws {
+        func rank(_ path: String) -> Int { !GameVersions.isMedia(path) ? 0 : standIn(path) != nil ? 2 : 1 }
+        var seen = Set<String>()
+        let list = m.files.filter { have($1) == nil }.sorted { (rank($0.key), $0.key) < (rank($1.key), $1.key) }
+            .filter { (!online || rank($0.key) < 2) && seen.insert($0.value.hash).inserted }
+        let total = list.reduce(0) { $0 + $1.value.size }
+        if !online && metered && total > GameVersions.meteredMaxBytes { throw Failure("\(total) bytes can wait for a connection that is not metered") }
+        BKLog.say("versions: \(m.sha.prefix(7)) on the site, \(list.count) files, \(total) bytes to fetch")
+        clean(coming: m)
+        try FileManager.default.createDirectory(at: file("f"), withIntermediateDirectories: true)
+        var home = dir, values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? home.setResourceValues(values)
+        progress(0, total)
+        let into = file("f"), fetch = self.fetch
+        var bytes = 0
+        try await withThrowingTaskGroup(of: Int.self) { group in
+            var rest = list[...]
+            func more() {
+                guard let (path, f) = rest.popFirst() else { return }
+                group.addTask { try await GameVersions.bring(folder + path, f, into: into, fetch: fetch); return f.size }
+            }
+            for _ in 0..<GameVersions.atOnce { more() }
+            while let n = try await group.next() {
+                bytes += n
+                progress(bytes, total)
+                more()
+            }
+        }
+        try Task.checkCancellation()
+    }
+
+    /// What `update.get` names: "" for the version the site serves now, the race version of a kept one, or nil when it is
+    /// neither (then nothing is fetched).
+    @objc static func keptRace(_ args: [String: Any]) -> String? {
+        if args["race"] == nil && args["at"] == nil { return "" }
+        guard let race = args["race"] as? String, race.range(of: #"\A[0-9a-f]{8,64}\z"#, options: .regularExpression) != nil,
+              args["at"] as? String == "/v/\(race)/" else { return nil }
+        return race
     }
 
     /// One file, checked, then in place under its hash; tried a few times, because connections drop.
@@ -444,7 +520,7 @@ struct GameManifest {
     private func clean(coming: GameManifest? = nil) {
         let fm = FileManager.default
         var names: Set<String> = ["state.json", "f"], hashes = Set((coming?.files ?? [:]).values.map(\.hash))
-        for sha in [state.next?.sha, state.good?.sha, running.downloaded ? running.sha : nil].compactMap({ $0 }) {
+        for sha in [state.next?.sha, state.good?.sha, state.kept?.sha, running.downloaded ? running.sha : nil].compactMap({ $0 }) {
             names.insert(sha + ".json")
             GameManifest(try? Data(contentsOf: file(sha + ".json")))?.files.values.forEach { hashes.insert($0.hash) }
         }

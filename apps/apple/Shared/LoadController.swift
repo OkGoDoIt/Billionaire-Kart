@@ -69,8 +69,8 @@ final class LoadController {
 
     // MARK: loading
 
-    func start(reason: String, shippedOnly: Bool = false) {
-        let v = shippedOnly || config.startPath != nil ? versions.shipped : versions.pick()
+    func start(reason: String, shippedOnly: Bool = false, wanted: GameVersion? = nil) {
+        let v = shippedOnly || config.startPath != nil ? versions.shipped : wanted ?? versions.pick()
         let changed = phase != .idle && v.sha != versions.running.sha
         versions.loading(v)
         if away { versions.left() }
@@ -222,11 +222,12 @@ final class LoadController {
     private var nextCheck: DispatchWorkItem?
 
     private func registerUpdates() {
-        bridge.addCaps(["updates"])
-        bridge.onRequest("update.get", cap: "updates") { [weak self] _, reply in
+        bridge.addCaps(["updates", "updates.kept"])
+        bridge.onRequest("update.get", cap: "updates") { [weak self] a, reply in
             guard let self else { return }
+            guard let kept = GameVersions.keptRace(a) else { return reply(.failure(.invalid("update.get"))) }
             var told = Date.distantPast
-            self.versions.update(online: true, progress: { [weak self] done, total in
+            self.versions.update(online: true, kept: kept.isEmpty ? nil : kept, progress: { [weak self] done, total in
                 guard done == total || Date().timeIntervalSince(told) >= 0.1 else { return }
                 told = Date()
                 self?.bridge.send(event: "update.progress", data: ["done": done, "total": total])
@@ -241,10 +242,11 @@ final class LoadController {
                 }
                 link = ok
             }
-            guard self.versions.pick().sha != self.versions.running.sha else { return BKLog.say("load: update.use: no other version is ready") }
+            let v = self.versions.wanted()   // the one that is ready, or, on a kept version, the usual one
+            guard v.sha != self.versions.running.sha else { return BKLog.say("load: update.use: no other version is ready") }
             if let link { self.launchUrl = link }
             self.crashLimit.reset()
-            self.start(reason: "asked for")
+            self.start(reason: "asked for", wanted: v)
         }
     }
 

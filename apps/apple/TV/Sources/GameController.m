@@ -7,7 +7,7 @@
 //   downloaded (docs/native/offline-updates.md; the versions are ../Shared/GameVersions.swift, the same file as the
 //   iPhone app's). A downloaded version that does not reach its title is dropped for the one before it;
 // - announces window.BKShell at document start (contract 1, platform 'tvos', form 'tv', caps store, updates,
-//   keepAwake, insets, textInput), answers only the main frame of an allowed origin (3.4);
+//   updates.kept, keepAwake, insets, textInput), answers only the main frame of an allowed origin (3.4);
 // - keeps the one save with compare-and-set (3.6.1, SaveStore.h says where);
 // - turns Siri Remote presses into the keys the game reads from a TV remote (src/core/input.js): arrows, Enter,
 //   MediaPlayPause, with no key code, as an Android TV remote arrives, repeating while a direction is held; Menu is
@@ -150,7 +150,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
     // tvOS keeps nothing but caches for an app; what it clears is found missing and fetched again
     _versions = [[BKGameVersions alloc] initWithShipped:gameRoot dir:[caches URLByAppendingPathComponent:@"game" isDirectory:YES] origin:_liveOrigin];
-    _caps = BKGameVersions.canUpdate ? @[ @"store", @"updates", @"keepAwake", @"insets", @"textInput" ] : @[ @"store", @"keepAwake", @"insets", @"textInput" ];
+    _caps = BKGameVersions.canUpdate ? @[ @"store", @"updates", @"updates.kept", @"keepAwake", @"insets", @"textInput" ] : @[ @"store", @"keepAwake", @"insets", @"textInput" ];
 
     if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
     Class WV = NSClassFromString(@"WKWebView"), CFG = NSClassFromString(@"WKWebViewConfiguration");
@@ -266,7 +266,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *f = @{ @"v": @1, @"platform": @"tvos", @"os": @"tvos", @"form": @"tv", @"store": _debug ? @"dev" : @"direct",
                          @"shellVersion": _shellVersion, @"shellBuild": _shellBuild, @"caps": _caps,
                          @"liveOrigin": _liveOrigin, @"player": _player ?: (id)NSNull.null, @"bundledBuild": _bundledBuild,
-                         @"launchUrl": _launchUrl ?: (id)NSNull.null, @"save": [_store snapshot],
+                         @"kept": @(_versions.onKept), @"launchUrl": _launchUrl ?: (id)NSNull.null, @"save": [_store snapshot],
                          // tvOS's safe area, in points, which are CSS px here: content stays inside it, the picture fills the screen
                          @"insets": @{ @"t": @60, @"r": @80, @"b": @60, @"l": @80 } };
     NSString *fields = JSON(f) ?: @"{}", *allowed = JSON([self allowedOrigins]) ?: @"[]";
@@ -288,7 +288,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         "    v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,\n"
         "    shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(),\n"
         "    mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,\n"
-        "    bundledBuild: f.bundledBuild, launchUrl: f.launchUrl || null, save: f.save || {}, insets: f.insets,\n"
+        "    bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {}, insets: f.insets,\n"
         "    post: function (msg) { h.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg)); },\n"
         "    listen: function (fn) { sink = fn; var q = queue; queue = []; for (var i = 0; i < q.length; i++) deliver(q[i]); }\n"
         "  };\n"
@@ -396,8 +396,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         [self storeSet:args];
 #if BK_GAME_UPDATES
     } else if ([cmd isEqual:@"update.get"]) {
+        NSString *kept = [BKGameVersions keptRace:args];
+        if (!kept) return [self reply:rid code:@"invalid" message:cmd];
         __block NSDate *told = NSDate.distantPast;
-        [_versions updateWithOnline:YES progress:^(NSInteger done, NSInteger total) {
+        [_versions updateWithOnline:YES kept:kept.length ? kept : nil progress:^(NSInteger done, NSInteger total) {
             if (done != total && -told.timeIntervalSinceNow < 0.1) return;
             told = [NSDate date];
             [self send:@"update.progress" data:@{ @"done": @(done), @"total": @(total) }];
@@ -406,10 +408,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         // where to carry on: only an address of the game's own site, at its front page
         NSString *link = [args[@"url"] isKindOfClass:NSString.class] ? args[@"url"] : nil;
         if (link && (link.length > 400 || ![link hasPrefix:[_liveOrigin stringByAppendingString:@"/?"]])) { BKSay(@"load: update.use with a url that is not a game link, ignored"); return; }
-        if ([[_versions pick].sha isEqual:_versions.running.sha]) { BKSay(@"load: update.use: no other version is ready"); return; }
+        BKGameVersion *v = [_versions wanted];   // the one that is ready, or, on a kept version, the usual one
+        if ([v.sha isEqual:_versions.running.sha]) { BKSay(@"load: update.use: no other version is ready"); return; }
         _launchUrl = link;
         [self forgetCrashes];
-        [self startReason:@"asked for" shippedOnly:NO];
+        [self start:v reason:@"asked for"];
 #endif
     } else if ([cmd isEqual:@"screen.keepAwake"]) {
         if (!IsBool(args[@"on"])) return;
@@ -469,7 +472,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 /// Every launch, every recovery after a crash, and every change of version.
 - (void)startReason:(NSString *)reason shippedOnly:(BOOL)shippedOnly {
-    BKGameVersion *v = shippedOnly || _startPath ? _versions.shipped : [_versions pick];
+    [self start:shippedOnly || _startPath ? _versions.shipped : [_versions pick] reason:reason];
+}
+- (void)start:(BKGameVersion *)v reason:(NSString *)reason {
     BOOL changed = _phase != BKPhaseIdle && ![v.sha isEqual:_versions.running.sha];
     [_versions loading:v];
     if (_away) [_versions left];
@@ -542,7 +547,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 #if BK_GAME_UPDATES
     if (_phase != BKPhaseReady || _startPath || _network == 0 || [_lastScreen isEqual:@"race"] || _versions.isUpdating || _checkAt.timeIntervalSinceNow > 0) return;
     _checkAt = [NSDate dateWithTimeIntervalSinceNow:kCheckEvery];
-    [_versions updateWithOnline:NO progress:^(NSInteger done, NSInteger total) {} done:^(NSString *result) {
+    [_versions updateWithOnline:NO kept:nil progress:^(NSInteger done, NSInteger total) {} done:^(NSString *result) {
         if ([result isEqual:@"failed"] && self->_checkAt != NSDate.distantPast) self->_checkAt = [NSDate dateWithTimeIntervalSinceNow:kRetryAfter];
         [self checkLater:MAX(1, self->_checkAt.timeIntervalSinceNow)];
     }];

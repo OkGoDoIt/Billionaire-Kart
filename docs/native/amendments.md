@@ -324,9 +324,10 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
     - *Android:* the system's own record. `crash`, `anr`, and `memory`; an app that was closed for its memory while nobody
       was looking at it is `normal`, as is one the player or an update closed. Reasons that say nothing are left out.
     - *Desktop:* `web_process`, `normal`, or `crash` for a run that did not end cleanly. **That also counts a computer that
-      lost power and an app that was forced to quit**: the app cannot tell them from a crash. A Mac that shuts down asks the app to quit
-      first, and Windows tells its window, so those are `normal`. The `at` of a `crash` is when that run was first asked
-      `device.info`, the last time it is known to have been well. A run that was never asked is not noted.
+      lost power and an app that was forced to quit**: the app cannot tell them from a crash. A Mac that shuts down asks the
+      app to quit first, and Windows tells its window, so those should be `normal` (neither was tried). The `at` of a
+      `crash` is when that run was first asked `device.info`, the last time it is known to have been well. A run that was
+      never asked is not noted.
 44. **What it costs.** Nothing is read before the first `device.info`, and the watching starts with it, so a player who turned
     statistics off costs nothing. The exceptions are a clock at the first load, and the note that a page crashed. The answer
     is put together off the main thread where the system allows it.
@@ -336,5 +337,5 @@ Written on 16 December 2026, for the play statistics. The page decides whether t
     system's uptime.
 
 Each app has it in one file: `apps/apple/Shared/DeviceInfo.swift` (Apple TV too), `DeviceInfo.kt`, and `apps/desktop/device.js`.
-Not seen yet, because it needs the real thing: `cellular`, `testflight`, and everything on Windows
-and Linux.
+Not seen yet, because it needs the real thing: `cellular`, `testflight`, and everything on Windows and
+Linux.

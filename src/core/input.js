@@ -1,10 +1,10 @@
-/* Input: keyboard (one or two players), up to four gamepads with rumble, touch,
+/* Input: keyboard (one or two players), the gamepads with rumble, touch,
    and tilt. Produces one driving state per local player plus menu navigation. */
 import { clamp } from './util.js';
 import { keyboardBindings } from './keyboard.js';
 import { shell, has } from '../platform/bridge.js';
 import { formFactor, hasKeyboard, notePad } from '../platform/device.js';
-import { padRumble, padStop, hapticStop, nativePadFor, appPads } from '../platform/haptics.js';
+import { padRumble, padStop, hapticStop, nativePadFor, appPads, gamepads, padUsb } from '../platform/haptics.js';
 
 const blank = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 });
 
@@ -23,7 +23,7 @@ const screenTurn = () => ((Math.round((globalThis.screen?.orientation?.angle ?? 
 export const wheelAxis = (o, turn = screenTurn()) => (turn === 90 ? o?.beta : turn === 270 ? -o?.beta : turn === 180 ? -o?.gamma : o?.gamma) || 0;
 export const FLICK = { turn: 320, twist: 360, twistTilt: 520, jolt: 15, gap: 350, tiltHold: 300, tiltBack: 160 };
 
-export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', pad0: 'Controller 1', pad1: 'Controller 2', pad2: 'Controller 3', pad3: 'Controller 4' };
+export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map(i => ['pad' + i, `Controller ${i + 1}`])) };
 
 /* ---------- gamepad bindings ----------
    One mapping for every connected pad (per-player maps are out of scope).
@@ -41,18 +41,24 @@ export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard
 const BUTTON_NAMES_XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Guide', 'Touchpad'];
 const BUTTON_NAMES_PS = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS', 'Touchpad'];
 /* A Nintendo pad prints its face buttons the other way round: B at the bottom, A on the right, Y on the left, X on top. */
-const BUTTON_NAMES_NIN = ['B', 'A', 'Y', 'X', ...BUTTON_NAMES_XB.slice(4)];
-/** Which naming family a pad uses: inside an app, the app's word for that pad (pads.changed: 'xb', 'ps', or 'nin')
-    when it has one; otherwise from its Gamepad id: PlayStation pads get the shapes, everything else gets Xbox-style
-    letters (in a browser, Switch Pro included). `index` is the Gamepad's index, to find the app's pad. */
+const BUTTON_NAMES_NIN = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'Minus', 'Plus', ...BUTTON_NAMES_XB.slice(10, 16), 'Home', 'Capture'];
+/* A Steam Deck: Xbox letters, and shoulder buttons called as PlayStation calls them. */
+const BUTTON_NAMES_DECK = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'View', 'Menu', ...BUTTON_NAMES_XB.slice(10, 16), 'Steam'];
+const BUTTON_NAMES = { xb: BUTTON_NAMES_XB, ps: BUTTON_NAMES_PS, nin: BUTTON_NAMES_NIN, deck: BUTTON_NAMES_DECK };
+/** Which naming family a pad uses: inside an app, the app's word for that pad (pads.changed: 'xb', 'ps', 'nin', or 'deck')
+    when it has one; otherwise from its Gamepad id: PlayStation pads get the shapes, Nintendo's and the Steam Deck their own
+    names, everything else Xbox-style letters. `index` is the Gamepad's index, to find the app's pad. */
 export const padFamily = (id, index) => {
   const app = Number.isInteger(index) ? nativePadFor(index, id)?.family : null;
-  if (app === 'xb' || app === 'ps' || app === 'nin') return app;
+  if (BUTTON_NAMES[app]) return app;
+  const usb = padUsb(id);
+  if (usb.startsWith('057e:') || /\bjoy-?con\b|^pro controller\b/i.test(id || '')) return 'nin';
+  if (usb === '28de:1205') return 'deck';
   return /dualsense|dualshock|playstation|sony|\b054c\b|^wireless controller$/i.test(id || '') ? 'ps' : 'xb';
 };
 /** The one friendly name for a button — never a raw index, never two naming
     systems at once. */
-export const buttonName = (n, family = 'xb') => (family === 'ps' ? BUTTON_NAMES_PS : family === 'nin' ? BUTTON_NAMES_NIN : BUTTON_NAMES_XB)[n] || 'Button';
+export const buttonName = (n, family = 'xb') => (BUTTON_NAMES[family] || BUTTON_NAMES_XB)[n] || 'Button';
 export const PAD_ACTIONS = [
   { id: 'accelerate', label: 'Accelerate', group: 'race' },
   { id: 'brake', label: 'Brake / reverse', group: 'race' },
@@ -128,6 +134,10 @@ export const keyCodeOf = e => (!e.code || (shell && !MENU_KEYS[e.code] && !hasKe
    on any other menu (src/game/app.js onMenu). A browser leaves the media keys to the browser, as before. */
 const menuKey = code => MENU_KEYS[code] || (shell && code === 'MediaPlayPause' ? 'mediaPause' : undefined);
 
+/** Motors in the triggers too. */
+const hasTriggers = a => !!(a?.effects ? [...a.effects].includes('trigger-rumble') : a?.canPlayEffectType?.('trigger-rumble'));
+
+export { gamepads };
 export class Input {
   constructor() {
     this.keyBinds = keyboardBindings(); this.captureKey = null; this.suppressed = new Set();
@@ -149,7 +159,7 @@ export class Input {
     this.onAnyInput = null;                // first interaction (to unlock audio)
     this.phones = null;                    // phones paired as controllers (src/pad/screen.js): null until there are any
     this.onPadLost = null; this.onPadFound = null; this.padsSeen = new Set();   // (index) => void, see _watchPads
-    this.lastDevice = 'kb'; this.kbUsed = false; this.padPrev = [{}, {}, {}, {}]; this.padRepeat = [0, 0, 0, 0];
+    this.lastDevice = 'kb'; this.kbUsed = false; this.padPrev = Array.from({ length: 8 }, () => ({})); this.padRepeat = Array(8).fill(0);
     this.states = [blank(), blank(), blank(), blank()];
 
     addEventListener('keydown', e => {
@@ -209,14 +219,14 @@ export class Input {
   _rescueDevice(code) {
     const a = this.assign;
     if (a.length === 1 && a[0] === 'any') return code === rescueKey('kb', this.keyBinds) ? 'kb' : null;
-    const owner = ['kb1', 'kb2'].filter(d => a.includes(d)).find(d => code === rescueKey(d, this.keyBinds));
+    const owner = ['kb', 'kb1', 'kb2'].filter(d => a.includes(d)).find(d => code === rescueKey(d, this.keyBinds));
     return owner || (code === 'KeyR' ? a.find(d => d === 'kb1' || d === 'kb2') : null) || null;
   }
-  _kbDeviceFor(code) { for (const d of ['kb1', 'kb2']) for (const keys of Object.values(this.keyBinds[d])) if (keys.includes(code)) return d; return 'kb'; }
+  _kbDeviceFor(code) { if (this.assign.includes('kb')) return 'kb'; for (const d of ['kb1', 'kb2']) for (const keys of Object.values(this.keyBinds[d])) if (keys.includes(code)) return d; return 'kb'; }
   _menu(action, device) { return this.onMenu?.(action, device); }
 
   /** Connected gamepads as device ids. */
-  pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
+  pads() { return gamepads().flatMap((gp, i) => (gp ? ['pad' + i] : [])); }
   /** Is there a controller to show and explain? An app hears of one as it connects, a browser at its first press; a Steam Deck is one. */
   hasPad() { return this.pads().length > 0 || appPads().length > 0 || formFactor() === 'handheld'; }
   devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
@@ -237,8 +247,8 @@ export class Input {
     if (down(K.rear)) out.rear = true;
   }
 
-  _pad(i, out) {
-    const gp = navigator.getGamepads?.()[i]; if (!gp || !gp.connected) return false;
+  _pad(i, out, gps = gamepads()) {
+    const gp = gps[i]; if (!gp) return false;
     const b = n => !!gp.buttons[n] && (gp.buttons[n].pressed || gp.buttons[n].value > 0.5), v = n => gp.buttons[n]?.value || 0;
     const has = a => this.padBinds[a].some(n => b(n));
     let x = 0;
@@ -267,15 +277,16 @@ export class Input {
 
   /** Read driving input for every local player. Call once per rendered frame. */
   poll(dt) {
-    this._watchPads();
-    this._padMenus(dt);
+    const gps = gamepads();
+    this._watchPads(gps);
+    this._padMenus(dt, gps);
     this.phones?.poll(dt);
     for (let p = 0; p < this.assign.length; p++) {
       const dev = this.assign[p], out = this.states[p];
       out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false;
       if (dev === 'any') {
         this._kb('kb', dt, out);
-        for (let i = 0; i < 4; i++) this._pad(i, out);
+        for (let i = 0; i < gps.length; i++) this._pad(i, out, gps);
         this.phones?.read(null, out);
         const t = this.touch;
         if (t.active) {
@@ -286,7 +297,7 @@ export class Input {
         if (this.tilt.enabled && Math.abs(this.tilt.value) > Math.abs(out.steer)) out.steer = this.tilt.value;
         if (t.active && t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
-      else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out);
+      else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out, gps);
       else if (dev.startsWith('phone')) this.phones?.read(dev, out);
       out.steer = clamp(out.steer, -1, 1);
     }
@@ -296,9 +307,9 @@ export class Input {
 
   /** Pads that come and go. Some browsers drop a pad from getGamepads() without a gamepaddisconnected event,
       so each poll compares the pads it sees with the last poll's; the event and the poll report a pad once. */
-  _watchPads() {
-    const gps = navigator.getGamepads ? navigator.getGamepads() : [], now = new Set();
-    for (let i = 0; i < Math.min(4, gps.length); i++) if (gps[i]?.connected) now.add(i);
+  _watchPads(gps = gamepads()) {
+    const now = new Set();
+    gps.forEach((gp, i) => { if (gp) now.add(i); });
     // a page in the background may be shown no pads at all: only a page in front can tell a pad is gone
     const front = !globalThis.document || (!document.hidden && document.hasFocus?.() !== false);
     let changed = false;
@@ -313,12 +324,11 @@ export class Input {
   }
 
   /** Menu navigation from gamepads, with auto-repeat on directions. */
-  _padMenus(dt) {
-    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  _padMenus(dt, gps = gamepads()) {
     const editor = this.padEditor;
     const captured = editor?.poll(gps);
-    for (let i = 0; i < Math.min(4, gps.length); i++) {
-      const gp = gps[i]; if (!gp || !gp.connected) continue;
+    for (let i = 0; i < gps.length; i++) {
+      const gp = gps[i]; if (!gp) continue;
       const prev = this.padPrev[i], dev = 'pad' + i;
       const b = n => !!gp.buttons[n]?.pressed;
       const has = a => this.padBinds[a].some(n => b(n));
@@ -374,18 +384,22 @@ export class Input {
     if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
-  /** A new impact replaces this pad's previous deadline, independently of other players. */
-  rumble(player, strong = 0.5, weak = 0.5, ms = 150) {
+  /** A new impact replaces this pad's previous deadline, independently of other players. `pull`: { left, right }, felt in the
+      triggers as well, on a controller with motors in them (Xbox One and later, in Chromium). `light`: in the triggers or
+      not at all, and never over something that is being felt already. */
+  rumble(player, strong = 0.5, weak = 0.5, ms = 150, pull = null, light = false) {
     if (!this.rumbleFocused || globalThis.document?.hidden) return;
     // Options: Vibration off (settings.rumble) silences the controllers, and inside an app the device too; a browser's
     // phone buzz stays as it always was (its row shows only while a controller that rumbles is connected)
     const off = this.rumbleOn?.() === false;
     if (off && shell) return;
     const dev = this.assign[player];
-    if (!off) this.phones?.rumble(dev, strong, weak, ms);
-    const ids = off ? [] : dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
+    if (!off && !light) this.phones?.rumble(dev, strong, weak, ms);
+    const ids = off ? [] : dev === 'any' ? [...gamepads().keys()] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
     for (const index of ids) {
-      const gp = navigator.getGamepads?.()[index];
+      const gp = gamepads()[index];
+      const triggers = !!pull && !!gp && hasTriggers(gp.vibrationActuator);
+      if (light && (!triggers || this.motorPulses.has(index))) continue;
       // a pad the app knows rumbles through the app (iPhone, iPad, Android); every other pad as before
       const slot = shell && gp ? padRumble(index, gp.id, strong, weak, ms) : -1;
       const actuator = gp?.vibrationActuator;
@@ -396,7 +410,7 @@ export class Input {
       if (slot >= 0) { this.motorPulses.set(index, { slot, player, timer }); continue; }
       this.motorPulses.set(index, { actuator, player, timer });
       try {
-        Promise.resolve(actuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })).catch(() => {});
+        Promise.resolve(actuator.playEffect(triggers ? 'trigger-rumble' : 'dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1), ...(triggers && { leftTrigger: clamp(pull.left || 0, 0, 1), rightTrigger: clamp(pull.right || 0, 0, 1) }) })).catch(() => {});
       } catch { /* The actuator may have disconnected since the last poll. */ }
     }
     // the phone itself: the app plays its own named effect for this moment (src/platform/haptics.js), so only a browser buzzes here

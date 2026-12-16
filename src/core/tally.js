@@ -16,6 +16,7 @@ import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const HAND = 'bk-visit';                      // this tab's visit, on its way from one page of the site to the next
+const PAD = P.native && /\/pad\/?#/.test(globalThis.BKShell?.launchUrl || '');   // the app was opened by another screen's code, to be its controller (src/pad/app.js)
 const SITE = !!globalThis.BKTallyPage;        // a page beside the game: the website's front page (src/site/home.js), or a phone that is a controller (src/pad/page.js)
 const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
@@ -34,6 +35,7 @@ let ctx = null;              // this visit: ids and what the device is (sent wit
 let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits' unsent events: [{ v, e, a, key }]
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, errors = 0, saveTimer = 0;
+let aside = PAD;             // this device is another screen's controller: that screen's race is counted there, and no time is counted here
 let hiddenAt = 0, failures = 0, leaving = null;   // leaving: what the game says it was doing when it left the screen
 
 const now = () => Date.now();
@@ -72,7 +74,7 @@ function describe() {
   let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
   try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
-  if (globalThis.BKTallyPage === 'pad') landing = 'pad';
+  if (PAD || globalThis.BKTallyPage === 'pad') landing = 'pad';
   return {
     landing, ref: moved ? undefined : short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
@@ -148,7 +150,7 @@ function start() {
   // From one page of the site to the next in the same tab is one visit: the front page's carries on in the game.
   const hand = SITE || P.mode !== 'bundled' ? takeHand(visitor) : null;
   // only opening the game counts towards "has been here before"; reading the front page does not
-  const counts = !SITE && !hand?.v.game, visits = before + (counts ? 1 : 0);
+  const counts = !SITE && !PAD && !hand?.v.game, visits = before + (counts ? 1 : 0);
   const code = (known && /^\w{10}$/.test(me.code || '') && me.code) || makeCode();
   store(KEY, { visitor, first, visits, code });
   const page = describe();
@@ -159,7 +161,7 @@ function start() {
     ctx = { ...page, landing: !hand.v.game && hand.v.landing === 'home' && (page.landing === 'room' || page.landing === 'challenge') ? page.landing : hand.v.landing, ref, share: page.share || share, room: page.room || room, via: via || page.via, code, utm_source, utm_medium, utm_campaign, visitor, visit: hand.v.visit, started: hand.v.started, first, nth: Math.max(1, visits), game: !SITE || hand.v.game || undefined, site: SITE || undefined };
     seq = hand.seq;
     queue = (load(`${KEY}:${hand.v.visit}`)?.e || []).slice(-MAX_KEPT);
-  } else ctx = { ...page, code, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: !SITE || undefined, site: SITE || undefined };
+  } else ctx = { ...page, code, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: (!SITE && !PAD) || undefined, site: SITE || undefined };
   // what earlier visits could not send (closed mid-request, offline): each goes out as its own batch
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -248,7 +250,7 @@ function fault(message, error, where) {
 /** Seconds the game has been on screen this visit. */
 function clock() {
   const t = now();
-  if (on && !document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  if (on && !document.hidden && !aside) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
   lastTick = t;
 }
 
@@ -321,6 +323,16 @@ export function track(name, props) {
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
     saveSoon();
   } catch { /* never the game's problem */ }
+}
+
+/** This device is a controller for another screen from now on (true), or its player is back in their own game (false). An app
+    that was opened only to be one becomes a visit to the game when its player goes on to play here. */
+export function controller(yes) {
+  clock(); aside = yes;
+  if (yes || !on || ctx.game || SITE) return;
+  const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : 0) + 1;
+  store(KEY, { ...me, visits });
+  context({ game: true, nth: visits });
 }
 
 /** Let the game say what it was doing whenever it leaves the screen (`fn` returns the `away` event's details). */

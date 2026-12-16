@@ -145,6 +145,7 @@ if (q.get('view') === 'kart') {
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
+  app.comeBack(go || race || racer);
   markAddress();
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)

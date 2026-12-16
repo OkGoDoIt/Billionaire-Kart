@@ -117,12 +117,31 @@ export class Haptics {
 
 let nativePads = [];               // the app's pads.changed table
 const mapCache = new Map();        // `${index}|${id}` -> slot, or -1 for unmapped
-const FAMILIES = ['xb', 'ps', 'nin', 'other'];
+const FAMILIES = ['xb', 'ps', 'nin', 'deck', 'other'], PADS = 8;   // Chromium holds eight
+let doubled = new Set();           // 'vendor:product' of the controllers that Steam shows a second time, as its own virtual ones
 const hex4 = v => typeof v === 'string' && /^[0-9a-f]{4}$/i.test(v) ? v.toLowerCase() : null;
+
+/** A web Gamepad's 'vendor:product' in lower case, from its id ("… (Vendor: 054c Product: 0ce6)" in Chromium, "54c-ce6-…" in Firefox), or ''. */
+export function padUsb(id) {
+  const m = /Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i.exec(id || '') || /^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i.exec(id || '');
+  return m ? `${m[1].padStart(4, '0')}:${m[2].padStart(4, '0')}`.toLowerCase() : '';
+}
+const STEAM = '28de:11ff';
+/** The controllers the game reads, by their index: at most eight, with null where there is none. Steam gives a game a virtual
+    controller for each real one, and both can show up: where the app says which are doubled (pads.changed 'hide'), one of the
+    two is left out, and only while the other is there. */
+export function gamepads() {
+  const all = g?.navigator?.getGamepads?.() || globalThis.navigator?.getGamepads?.() || [], out = [];
+  for (let i = 0; i < Math.min(PADS, all.length); i++) out.push(all[i]?.connected ? all[i] : null);
+  if (!doubled.size) return out;
+  const ours = !doubled.has(STEAM), there = out.some(p => p && (padUsb(p.id) === STEAM) === ours);   // the ones that stay: Steam's, or the real ones
+  return there ? out.map(p => (p && (padUsb(p.id) === STEAM) !== ours && doubled.has(padUsb(p.id)) ? null : p)) : out;
+}
 
 if (shell) {
   on('pads.changed', d => {
-    nativePads = (Array.isArray(d.pads) ? d.pads : []).filter(p => p && Number.isInteger(p.slot) && p.slot >= 0 && p.slot <= 3).slice(0, 4).map(p => ({
+    doubled = new Set((Array.isArray(d.hide) ? d.hide : []).filter(v => typeof v === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/i.test(v)).map(v => v.toLowerCase()));
+    nativePads = (Array.isArray(d.pads) ? d.pads : []).filter(p => p && Number.isInteger(p.slot) && p.slot >= 0 && p.slot < PADS).slice(0, PADS).map(p => ({
       slot: p.slot, name: typeof p.name === 'string' ? p.name.slice(0, 120) : '', vendor: hex4(p.vendor), product: hex4(p.product),
       rumble: p.rumble === true, family: FAMILIES.includes(p.family) ? p.family : 'other',
     }));
@@ -146,9 +165,7 @@ export function nativePadFor(index, id) {
     let hit = nativePads.find(p => p.slot === index && named(s, p));
     if (!hit) { const byName = nativePads.filter(p => named(s, p)); if (byName.length === 1) hit = byName[0]; }
     if (!hit && nativePads.length === 1) {
-      const gps = g?.navigator?.getGamepads ? g.navigator.getGamepads() : [];
-      let web = 0; for (let i = 0; i < gps.length; i++) if (gps[i]?.connected) web++;
-      if (web === 1) hit = nativePads[0];
+      if (gamepads().filter(Boolean).length === 1) hit = nativePads[0];
     }
     slot = hit ? hit.slot : -1;
     mapCache.set(key, slot);
@@ -183,9 +200,8 @@ export function canVibrate(input) {
 
 /** Is a connected controller able to rumble right now (in the browser's own way or through the app)? */
 export function padCanRumble() {
-  const gps = g?.navigator?.getGamepads ? g.navigator.getGamepads() : [];
-  for (let i = 0; i < Math.min(4, gps.length); i++) {
-    const gp = gps[i]; if (!gp?.connected) continue;
+  for (const [i, gp] of gamepads().entries()) {
+    if (!gp) continue;
     if (gp.vibrationActuator?.playEffect) return true;
     if (has('padRumble') && nativePadFor(i, gp.id)?.rumble) return true;
   }

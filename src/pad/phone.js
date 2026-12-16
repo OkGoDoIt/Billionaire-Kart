@@ -5,7 +5,9 @@
      phone.join('KMRT');           // from the address, or typed
      phone.press('confirm');       // a menu button: up, down, left, right, confirm, back, pause
      phone.say({ racer: 'dario' });// a choice made here: { racer }, { act: n }, or { resume: 1 } (Phones `_said`)
+     phone.rename('Sam');          // what the screen calls this player; kept by the caller
      phone.leave();
+     phone.dispose();              // in our app: this phone is a game again
 
    state.link: 'joining' | 'on' | 'lost' (coming back by itself) | 'ended' (it will not: see state.why)
    state.why, when ended: 'no_code' | 'full' | 'closed' | 'tries' | 'ended' | 'expired' | 'dropped' | 'gone' | 'replaced' | 'left'
@@ -31,28 +33,35 @@ const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 export const codeFrom = text => { const c = String(text || '').split('#').pop().trim().toUpperCase(); return CODE.test(c) ? c : null; };
 
 export class PadPhone {
-  constructor({ onChange = () => {} }) {
-    this.onChange = onChange;
+  /** input, haptics: the running game's own, when this is opened inside our app (src/pad/app.js). */
+  constructor({ onChange = () => {}, input = null, haptics = null, name = '' }) {
+    this.onChange = onChange; this.name = name;
     this.state = { link: 'ended', why: null, screen: false, code: null, game: {}, roster: [], rolls: [] };
     // the game's own input layer, so a keyboard or a controller on the phone drives too, and flicks are the game's
-    this.input = new Input();
+    this.input = input || new Input();
     this.input.onMenu = action => this._menu(action);
-    this.input.enableMotion();   // where the browser asks the player first (iPhone) this does nothing: tricks then come by themselves
+    if (!input) this.input.enableMotion();   // where the browser asks the player first (iPhone) this does nothing: tricks then come by themselves
     this.sender = new Sender(); this.sentAt = 0; this.follow = 0; this.last = performance.now(); this.was = {}; this.controls = null;
     // what the touch controls ask of the kart, as the screen last told it
     this.kart = { race: { frozen: true }, grounded: true, hitT: 0, finished: false, speed: 0, baseTop: 1, drifting: false, driftDir: 0, driftTier: 0, item: null, autoTrick: true };
-    this.haptics = new Haptics(null);
+    this.haptics = haptics || new Haptics(null);
     this.link = new RelayLink({ pingEvery: 500, hello: () => ({ t: 'phone', key: this.key, code: this.ask }), onText: m => this._heard(m),
       onLink: up => { if (!up) { this.lostAt = Date.now(); this._set({ link: 'lost' }); } } });
-    onWake(() => { if (this.state.link === 'ended') return; P.keepAwake(true); this.link.wake(); });
-    document.addEventListener('visibilitychange', () => { this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
+    const gone = this.gone = new AbortController(), heard = (target, names, fn, o) => { for (const ev of names) target.addEventListener(ev, fn, { ...o, signal: gone.signal }); };
+    onWake(() => { if (this.state.link === 'ended') return; P.keepAwake(true); this.link.wake(); }, gone.signal);
+    heard(document, ['visibilitychange'], () => { this.controls?.setVisible(!document.hidden); if (document.hidden) this.frame(true); });
     // a thumb that lands or lifts goes out at once, not with the next frame
-    for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => this.frame()), { passive: true });
+    heard(window, ['pointerdown', 'pointerup', 'pointercancel'], () => setTimeout(() => this.frame()), { passive: true });
     // Safari keeps the screen on only when asked in a press: the page asks as it opens, and again with every one until it may
-    for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (this.state.link !== 'ended') P.keepAwake(true); }, { passive: true });
-    const loop = () => { this.frame(); requestAnimationFrame(loop); };
+    heard(window, ['pointerup', 'touchend', 'click'], () => { if (this.state.link !== 'ended') P.keepAwake(true); }, { passive: true });
+    const loop = () => { if (gone.signal.aborted) return; this.frame(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
-    setInterval(() => this.frame(), KEEP_MS);
+    this.timer = setInterval(() => this.frame(), KEEP_MS);
+  }
+  /** Stop for good, and give the place up if there still is one. */
+  dispose() {
+    if (this.state.link !== 'ended') this.leave();
+    this.gone.abort(); clearInterval(this.timer); this.drive(null);
   }
 
   _set(change) { Object.assign(this.state, change); this.onChange(this.state); }
@@ -68,6 +77,9 @@ export class PadPhone {
   }
   /** Give the place up. */
   leave() { this.link.text({ t: 'leave' }); try { localStorage.removeItem(STORE); } catch { /* none */ } this._end('left'); }
+  /** The name goes along whenever there is a screen to tell, and a screen that comes back has to be told again. */
+  rename(name) { this.name = name; this._tellName(); }
+  _tellName() { if (this.state.link === 'on' && this.state.screen && (this.name || this.told)) { this.told = this.name; this.say({ name: this.name }); } }
   _end(why) { this.link.close(); P.keepAwake(false); this._set({ link: 'ended', why, screen: false }); }
 
   _heard(m) {
@@ -75,8 +87,8 @@ export class PadPhone {
       this.key = m.key; this.ask = undefined;   // from here on the key says who this is
       try { localStorage.setItem(STORE, JSON.stringify({ code: m.code, key: m.key })); } catch { /* for this visit */ }
       this._set({ link: 'on', code: m.code, screen: m.screen });
-      this.sender.sent = ''; this.frame();
-    } else if (m.t === 'screen') this._set({ screen: m.on });
+      this.sender.sent = ''; this.frame(); this._tellName();
+    } else if (m.t === 'screen') { this._set({ screen: m.on }); this._tellName(); }
     else if (m.t === 'game') this._game(m.m);
     else if (m.t === 'fx') { if (m.m.r) this.buzz(...m.m.r); if (m.m.roster) this._set({ roster: m.m.roster, rolls: m.m.rolls || [], store: !!m.m.store }); }
     else if (m.t === 'err') {
@@ -124,7 +136,7 @@ export class PadPhone {
   /** Send what the thumbs are doing now, when it is time to and worth it. */
   frame(dark = false) {
     const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000), on = this.state.link === 'on';
-    if (!dark && now - this.last < 1) return;
+    if (this.gone.signal.aborted || (!dark && now - this.last < 1)) return;
     this.last = now;
     this.controls?.sync(dt);
     const s = this.input.poll(dt)[0], was = this.was;

@@ -75,10 +75,10 @@ const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
 /* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
    outside them, and no app would ever update again. */
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
-/* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the page a phone
-   opens as a controller (docs/native/phone-controller.md; the screen's half, src/pad/screen.js, ships), the service worker,
+/* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the page a
+   QR code opens on a phone (docs/native/phone-controller.md; what it shows ships, as the apps open it inside the game), the service worker,
    the association file, the App Store edition's pictures for the phone controller, and source maps. */
-const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css', 'styles/pad.css', 'src/pad/page.js', 'src/pad/phone.js'], SITE_DIRS = ['t/', 'pad/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css', 'src/pad/main.js'], SITE_DIRS = ['t/', 'pad/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
 const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();

@@ -415,11 +415,11 @@ function makeBaker(THREE, group, shadows, palette) {
 }
 
 /** Text panels packed into a few big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive. */
-function makeAtlas(THREE, group, S = 2048) {
+function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black.
   const pages = [], newPage = () => {
     const c = document.createElement('canvas'); c.width = c.height = S;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, alphaTest: cutout ? 0.5 : 0 });
     const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
   };
   newPage();
@@ -1508,12 +1508,13 @@ const HALL_EXTRAS = {
       for (let s = 4; s < len - 2; s += 9) { const t = s / len, p = curve.getPointAt(t), tg = curve.getTangentAt(t), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), tg), e = new THREE.Euler().setFromQuaternion(q); ov.add('flange', new THREE.TorusGeometry(r + 0.06, 0.13, 5, 16), { p: [p.x, p.y, p.z], r: [e.x, e.y, e.z] }); }
     }
     // gauges at driver height, and fans up high
-    const gauges = [['COOLANT', 'A LOT'], ['LAKE LEFT', 'SOME'], ['PRESSURE', 'YES']];
+    const gauges = [['COOLANT', 'A LOT'], ['LAKE LEFT', 'SOME'], ['PRESSURE', 'YES']], round = makeAtlas(THREE, api.ctxs.ctx.group, 1024, true);
     gauges.forEach(([a, b], k) => {
       const i = idx[Math.round((k + 1) / (gauges.length + 1) * (n - 1))], sd = k % 2 ? -1 : 1;
-      const r = atlas.add(320, 320, (g, w, h) => { g.fillStyle = '#e8ecef'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.47, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#3a414c'; g.stroke(); g.strokeStyle = '#e23b3b'; g.lineWidth = 22; g.beginPath(); g.arc(w / 2, h / 2, w * 0.36, -0.4, 0.5); g.stroke(); g.strokeStyle = '#1a1d29'; g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w * 0.86, h * 0.56); g.stroke(); fitText(g, a, w / 2, h * 0.3, w * 0.6, 40, SANS, '#1a1d29', { lines: 1 }); fitText(g, b, w / 2, h * 0.72, w * 0.55, 44, SANS, '#e23b3b', { lines: 1 }); });
-      atlas.place(r, at(i, sd * (Wd(i, sd) - 0.3), 3.0), Math.atan2(-sd * track.lx[i], -sd * track.lz[i]), 2.6, 2.6);
+      const r = round.add(320, 320, (g, w, h) => { g.fillStyle = '#e8ecef'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.47, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#3a414c'; g.stroke(); g.strokeStyle = '#e23b3b'; g.lineWidth = 22; g.beginPath(); g.arc(w / 2, h / 2, w * 0.36, -0.4, 0.5); g.stroke(); g.strokeStyle = '#1a1d29'; g.lineWidth = 9; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w * 0.86, h * 0.56); g.stroke(); fitText(g, a, w / 2, h * 0.3, w * 0.6, 40, SANS, '#1a1d29', { lines: 1 }); fitText(g, b, w / 2, h * 0.72, w * 0.55, 44, SANS, '#e23b3b', { lines: 1 }); });
+      round.place(r, at(i, sd * (Wd(i, sd) - 0.3), 3.0), Math.atan2(-sd * track.lx[i], -sd * track.lz[i]), 2.6, 2.6);
     });
+    round.flush();
     for (let k = 2; k < n - 2; k += 6) for (const sd of [-1, 1]) wallFan(api, idx[k], sd, 8.4, 1.4);
     void hw;
     return null;

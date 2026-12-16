@@ -159,7 +159,7 @@ try {
     return Object.assign(page, { net, cdp, who: name, chrome,
       gas: on => on ? put('r', 640, 250) : lift('r'), steer: async v => { if (v == null) return lift('l'); if (!at.l) await put('l', 200, 250); await put('l', 200 + v * 58, 250); },
       tap: async () => { await put('l', 200, 250); await sleep(40); await lift('l'); },
-      go: c => page.goto(`${net.url}pad/#${c}`), view: () => page.evaluate(() => document.querySelector('.pad').className + ' ' + document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), sees: (re, ms) => until(page, r => new RegExp(r).test(document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), re.source, ms),
+      up: y => put('r', 640, y), go: c => page.goto(`${net.url}pad/#${c}`), view: () => page.evaluate(() => document.querySelector('.pad').className + ' ' + document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), sees: (re, ms) => until(page, r => new RegExp(r).test(document.querySelector('.pad').innerText.replace(/\s+/g, ' ')), re.source, ms),
       press: label => page.evaluate(l => { const b = [...document.querySelectorAll('.pad button')].find(b => b.innerText.trim() === l || b.getAttribute('aria-label') === l); b?.click(); return !!b; }, label), state: () => page.evaluate(() => BKPad.state), link: (v, ms) => until(page, w => window.BKPad?.state.link === w, v, ms), ended: w => until(page, v => window.BKPad?.state.link === 'ended' && BKPad.state.why === v, w) });
   };
   const A = await phone('A'), B = await phone('B'), C = await phone('C', safari), D = await phone('D', safari), E = await phone('E', browser, true);
@@ -232,6 +232,8 @@ try {
   const after1 = await uses(); await me.tap(); await sleep(900); const after2 = await uses();
   me.net.ms = 0; me.net.loss = 0;
   ok(after1 === 2 && after2 === 1, `two taps on a bad network use two of three boosts (${after1}, ${after2} left)`);
+  for (const y of [240, 222, 204, 186]) { await me.up(y); await sleep(16); } await me.up(250);
+  ok(await until(tv, i => !BK.race.players[i].item, mine, 2000), 'and a flick up of the other thumb the last');
   ok(await until(me, () => window.__felt.some(ms => ms > 20)) , `the boost is felt on that phone (${(await me.evaluate(() => window.__felt)).join(', ')} ms)`);
   await tv.screenshot({ path: join(out, 'four-phones.png') }); await A.screenshot({ path: join(out, 'phone-chromium.png') }); await C.screenshot({ path: join(out, 'phone-webkit.png') });
   await tv.evaluate(() => { const A = BK.app, was = A.onMenu.bind(A); window.__paused = 0; A.input.onMenu = (a, d) => { if (a === 'pause') window.__paused++; return was(a, d); }; });
@@ -247,7 +249,7 @@ try {
   await me.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
   me.net.held = true;   // a locked phone does not say goodbye
   ok(await inputIs(mine, 'v.throttle === 0 && v.steer === 0 && !v.away', 1500), `a phone that locks: its kart coasts after ${Date.now() - lockTime} ms`);
-  ok(await until(tv, n => document.querySelector('.pj-pill')?.textContent === `Reconnecting to Player ${n}’s phone`, mine + 1), 'and its pane says so');
+  ok(await until(tv, n => document.querySelector('.pj-pill')?.textContent === `Reconnecting to Player ${n}’s phone` && parseFloat(getComputedStyle(document.querySelector('.pj-pill')).fontSize) >= 13, mine + 1), 'and its pane says so');
   ok(await inputIs(mine, 'v.throttle === 0 || v.away', 6000) && await until(tv, i => BK.app.input.states[i].away && BK.app.session.stoodIn?.has(i), mine, 6000), `the stand-in drives after ${((Date.now() - lockTime) / 1000).toFixed(1)} s`);
   await tv.screenshot({ path: join(out, 'dropped-out.png') });
   ok(await tv.evaluate(() => !BK.app.session.paused), 'and the race goes on for everybody');

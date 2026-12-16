@@ -56,7 +56,7 @@ if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a
 if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs a name');
 const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
-const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
+const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'download', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
   'editions/store/files/assets/portraits'];   // for a phone that steers a game from the App Store (src/pad/page.js)
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;
@@ -75,10 +75,10 @@ const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
 /* The names and sizes the apps accept in bundle.json (readManifest in apps/desktop/versions.js and its two twins): one file
    outside them, and no app would ever update again. */
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
-/* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the page a phone
+/* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, what the newest desktop app is, the page a phone
    opens as a controller (docs/native/phone-controller.md; the screen's half, src/pad/screen.js, ships), the service worker,
    the association file, the App Store edition's pictures for the phone controller, and source maps. */
-const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css', 'styles/pad.css', 'src/pad/page.js', 'src/pad/phone.js'], SITE_DIRS = ['t/', 'pad/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css', 'styles/pad.css', 'src/pad/page.js', 'src/pad/phone.js'], SITE_DIRS = ['t/', 'pad/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
 const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();

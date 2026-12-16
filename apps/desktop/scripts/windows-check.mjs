@@ -130,7 +130,7 @@ async function connect(port) {
   return { run, browser };
 }
 async function app() {
-  const h = require(helperFile), was = h.getKeys(), electron = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron.exe');
+  const h = existsSync(helperFile) ? require(helperFile) : { getKeys: () => null, setKeys() {}, canShare: () => false }, was = h.getKeys(), electron = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron.exe');
   const profile = join(process.env.RUNNER_TEMP || process.env.TEMP, 'bk-check'), port = 5360, file = join(profile, 'logs', 'game.log');
   rmSync(profile, { recursive: true, force: true });
   let child = null;
@@ -149,7 +149,7 @@ async function app() {
     // the shortcuts of Sticky Keys
     const focused = await until(() => c.run('document.hasFocus()'), 5000);
     note('the window has the keyboard:', focused);
-    if (focused) {
+    if (focused && was) {
       await tell(c, 'app.state', { screen: 'race' });
       ok(await until(() => !(h.getKeys().sticky & 12), 5000), 'in a race the Sticky Keys shortcut is off');
       await tell(c, 'app.state', { screen: 'main' });

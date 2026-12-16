@@ -25,6 +25,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         dir: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("game", isDirectory: true),
         origin: config.liveOrigin)
     private(set) lazy var loader = LoadController(config: config, bridge: bridge, versions: versions)
+    /// What the game runs on, for its play statistics.
+    private lazy var device = DeviceInfo(
+        versions: versions, folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+        send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
@@ -106,6 +110,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
         loader.load = { [weak self] address, changed in
             guard let self, let url = URL(string: address) else { return }
+            self.device.loading()
             let go = { [weak self] in _ = self?.webView.load(URLRequest(url: url)) }
             guard changed else { return go() }
             // WebKit hands a new page the scripts the one before it had preloaded, whatever their headers say: without
@@ -286,7 +291,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted"]
+        var caps = ["store", "links", "openExternal", "share", "saveImage", "orientation", "chrome", "keepAwake", "motionGranted", "deviceInfo"]
         if !isPad { caps.append("orientation.lock") }
         bridge.addCaps(caps)
         #if DEBUG
@@ -302,6 +307,11 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         // The page allows a store.set of 2.5 MiB counted in characters; here sizes are UTF-8 bytes, up to 3 per character.
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
 
+        bridge.onRequest("device.info", cap: "deviceInfo") { [weak self] a, reply in
+            guard a.isEmpty else { return reply(.failure(.invalid("device.info"))) }
+            guard let self else { return }
+            self.device.answer(screen: self.webView.window?.screen) { reply(.success($0)) }
+        }
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
                 return reply(.failure(.invalid("url")))
@@ -340,6 +350,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             guard let on = a.bool("on") else { return }
             BKLog.say("debug: network \(on ? "back" : "gone")")
             self?.loader.networkChanged(satisfied: on, metered: false)
+            self?.device.pretend(online: on)
         }
         bridge.onNotice("debug.log") { a in BKLog.say("page: \(a.string("text", max: 8000) ?? "?")") }
         #endif
@@ -563,6 +574,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         bridge.pageChanged()
+        device.pageChanged()
         haptics?.stop(reason: "page changed")
         pads.pageChanged()
         display?.pageChanged()
@@ -623,6 +635,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         pads.stopAll(reason: "page ended")
         // the reload commits a new page and resets this too; after repeated crashes nothing reloads
         resetScreenState(reason: "page ended")
+        // off the screen the system takes memory back, which says nothing about the game
+        if UIApplication.shared.applicationState != .background { device.webProcessEnded() }
         loader.webContentCrashed()
     }
 

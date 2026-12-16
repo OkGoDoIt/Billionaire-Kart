@@ -38,7 +38,9 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private var wantsAwake = false
     private var awake: NSObjectProtocol?
     private var blurredAt: Date?, unseenAt: Date?
-    private var sharing: SharePicker?
+    private var sharing: ShareMenu?
+    private var dock: DockCall?, pads: PadOffer?
+    private lazy var keyboard = KeyboardLayout(bridge: bridge)
     /// "The game stopped." is being asked.
     private var asking = false
 
@@ -286,32 +288,22 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
     private func share(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         guard sharing == nil else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy"))) }
-        var text = a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 }, link: URL?, picture: Any?, icon: NSImage?
-        let title = a.string("title", max: 400) ?? "Billionaire Kart"
+        var content = ShareMenu.Content(text: a.string("text", max: 4000).flatMap { $0.isEmpty ? nil : $0 })
         if let u = a.string("url", max: 4000) {
-            guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
-            link = url
+            guard let url = URL(string: u), url.scheme?.lowercased() == "https" || ShellConfig.origin(of: url) == config.liveOrigin else { return reply(.failure(.invalid("url"))) }
+            content.link = url
         }
         if let img = a.object("image") {
-            guard let p = Pictures.decode(img), let file = try? SharePicker.file(p.data, name: p.name) else { return reply(.failure(.invalid("image"))) }
-            icon = NSImage(data: p.data)
-            picture = NSPreviewRepresentingActivityItem(item: file as NSURL, title: text ?? title, image: icon, icon: icon)
-            // the link goes in the words: beside a picture, the menu's heading would only count the two
-            text = [text, link?.absoluteString].compactMap { $0 }.joined(separator: " ")
+            guard let p = Pictures.decode(img), let file = try? ShareMenu.file(p.data, name: p.name) else { return reply(.failure(.invalid("image"))) }
+            content.picture = file
         }
-        var items = [picture, text].compactMap { $0 }
-        if picture == nil, let link {
-            // with a title and an icon of its own, or the system asks the website for them
-            items.append(NSPreviewRepresentingActivityItem(item: link as NSURL, title: title, image: nil,
-                                                           icon: NSImage(contentsOf: gameRoot.appendingPathComponent("assets/icons/icon-180.png"))))
-        }
-        guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
+        guard !content.items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
         // the button that was pressed; the web view counts from the top, as the page does
         var rect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
         if let r = a.object("anchor"), let x = r.number("x"), let y = r.number("y"), let w = r.number("w"), let h = r.number("h") {
             rect = CGRect(x: x, y: y, width: max(1, w), height: max(1, h))
         }
-        sharing = SharePicker(items: items) { [weak self] result in
+        sharing = ShareMenu(content) { [weak self] result in
             self?.sharing = nil
             reply(.success(["result": result]))
         }
@@ -383,35 +375,5 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(.deny)
-    }
-}
-
-/// The system's share menu at the button that was pressed. Choosing where to share answers the page: what the player does
-/// in Messages or Mail after that is their own affair.
-private final class SharePicker: NSObject, NSSharingServicePickerDelegate {
-    private let picker: NSSharingServicePicker
-    private let done: (String) -> Void
-
-    init(items: [Any], done: @escaping (String) -> Void) {
-        picker = NSSharingServicePicker(items: items)
-        self.done = done
-        super.init()
-        picker.delegate = self
-    }
-
-    func show(at rect: CGRect, of view: NSView) { picker.show(relativeTo: rect, of: view, preferredEdge: .minY) }
-
-    func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
-        done(service == nil ? "cancelled" : "shared")
-    }
-
-    /// A shared picture is a file, so that it arrives with its name. The last one is thrown away.
-    static func file(_ data: Data, name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
-        try? FileManager.default.removeItem(at: folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(name)
-        try data.write(to: url)
-        return url
     }
 }

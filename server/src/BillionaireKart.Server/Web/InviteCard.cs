@@ -61,7 +61,7 @@ public static class InviteCard
         using var back = SKBitmap.Decode(Resource($"invite/{racer}.jpg"));
         using var surface = SKSurface.Create(new SKImageInfo(back.Width, back.Height));
         var canvas = surface.Canvas;
-        canvas.DrawBitmap(back, 0, 0);
+        canvas.DrawBitmap(back, 0, 0, new SKSamplingOptions());
 
         if (Drawable(name) is { } shown)
         {
@@ -83,11 +83,12 @@ public static class InviteCard
     /// <summary>The part of a name that the game's lettering has (an emoji is left out), or null when that is not the name any more.</summary>
     internal static string? Drawable(string name)
     {
+        using var font = new SKFont(Face);
         var sb = new StringBuilder();
         int letters = 0, all = 0;
         foreach (var rune in name.EnumerateRunes())
         {
-            bool has = Face.GetGlyph(rune.Value) != 0;
+            bool has = font.GetGlyph(rune.Value) != 0;
             if (Rune.IsLetterOrDigit(rune)) { all++; if (has) letters++; }
             if (has) sb.Append(rune.ToString());
         }

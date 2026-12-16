@@ -10,6 +10,13 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- what is deployed is for the host alone (Linux, x64): otherwise it would carry SkiaSharp's library for every system there is -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- reads the city database the analytics look visits up in (Analytics/Cities.cs); Apache 2.0 -->
     <PackageReference Include="MaxMind.Db" Version="5.3.0" />

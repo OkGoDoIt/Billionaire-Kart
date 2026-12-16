@@ -398,7 +398,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if let text { items.append(text) }
         if let u = a.string("url", max: 4000) {
             guard let url = URL(string: u), url.scheme?.lowercased() == "https" else { return reply(.failure(.invalid("url"))) }
+            #if STORE_EDITION
+            // left to itself, the sheet asks the website for the link's title and picture, and shows the website's edition
+            items.append(SharedLink(url: url, title: a.string("title", max: 400) ?? "Billionaire Kart",
+                                    icon: UIImage(contentsOfFile: gameRoot.appendingPathComponent("assets/icons/icon-180.png").path)))
+            #else
             items.append(url)
+            #endif
         }
         if items.isEmpty, let title = a.string("title", max: 400), !title.isEmpty { items.append(title) }
         guard !items.isEmpty else { return reply(.failure(.invalid("nothing to share"))) }
@@ -695,6 +701,33 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
     #endif
 }
+
+#if STORE_EDITION
+/// A link for the share sheet whose header shows the game's own title and icon, with nothing fetched from the link.
+private final class SharedLink: NSObject, UIActivityItemSource {
+    let url: URL
+    let title: String
+    let icon: UIImage?
+
+    init(url: URL, title: String, icon: UIImage?) {
+        self.url = url
+        self.title = title
+        self.icon = icon
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { url }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { url }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let m = LPLinkMetadata()
+        m.title = title
+        if let icon { m.iconProvider = NSItemProvider(object: icon) }
+        return m
+    }
+}
+#endif
 
 /// A picture for the share sheet whose header shows it, titled with the share's text (LPLinkMetadata).
 private final class SharedPicture: NSObject, UIActivityItemSource {

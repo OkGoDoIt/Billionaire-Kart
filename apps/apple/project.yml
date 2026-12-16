@@ -33,6 +33,7 @@ settings:
     BK_GAME_UPDATES_YES: GAME_UPDATES
     # The edition of the game scripts/build-game.sh builds: empty for the game itself.
     BK_EDITION: ""
+    BK_EDITION_store: STORE_EDITION
   configs:
     Store Debug: &store
       BK_EDITION: store
@@ -83,7 +84,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: iOS/BillionaireKart.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(BK_GAME_UPDATES_$(BK_GAME_UPDATES))"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(BK_GAME_UPDATES_$(BK_GAME_UPDATES)) $(BK_EDITION_$(BK_EDITION))"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO

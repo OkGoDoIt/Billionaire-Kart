@@ -64,6 +64,43 @@ changes can break it. When it does: run the check, then fix the swap, or look at
 It cannot judge a joke or read a picture. A new line about a real person, or a name not yet in `banned`, is for people to
 notice.
 
+## Privacy
+
+What the edition does differently, all of it through `P.edition`:
+
+| | In the edition | Where |
+|---|---|---|
+| Play statistics | Off until the player turns on **Share play statistics** in Options. Nothing asks at launch. Off means nothing is recorded or sent and no id is made. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
+| Names in friends' rooms | Preset names only. There is no text field, a name typed in another copy of the game is never sent, and a friend's typed name shows as their preset one. | `TYPED` in `src/ui/online.js` |
+| The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
+| Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
+| The picture of a shared result | Does not name the website | `src/ui/share.js` |
+| The share sheet for a room or a track | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
+
+**No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
+(`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's
+own files. Shared links do lead to the website, for the friend who gets them, and a chat app's preview of a room or track
+link shows the website's title and picture. A shared result's preview is the edition's own picture.
+
+**What the app sends with statistics off:** a check that the server is there, and a question whether a room link opened in
+Safari a moment ago is waiting for this device. Going online or sharing a result makes a player on the server.
+
+**App Store Connect's privacy answers** must match `apps/apple/iOS/PrivacyInfo.xcprivacy`. Everything is linked to the
+player, nothing is used for tracking, and optional data has to be declared too:
+
+| Data type | For | What it is |
+|---|---|---|
+| User ID | App functionality, analytics | The online player |
+| Gameplay Content | App functionality | Races, rating, and shared results |
+| Device ID | Analytics | The random id of the statistics |
+| Product Interaction, Performance Data | Analytics | The statistics |
+| Crash Data, Other Diagnostic Data | App functionality, analytics | Script errors, and files that did not load |
+| Coarse Location | Analytics | The city of the network address, kept with the statistics |
+
+**Permission texts** (`Info.plist`): the camera reads a friend's room code, and Photos is asked only to add a picture. iOS
+asks each when it is first used. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
+flick for a trick); the question itself is the game's and WebKit's.
+
 ## The app
 
 `apps/apple/project.yml` has a scheme of its own, **Billionaire Kart (App Store)**, with the same bundle id:

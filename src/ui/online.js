@@ -32,6 +32,7 @@ const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
 const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the way in, per leg; a lost connection; any other request
 const NBSP = '\u00a0';
+const TYPED = P.edition !== 'store';   // the App Store's edition has preset names only: nobody types one there, and a name a friend typed elsewhere shows as their preset one
 const RESULTS_MS = 5000;        // the results stay up this long before the game moves to a new version
 const MOVED = 'bk-moved-to';    // sessionStorage: the race version this page was loaded to get
 const STORE_NAME = { appstore: 'the App Store', play: 'Google Play' };
@@ -103,8 +104,8 @@ export class Online {
   get you() { return this.conn?.you || this.me?.id || null; }
   mine(room = this.room) { return room?.members.find(m => m.id === this.you) || null; }
   colorOf(id, room = this.room) { const i = room ? room.members.findIndex(m => m.id === id) : -1; return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
-  /** What a member is called here: a typed name in a friends' room, otherwise (and always in a public room) the handle. */
-  nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : !room?.public && n.name ? n.name : handleName(n.handle); }
+  /** What a member is called here: a typed name in a friends' room (never in the App Store's edition), otherwise (and always in a public room) the handle. */
+  nameOf(id, room = this.room) { const n = this.names.get(id); return !n ? handleName(null) : TYPED && !room?.public && n.name ? n.name : handleName(n.handle); }
   get savedName() { return this.app.save.data.online?.name || ''; }
   saveName(name) { this.app.save.data.online = { ...(this.app.save.data.online || {}), name }; this.app.save.write(); }
   now() { return this.conn ? this.conn.now() : performance.now(); }
@@ -327,13 +328,13 @@ export class Online {
     if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = null;
     clearTimeout(this.lostTimer);
-    for (const m of room.members) this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
+    for (const m of room.members) this.names.set(m.id, { handle: m.handle, name: room.public || !TYPED ? null : m.name || null });
     // a cup still under way: any earlier cup's "Done" no longer applies, so the same cup run again shows its own standings (#394)
     const cs = room.cupState;
     if (cs && Array.isArray(cs.tracks) && !cs.ended && cs.index < cs.tracks.length - 1) this.standingsSeen = null;
     const me = this.mine(room);
     // a friends' room: the name this player typed last time goes with them, once per room
-    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.savedName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
+    if (TYPED && me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.savedName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     const M = this.menus, s = M.screen, name = s?.spec.name;
     // the racer we asked for: ours now (go back to where the player came from), or someone else's (stay and choose again)
@@ -688,7 +689,7 @@ export class Online {
         if (row.btn) row.btn.querySelector('.btn-label').textContent = racer ? 'Change racer' : 'Pick a racer';
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         if (row.faceKey !== m.racer) { row.face.replaceWith(face); row.face = face; row.faceKey = m.racer; }
-        if (me && !room.public) {
+        if (TYPED && me && !room.public) {
           const f = nameField();
           f.placeholder = handleName(m.handle);
           const show = tv && !f.isConnected ? nameBtn : f;   // on a TV, the button unless the field is being typed in

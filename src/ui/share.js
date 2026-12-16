@@ -162,7 +162,7 @@ export async function drawCard(r, words = cardWords(r)) {
   [['K', GOLD], ['A', HOT], ['R', SKY], ['T', MINT]].forEach(([c, col]) => { stroked(ctx, c, kx, 18, col, INK, 0.1); kx += ctx.measureText(c).width + 1; });
   ctx.restore();
   ctx.font = `600 22px ${BODY}`; ctx.fillStyle = 'rgba(255,253,245,0.88)'; ctx.textBaseline = 'middle';
-  ctx.fillText(`Beat that at ${shortAddress()}`, L + 150, fy + 34);
+  ctx.fillText(P.edition === 'store' ? 'Beat that' : `Beat that at ${shortAddress()}`, L + 150, fy + 34);   // the App Store's edition does not send players to the website's game
   return { canvas: cv, words };
 }
 

@@ -141,7 +141,7 @@ For the altered names. No real person, no company, no link, and no other store m
 > **Play together**
 > - Two to four players on one screen
 > - No controller? A phone can be one: scan the code and drive
-> - Up to eight friends online in a private room
+> - Race with up to seven friends online in a private room
 > - Find a public race, and watch your valuation rise or collapse
 >
 > A parody. Every character is a fictional caricature. Not affiliated with, or endorsed by, anyone.

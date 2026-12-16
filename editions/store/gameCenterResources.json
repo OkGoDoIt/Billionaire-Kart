@@ -1,0 +1,877 @@
+{
+  "meta": {
+    "version": "2024-11-15"
+  },
+  "resources": {
+    "achievementLocalizations": {
+      "bk.ach.first_race": [
+        {
+          "afterEarnedDescription": "Finish your first race. Most startups never get this far.",
+          "beforeEarnedDescription": "Finish your first race. Most startups never get this far.",
+          "localID": "bk.ach.first_race-en-US",
+          "locale": "en-US",
+          "name": "Pre-Seed"
+        }
+      ],
+      "bk.ach.first_win": [
+        {
+          "afterEarnedDescription": "Win a race. Say it was the plan all along.",
+          "beforeEarnedDescription": "Win a race. Say it was the plan all along.",
+          "localID": "bk.ach.first_win-en-US",
+          "locale": "en-US",
+          "name": "Product-Market Fit"
+        }
+      ],
+      "bk.ach.wins_25": [
+        {
+          "afterEarnedDescription": "Win 25 races. Exit, repeat.",
+          "beforeEarnedDescription": "Win 25 races. Exit, repeat.",
+          "localID": "bk.ach.wins_25-en-US",
+          "locale": "en-US",
+          "name": "Serial Founder"
+        }
+      ],
+      "bk.ach.races_100": [
+        {
+          "afterEarnedDescription": "Finish 100 races. Somebody else is paying for the tires.",
+          "beforeEarnedDescription": "Finish 100 races. Somebody else is paying for the tires.",
+          "localID": "bk.ach.races_100-en-US",
+          "locale": "en-US",
+          "name": "Burn Rate"
+        }
+      ],
+      "bk.ach.coins_1000": [
+        {
+          "afterEarnedDescription": "Bank 1,000 coins across all your races.",
+          "beforeEarnedDescription": "Bank 1,000 coins across all your races.",
+          "localID": "bk.ach.coins_1000-en-US",
+          "locale": "en-US",
+          "name": "Liquidity Event"
+        }
+      ],
+      "bk.ach.takeovers_100": [
+        {
+          "afterEarnedDescription": "Land 100 hits on rivals. Call each one a merger.",
+          "beforeEarnedDescription": "Land 100 hits on rivals. Call each one a merger.",
+          "localID": "bk.ach.takeovers_100-en-US",
+          "locale": "en-US",
+          "name": "Hostile Takeover"
+        }
+      ],
+      "bk.ach.lawsuits_100": [
+        {
+          "afterEarnedDescription": "Weather 100 hits. Your legal team bills by the hour.",
+          "beforeEarnedDescription": "Weather 100 hits. Your legal team bills by the hour.",
+          "localID": "bk.ach.lawsuits_100-en-US",
+          "locale": "en-US",
+          "name": "Lawyered Up"
+        }
+      ],
+      "bk.ach.cup_seed": [
+        {
+          "afterEarnedDescription": "Win the Seed Round Cup.",
+          "beforeEarnedDescription": "Win the Seed Round Cup.",
+          "localID": "bk.ach.cup_seed-en-US",
+          "locale": "en-US",
+          "name": "Seed Round Closed"
+        }
+      ],
+      "bk.ach.cup_unicorn": [
+        {
+          "afterEarnedDescription": "Win the Unicorn Cup. Nobody can explain why.",
+          "beforeEarnedDescription": "Win the Unicorn Cup. Nobody can explain why.",
+          "localID": "bk.ach.cup_unicorn-en-US",
+          "locale": "en-US",
+          "name": "Valued at a Billion"
+        }
+      ],
+      "bk.ach.cup_offshore": [
+        {
+          "afterEarnedDescription": "Win the Offshore Cup. Your accountant would rather not discuss it.",
+          "beforeEarnedDescription": "Win the Offshore Cup. Your accountant would rather not discuss it.",
+          "localID": "bk.ach.cup_offshore-en-US",
+          "locale": "en-US",
+          "name": "Offshore Account"
+        }
+      ],
+      "bk.ach.three_stars": [
+        {
+          "afterEarnedDescription": "Win every race of a cup.",
+          "beforeEarnedDescription": "Win every race of a cup.",
+          "localID": "bk.ach.three_stars-en-US",
+          "locale": "en-US",
+          "name": "Flawless Quarter"
+        }
+      ],
+      "bk.ach.cups_200": [
+        {
+          "afterEarnedDescription": "Win every cup at 200cc.",
+          "beforeEarnedDescription": "Win every cup at 200cc.",
+          "localID": "bk.ach.cups_200-en-US",
+          "locale": "en-US",
+          "name": "Too Rich to Be Told No"
+        }
+      ],
+      "bk.ach.trial_every_track": [
+        {
+          "afterEarnedDescription": "Set a Time Trial time on every track.",
+          "beforeEarnedDescription": "Set a Time Trial time on every track.",
+          "localID": "bk.ach.trial_every_track-en-US",
+          "locale": "en-US",
+          "name": "Ghost Writer"
+        }
+      ],
+      "bk.ach.beat_ghost": [
+        {
+          "afterEarnedDescription": "Beat your own ghost in Time Trial.",
+          "beforeEarnedDescription": "Beat your own ghost in Time Trial.",
+          "localID": "bk.ach.beat_ghost-en-US",
+          "locale": "en-US",
+          "name": "Previous Record Holder: You"
+        }
+      ],
+      "bk.ach.rocket_start": [
+        {
+          "afterEarnedDescription": "Nail a perfect rocket start.",
+          "beforeEarnedDescription": "Nail a perfect rocket start.",
+          "localID": "bk.ach.rocket_start-en-US",
+          "locale": "en-US",
+          "name": "Liftoff"
+        }
+      ],
+      "bk.ach.stalled": [
+        {
+          "afterEarnedDescription": "Rev too early and stall on the grid.",
+          "beforeEarnedDescription": "Rev too early and stall on the grid.",
+          "localID": "bk.ach.stalled-en-US",
+          "locale": "en-US",
+          "name": "Failure to Launch"
+        }
+      ],
+      "bk.ach.purple_sparks": [
+        {
+          "afterEarnedDescription": "Hold a drift until the sparks turn purple.",
+          "beforeEarnedDescription": "Hold a drift until the sparks turn purple.",
+          "localID": "bk.ach.purple_sparks-en-US",
+          "locale": "en-US",
+          "name": "Hockey Stick"
+        }
+      ],
+      "bk.ach.clean_audit": [
+        {
+          "afterEarnedDescription": "Win a race without taking a single hit.",
+          "beforeEarnedDescription": "Win a race without taking a single hit.",
+          "localID": "bk.ach.clean_audit-en-US",
+          "locale": "en-US",
+          "name": "Clean Audit"
+        }
+      ],
+      "bk.ach.monopoly": [
+        {
+          "afterEarnedDescription": "Lead at the end of every lap and win.",
+          "beforeEarnedDescription": "Lead at the end of every lap and win.",
+          "localID": "bk.ach.monopoly-en-US",
+          "locale": "en-US",
+          "name": "Monopoly"
+        }
+      ],
+      "bk.ach.case_dismissed": [
+        {
+          "afterEarnedDescription": "Beat an Antitrust Suit with a funding boost.",
+          "beforeEarnedDescription": "Beat an Antitrust Suit with a funding boost.",
+          "localID": "bk.ach.case_dismissed-en-US",
+          "locale": "en-US",
+          "name": "Case Dismissed"
+        }
+      ],
+      "bk.ach.perfectly_legal": [
+        {
+          "afterEarnedDescription": "Steal a rival’s item with Insider Trading.",
+          "beforeEarnedDescription": "Steal a rival’s item with Insider Trading.",
+          "localID": "bk.ach.perfectly_legal-en-US",
+          "locale": "en-US",
+          "name": "Perfectly Legal"
+        }
+      ],
+      "bk.ach.too_big_to_fail": [
+        {
+          "afterEarnedDescription": "Flatten a rival with a Government Bailout.",
+          "beforeEarnedDescription": "Flatten a rival with a Government Bailout.",
+          "localID": "bk.ach.too_big_to_fail-en-US",
+          "locale": "en-US",
+          "name": "Too Big to Fail"
+        }
+      ],
+      "bk.ach.spin_doctor": [
+        {
+          "afterEarnedDescription": "Spin three rivals with one PR Blitz.",
+          "beforeEarnedDescription": "Spin three rivals with one PR Blitz.",
+          "localID": "bk.ach.spin_doctor-en-US",
+          "locale": "en-US",
+          "name": "Spin Doctor"
+        }
+      ],
+      "bk.ach.hypergrowth": [
+        {
+          "afterEarnedDescription": "Make seven overtakes in one race.",
+          "beforeEarnedDescription": "Make seven overtakes in one race.",
+          "localID": "bk.ach.hypergrowth-en-US",
+          "locale": "en-US",
+          "name": "Hypergrowth"
+        }
+      ],
+      "bk.ach.cloud_native": [
+        {
+          "afterEarnedDescription": "Spend ten seconds in the air in one race.",
+          "beforeEarnedDescription": "Spend ten seconds in the air in one race.",
+          "localID": "bk.ach.cloud_native-en-US",
+          "locale": "en-US",
+          "name": "Cloud Native"
+        }
+      ],
+      "bk.ach.strategic_review": [
+        {
+          "afterEarnedDescription": "Get fished out three times in one race.",
+          "beforeEarnedDescription": "Get fished out three times in one race.",
+          "localID": "bk.ach.strategic_review-en-US",
+          "locale": "en-US",
+          "name": "Strategic Review"
+        }
+      ],
+      "bk.ach.long_term_thinking": [
+        {
+          "afterEarnedDescription": "Finish dead last. Call it a long-term bet.",
+          "beforeEarnedDescription": "Finish dead last. Call it a long-term bet.",
+          "localID": "bk.ach.long_term_thinking-en-US",
+          "locale": "en-US",
+          "name": "Long-Term Thinking"
+        }
+      ],
+      "bk.ach.challenge_beaten": [
+        {
+          "afterEarnedDescription": "Beat a friend’s challenge.",
+          "beforeEarnedDescription": "Beat a friend’s challenge.",
+          "localID": "bk.ach.challenge_beaten-en-US",
+          "locale": "en-US",
+          "name": "Called Their Bluff"
+        }
+      ],
+      "bk.ach.board_meeting": [
+        {
+          "afterEarnedDescription": "Finish a split-screen race with friends.",
+          "beforeEarnedDescription": "Finish a split-screen race with friends.",
+          "localID": "bk.ach.board_meeting-en-US",
+          "locale": "en-US",
+          "name": "Board Meeting"
+        }
+      ],
+      "bk.ach.going_public": [
+        {
+          "afterEarnedDescription": "Finish an online race.",
+          "beforeEarnedDescription": "Finish an online race.",
+          "localID": "bk.ach.going_public-en-US",
+          "locale": "en-US",
+          "name": "Going Public"
+        }
+      ],
+      "bk.ach.unicorn_status": [
+        {
+          "afterEarnedDescription": "Reach a billion-dollar valuation online.",
+          "beforeEarnedDescription": "Reach a billion-dollar valuation online.",
+          "localID": "bk.ach.unicorn_status-en-US",
+          "locale": "en-US",
+          "name": "Unicorn Status"
+        }
+      ],
+      "bk.ach.diversified": [
+        {
+          "afterEarnedDescription": "Finish a race with every racer.",
+          "beforeEarnedDescription": "Finish a race with every racer.",
+          "localID": "bk.ach.diversified-en-US",
+          "locale": "en-US",
+          "name": "Diversified Portfolio"
+        }
+      ]
+    },
+    "achievements": [
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 5,
+        "referenceName": "Pre-Seed",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.first_race"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 10,
+        "referenceName": "Product-Market Fit",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.first_win"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 40,
+        "referenceName": "Serial Founder",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.wins_25"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 40,
+        "referenceName": "Burn Rate",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.races_100"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Liquidity Event",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.coins_1000"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Hostile Takeover",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.takeovers_100"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 20,
+        "referenceName": "Lawyered Up",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.lawsuits_100"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Seed Round Closed",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.cup_seed"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 40,
+        "referenceName": "Valued at a Billion",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.cup_unicorn"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 50,
+        "referenceName": "Offshore Account",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.cup_offshore"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 50,
+        "referenceName": "Flawless Quarter",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.three_stars"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 90,
+        "referenceName": "Too Rich to Be Told No",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.cups_200"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 60,
+        "referenceName": "Ghost Writer",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.trial_every_track"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 20,
+        "referenceName": "Previous Record Holder: You",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.beat_ghost"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 15,
+        "referenceName": "Liftoff",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.rocket_start"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 5,
+        "referenceName": "Failure to Launch",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.stalled"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 15,
+        "referenceName": "Hockey Stick",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.purple_sparks"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 40,
+        "referenceName": "Clean Audit",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.clean_audit"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 40,
+        "referenceName": "Monopoly",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.monopoly"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 25,
+        "referenceName": "Case Dismissed",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.case_dismissed"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 15,
+        "referenceName": "Perfectly Legal",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.perfectly_legal"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 20,
+        "referenceName": "Too Big to Fail",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.too_big_to_fail"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Spin Doctor",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.spin_doctor"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Hypergrowth",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.hypergrowth"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 25,
+        "referenceName": "Cloud Native",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.cloud_native"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 10,
+        "referenceName": "Strategic Review",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.strategic_review"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 5,
+        "referenceName": "Long-Term Thinking",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.long_term_thinking"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 30,
+        "referenceName": "Called Their Bluff",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.challenge_beaten"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 20,
+        "referenceName": "Board Meeting",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.board_meeting"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 20,
+        "referenceName": "Going Public",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.going_public"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 80,
+        "referenceName": "Unicorn Status",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.unicorn_status"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "points": 50,
+        "referenceName": "Diversified Portfolio",
+        "repeatable": false,
+        "showBeforeEarned": true,
+        "vendorIdentifier": "bk.ach.diversified"
+      }
+    ],
+    "leaderboardLocalizations": {
+      "bk.tt150_silicon-valley": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_silicon-valley-en-US",
+          "locale": "en-US",
+          "name": "Silicon Valley Circuit · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_bliss-hills": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_bliss-hills-en-US",
+          "locale": "en-US",
+          "name": "Bliss Hills · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_crypto-cove": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_crypto-cove-en-US",
+          "locale": "en-US",
+          "name": "Crypto Cove · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_datacenter-dash": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_datacenter-dash-en-US",
+          "locale": "en-US",
+          "name": "Datacenter Dash · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_capitol-hill": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_capitol-hill-en-US",
+          "locale": "en-US",
+          "name": "Capitol Hill Climb · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_burning-circuit": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_burning-circuit-en-US",
+          "locale": "en-US",
+          "name": "Burning Circuit · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_mars-colony": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_mars-colony-en-US",
+          "locale": "en-US",
+          "name": "Mars Colony · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_singularity-speedway": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_singularity-speedway-en-US",
+          "locale": "en-US",
+          "name": "Singularity Speedway · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_davos": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_davos-en-US",
+          "locale": "en-US",
+          "name": "Davos Circuit · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_international-waters": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_international-waters-en-US",
+          "locale": "en-US",
+          "name": "International Waters · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_wework-memorial": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_wework-memorial-en-US",
+          "locale": "en-US",
+          "name": "WeWere Memorial · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_boring-tunnel": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_boring-tunnel-en-US",
+          "locale": "en-US",
+          "name": "Boring Tunnel GP · 150cc Time Trial"
+        }
+      ],
+      "bk.tt150_apple-park": [
+        {
+          "formatterOverride": null,
+          "formatterSuffix": null,
+          "formatterSuffixSingular": null,
+          "localID": "bk.tt150_apple-park-en-US",
+          "locale": "en-US",
+          "name": "Cupertino Circuit · 150cc Time Trial"
+        }
+      ]
+    },
+    "leaderboards": [
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Silicon Valley Circuit",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "8400",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_silicon-valley",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Bliss Hills",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "7600",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_bliss-hills",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Crypto Cove",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "7700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_crypto-cove",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Datacenter Dash",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "9700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_datacenter-dash",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Capitol Hill Climb",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "7700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_capitol-hill",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Burning Circuit",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "7700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_burning-circuit",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Mars Colony",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "9300",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_mars-colony",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Singularity Speedway",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "8500",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_singularity-speedway",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Davos Circuit",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "8900",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_davos",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: International Waters",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "7700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_international-waters",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: WeWere Memorial",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "8700",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_wework-memorial",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Boring Tunnel GP",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "6900",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_boring-tunnel",
+        "visibility": "SHOW_FOR_ALL"
+      },
+      {
+        "activityProperties": {},
+        "archived": false,
+        "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
+        "referenceName": "Time Trial 150cc: Cupertino Circuit",
+        "scoreRangeEnd": "360000",
+        "scoreRangeStart": "6800",
+        "scoreSortType": "ASC",
+        "submissionType": "BEST_SCORE",
+        "vendorIdentifier": "bk.tt150_apple-park",
+        "visibility": "SHOW_FOR_ALL"
+      }
+    ]
+  }
+}

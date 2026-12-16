@@ -78,3 +78,6 @@ node ../../tools/with-slot.mjs xcodebuild build -project BillionaireKart.xcodepr
 ```
 
 Both schemes have one bundle id, so on a device one replaces the other, and they share the save.
+
+Game Center shows the names entered in App Store Connect, not names from the app. `editions/store/gameCenterResources.json`
+has them with the edition's track names. `apps/apple/scripts/gamekit.mjs` writes it, and its `--check` fails when it is stale.

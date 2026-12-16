@@ -60,6 +60,7 @@ export class App {
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
     this.input.onPadFound = i => this._padFound('pad' + i);
+    try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
@@ -262,10 +263,12 @@ export class App {
     if (P.has('orientation.lock')) return false;                    // an app that holds the screen sideways itself (an upright frame is only its turn)
     return this.gfx.width <= this.gfx.height;
   }
+  /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
+  openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
   /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone
       cannot say so: it starts life as 'kb' and touch never overwrites it. A connected pad, a pad that has
       driven the menus, or a real key press are the honest signals. */
-  _nonTouchPlayer() { return this.input.lastDevice.startsWith('pad') || this.input.pads().length > 0 || this.input.kbUsed; }
+  _nonTouchPlayer() { return /^(pad|phone)/.test(this.input.lastDevice) || this.input.pads().length > 0 || this.input.kbUsed; }
   /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
   _lockLandscape(on) { P.orientation(on ? 'landscape' : 'any'); P.chrome(on); }   // inside an app: its own lock, and the system's bars out of the way
   _onTurn() {

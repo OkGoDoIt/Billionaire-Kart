@@ -21,6 +21,10 @@ export class DrivingGuide {
     const i = this.input, assigned = i.assign[this.kart.playerIndex];
     let device = assigned === 'any' ? i.lastDevice : assigned;
     let family = '';
+    if (device.startsWith('phone')) {   // a phone as a controller: the touch words for the touch controls; the other layouts say what they do on the phone
+      if (i.phones?.layout(device) !== 'thumbs') return null;
+      return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
+    }
     if (device.startsWith('pad')) {
       const pad = navigator.getGamepads?.()[+device.slice(3)];
       if (pad?.connected) family = padFamily(pad.id, pad.index);
@@ -74,7 +78,7 @@ export class DrivingGuide {
     if (!c || k.finished || k.rescueT > 0 || k.hitT > 0 || k.bulletT > 0 || k.wrongWayT > 0.6 || this.hud.$.warn.classList.contains('show')) { this.hide(); return; }
     if (!this.launched && !race.frozen && drive?.throttle > 0.3 && k.speed > 5) {
       this.launched = true;
-      if (!(c.touch && this.touch.autoGo && !this.touch.pedal)) this.learned('start');
+      if (!(c.touch && this.touch?.autoGo && !this.touch.pedal)) this.learned('start');
     }
     const tr = race.track;
     const ahead = s => loopDelta(k.s, s, tr.length);
@@ -114,7 +118,7 @@ export class DrivingGuide {
     switch (skill) {
       case 'start':
         if (!c.touch) parts = [c.gas, ' Go  ·  ', c.steer, ' Steer'];
-        else if (this.touch.autoGo) parts = [c.steer, ' to steer'];
+        else if (this.touch?.autoGo) parts = [c.steer, ' to steer'];
         else parts = [c.gas, ' to go  ·  ', c.steer, ' to steer'];
         break;
       case 'item': parts = c.touch ? [c.item, ' or ', 'Flick up', ' to use item'] : [c.item, ' Use item']; break;   // touch: both ways How to Play teaches (src/ui/touch.js)

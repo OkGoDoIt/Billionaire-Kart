@@ -23,7 +23,7 @@ const screenTurn = () => ((Math.round((globalThis.screen?.orientation?.angle ?? 
 export const wheelAxis = (o, turn = screenTurn()) => (turn === 90 ? o?.beta : turn === 270 ? -o?.beta : turn === 180 ? -o?.gamma : o?.gamma) || 0;
 export const FLICK = { turn: 320, twist: 360, twistTilt: 520, jolt: 15, gap: 350, tiltHold: 300, tiltBack: 160 };
 
-export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', pad0: 'Controller 1', pad1: 'Controller 2', pad2: 'Controller 3', pad3: 'Controller 4' };
+export const DEVICE_LABEL = { kb: 'Keyboard', kb1: 'Keyboard P1', kb2: 'Keyboard P2', touch: 'Touch', pad0: 'Controller 1', pad1: 'Controller 2', pad2: 'Controller 3', pad3: 'Controller 4', phone0: 'Phone', phone1: 'Phone', phone2: 'Phone', phone3: 'Phone' };
 
 /* ---------- gamepad bindings ----------
    One mapping for every connected pad (per-player maps are out of scope).
@@ -145,6 +145,7 @@ export class Input {
     this._tiltHist = []; this._tiltHoldUntil = 0;
     this.onMenu = null;                    // (action, device) => void
     this.onAnyInput = null;                // first interaction (to unlock audio)
+    this.phones = null;                    // phones paired as controllers (src/pad/screen.js): null until there are any
     this.onPadLost = null; this.onPadFound = null; this.padsSeen = new Set();   // (index) => void, see _watchPads
     this.lastDevice = 'kb'; this.kbUsed = false; this.padPrev = [{}, {}, {}, {}]; this.padRepeat = [0, 0, 0, 0];
     this.states = [blank(), blank(), blank(), blank()];
@@ -210,7 +211,7 @@ export class Input {
 
   /** Connected gamepads as device ids. */
   pads() { const out = []; const gp = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < Math.min(4, gp.length); i++) if (gp[i] && gp[i].connected) out.push('pad' + i); return out; }
-  devices() { return ['kb1', 'kb2', ...this.pads()]; }
+  devices() { return ['kb1', 'kb2', ...this.pads(), ...(this.phones?.ids() || [])]; }
 
   _kb(layout, dt, out) {
     const K = this.keyBinds[layout], down = list => list.some(c => this.keys.has(c) || this.tapped.has(c));
@@ -258,12 +259,14 @@ export class Input {
   poll(dt) {
     this._watchPads();
     this._padMenus(dt);
+    this.phones?.poll(dt);
     for (let p = 0; p < this.assign.length; p++) {
       const dev = this.assign[p], out = this.states[p];
-      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0;
+      out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false;
       if (dev === 'any') {
         this._kb('kb', dt, out);
         for (let i = 0; i < 4; i++) this._pad(i, out);
+        this.phones?.read(null, out);
         const t = this.touch;
         if (t.active) {
           if (Math.abs(t.steer) > Math.abs(out.steer)) out.steer = t.steer;
@@ -274,6 +277,7 @@ export class Input {
         if (t.active && t.trick) { out.trick = true; out.trickDir = t.trickDir || 0; }
       } else if (dev.startsWith('kb')) this._kb(dev, dt, out);
       else if (dev.startsWith('pad')) this._pad(+dev.slice(3), out);
+      else if (dev.startsWith('phone')) this.phones?.read(dev, out);
       out.steer = clamp(out.steer, -1, 1);
     }
     this.tapped.clear();   // read once, then gone
@@ -354,6 +358,7 @@ export class Input {
     for (const [index, pulse] of this.motorPulses) {
       if (player == null || pulse.player === player) this._endPulse(index);
     }
+    this.phones?.rumble(player == null ? 'any' : this.assign[player], 0, 0, 0);
     if (player == null) hapticStop();   // the device's own effect too (pause, blur, pagehide, quit)
   }
 
@@ -365,6 +370,7 @@ export class Input {
     const off = this.rumbleOn?.() === false;
     if (off && shell) return;
     const dev = this.assign[player];
+    if (!off) this.phones?.rumble(dev, strong, weak, ms);
     const ids = off ? [] : dev === 'any' ? [0, 1, 2, 3] : dev?.startsWith('pad') ? [+dev.slice(3)] : [];
     for (const index of ids) {
       const gp = navigator.getGamepads?.()[index];

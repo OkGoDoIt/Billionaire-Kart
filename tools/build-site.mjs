@@ -46,7 +46,7 @@ if (STAMP && sha) usage('--stamp names the commit itself');
 if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a full commit and --time its time');
 const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
-const DIRS = ['src', 'styles', 'assets', 't', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
+const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known'];
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */

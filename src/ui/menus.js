@@ -385,7 +385,7 @@ export class Menus {
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
       // one player only when nobody else has anything to hold: no controllers, and no keyboard (in a browser, a touch screen)
-      const touchOnly = !A.input.pads().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
+      const touchOnly = !A.input.pads().length && !A.input.phones?.ids().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
@@ -401,10 +401,11 @@ export class Menus {
   }
 
   s_join({ n }) {
-    const A = this.app, joined = [];
+    const A = this.app, joined = A.flow.joined = [];
     const list = h('div', { class: 'join-list' });
     const draw = () => {
       const keys = d => {
+        if (d.startsWith('phone')) return '';   // its controls are on the phone
         const k = A.input.keyBinds[d];
         if (k) return `${keyName(k.left[0])} / ${keyName(k.right[0])} steer · ${keyName(k.gas[0])} go · ${keyName(k.drift[0])} drift · ${keyName(k.item[0])} item`;
         const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);

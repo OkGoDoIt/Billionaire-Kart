@@ -8,7 +8,6 @@
                   the player has flick to trick; otherwise they are automatic.
    Writes into input.touch. */
 import { clamp, lerp } from '../core/util.js';
-import { itemIcon } from './hud.js';
 import { shell } from '../platform/bridge.js';
 import { hasTouchScreen, handheldWord as deviceWord } from '../platform/device.js';
 
@@ -27,9 +26,9 @@ const GAS_GRACE = 0.22;                 // seconds the throttle holds after the 
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '' } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
-    this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; const t = this.t = input.touch;
+    this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
     this.raw = 0; this.pedal = false; this.braking = false; this.gasT = 0; this.itemT = 0; this.trickT = 0; this.flickSeq = input.motion.seq;
     this.vd = 0; this.vdT = 0; this.hardT = 0; this.lowT = 0; this.needCentre = false;
@@ -150,7 +149,7 @@ export class TouchControls {
     const id = k.item || '';
     if (id !== this.lastItem) {
       this.lastItem = id; this.root.classList.toggle('has-item', !!id);
-      if (id) { $.tapImg.src = $.upImg.src = itemIcon(id); }
+      if (id) { $.tapImg.src = $.upImg.src = this.icon(id); }
     }
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);

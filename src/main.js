@@ -69,6 +69,7 @@ if (q.get('debug') === 'motion') {
   const { FLICK } = await import('./core/input.js');
   setInterval(() => { const m = app.input.motion, p = m.peak, n = v => Math.round(v); tag.textContent = `motion: ${m.enabled ? (m.available ? 'on' : 'no data') : 'off'} · turn ${n(p.turn)}/${FLICK.turn} · twist ${n(p.twist)}/${app.input.tilt.enabled ? FLICK.twistTilt : FLICK.twist} · jolt ${n(p.jolt)}/${FLICK.jolt} · flicks ${m.seq} (last ${m.dir < 0 ? 'left' : m.dir > 0 ? 'right' : 'flip'})`; }, 200);
 }
+if (q.has('phones')) import('./pad/test-panel.js').then(m => m.show(app));   // development: pair phones as controllers, with a plain panel in place of a screen
 Object.defineProperty(BK, 'session', { get: () => app.session }); Object.defineProperty(BK, 'race', { get: () => app.session?.race });
 
 if (q.get('view') === 'kart') {

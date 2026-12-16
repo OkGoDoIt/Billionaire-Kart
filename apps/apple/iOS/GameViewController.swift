@@ -475,7 +475,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "busy")))
         }
         // a room's link is SharePlay too
-        let sheet = a.object("image") == nil ? system.sharePlay.sheet(link: a.string("url", max: 4000), text: text, title: a.string("title", max: 400), items: items) : UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let sheet = a.object("image") == nil ? system.sharePlay.sheet(link: a.string("url", max: 4000), text: text, title: a.string("title", max: 400), picture: a.object("thumb").flatMap(GameViewController.decodeImage).flatMap { UIImage(data: $0.0) }, items: items) : UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = webView
             if display?.isUsingExternal == true {   // the game is on the TV: the sheet comes from the phone screen

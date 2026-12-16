@@ -132,26 +132,27 @@ struct RaceTogether: GroupActivity {
         host.activityItemsConfiguration = room.flatMap(SharePlay.activity).map(SharePlay.configuration)
     }
 
-    /// The share sheet. For the open room's link it has SharePlay in it, with the game's own title and icon at the top, so that
-    /// nothing is fetched for them.
-    func sheet(link: String?, text: String?, title: String?, items: [Any]) -> UIActivityViewController {
+    /// The share sheet. For the open room's link it has SharePlay in it. Its header is the card that a friend will see (who
+    /// invites, and the picture that the page made); what is sent is the link alone.
+    func sheet(link: String?, text: String?, title: String?, picture: UIImage?, items: [Any]) -> UIActivityViewController {
         guard let link, let url = URL(string: link), let activity = room.flatMap(SharePlay.activity), url.path().contains(activity.code) || url.query()?.contains(activity.code) == true else {
             return UIActivityViewController(activityItems: items, applicationActivities: nil)
         }
-        let c = SharePlay.configuration(activity, link: url, text: text, title: title)
+        let c = SharePlay.configuration(activity, link: url, text: text, title: title, card: picture)
         return UIActivityViewController(activityItemsConfiguration: c)
     }
 
     private static func configuration(_ activity: RaceTogether) -> UIActivityItemsConfiguration { configuration(activity, link: activity.url, text: nil, title: nil) }
 
-    private static func configuration(_ activity: RaceTogether, link: URL, text: String?, title: String?) -> UIActivityItemsConfiguration {
+    private static func configuration(_ activity: RaceTogether, link: URL, text: String?, title: String?, card: UIImage? = nil) -> UIActivityItemsConfiguration {
         let room = NSItemProvider(object: link as NSURL)
         room.registerGroupActivity(activity)
         let c = UIActivityItemsConfiguration(itemProviders: (text.map { [NSItemProvider(object: $0 as NSString)] } ?? []) + [room])
         let head = LPLinkMetadata()
         head.title = title ?? "Billionaire Kart"
         head.originalURL = link
-        if let picture { head.iconProvider = NSItemProvider(object: UIImage(cgImage: picture)) }
+        if let card { head.imageProvider = NSItemProvider(object: card) }
+        if let icon = card ?? picture.map(UIImage.init(cgImage:)) { head.iconProvider = NSItemProvider(object: icon) }
         c.metadataProvider = { key in
             switch key {
             case .title: return head.title

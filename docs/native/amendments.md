@@ -279,3 +279,63 @@ Written on 15 December 2026. This part wins over "TV remote alone" and "Reached 
     it, from the keys the apps already send, so the bridge has nothing new. A connected controller turns it off at once, and
     split screen still needs controllers. The race hint and How to play name the remote's buttons. A remote has no button
     for drifting or tricks.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# What the game runs on
+
+Written on 16 December 2026, for the play statistics. The page decides whether to ask and what to keep. The app only answers.
+
+41. **Capability `deviceInfo`.** Every app announces it. Request `device.info {}` (any argument is `invalid`), answered within
+    about a second. Event `device.changed`. Every field is optional, and an app leaves out what it cannot know: never null,
+    an empty text, or a guess.
+
+    | Field | What it is | iPhone, iPad | Apple TV | Android | Desktop |
+    |---|---|---|---|---|---|
+    | `model` | The hardware id as the system gives it: `iPhone18,3`, `Pixel 9`, `Mac17,9`, `Jupiter` (a Steam Deck) | yes | yes | yes | yes |
+    | `maker` | `Apple`, `Google`, `Valve` | yes | yes | yes | yes |
+    | `osVersion` | `27.0`. On Linux the distribution and its version | yes | yes | yes | yes |
+    | `apiLevel` | Android's API level | | | yes | |
+    | `arch` | `arm64`, `arm`, `x64`, or the system's own word for another | yes | yes | yes | yes |
+    | `memoryMb` | Memory the system has, a little under what the box says | yes | yes | yes | yes |
+    | `refreshHz` | The fastest the screen can be. On desktop, what the display is set to | yes | yes | yes | yes |
+    | `network` | `wifi`, `cellular`, `wired`, `none`, or `other` | yes | yes | yes | only `none` |
+    | `cellular` | `5g`, `lte`, or `3g`, while `network` is `cellular` | yes | | | |
+    | `metered`, `dataSaver` | The connection costs by the byte (a hotspot too). The player asked to save data | yes | yes | yes | |
+    | `lowPower` | Low Power Mode, or Battery Saver | yes | always false | yes | |
+    | `thermal` | `nominal`, `fair`, `serious`, or `critical` | yes | yes | Android 10 | Mac |
+    | `battery`, `charging` | 0 to 1, to the nearest 0.1. Plugged in or full counts as charging | yes | | yes | Mac, Linux |
+    | `launchMs` | From the start of the process until the first page was asked to load | yes | yes | yes | yes |
+    | `installer` | Only if it says more than `BKShell.store`: `testflight`, or the Android package that installed the app | yes | | yes | |
+    | `lastExit` | See 43 | yes | yes | Android 11 | yes |
+    | `emulator` | `true`, in a simulator or emulator only. Apple's reports the Mac's `memoryMb` and `network` | yes | yes | yes | |
+    | `copy` | `shipped`, `downloaded`, or `kept`: the copy of the game that is running | yes | yes | yes | yes |
+    | `update` | `{result, at}` of the last quiet look for a newer version: `ready`, `current`, `failed`, or `store`. One that a race or a player stopped is not counted | yes | yes | yes | yes |
+
+42. **`device.changed`** carries the whole of `network`, `cellular`, `metered`, `lowPower`, and `thermal`, as far as they are
+    known, when any of them changed. **One that is missing is no longer known**, so the page replaces all five and never
+    merges them: `cellular` is gone on Wi-Fi, `metered` without a network, and a desktop app back online sends no `network`.
+    At most one a second, and the last state always gets through. It goes only to a page that has asked `device.info`,
+    which is after its `app.hello`, and a new page has to ask again. Desktop learns of a lost network within 5 seconds,
+    because Electron has no event for it.
+43. **`lastExit {reason, at}`** is how the run before this one ended, the same for every page of one launch.
+    - *iPhone, iPad, and Apple TV:* only `web_process`, the game's page crashing while the player was looking. The app
+      notes it in `last-exit.json`, beside the folder of downloaded versions and not in it, because that folder is cleared.
+      The next launch that is asked reports it, once. An app that crashed as a whole is not reported.
+    - *Android:* the system's own record. `crash`, `anr`, and `memory`; an app that was closed for its memory while nobody
+      was looking at it is `normal`, as is one the player or an update closed. Reasons that say nothing are left out.
+    - *Desktop:* `web_process`, `normal`, or `crash` for a run that did not end cleanly. **That also counts a computer that
+      lost power and an app that was forced to quit**: the app cannot tell them from a crash. A Mac that shuts down asks the app to quit
+      first, and Windows tells its window, so those are `normal`. The `at` of a `crash` is when that run was first asked
+      `device.info`, the last time it is known to have been well. A run that was never asked is not noted.
+44. **What it costs.** Nothing is read before the first `device.info`, and the watching starts with it, so a player who turned
+    statistics off costs nothing. The exceptions are a clock at the first load, and the note that a page crashed. The answer
+    is put together off the main thread where the system allows it.
+45. **What it never holds.** No identifier (advertising, vendor, Android ID, or serial number), no name of the device, the
+    network, or the carrier, and no location. No new permission. On iOS nothing on Apple's list of APIs that need a reason,
+    read again on 16 December 2026: the process's start comes from its entry in the process table (`sysctl`), not from the
+    system's uptime.
+
+Each app has it in one file: `apps/apple/Shared/DeviceInfo.swift` (Apple TV too), `DeviceInfo.kt`, and `apps/desktop/device.js`.
+Not seen yet, because it needs the real thing: `cellular`, `battery` on an iPhone, `testflight`, and everything on Windows
+and Linux.

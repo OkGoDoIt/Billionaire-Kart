@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- No tracking. The Swift code uses no required-reason API (no UserDefaults, file timestamps, boot time, or disk
-     space). Collected data is what the game sends to its own server, all of it linked to the guest player id:
+     space; checked against Apple's list on 16 December 2026). Collected data is what the game sends to its own server,
+     all of it linked to the guest player id:
        when the player goes online or shares a result: that id, the preset name and rating, races, and the shared picture;
-       play statistics (src/core/tally.js): how the game is used, speed, script errors and files that failed to load, a
-       random id kept in the web view's storage (Device ID), and the city the network address is in (Coarse Location,
+       play statistics (src/core/tally.js): how the game is used; speed and launch time (Performance Data); script errors
+       and a page that crashed (Crash Data); files that failed to load, and what the game runs on, such as the device's
+       model, system version, memory, kind of connection, battery, and heat (Other Diagnostic Data, DeviceInfo.swift); a
+       random id kept in the web view's storage (Device ID); and the city the network address is in (Coarse Location,
        server/…/Analytics/Cities.cs). They are on from the first launch. In the App Store's
        edition the player can turn them off in Options (Share play statistics), and then none of this is sent.
      docs/native/app-store-edition.md ("Privacy") has the App Store Connect answers. They and this file must agree. -->

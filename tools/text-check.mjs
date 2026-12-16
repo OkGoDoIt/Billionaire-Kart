@@ -34,7 +34,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const server = http.createServer(async (req, res) => { try { let p = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname))); if (p.endsWith('/')) p = join(p, 'index.html'); const d = await readFile(p); res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(d); } catch { res.writeHead(404); res.end('nf'); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-let browser; try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); } catch { browser = await chromium.launch({ headless: true }); }
+// the game asks its server only at an address that has one: the screens part opens it at such an address, which leads here
+const LOCAL = 'localhost:5212', mapped = `--host-resolver-rules=MAP ${LOCAL} 127.0.0.1:${server.address().port}`;
+let browser; try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: [mapped, '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); } catch { browser = await chromium.launch({ headless: true, args: [mapped] }); }
 const init = () => {
   window.__textLog = [];
   const P = CanvasRenderingContext2D.prototype, orig = P.fillText;
@@ -110,7 +112,7 @@ async function fillWithLongest() {
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
   // nothing that moves or fades is measured half way, and the race behind the menus stands still
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
-  A.wipe = null; A.transition = async fn => { fn(); }; A.audio.say = A.audio.music = A.audio.event = A.audio.play = A.audio.ui = () => {};
+  A.wipe = { active: false, through: async fn => fn?.() }; A.raceBehind = () => {}; A.audio.say = A.audio.music = A.audio.event = A.audio.play = A.audio.ui = () => {};
   A.onRaceDone = () => {};
   const g = document.createElement('canvas').getContext('2d');
   const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
@@ -150,7 +152,7 @@ async function fillWithLongest() {
   const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'host' };
   const lastRace = people => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
-  const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
+  const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
   const menu = (name, params, flow = {}) => () => { noRace(); A.flow = { mode: 'gp', players: 1, racers: [RACERS[0].id], devices: ['any'], cc: 200, level: 'normal', ...flow }; M.reset('main'); M.open(name, params); };
   const result = (people, o = {}) => RACERS.slice(0, 8).map((r, i) => ({ racer: r, rank: i + 1, time, bestLap: 388.888, estimated: i === 6, isPlayer: i < people, playerIndex: i, points: 15, kart: { lapTimes: [time, time, time] }, stats: { hitsGiven: 88, hitsTaken: 88, drifts: 88, boosts: 88, overtakes: 88, topSpeed: 88, coins: 88 }, ...o }));
   const records = n => ({ newBestRace: true, newBestLap: true, raceBy: 0, lapBy: 1, players: n });
@@ -189,9 +191,12 @@ async function fillWithLongest() {
     'online-results': online('onlineResults', () => room(8, { phase: 'results', last: lastRace(8) })),
     'online-results-cup': online('onlineResults', () => room(8, { phase: 'results', rules: cupRules, cupState: { ...cupState, ended: false }, last: lastRace(8) })),
     'online-results-public': online('onlineResults', () => { const r = room(8, { public: true, phase: 'results', last: lastRace(8) }); r.members[0].ready = true; return r; }),
+    // a line about someone else, on each screen that has a place for it, and while watching
+    'track-note': () => { screens['track-pick'](); O.tell?.('m3', 'is reconnecting'); }, 'results-note': () => { screens['online-results-cup'](); O.tell?.('m3', 'is reconnecting'); },
+    'racers-asked': () => { online('onlineRacers', () => room(8, { phase: 'track' }))(); O.asking = true; O.show('onlineRacers'); O.asking = false; },
     'rich-list': async () => {
       const real = window.fetch;
-      window.fetch = (u, ...a) => /leaderboard/.test(String(u?.url || u)) ? Promise.resolve(new Response(JSON.stringify({ rows: Array.from({ length: 20 }, (_, i) => ({ rank: 88888 + i, handle, valuation: money, me: i === 1 })) }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...a);
+      window.fetch = (u, ...a) => /leaderboard/.test(String(u?.url || u)) ? Promise.resolve(new Response(JSON.stringify({ rows: Array.from({ length: 20 }, (_, i) => ({ rank: 31 + i, handle, valuation: money })), me: { rank: 8888, valuation: money } }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...a);
       online('onlineBoard', () => null)(); await new Promise(r => setTimeout(r, 60)); window.fetch = real;
     },
     'online-pause': () => { online('onlineRoom', () => room(8, { public: true }))(); const can = A.canRescue; A.canRescue = () => true; if (!A.session) A._attract(); A.session.paused = true; A.session.config.trackId = trackId; M.reset('onlinePause'); A.canRescue = can; },
@@ -224,7 +229,7 @@ async function fillWithLongest() {
   for (const n of [1, 2, 3, 4]) screens['race-' + n] = () => race(n).huds.forEach(said);
   screens['race-watch'] = watch(false); screens['race-watch-done'] = watch(true);
   screens['race-card'] = () => { race(1).huds[0].setVisible(false); A.session.touch?.setVisible(false); const c = A.trackCard = document.createElement('div'); c.className = 'track-card'; c.innerHTML = `<div class="cup-line">${cup.name} · Race 4 of 4</div><h1>${def.name}</h1><p>${tagline}</p>`; A.ui.append(c); };
-  screens['race-banner'] = () => { race(1); inRoom(room(8)); O.setBanner('Race in progress. You are in the next one.'); O.setPill('Reconnecting…'); };
+  screens['race-banner'] = () => { race(1); inRoom(room(8)); O.setBanner('Race in progress. You are in the next one.'); O.setPill('Reconnecting…'); M.close(); O.room.phase = 'race'; A.session.huds.forEach(h => h.setVisible(false)); A.session.huds = []; O.tell?.('m3', 'is reconnecting'); };
   // what the screens draw on canvases: the tags over the karts (every racer's, then every person's) and the shared picture
   window.__canvases = async () => {
     window.__textLog.length = 0;
@@ -311,11 +316,11 @@ async function screens() {
     await ctx.addInitScript(init); if (place.shell) await ctx.addInitScript(fakeShell, place.shell);
     await ctx.addInitScript(() => { try { sessionStorage.setItem('bk-sheet-seen', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage(); page.on('pageerror', e => { bad++; console.log(`FAIL ${place.name}: page error: ${e.message}`); });
-    await page.goto(base + '?q=low', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 });
+    await page.goto(`http://${LOCAL}/?q=low${place.name === 'touch' ? '&install=ios' : ''}`, { waitUntil: 'load' });   // a phone's browser, which offers the app
+    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
     const known = await page.evaluate(fillWithLongest);
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
-      && !(place.shell && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|turn|keyboard/.test(n)));
+      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|turn|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
       await page.evaluate(s => { for (const [k, v] of Object.entries({ t: s[0], r: s[1], b: s[2], l: s[3] })) for (const p of ['--safe-', '--inset-']) document.documentElement.style.setProperty(p + k, v + 'px'); }, safe || [0, 0, 0, 0]);

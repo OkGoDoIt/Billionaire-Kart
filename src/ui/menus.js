@@ -607,6 +607,9 @@ export class Menus {
     return { el };
   }
 
+  /** A friend's challenge was raced. Its own method, as the results screens have a `track` of their own: the race's. */
+  challengeRaced(vs) { if (vs) track('challenge_result', { id: this.app.flow.challenge.id, beat: !!vs.beat }); }
+
   /* ---------- results ---------- */
   s_results({ results, gp, track, records, best, trialCc, trialBest }) {
     const A = this.app;
@@ -663,7 +666,7 @@ export class Menus {
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
     if (vs?.beat) A.services?.challengeBeaten();
-    if (vs) track('challenge_result', { id: A.flow.challenge.id, beat: !!vs.beat });
+    this.challengeRaced(vs);
     if (trialCc) {
       const run = humans[0], laps = run.kart.lapTimes;
       const difference = trialBest == null ? null : Math.round(run.time * 1000) - Math.round(trialBest * 1000);
@@ -713,7 +716,7 @@ export class Menus {
     const mine = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best);
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
     if (vs?.beat) A.services?.challengeBeaten();
-    if (vs) track('challenge_result', { id: A.flow.challenge.id, beat: !!vs.beat });
+    this.challengeRaced(vs);
     const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },

@@ -144,7 +144,8 @@ struct Sharing {
   ~Sharing() { if (tell) napi_release_threadsafe_function(tell, napi_tsfn_release); }
 };
 
-dt::DataTransferManager& manager = *new dt::DataTransferManager{nullptr};   // of the game's one window; never freed, as COM is gone before a static would be
+struct Kept { dt::DataTransferManager manager{nullptr}; };
+auto& manager = (new Kept)->manager;                 // of the game's one window; never freed, as COM is gone before a static would be
 HWND managerOf = nullptr;
 winrt::event_token onRequested{}, onChosen{};
 

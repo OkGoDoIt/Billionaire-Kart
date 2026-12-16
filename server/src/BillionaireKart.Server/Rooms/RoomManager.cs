@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Settings;
 
@@ -10,7 +11,7 @@ namespace BillionaireKart.Server.Rooms;
 /// Every room and connection, in memory (lost on restart, by design). Reads frames from each socket and hands them to
 /// the player's room, one at a time per room.
 /// </summary>
-public sealed class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, RoomLog stays, ILogger<RoomManager> log)
+public sealed partial class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, RoomLog stays, ILogger<RoomManager> log)
 {
     public RaceVersion Version { get; } = version;
     public SettingsService Settings { get; } = settings;
@@ -234,10 +235,10 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         switch (t)
         {
             case "hello": return;
-            case "create": await CreateAsync(conn, now); return;
+            case "create": await CreateAsync(conn, Str(msg, "party"), Str(msg, "name"), now); return;
             case "join":
                 var code = msg.TryGetProperty("code", out var cdp) && cdp.ValueKind == JsonValueKind.String ? cdp.GetString() : null;
-                await JoinAsync(conn, code, now);
+                await JoinAsync(conn, code, Str(msg, "name"), now);
                 return;
             case "find":
                 if (conn.Moves == Moves.Any && Flag(msg, "stay") == true)   // it could not load a kept version: no more of those
@@ -318,7 +319,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         if (MemberOf.TryGetValue(id, out var room)) await WithRoom(room, r => r.LeaveAsync(id, now));
     }
 
-    Room? NewRoom(bool isPublic, long now)
+    Room? NewRoom(bool isPublic, long now, string? party = null, Guid? partyBy = null)
     {
         if (Rooms.Count >= Settings.Current.MaxRooms) return null;
         for (int tries = 0; tries < 1000; tries++)
@@ -327,23 +328,46 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
             {
                 for (int i = 0; i < span.Length; i++) span[i] = Wire.RoomCodeLetters[Random.Shared.Next(Wire.RoomCodeLetters.Length)];
             });
-            var room = new Room(code, isPublic, this, now);
+            var room = new Room(code, isPublic, this, now) { Party = party, PartyBy = party == null ? null : partyBy };
             room.Setup(now);
             if (Rooms.TryAdd(code, room)) return room;
         }
         return null;
     }
 
-    async Task CreateAsync(Connection conn, long now)
+    /// <summary>The rooms one player may have open for parties at a time. More than anyone needs: only a script makes them.</summary>
+    const int PartiesPerPlayer = 5;
+
+    async Task CreateAsync(Connection conn, string? party, string? name, long now)
     {
-        await LeaveCurrentAsync(conn.PlayerId, now);
-        var room = NewRoom(false, now);
-        if (room == null) { conn.SendText("""{"t":"err","code":"full"}"""); return; }
-        Log.LogInformation("Room {Room} created by {PlayerId}", room.Code, conn.PlayerId);
-        await WithRoom(room, r => { r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+        // Everyone in a party that Apple's Games app began comes with the same code: the first opens the room, the rest join it.
+        if (party != null && !(PartyCode().IsMatch(party) && party.Length % 2 == 1 && party[party.Length / 2] == '-')) party = null;
+        if (party == null) { await OpenAsync(conn, null, name, now); return; }
+        await _partyGate.WaitAsync();
+        try
+        {
+            if (Rooms.Values.FirstOrDefault(r => r.Party == party && !r.Closed) is { } open) await JoinAsync(conn, open.Code, name, now);
+            else if (Rooms.Values.Count(r => r.PartyBy == conn.PlayerId) >= PartiesPerPlayer) conn.SendText("""{"t":"err","code":"rate"}""");
+            else await OpenAsync(conn, party, name, now);
+        }
+        finally { _partyGate.Release(); }
     }
 
-    async Task JoinAsync(Connection conn, string? code, long now)
+    async Task OpenAsync(Connection conn, string? party, string? name, long now)
+    {
+        await LeaveCurrentAsync(conn.PlayerId, now);
+        var room = NewRoom(false, now, party, conn.PlayerId);
+        if (room == null) { conn.SendText("""{"t":"err","code":"full"}"""); return; }
+        Log.LogInformation("Room {Room} created by {PlayerId}", room.Code, conn.PlayerId);
+        await WithRoom(room, r => { r.Join(conn.Player, conn, now, name); return Task.CompletedTask; });
+    }
+
+    readonly SemaphoreSlim _partyGate = new(1, 1);
+    /// <summary>The two halves (equal, checked above) are of Apple's letters and digits.</summary>
+    [GeneratedRegex("^[0-9CFGHJMPQRVWX]{2,6}-[0-9CFGHJMPQRVWX]{2,6}$")]
+    private static partial Regex PartyCode();
+
+    async Task JoinAsync(Connection conn, string? code, string? name, long now)
     {
         code = code?.Trim().ToUpperInvariant();
         if (code == null || !Rooms.TryGetValue(code, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
@@ -352,7 +376,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         if (err == null)
         {
             if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);
-            await WithRoom(room, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+            await WithRoom(room, r => { err = r.Join(conn.Player, conn, now, name); return Task.CompletedTask; });
         }
         if (err == "version" && !conn.SaidMoves) err = "no_room";   // a page from before this code would say nothing at all
         if (err != null) conn.SendText($$"""{"t":"err","code":"{{err}}"}""");

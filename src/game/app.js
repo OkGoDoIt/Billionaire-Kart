@@ -275,6 +275,7 @@ export class App {
   /** True while a touch-driven race is on, the phone is upright, and the player has not chosen to race upright anyway. */
   mustTurn() {
     if (!this.session?.touch || this.attract || this.session.race.state === 'done') return false;
+    if (this.session.race.players[0]?.finished) return false;       // past the line nobody steers: watching the others works either way up
     if (this.save.settings.pausePortrait === false) return false;   // the Options switch: never pause for portrait
     if (this._turnOk) return false;                                 // resumed upright: sticks until the phone has been sideways and back
     if (this._nonTouchPlayer()) return false;                       // a controller or keyboard player is not holding the screen to steer
@@ -292,8 +293,10 @@ export class App {
     const turn = this.mustTurn();
     document.body.classList.toggle('must-turn', turn);
     if (!this.session?.touch || this.attract) return;
-    if (turn && !this.session.paused) this.pause();
-    else if (this.session.paused && this.menus.screen?.spec.name === 'pause' && !this.menus.stack.length && !!this.menus.screen.el.querySelector('.turn') !== turn) this.menus.reset('pause');
+    const M = this.menus, name = M.screen?.spec.name, panel = (name === 'pause' || name === 'onlinePause') && !M.stack.length, asks = panel && !!M.screen.el.querySelector('.turn');
+    if (turn && !this.session.paused && !this.session.menuOpen) this.pause();
+    else if (asks && this.session.race.players[0]?.finished) this.resume();   // home with the question still up (online, a stand-in drove): on to the others
+    else if (panel && asks !== turn) M.reset(name);
   }
   /* ---------- a controller drops out mid-race (#353) ----------
      Like turning the phone upright or switching away, losing a controller pauses the race, and the pause panel

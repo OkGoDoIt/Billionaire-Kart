@@ -1,6 +1,6 @@
 /* Required startup files, including static module imports. tools/sw-check.mjs
-   checks the complete graph on a cold offline launch. Not here: src/platform/links.js
-   and menubar.js, which only the apps load, from the device. */
+   checks the complete graph on a cold offline launch. Not here: src/platform/links.js,
+   menubar.js, and shortcuts.js, which only the apps load, from the device. */
 const SHELL = [
   'assets/fonts/fredoka-latin.woff2',
   'assets/fonts/luckiestguy-latin.woff2',
@@ -9,6 +9,7 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'src/audio/audio.js',
+  'src/audio/output.js',
   'src/content/achievements.js',
   'src/content/audio-manifest.js',
   'src/content/bliss-wallpaper.js',
@@ -26,6 +27,7 @@ const SHELL = [
   'src/core/save.js',
   'src/core/server.js',
   'src/core/tally.js', 'src/core/links.js',
+  'src/core/party-code.js',
   'src/core/units.js',
   'src/core/util.js',
   'src/game/afterfinish.js',
@@ -76,6 +78,7 @@ const SHELL = [
   'src/platform/achievements.js',
   'src/platform/bridge.js',
   'src/platform/device.js',
+  'src/platform/go.js',
   'src/platform/haptics.js',
   'src/platform/platform.js',
   'src/platform/services.js',
@@ -124,6 +127,7 @@ const SHELL = [
   'src/ui/join.js',
   'src/ui/menus.js',
   'src/ui/share.js',
+  'src/ui/system-rows.js',
   'src/ui/touch.js',
   'src/ui/watch.js',
   'src/ui/wipe.js',

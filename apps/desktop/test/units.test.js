@@ -26,4 +26,14 @@ test('Linux: the place LC_MEASUREMENT names', () => {
   assert.equal(linuxUnits({ LC_MEASUREMENT: 'en_US.UTF-8' }), 'ussystem');
   assert.equal(linuxUnits({ LC_MEASUREMENT: 'en_GB.UTF-8' }), 'uksystem');
 });
-test('a setting that cannot be read is no choice', () => assert.equal(chosenUnits(() => { throw new Error('no'); }, 'darwin'), null));
+test('a setting that cannot be read is no choice', async () => {
+  assert.equal(await chosenUnits(() => { throw new Error('no'); }, { platform: 'darwin' }), null);
+  const win = run => chosenUnits(null, { platform: 'win32', env: {}, run });
+  assert.equal(await win((_f, _a, _o, cb) => cb(new Error('no'))), null);
+  assert.equal(await win(() => { throw new Error('no'); }), null);
+  const out = '    iMeasure    REG_SZ    0\r\n    LocaleName    REG_SZ    en-US\r\n';
+  assert.equal(await win((file, args, _o, cb) => { assert.equal(file, 'C:\\Windows\\System32\\reg.exe'); cb(null, out); }), 'metric');
+  const t = Date.now();
+  assert.equal(await win(() => {}), null, 'a tool that never answers is done without');
+  assert.ok(Date.now() - t < 2000);
+});

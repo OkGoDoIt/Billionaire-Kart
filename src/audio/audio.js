@@ -6,6 +6,7 @@
 import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
 import P from '../platform/platform.js';
+import { follow } from './output.js';
 
 /* The game's files are on the device (an app's copy): no music is slow to come, and no sound costs data. */
 const onDevice = P.mode === 'bundled';
@@ -102,6 +103,7 @@ export class AudioEngine {
     }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    follow(ctx);   // to the speakers the player chose
     this.master = ctx.createGain(); this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -10; this.comp.knee.value = 10; this.comp.ratio.value = 6;
     this.comp.attack.value = .006; this.comp.release.value = .14;

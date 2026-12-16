@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+/* What only a real Windows can show, for the Apps workflow (GitHub's runners have Windows Server 2025 and Windows 11, no
+   graphics card, and nobody at the keyboard). Run on Windows, in apps/desktop:
+     node scripts/windows-check.mjs helper      the native helper: the keyboard shortcuts, the full name, the Share window
+     node scripts/windows-check.mjs installer   install, play, invitation, install over it, uninstall (after installer.mjs)
+     node scripts/windows-check.mjs app         the unpackaged app over the debugging port: every feature of windows.js,
+                                                attention.js, and shortcuts.js, with pictures of the screen
+   Pictures and the app's log go to $OUT (default out/check). It changes this user's settings and folders: not for a
+   player's own computer, so it asks for CI=true. */
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+if (process.platform !== 'win32' || !process.env.CI) { console.error('windows-check: for GitHub’s Windows runners (CI=true)'); process.exit(2); }
+const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.OUT || join(DESKTOP, 'out', 'check');
+const require = createRequire(import.meta.url), NAME = 'Billionaire Kart', what = process.argv[2];
+const SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+mkdirSync(OUT, { recursive: true });
+
+let fails = 0;
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) { fails++; console.log(`::error::${msg.replace(/\n/g, ' ').slice(0, 300)}`); } return !!cond; };
+const note = (...a) => console.log('     ', ...a);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms, every = 500) => { const t = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) return null; await sleep(every); } };
+const ps = script => { const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 60000 }); return (r.stdout || '').trim() || (r.stderr || '').trim(); };
+const reg = (...a) => { const r = spawnSync('reg', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; };
+/** The whole screen, as a player would see it. */
+const picture = name => note('picture', name, ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
+const keys = text => ps(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/* ---- the helper ---- */
+const helperFile = join(DESKTOP, 'native', 'win', 'build', 'Release', 'bkwin.node');
+async function helper() {
+  const h = require(helperFile), was = h.getKeys();
+  ok(was && [was.sticky, was.toggle, was.filter].every(Number.isInteger), 'the keyboard shortcuts can be read: ' + JSON.stringify(was));
+  const off = Object.fromEntries(Object.entries(was).map(([k, v]) => [k, v & ~12]));
+  ok(h.setKeys(off) && same(h.getKeys(), off), 'and turned off');
+  ok(h.setKeys(was) && same(h.getKeys(), was), 'and put back');
+  ok(h.setKeys({}) === true && h.setKeys() === false, 'nothing asked for, nothing changed');
+  const name = await new Promise(r => h.fullName(r));
+  ok(!process.env.FULL_NAME || name === process.env.FULL_NAME, `the account's full name: "${name}"`);
+  note('the Share window is here:', h.canShare());
+}
+
+/* ---- the installer ---- */
+const APP = join(process.env.LOCALAPPDATA, 'Programs', NAME), EXE = join(APP, `${NAME}.exe`), DATA = join(process.env.APPDATA, NAME), LOG = join(DATA, 'logs', 'game.log');
+const LINK = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${NAME}.lnk`);
+const UNINSTALL = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{48EA019C-F836-435E-887C-77957E43C146}_is1';
+const log = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8') : '');
+const running = () => /Billionaire Kart\.exe/i.test(spawnSync('tasklist', ['/fi', `imagename eq ${NAME}.exe`], { encoding: 'utf8' }).stdout || '');
+const play = (...args) => spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' }).unref();
+const readies = () => (log().match(/load: ready/g) || []).length;
+async function installer() {
+  const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
+  const run = extra => { const t = Date.now(), r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ...extra, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
+  ok(run([]) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
+  ok(existsSync(LINK), 'the Start menu has it');
+  note('Start menu:', ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
+  ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
+  ok((reg('query', UNINSTALL) || '').includes('OkGoDoIt'), 'Installed apps lists it, with its publisher');
+
+  const smoke = join(OUT, 'installed.json');
+  const s = spawnSync(EXE, [`--smoke=${smoke}`, '--smoke-timeout=300'], { env: { ...process.env, BK_SOFTWARE_GL: '1' }, timeout: 330000 });
+  ok(s.status === 0 && JSON.parse(readFileSync(smoke, 'utf8')).ok, 'the installed copy passes its self-test');
+
+  play();
+  ok(await until(() => readies() === 1, 120000), 'it starts as a player starts it');
+  await until(() => existsSync(join(DATA, 'save')) && readdirSync(join(DATA, 'save')).some(f => f.endsWith('.json')), 20000);
+  spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
+  ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
+  ok(!/BCDF/.test(log()), 'and its code is not in the log');
+  await sleep(3000); picture('installed-invitation');
+  spawnSync('taskkill', ['/im', `${NAME}.exe`]);
+  ok(await until(() => !running(), 20000), 'it closes when asked');
+  play();
+  ok(await until(() => readies() === 2, 120000), 'it starts again');
+  ok(/save folder.*\(([1-9]\d*) keys\)/.test(log().split('start: app').pop()), 'with the save of the first time');
+  note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
+  ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
+  ok(run(['/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS']) === 0 && existsSync(EXE), 'a newer one installs over it while it runs');
+  await sleep(2000);
+  play();
+  ok(await until(() => readies() === 3, 120000), 'and starts');
+  if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));
+
+  spawnSync(join(APP, 'unins000.exe'), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { timeout: 120000 });
+  ok(await until(() => !existsSync(APP), 60000), 'the uninstaller takes the app away, also while it runs');
+  await until(() => !existsSync(join(DATA, 'logs')), 20000);
+  ok(!existsSync(LINK) && reg('query', 'HKCU\\Software\\Classes\\bkart') === null && reg('query', UNINSTALL) === null, 'and the shortcut, the links, and the entry in Installed apps');
+  const left = existsSync(DATA) ? readdirSync(DATA) : [];
+  ok(same(left, ['save']), 'and everything in the player’s folder but the save: ' + left.join(', '));
+}
+
+/* ---- the app ---- */
+async function connect(port) {
+  let id = 0; const waiting = new Map(), open = async url => {
+    const ws = new WebSocket(url); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    ws.onmessage = e => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m); waiting.delete(m.id); };
+    return (method, params = {}) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  };
+  const get = p => fetch(`http://127.0.0.1:${port}/json/${p}`).then(r => r.json());
+  const target = await until(async () => (await get('list')).find(t => t.type === 'page' && t.url.startsWith('bkapp:')), 60000);
+  if (!target) throw new Error('no page on the debugging port');
+  const page = await open(target.webSocketDebuggerUrl), browser = await open((await get('version')).webSocketDebuggerUrl);
+  const run = async expression => { const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+  return { run, browser };
+}
+async function app() {
+  const h = require(helperFile), was = h.getKeys(), electron = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron.exe');
+  const profile = join(process.env.RUNNER_TEMP || process.env.TEMP, 'bk-check'), port = 5360, file = join(profile, 'logs', 'game.log');
+  rmSync(profile, { recursive: true, force: true });
+  let child = null;
+  const read = () => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+  const launch = (...args) => spawn(electron, ['.', `--user-data-dir=${profile}`, ...SOFTWARE, ...args], { cwd: DESKTOP, env: { ...process.env, BK_GAME_UPDATES: '0', BK_LIVE_URL: 'http://localhost:5363' }, stdio: 'ignore' });
+  const begin = async () => { child = launch(`--remote-debugging-port=${port}`); const c = await connect(port); if (!await until(() => c.run(`!!window.BK?.app?.menus?.screen`), 120000)) throw new Error('the game did not start'); return c; };
+  const tell = (c, cmd, args) => c.run(`BKShell.post(${JSON.stringify(JSON.stringify({ v: 1, cmd, args }))})`);
+  try {
+    let c = await begin();
+    const caps = await c.run('BKShell.caps');
+    note('capabilities', caps.join(' '));
+    ok(['rooms', 'shortcuts', 'suggestedName', 'details', 'graphicsLost'].every(x => caps.includes(x)), 'the app offers what Windows adds');
+    ok(caps.includes('share') === h.canShare(), 'and Share where Windows has it');
+    if (process.env.FULL_NAME) ok(await until(() => c.run('BKShell.suggestedName'), 5000) === process.env.FULL_NAME.split(' ')[0] || /identity/.test(read()), 'the first name is suggested');
+
+    // the shortcuts of Sticky Keys
+    const focused = await until(() => c.run('document.hasFocus()'), 5000);
+    note('the window has the keyboard:', focused);
+    if (focused) {
+      await tell(c, 'app.state', { screen: 'race' });
+      ok(await until(() => !(h.getKeys().sticky & 12), 5000), 'in a race the Sticky Keys shortcut is off');
+      await tell(c, 'app.state', { screen: 'main' });
+      ok(await until(() => same(h.getKeys(), was), 5000), 'in the menus it is back');
+      await tell(c, 'app.state', { screen: 'race' }); await until(() => !(h.getKeys().sticky & 12), 5000);
+      spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]); await sleep(3000);
+      note('after it was killed:', JSON.stringify(h.getKeys()));
+      c = await begin();
+      ok(same(h.getKeys(), was), 'a run that was killed in a race: the next one puts it back');
+    }
+
+    // the taskbar
+    const lists = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
+    await tell(c, 'shortcuts.state', { room: { code: 'BCDF', title: 'Sam’s room' }, cup: null, track: null });
+    const jump = () => readdirSync(lists).map(f => readFileSync(join(lists, f)).toString('utf16le') + readFileSync(join(lists, f)).subarray(1).toString('utf16le')).find(t => t.includes('go=friends'));
+    ok(await until(() => jump()?.includes('room=BCDF'), 10000), 'the jump list has the ways to play, and the way back to the room');
+    launch('bkart://open/?go=howto');
+    ok(await until(() => c.run(`BK.app.menus.screen?.spec.name === 'howto'`), 30000), 'one of its links reaches the window that is open');
+    note('screen', await c.run('BK.app.menus.screen?.spec.name'));
+
+    // the Share window
+    if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {
+      await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Billionaire Kart', text: 'Join my room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
+      await sleep(2000); picture('share-menu');
+      keys('{DOWN}{DOWN}{ENTER}');
+      await sleep(6000); picture('share-window');
+      note('log', read().split('\n').filter(l => /share/.test(l)).join(' | '));
+      ok(/share: the Share window/.test(read()), 'Share opens Windows’ own window');
+      keys('{ESC}'); await sleep(1500); ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
+      ok(await until(() => c.run('!!window.__shared'), 60000), 'and the page hears how it ended: ' + JSON.stringify(await c.run('window.__shared')));
+    }
+
+    // called back to the room
+    const room = { code: 'BCDF', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', public: false, host: true, members: 1, capacity: 8, phase: 'lobby', title: 'Sam’s room', joined: null, holdMs: 120000 };
+    await tell(c, 'room.state', { room });
+    spawn('notepad', [], { detached: true, stdio: 'ignore' }).unref();
+    if (await until(() => c.run('!document.hasFocus()'), 15000)) {
+      await tell(c, 'room.state', { room: { ...room, members: 2, joined: 'Kim' } });
+      ok(await until(() => /room news: joined 1/.test(read()), 5000), 'a friend who joins is news while another window is in front');
+      await sleep(1500); picture('joined');
+      await tell(c, 'room.state', { room: { ...room, members: 2, joined: 'Kim', phase: 'track' } });
+      ok(await until(() => /room news: starting/.test(read()), 5000), 'and so is the start');
+      await sleep(1500); picture('starting');
+      note('log', read().split('\n').filter(l => /notification|room news/.test(l)).join(' | '));
+    } else note('no other window took the keyboard: the news was not tried');
+    spawnSync('taskkill', ['/f', '/im', 'notepad.exe']);
+
+    // the graphics process dies twice
+    const drawing = async () => { const f = () => c.run('BK.gfx.renderer.getContext().isContextLost() ? 0 : BK.gfx.renderer.info.render.frame'); const a = await f(); await sleep(4000); const b = await f(); return b && b !== a; };
+    for (const n of ['once', 'twice']) { c.browser('Browser.crashGpuProcess'); await sleep(5000); ok(await until(drawing, 40000), `the graphics process dies ${n}, and the game draws again`); }
+    ok(/process gone: GPU/.test(read()), 'and the log says so');
+    const details = await c.run(`import('/src/platform/bridge.js').then(b => b.request('app.details')).then(r => r.value.text)`);
+    ok(/^Billionaire Kart \d/.test(details) && /System: Windows, 10\.0\.\d+/.test(details), 'Copy details: ' + details.split('\n').slice(0, 4).join(' / '));
+    note('sound outputs', await c.run(`navigator.mediaDevices.enumerateDevices().then(l => l.filter(d => d.kind === 'audiooutput').map(d => d.label).join('; ') || 'none')`));
+  } finally {
+    if (child) spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]);
+    h.setKeys(was);
+    if (existsSync(file)) cpSync(file, join(OUT, 'app.log'));
+  }
+}
+
+try { await ({ helper, installer, app }[what] || (() => { throw new Error('which: helper, installer, or app'); }))(); } catch (e) { ok(false, `${what}: ${e?.stack || e}`); }
+console.log(fails ? `windows-check ${what}: ${fails} failed` : `windows-check ${what}: all good`);
+process.exit(fails ? 1 : 0);

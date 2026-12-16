@@ -4,7 +4,7 @@
    docs/native/offline-updates.md). Only online play uses the network. The page talks to the app
    only through window.BKShell (preload.js); every message is checked here for its sender frame and origin.
    Architecture: native design 20-architecture.md sections 3, 5, and 10.3. */
-const { app, BrowserWindow, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, crashReporter, protocol, ipcMain, session, shell, net, powerMonitor, powerSaveBlocker, Menu, systemPreferences, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -19,31 +19,33 @@ const { WindowControl } = require('./window');
 const { smokeOptions, Smoke, SOFTWARE_GL } = require('./smoke');
 const { readMessage } = require('./message');
 const { chosenUnits } = require('./units');
+const { Graphics } = require('./graphics');
+const { LogFile } = require('./log');
+const { detailsText } = require('./details');
+const { mayName } = require('./sound');
 const pkg = require('./package.json');
-const FEATURES = ['./mac', './app-update'].map(f => require(f));   // see kit, below
+const { loadHelper } = require('./winhelp');
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
 const BUNDLED = 'bkapp://game';
 const DEBUG_LIVE_RE = /^http:\/\/localhost:\d{2,5}$/;
 
-/* Facts about this machine. A Steam Deck (env SteamDeck=1, or Valve's board on Linux) is a handheld: it starts full
-   screen and offers no window control (3.1, 3.6.7, 9.4). */
+/* Facts about this machine. A handheld (a Steam Deck in gaming mode: form.js) starts full screen and offers no window
+   control (3.1, 3.6.7, 9.4). */
 const OS = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platform] || 'linux';
-const FORM = (() => {
-  if (process.env.SteamDeck === '1') return 'handheld';
-  if (process.platform === 'linux') {
-    try { if (fs.readFileSync('/sys/devices/virtual/dmi/id/board_vendor', 'utf8').trim() === 'Valve') return 'handheld'; } catch {}
-  }
-  return 'desktop';
-})();
-const UNITS = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
+const FORM = require('./form').formOf(process.env);
+const unitsChosen = chosenUnits(key => systemPreferences.getUserDefault(key, 'string'));
+let units = null;             // BKShell.units, once known: before the first page loads
 const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not update its own game (scripts/package.mjs)
-const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
+const CAPS = ['store', ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'graphicsLost', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
-const log = (...a) => console.log('[bk]', ...a);
+let logFile = null;           // log.js, once the app knows whose folder it is in
+const log = (...a) => { console.log('[bk]', ...a); logFile?.write(...a); };
+const helper = loadHelper({ dev: DEV, log });   // Windows' own calls (winhelp.js), or null
 const logged = new Set();
 const logOnce = (...a) => { const k = a.join(' '); if (!logged.has(k)) { logged.add(k); log(...a); } };
 
@@ -95,12 +97,26 @@ if (DEV && !SMOKE && app.commandLine.hasSwitch('user-data-dir')) {
   if (path.isAbsolute(dir)) app.setPath('userData', dir);
 }
 
+if (!SMOKE) {
+  crashReporter.start({ uploadToServer: false });   // crash files stay in the player's own folder (userData/Crashpad)
+  logFile = new LogFile({ dir: path.join(app.getPath('userData'), 'logs') });
+  log(`start: app ${app.getVersion()} (${pkg.buildNumber || 1}), ${process.platform} ${process.getSystemVersion()} ${process.arch}`);
+  process.on('uncaughtExceptionMonitor', e => log('broken:', e));
+}
+
 const GAME = DEV ? (path.isAbsolute(env.BK_GAME_DIR || '') ? env.BK_GAME_DIR : path.join(__dirname, 'game')) : path.join(process.resourcesPath, 'game');
 const DEV_PROBE = path.join(__dirname, '..', 'shared', 'probe.html');   // the bridge probe, at bkapp://game/__dev/probe.html only when unpackaged
 const ICON = DEV ? path.join(__dirname, 'icons', 'icon.png') : path.join(process.resourcesPath, 'icon.png');   // Linux window and desktop entry
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'bkapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 app.commandLine.appendSwitch('force_high_performance_gpu');
+if (process.platform === 'win32' && !DEV && !process.windowsStore) {   // what the installer's shortcut says too (scripts/installer.iss): notifications and the jump list go by it
+  app.setAppUserModelId('OkGoDoIt.BillionaireKart');
+  app.setToastActivatorCLSID('{A5856508-F16C-4D5E-98AB-F3D59072ED1D}');
+}
+app.disableDomainBlockingFor3DAPIs();   // else a second lost picture within two minutes is the last (graphics.js)
+const graphics = new Graphics({ file: path.join(app.getPath('userData'), 'graphics.json'), electron: process.versions.electron, status: () => app.getGPUFeatureStatus().webgl, log });
+if (!SMOKE) for (const [k, v] of graphics.switches()) app.commandLine.appendSwitch(k, v);
 
 let win = null;
 let store = null;
@@ -126,11 +142,20 @@ let awakeId = null;           // the powerSaveBlocker holding it
 const commands = new Map();
 const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
+  helper,
   get win() { return win; },
+  details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
+    session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
   get screen() { return lastScreen; },         // the page's app.state
   on: (cmd, fn) => { commands.set(cmd, [...(commands.get(cmd) || []), fn]); },
   link: (url, source = 'menu') => takeLink(url, source),   // a game link, by default from the app's own menus
 };
+
+/* The friends' room the player is in, as a link: a page or an app that has to start again goes back to it, and the server still
+   holds the seat. */
+let friends = null;
+kit.on('room.state', a => { friends = a.room && !a.room.public ? links.fromPage(a.room.url, liveOrigin) : null; });
+const backToRoom = () => { if (friends) launchUrl = friends; };
 
 if (SMOKE) start();   // a smoke run is its own instance, beside a player's running game
 else if (!app.requestSingleInstanceLock()) app.quit();
@@ -144,6 +169,7 @@ function start() {
   });
   app.on('open-url', (e, url) => { e.preventDefault(); if (!SMOKE) takeLink(links.fromScheme(url, liveOrigin), 'scheme'); });   // macOS; before ready
   app.on('window-all-closed', () => app.quit());
+  app.on('child-process-gone', (_e, d) => graphics.gone(d));
   app.on('web-contents-created', (_e, wc) => {
     wc.on('will-attach-webview', e => e.preventDefault());
     wc.setWindowOpenHandler(({ url }) => {
@@ -159,20 +185,21 @@ function ready() {
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
   // On Linux the system finds the handler through a desktop entry, which a plain folder does not install: the app
-  // writes its own (hidden from menus) next to the user's other applications.
+  // writes its own (linux-entry.js). A copy from Steam is in the menus through Steam, so its entry is only for links.
   if (!DEV && !SMOKE) {
     if (process.platform === 'linux') {
-      const r = links.installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON });
+      const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
     if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
-  store = new SaveStore(saveDir({
+  const saves = saveDir({
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
-  }), { log });
+  });
+  store = new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
   log('save folder', store.dir, `(${store.items.size} keys)`);
 
   versions = new GameVersions({ shipped: GAME, dir: path.join(app.getPath('userData'), 'game'), enabled: !noUpdates, origin: liveOrigin, fetch: (u, o) => net.fetch(u, o), log });
@@ -204,7 +231,7 @@ function ready() {
     saving.add(file);
     item.setSavePath(file);
     log('download', path.basename(file), item.getMimeType(), item.getTotalBytes() + ' bytes');
-    item.once('done', (_d, state) => { saving.delete(file); log('download', state, file); });
+    item.once('done', (_d, state) => { saving.delete(file); log('download', state, path.basename(file)); });
   });
   win = new BrowserWindow({
     width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: true, title: 'Billionaire Kart',
@@ -225,7 +252,7 @@ function ready() {
     smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
     smoke.attach(win);
     wc.on('did-finish-load', () => log('smoke: page loaded', wc.getURL()));
-    app.on('child-process-gone', (_e, d) => { log('smoke: child process gone', d.type, d.reason); if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
+    app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU') smoke.problem('GPU process gone: ' + d.reason); });
     wc.on('console-message', e => smoke.onConsole(e.level, e.message, e.sourceId));
     Menu.setApplicationMenu(null);
   } else {
@@ -252,11 +279,15 @@ function ready() {
     if (smoke && isMainFrame && code !== -3) smoke.onFailLoad(code, url);
     if (isMainFrame) ctl.onFailLoad(code);
   });
+  if (!SMOKE) {
+    let told = 0;   // what went wrong in the page, for the log: the first of it says the most
+    wc.on('console-message', e => { if (e.level === 'error' && told++ < 50) log('page error:', e.message, `${String(e.sourceId || '').split('/').pop()}:${e.lineNumber}`); });
+  }
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
     booted = false; lastScreen = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
-    if (d.reason !== 'clean-exit') { device.webProcessEnded(); ctl.onCrash(d.reason); }
+    if (d.reason !== 'clean-exit') { device.webProcessEnded(); backToRoom(); ctl.onCrash(d.reason); }
   });
 
   let blurredAt = 0;
@@ -300,7 +331,10 @@ function ready() {
     },
     onStopped: askAfterCrashes,
   });
-  session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}).finally(() => ctl.start());
+  Promise.all([
+    session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
+    unitsChosen.then(u => { units = u; }),
+  ]).then(() => ctl.start());
 }
 
 /* ---- bridge -------------------------------------------------------------------------------------------------- */
@@ -316,8 +350,8 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 
 function bootData() {
   return {
-    v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : 'direct',
-    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units: UNITS,
+    v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : pkg.store || 'direct',
+    shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields,
   };
@@ -341,9 +375,11 @@ function onMessage(from, raw) {
     case 'app.boot': case 'app.bootFailed': case 'app.ready':
       if (m.cmd !== 'app.boot') log('page', m.cmd, from, args.reason || '');
       // only now has the page taken its launchUrl: a version that does not start leaves the link to the one before it
-      if (m.cmd === 'app.ready') launchDelivered();
+      if (m.cmd === 'app.ready') { launchDelivered(); graphics.ready(); }
       if (smoke) { if (m.cmd === 'app.ready') smoke.onReady(); else if (m.cmd === 'app.bootFailed') smoke.onBootFailed(args.reason); }
+      if (m.cmd === 'app.bootFailed' && !smoke && !graphics.canDraw) return noPicture();   // no version of the game could start
       return ctl.onMessage(m.cmd, `${args.reason || ''} ${args.detail || ''}`);
+    case 'app.graphicsLost': return noPicture();
     case 'app.quit':
       log('quit (from the game)');
       return app.quit();
@@ -395,6 +431,23 @@ function onMessage(from, raw) {
   }
 }
 
+/* The game has no picture and gets none by itself (graphics.js). */
+function noPicture() {
+  const what = graphics.lost();
+  backToRoom();
+  if (what === 'reload') return ctl.start('graphics lost');
+  if (what === 'restart') return restart('graphics lost');
+  ctl.stop();   // asks, below
+}
+
+/* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
+function restart(why) {
+  log('starting again:', why);
+  app.relaunch({ args: [...links.withoutLinks(process.argv.slice(1)), ...(friends ? [friends.replace(liveOrigin, links.SCHEME + '://open')] : [])] });
+  app.quit();
+  setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting
+}
+
 /* The page kept crashing and the app stopped reloading it (amendment 4): the window would be empty, so the player is
    asked, in the system's own dialog (there is no page to draw one), whether to reload or quit. DRAFT strings. */
 let stoppedAsk = null;
@@ -402,13 +455,14 @@ function askAfterCrashes() {
   if (!win || win.isDestroyed() || stoppedAsk) return;
   const ask = stoppedAsk = new AbortController();
   log('the game stopped: asking Try again or Quit');
-  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit'],
+  dialog.showMessageBox(win, { type: 'warning', title: 'Billionaire Kart', message: 'The game stopped.', buttons: ['Try again', 'Quit', 'Copy details'],
     defaultId: 0, cancelId: 0, noLink: true, signal: ask.signal }).then(({ response }) => {
     stoppedAsk = null;
     // Quit first, aborted or not: when the dialog closes, Windows and Linux can give the window its focus before this
     // answer, and focus reloads and aborts. An aborted dialog answers cancelId (Try again), so 1 is always a real press.
     if (response === 1) { log('quit (the game stopped)'); return app.quit(); }
-    if (!ask.signal.aborted) ctl.reload();
+    if (response === 2) { clipboard.writeText(kit.details()); return askAfterCrashes(); }
+    if (!ask.signal.aborted) { if (graphics.canDraw) ctl.reload(); else restart('asked for'); }
   }, () => { stoppedAsk = null; });
 }
 
@@ -431,13 +485,14 @@ function launchDelivered() {
    carries it as launchUrl. The page decides what it means and when, and never interrupts a race for it. */
 function takeLink(url, source) {
   if (!url) return;
-  log('link', source, booted ? '(to the page)' : '(for the next page)', url.slice(0, 200));
+  log('link', source, booted ? '(to the page)' : '(for the next page)', links.kind(url));
   if (booted) send('link.open', { url, source });
   else launchUrl = url;
 }
 
 /* Smoke mode: one line of JSON on stdout (and in the --smoke=<file>.json file), then exit. */
 function smokeReport(line, code) {
+  if (OS === 'windows') line = { ...line, helper: !!helper };   // the native part is in the package and loads
   const text = JSON.stringify(line);
   if (SMOKE.out) { try { fs.writeFileSync(SMOKE.out, text + '\n'); } catch (e) { log('smoke: could not write', SMOKE.out, String(e)); } }
   try { fs.writeSync(1, text + '\n'); } catch {}
@@ -492,7 +547,8 @@ function setPermissions(ses) {
     cb(ok);
   });
   ses.setPermissionCheckHandler((_wc, perm, requestingOrigin, d) =>
-    permissionOk(perm, d.requestingUrl || requestingOrigin, d.isMainFrame, d.mediaType ? [d.mediaType] : []));
+    permissionOk(perm, d.requestingUrl || requestingOrigin, d.isMainFrame, d.mediaType ? [d.mediaType] : [])
+    || (mayName(perm, d.mediaType) && d.isMainFrame && ALLOWED.has(origin(d.requestingUrl || requestingOrigin))));
 }
 
 /* ---- the game on bkapp://game, from the version that is running --------------------------------------------------- */

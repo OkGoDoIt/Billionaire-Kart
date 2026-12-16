@@ -100,7 +100,8 @@ function read(code) {
 /** The same code, whatever the short names its local variables were given? They depend on how often each letter occurs
     in the file, strings included, so other words give other names: each must stand for one name of the other file. */
 function sameCode(a, b) {
-  const tokens = code => code.match(/[\w$]+|[^\w$\s]/g) || [], x = tokens(a), y = tokens(b), to = new Map(), from = new Map();
+  // { z } in one may be { z: I } in the other, so every such name is written out twice
+  const tokens = code => code.replace(/(?<=[{,])([A-Za-z_$][\w$]*)(?=[,}=])/g, '$1:$1').match(/[\w$]+|[^\w$\s]/g) || [], x = tokens(a), y = tokens(b), to = new Map(), from = new Map();
   if (x.length !== y.length) return false;
   for (let i = 0; i < x.length; i++) {
     if (x[i] === y[i]) continue;

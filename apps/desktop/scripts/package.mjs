@@ -43,6 +43,8 @@ if (!platform || !ARCHES[platform].includes(arch)) {
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
 const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
+/* BK_STORE=steam BK_STEAM_APP_ID=<id>: the package for Steam (scripts/steam.mjs). */
+const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
 
 /* The files of the app itself (inside app.asar): package.json and every .js file beside it. Everything else in this folder
    (tests, scripts, the game copy, node_modules: the app has no runtime dependencies) stays out. */
@@ -81,7 +83,7 @@ const [dir] = await packager({
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, ...steam?.fields }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
@@ -112,6 +114,7 @@ const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === '
 await flipFuses(binary, fuses);
 const wire = await getCurrentFuseWire(binary);
 if (platform === 'linux') (await import('../linux/finish.mjs')).finish(dir);   // the program behind its launcher
+steam?.add(dir);
 step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
 
 // 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and

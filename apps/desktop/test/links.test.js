@@ -29,6 +29,7 @@ test('only paths the game reads are taken', () => {
     assert.equal(fromScheme(bad, LIVE), null, bad);
   assert.equal(fromScheme('bkart://open/t/silicon-valley/', LIVE), LIVE + '/t/silicon-valley/');
   assert.equal(fromScheme('bkart://open/play?room=BCDF', LIVE), LIVE + '/play?room=BCDF');
+  assert.equal(fromScheme('bkart://open/r/BCDF?i=abcdefghij', LIVE), LIVE + '/r/BCDF?i=abcdefghij');
   assert.equal(fromScheme('bkart://open/playground', LIVE), null);
 });
 

@@ -684,12 +684,12 @@
           "name": "International Waters · 150cc Time Trial"
         }
       ],
-      "bk.tt150_wework-memorial": [
+      "bk.tt150_coworking": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_wework-memorial-en-US",
+          "localID": "bk.tt150_coworking-en-US",
           "locale": "en-US",
           "name": "WeWere Memorial · 150cc Time Trial"
         }
@@ -704,12 +704,12 @@
           "name": "Boring Tunnel GP · 150cc Time Trial"
         }
       ],
-      "bk.tt150_apple-park": [
+      "bk.tt150_cupertino": [
         {
           "formatterOverride": null,
           "formatterSuffix": null,
           "formatterSuffixSingular": null,
-          "localID": "bk.tt150_apple-park-en-US",
+          "localID": "bk.tt150_cupertino-en-US",
           "locale": "en-US",
           "name": "Cupertino Circuit · 150cc Time Trial"
         }
@@ -845,7 +845,7 @@
         "scoreRangeStart": "8700",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_wework-memorial",
+        "vendorIdentifier": "bk.tt150_coworking",
         "visibility": "SHOW_FOR_ALL"
       },
       {
@@ -869,7 +869,7 @@
         "scoreRangeStart": "6800",
         "scoreSortType": "ASC",
         "submissionType": "BEST_SCORE",
-        "vendorIdentifier": "bk.tt150_apple-park",
+        "vendorIdentifier": "bk.tt150_cupertino",
         "visibility": "SHOW_FOR_ALL"
       }
     ]

@@ -32,7 +32,8 @@ final class ServicesTests: XCTestCase {
 
     func testLeaderboardIdsAndScores() {
         XCTAssertEqual(GameCenterIds.boardFloorMs.count, 13)
-        XCTAssertEqual(ServiceIds.leaderboard("tt150_apple-park"), "bk.tt150_apple-park")
+        XCTAssertEqual(ServiceIds.leaderboard("tt150_davos"), "bk.tt150_davos")
+        XCTAssertEqual(ServiceIds.leaderboard("tt150_apple-park"), "bk.tt150_cupertino")   // no company's name in an id that can never change
         XCTAssertNil(ServiceIds.leaderboard("tt100_apple-park"))
         XCTAssertNil(ServiceIds.leaderboard("apple-park"))
         let floor = GameCenterIds.boardFloorMs["tt150_apple-park"]!

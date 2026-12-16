@@ -369,3 +369,6 @@ Written on 16 December 2026. The owner asked that the apps stop asking and waiti
     iPhone app then asks for portrait. The page no longer reads `orientation.lock`; the apps go on announcing it for older pages.
 53. **The reminder to turn the phone** is a race hint at the bottom, for five seconds, on a screen whose short side is under 600
     points: every phone and a closed iPhone Duo (466), not an opened one (669) or an iPad mini (744). A player sees it five times at most.
+54. **Online is always on an app's main menu,** whatever the server does. Pressed while it cannot be reached, it opens the hub's
+    "Can't reach the online server" with Try again and Back. A browser shows it only when the server answers, as before.
+55. **Android pauses for a lost window focus only when it lasts 0.4 s,** because the focus also goes for a moment as the screen turns.

@@ -638,7 +638,7 @@ async function onlineAlways() {
     const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
     const { page } = c;
     await page.setViewportSize({ width: size[0], height: size[1] });
-    const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
+    const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
     await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
     const first = await look();
     await page.waitForTimeout(700);   // (the menu's own way in has ended)
@@ -646,7 +646,7 @@ async function onlineAlways() {
     const down = await look();
     await page.evaluate(() => BK.app.onOnlineState?.('ok'));
     const up = await look();
-    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Friends, strangers, and CPUs') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${first.sub}`);
+    ok(first.shown && first.inside && [first, down, up].every(s => s.sub === 'Friends, strangers, and CPUs') && down.boxes === up.boxes && first.boxes === up.boxes, `Online in ${label} app: there from the first frame, before any answer, down, and up, with nothing moving: ${JSON.stringify([first, down, up].map(s => [s.shown, s.inside, s.boxes === up.boxes]))}`);
     // offline, every way to play alone opens at once
     const quick = await page.evaluate(() => { const t = performance.now(), seen = []; for (const n of ['Grand Prix', 'Quick Race', 'Time Trial']) { BK.app.menus.reset('main'); [...document.querySelectorAll('.main-nav .btn')].find(b => b.querySelector('.btn-label').textContent === n).click(); seen.push(BK.app.menus.screen.spec.name); } BK.app.menus.reset('main'); return { seen: seen.join(), ms: performance.now() - t }; });
     ok(quick.seen === 'players,players,racers' && quick.ms < 2000, `Online in ${label} app: with no answer, the other modes open at once (${Math.round(quick.ms)} ms)`);

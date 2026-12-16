@@ -772,8 +772,13 @@ export class Menus {
     // the key and button mappings live on their own screens (below); these rows are the doors
     const door = (label, what, screen) => h('button', { class: 'opt', 'data-f': true, onclick: () => this.open(screen) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
+    // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
+    // only a controller has the plain switch, as everywhere else
+    const flicks = touch && Input.motionSupported() && !(A.input.motion.enabled && !A.input.motion.available);
+    const tricksRow = flicks ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']]) : cycle('Automatic tricks', 'autoTrick', onoff);
     const live = () => {
       keyRow.hidden = !hasKeyboard(); padRow.hidden = !A.input.hasPad();
+      tricksRow.hidden = touch && !flicks && !A.input.hasPad();
       vibRow.hidden = !vibShown(); tvRow.hidden = !tvShown();
       if (this.screen?.spec.name === 'options' && this.focusEl?.hidden) this.focus(this.screen.el.querySelector('[data-f]:not(.back)'), false);
     };
@@ -784,10 +789,6 @@ export class Menus {
       const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.label === 'Install app' ? 'Install' : 'Guide')));
       return row;
     };
-    // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there, and everywhere else, the plain switch
-    const tricksRow = () => touch && Input.motionSupported() && !(A.input.motion.enabled && !A.input.motion.available)
-      ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']])
-      : cycle('Automatic tricks', 'autoTrick', onoff);
     // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
     /* the App Store's edition: the switch for play statistics, which starts on */
     const statsRow = () => {
@@ -808,7 +809,7 @@ export class Menus {
       P.fullscreen.supported && fullScreenRow(),
       installRow(),
       keyRow, padRow,
-      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
+      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
       store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu

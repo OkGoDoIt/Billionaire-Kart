@@ -1363,12 +1363,12 @@ try {
     const cases = [
       ['app tv', { form: 'tv', platform: 'android', os: 'android' }, true, { title: 'Press any button', chips: '', controls: 'Steer Left or Right', tips: 'Follow closely', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
       ['app handheld', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, { title: 'Press any button', chips: '', controls: 'Steer Left stick or D-pad', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: '', controls: 'Accelerate W', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['app desktop', { form: 'desktop', platform: 'desktop', os: 'windows' }, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
       ['app phone', { form: 'phone' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', tips: 'Collect coins', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
       ['app tablet', { form: 'tablet', os: 'ipados' }, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
       // a browser: the same rule
       ['browser with touch', null, true, { title: 'Tap to start', chips: '', controls: 'Left thumb', cards: 'true,false,false,false', hint: ALONE, join: PADS }],
-      ['browser without touch', null, false, { title: 'Press any button', chips: '', controls: 'Accelerate W', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
+      ['browser without touch', null, false, { title: 'Press any button', chips: '', controls: 'Accelerate ↑W', tips: 'Trick off ramps', cards: 'true,true,true,true', hint: FOUR, join: KEYS }],
     ];
     for (const [label, shell, phone, want] of cases) {
       const c = await open({ shell, phone });
@@ -1473,7 +1473,7 @@ try {
       await page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('howto'); });
       const h0 = await how(); await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const h1 = await how(); await page.evaluate(() => [...document.querySelectorAll('.howto-head .chip')].at(-1).click()); await page.evaluate(() => window.__plug(false)); await wait(page, 150);
-      const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*W/.test(document.querySelector('.howto .panel').innerText));
+      const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
       ok(h0.chips === '' && h0.buttons === 'Done,See the items' && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
       await results(page);

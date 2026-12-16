@@ -51,13 +51,14 @@ export function strike(g, x0, x1, y, h, color = '#e0202a') {
 }
 
 /** Text panels packed into big canvases, one mesh per canvas. Redraws once the web fonts arrive.
-    place() bakes a panel into the page's static mesh; mesh() returns a standalone panel for things that move. */
-export function makeAtlas(group, { S = 2048, emissive = 0.3 } = {}) {
+    place() bakes a panel into the page's static mesh; mesh() returns a standalone panel for things that move.
+    cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black. */
+export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = {}) {
   const pages = [];
   const newPage = () => {
     const c = document.createElement('canvas'); c.width = c.height = S;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6, side: THREE.DoubleSide, alphaTest: cutout ? 0.5 : 0 });
     const p = { c, g: c.getContext('2d'), tex, mat, pos: [], nrm: [], uv: [], x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
   };
   newPage();

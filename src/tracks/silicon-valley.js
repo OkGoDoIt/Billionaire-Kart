@@ -683,13 +683,13 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const cp = { ...p, ...xz(local(p, 0, -9, 0)) }; cp.y = track.terrainHeight(cp.x, cp.z);
     legs(cp, 16, 18);
     const cy = cp.y + 17, CR = 4.2;
-    const face = sign('clock', 512, 512, (g, w, h) => {
+    const round = S.makeAtlas(group, { S: 512, cutout: true }), face = round.add(512, 512, (g, w, h) => {
       g.fillStyle = '#fffdf6'; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 4, 0, 7); g.fill();
       g.fillStyle = '#1a1d29'; g.font = `bold 84px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       [['12', 0], ['3', 3], ['6', 6], ['9', 9]].forEach(([s, k]) => { const a = k / 12 * Math.PI * 2; g.fillText(s, w / 2 + Math.sin(a) * w * 0.36, h / 2 - Math.cos(a) * h * 0.36); });
       for (let k = 0; k < 12; k++) if (k % 3) { const a = k / 12 * Math.PI * 2; g.beginPath(); g.arc(w / 2 + Math.sin(a) * w * 0.38, h / 2 - Math.cos(a) * h * 0.38, 10, 0, 7); g.fill(); }
     });
-    atlas.place(face, local(cp, 0, 0.1, cy), cp.yaw, CR * 2, CR * 2);
+    round.place(face, local(cp, 0, 0.1, cy), cp.yaw, CR * 2, CR * 2); round.flush();
     const rim = S.clockRim(CR); sc.place(rim, ...xzArgs(local(cp, 0, 0.15, 0)), { y: cy, yaw: cp.yaw }); bake.add(rim);
     const handMat = new THREE.MeshStandardMaterial({ color: 0xe23b3b, roughness: 0.4 });
     const hands = [[0.22, CR * 0.85, 9], [0.32, CR * 0.55, 0.75]].map(([wd, len, sp]) => {

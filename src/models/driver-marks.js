@@ -18,7 +18,7 @@ let t31 = null;
     (red, green, blue, yellow) trailing motion streaks. Drawn as a warped grid of
     cells so the wave is in the drawing, not faked with a skew. */
 const wavingFlag = () => t31 ??= canvasTex(256, 192, (g, w, h) => {
-  g.fillStyle = '#f2ede0'; rr(g, 4, 4, w - 8, h - 8, 20); g.fill();          // the woven patch
+  g.fillStyle = '#f2ede0'; g.fillRect(0, 0, w, h);                            // the woven patch, which is the cloth itself
   g.strokeStyle = '#b3a888'; g.lineWidth = 2; g.setLineDash([6, 5]);
   rr(g, 13, 13, w - 26, h - 26, 14); g.stroke(); g.setLineDash([]);          // stitching
   const P = (u, v) => [92 + u * 140 - (v - 0.5) * 10 * u,

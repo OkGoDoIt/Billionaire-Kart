@@ -70,15 +70,22 @@ export class App {
     try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!P.has('audioMix')) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!P.has('audioMix') && !this.blurred) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
     this.input.onHeld = () => this._turnScreen();
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._pauseRacing(); });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
     // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
     // the system Back button is Escape
     // headphones pulled out: an online race goes on without sound, until the next press
-    P.on('pause', d => { if (!(d.reason === 'headphones' && this.session?.net) && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
-    P.on('resume', () => this.audio?.resumeIfAllowed?.());
+    // while another window has the keyboard on a computer (reason 'blur'), only its return brings the sound back: the
+    // computer waking up, or the window coming into view, does not. A race that begins meanwhile pauses there (run())
+    this.blurred = false;
+    P.on('pause', d => {
+      if (d.reason === 'blur') this.blurred = true;
+      if (!(d.reason === 'headphones' && this.session?.net)) this._pauseRacing();
+      this.audio?.suspend?.(); this.input.stopRumble();
+    });
+    P.on('resume', d => { if (d.reason === 'blur') this.blurred = false; if (!this.blurred) this.audio?.resumeIfAllowed?.(); });
     P.on('back', () => this.onMenu('back', 'kb'));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
@@ -155,6 +162,7 @@ export class App {
       if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
+        if (this.blurred && !this.session?.net) this._pauseRacing();
       } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
@@ -557,6 +565,8 @@ export class App {
   quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
 
   /* ---------- pause ---------- */
+  /** Nobody is at the game any more: a race that is being driven stops here. */
+  _pauseRacing() { const s = this.session; if (s && !this.attract && s.phase === 'racing' && !s.paused && !this.menus.visible) this.pause(); }
   pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }
   resume() {
     this.menus.close(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');

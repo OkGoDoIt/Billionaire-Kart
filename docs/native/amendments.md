@@ -433,3 +433,6 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
     - `app.pause {reason: 'headphones'}`: what the player was listening with is gone. A race alone pauses. Online nobody can stop the race,
       so only the sound goes, until the next press.
 66. **After any `app.pause` the sound stays off** until `app.resume` or a press. New music used to start it again.
+67. **`app.pause {reason: 'blur'}` holds until `app.resume {reason: 'blur'}`** (both Mac apps, Windows, and Linux). Another window has the
+    keyboard, so no other reason brings the sound back, such as the computer waking up, and a race alone whose countdown ends
+    meanwhile pauses at its start. An online race goes on.

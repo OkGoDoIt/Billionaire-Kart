@@ -3,9 +3,11 @@
    mid-race and open it again, and go out of sight for 13 s; and the host's page stalls for 2.6 s. The other player's
    page records every kart ten times a second. It fails when a kart there goes back or stands still again, or when the
    player does not carry on from where the stand-in had the kart.
+   Then a page is closed and opened again with nobody there to stand in: one player with CPUs, the host after the guest
+   has left, and the guest while the host is out of sight. It fails when a kart is not where it was last seen, or behind it.
    Builds and starts the server itself on its own database, and stops and removes both.
 
-   Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall]
+   Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,lone-reload,left-reload,unseen-reload]
             [--hidden 13] [--port 5211] [--out dir] [--site dir] [--server dir] [--report]
      --hidden           seconds out of sight
      --site, --server   another checkout to take the game, or the (built) server, from: an older copy of either must
@@ -103,17 +105,23 @@ const CASES = {
   'host-stall': { who: 0, go: p => p.evaluate(() => { const t = performance.now(); while (performance.now() - t < 2600); }), back: async () => {} },
 };
 
-async function run(name, pages) {
-  const c = CASES[name], [A, B] = pages, p = pages[c.who], seer = pages[1 - c.who];
+/** A new race in a friends' room with these players, and CPUs for the rest, 18 s in. */
+async function race(pages, players = pages) {
+  const [A, B] = players;
   for (const q of pages) await q.evaluate(() => { const o = BK.app.online; if (o.room) o.leaveRoom(); if (o.inRace()) o.toScene(() => o.show('online')); });
   await A.waitForTimeout(1500);
   await A.evaluate(() => BK.app.online.create()); await until(A, () => !!BK.app.online.room);
   const code = await A.evaluate(() => BK.app.online.room.code);
-  await B.evaluate(c => BK.app.online.join(c), code); await until(B, () => !!BK.app.online.room);
-  await A.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'elon' })); await B.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' }));
-  await until(A, () => BK.app.online.room.members.length === 2 && BK.app.online.room.members.every(m => m.racer));
+  if (B) { await B.evaluate(c => BK.app.online.join(c), code); await until(B, () => !!BK.app.online.room); await B.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' })); }
+  await A.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'elon' }));
+  await until(A, n => BK.app.online.room.members.length === n && BK.app.online.room.members.every(m => m.racer), players.length);
   await A.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: true, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); c.send({ t: 'start' }); });
-  await Promise.all(pages.map(q => racing(q, 18)));
+  await Promise.all(players.map(q => racing(q, 18)));
+}
+
+async function run(name, pages) {
+  const c = CASES[name], p = pages[c.who], seer = pages[1 - c.who];
+  await race(pages);
   const me = await p.evaluate(() => BK.app.online.you), all = await seer.evaluate(() => BK.app.session.net.slots.map(s => ({ slot: s.slot, member: s.member, owner: s.owner })));
   const own = all.find(s => s.member === me).slot, slots = all.filter(s => s.owner === me).map(s => s.slot);
   const state = q => q.evaluate(i => { const s = BK.app.session, k = s.race.karts[i]; return { t: s.race.time, rd: k.raceDistance, lap: k.lap, item: k.item, v: k.speed, mine: !k.puppet, rank: k.rank }; }, own);
@@ -143,6 +151,55 @@ async function run(name, pages) {
   else ok(s.moves === slots.length * 2, `${name}: every kart changes hands twice, out and back`);
 }
 
+/* ---------- nobody there to stand in ---------- */
+const LONE = {
+  'lone-reload': { players: 1, who: 0, before: async () => {} },
+  'left-reload': { players: 2, who: 0, before: async ([, B]) => { await B.evaluate(() => { const o = BK.app.online; o.leaveRoom(); o.toScene(() => o.show('online')); }); } },
+  'unseen-reload': { players: 2, who: 1, before: ([A]) => setHidden(A, true) },
+};
+async function runLone(name, pages) {
+  const c = LONE[name], p = pages[c.who], unseen = name === 'unseen-reload' ? pages[0] : null;
+  await race(pages, pages.slice(0, c.players));
+  await c.before(pages);
+  await until(p, () => BK.app.session.race.karts.every(k => !k.puppet)); await sleep(3000);
+  const [own, L, ids] = await p.evaluate(() => { const r = BK.app.session.race; return [r.players[0].slot, r.track.length, r.karts.map(k => k.racer.id)]; });
+  const samples = q => q.evaluate(() => seen);
+  await record(p); await sleep(1000);
+  await p.screenshot({ path: join(out, `${name}-before.jpg`), type: 'jpeg', quality: 80 });
+  const before = await samples(p);
+  await p.goto('about:blank'); await sleep(2000); await online(p);
+  // from the first picture of the race on, caught up or not
+  await until(p, () => BK.app.session?.net && !BK.app.attract && BK.app.session.net.n > 200); await record(p);
+  await p.waitForTimeout(900); await p.screenshot({ path: join(out, `${name}-back.jpg`), type: 'jpeg', quality: 80 });
+  await sleep(6000);
+  const after = await samples(p), last = before.at(-1), first = after[0], end = after.at(-1);
+  const place = (s, i) => s.k.filter(k => k[0] > s.k[i][0]).length + 1, row = s => s.k.map((k, i) => `${ids[i]} ${k[0].toFixed(0)}`).join(', ');
+  const s = study(after, ids.map((_, i) => i), L), gone = first.t - last.t;
+  console.log(`\n${name}: ${before.length} samples before, ${after.length} after; away for ${f1(gone)} s`);
+  console.log(`      the player's kart: ${f1(last.k[own][0])} m, lap ${last.k[own][3]}, place ${place(last, own)}, item ${last.k[own][4]} at ${f1(last.t)} s; back at ${f1(first.k[own][0])} m, lap ${first.k[own][3]}, place ${place(first, own)}, item ${first.k[own][4]} at ${f1(first.t)} s; ${f1(end.k[own][0])} m at ${f1(end.t)} s`);
+  console.log(`      before: ${row(last)}\n      back:   ${row(first)}`);
+  ok(first.k.every((k, i) => k[0] > last.k[i][0] - 2 && k[3] >= last.k[i][3]), `${name}: no kart is behind where it was last seen`);
+  // the player's own kart has rolled out and is in its driver's hands again; the CPU karts have never stopped
+  ok(first.k.every((k, i) => k[0] > last.k[i][0] + (i === own ? 0 : gone * 10) && k[0] < last.k[i][0] + gone * 50), `${name}: every kart has gone on from there for as long as the page was away`);
+  // it may have rolled into the wall of a bend, and has to back away first
+  const best = Math.max(...after.slice(10).map((a, i) => a.k[own][0] - after[i].k[own][0]));
+  console.log(`      furthest back between two samples ${f1(s.back)} m; the player's kart covers ${f1(best)} m in its best second`);
+  ok(s.back < 5 && best > 15, `${name}: no kart goes back, and the player drives on`);
+  let host = null;
+  if (unseen) {
+    await setHidden(unseen, false);
+    await until(unseen, () => { const s = BK.app.session, n = s.net; return !s.race.players[0].puppet && (n.conn.now() - n.startAt) * 0.06 - n.n < 15; }, null, 20000);
+    await record(unseen); await sleep(2000);
+    host = { seen: await samples(unseen), own: await unseen.evaluate(() => BK.app.session.race.players[0].slot) };
+    const there = await unseen.evaluate(() => BK.app.session.race.karts.map(k => k.raceDistance)), here = await p.evaluate(() => BK.app.session.race.karts.map(k => k.raceDistance));
+    const apart = Math.max(...here.map((v, i) => Math.abs(v - there[i])));
+    await unseen.screenshot({ path: join(out, `${name}-host.jpg`), type: 'jpeg', quality: 80 });
+    console.log(`      the host's screen when it comes back: ${row(host.seen[0])}; the two screens at most ${f1(apart)} m apart 2 s later`);
+    ok(host.seen[0].k.every((k, i) => k[0] > end.k[i][0] - 5) && apart < 25, `${name}: the host comes back to the same race`);
+  }
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ name, ids, own, before, after, host }));
+}
+
 try {
   if (await fetch(BASE + 'healthz').then(() => true, () => false)) throw new Error(`something else is using port ${PORT}`);
   if (!opt.server) execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -156,6 +213,7 @@ try {
   const pages = [await player('host'), await player('guest')];
   for (const p of pages) await online(p);
   for (const name of Object.keys(CASES)) if (!only || only.includes(name)) await run(name, pages);
+  for (const name of Object.keys(LONE)) if (!only || only.includes(name)) await runLone(name, pages);
 } catch (e) { fails++; console.error(`FAIL  ${e.stack || e}`); }
 finally { await browser?.close().catch(() => {}); }
 console.log(fails ? `\nnet-check pages: ${fails} FAILED` : '\nnet-check pages: ok');

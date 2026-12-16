@@ -159,7 +159,7 @@ class Device {
     this.script = null;            // (kart, n) => input | undefined: overrides the autopilot
     this.rec = this.race.karts.map(() => ({ x: [], z: [], y: [], s: [], fin: [], own: [], rescue: [], hitT: [], ff: [], shrink: [], play: [] }));
     this.hits = this.race.karts.map(() => []); this.seen = this.race.karts.map(() => []); this.explosions = []; this.dodged = []; this.ff = 0; this.nan = 0;
-    this.events = [];
+    this.events = []; this.took = [];   // took: where each kart was when this device took it over
   }
   _deliver(fn) { if (this.frozen) this.held.push(fn); else fn(); }
   freeze() { this.frozen = true; }
@@ -175,6 +175,7 @@ class Device {
     while (net.n < target) {
       const inputs = [];
       for (const k of race.players) {
+        if (ff) continue;   // the game gives its karts no input while it catches up (RaceSession._frameOnline)
         const s = this.script?.(k, net.n);
         inputs[k.playerIndex] = s || (k.puppet ? undefined : this.pilots.get(k.slot).think(STEP));
       }
@@ -187,6 +188,7 @@ class Device {
     const race = this.race;
     for (const k of race.karts) {
       const r = this.rec[k.slot];
+      if (!k.puppet && !r.own[n - 1]) this.took.push({ n, slot: k.slot, x: k.x, z: k.z, rd: k.raceDistance, lap: k.lap, item: k.item });
       r.shrink[n] = k.shrinkT > 0 ? 1 : 0; r.x[n] = k.x; r.z[n] = k.z; r.s[n] = k.hit.s; r.fin[n] = k.finished; r.y[n] = k.y; r.own[n] = k.puppet ? 0 : 1; r.rescue[n] = k.rescueT > 0 ? 1 : 0; r.hitT[n] = k.hitT; r.ff[n] = ff ? 1 : 0; r.play[n] = k.puppet ? this.net.pp[k.slot].t : null;
       if (!Number.isFinite(k.x + k.y + k.z + k.yaw + k.vx + k.vz)) this.nan++;
       for (const e of k.events) {
@@ -218,11 +220,11 @@ class World {
     this.dev = Object.fromEntries(this.devices.map(d => [d.id, d]));
   }
   note(s) { if (this.verbose) console.log(`  [${(this.sched.t / 1000).toFixed(2)} s] ${s}`); }
-  /** A device's page is closed; `back` ms later it is opened again. */
-  reload(id, back) {
+  /** A device's page is closed; `back` ms later it is opened again (never, when left out). */
+  reload(id, back = null) {
     const old = this.dev[id], i = this.devices.indexOf(old);
     old.conn.close(); old.net.dispose(); this.relay.detach(id); old.gone = true; this.devices.splice(i, 1);
-    this.sched.after(back, () => { const d = new Device(this, id, old.idx, { comesIn: true }); this.dev[id] = d; this.devices.splice(i, 0, d); });
+    if (back != null) this.sched.after(back, () => { const d = new Device(this, id, old.idx, { comesIn: true }); this.dev[id] = d; this.devices.splice(i, 0, d); });
   }
   /** Advance simulated time by ms, in 4 ms ticks; each device steps whenever its clock says so. */
   run(ms, stop = null) {
@@ -548,14 +550,27 @@ function checkAway() {
       `${name}: the kart goes on from where its stand-in had it`, atReturn ? `${was.toFixed(0)} m when it left; taken over at ${atReturn.rd[0].toFixed(0)} m (the other screen: ${atReturn.rd[1].toFixed(0)} m), lap ${atReturn.lap.join('/')}, item ${atReturn.item.join('/')}, ${atReturn.v.toFixed(0)} m/s` : 'never taken over');
     result(moves().every(n => n === 2), `${name}: its karts change hands twice, out and back`, moves().join(' '));
   }
-  // nobody else there to stand in: the race goes on from where the last snapshots left it
-  {
-    const w = new World({ latency: 80, slots: field({ humans: ['A'], cpus: 7 }) });
+  // nobody else there to stand in, so the karts stay with the device that has gone: every one goes on from its last snapshot
+  for (const [name, id, humans, before] of [
+    ['a lone player reloads', 'A', ['A'], () => {}],
+    ['the host reloads after the guest has gone', 'A', ['A', 'B'], w => w.reload('B')],
+    ['the guest reloads while the host is hidden', 'B', ['A', 'B'], w => w.dev.A.hide()],
+  ]) {
+    const w = new World({ latency: 80, slots: field({ humans, cpus: 8 - humans.length }) }), own = w.room.race.slots.find(s => s.member === id).slot;
     w.runTo(START);
-    const was = w.dev.A.race.karts.map(k => k.raceDistance);
-    w.reload('A', 7000); w.run(12000);
-    const now = w.dev.A.race.karts.map(k => k.raceDistance), d = now.map((v, i) => v - was[i]);
-    result(d.every(v => v > 30) && w.dev.A.race.karts.every(k => !k.puppet), 'away: a lone player reloads, and every kart goes on from where it was', `${Math.min(...was).toFixed(0)} to ${Math.max(...was).toFixed(0)} m before, ${Math.min(...now).toFixed(0)} to ${Math.max(...now).toFixed(0)} m 12 s later`);
+    before(w); w.run(4000);
+    w.reload(id, 7000);
+    const last = all.map(slot => decodeSnap(w.relay.latest.get(slot).frame));
+    w.run(13000);
+    const d = w.dev[id], took = all.map(slot => d.took.find(t => t.slot === slot)), now = d.race.karts.map(k => k.raceDistance);
+    const off = took.map((t, i) => t ? dist(t, last[i]) : Infinity);   // a step of driving is at most about 1 m
+    result(off.every(v => v < 2) && took.every((t, i) => t.lap === last[i].lap && t.item === last[i].item), `away: ${name}: every kart is taken over where it was last seen`,
+      `at most ${Math.max(...off).toFixed(1)} m from its last snapshot; the player's kart at ${took[own]?.rd.toFixed(0)} m (${last[own].rd.toFixed(0)} m), lap ${took[own]?.lap}/${last[own].lap}, item ${took[own]?.item}/${last[own].item}`);
+    result(now.every((v, i) => v > last[i].rd + 30), `away: ${name}: and goes on from there`, `${Math.min(...last.map(l => l.rd)).toFixed(0)} to ${Math.max(...last.map(l => l.rd)).toFixed(0)} m when the page closed, ${Math.min(...now).toFixed(0)} to ${Math.max(...now).toFixed(0)} m 13 s later`);
+    if (!w.dev.A.hidden) continue;
+    w.dev.A.show(); w.run(4000);
+    const there = w.dev.A.race.karts, here = d.race.karts, gap = Math.max(...all.map(i => Math.abs(there[i].raceDistance - here[i].raceDistance)));
+    result(gap < 12 && there.every((k, i) => k.raceDistance > now[i]), `away: ${name}: the host sees the same when it comes back`, `the player's kart at ${there[own].raceDistance.toFixed(0)} m (its own screen: ${here[own].raceDistance.toFixed(0)} m), at most ${gap.toFixed(1)} m apart`);
   }
   // a stalled page: the server cuts off a device that sends more than 400 frames in a second
   for (const ms of [1900, 2600, 6000]) {

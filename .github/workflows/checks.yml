@@ -143,6 +143,29 @@ jobs:
         timeout-minutes: 90
         run: node tools/platform-check.mjs
 
+  # The App Store's edition of the game (docs/native/app-store-edition.md): it builds, shows none of the names and
+  # pictures it must not carry, and races exactly as the website does. It belongs here and not with the apps because any
+  # edit to a line the edition changes can break it. No deploy waits for it.
+  store-edition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and check the App Store edition
+        run: node tools/edition-check.mjs store
+
   deploy:
     needs: sim-and-bot
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

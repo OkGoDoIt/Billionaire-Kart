@@ -42,6 +42,8 @@ const P = {
   platform: shell ? String(shell.platform || '') : 'web',
   os: shell ? String(shell.os || '') : browserPlatform(),
   get form() { return formFactor(); },
+  /** Back is a button (or a gesture) of the device itself, so every screen owes it an answer: Android, and any TV. */
+  get systemBack() { return !!shell && (P.platform === 'android' || P.form === 'tv'); },
   /** Where the app came from ('appstore', 'play', 'direct', …); '' in a browser. */
   store: shell ? String(shell.store || '') : '',
   version: shell ? (shell.shellVersion ?? null) : null,

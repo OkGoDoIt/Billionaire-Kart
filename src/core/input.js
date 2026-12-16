@@ -144,6 +144,7 @@ export class Input {
     this.motion = { enabled: false, available: false, seq: 0, dir: 0, at: -1e9, peak: { turn: 0, twist: 0, jolt: 0 } };
     this._tiltHist = []; this._tiltHoldUntil = 0;
     this.onMenu = null;                    // (action, device) => void
+    this.onSystemKey = null;               // (keydown event) => void, a key pressed with Cmd held
     this.onAnyInput = null;                // first interaction (to unlock audio)
     this.onPadLost = null; this.onPadFound = null; this.padsSeen = new Set();   // (index) => void, see _watchPads
     this.lastDevice = 'kb'; this.kbUsed = false; this.padPrev = [{}, {}, {}, {}]; this.padRepeat = [0, 0, 0, 0];
@@ -151,6 +152,10 @@ export class Input {
 
     addEventListener('keydown', e => {
       const code = keyCodeOf(e);
+      // with Cmd held a key is the system's (Cmd+W, Cmd+R, Cmd+M), never the game's; and macOS sends no keyup for a key
+      // let go while Cmd is down, so what was held is let go of here
+      const scrolls = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code) && !(e.target instanceof HTMLInputElement);
+      if (e.metaKey) { if (scrolls) e.preventDefault(); this.keys.clear(); this.onSystemKey?.(e); return; }
       if (this.captureKey || this.suppressed.has(code)) {
         e.preventDefault();
         this.keys.delete(code);
@@ -166,7 +171,7 @@ export class Input {
         return;
       }
       this.keys.add(code); this.tapped.add(code); this.lastDevice = 'kb'; this.kbUsed = true; this.onAnyInput?.();
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code) && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+      if (scrolls) e.preventDefault();
       // in an app with no real keyboard (a TV remote), keys drive the menus but join no one: the remote's Center is
       // Enter, which a shared keyboard's Player 2 owns (src/core/keyboard.js), so its keys count as the solo keyboard
       const remote = !!shell && !hasKeyboard(), dev = remote ? 'kb' : this._kbDeviceFor(code);

@@ -25,6 +25,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
 /* The Controller panel's pad picture (issue #194): one generic gamepad, drawn
@@ -54,6 +55,8 @@ const PAD_SVG = `<svg class="pad-svg" viewBox="0 0 360 216" role="img" aria-labe
 </svg>`;
 const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
+/** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
+const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
@@ -73,9 +76,35 @@ function recordBadges(records) {
   return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, 'New best time' + by(records.raceBy)), lap && h('div', { class: 'badge' }, 'New best lap' + by(records.lapBy)));
 }
 
+/* Where an arrow goes, on every screen: from `from` to one of the other buttons in `all`, or null to stay put.
+   Left and right stay in the row: only a button beside this one, never one above or below it.
+   Up and down go to the nearest row straight above or below, and in it to the button nearest the middle; only where
+   nothing is straight that way, to one off to the side. A button on a card (your name on the Online card, your racer in
+   a room) is straight above or below everything the card is, so no card on the way is passed over.
+   Two boxes are in one row (or one column) when they share at least a quarter of the smaller one's height (or width). */
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const shared = (a, b, c, d) => Math.min(b, d) - Math.max(a, c) >= Math.min(b - a, d - c) / 4;
+const inRow = (a, b) => shared(a.top, a.bottom, b.top, b.bottom), inColumn = (a, b) => shared(a.left, a.right, b.left, b.right);
+function nextFocus(from, all, dir) {
+  const ahead = dir === 'right' || dir === 'down' ? 1 : -1, r = from.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+  const nearest = (list, far) => list.reduce((a, b) => (!a || far(b) < far(a) - 1 ? b : a), null);   // of two as near, the first
+  const boxes = all.filter(e => e !== from).map(e => ({ e, q: e.getBoundingClientRect() }));
+  if (dir === 'left' || dir === 'right') {
+    const along = ({ q }) => ((q.left + q.right) / 2 - cx) * ahead;
+    return nearest(boxes.filter(b => inRow(r, b.q) && along(b) >= 4), along)?.e || null;
+  }
+  const that = boxes.filter(({ q }) => !inRow(r, q) && ((q.top + q.bottom) / 2 - cy) * ahead >= 4);
+  const straight = that.filter(({ e, q }) => { const card = e.closest('.panel, .join-slot'); return inColumn(r, card && !card.contains(from) ? card.getBoundingClientRect() : q); });
+  const way = straight.length ? straight : that, row = nearest(way, ({ q }) => (ahead > 0 ? q.top - r.bottom : r.top - q.bottom));
+  return row && nearest(way.filter(b => inRow(row.q, b.q)), ({ q }) => Math.max(0, q.left - cx, cx - q.right)).e;
+}
+
 export class Menus {
   constructor(app) {
-    this.app = app; this.layer = h('div', { class: 'menu-layer' + (P.form === 'tv' ? ' tv' : '') }); app.ui.appendChild(this.layer);
+    this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
+    // a TV's sizes, also for a phone's game while it plays on one (Play on TV)
+    const onTv = () => this.layer.classList.toggle('tv', P.form === 'tv' || P.display.using === 'external');
+    onTv(); P.on('display', onTv);
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');
@@ -95,7 +124,8 @@ export class Menus {
   open(name, params = {}, { replace = false } = {}) {
     if (this.screen && !replace) {
       // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
-      const spec = this.screen.spec, at = [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
+      // (never moved, the ring still marks the screen's own first choice, which may be another by then: a room's Start)
+      const spec = this.screen.spec, at = this.focusEl === this.screen.first ? -1 : [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
       if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
       this.stack.push(spec);
     }
@@ -131,8 +161,10 @@ export class Menus {
     const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
     delete spec.focusAt;
     const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
+    def.first = first === was ? null : first;
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
+    if (spec.name === 'title' || spec.name === 'main') this.app.raceBehind();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them
     if (def.onLayout) requestAnimationFrame(() => { if (this.screen === def) def.onLayout(); });   // again once fonts and images have settled the layout
   }
@@ -158,44 +190,36 @@ export class Menus {
   handle(action, device) {
     const s = this.screen; if (!s) return false;
     if (s.onAction && s.onAction(action, device) === true) return true;
-    if (action === 'back' || action === 'pause') { this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack'); return true; }   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
+    if (action === 'back' || action === 'pause') {
+      if (s.leaveBy) { if (action === 'back') this._leaveBy(s.leaveBy); return true; }
+      this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
+      return true;
+    }
     if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
     if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
     return false;
+  }
+  /** Back on a screen of results, which nothing lies behind (def.leaveBy: { button, ask }). It is answered only in the
+      apps where Back is the device's own button, the way out of every screen (P.systemBack): it presses the button that
+      leaves, or with `ask` only moves the ring there, so one press never loses a cup or a room. Elsewhere it does
+      nothing there, and neither does the pause button anywhere. */
+  _leaveBy({ button, ask }) {
+    if (!P.systemBack || this.app.wipe?.active) return;
+    if (ask) return this.focus(button);
+    this.app.audio?.ui('back'); button.click();
   }
   _move(dir) {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
     if (!all.length) return;
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
-    // From a volume minus or plus, horizontal movement reaches its partner
-    // before a nearby button in a different settings row.
-    const volume = this.focusEl.closest('.volume');
-    if (volume && (dir === 'left' || dir === 'right')) {
-      const pair = volume.querySelectorAll('button'), next = pair[dir === 'left' ? 0 : 1];
-      if (this.focusEl !== next) return this.focus(next);
-    }
     // value controls respond to left/right themselves
     if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
-    const r = this.focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
-    // a row marked data-row reads as one line however far apart its buttons are (your card in a friends' room): left and
-    // right stay in it while it has more that way, and up and down stop at it rather than pass between its buttons
-    const here = this.focusEl.closest('[data-row]');
-    let best = null, bs = Infinity;
-    for (const e of all) {
-      if (e === this.focusEl) continue;
-      const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
-      const along = ex * dx + ey * dy; if (along < 4) continue;
-      // a button as wide as the rows around it (data-wide) is straight above or below all of them, not only its middle
-      let across = dy && e.hasAttribute('data-wide') && q.left <= cx && q.right >= cx ? 0 : Math.abs(ex * dy) + Math.abs(ey * dx);
-      const row = e.closest('[data-row]');
-      if (row && row === here) { if (dx) across -= 1e4; }
-      else if (row && dy) { const w = row.getBoundingClientRect(); if (w.left <= cx && w.right >= cx) across *= 0.25; }
-      const score = along + across * 2.4;
-      if (score < bs) { bs = score; best = e; }
-    }
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0, from = this.focusEl, r = from.getBoundingClientRect();
+    // straight back the way the ring just came: to the button it came from
+    const was = this.lastMove?.to === from && this.lastMove.dir === OPPOSITE[dir] && all.includes(this.lastMove.from) ? this.lastMove.from : null;
+    const best = was || nextFocus(from, all, dir);
     if (dy && this._scrollFor(dy, r, best)) return;
-    if (best) this.focus(best);
+    if (best) { this.focus(best); this.lastMove = { from, to: best, dir }; }
   }
   /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
      a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
@@ -230,19 +254,22 @@ export class Menus {
       shared is one link whose preview is the card (see ui/share.js). */
   shareButtons(result) {
     if (P.form === 'tv') return [];   // nothing to share from on a TV
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null;
+    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: P.os === 'ios' || P.os === 'ipados' ? 'Saved to Photos' : 'Picture saved', denied: 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
     const button = (word, act) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
         if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
         const how = p ? await act(p, b) : failed ? 'failed' : 'preparing';
         track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
-        if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = word; }, how === 'preparing' ? 1200 : 2600); }
+        if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
+          clearTimeout(b.t); if (!b.style.width) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
+          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
+        }
       });
       b.classList.add('share');
       return b;
@@ -280,8 +307,9 @@ export class Menus {
       const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
       press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
     };
-    A.challengeAsk?.then(c => {
-      if (!c || !card.isConnected) return;
+    const asked = A.challengeAsk;
+    asked?.then(c => {
+      if (!c || !card.isConnected || asked !== A.challengeAsk) return;
       challenge = c;
       track('challenge_open', { id: c.id, mode: c.mode, track: c.track || undefined, cup: c.cup || undefined, cc: c.cc });
       const [goal, where] = challengeLines(c);
@@ -295,7 +323,7 @@ export class Menus {
     label();
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     autoInstall({ room: roomNow() || null, onPlay: go, when: () => this.screen?.el === el });
-    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: label };
+    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); } };
   }
   /** Race a friend's challenge: pick a racer, then straight onto its track (or into its cup) at its engine class. */
   raceChallenge(c) {
@@ -332,7 +360,6 @@ export class Menus {
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
-      nav?.querySelector('.btn.c2').toggleAttribute('data-wide', onlineBtn.hidden);   // Quick Race spans the row then (styles/menu.css)
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
@@ -350,17 +377,7 @@ export class Menus {
     drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
-    /* with Quit at the end of the small row, sideways from a mode stays among the modes (a pad's Right from Time Trial
-       would otherwise land on Quit) */
-    const sideways = a => {
-      if (!quits || (a !== 'left' && a !== 'right') || !this.focusEl?.classList.contains('big')) return false;
-      const r = this.focusEl.getBoundingClientRect(), dir = a === 'right' ? 1 : -1;
-      const next = [...el.querySelectorAll('.main-nav .btn.big')].filter(b => b !== this.focusEl && b.offsetParent !== null).map(b => ({ b, q: b.getBoundingClientRect() }))
-        .filter(({ q }) => Math.abs(q.top - r.top) < r.height / 2 && (q.left - r.left) * dir > 4).sort((x, y) => Math.abs(x.q.left - r.left) - Math.abs(y.q.left - r.left))[0];
-      if (next) this.focus(next.b);
-      return true;
-    };
-    return { el, onAction: sideways, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {
@@ -526,19 +543,18 @@ export class Menus {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); } },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
-      const say = () => { focused = t; sub.textContent = t.tagline || '\u00a0'; };
-      card.addEventListener('menufocus', say); card.addEventListener('pointerenter', say);
+      card.addEventListener('menufocus', () => { focused = t; sub.textContent = t.tagline || '\u00a0'; nameShare(); });
       return card;
     });
-    // Share the focused track: the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
-    const shareTrack = this.btn('Share track', async () => {
+    // Share the track with the ring, named on the button (the list may have scrolled it away): the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
+    const shareTrack = this.btn('', async () => {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
       const url = trackShareUrl(t.id);
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
         if (how === 'shared' || how === 'cancelled') return;
-        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
       if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
@@ -547,8 +563,10 @@ export class Menus {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
       }
-      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
     }, { cls: 'small' });
+    const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
+    nameShare();
     return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && h('div', { class: 'foot' }, shareTrack)) };
   }
 
@@ -612,9 +630,12 @@ export class Menus {
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
         h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
+    // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
+    const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
     const buttons = gp
-      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true })]
-      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), this.btn('Main menu', () => A.quitToMenu())];
+      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true }), leave].filter(Boolean)
+      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), leave];
+    const leaveBy = { button: leave || buttons[0], ask: !!gp };
     // Share: the best human finish as a poster with a headline, ready before the tap (see ui/share.js)
     const me = humans.slice().sort((a, b) => a.rank - b.rank)[0];
     if (me) {
@@ -640,7 +661,7 @@ export class Menus {
       const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
         `${(Math.abs(difference) / 1000).toFixed(3)} s ${improved ? 'faster' : 'off your best'}`;
       const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
-      return { onBack: () => false, el: h('div', {}, h('div', { class: 'panel results trial-results' },
+      return { leaveBy, el: h('div', {}, h('div', { class: 'panel results trial-results' },
         h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
         h('h1', {}, track.name),
         h('div', { class: 'trial-finish' }, h('div', {}, h('span', { class: 'trial-caption' }, improved ? 'New personal best' : trialBest == null ? 'First finish' : 'Finish time'), h('strong', {}, fmtTime(run.time))),
@@ -673,8 +694,8 @@ export class Menus {
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
-      : { el, onBack: () => false };
+      ? { el, leaveBy, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
+      : { el, leaveBy };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -682,7 +703,7 @@ export class Menus {
     const mine = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best);
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
     if (vs?.beat) A.services?.challengeBeaten();
-    const share = this.cupShare(cup, standings, best);
+    const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
       h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),
@@ -690,8 +711,8 @@ export class Menus {
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
-    return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
+      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
+    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }
 
   /* ---------- options ---------- */
@@ -710,7 +731,8 @@ export class Menus {
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
-    const onoff = [[true, 'On'], [false, 'Off']], touch = P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches;
+    // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
+    const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const pct = v => Math.round(v * 100) + '%';
     const offs = [];   // listeners to drop when Options closes
     // full screen is a row like the others; it follows the browser's own state (or the app window's), since Esc, F11, and
@@ -763,7 +785,7 @@ export class Menus {
     // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
     const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
     A.input.onPads = onPads;
-    offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', live));
+    offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
   }
 
@@ -986,7 +1008,7 @@ export class Menus {
   /* ---------- how to play ---------- */
   s_howto() {
     // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, and controllers everywhere
-    const touch = P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches;
+    const touch = touchHere();
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
@@ -1072,7 +1094,7 @@ export class Menus {
     };
     const choices = [[false, 'Races'], [true, 'Time Trial']].map(([trial, label]) => [trial, h('button', { class: 'chip', 'data-f': true, onclick: () => draw(trial) }, label)]);
     draw(false);
-    const el = h('div', {}, this.header('Records', `${st.races} races · ${st.wins} wins · ${st.coins} coins banked · ${st.hitsGiven} hostile takeovers`),
+    const el = h('div', {}, this.header('Records', [count(st.races, 'race'), count(st.wins, 'win'), `${count(st.coins, 'coin')} banked`, count(st.hitsGiven, 'hostile takeover')].join(' · ')),
       h('div', { class: 'chips record-modes' }, choices.map(([, b]) => b)),
       h('div', { class: 'panel records' }, h('table', {}, h('thead', {}, heading), body)));
     return { el };

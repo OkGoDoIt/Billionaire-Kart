@@ -155,6 +155,8 @@ if (q.get('view') === 'kart') {
   keepAddress(go?.room);
   markAddress();
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
+  if (P.has('padLights')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
+  if (P.has('cloudSave')) import('./platform/cloud.js').then(m => m.startCloud(app)).catch(() => {});   // one save on all of a player's devices
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   /** What an app hears once the title is up, for its own menus and notices (docs/native/amendments-rooms.md). */

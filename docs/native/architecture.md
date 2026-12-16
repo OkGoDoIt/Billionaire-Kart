@@ -177,6 +177,7 @@ window.BKShell = {
   bundledBuild: '<40-hex sha>',  // from the bundle's version.txt
   launchUrl: null | '<https URL on liveOrigin>',   // a deep link that started this load (section 5.6); delivered once
   save: { '<key>': { v: '<string>', at: <ms epoch> } },   // native store snapshot (3.6.1); {} if empty
+  units: null | 'metric' | 'ussystem' | 'uksystem',   // optional; only a measurement system the player chose in the system's settings
   insets: { t: 0, r: 0, b: 0, l: 0 },   // optional; CSS px; Android/TV only
   post(msg) {},                  // function: send one JSON string to the shell
   listen(fn) {},                 // function: fn(jsonString) for every message from the shell; buffered until first call

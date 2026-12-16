@@ -2,13 +2,14 @@ using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
+using BillionaireKart.Server.Web;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace BillionaireKart.Server.Pages.Admin;
 
-public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManager rooms, ILogger<PlayersModel> log) : PageModel
+public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManager rooms, PlayerEraser eraser, ILogger<PlayersModel> log) : PageModel
 {
     [BindProperty(SupportsGet = true)] public int? Number { get; set; }
     public List<Player> Rows { get; private set; } = [];
@@ -53,6 +54,15 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
         log.LogInformation("Admin unbanned player {PlayerId}", id);
         TempData["Notice"] = $"Unbanned {Fmt.Handle(p.HandleTitle, p.HandleNumber)}.";
         return Back();
+    }
+
+    /// <summary>For someone who asks to have their data deleted and no longer has the device it was made on.</summary>
+    public async Task<IActionResult> OnPostDeleteAsync(Guid id)
+    {
+        if (await db.Players.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id) is not { } p) return NotFound();
+        await eraser.EraseAsync(id, null);
+        TempData["Notice"] = $"Deleted {Fmt.Handle(p.HandleTitle, p.HandleNumber)} and everything that was theirs.";
+        return Redirect("/admin/players");
     }
 
     IActionResult Back() => Redirect(Number is int n ? $"/admin/players?number={n}" : "/admin/players");

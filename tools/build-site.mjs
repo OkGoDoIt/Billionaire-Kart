@@ -15,9 +15,12 @@ const { transform } = await import('esbuild').catch(() => { console.error('build
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(process.argv[2] || join(ROOT, '_site'));
-const FILES = ['index.html', 'sw.js', 'offline-shell.js', 'manifest.webmanifest'];
-const DIRS = ['src', 'styles', 'assets', 't', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr'];
+const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest'];
+const DIRS = ['src', 'styles', 'assets', 't', 'privacy', 'support', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr'];
 const skip = src => basename(src).endsWith('.md') || basename(src) === '.DS_Store';
+
+// the privacy and support pages are no use without a way to write to us, and the stores link to them
+for (const page of ['privacy', 'support']) if ((await readFile(join(ROOT, page, 'index.html'), 'utf8')).includes('CONTACT ADDRESS GOES HERE')) { console.error(`build-site: /${page}/ still has the placeholder where the contact address goes.`); process.exit(1); }
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });

@@ -216,6 +216,8 @@
 .panel { background: rgba(18,20,43,0.93); border: calc(var(--u) * 0.45) solid #fff; border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 3) calc(var(--u) * 3.6); box-shadow: 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.42); }
 .panel.narrow { display: flex; flex-direction: column; gap: calc(var(--u) * 1.15); margin: auto; text-align: center; }
 .panel.narrow h1 { margin-bottom: calc(var(--u) * 1); }
+.panel.erase { max-width: calc(var(--u) * 66); } .panel.erase h1 { text-wrap: balance; } .panel.erase p { font-size: calc(var(--u) * 2.1); line-height: 1.4; margin-bottom: calc(var(--u) * 1.2); text-wrap: balance; }
+.btn:disabled { opacity: 0.5; cursor: default; }
 .screen-pause { background: rgba(11,13,32,0.6); backdrop-filter: blur(4px); justify-content: center; }
 /* a short screen (a phone on its side, a 720p window): a pause panel with six buttons (Rescue kart in solo play) or a notice squeezes its chrome, never drops a button */
 @media (max-height: 820px) {

@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+/* The website's front page, and the way through it to the game. What must hold:
+   - every racer, track, and item is on it, at every size, with nothing wider than the screen and no name cut short;
+   - a game already on someone's Home Screen, progress from the old address, and links to rooms, challenges, and tracks
+     open the game and not this page, offline too;
+   - the live numbers are the server's, and with none, or no answer, the page claims nothing;
+   - a store shows only when it has a link, and first on its own device.
+   The server here is a stand-in that answers / and /play as nginx does (ops/nginx/billionaire-kart.conf, read below).
+   Usage: node tools/home-check.mjs [--root dir] [--shots dir] */
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { extname, join, normalize, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { RACERS } from '../src/content/racers.js';
+import { TRACKS } from '../src/content/tracks.js';
+import { ITEMS } from '../src/race/items.js';
+import { takeSlot } from './slot.mjs';
+
+const args = process.argv.slice(2), opt = k => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1] : null);
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ROOT = resolve(opt('root') || REPO), SHOTS = opt('shots');
+execFileSync('node', [join(REPO, 'tools/gen-home.mjs'), '--check'], { stdio: 'inherit' });
+await takeSlot('home-check');
+if (SHOTS) await mkdir(SHOTS, { recursive: true });
+
+let fails = 0;
+const ok = (cond, msg) => { if (cond) console.log('ok   ' + msg); else { fails++; console.error('FAIL ' + msg); } };
+
+/* ---------- the stand-in server ---------- */
+const conf = await readFile(join(REPO, 'ops/nginx/billionaire-kart.conf'), 'utf8');
+const gameLink = new RegExp(/"~(.+?)" \/index\.html;/.exec(conf)[1]);   // the live rule itself, so the two cannot differ
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4' };
+let api = {}, down = false;
+const missing = new Set();
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
+  if (down) return req.socket.destroy();
+  if (path.startsWith('/api/') || path === '/healthz') { const a = api[path]; res.writeHead(a ? 200 : 503, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(a || {})); }
+  const file = path === '/play' ? '/index.html' : path === '/' ? (gameLink.test(url.search.slice(1)) ? '/index.html' : '/home.html') : path.endsWith('/') ? path + 'index.html' : path;
+  try {
+    const p = normalize(join(ROOT, file)); if (!p.startsWith(ROOT)) throw 0;
+    const d = await readFile(p), head = { 'Content-Type': MIME[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (range) { const a = +range[1], b = range[2] ? +range[2] : d.length - 1; res.writeHead(206, { ...head, 'Content-Range': `bytes ${a}-${b}/${d.length}` }); return res.end(d.subarray(a, b + 1)); }
+    res.writeHead(200, head); res.end(d);
+  } catch { missing.add(path); res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+// a name of its own: the game never keeps an offline copy on localhost (tools/sw-check.mjs)
+const base = `http://kart.localhost:${server.address().port}`;
+const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(https?|all)_proxy$/i.test(k)) delete env[k];
+const flags = ['--host-resolver-rules=MAP kart.localhost 127.0.0.1', '--no-proxy-server'];
+let browser;
+if (process.env.CI || process.platform === 'linux') browser = await chromium.launch({ headless: true, env, args: [...flags, '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+else browser = await chromium.launch({ channel: 'chrome', headless: true, env, args: [...flags, '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1';
+const EMPTY = { '/api/leaderboard': { rows: [], me: null }, '/api/stats': { finishes: 0, laps: 0, hits: 0, track: null, racer: null, records: [] } };
+const BUSY = {
+  // the longest name there is, and the biggest numbers
+  '/api/leaderboard': { rows: [[107, 9999, 1.02e12], [4, 4821, 6.1e7], [0, 77, 2.4e7], [47, 3120, 8.2e6], [150, 615, 9.4e5]].map(([title, number, valuation], i) => ({ rank: i + 1, handle: { title, number }, valuation, current: valuation, races: 3, me: false })), me: null },
+  '/api/stats': { finishes: 1284201, laps: 3852603, hits: 9120344, track: 'singularity-speedway', racer: 'larrysergey', records: TRACKS.map(t => ({ track: t.id, cc: 150, seconds: 117.65, racer: 'elon', handle: { title: 107, number: 9999 } })) },
+};
+async function open(path, { size = [1280, 800], ua, touch = false, standalone = false, scale = 1, context = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, userAgent: ua, serviceWorkers: 'block', ...context });
+  if (standalone) await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/503/.test(m.text())) errors.push(m.text()); });
+  await page.goto(base + path, { waitUntil: 'domcontentloaded' });
+  return { ctx, page, errors };
+}
+/** Scroll the whole way, so everything that waits to be seen has been. */
+const walk = page => page.evaluate(async () => { document.documentElement.style.scrollBehavior = 'auto'; for (let y = 0; y < document.body.scrollHeight; y += innerHeight * 0.7) { scrollTo(0, y); await new Promise(r => setTimeout(r, 60)); } await Promise.race([Promise.all([...document.images].filter(i => i.getClientRects().length).map(i => i.decode().catch(() => {}))), new Promise(r => setTimeout(r, 15000))]); await new Promise(r => setTimeout(r, 400)); });
+/** What does not fit: the page sideways, any words cut short or spilling out of their box, any picture that failed. */
+const faults = page => page.evaluate(() => {
+  const out = [], wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) out.push(`the page is ${wide} px too wide`);
+  for (const e of document.querySelectorAll('body *')) {
+    if (!e.getClientRects().length) continue;
+    const s = getComputedStyle(e), text = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+    if (!text || s.clipPath !== 'none') continue;
+    if (s.textOverflow === 'ellipsis') out.push(`"${e.textContent.trim().slice(0, 40)}" may be cut with an ellipsis`);
+    const r = document.createRange(); r.selectNodeContents(e);
+    const t = r.getBoundingClientRect(), box = (e.closest('.racer, .track, .btn, .items li, .rich-list li, .facts div, .panel, .pair > *') || document.body).getBoundingClientRect();
+    if (t.left < box.left - 1 || t.right > box.right + 1) out.push(`"${e.textContent.trim().slice(0, 40)}" spills out of its box`);
+  }
+  for (const i of document.images) if (i.getClientRects().length && !i.naturalWidth) out.push(`picture missing: ${i.src}`);
+  return out;
+});
+
+try {
+  /* ---------- every size, with nobody racing yet and with a crowd ---------- */
+  // a phone's height here is what Safari leaves between its bars
+  const sizes = [['phone-small', [375, 553], true], ['phone', [390, 664], true], ['phone-narrow', [320, 700], true], ['phone-sideways', [844, 390], true], ['tablet', [820, 1180], true], ['laptop', [1280, 720], false], ['desktop', [1440, 900], false], ['wide', [2200, 1200], false]];
+  for (const [name, size, touch] of sizes) for (const [state, answers] of [['empty', EMPTY], ['busy', BUSY]]) {
+    api = answers;
+    const { ctx, page, errors } = await open('/', { size, touch, ua: touch ? IPHONE : undefined, scale: touch ? 2 : 1 });
+    await page.waitForTimeout(900);
+    const peek = await page.evaluate(() => { const r = [...document.querySelectorAll('.racer img')].map(i => i.getBoundingClientRect()); return { play: document.querySelector('.hero .play').getBoundingClientRect().bottom <= innerHeight, racers: r.filter(b => b.top < innerHeight - 40).length }; });
+    ok(peek.play && peek.racers >= 2, `${name}, ${state}: Play and the first racers show before anyone scrolls (${peek.racers})`);
+    if (SHOTS && state === 'empty') await page.screenshot({ path: join(SHOTS, `${name}-top.jpg`), type: 'jpeg', quality: 84 });
+    await walk(page);
+    const bad = await faults(page);
+    ok(!bad.length, `${name}, ${state}: everything fits${bad.length ? ': ' + [...new Set(bad)].slice(0, 6).join('; ') : ''}`);
+    if (state === 'empty') {
+      const said = await page.evaluate(() => ({ text: document.body.innerText, facts: document.querySelector('.facts').hidden, rows: document.querySelectorAll('.rich-list li').length, vacant: !!document.querySelector('.vacant').offsetParent }));
+      ok(said.facts && !said.rows && said.vacant, `${name}: with no races, no numbers, and first place is open`);
+    } else {
+      const rows = await page.evaluate(() => ({ rows: [...document.querySelectorAll('.rich-list li')].map(l => l.innerText.replace(/\s+/g, ' ')), facts: [...document.querySelectorAll('.facts b')].map(b => b.textContent), records: [...document.querySelectorAll('.record')].filter(r => !r.hidden).length }));
+      ok(rows.rows.length === 5 && rows.facts.join() === '1,284,201,3,852,603,9,120,344' && rows.records === TRACKS.length, `${name}: the numbers are the server's`);
+    }
+    ok(!errors.length, `${name}, ${state}: the console is clean${errors.length ? ': ' + errors.slice(0, 3).join('; ') : ''}`);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}-${state}.jpg`), type: 'jpeg', quality: 78, fullPage: true });
+    await ctx.close();
+  }
+
+  /* ---------- what is on it ---------- */
+  {
+    api = {};   // the server does not answer
+    const { ctx, page } = await open('/');
+    await walk(page);
+    const seen = await page.evaluate(() => ({ racers: [...document.querySelectorAll('.racer h3')].map(e => e.textContent), tracks: [...document.querySelectorAll('.track h4')].map(e => e.textContent), items: [...document.querySelectorAll('.items h3')].map(e => e.textContent), text: document.body.innerText, panel: !!document.querySelector('.rich .panel').offsetParent, links: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent) }));
+    const same = (a, b) => a.length === b.length && b.every(x => a.includes(x));
+    ok(same(seen.racers, RACERS.map(r => r.name)), 'every racer is there by full name');
+    ok(same(seen.tracks, TRACKS.map(t => t.name)), 'every track is there by full name');
+    ok(same(seen.items, Object.values(ITEMS).filter(i => !i.base).map(i => i.name)), 'every item is there');
+    ok(!seen.panel && !/nobody has raced/i.test(seen.text), 'with no answer from the server, the page claims nothing about who has raced');
+    ok(!/app store|google play|steam/i.test(seen.text) && !seen.links.some(h => !h || h === '#'), 'no store without a link, and no dead links');
+    ok(seen.ld['@graph'].some(g => [g['@type']].flat().includes('VideoGame') && g.offers.price === '0'), 'search engines are told what it is');
+
+    // a track's film plays when asked, one at a time
+    const play = id => page.evaluate(async id => { document.getElementById('track-' + id).scrollIntoView({ block: 'center' }); document.querySelector(`#track-${id} .film button`).click(); for (let i = 0; i < 100; i++) { if (document.querySelector(`#track-${id}`).querySelector('.film.on')) break; await new Promise(r => setTimeout(r, 100)); } return [...document.querySelectorAll('.film:not(.hero-film) video')].filter(v => !v.paused).map(v => v.closest('.track')?.id); }, id);
+    if (!await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) console.log('skip films: this browser (plain Chromium, on CI) has no H.264');
+    else ok((await play('davos')).join() === 'track-davos' && (await play('international-waters')).join() === 'track-international-waters', 'a film plays when pressed, and only one at a time');
+    await ctx.close();
+  }
+
+  /* ---------- stores ---------- */
+  for (const [who, ua, lead] of [['an iPhone', IPHONE, 'App Store'], ['an Android phone', 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', 'Google Play'], ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'Download for Windows'], ['a Steam Deck', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'Steam']]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: ua, serviceWorkers: 'block' }), page = await ctx.newPage();
+    await page.route('**/src/site/stores.js', async r => r.fulfill({ contentType: 'text/javascript', body: (await readFile(join(REPO, 'src/site/stores.js'), 'utf8')).replace(/url: null/g, "url: 'https://example.com/'") }));
+    await page.goto(base + '/'); await page.waitForSelector('.store');
+    const first = await page.evaluate(() => ({ first: document.querySelector('.hero .ways > :first-child').innerText, play: !!document.querySelector('.hero .play'), also: document.querySelector('.hero .also').innerText, wide: document.documentElement.scrollWidth - innerWidth }));
+    ok(first.first.includes(lead) && first.play && /Also on/.test(first.also) && first.wide <= 0, `on ${who}, once there is a link, ${lead} comes first, with Play and the others beside it`);
+    await ctx.close();
+  }
+
+  /* ---------- straight on to the game ---------- */
+  const inGame = page => page.waitForFunction(() => location.pathname === '/play' && !!window.BK?.app?.menus?.screen, null, { timeout: 90000 }).then(() => true, () => false);
+  api = { '/healthz': { ok: true, protocol: 1, minProtocol: 1 }, ...EMPTY };
+  for (const [what, path, more] of [
+    ['a game put on an iPhone Home Screen before this page existed', '/', { standalone: true, ua: IPHONE, touch: true, size: [844, 390] }],
+    ['one put there since', '/?app=1', { standalone: true, ua: IPHONE, touch: true, size: [844, 390] }],
+    ['progress arriving from the old address', '/#moved=' + Buffer.from(JSON.stringify({ 'billionaire-kart-v2': JSON.stringify({ stats: { races: 7 } }) })).toString('base64url')],
+    ['an invitation', '/?room=BCDF'], ['a challenge', '/?c=Abcdefghij12'],
+  ]) {
+    const { ctx, page, errors } = await open(path, more);
+    const title = () => page.evaluate(() => document.title);
+    const there = await page.waitForFunction(() => !!window.BK?.app?.menus?.screen, null, { timeout: 90000 }).then(() => true, () => false);
+    ok(there && await title() === 'Billionaire Kart', `${what} opens the game${errors.length ? ': ' + errors[0] : ''}`);
+    if (what.startsWith('progress')) ok(await page.evaluate(() => BK.app.save.data.stats.races === 7 && !location.hash), 'and the progress came along');
+    if (what.startsWith('an invitation')) ok(/BCDF/.test(await page.evaluate(() => document.querySelector('.press')?.textContent || '')), 'and the room is waiting on the title');
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open('/play?race=davos&racer=trump');
+    await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'racers', null, { timeout: 90000 }).catch(() => {});
+    const at = await page.evaluate(() => ({ sel: document.querySelector('.racer-tile.sel span')?.textContent, track: BK.app.flow.track, query: location.search }));
+    ok(at.sel === 'Trump' && at.track === 'davos' && !at.query, 'a racer and a track chosen on the page are chosen in the game');
+    await page.evaluate(() => document.querySelector('.r-go').click());
+    ok(await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.config.trackId === 'davos', null, { timeout: 60000 }).then(() => true, () => false), 'and the race is on that track');
+    await ctx.close();
+  }
+
+  /* ---------- offline: the Home Screen game, installed before, opened on a plane ---------- */
+  {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, userAgent: IPHONE });
+    const first = await ctx.newPage();
+    await first.goto(base + '/play', { waitUntil: 'load' });
+    await first.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
+    await first.close(); down = true;
+    await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+    const page = await ctx.newPage();
+    await page.goto(base + '/').catch(() => {});
+    ok(await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 90000 }).then(() => true, () => false), 'with no connection, a Home Screen game still opens');
+    down = false; await ctx.close();
+    // and when this page was the last thing kept for that address
+    const again = await browser.newContext({ viewport: { width: 844, height: 390 }, userAgent: IPHONE }), a = await again.newPage();
+    await a.goto(base + '/play', { waitUntil: 'load' }); await a.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 120000 });
+    await a.goto(base + '/', { waitUntil: 'load' }); await a.close(); down = true;
+    await again.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }));
+    const b = await again.newPage();
+    await b.goto(base + '/').catch(() => {});
+    ok(await inGame(b), 'the same after this page had been visited');
+    down = false; await again.close();
+  }
+  ok(!missing.size, `nothing asked for was missing${missing.size ? ': ' + [...missing].join(', ') : ''}`);
+} catch (e) { fails++; console.error('FAIL ' + e.stack); }
+finally { await browser.close(); server.close(); }
+console.log(fails ? `home-check: ${fails} failure(s)` : 'home-check: ok');
+process.exit(fails ? 1 : 0);

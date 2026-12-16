@@ -1,0 +1,7 @@
+# Everything public may be read. The server's own addresses have nothing to find.
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Allow: /
+
+Sitemap: https://billionaire-kart.okgodoit.com/sitemap.xml

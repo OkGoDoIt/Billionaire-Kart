@@ -4,6 +4,7 @@
      ?fly=1 (with the above) parks the camera on the track; ?fly=top is an aerial view
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
+     ?go=create|find|online, ?race=<track>, ?racer=<id>, ?get=app are the website's links into the game
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
 import { App } from './game/app.js';
@@ -13,7 +14,7 @@ import { buildKart } from './models/kart.js';
 import { RACERS, RACER_BY_ID } from './content/racers.js';
 import { TRACKS, loadTrack } from './content/tracks.js';
 import { makeRng } from './core/util.js';
-import { track } from './core/tally.js';
+import { track, SERVER_HOSTS } from './core/tally.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -112,6 +113,19 @@ if (q.get('view') === 'kart') {
   app.toTitle(firstGrid);
   boot.step(5);
   app.run();
+  // ?go=create (a room to share), find (a race with strangers), or online: the website's links, straight on from here
+  const go = q.get('go'), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
+  if (['online', 'find', 'create'].includes(go)) { app.menus.reset('main'); app.goOnline({ go }); }
+  // ?race=<track> and ?racer=<id> (its racers and tracks): choose a racer, then the race
+  else if (race || racer) {
+    app.menus.reset('main');
+    app.flow = { mode: 'vs', players: 1, devices: ['any'], track: race?.id };
+    app.menus.open('racers', { player: 0, current: racer?.id });
+  }
+  for (const used of ['go', 'race', 'racer', 'get', 'app']) q.delete(used);
+  // The game's own address is /play, and the website is at / (ops/nginx/billionaire-kart.conf). A link that opened the
+  // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
+  history.replaceState(history.state, '', (location.pathname === '/' && SERVER_HOSTS.includes(location.host) ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); }));
 }

@@ -29,7 +29,7 @@
           if (packed.length <= 48000) hash = MARK + packed;
         }
       } catch (e) { /* storage unavailable: move without it */ }
-      location.replace(NEW + location.search + hash);
+      location.replace(NEW + 'play' + location.search + hash);
     }).catch(function () { /* the new site cannot be reached: stay and play */ });
     return;
   }

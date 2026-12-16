@@ -51,7 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { takeSlot } from './slot.mjs';
 
-await takeSlot('sign-sight-check');   // two heavy jobs at a time on this machine: see slot.mjs
+await takeSlot('sign-sight-check');   // a few heavy jobs at a time on this machine: see slot.mjs
 
 const T = { FRAC: 0.85, PX: 12, COS: 0.3, SUSTAIN: 20, MINTEXT: 0.7, SCOPE: 5, MAXD: 160 };
 /* Deliberate exceptions: track id and the start of the sign's text (as the report prints it), with the reason. */

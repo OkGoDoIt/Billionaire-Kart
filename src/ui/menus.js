@@ -14,6 +14,7 @@ import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track } from '../core/tally.js';
+import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -644,8 +645,34 @@ export class Menus {
       h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('keyboard') }, h('span', {}, 'Keyboard'), h('span', { class: 'opt-ctl' }, h('b', {}, 'Keys…'))),
       padRow(),
       cycle('Camera shake', 'shake', onoff), tricksRow(), cycle('Steering assist', 'smartSteer', onoff), cycle('Pause in portrait', 'pausePortrait', onoff),
-      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff)));
+      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+      // only where there is something to delete, and not from a race's pause menu
+      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')))));
     return { el, onClose: () => fsOff?.() };
+  }
+
+  /** Delete my online data: asks once, then says it is done. */
+  s_erase() {
+    const A = this.app, title = h('h1', {}, 'Delete your online data?'), line = h('p', { role: 'status' }, 'Your online name, valuation, shared results, and play statistics will be gone for good. Trophies and best times stay on this device.');
+    let busy = false;
+    const no = this.btn('Cancel', () => this.back(), { def: true });
+    const yes = this.btn('Delete my data', async () => {
+      if (busy) return;
+      busy = true; no.disabled = true; yes.querySelector('.btn-label').textContent = 'Deleting…';
+      try {
+        await deleteOnlineData(A);
+        title.textContent = 'Your online data is deleted';
+        line.textContent = 'Race online again whenever you like. You’ll start as a new player.';
+        yes.remove(); no.disabled = false; no.querySelector('.btn-label').textContent = 'Done';
+      } catch {
+        line.textContent = 'Can’t reach the online server. Try again in a moment.';
+        no.disabled = false; yes.querySelector('.btn-label').textContent = 'Try again';
+      }
+      busy = false;
+      if (this.screen?.el === el) this.focus(no, false);
+    }, { cls: 'danger' });
+    const el = h('div', {}, h('div', { class: 'panel narrow erase' }, title, line, yes, no));
+    return { el, onBack: () => (busy ? false : undefined) };
   }
 
   s_keyboard() {

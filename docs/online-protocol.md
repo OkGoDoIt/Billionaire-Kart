@@ -127,9 +127,11 @@ Shutdown, in order:
 
 ### Rooms
 
-- → `{t:"create"}` makes a private room. → `{t:"join", code}` joins one. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
+- → `{t:"create", name?, party?}` makes a private room. → `{t:"join", code, name?}` joins one. `name` is the typed name (as in `name` below), sent along so that nobody sees the player come in under another first. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
 - ← `{t:"room", room}` the full room state, sent on join and after **every** change (rooms are small; no deltas).
 - ← `{t:"err", code}` with `code` one of `no_room`, `full`, `version`, `bad`, `rate`.
+
+**Parties.** Apple's Games app can begin a party, and then every friend arrives with the same code, `XXX-XXX` in its own letters (two equal halves of 2 to 6 of `0-9CFGHJMPQRVWX`). They all send `create` with it as `party`: the first opens the room, and for the others it is a `join` of that room, with the same answers. The room keeps its ordinary code too. The server forgets the party with the room, and one player can have five such rooms open at most (`rate`). A party code that is malformed is ignored, and so is the field by a server from before it.
 
 Room codes are 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words; no easily confused letters).
 
@@ -138,6 +140,8 @@ room = {
   code, public: bool, host: playerId,
   phase: "lobby" | "track" | "race" | "results",
   until: serverMs | null,          // when the current phase's timer runs out, if it has one
+  capacity: int,                   // MaxMembersPerRoom
+  holdMs: int,                     // how long a member's seat is kept after their connection closes
   rules: { mode: "single"|"cup", cup: id|null, cc: 50|100|150|200, level: "easy"|"normal"|"hard",
            cpus: bool, pick: "vote"|"host" },
   members: [{ id, handle, name: string|null, racer: id|null, ready: bool, connected: bool, spectating: bool,

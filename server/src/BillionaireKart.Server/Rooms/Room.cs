@@ -121,8 +121,26 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public string? Party { get; init; }
     public Guid? PartyBy { get; init; }
 
+    bool NoSeat => Members.Count >= S.MaxMembersPerRoom;
+    /// <summary>No seat for anyone new, not even that of somebody who has been away too long.</summary>
+    public bool IsFull(long now) => NoSeat && !Members.Any(m => AwayTooLong(m, now));
+
     /// <summary>How long a member's seat is kept for them after their connection closes.</summary>
-    public long HoldMs => Ms(S.SeatHoldSeconds);
+    public long HoldMs => Ms(IsPublic ? S.SeatHoldSeconds : S.FriendsSeatHoldMinutes * 60);
+
+    /// <summary>The network that this friends' room shows itself on (Nearby.cs), as its host said. Another host says it again.</summary>
+    public string? NearNetwork { get; private set; }
+    Guid? _nearBy;
+
+    public void ShowNear(Guid id, string? network)
+    {
+        if (!IsPublic && Host == id) (NearNetwork, _nearBy) = (network, id);
+    }
+
+    /// <summary>The host of a room that shows itself nearby. One who is out of the game only to invite somebody is still
+    /// there; one who has been gone for longer is not, and neither is the room.</summary>
+    public Member? NearHost(long now) =>
+        Host is { } h && h == _nearBy && Find(h) is { } m && !AwayTooLong(m, now) ? m : null;
 
     /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
     /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
@@ -138,7 +156,13 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             else Broadcast();
             return null;
         }
-        if (Members.Count >= S.MaxMembersPerRoom) return "full";
+        if (NoSeat)
+        {
+            // a friend who is here comes before the one who has been away the longest
+            var gone = Members.Where(x => AwayTooLong(x, now)).MinBy(x => x.DisconnectedAt);
+            if (gone == null) return "full";
+            Remove(gone, now);
+        }
 
         m = new Member
         {
@@ -205,16 +229,25 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         var m = Find(id);
         if (m == null) return;
-        Members.Remove(m);
-        manager.Stays.Left(m.Stay, Host == id, [.. m.Raced]);
-        manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(id, this));
-        if (Members.Count == 0) _emptySince = now;
-        if (Host == id) Host = PickHost();
+        Remove(m, now);
         ReassignOwners(now);
         Broadcast();
         TellStale(now);   // the last store player has gone: back to the version the site serves
         await CheckPhaseDoneAsync(now);
     }
+
+    void Remove(Member m, long now)
+    {
+        Members.Remove(m);
+        manager.Stays.Left(m.Stay, Host == m.Id, [.. m.Raced]);
+        manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(m.Id, this));
+        if (Members.Count == 0) _emptySince = now;
+        if (Host == m.Id) Host = PickHost();
+    }
+
+    /// <summary>Gone for longer than a dropped connection takes. A public room gives the seat away then; a friends' room
+    /// keeps it for FriendsSeatHoldMinutes (a phone stops the game while its player is in Messages), but does not wait for them.</summary>
+    bool AwayTooLong(Member m, long now) => !m.Connected && now - m.DisconnectedAt > Ms(S.SeatHoldSeconds);
 
     /// <summary>The member connected the longest, preferring connected ones.</summary>
     Guid? PickHost() =>
@@ -709,20 +742,29 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         }
     }
 
+    /// <summary>Nobody is ever sent to an empty public room, so it need not wait as long as a friends' room does.</summary>
+    const double PublicIdleMinutes = 5;
+
     /// <summary>Called a few times a second by the ticker.</summary>
     public async Task TickAsync(long now)
     {
         if (Closed) return;
         var s = S;
-        foreach (var m in Members.Where(m => !m.Connected && now - m.DisconnectedAt > Ms(s.SeatHoldSeconds)).ToList())
+        foreach (var m in Members.Where(m => AwayTooLong(m, now) && (IsPublic || now - m.DisconnectedAt > Ms(s.FriendsSeatHoldMinutes * 60))).ToList())
             await LeaveAsync(m.Id, now);
 
         if (Members.Count == 0)
         {
-            if (now - _emptySince > Ms(s.RoomIdleMinutes * 60)) Close();
+            if (now - _emptySince > Ms(60 * (IsPublic ? Math.Min(s.RoomIdleMinutes, PublicIdleMinutes) : s.RoomIdleMinutes))) Close();
             return;
         }
-        if (ReassignOwners(now)) Broadcast();
+        bool changed = false;
+        if (!IsPublic && Host is Guid h && Find(h) is { } host && AwayTooLong(host, now) && Members.Any(m => m.Connected))
+        {
+            Host = PickHost();
+            changed = true;
+        }
+        if (ReassignOwners(now) || changed) Broadcast();
         await CheckPhaseDoneAsync(now);
     }
 

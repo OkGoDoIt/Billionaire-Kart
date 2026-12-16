@@ -16,15 +16,17 @@ export const has = cap => caps.has(cap);
 /* Size limits in characters of the serialised message (3.2): most 64 KB, a save write 2.5 MB, a picture 4 MB. */
 const LIMIT = { 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
 const MAX = 64 * 1024;
-/* Requests that wait for the player (a share sheet, a dashboard, a keyboard) get a minute; the rest ten seconds. */
-const SLOW = new Set(['share.open', 'invite.open', 'media.saveImage', 'services.show', 'ui.textInput']);
+/* Requests that wait for the player (a dashboard, a question) get a minute; the rest ten seconds. A share or an invitation gets ten minutes:
+   the message is written while its sheet is up. */
+const SLOW = { 'share.open': 600000, 'invite.open': 600000, 'media.saveImage': 60000, 'services.show': 60000, 'ui.textInput': 60000 };
 
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }
 const handlers = new Map();         // event name -> Set of functions
-/* Links the app sends while the game is still booting, before anything listens for them (src/platform/links.js
-   starts once the title is up): kept, and handed in order to the first listener (contract amendment 10). */
-const kept = new Map([['link.open', []]]);
+/* Events that come before anything listens for them, kept and handed in order to the first listener: links while the game is
+   still booting (src/platform/links.js starts once the title is up; contract amendment 10), and the name and the ways to
+   invite of a game service that signs in before the player goes online (src/platform/rooms.js). */
+const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []]]);
 const KEPT_MAX = 32;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -48,14 +50,14 @@ export function notify(cmd, args = {}) {
 }
 
 /** Send a request and wait for its reply: resolves to { ok: true, value } or { ok: false, error: { code, message } },
-    never rejects. Times out after 10 s (60 s for the commands that wait on the player) as error 'failed'. */
+    never rejects. Times out after 10 s (longer for the commands that wait on the player, SLOW) as error 'failed'. */
 export function request(cmd, args = {}, { timeout } = {}) {
   if (!shell) return Promise.resolve(err('unsupported', 'no app'));
   const id = ++nextId;
   const text = pack({ v: 1, id, cmd, args: isObj(args) ? args : {} });
   if (!text) return Promise.resolve(err('invalid', 'too large or not serialisable'));
   return new Promise(resolve => {
-    const ms = timeout || (SLOW.has(cmd) ? 60000 : 10000);
+    const ms = timeout || SLOW[cmd] || 10000;
     const timer = setTimeout(() => { pending.delete(id); resolve(err('failed', 'timeout')); }, ms);
     pending.set(id, { resolve, timer });
     if (!send(text)) { clearTimeout(timer); pending.delete(id); resolve(err('failed', 'post failed')); }

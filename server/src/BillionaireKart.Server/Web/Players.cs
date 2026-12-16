@@ -236,7 +236,7 @@ public static class PlayerApi
     public sealed record HandoffRequest(string? Code);
 
     /// <summary>The WebSocket handshake: an allowed origin, a valid player cookie (or an app's token), and no ban.</summary>
-    public static async Task HandleSocket(HttpContext ctx, KartDb db, PlayerCookie cookie, OriginPolicy origins, RoomManager rooms)
+    public static async Task HandleSocket(HttpContext ctx, KartDb db, PlayerCookie cookie, OriginPolicy origins, RoomManager rooms, Analytics.Cities cities)
     {
         if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
         if (!origins.IsAllowed(ctx.Request.Headers.Origin)) { ctx.Response.StatusCode = 403; return; }
@@ -250,6 +250,6 @@ public static class PlayerApi
         var info = new PlayerInfo { Id = p.Id, HandleTitle = p.HandleTitle, HandleNumber = p.HandleNumber, Mu = p.Mu, Sigma = p.Sigma };
         // a browser drops a socket whose subprotocols go unanswered; only the plain name is echoed, never the token
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync(ctx.WebSockets.WebSocketRequestedProtocols.Contains(PlayerCookie.Protocol) ? PlayerCookie.Protocol : null);
-        await rooms.RunAsync(ws, info, ctx.RequestAborted);
+        await rooms.RunAsync(ws, info, ctx.RequestAborted, Nearby.NetworkOf(ctx.Connection.RemoteIpAddress, cities));
     }
 }

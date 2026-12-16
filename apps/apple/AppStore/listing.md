@@ -98,7 +98,7 @@ Billionaire Kart is a parody kart racing game. Every character is a fictional ca
 
 HOW TO TRY IT
 1. Tap to start, choose Quick Race, pick a racer, and pick a track. The game plays in landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
-2. Online: from the main menu choose Online, then Race with Friends. A room opens at once, and Start fills the empty seats with computer drivers, so one device is enough. Find a Race does the same with public players.
+2. Online: from the main menu choose Online, then Find a Race. Computer drivers fill the empty seats, so one device is enough. Race with Friends opens a private room with a code, a QR code, and a link. Start appears there when a second device joins.
 3. Deleting data: Options, My online data, Delete. The row appears once the app has something to delete. Statistics can be turned off in Options, Share play statistics.
 
 GOOD TO KNOW

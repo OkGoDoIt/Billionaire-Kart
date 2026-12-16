@@ -95,7 +95,10 @@ All under `/api`, JSON, same origin. The pages of the native apps may also call 
 | `GET /api/app` | The phone's browser asks whether the installed game has been opened by this player (cookie) or on this device within AppSeenDays. `{ app: true\|false }`. A room link then says to open the game rather than install it. |
 | `GET /api/stats` | The website's numbers (`Web/Stats.cs`), counted at most every five minutes: `{ finishes, laps, hits, track, racer, records: [{track, cc, seconds, racer, handle}] }`. `track` and `racer` are the most finished. Until `FrontPageTotalsFrom` races have been finished (a setting in `/admin`, 1,000 at first), the three totals are 0 and these two are null, and the page leaves them all out. `records` has the fastest rated finish on each track raced in public. |
 | `POST /api/player/delete` `{visitor}` | Deletes the caller's online data for good, in one transaction (`Web/Erase.cs`). The player is whoever the cookie names; `visitor` is the random id this device keeps for its statistics (`src/core/tally.js`), and either may be missing. Gone: the player and their rating, their shared results, and their visits and events on every device that carried the cookie. In races with other people, their row keeps the racer and the place and names nobody. 204 always, with the cookie cleared; asking again does nothing. A room they are in sees them leave, and their socket closes. The next `POST /api/session` makes a new player. |
+| `GET /r/{code}` | A friends' room's link, what Share sends. An app that makes previews gets a page with "Sam wants to race you", "Join room BCDF in Billionaire Kart.", and the picture `/r/{code}.jpg?v=…`: the host's racer in their kart, the host's name (typed, or the preset one), and the code. `v` changes with the name and the racer, and nothing else on the card ever changes. A person is sent on to `/play?room={code}`. A room that has closed, or one of strangers, says "That room has closed", and the game opens all the same. After 60 codes in 10 minutes that name no room, an address gets that answer to every code. |
 | `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, kept, rooms, players }`. `race` is the race version the site serves, or null, and `kept` lists the ones it keeps for store builds. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
+
+An app keeps the player's token in its own store, beside the save (`billionaire-kart-v2:player`, `{"token": "…"}`, empty once the player was deleted), so a phone's backup brings the player to a new phone.
 
 The handoff exists because on iPhone a link always opens in Safari, never in the Home Screen game, and the two keep separate cookies. So the handoff routes take no player cookie: "the same device" means the same network address (an IPv6 address by its /64) and the same hardware and OS version from the User-Agent (`iPhone 18_6`, `iPad 18_6`, `Android 14 Pixel 8`; anything else is a hash of the whole UA), which Safari and the installed game share. Codes wait in memory only and are lost on restart. `/api/app` uses the same device key; since iOS 17.2, adding the game to the Home Screen copies Safari's cookies into it, so the player cookie also ties the two, across networks and restarts.
 
@@ -110,6 +113,7 @@ Client to server is marked →, server to client ←.
 - → `{t:"hello", proto, build, race, move?, to?}` first message.
 - ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
+- A second connection of the same player closes the first with the reason `replaced`. That page stops, and says that the player is online somewhere else; only "Play here" connects it again.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
 - `hello` and `ping` may also carry `drive: bool`, about who drives this device's karts: see "Ownership" below. A `pong` arrives after everything the server sent before it.
 
@@ -131,6 +135,15 @@ Shutdown, in order:
 - ← `{t:"err", code}` with `code` one of `no_room`, `full`, `version`, `bad`, `rate`.
 
 **Parties.** Apple's Games app can begin a party, and then every friend arrives with the same code, `XXX-XXX` in its own letters (two equal halves of 2 to 6 of `0-9CFGHJMPQRVWX`). They all send `create` with it as `party`: the first opens the room, and for the others it is a `join` of that room, with the same answers. The room keeps its ordinary code too. The server forgets the party with the room, and one player can have five such rooms open at most (`rate`). A party code that is malformed is ignored, and so is the field by a server from before it.
+
+**Rooms nearby.** A friends' room can show by name to people on its host's own network, so that nobody has to pass on a code at home.
+
+- → `{t:"near", show: bool}` from the host: this room shows on the network I am connected from, or not. The client sends it once for each room it hosts and each connection, and when the player changes the switch (Rules, "Who can join"). It says `false` on mobile data. From anyone but the host it does nothing. Another host says it again. A room that nobody spoke for does not show.
+- → `{t:"near", look: bool}`: the list is on my screen (Online, or Join a room), or no longer. A device on mobile data does not look.
+- ← `{t:"near", rooms: [{code, name: string|null, handle, racer: id|null, members: int, phase}]}`, the oldest first: at once after `look: true`, and then when it changes, at most once a second. `name`, `handle`, and `racer` are the host's.
+- Listed: private rooms whose host said `show` from the same network (the same IPv4 address, or the same IPv6 /64) and is connected, or has been gone for less than `SeatHoldSeconds`. A full room is left out, and so are one that this device can never be on one version with and the one it is in. A race that is on is no reason to leave a room out: a newcomer watches it.
+- With more than `NearbyRoomsMax` such rooms on one network, the answer is an empty list: that is a campus, a hotel, or a carrier. The address of a connection on a network that the big carriers keep for phones never matches anything.
+- The network is kept with the connection and the room, in memory. It is never stored, logged, or sent.
 
 Room codes are 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words; no easily confused letters).
 
@@ -154,6 +167,12 @@ room = {
                  before: valuation|null, after: valuation|null }] }
 }
 ```
+
+**Seats.** A member whose connection closes keeps their seat, with `connected: false`, and a new connection from the same player gets it back with the `room` that follows `welcome`.
+
+- In a public room the seat is held for `SeatHoldSeconds`.
+- In a private room it is held for `FriendsSeatHoldMinutes`, because a phone stops the game while its player is in another app, sending the invitation. After `SeatHoldSeconds` the room no longer waits for them: the host role goes to someone who is connected, as soon as there is anyone, and stays there. In a full room, the one gone longest (and for more than `SeatHoldSeconds`) makes way for a newcomer.
+- A client that gets no `room` within 2.5 s of a `welcome` has lost its seat. If the room was private it sends `join` with the same code, once, and then its `racer` and `name`. Only `no_room` means that the room has closed. The 30 s after which a client gives up on a lost connection start again when the page is back in view or the app sends `app.resume`.
 
 ### Lobby and picks
 
@@ -241,6 +260,7 @@ The winner's valuation never falls and last place's never rises (when at least 3
 |---|---|
 | MaxRooms | 200 |
 | MaxMembersPerRoom | 8 |
+| NearbyRoomsMax (friends' rooms on one network before none of them show there; 0 turns it off) | 3 |
 | TrackPickSeconds | 20 |
 | ResultsSeconds | 25 |
 | PublicWaitSeconds (a second human has arrived) | 30 |
@@ -250,8 +270,9 @@ The winner's valuation never falls and last place's never rises (when at least 3
 | FinishGraceSeconds | 30 |
 | RaceMaxSeconds | 480 |
 | OwnerSilenceSeconds (without driving, before someone stands in) | 2 |
-| SeatHoldSeconds (a disconnected member keeps their place) | 120 |
-| RoomIdleMinutes (empty room is removed) | 5 |
+| SeatHoldSeconds (a disconnected member keeps their place in a public room; in a private one, someone else becomes the host) | 120 |
+| FriendsSeatHoldMinutes (a disconnected member keeps their place in a private room) | 20 |
+| RoomIdleMinutes (empty room is removed; a public one after 5 at most) | 30 |
 | HandoffMinutes (a room link opened in Safari waits for the installed game) | 10 |
 | AppSeenDays (how long an opened installed game counts as installed) | 30 |
 | ValuationBaseDollars / ValuationDoublingPoints | 1000000 / 2.5 |

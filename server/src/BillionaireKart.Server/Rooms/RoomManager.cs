@@ -78,9 +78,9 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
 
     // ---------- connection loop ----------
 
-    public async Task RunAsync(WebSocket ws, PlayerInfo player, CancellationToken ct)
+    public async Task RunAsync(WebSocket ws, PlayerInfo player, CancellationToken ct, string? network = null)
     {
-        var conn = new Connection(ws, player, Log);
+        var conn = new Connection(ws, player, Log, network);
         var writer = conn.RunWriterAsync(ct);
         try
         {
@@ -249,6 +249,11 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 await FindAsync(conn, now);
                 return;
             case "leave": await LeaveCurrentAsync(id, now); return;
+            case "near":   // Nearby.cs
+                if (Flag(msg, "look") is bool look) { conn.LooksNear = look; conn.NearTold = null; if (look) await Nearby.TellAsync(this, conn, now); }
+                if (Flag(msg, "show") is bool show && MemberOf.TryGetValue(id, out var shown))
+                    await WithRoom(shown, r => { r.ShowNear(id, show ? conn.Network : null); return Task.CompletedTask; });
+                return;
         }
 
         if (!MemberOf.TryGetValue(id, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
@@ -372,7 +377,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         code = code?.Trim().ToUpperInvariant();
         if (code == null || !Rooms.TryGetValue(code, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
         string? err = null;
-        await WithRoom(room, r => { if (!r.CanSeat(conn)) err = "version"; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
+        await WithRoom(room, r => { err = !r.CanSeat(conn) ? "version" : r.Find(conn.PlayerId) == null && r.IsFull(now) ? "full" : null; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
         if (err == null)
         {
             if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);

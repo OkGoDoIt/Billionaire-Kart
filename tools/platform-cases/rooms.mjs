@@ -57,6 +57,20 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await clean(c, 'room.state, invite, and the name');
   }
 
+  // a game service that signs in before the player goes online, and whose own screen says nothing of what was done there
+  {
+    const early = [{ ev: 'identity.changed', data: { suggestedName: 'Early' } }, { ev: 'invites.changed', data: { invites: [{ kind: 'gamecenter', label: 'Invite friends' }] } }];
+    const c = await open({ shell: { caps: ['store', 'rooms', 'invite', 'suggestedName'], early, replies: { 'invite.open': { ok: true, value: { result: 'menu' } } } } }), { page } = c;
+    await toMain(page); await online(page);
+    await page.evaluate(() => BK.app.online.create());
+    ok((await sent(page))[0]?.name === 'Early', 'a name that came before online play was loaded is there all the same');
+    await route(page); await wait(page, 200);
+    const b = page.locator('.ol-code-side .btn', { hasText: 'Invite friends' });
+    ok(await b.count() === 1, 'and so is the invite button'); await b.click(); await wait(page, 200);
+    ok(await b.textContent() === 'Invite friends' && await page.evaluate(async () => (await import('/src/platform/rooms.js')).openInvite('gamecenter', document.body)) === 'menu', 'invite.open answers menu: nothing is said of it, and it does not count as cancelled');
+    await clean(c, 'early name and invites');
+  }
+
   // ?go= in an app, warm and cold
   {
     const c = await open({ shell: {} });
@@ -67,7 +81,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
       ok(got === want, `${url}: ${got}`);
     }
     await page.evaluate(() => { BK.app.goOnline = o => (window.__online = o); BK.app.openPad = c => (window.__pad = c, true); BK.app.continueCup = () => (window.__cup = true); });
-    for (const [url, want] of [['SITE/play?go=friends', { go: 'create' }], ['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }]]) {
+    for (const [url, want] of [['SITE/play?go=friends', { go: 'create' }], ['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }], ['SITE/play?a=bk.activity.friends&c=000-443', { room: 'BCDF', how: 'gamecenter' }], ['SITE/play?a=bk.activity.friends&c=2CF-GHJ', { go: 'create', party: '2CF-GHJ', how: 'gamecenter' }]]) {
       await page.evaluate(() => { window.__online = null; BK.app.menus.reset('main'); }); await link(page, url); await wait(page, 300);
       const got = await page.evaluate(() => window.__online);
       ok(JSON.stringify(got) === JSON.stringify(want), `${url}: ${JSON.stringify(got)}`);
@@ -89,6 +103,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const cold = await open({ shell: { launchUrl: '/play?go=trial&track=davos' }, first: ['title', 'racers'] }); await wait(cold.page, 600);
     ok((await at(cold.page)).screen === 'racers' && (await at(cold.page)).flow.track === 'davos', 'the link that opened the app: straight to the Time Trial');
     await clean(cold, 'cold go link');
+    const room = await open({ shell: { launchUrl: '/r/BCDF' }, first: ['title', 'online'] }); await room.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 20000 }).catch(() => {});
+    ok(await room.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'an app opened by a room link goes straight in, with no tap at the title');
+    await clean(room, 'cold room link');
   }
   // the same in a browser's address
   for (const [query, want] of [['?go=trial&track=davos&cc=200', 'racers:davos:200'], ['?go=howto', 'howto::'], ['?c=000-443', 'title::?room=BCDF']]) {
@@ -96,6 +113,74 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const s = await at(c.page), got = `${s.screen}:${s.flow?.track || ''}:${s.screen === 'title' ? await c.page.evaluate(() => location.search) : s.flow?.cc || ''}`;
     ok(got === want, `${query} in a browser: ${got}`);
     await clean(c, query);
+  }
+  // pasting, a room that cannot be joined, and rooms nearby
+  {
+    const c = await open({}), { page } = c;
+    await toMain(page); await online(page);
+    const paste = text => page.evaluate(text => { const d = new DataTransfer(); d.setData('text/plain', text); (document.activeElement || document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+    const err = code => page.evaluate(code => BK.app.online._err(code), code);
+    const heading = () => page.evaluate(() => [BK.app.menus.screen.spec.name, document.querySelector('.ol-state h2')?.textContent, [...document.querySelectorAll('.ol-state .btn')].map(b => b.textContent).join()].join('|'));
+    const { roomInText } = await page.evaluate(async () => { const m = await import('/src/platform/paste.js'); window.__roomInText = m.roomInText; return {}; }), read = t => page.evaluate(t => window.__roomInText(t), t);
+    const said = [['Roger: come race!! https://billionaire-kart.okgodoit.com/r/BCDF?i=abcdefgh, hurry', 'BCDF'], ['(https://billionaire-kart.okgodoit.com/?room=qkkn).', 'QKKN'], ['bkart://open/?room=BCDF', 'BCDF'], [' bcdf\n', 'BCDF'], ['Join my Billionaire Kart room: QKKN', 'QKKN'], ['the code is QKKN or BCDF', ''], ['my dog', ''], ['tsk, psst', ''], ['https://example.com/BCDF/', ''], ['', '']];
+    const got = []; for (const [t] of said) got.push(await read(t));
+    ok(got.join() === said.map(x => x[1]).join(), 'a room in a pasted message: ' + got.join());
+    await paste('Race me: https://billionaire-kart.okgodoit.com/r/BCDF?i=abcdefgh'); await wait(page, 500);
+    ok((await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'pasted on the main menu: it joins');
+    for (const [code, want] of [['no_room', 'That room has closed|Open your own room,Back'], ['full', 'That room is full|Try again,Open your own room,Back'], ['version', 'That room is on a different version of the game|Try again,Open your own room,Back']]) {
+      await page.evaluate(() => BK.app.online.join('BCDF')); await err(code); await wait(page, 200);
+      ok(await heading() === 'onlineNoRoom|' + want, `${code}, after a link, a paste, or a room nearby: ${await heading()}`);
+    }
+    await sent(page); await page.locator('.ol-state .btn', { hasText: 'Open your own room' }).click(); await wait(page, 100);
+    ok((await sent(page)).some(m => m.t === 'create'), 'and a room of one’s own opens from there');
+    await page.evaluate(() => { const O = BK.app.online; O.joining = null; O.show('onlineJoin'); }); await wait(page, 200);
+    await paste('QKKN'); await wait(page, 100);
+    const boxes = () => page.evaluate(() => [...document.querySelectorAll('.ol-box')].map(b => b.textContent).join('') + '|' + document.querySelector('.ol-err').textContent);
+    ok(await boxes() === 'QKKN|' && (await sent(page)).some(m => m.t === 'join' && m.code === 'QKKN'), 'pasted on the Join screen: it fills the boxes and joins');
+    await err('no_room'); ok(await boxes() === 'QKKN|No room has that code.', 'a wrong code there says so beside the boxes');
+    // rooms nearby
+    await page.evaluate(() => BK.app.online.show('online')); await wait(page, 200);
+    ok((await sent(page)).filter(m => m.t === 'near').at(-1)?.look === true, 'nearby: the Online screen looks');
+    const near = rooms => page.evaluate(rooms => BK.app.online.near.heard(rooms), rooms);
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('.ol-near:not([hidden]) .ol-near-row')].map(r => r.querySelector('b').textContent + ': ' + r.querySelector('small').textContent).join('|'));
+    ok(await rows() === '', 'nearby: nothing shows while there is nobody');
+    await near([{ code: 'BCDF', name: 'Sam', racer: 'elon', members: 1, phase: 'lobby' }, { code: 'QKKN', name: null, handle: { title: 148, number: 7135 }, racer: null, members: 3, phase: 'race' }]);
+    ok(/^Sam’s room: Elon · 1 player\|.+ 7135’s room: 3 players · Racing now$/.test(await rows()), 'nearby: ' + await rows());
+    await page.locator('.ol-near-row').first().click(); const early = await sent(page);
+    await wait(page, 700); await page.locator('.ol-near-row').first().click();
+    ok(!early.some(m => m.t === 'join') && (await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'nearby: one tap joins, but not the tap that a new row got in the way of');
+    await near([]); ok(await rows() === '', 'nearby: and they go');
+    // the host: shown once for each room and connection, and the switch is remembered
+    await sent(page); await page.evaluate(() => { BK.app.online.joining = null; }); await route(page); await route(page); await wait(page, 100);
+    ok(JSON.stringify((await sent(page)).filter(m => m.t === 'near' && 'show' in m)) === '[{"t":"near","show":true}]', 'nearby: the host’s room shows, said once');
+    await page.evaluate(() => BK.app.menus.open('onlineRules')); await page.locator('.chip', { hasText: 'Invited only' }).click(); await wait(page, 100);
+    ok((await sent(page)).some(m => m.t === 'near' && m.show === false) && (await stored(page, KEY)).settings.nearby === false, 'nearby: Invited only takes it off, and is remembered');
+    await page.evaluate(() => BK.app.online.leaveRoom());
+    await clean(c, 'paste, no room, and nearby');
+    const mobile = await open({ shell: { caps: ['store', 'deviceInfo'], replies: { 'device.info': { ok: true, value: { network: 'cellular' } } } } });
+    await toMain(mobile.page); await online(mobile.page); await mobile.page.evaluate(() => BK.app.online.show('online')); await route(mobile.page); await wait(mobile.page, 300);
+    ok(JSON.stringify((await sent(mobile.page)).filter(m => m.t === 'near')) === '[{"t":"near","show":false}]', 'nearby: on mobile data nothing is looked for, and the room does not show');
+    await clean(mobile, 'nearby on mobile data');
+  }
+
+  // who plays online is kept with the save, in the app
+  {
+    const PLAYER = KEY + ':player', caps = ['store', 'links'], bundled = { mode: 'bundled', caps };
+    const kept = async page => (await page.evaluate(k => window.__native[k]?.v, PLAYER)) ?? null, token = page => page.evaluate(async () => (await import('/src/core/server.js')).playerToken());
+    let c = await open({ shell: { ...bundled }, local: { 'bk-player': 'old-token' } }); await wait(c.page, 400);
+    ok(await token(c.page) === 'old-token' && await kept(c.page) === '{"token":"old-token"}', 'the player: one known only to the web view goes into the app’s store');
+    await c.page.evaluate(async () => (await import('/src/core/server.js')).forgetPlayer()); await wait(c.page, 200);
+    ok(await kept(c.page) === '{"token":""}', 'the player: deleted is kept as deleted');
+    await clean(c, 'the player kept');
+    c = await open({ shell: { ...bundled, save: { [PLAYER]: { v: '{"token":"from-backup"}', at: 5 } } } }); await wait(c.page, 300);
+    ok(await token(c.page) === 'from-backup', 'the player: a new phone, or the game installed again, has them from the app’s store');
+    await clean(c, 'the player back');
+    c = await open({ shell: { ...bundled, player: 'cookie', save: { [PLAYER]: { v: '{"token":""}', at: 5 } } }, local: { 'bk-player': 'stale' } }); await wait(c.page, 300);
+    ok(await token(c.page) === '', 'the player: an older note does not bring back one who was deleted');
+    await clean(c, 'the player gone');
+    c = await open({}); await wait(c.page, 300);
+    ok(!(await c.page.evaluate(() => Object.keys(localStorage))).some(k => /player/.test(k)), 'the player: a browser keeps none of it');
+    await clean(c, 'the player in a browser');
   }
   // party codes both ways
   {

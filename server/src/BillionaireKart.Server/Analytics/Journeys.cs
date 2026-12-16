@@ -32,7 +32,7 @@ public sealed record Moment(string Key, string Label, string Group, string Match
         new("room", "Got into a room", "Online", "e.name = 'room_enter'"),
         new("raced", "Raced online", "Online", "e.name = 'race_start' AND e.props->>'online' = 'true'"),
         new("shared", "Shared a result", "Sharing", "e.name = 'share' AND e.props->>'how' IN ('shared', 'copied', 'saved')"),
-        new("invited", "Sent a room link", "Sharing", "e.name = 'invite' AND e.props->>'how' <> 'cancelled'"),
+        new("invited", "Sent a room link", "Sharing", "e.name = 'invite' AND e.props->>'how' NOT IN ('cancelled', 'menu')"),
         new("getapp", "Opened Get the App", "Sharing", "e.name = 'install_open'"),
         new(Returned, "Came back another day", "Coming back", ""),
     ];

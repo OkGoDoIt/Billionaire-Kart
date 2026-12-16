@@ -34,3 +34,11 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    after `app.ready` and at every change. A public room is not in it.
 7. **`share.open`** may also answer `{result: 'menu'}`, when a menu was shown and nobody can know what was picked (the page says nothing), and
    `{result: 'copied'}` (the button says "Link copied").
+8. **The player's token** is in the app's store too: key `billionaire-kart-v2:player`, value `{"token":"…"}`, or `{"token":""}` after "Delete my data" until
+   the next time online. The page reads it from `BKShell.save` first, then from its own storage, then `BKShell.player`. It is never written in a
+   browser, and `#moved=` links leave it out. It must never leave the device except in the system's own backup.
+9. **`share.open`** may carry `thumb: {mime, base64}`: a picture for the share sheet's own header, beside `title`. It is not sent to anybody. A shell that
+   does not know it ignores it. A room is shared with `title` ("Sam wants to race you"), `url`, and `thumb`, and no `text`: the link's card says
+   it all, and a text would be a second bubble beside it.
+10. **Event `clipboard.pasted {text}`**, for a web view that fires no `paste` without a text field: what the player has just pasted. The page looks for a room
+    in it and forgets the rest.

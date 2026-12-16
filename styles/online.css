@@ -53,6 +53,14 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-modes .btn-sub { text-align: left; text-wrap: balance; }
 .ol-hub .row .btn { flex: 1; }
 
+/* ---------- rooms nearby (src/ui/nearby.js): a member's row that is one button ---------- */
+.ol-near { align-self: stretch; }
+.ol-near .sub-h { margin: 0 0 calc(var(--u) * 0.6); }
+.ol-near-rows { display: grid; gap: calc(var(--u) * 1); }
+.ol-near-row { --pc: #fff; width: 100%; font-family: var(--body); color: #fff; text-align: left; cursor: pointer; }
+.ol-near-row.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.3); z-index: 2; }
+.ol-near-go { flex: none; font-family: var(--display); font-size: calc(var(--u) * 1.9); line-height: 1; color: var(--ink); background: linear-gradient(180deg, #7dffc9, #2ee6a6); border: calc(var(--u) * 0.35) solid var(--ink); border-radius: calc(var(--u) * 1.6); padding: calc(var(--u) * 1) calc(var(--u) * 2.2) calc(var(--u) * 0.7); }
+
 /* ---------- pick your title ---------- */
 .panel.ol-names { flex: 1 1 auto; min-height: 0; width: min(100%, calc(var(--u) * 116)); overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 2) calc(var(--u) * 2.2); }
 .ol-names .chip { font-size: calc(var(--u) * 1.9); padding: calc(var(--u) * 0.75) calc(var(--u) * 2); box-shadow: 0 calc(var(--u) * 0.45) 0 rgba(0,0,0,0.4); }
@@ -76,8 +84,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-join .btn.ol-scan-btn { align-self: stretch; min-width: 0; margin-top: calc(var(--u) * 0.8); font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 1.2) calc(var(--u) * 2) calc(var(--u) * 0.9); }
 /* on a wide screen the scan button is a tall tile beside the keys (or the camera), so nothing goes below them */
 @media (orientation: landscape) {
-  .ol-join { display: grid; grid-template-columns: auto auto; grid-template-areas: "boxes boxes" "err err" "keys scan"; justify-items: center; column-gap: calc(var(--u) * 1.6); }
-  .ol-join > .ol-boxes { grid-area: boxes; } .ol-join > .ol-err { grid-area: err; } .ol-join > .ol-keys, .ol-join > .ol-scan { grid-area: keys; }
+  .ol-join { display: grid; grid-template-columns: auto auto; grid-template-areas: "near near" "boxes boxes" "err err" "keys scan"; justify-items: center; column-gap: calc(var(--u) * 1.6); }
+  .ol-join > .ol-near { grid-area: near; justify-self: stretch; } .ol-join > .ol-boxes { grid-area: boxes; } .ol-join > .ol-err { grid-area: err; } .ol-join > .ol-keys, .ol-join > .ol-scan { grid-area: keys; }
   .ol-join .btn.ol-scan-btn { grid-area: scan; flex-direction: column; justify-content: center; gap: calc(var(--u) * 0.8); width: calc(var(--u) * 17); margin-top: 0; white-space: normal; line-height: 1.1; text-align: center; }
   .ol-join .btn.ol-scan-btn .btn-ico svg { width: 2em; height: 2em; margin: 0; }
 }
@@ -284,7 +292,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-room:not(.alone) > .ol-code-card { grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; }
   .ol-qr { width: calc(var(--u) * 20); }
   .ol-room:not(.alone) .ol-qr { width: calc(var(--u) * 15); }
-  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1); }
+  .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1.3); padding-bottom: calc(var(--u) * 1.4); }
   .ol-room > .join-list.ol-members.many { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 0.8); }
   .ol-acts { flex: 1 1 100%; }
   .ol-acts .btn.small { padding-top: calc(var(--u) * 1.1); padding-bottom: calc(var(--u) * 0.8); }
@@ -318,11 +326,14 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-name { align-self: flex-start; overflow-wrap: anywhere; cursor: pointer; }
 .ol-name-box { position: relative; display: block; }
 .ol-name-in { display: block; width: 100%; min-width: 0; margin: 0; font: 700 1em/1.2 var(--body); color: #fff; background: rgba(255,210,60,0.16); border: 0; border-radius: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.35) calc(var(--u) * 0.7); outline: calc(var(--u) * 0.45) solid var(--gold); user-select: text; -webkit-user-select: text; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
+.ol-name-in::selection { background: var(--gold); color: var(--ink); }
 .ol-name-in::-webkit-search-cancel-button, .ol-name-in::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 /* left empty, it is the preset name again */
 .ol-name-box:has(.ol-name-in:placeholder-shown)::after { content: attr(data-preset); position: absolute; inset: 0; display: flex; align-items: center; padding: 0 calc(var(--u) * 0.7); white-space: nowrap; color: rgba(255,255,255,0.6); pointer-events: none; }
-.ol-member.typing .btn.focus { outline: none; transform: none; }   /* the ring is on the field */
+.ol-acts .btn.focus { transform: none; }   /* the ring stays inside the card */
+.ol-member.typing .btn.focus { outline: none; }   /* while typing it is on the field */
 /* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
+.menu-screen:has(> .typing-room) { scrollbar-width: none; }
 .menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
 .typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }
 /* a TV: the room's QR code larger, for the phones across the room (src/ui/online.js) */

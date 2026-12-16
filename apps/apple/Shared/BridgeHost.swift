@@ -23,7 +23,8 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         let cap: String?
         let isRequest: Bool
         let maxBytes: Int
-        let sideEffect: Bool
+        /// Set for a side effect: the least time between two of them.
+        let gap: TimeInterval?
         let perSecond: Int?
         let notice: ((Args) -> Void)?
         let request: ((Args, @escaping Reply) -> Void)?
@@ -49,7 +50,9 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     /// Events waiting for the current page's app.hello: (event name, message text).
     private var pending: [(ev: String, text: String)] = []
     private var helloSeen = false
-    private var lastSideEffect = Date.distantPast
+    private var lastSideEffect: [String: Date] = [:]
+    /// The clock; the tests put their own here.
+    var now: () -> Date = { Date() }
     private var rateWindows: [String: (start: Date, count: Int)] = [:]
     private var loggedDrops = Set<String>()
     private var rebuildWork: DispatchWorkItem?
@@ -69,15 +72,15 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     /// A notice (no reply). `perSecond` drops excess calls (3.4).
     func onNotice(_ cmd: String, cap: String? = nil, maxBytes: Int = BridgeHost.defaultMaxBytes, perSecond: Int? = nil,
                   _ fn: @escaping (Args) -> Void) {
-        handlers[cmd] = Handler(cap: cap, isRequest: false, maxBytes: maxBytes, sideEffect: false, perSecond: perSecond,
+        handlers[cmd] = Handler(cap: cap, isRequest: false, maxBytes: maxBytes, gap: nil, perSecond: perSecond,
                                 notice: fn, request: nil)
     }
 
-    /// A request (exactly one reply). `sideEffect` commands are refused (`denied`) in the background and beyond one
-    /// per 2 s across all of them (3.4).
-    func onRequest(_ cmd: String, cap: String? = nil, maxBytes: Int = BridgeHost.defaultMaxBytes, sideEffect: Bool = false,
+    /// A request (exactly one reply). `sideEffect` commands are refused (`denied`) in the background, and each within
+    /// `gap` seconds of the last time (amendment 68).
+    func onRequest(_ cmd: String, cap: String? = nil, maxBytes: Int = BridgeHost.defaultMaxBytes, sideEffect: Bool = false, gap: TimeInterval = 2,
                    _ fn: @escaping (Args, @escaping Reply) -> Void) {
-        handlers[cmd] = Handler(cap: cap, isRequest: true, maxBytes: maxBytes, sideEffect: sideEffect, perSecond: nil,
+        handlers[cmd] = Handler(cap: cap, isRequest: true, maxBytes: maxBytes, gap: sideEffect ? gap : nil, perSecond: nil,
                                 notice: nil, request: fn)
     }
 
@@ -127,7 +130,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
             v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,
             shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), units: f.units || null,
             mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,
-            bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {},
+            bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {}, otherAudio: f.otherAudio === true,
             post: function (msg) {
               if (typeof msg !== 'string') msg = JSON.stringify(msg);
               h.postMessage(msg).then(deliver, function () {});
@@ -291,12 +294,12 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
         func failOnce(_ f: Failure) {
             once(BridgeHost.json(["v": 1, "re": id, "ok": false, "error": ["code": f.code, "message": f.message]]))
         }
-        if h.sideEffect {
-            let now = Date()
-            guard isForeground(), now.timeIntervalSince(lastSideEffect) >= 2 else {
+        if let gap = h.gap {
+            let now = self.now()
+            guard isForeground(), now.timeIntervalSince(lastSideEffect[cmd] ?? .distantPast) >= gap else {
                 return failOnce(Failure(code: "denied", message: "rate"))
             }
-            lastSideEffect = now
+            lastSideEffect[cmd] = now
         }
         h.request?(args) { result in
             switch result {

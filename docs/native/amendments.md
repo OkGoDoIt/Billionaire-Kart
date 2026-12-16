@@ -411,3 +411,31 @@ AppKit (`apps/apple/Mac/`), and the Electron one for downloads outside the store
       `support`, `privacy`, `website`. A new page forgets what the last one said, and until it speaks every item is gray.
     - The page's side is `src/platform/menubar.js`. Leaving a public race counts as last place, which only its button says, so there Leave Race
       opens the pause menu on that button.
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Before the first App Store release
+
+Written on 16 December 2026. Faults found by reading the code, and what the apps do now.
+
+64. **The shipped copy has a clock too (iPhone, iPad, and the Mac App Store app).** With no other version to fall back to, a page
+    that cannot be loaded, or that has not said `app.boot` after 30 s, ends in "The game didn't load." with Try again. `app.boot` is the
+    first line of the page, so how long the game itself takes to start is never held against it, and time away from the screen does not
+    count. A page that still comes takes the words away again. From `app.boot` on, the page says so itself, as before.
+65. **Capability `audioMix` (iPhone and iPad),** the name reserved in 3.6.15. The player's own music or podcast goes on, and only the
+    game's music steps aside.
+    - Field `BKShell.otherAudio` (true or false), read before the first page loads, and event `audio.otherPlaying {on}`. On a return to
+      the app the event comes before `app.resume`, because the game's own sound would stop what began to play meanwhile. A page in
+      an app with `audioMix` therefore waits for `app.resume`, not for `visibilitychange`, before it sounds again.
+    - While it is on, the page asks WebKit for `ambient` sound, which mixes, and holds the music at zero without touching the setting.
+      Ambient sound obeys the Silent switch. With nothing else playing the game asks for `playback`, as before, and is heard on silent.
+    - While something plays and the app is in front, the app looks every 2 seconds whether it still does.
+    - `app.pause {reason: 'headphones'}`: what the player was listening with is gone. A race alone pauses. Online nobody can stop the race,
+      so only the sound goes, until the next press.
+66. **After any `app.pause` the sound stays off** until `app.resume` or a press. New music used to start it again.
+67. **`app.pause {reason: 'blur'}` holds until `app.resume {reason: 'blur'}`** (both Mac apps, Windows, and Linux). Another window has the
+    keyboard, so no other reason brings the sound back, such as the computer waking up, and a race alone whose countdown ends
+    meanwhile pauses at its start. An online race goes on.
+68. **The 2-second gap between side effects (3.4) counts for each command by itself** on iPhone, iPad, the Mac App Store app, and Android,
+    and not at all for `share.open`: there is one sheet at a time, and only the player closes it. Save picture and then Share used to be
+    refused. **The page waits ten minutes for `share.open`,** not one (3.2): the message is written while the sheet is up.

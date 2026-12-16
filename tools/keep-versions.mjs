@@ -14,7 +14,11 @@
 
      node tools/keep-versions.mjs --add <store> <app version> [<commit>]     puts a store build on the list: do this when it
                                                                              goes to review, and deploy before it is released
-     node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing */
+     node tools/keep-versions.mjs --check                                    builds everything on the list, and keeps nothing
+
+   Each app in a store has a name of its own on the list, also when two have the same version: appstore (iPhone and iPad),
+   macappstore, googleplay, steam. Two store builds with different race versions can never race each other, because neither can
+   move, so build the ones of a release from one commit; --add says when the newest ones differ. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -35,6 +39,15 @@ export function readList(text, from = LIST) {
       throw new Error(`${from}: each entry needs "store", "version", "commit" (40 digits), and "race" (14 digits), and this one does not: ${JSON.stringify(e)}`);
   }
   return list;
+}
+
+/** The newest entry of every store, of those that differ from `entry` in race version. Entries are added at the end. */
+export const strangers = (list, entry) => [...new Map(list.map(e => [e.store, e])).values()].filter(e => e.store !== entry.store && e.race !== entry.race);
+
+/** A store build speaks the protocol of its day for as long as it is on the list: throws when the server of this tree would refuse it. */
+export function speaks(entry, app, server) {
+  const its = +/const ONLINE_PROTO = (\d+)/.exec(app)?.[1], min = +/const int MinProto = (\d+)/.exec(server)?.[1], max = +/const int Proto = (\d+)/.exec(server)?.[1];
+  if (!(its >= min && its <= max)) throw new Error(`${entry.store} ${entry.version} speaks protocol ${its || '(not found)'}, and this server accepts ${min || '?'} to ${max || '?'}: nobody with that app could play online`);
 }
 
 /** Puts a built copy of the game into `site` as the version it is: every file its bundle.json names, and nothing that only
@@ -86,6 +99,7 @@ function main(args) {
       const race = readFileSync(join(build(commit, scratch), 'race.txt'), 'utf8').trim();
       const list = [...readList(readFileSync(file, 'utf8')).filter(e => !(e.store === store && e.version === version)), { store, version, commit, race }];
       readList(JSON.stringify(list));
+      for (const e of strangers(list, list.at(-1))) console.error(`keep-versions: players of ${e.store} ${e.version} (race version ${e.race}) and of this build can never race each other. Build both from one commit if you can.`);
       writeFileSync(file, `[\n${list.map(e => '  ' + JSON.stringify(e)).join(',\n')}\n]\n`);
       console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. Commit ${LIST}, and deploy before the app is released.`);
       return;
@@ -96,9 +110,11 @@ function main(args) {
     // a bad one back, must not forget the apps released since. One build does for every entry with the same race version.
     const kept = new Map();
     for (const ref of [...(check || args.length < 2 ? ['HEAD'] : args.slice(1)), 'origin/main']) for (const e of listAt(ref)) kept.set(e.race, e);
+    const server = readFileSync(join(ROOT, 'server/src/BillionaireKart.Server/Rooms/Model.cs'), 'utf8');
     for (const e of kept.values()) {
       const t0 = Date.now(), built = build(e.commit, scratch), race = readFileSync(join(built, 'race.txt'), 'utf8').trim(), name = `${e.store} ${e.version} (${e.commit.slice(0, 7)})`;
       if (race !== e.race) throw new Error(`${name} now builds as race version ${race}, but the app in the store has ${e.race}: nobody could race with it`);
+      speaks(e, git('show', `${e.commit}:src/game/app.js`), server);
       const done = site && keep(site, built);
       console.log(`keep-versions: ${name}, race version ${race}${done ? `, at /v/${race}/: ${done.files} files, ${done.linked} of them shared, ${(done.bytes / 1048576).toFixed(1)} MB more` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     }

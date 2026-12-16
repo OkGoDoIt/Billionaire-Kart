@@ -587,13 +587,11 @@ export class Menus {
 
   /* ---------- pause ---------- */
   s_pause() {
-    const A = this.app, lost = A.padNotice(), turn = !lost && A.mustTurn();
-    // a phone held upright races best sideways: say so, but Resume stays on the panel — a player who can
-    // only hold the device upright (a controller cradle, say) races on, and the prompt stays away for the race.
+    const A = this.app, lost = A.padNotice();
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
-    const el = h('div', {}, h('div', { class: 'panel narrow' + (turn ? ' turn' : lost ? ' notice' : '') },
+    const el = h('div', {}, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { def: true })]
-        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, `Turn your ${handheldWord()} sideways`), h('p', { class: 'turn-sub' }, 'The race is paused.'), this.btn('Resume anyway', () => A.resume(), { def: true })] : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
+        : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       this.btn('Restart race', () => A.restartRace()), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
@@ -789,14 +787,12 @@ export class Menus {
       const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { spec.act(row); A.audio?.ui('move'); } }, h('span', {}, 'Install app'), h('div', { class: 'opt-ctl' }, h('b', {}, spec.label === 'Install app' ? 'Install' : 'Guide')));
       return row;
     };
-    // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
     /* the App Store's edition: the switch for play statistics, which starts on */
     const statsRow = () => {
       const val = h('b', {}, sharing() ? 'On' : 'Off');
       return h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
     };
     const store = P.edition === 'store';
-    const portraitRow = !P.native || (touch && !P.has('orientation.lock'));
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
     // the browser, or with none (a TV), the address to open elsewhere
     const pageRow = (label, page) => P.has('openExternal')
@@ -809,7 +805,7 @@ export class Menus {
       P.fullscreen.supported && fullScreenRow(),
       installRow(),
       keyRow, padRow,
-      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
+      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
       store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu

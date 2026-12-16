@@ -362,3 +362,9 @@ Written on 16 December 2026. The owner asked that the apps stop asking and waiti
     old player cookie beside it.
 51. **A controller is shown while there is one:** `Input#hasPad` is true for a pad the page sees, a pad in `pads.changed`, and
     a Steam Deck. The Simulator's pretend "Gamepad" is left out of `pads.changed`; `-BKFakePad` adds one.
+52. **A race goes either way up (3.6.8).** Nothing pauses when the screen is turned upright, and the Options row Pause in portrait is
+    gone. `screen.orientation {lock:'landscape'}` is sent during a race only while tilt steers, or while a phone is held sideways
+    (`accelerationIncludingGravity`, for 0.4 s), because the system's rotation lock would show the race upright there. Held
+    upright, it is `any`. The page no longer reads `orientation.lock`; the apps go on announcing it for older pages.
+53. **The reminder to turn the phone** is a race hint at the bottom, for five seconds, on a screen whose short side is under 600
+    points: every phone and a closed iPhone Duo (466), not an opened one (669) or an iPad mini (744). A player sees it five times at most.

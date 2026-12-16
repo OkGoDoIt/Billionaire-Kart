@@ -116,7 +116,6 @@ async function fillWithLongest() {
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
   A.wipe = { active: false, through: async fn => fn?.() }; A.raceBehind = () => {}; A.audio.say = A.audio.music = A.audio.event = A.audio.play = A.audio.ui = () => {};
   A.onRaceDone = () => {};
-  A.mustTurn = () => false;   // a phone held upright: the player has answered "Resume anyway" (pause-turn opens the question itself)
   const g = document.createElement('canvas').getContext('2d');
   const wide = (text, font) => { g.font = font; return g.measureText(text).width; };
   const widest = (list, n = 1, font = '600 100px Fredoka') => { const s = [...new Set(list)].sort((a, b) => wide(b, font) - wide(a, font)); return n === 1 ? s[0] : s.slice(0, n); };
@@ -173,7 +172,6 @@ async function fillWithLongest() {
     ...(P.native ? { bring: menu('bringProgress', { packed: '', records: 88, trophies: 12, races: 8888 }), unreachable: menu('linkUnreachable') } : {}),
     quit: menu('quit'), flick: menu('flick', { go() {} }),
     pause: () => { noRace(); const can = A.canRescue; A.canRescue = () => true; M.reset('pause'); A.canRescue = can; },
-    'pause-turn': () => { noRace(); const was = A.mustTurn; A.mustTurn = () => true; M.reset('pause'); A.mustTurn = was; },
     'pause-pads': () => { noRace(); const was = A.padNotice; A.padNotice = () => ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', 'Reconnect them to keep racing.']; M.reset('pause'); A.padNotice = was; },
     results: menu('results', { results: result(1), gp: null, track: def, records: records(1), best: 1 }, { challenge }),
     'results-4': menu('results', { results: result(4), gp: null, track: def, records: records(4), best: 8 }),
@@ -229,7 +227,7 @@ async function fillWithLongest() {
     pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', 'Controller buttons', 'See the items'],
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.888', TRACKS.length * 5], 'Class unknown'],
     bring: ['Bring in your progress?', '88 records, 12 trophies, and 8888 races from your browser.', 'Bring it in', 'Not now'], unreachable: ['Can’t reach the online server', '=Back'],
-    quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'], 'pause-turn': ['sideways', 'Resume anyway', 'Quit to menu'],
+    quit: ['Quit the game?', '=Quit', 'Cancel'], flick: ['Flick to trick', 'Turn on', 'Not now'], pause: ['=Paused', '=Resume', 'Rescue kart', 'Restart race', 'How to play', '=Options', 'Quit to menu'],
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', [' in numbers', 4], ...exits()],
     'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 0.100 s`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
     'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
@@ -383,7 +381,7 @@ async function screens() {
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
     const known = await page.evaluate(fillWithLongest);
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
-      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|turn|keyboard/.test(n)));
+      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens

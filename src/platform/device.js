@@ -66,6 +66,10 @@ export function primaryInput() {
   return 'keyboard';
 }
 
+/** A phone's screen: too small to race upright as well as sideways. An iPad mini and an opened folding phone are not, and a
+    folding phone that is closed is. Asked each time, because a phone can be opened. */
+export const smallScreen = () => Math.min(g.screen.width, g.screen.height) < 600;
+
 /** "phone" or "tablet", for words like "flick your phone". */
 export function handheldWord() {
   if (shell) { const f = formFactor(); if (f === 'phone' || f === 'tablet') return f; }

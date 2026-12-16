@@ -254,7 +254,7 @@
 .wa-card.show { opacity: 1; transform: translate(-50%, 0); }
 .hud .wa-card.show .wa-step { pointer-events: auto; }
 .wa-step { flex: none; width: max(40px, calc(var(--u) * 8.5)); height: max(40px, calc(var(--u) * 8.5)); border-radius: 50%; border: none; background: rgba(255,255,255,0.14); color: #fff; font: normal calc(var(--u) * 3.4)/1 var(--display); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: background 0.15s, transform 0.1s; }
-.wa-step:hover { background: rgba(255,255,255,0.28); }
+@media (hover: hover) { .wa-step:hover { background: rgba(255,255,255,0.28); } }
 .wa-step:active { transform: scale(0.9); background: var(--gold); color: var(--ink); }
 .wa-card.solo .wa-step { visibility: hidden; }
 .wa-face { flex: none; width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 50%; object-fit: cover; object-position: 50% 20%; background: var(--wc, #444); box-shadow: 0 0 0 calc(var(--u) * 0.5) var(--ink), 0 0 0 calc(var(--u) * 1) var(--wc, #fff); }
@@ -270,7 +270,7 @@
 .wa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--u) * 0.8); }
 .wa-row { display: grid; grid-template-columns: calc(var(--u) * 4.4) calc(var(--u) * 6) minmax(0, 1fr) calc(var(--u) * 14); align-items: center; gap: calc(var(--u) * 1.2); min-height: calc(var(--u) * 7); padding: calc(var(--u) * 0.2) calc(var(--u) * 1.6) calc(var(--u) * 0.2) calc(var(--u) * 1); border-radius: calc(var(--u) * 3.5); background: rgba(11,13,32,0.72); box-shadow: inset calc(var(--u) * 0.9) 0 0 var(--wc, #fff); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
 .hud .wa-board.show .wa-row { pointer-events: auto; }
-.wa-row:hover { background: rgba(30,34,70,0.85); }
+@media (hover: hover) { .wa-row:hover { background: rgba(30,34,70,0.85); } }
 .wa-row.on { background: rgba(11,13,32,0.9); box-shadow: inset calc(var(--u) * 0.9) 0 0 var(--wc, #fff), 0 0 0 calc(var(--u) * 0.45) var(--gold); }
 .wa-rank { font-style: normal; font-size: calc(var(--u) * 4.4); text-align: center; paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .wa-rank[data-r="1"] { color: var(--gold); } .wa-rank[data-r="2"] { color: #dfe7f2; } .wa-rank[data-r="3"] { color: #f0a25a; }

@@ -190,14 +190,15 @@ try {
     if (await page.evaluate(`${T}.throttle`) !== 1) fails.push('touch: a quick lift of the right thumb cuts the throttle (no grace latch)');
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6); await page.waitForTimeout(150);
     if (await page.evaluate(`${T}.throttle`) !== 1) fails.push('touch: re-gripping the pedal does not keep the throttle');
-    // an upright phone pauses the race and asks for a turn; back on its side, Resume returns
-    await resize({ width: vw.height, height: vw.width }); await page.waitForTimeout(700); await expect('pause', 'phone turned upright mid-race');
-    if (!(await page.evaluate("!!document.querySelector('.panel.turn')"))) fails.push('upright phone: the pause panel does not ask for a turn');
+    // an upright phone races on, with a reminder at the bottom that goes away by itself
+    await resize({ width: vw.height, height: vw.width }); 
+    const reminder = () => page.evaluate("BK.session.guides[0].active === 'turn' && !document.querySelector('.hint-card').hidden");
+    const said = await page.waitForFunction("BK.session.guides[0].active === 'turn'", null, { timeout: 15000 }).then(() => true, () => false);
+    if (!said || !(await reminder())) fails.push('upright phone: no reminder to turn it');
+    if (await screen() || await page.evaluate('BK.session.paused')) fails.push('upright phone: the race stopped');
     await shot('10c-upright');
+    if (!(await page.waitForFunction("BK.session.guides[0].active !== 'turn'", null, { timeout: 15000 }).then(() => true, () => false))) fails.push('upright phone: the reminder does not go away');
     await resize(vw); await page.waitForTimeout(700);
-    if (await page.evaluate("!!document.querySelector('.panel.turn')")) fails.push('phone back on its side: the pause panel still asks for a turn');
-    await page.locator('.panel.narrow .btn').first().tap(); await page.waitForTimeout(400);
-    if (await screen()) fails.push('pause menu did not close on Resume after turning the phone back');
     await touch('.tc-right', 'pointerup', 1, vw.width * 0.8, vw.height * 0.6);
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6);
     await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating and resuming'));

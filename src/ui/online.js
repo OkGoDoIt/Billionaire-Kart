@@ -20,7 +20,7 @@ import { track } from '../core/tally.js';
 import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
-import { primaryInput, handheldWord } from '../platform/device.js';
+import { primaryInput } from '../platform/device.js';
 
 /* eight members, eight colors: the four player colors, then four more in the same bright family */
 const COLORS = [...PLAYER_COLORS, '#a66bff', '#ff9f43', '#ff8ad8', '#b4f05a'];
@@ -542,7 +542,7 @@ export class Online {
     const A = this.app, id = this.room?.race?.trackId;
     // nearly always in long before this; the server gives everyone time to load
     while (id && !trackReady(id) && this.room?.race?.trackId === id) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
-    A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
+    A.menus.close(); A._wake(true); A._lockLandscape(true);
     this.clearRace();
     return A.transition(() => {
       A._clearScene();
@@ -559,7 +559,6 @@ export class Online {
       setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-      A._onTurn();
       if (!session.race.players.length) this.setBanner(WATCHING);
       this.tagHumans(session, room);
     });
@@ -621,7 +620,7 @@ export class Online {
     const A = this.app;
     if (session !== A.session) return;
     for (const hd of session.huds) hd.setVisible(false);
-    session.touch?.setVisible(false); session.watchPause?.setVisible(false); A._lockLandscape(false); A._wake(false); document.body.classList.remove('must-turn');
+    session.touch?.setVisible(false); session.watchPause?.setVisible(false); A._lockLandscape(false); A._wake(false);
     this.clearRace();
     this.showResults();
     const lines = this.room?.last?.results.filter(r => r.member === this.you) || [], mine = lines[0];
@@ -1197,13 +1196,12 @@ export class Online {
 
   /** The pause menu online: the race goes on (nobody else stops, and a stand-in drives this player's kart), so it offers only Resume, Options, and Leave race. */
   s_onlinePause() {
-    const M = this.menus, A = this.app, lost = A.padNotice(), turn = !lost && A.mustTurn(), room = this.room;
+    const M = this.menus, A = this.app, lost = A.padNotice(), room = this.room;
     const def = TRACK_BY_ID[A.session?.config?.trackId];
     const driving = A.session?.race.players.some(k => !k.finished);   // the race goes on behind the menu, with a stand-in at the wheel
     const leave = M.btn('Leave race', () => this.leaveRace(), { cls: 'danger', sub: room?.public && driving ? 'Leaving counts as last place.' : null });
-    const el = h('div', { class: 'screen-pause' }, h('div', { class: 'panel narrow' + (turn ? ' turn' : lost ? ' notice' : '') },
+    const el = h('div', { class: 'screen-pause' }, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), M.btn('Resume', () => A.resume(), { def: true })]   // a controller dropped out (#353): the race goes on
-        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, `Turn your ${handheldWord()} sideways`), M.btn('Resume anyway', () => A.resume(), { def: true })]
         : [h('h1', {}, def?.name || 'Online'), driving && h('p', { class: 'turn-sub' }, 'Your kart is on autopilot.'), M.btn('Resume', () => A.resume(), { def: true })],
       A.canRescue() && M.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       M.btn('Options', () => M.open('options')), leave));

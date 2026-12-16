@@ -501,7 +501,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     /// The system's lock holds the screen the way it is now. An iPad cannot be turned from here, so a race begun upright
-    /// must stay free to turn (the game asks the player to), and the lock waits until the game is sideways.
+    /// must stay free to turn, and the lock waits until the game is sideways.
     @available(iOS 26.0, *)
     override var prefersInterfaceOrientationLocked: Bool {
         orientationLocked && !onTV && (!isPad || view.bounds.width > view.bounds.height)

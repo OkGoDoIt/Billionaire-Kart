@@ -1229,7 +1229,11 @@ try {
     await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     let p = (await posts(page)).slice(n0);
     const has = (list, cmd, args) => list.some(m => m.cmd === cmd && JSON.stringify(m.args) === JSON.stringify(args));
-    ok(has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: screen.orientation landscape, screen.chrome racing, screen.keepAwake on');
+    ok(has(p, 'screen.orientation', { lock: 'any' }) && !has(p, 'screen.orientation', { lock: 'landscape' }) && has(p, 'screen.chrome', { racing: true }) && has(p, 'screen.keepAwake', { on: true }), 'race start: the screen free to turn, screen.chrome racing, screen.keepAwake on');
+    await page.evaluate(() => { BK.app.save.settings.tilt = true; BK.app.applySettings(); });
+    const held = (await posts(page)).filter(m => m.cmd === 'screen.orientation').at(-1).args.lock;
+    await page.evaluate(() => { BK.app.save.settings.tilt = false; BK.app.applySettings(); });
+    ok(held === 'landscape' && (await posts(page)).filter(m => m.cmd === 'screen.orientation').at(-1).args.lock === 'any', 'tilt to steer holds the screen sideways, and off it turns again');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/t/davos/', source: 'scheme' } }));
     await wait(page, 1000);
     ok(await page.evaluate(() => !BK.app.menus.visible && !BK.app.session.paused && BK.app.pendingLink?.track === 'davos'), 'a link during the race waits: the race goes on, nothing opens');
@@ -1463,7 +1467,7 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b browser: the main menu row is How to play, Options, Records (no Quit)');
       await options(page);
       const rows = await rowsOf(page);
-      ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard') && rows.includes('Pause in portrait'), 'W4b browser, desktop: Options as before (Full screen, Keyboard, Pause in portrait; no Vibration): ' + rows.join(', '));
+      ok(!rows.includes('Vibration') && !rows.includes('Play on TV') && rows.includes('Full screen') && rows.includes('Keyboard'), 'W4b browser, desktop: Options as before (Full screen, Keyboard; no Vibration): ' + rows.join(', '));
       await page.evaluate(() => window.__plug(true)); await wait(page, 150);
       const plugged = await rowsOf(page);
       ok(!rows.includes('Controller') && plugged.includes('Vibration') && plugged.includes('Controller'), 'W4b browser: a controller that can rumble, plugged in while Options is open, brings the Controller and Vibration rows');
@@ -1485,7 +1489,7 @@ try {
       const c = await open({ phone: true });
       await c.page.evaluate(() => { BK.app.menus.reset('main'); BK.app.menus.open('options'); });
       const rows = await rowsOf(c.page);
-      ok(!rows.includes('Vibration') && rows.includes('Tilt to steer') && rows.includes('Automatic accelerate') && rows.includes('Pause in portrait'), 'W4b browser, phone: Options as before (touch rows, no Vibration): ' + rows.join(', '));
+      ok(!rows.includes('Vibration') && rows.includes('Tilt to steer') && rows.includes('Automatic accelerate'), 'W4b browser, phone: Options as before (touch rows, no Vibration): ' + rows.join(', '));
       await c.page.keyboard.press('Shift');
       const typed = await rowsOf(c.page);
       ok(!rows.includes('Keyboard') && !rows.includes('Controller') && typed.includes('Keyboard'), 'a browser phone: no Keyboard or Controller row, until a key is pressed on a real keyboard: ' + typed.join(', '));
@@ -1555,7 +1559,7 @@ try {
       ok(quit.length === 1 && !('id' in quit[0]) && JSON.stringify(quit[0].args) === '{}', 'W4b desktop app: Quit, then Quit on the question, sends app.quit {} (a notice)');
       await clean(c, 'W4b desktop app');
     }
-    // a phone app with every capability: no Quit, no Full screen or Keyboard or Pause in portrait; Vibration (the app's
+    // a phone app with every capability: no Quit, no Full screen or Keyboard; Vibration (the app's
     // haptics) silences both the device and the controllers; Play on TV with a TV and a controller; Share and Save picture
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: PHONE }, init: pads, initArg: 0 });
@@ -1564,8 +1568,8 @@ try {
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b phone app: no Quit: ' + (await mainRow(page)).join(', '));
       await options(page);
       let rows = await rowsOf(page);
-      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Pause in portrait') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
-        'W4b phone app: Vibration; no Full screen, Keyboard, Pause in portrait (the app holds landscape), or Play on TV yet: ' + rows.join(', '));
+      ok(rows.includes('Vibration') && !rows.includes('Full screen') && !rows.includes('Keyboard') && !rows.includes('Play on TV') && rows.includes('Tilt to steer'),
+        'W4b phone app: Vibration; no Full screen, Keyboard, or Play on TV yet: ' + rows.join(', '));
       const p0 = (await posts(page)).length;
       for (const row of ['Privacy policy', 'Support']) { await clickRow(page, row); await wait(page, 100); }
       const pages = (await posts(page)).slice(p0).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join();
@@ -1687,7 +1691,7 @@ try {
       const { page } = c;
       await options(page);
       const rows = await rowsOf(page);
-      ok(!['Keyboard', 'Tilt to steer', 'Automatic accelerate', 'Pause in portrait', 'Full screen', 'Vibration'].some(r => rows.includes(r)) && rows.includes('Automatic tricks'), 'W4b TV: Options has no keyboard, touch, portrait, full screen, or Vibration rows: ' + rows.join(', '));
+      ok(!['Keyboard', 'Tilt to steer', 'Automatic accelerate', 'Full screen', 'Vibration'].some(r => rows.includes(r)) && rows.includes('Automatic tricks'), 'W4b TV: Options has no keyboard, touch, full screen, or Vibration rows: ' + rows.join(', '));
       await results(page);
       ok(!(await page.$('.panel.results .foot .btn.share')), 'W4b TV: no Share or Save picture on the results');
       await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1, cc: 150 }; BK.app.menus.open('tracks'); });
@@ -1940,17 +1944,32 @@ try {
       ok(await race(web.page) === 'flick' && !(await state(web.page)).asked, 'motion: a browser that asks keeps its card before the first race');
       await clean(web, 'motion in a browser');
     }
-    // an app that holds the screen sideways: an upright frame during its turn never pauses the race
-    {
-      const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'orientation', 'orientation.lock'] } });
+    // a race goes on either way up: a small screen held upright gets a reminder at the bottom that goes away, a larger one
+    // nothing; and a phone held sideways under the system's rotation lock is turned by the app (gravity says how it is held)
+    for (const [label, shell, screen, want] of [
+      ['a phone app', { form: 'phone', caps: ['store', 'motionGranted', 'orientation', 'orientation.lock'] }, [390, 844], 'Turn your phone sideways to see more of the road'],
+      ['a phone browser', null, [390, 844], 'Turn your phone sideways to see more of the road'],
+      ['a closed folding phone', { form: 'phone' }, [466, 678], 'Turn your phone sideways to see more of the road'],
+      ['an open folding phone', { form: 'phone' }, [669, 951], ''], ['an iPad mini', { form: 'tablet', os: 'ipados' }, [744, 1133], ''], ['a tablet browser', null, [744, 1133], ''],
+    ]) {
+      const c = await open({ phone: true, shell, init: ([w, h]) => { for (const [k, v] of [['width', w], ['height', h]]) Object.defineProperty(screen, k, { configurable: true, get: () => v }); }, initArg: screen });
       const { page } = c;
-      await wait(page, 600); await page.touchscreen.tap(400, 200);
-      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
+      await page.setViewportSize({ width: screen[0], height: screen[1] });
+      await page.evaluate(() => document.querySelector('.install-overlay')?.remove());
+      await page.evaluate(() => { window.__hints = []; setInterval(() => { const t = document.querySelector('.hint-card:not([hidden])')?.textContent; if (t && !__hints.includes(t)) __hints.push(t); }, 40); BK.app.menus.reset('main'); });
       await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 600);
-      await page.setViewportSize({ width: 844, height: 390 }); await wait(page, 600);
-      ok(await page.evaluate(() => !BK.app.session.paused && !BK.app.menus.visible && !document.body.classList.contains('must-turn')), 'orientation.lock: an upright frame while the app turns the screen does not pause the race');
-      await clean(c, 'app landscape');
+      await page.evaluate(() => { const g = BK.app.session.guides[0]; g.launched = true; g.restUntil = 0; });
+      const turn = () => page.evaluate(() => BK.app.session.guides[0].active === 'turn');
+      const seen = await page.waitForFunction(() => BK.app.session.guides[0].active === 'turn', null, { timeout: want ? 20000 : 4000 }).then(() => true, () => false);
+      const gone = seen && await page.waitForFunction(() => BK.app.session.guides[0].active !== 'turn', null, { timeout: 60000 }).then(() => true, () => false);
+      const s = await page.evaluate(() => ({ paused: BK.app.session.paused, menu: BK.app.menus.visible, hints: __hints.filter(t => /Turn/.test(t)) }));
+      ok(!s.paused && !s.menu && (want ? seen && gone && s.hints.join() === want : !seen && !s.hints.length) && !(await turn()), `${label} held upright: the race goes on, ${want ? 'with a reminder that goes away' : 'and nothing is said'}: ${JSON.stringify(s)}`);
+      if (label === 'a phone app') {
+        const hold = (x, y) => page.evaluate(async ([x, y]) => { for (let i = 0; i < 12; i++) { BK.app.input._onMotion({ rotationRate: { alpha: 0, beta: 0, gamma: 0 }, acceleration: { x: 0, y: 0, z: 0 }, accelerationIncludingGravity: { x, y, z: 1 } }); await new Promise(r => setTimeout(r, 60)); } return __posts.filter(m => m.cmd === 'screen.orientation').at(-1).args.lock; }, [x, y]);
+        const way = [await hold(9.5, 0.5), await hold(0.5, -9.5), await hold(-9.5, 1)];
+        ok(way.join() === 'landscape,any,landscape', 'a phone held sideways, upright, and sideways again: the app turns the screen to match: ' + way.join());
+      }
+      await clean(c, label + ', upright');
     }
     // Back from a screen puts the focus on the button that opened it (a browser with the keyboard, as every input)
     {
@@ -1978,18 +1997,6 @@ try {
       });
       ok(walk.slice(0, -2).every(n => n === 'Quick Race') && ['Grand Prix', 'Time Trial'].includes(walk.at(-2)) && ['Options', 'Records'].includes(walk.at(-1)), `${label}, no Online: Down from each mode above and Up from each small button reach Quick Race: ` + walk.join(', '));
       await clean(c, 'menu walk');
-    }
-    // a tablet app without the lock (iPad), held upright: the pause card names the tablet
-    {
-      const c = await open({ phone: true, shell: { form: 'tablet', os: 'ipados', caps: ['store', 'live', 'links', 'orientation'] } });
-      const { page } = c;
-      await wait(page, 600); await page.touchscreen.tap(400, 200);
-      await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'main', null, { timeout: 20000 }).catch(() => {});
-      await startRace(page);
-      await page.setViewportSize({ width: 390, height: 844 }); await wait(page, 800);
-      const t = await page.evaluate(() => document.querySelector('.screen-pause')?.innerText.replace(/\s+/g, ' ').trim() || '');
-      ok(/Turn your tablet sideways/i.test(t), 'a tablet held upright: the pause card says "Turn your tablet sideways": ' + t);
-      await clean(c, 'tablet pause word');
     }
   }
   await servicesCases();

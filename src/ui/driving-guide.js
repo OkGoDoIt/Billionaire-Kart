@@ -2,7 +2,7 @@ import { describePadBind, padFamily } from '../core/input.js';
 import { keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
-import { hasKeyboard } from '../platform/device.js';
+import { hasKeyboard, smallScreen } from '../platform/device.js';
 import P from '../platform/platform.js';
 
 // Each pane learns its own controls. Successful uses retire a lesson sooner;
@@ -51,7 +51,7 @@ export class DrivingGuide {
   }
 
   lesson(skill, c) {
-    const binding = skill === 'start' ? c.gas + ' ' + c.steer : skill === 'item' ? c.item : skill === 'trick' && c.trick ? c.trick : c.drift;
+    const binding = skill === 'start' ? c.gas + ' ' + c.steer : skill === 'item' ? c.item : skill === 'trick' && c.trick ? c.trick : skill === 'turn' ? 'sideways' : c.drift;
     const profile = this.save.data.drivingGuide[c.profile] ||= {};
     if (profile[skill]?.binding !== binding) profile[skill] = { binding, uses: 0, shows: 0 };
     return profile[skill];
@@ -91,11 +91,14 @@ export class DrivingGuide {
       const d = ahead(b.i0 * tr.ds);
       return b.len > 26 && d >= -4 && d <= k.speed * 1.3;
     });
-    // a flick is explained by nothing but this in an app (a browser on an iPhone asks first, on a card that says what it is
-    // for), and without one the kart no longer tricks: the first ramp teaches it, over any other lesson
-    const flick = P.native && c.touch && ramp && !this.lesson('trick', c).shows;
+    // a flick is explained by nothing but this (only a browser on an iPhone asks first, on a card), and without one the kart
+    // no longer tricks: the first ramp teaches it, over any other lesson
+    const upright = c.touch && !!this.touch && smallScreen() && innerWidth < innerHeight;
+    if (!upright) this.shown.delete(c.profile + '/turn/sideways');   // turned upright again later in the race: it may say so again
+    const flick = c.touch && ramp && !this.lesson('trick', c).shows;
     const candidates = flick ? [['trick', true]] : [
       ['start', race.frozen || (!this.launched && race.time < 3)],
+      ['turn', upright],
       ['release', c.drift && k.drifting && k.driftTier > 0],
       ['trick', c.drift && ramp], ['item', !!k.item && !k.rouletteT], ['drift', c.drift && corner],
     ];
@@ -106,12 +109,12 @@ export class DrivingGuide {
     }
     for (const [skill, eligible] of candidates) {
       // The sparks are a short window. Teach release while this drift still has a boost.
-      if (!eligible || (this.clock < this.restUntil && skill !== 'release' && !flick)) continue;
+      if (!eligible || (this.clock < this.restUntil && skill !== 'release' && skill !== 'turn' && !flick)) continue;
       const lesson = this.lesson(skill, c);
       const key = c.profile + '/' + skill + '/' + lesson.binding;
       if (this.shown.has(key) || lesson.uses >= USES_TO_LEARN || lesson.shows >= MAX_SHOWS) continue;
       lesson.shows++; this.save.write(); this.shown.add(key);
-      this.active = skill; this.until = this.clock + (skill === 'start' ? 7 : 3.4);
+      this.active = skill; this.until = this.clock + (skill === 'start' ? 7 : skill === 'turn' ? 5 : 3.4);
       this.draw(skill, c); break;
     }
   }
@@ -125,6 +128,7 @@ export class DrivingGuide {
         else if (this.touch?.autoGo) parts = [c.steer, ' to steer'];
         else parts = [c.gas, ' to go  ·  ', c.steer, ' to steer'];
         break;
+      case 'turn': parts = [`Turn your ${handheldWord()} sideways`, ' to see more of the road']; break;
       case 'item': parts = c.touch ? [c.item, ' or ', 'Flick up', ' to use item'] : [c.item, ' Use item']; break;   // touch: both ways How to Play teaches (src/ui/touch.js)
       case 'drift': parts = [c.drift, c.touch ? ' to drift' : ' Hold while turning to drift']; break;
       case 'release': parts = c.touch ? ['Straighten up', ' to boost'] : [c.drift, ' Release to boost']; break;

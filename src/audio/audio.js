@@ -123,7 +123,10 @@ export class AudioEngine {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.setVolumes(this.vol.music, this.vol.sfx, true);
     for (const name of ['ui_move', 'ui_select', 'coin', 'item_box', 'boost', 'hit', 'count', 'go', 'crowd', 'voice:title']) this.load(name);
-    if (onDevice) this.preload([...Object.keys(SAMPLES), ...Object.keys(VOICE).map(line => 'voice:' + line)]);   // 20 MB in all: no sound is a stand-in the first time
+    // every sound, so that none is a synthesized stand-in the first time: at once from the device, and in a browser behind the
+    // game's own files, unless the player saves data (a megabyte to fetch, 20 in memory)
+    const rest = () => this.preload([...Object.keys(SAMPLES), ...Object.keys(VOICE).map(line => 'voice:' + line)]);
+    if (onDevice) rest(); else if (!navigator.connection?.saveData) globalThis.BKBoot?.ready?.then(rest);
     if (ctx.state !== 'running') ctx.resume?.().catch(() => {});
     ctx.addEventListener?.('statechange', () => { if (ctx.state === 'running' && !this.kicked) this._kick(); });
     this._kick();

@@ -141,6 +141,7 @@ export class Input {
     this.touch = { active: false, steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false, rear: false, trick: false, trickDir: 0 };
     this.tilt = { enabled: false, value: 0, available: false };
     // flick to trick: `seq` counts flicks; `dir` is the last one's spin (-1 left, 1 right, 0 flip)
+    this.heldSideways = null; this._heldFor = 0; this.onHeld = null;   // how a phone is held, from its motion sensor (see _hold)
     this.motion = { enabled: false, available: false, seq: 0, dir: 0, at: -1e9, peak: { turn: 0, twist: 0, jolt: 0 } };
     this._tiltHist = []; this._tiltHoldUntil = 0;
     this.onMenu = null;                    // (action, device) => void
@@ -442,11 +443,23 @@ export class Input {
     } catch { return 'retry'; }   // NotAllowedError: not asked from a tap; ask again on the next one
   }
   disableMotion() { this.motion.enabled = false; }
+  /** The motion sensor has been asked for and is listened to, whether or not flicks are on. */
+  get motionHeard() { return !!this._motionBound; }
+
+  /** How the phone is held, by gravity, once it has been held that way for a moment; flat on a table it stays as it was.
+      The system's rotation lock does not change it, which is the point (App#_turnScreen). */
+  _hold(g) {
+    const x = Math.abs(g?.x || 0), y = Math.abs(g?.y || 0), side = x > y * 1.4 ? true : y > x * 1.4 ? false : null, now = performance.now();
+    if (side === null || Math.max(x, y) < 5 || side === this.heldSideways) { this._heldFor = 0; return; }
+    if (!this._heldFor) this._heldFor = now;
+    else if (now - this._heldFor > 400) { this._heldFor = 0; this.heldSideways = side; this.onHeld?.(); }
+  }
 
   _onMotion(e) {
     const r = e.rotationRate, a = e.acceleration, m = this.motion;
     if (r?.beta == null && a?.x == null) return;   // the browser fires empty events where there is no sensor
     m.available = true;
+    this._hold(e.accelerationIncludingGravity);
     if (!m.enabled) return;
     const side = screenTurn() % 180 !== 0;
     // twist: the same axis and sign tilt steering reads, so a twist right is positive

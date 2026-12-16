@@ -888,10 +888,17 @@ function dress(ctx) {
       spots.push({ x, y: track.terrainHeight(x, z), z, yaw: rng() * 6.28, room });
     }
     const tall = spots.filter(s => s.room > 14), low = spots.filter(s => s.room <= 14 && s.room > 5);
-    const leafy = [];
+    const leafy = [], browned = [], brown = new THREE.Color(0x8a5a2a);
     const grow = (proto, list, opts) => {
-      const leaves = proto.children.filter(o => o.material.color.g > o.material.color.r * 1.15);
-      for (const o of leaves) { o.material = o.material.clone(); o.material.userData.live = true; leafy.push(o.material); }   // leaves that brown off keep a material of their own
+      for (const o of proto.children) {
+        // a round tree's greens are painted into its mesh, over a white material: what browns them is brown over their mean
+        const painted = o.geometry.attributes.color, mean = new THREE.Color(0, 0, 0), c = new THREE.Color();
+        if (painted) for (let i = 0; i < painted.count; i++) mean.add(c.fromBufferAttribute(painted, i).multiplyScalar(1 / painted.count)); else mean.setRGB(1, 1, 1);
+        const green = c.copy(o.material.color).multiply(mean);
+        if (green.g <= green.r * 1.15) continue;
+        o.material = o.material.clone(); o.material.userData.live = true; leafy.push(o.material);   // leaves that brown off keep a material of their own
+        browned.push(new THREE.Color(brown.r / mean.r, brown.g / mean.g, brown.b / mean.b));
+      }
       sc.instances(palette.parts(proto), list, opts);
     };
     grow(P.roundTree(5, { h: 10, leafA: 0x3f9d3a, leafB: 0x6cc24a }), tall.filter((_, k) => k % 3 === 0), { scale: [0.9, 1.3] });
@@ -948,14 +955,14 @@ function dress(ctx) {
     whenFontsArrive(() => treeBoard(rst.boomed));
     sign(22.5, -1, 12.5, K.board('PLEASE DO NOT BREATHE THE TREES', { bg: CREAM, fg: '#1d7a3a', size: 130, border: '#1d7a3a' }), 14, 6, 6.5, { turn: 0.45 });
     // once the rocket has gone up, the dust gets in and the leaves brown off over a few seconds
-    const brown = new THREE.Color(0x8a5a2a), greens = leafy.map(m => m.color.clone());
+    const greens = leafy.map(m => m.color.clone());
     let wilt = 0, treeDead = false;
     anim.push(dt => {
       const want = rst.boomed ? 1 : 0;
       if (rst.boomed !== treeDead) { treeDead = rst.boomed; treeBoard(treeDead); }
       if (Math.abs(want - wilt) < 0.002) return;
       wilt += (want - wilt) * Math.min(1, dt * 0.25);
-      leafy.forEach((m, k) => m.color.copy(greens[k]).lerp(brown, wilt));
+      leafy.forEach((m, k) => m.color.copy(greens[k]).lerp(browned[k], wilt));
     });
     // the low-gravity hop over the lawn: posts and lamps along the ramp so it reads as built, not a slab
     const rmp = track.ramps.find(r => Math.abs(r.i0 - track.indexAtCp(21.8)) < 25);

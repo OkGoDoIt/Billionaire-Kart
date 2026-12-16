@@ -811,7 +811,7 @@ function furnishOffice(ctx, H) {
   box(86, 2.32, -2, .32, 1.76, 3.38, ink);  // backing of the ATM's perk notice
   // The kitchen endcap is a commercial dispenser with two sight glasses,
   // pull handles, and a ribbed spill tray. The perk expires with the lease.
-  box(16.5, 0, 5.4, 5.2, 1.55, 6.2, ink);
+  box(16.5, 0, 5.4, 5.2, 1.55, 6.14, ink);   // 3 cm short of the trim over its ends
   box(16.1, 1.55, 5.4, 5.9, .27, 6.7, oak);
   box(17.1, 1.82, 5.4, 2.7, 4.2, 6, teal);
   for (const [i,z] of [3.8,7].entries()) {

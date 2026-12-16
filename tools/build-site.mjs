@@ -57,7 +57,7 @@ if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs 
 const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
-  'editions/store/files/assets/portraits', 'editions/store/files/assets/items'];   // for a phone that steers a game from the App Store (src/pad/page.js)
+  'editions/store/files/assets/portraits'];   // for a phone that steers a game from the App Store (src/pad/page.js)
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
 const CONTRACT = 1;
 /** Never copied, in any mode. Lower case: compared case-insensitively, as git ignores it on macOS and Windows. */

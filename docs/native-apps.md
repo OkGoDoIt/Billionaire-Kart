@@ -292,9 +292,9 @@ To do:
 - [ ] Owner: confirm the app id, the name, and the scheme. They cannot change after the first release.
 - [x] Owner: decide the store content. The App Store gets an edition of its own, with altered names and no logos: [app-store-edition.md](native/app-store-edition.md).
 - [ ] Owner: approve the new wording. Every new string is a draft, including the achievement names and the permission prompts.
-- [ ] Merge to `main` and let the server and the site deploy before any app goes out. Until then a release app plays everything offline and shows no Online button.
+- [x] Merge to `main` and let the server and the site deploy before any app goes out. Until then a release app plays everything offline and shows no Online button.
 - [ ] Owner: decide for each store whether the app may update its own game. The setting is `BK_GAME_UPDATES` (iOS), `bkGameUpdates` (Android), and `BK_GAME_UPDATES` (desktop); see "A build that may not update itself" in [offline-updates.md](native/offline-updates.md).
-- [ ] A privacy policy page and a support page. They are not built. Neither is a way to delete a player's online data.
+- [x] A privacy policy page, a support page, and a way to delete a player's online data.
 - [ ] Optional: a 1024-pixel icon master. Every app icon is enlarged from `assets/icons/icon-512.png`.
 
 ### App Store (iPhone and iPad)
@@ -308,17 +308,22 @@ Done in code:
 
 To do:
 
-- [ ] Owner: create the App Store Connect record, with the privacy answers, screenshots, and age rating.
+- [ ] Owner: create the App Store Connect record, with the privacy answers, screenshots, and age rating. Every field is in
+  [apps/apple/AppStore/listing.md](../apps/apple/AppStore/listing.md).
 - [ ] Owner: turn on Game Center for the version and add the achievements, each with a 1024 by 1024 image, and the leaderboards. First open the `.gamekit` file once in Xcode, because its format was worked out from Xcode itself and not from a published description. To test against it, tick GameKit Debug Mode in the scheme's Run options.
-- [ ] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
-- [ ] Owner, once, before the first build goes on that list: run `ops/site-deploy/setup.sh` (see [site-deploy/README.md](../ops/site-deploy/README.md)). The installer on the host loses the kept versions at a rollback until then.
+- [x] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
+- [x] Owner, once, before the first build goes on that list: run `ops/site-deploy/setup.sh` (see [site-deploy/README.md](../ops/site-deploy/README.md)). The installer on the host loses the kept versions at a rollback until then.
 - [ ] With every build that goes to review: `node tools/keep-versions.mjs --add appstore <version> <commit>`, commit `apps/store-versions.json`, and let it deploy before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).
-- [ ] Archive, from `apps/apple`, with a new build number each time. This command has not been run yet:
+- [ ] For each upload, from `apps/apple`. Xcode signs in with the account in its settings. The build number is the number of commits, and
+  Apple refuses the same one twice. The short `PATH` matters: with Homebrew's `rsync` in front, the export stops with "Copy failed".
 
 ```sh
-node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcodeproj -scheme BillionaireKart-iOS \
-  -configuration Release -destination "generic/platform=iOS" -archivePath build/BillionaireKart.xcarchive \
+xcodegen generate --spec project.yml
+node ../../tools/with-slot.mjs xcodebuild archive -project BillionaireKart.xcodeproj -scheme "Billionaire Kart (App Store)" \
+  -destination "generic/platform=iOS" -archivePath build/Store.xcarchive -derivedDataPath build/DerivedData \
   -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
+PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive -archivePath build/Store.xcarchive \
+  -exportOptionsPlist AppStore/upload.plist -exportPath build/upload -allowProvisioningUpdates
 ```
 
 ### Google Play (phones, tablets, and TVs)

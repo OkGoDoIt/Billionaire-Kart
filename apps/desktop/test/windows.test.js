@@ -19,6 +19,8 @@ test('what may be shared', () => {
   const png = Buffer.from('\x89PNG\r\n', 'latin1').toString('base64');
   assert.deepEqual(shared({ title: 'T', text: ' hi ', url: LIVE + '/r/BCDF' }, LIVE), { title: 'T', text: 'hi', url: LIVE + '/r/BCDF', picture: null });
   assert.equal(shared({ image: { mime: 'image/png', base64: png, name: '..\\x.exe' } }, LIVE).picture.name.endsWith('.png'), true);
+  assert.equal(shared({ title: 'Sam’s room', url: LIVE + '/r/BCDF', thumb: { mime: 'image/png', base64: png } }, LIVE).thumb.toString('latin1').slice(1, 4), 'PNG');
+  assert.equal('thumb' in shared({ url: LIVE + '/r/BCDF', thumb: { mime: 'image/png', base64: 'aGk=' } }, LIVE), false);
   for (const bad of [{}, { url: 'file:///C:/x' }, { url: 'javascript:1' }, { text: 'x', image: { mime: 'image/png', base64: 'aGk=' } }]) assert.equal(shared(bad, LIVE), null);
   assert.ok(shared({ url: 'http://localhost:5210/r/BCDF' }, 'http://localhost:5210'));
 });

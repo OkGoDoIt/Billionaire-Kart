@@ -33,7 +33,7 @@ function jumpList({ app, exe, args = '', packaged = false, log }) {
 
 /* ---- Share -------------------------------------------------------------------------------------------------------- */
 
-/** share.open, checked: { title, text, url, picture }, or null for nothing that can be shared. Only web pages (`own`: the
+/** share.open, checked: { title, text, url, picture, thumb }, or null for nothing that can be shared. Only web pages (`own`: the
     game's server, which in development is on this computer). */
 function shared(args, own) {
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n).trim() : '');
@@ -43,8 +43,8 @@ function shared(args, own) {
   }
   const picture = args.image ? pictureOf(args.image) : null;
   if (args.image && !picture) return null;
-  const text = str(args.text, 4000);
-  return url || text || picture ? { title: str(args.title, 200), text, url, picture } : null;
+  const text = str(args.text, 4000), thumb = args.thumb ? pictureOf(args.thumb)?.data : undefined;   // a small one for the Share window to show
+  return url || text || picture ? { title: str(args.title, 200), text, url, picture, ...(thumb && { thumb }) } : null;
 }
 
 const BACK_MS = 2000;      // the window has the keyboard again and nothing was picked: Windows does not always say "cancelled"

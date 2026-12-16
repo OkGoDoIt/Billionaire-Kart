@@ -172,7 +172,7 @@ async function app() {
 
     // the Share window
     if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {
-      await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Billionaire Kart', text: 'Join my room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
+      await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Sam’s room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', thumb: { mime: 'image/png', base64: ${JSON.stringify(readFileSync(join(DESKTOP, 'icons', 'msix', 'Square150x150Logo.png')).toString('base64'))} }, anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
       await sleep(2000); picture('share-menu');
       keys('{DOWN}{DOWN}{ENTER}');
       await sleep(6000); picture('share-window');

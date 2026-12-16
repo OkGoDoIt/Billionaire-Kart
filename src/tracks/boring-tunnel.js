@@ -3,6 +3,7 @@
 import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
+import { joinSolids } from '../render/solids.js';
 import * as P from '../models/props.js';
 import * as T from '../models/props-boring-tunnel.js';
 import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
@@ -10,6 +11,12 @@ import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
 // The maintenance road and its roof share the chicane cavern with the racing line.
 const JUNCTION = { from: 2.95, to: 5.9 };
 const BREAKTHROUGH = [[227, -49], [227, -36], [227, -23], [228, -9], [228, 5], [228, 17], [227, 27]];
+
+/** An obstacle's model with its plain colors drawn at once (nothing in one moves on its own). */
+const joined = model => { joinSolids(model); return model; };
+
+/** Instancing parts with materials of their own: one shared with ordinary meshes has its shader worked out again at every switch. */
+const ownParts = prop => partsOf(prop).map(({ geometry, material }) => ({ geometry, material: material.clone() }));
 
 const SIGN_FONT = '"Luckiest Guy", "Arial Black", sans-serif';
 /** A worksite sign texture: fitted text (never squashed, via fitText), drawn
@@ -195,7 +202,10 @@ export default {
     { from: 12.15, to: 13.05, n: 6, lat: -4 },     // the inside of the Ring Hairpin
     { from: 13.75, to: 14.2, n: 4, lat: -2.1, air: 2.2 },  // over the crown jump
   ],
-  models: { taxi: () => T.robotaxi(signTex('AUTOPILOT-ISH', { w: 900, h: 200, size: 118, bg: '#101623', fg: '#39e6c3' })) },
+  models: {
+    taxi: () => joined(T.robotaxi(signTex('AUTOPILOT-ISH', { w: 900, h: 200, size: 118, bg: '#101623', fg: '#39e6c3' }))),
+    bot: () => joined(P.OBSTACLE_MODELS.bot()), drone: () => joined(P.OBSTACLE_MODELS.drone()), crate: () => joined(P.OBSTACLE_MODELS.crate()),
+  },
   obstacles: [
     { kind: 'patrol', model: 'taxi', at: 6.95, lats: [3.2, 5.6], speed: 1.9, effect: 'spin' },   // a robotaxi forever nosing halfway across the station lane, then thinking better of it (#234 item 7: a full-lane crossing cost +16 hits/race in sim A/B — a wall of spins at racing speed; the half-crossing reads the same from the kart and costs ~0)
     { kind: 'patrol', model: 'bot', at: 8.8, lats: [4.5, 3.4], speed: 3.5, effect: 'spin' },   // and one working the climb's right wall band
@@ -272,6 +282,7 @@ export default {
     const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'BORING TUNNEL GP');
     sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
     view.startLights = gantry.userData.lights;
+    for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // the lights and the lettering sit against the beam, inside its shadow
 
     for (const endAt of [0.45, 15.5]) {
       for (const side of [1, -1]) {
@@ -319,18 +330,18 @@ export default {
     };
     // the block grid on the +14 table: jittered casino towers set back from
     // the trench apron, standing on the rendered terrain (sc.y), never floating
-    // Share one set of windows, caps, and foundations per skyline silhouette.
-    const towerBlocks = [[], [], []];
+    const towers = [];
     for (let gx = -330; gx <= 330; gx += 44) for (let gz = -210; gz <= 250; gz += 44) {
       const x = gx + (rng() - 0.5) * 12, z = gz + (rng() - 0.5) * 12, d = distToLine(x, z);
       if (d < 68 || d > 145 || rng() < 0.32) continue;
-      towerBlocks[Math.floor(rng() * 3)].push({ x, z, y: sc.y(x, z) - 0.25, yaw: rng() < 0.5 ? 0 : Math.PI / 2, sy: 0.85 + rng() * 0.4 });
+      const size = Math.floor(rng() * 3);
+      towers.push({ w: 15 + size * 2, d: 14, h: 15 + size * 8, x, z, y: sc.y(x, z) - 0.25, yaw: rng() < 0.5 ? 0 : Math.PI / 2, sy: 0.85 + rng() * 0.4 });
     }
-    towerBlocks.forEach((blocks, i) => sc.instances(partsOf(T.cityTower(winTex, { w: 15 + i * 2, d: 14, h: 15 + i * 8 })), blocks, { cast: false }));
     // heroes flanking the station: the pyramid hotel north of the slot, a
     // tall slab on the inside, a half-built tower with its crane to the NE
     sc.place(T.pyramidHotel(winTex, {}), 105, 188, { yaw: Math.PI, y: sc.y(105, 188) - 0.25 });
-    sc.place(T.cityTower(winTex, { w: 17, d: 15, h: 27 }), 92, 16, { yaw: 0.2, y: sc.y(92, 16) - 0.25 });
+    towers.push({ w: 17, d: 15, h: 27, x: 92, z: 16, y: sc.y(92, 16) - 0.25, yaw: 0.2 });
+    ctx.group.add(T.skyline(winTex, towers));
     sc.place(T.constructionSite({}), 196, 182, { yaw: -0.5, y: sc.y(196, 182) - 0.25 });
 
     // the Loop Station: glass canopy over the bore gap, ribbed, on columns
@@ -343,7 +354,7 @@ export default {
       const y = sc.y(p.x, p.z) - 0.25;
       stationColumns.push({ x: p.x, z: p.z, y, yaw: p.yaw, sy: Math.max(1.5, p.y + 3.15 - y) / 4 });
     }
-    sc.instances(partsOf(T.columnPost(4)), stationColumns);
+    sc.instances(ownParts(T.columnPost(4)), stationColumns);
     const clock = T.stationClock(), clockP = atPos(7.17, -10.9);
     sc.place(clock, clockP.x, clockP.z, { yaw: clockP.yaw + Math.PI - 0.30, y: clockP.y + 6.1 });
     anim.push((dt) => { clock.userData.hand.rotation.z += dt * 1.1; });
@@ -494,18 +505,23 @@ export default {
     sc.instances([{ geometry: clampGeo, material: new TH.MeshStandardMaterial({ color: 0x333e4a }) }], conduitClamps, { cast: false });
 
     // chevron boards on the outside wall of every real corner, inside the bore
+    const chevron = ownParts(P.chevronBoard()), mirrored = chevron.map(({ geometry, material }) => {
+      const g = geometry.clone(), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));   // the arrows point the other way; the frame is the same both ways round
+      return { geometry: g, material };
+    });
     for (const c of track.corners) {
       if (!c.dir || c.len < 14) continue;
+      const boards = [];
       const side = c.dir > 0 ? -1 : 1, n = Math.max(2, Math.min(4, Math.round(c.len / 16)));
       for (let k = 0; k < n; k++) {
         const i = (c.i0 + Math.round(((k + 0.6) / n) * (c.len / track.ds))) % track.N;
         if (track.cp[i] > 3.5 && track.cp[i] < 4.28 && side < 0) continue; // keep the cutter's face clear
         const hx = Math.hypot(track.lx[i], track.lz[i]) || 1, lx = track.lx[i] / hx, lz = track.lz[i] / hx;
         const lat = side * ((side > 0 ? track.hwL[i] : track.hwR[i]) - 1.15);
-        const board = P.chevronBoard();
-        sc.place(board, track.px[i] + lx * lat, track.pz[i] + lz * lat, { yaw: Math.atan2(-side * lx, -side * lz), y: track.py[i], lift: 0.9 });
-        if (c.dir > 0) board.scale.x = -1;
+        boards.push({ x: track.px[i] + lx * lat, y: track.py[i] + 0.9, z: track.pz[i] + lz * lat, yaw: Math.atan2(-side * lx, -side * lz) });
       }
+      sc.instances(c.dir > 0 ? mirrored : chevron, boards);
     }
 
     /* ---- the breakthrough cut (#234 item 6): slab, barrier, rubble ---- */
@@ -515,27 +531,27 @@ export default {
     // the road edges at both ends.
     const cementMat = new TH.MeshStandardMaterial({ color: 0x74767a, roughness: 0.64, side: TH.DoubleSide });
     const edgeMat = new TH.MeshBasicMaterial({ color: 0xffad32, side: TH.DoubleSide });
-    const cutRibbon = (low, high, material, lift) => {
+    const cutRibbon = (strips, material, lift) => {
       const points = [], indices = [];
-      for (let k = 1; k < BREAKTHROUGH.length; k++) {
+      for (const strip of strips) for (let k = 1; k < BREAKTHROUGH.length; k++) {
         const [ax, az] = BREAKTHROUGH[k - 1], [bx, bz] = BREAKTHROUGH[k], length = Math.hypot(bx - ax, bz - az), steps = Math.ceil(length / 1.5);
         for (let j = k === 1 ? 0 : 1; j <= steps; j++) {
           const f = j / steps, x = ax + (bx - ax) * f, z = az + (bz - az) * f;
-          for (const offset of [low, high]) {
+          for (const offset of strip) {
             const vx = x + (bz - az) / length * offset, vz = z - (bx - ax) / length * offset;
             // Fade the slab under the asphalt where both lanes share a mouth.
             const hit = track.ground(vx, vz, -1, sc.hit);
             points.push(vx, hit.y + (hit.onRoad ? -0.08 : lift), vz);
           }
           const i = points.length / 3 - 2;
-          if (i) indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
+          if (k > 1 || j) indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
         }
       }
       const g = new TH.BufferGeometry(); g.setAttribute('position', new TH.Float32BufferAttribute(points, 3)); g.setIndex(indices); g.computeVertexNormals();
       ctx.group.add(new TH.Mesh(g, material));
     };
-    cutRibbon(-4.9, 4.9, cementMat, 0.09);
-    for (const side of [-1, 1]) cutRibbon(side * 4.6 - 0.13, side * 4.6 + 0.13, edgeMat, 0.14);
+    cutRibbon([[-4.9, 4.9]], cementMat, 0.09);
+    cutRibbon([-1, 1].map(side => [side * 4.6 - 0.13, side * 4.6 + 0.13]), edgeMat, 0.14);
     const bp = { x: 228, z: -23 };
     const barrier = T.shortcutBarrier(signTex('WET CEMENT', { w: 840, h: 200, bg: '#c9631c', fg: '#ffffff' }));
     sc.place(barrier, bp.x, bp.z, { yaw: Math.PI, y: sc.y(bp.x, bp.z) - 0.1, scale: 1.45 });
@@ -576,8 +592,8 @@ export default {
 
     /* ---- the desert above ---- */
     const rocks = sc.scatter({ count: 130, min: 14, max: 170, maxSlope: 0.85, minGap: 4 });
-    sc.instances(partsOf(P.rock(1, { r: 1.5 })), rocks.filter((_, i) => i % 2 === 0), { scale: [0.7, 2.2], yaw: 'random', tints: [0xb0824f, 0x9a938a, 0xc19a6b] });
-    sc.instances(partsOf(P.bush(2, { color: 0xa08b4f })), rocks.filter((_, i) => i % 2 === 1), { scale: [0.8, 1.6], yaw: 'random' });
+    sc.instances(partsOf(P.rock(1, { r: 1.5 })), rocks.filter((_, i) => i % 2 === 0), { scale: [0.7, 2.2], yaw: 'random', tints: [0xb0824f, 0x9a938a, 0xc19a6b], cast: false });
+    sc.instances(partsOf(P.bush(2, { color: 0xa08b4f })), rocks.filter((_, i) => i % 2 === 1), { scale: [0.8, 1.6], yaw: 'random', cast: false });
 
     const cols = [[0xe23b3b, 0xf7b500], [0x38b6ff, 0xffffff]];
     const balloons = cols.map((c, i) => {
@@ -592,5 +608,7 @@ export default {
       ship.position.set(Math.cos(a) * 265, 96 + Math.sin(time * 0.3) * 2, Math.sin(a) * 265);
       ship.rotation.y = -a;
     });
+
+    joinSolids(ctx.group);   // draw each prop's plain colors at once
   },
 };

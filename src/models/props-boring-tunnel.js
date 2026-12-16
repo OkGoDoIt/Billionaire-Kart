@@ -12,6 +12,40 @@ import { ModelBuilder, box, sphere, cyl, torus, tube, plastic, paint, glow, MAT 
 const YELLOW = 0xf7b500;      // TBM safety yellow
 const SANDSTONE = 0xcfc4ae;   // portal concrete
 
+/** Some faces of a box, as index positions: 0-24 are its four sides, 24-30 the front (+Z), 30-36 the back. A sign's dark
+ *  faces go into its frame's mesh, so its lettering is one draw and not six. */
+function boxFaces(w, h, d, from, to) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.setIndex([...g.index.array.slice(from, to)]); g.clearGroups();
+  return g;
+}
+
+/** One mesh from many, each keeping its color as a vertex color. parts: [[geometry, color]], all without an index. */
+function painted(parts, material) {
+  for (const [g, color] of parts) {
+    const rgb = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i);
+    g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  }
+  const geo = mergeGeometries(parts.map(([g]) => g), false);
+  for (const [g] of parts) g.dispose();
+  geo.computeBoundingSphere();
+  return new THREE.Mesh(geo, material);
+}
+
+let paintedMat = null;
+/** Draw all of a built model's paint() parts (of the usual finish) at once. joinSolids does the same for plastic and glow. */
+function joinPaints(model) {
+  const usual = paint(0xffffff), parts = model.children.filter(o => o.material.isMeshPhysicalMaterial && ['roughness', 'metalness', 'clearcoat'].every(k => o.material[k] === usual[k]));
+  if (parts.length < 2) return model;
+  if (!paintedMat) { paintedMat = usual.clone(); paintedMat.vertexColors = true; }
+  const mesh = painted(parts.map(o => [o.geometry, o.material.color]), paintedMat);
+  mesh.geometry.setDrawRange(0, mesh.geometry.attributes.position.count);   // split screen's simplifier leaves a mesh with a range alone, as it did each part
+  mesh.name = 'paints'; mesh.castShadow = parts[0].castShadow;
+  for (const o of parts) o.removeFromParent();
+  return model.add(mesh);
+}
+
 /** The spinning cutter face on its own, so it can spin (and be reused). */
 function cutterFace(r = 3.3) {
   const c = new ModelBuilder();
@@ -126,12 +160,12 @@ export function workLight() {
  *  panel's bottom-centre; place at road level + ~4.3. Faces +Z. */
 export function hangBanner(tex, { w = 11, h = 1.9 } = {}) {
   const grp = new THREE.Group();
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.16),
-    [MAT.dark, MAT.dark, MAT.dark, MAT.dark, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 })]);
+  const panel = new THREE.Mesh(boxFaces(w, h, 0.16, 24, 36), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }));
   panel.position.y = h / 2;
   grp.add(panel);
   const b = new ModelBuilder();
   for (const s of [1, -1]) b.add('cable', cyl(0.045, 0.045, 1.1, 6), { p: [s * (w / 2 - 0.7), h + 0.55, 0] });
+  b.add('cable', boxFaces(w, h, 0.16, 0, 24), { p: [0, h / 2, 0] });
   b.add('bar', cyl(0.07, 0.07, w - 1.2, 6), { p: [0, h + 0.06, 0], r: [0, 0, Math.PI / 2] });
   grp.add(b.build({ cable: MAT.dark, bar: MAT.steel }));
   return grp;
@@ -168,25 +202,29 @@ export function wallSign(tex, { w = 6.2, h = 1.9 } = {}) {
   return grp;
 }
 
-/** A boomtown tower for the city on top (#234 item 4): sandstone shaft with
- *  a lit-window grid (texture passed in, cloned per tower so the grid scale
- *  stays constant), a darker cap and a wide asphalt plinth for the block. */
-export function cityTower(tex, { w = 16, d = 16, h = 20 } = {}) {
-  const g = new THREE.Group();
+/** The boomtown on top of the bore (#234 item 4), in two draws: sandstone
+ *  shafts with a lit-window grid (its scale constant on every tower), and
+ *  their darker caps and wide asphalt plinths.
+ *  towers: [{ x, y, z, yaw, sy, w, d, h }], sy stretching the whole tower. */
+export function skyline(tex, towers) {
+  const g = new THREE.Group(), shafts = [], trims = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const t = tex.clone();
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(Math.max(1, Math.round(w / 5)), Math.max(1, Math.round(h / 5)));
   t.needsUpdate = true;
-  const wall = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffbe78, emissiveIntensity: 0.75, roughness: 0.85 });
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
-  shaft.position.y = h / 2;
-  g.add(shaft);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.8, d + 0.9), paint(0x8a6a4a, { rough: 0.8 }));
-  cap.position.y = h + 0.4;
-  g.add(cap);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 11, 0.5, d + 11), paint(0x4c4a48, { rough: 0.95 }));
-  plinth.position.y = 0.25;
-  g.add(plinth);
+  const capColor = new THREE.Color(0x8a6a4a), plinthColor = new THREE.Color(0x4c4a48);
+  for (const { x, y, z, yaw = 0, sy = 1, w, d, h } of towers) {
+    m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(1, sy, 1));
+    const block = (bw, bh, bd, at) => new THREE.BoxGeometry(bw, bh, bd).toNonIndexed().translate(0, at, 0).applyMatrix4(m);
+    const shaft = block(w, h, d, h / 2), uv = shaft.attributes.uv, across = Math.max(1, Math.round(w / 5)), tall = Math.max(1, Math.round(h / 5));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * across, uv.getY(i) * tall);
+    shafts.push(shaft);
+    trims.push([block(w + 0.9, 0.8, d + 0.9, h + 0.4), capColor], [block(w + 11, 0.5, d + 11, 0.25), plinthColor]);
+  }
+  const walls = mergeGeometries(shafts, false);
+  for (const s of shafts) s.dispose();
+  g.add(new THREE.Mesh(walls, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffbe78, emissiveIntensity: 0.75, roughness: 0.85 })));
+  const trim = paint(0xffffff, { rough: 0.9 }).clone(); trim.vertexColors = true;
+  g.add(painted(trims, trim));
   return g;
 }
 
@@ -217,15 +255,15 @@ export function pyramidHotel(tex, { r = 19, h = 16 } = {}) {
 export function constructionSite({ h = 15, craneH = 27 } = {}) {
   const g = new THREE.Group(), b = new ModelBuilder();
   for (const sx of [-6, 0, 6]) for (const sz of [-6, 6]) b.add('col', box(0.7, h, 0.7, 0.08, 1), { p: [sx, h / 2, sz] });
-  for (let lvl = 1; lvl <= 3; lvl++) b.add('slab', box(15, 0.5, 15, 0.08, 1), { p: [0, lvl * (h / 3), 0] });
+  for (let lvl = 1; lvl <= 3; lvl++) b.add('col', box(15, 0.5, 15, 0.08, 1), { p: [0, lvl * (h / 3), 0] });
   b.add('mast', box(0.9, craneH - h, 0.9, 0.08, 1), { p: [0, h + (craneH - h) / 2, 0] });
-  b.add('jib', box(17, 0.7, 0.7, 0.08, 1), { p: [5.5, craneH, 0] });
-  b.add('cjib', box(6, 0.7, 0.7, 0.08, 1), { p: [-4.5, craneH, 0] });
+  b.add('mast', box(17, 0.7, 0.7, 0.08, 1), { p: [5.5, craneH, 0] });
+  b.add('mast', box(6, 0.7, 0.7, 0.08, 1), { p: [-4.5, craneH, 0] });
   b.add('weight', box(1.4, 2.2, 1.2, 0.08, 1), { p: [-7.2, craneH - 1.4, 0] });
   b.add('cable', box(0.09, 7, 0.09, 0.08, 1), { p: [12.5, craneH - 3.5, 0] });
   b.add('hook', box(1.1, 0.8, 1.1, 0.08, 1), { p: [12.5, craneH - 7.2, 0] });
   b.add('cab', box(1.6, 1.6, 1.6, 0.08, 1), { p: [1.2, craneH - 0.6, 0] });
-  const frame = b.build({ col: MAT.concrete, slab: MAT.concrete, mast: paint(YELLOW, { rough: 0.5, metal: 0.3 }), jib: paint(YELLOW, { rough: 0.5, metal: 0.3 }), cjib: paint(YELLOW, { rough: 0.5, metal: 0.3 }), weight: MAT.dark, cable: MAT.dark, hook: MAT.dark, cab: paint(0x2b6cb0, { rough: 0.4 }) });
+  const frame = b.build({ col: MAT.concrete, mast: paint(YELLOW, { rough: 0.5, metal: 0.3 }), weight: MAT.dark, cable: MAT.dark, hook: MAT.dark, cab: paint(0x2b6cb0, { rough: 0.4 }) });
   g.add(frame);
   return g;
 }
@@ -246,13 +284,15 @@ export function stationCanopy(track, from, to, glassMat, ribMat) {
     }
     return pts;
   };
-  const quadStrip = (rows) => {
+  const quadStrips = (strips) => {
     const pos = [], idx = [];
-    rows.forEach(pts => pts.forEach(p => pos.push(...p)));
-    const w = rows[0].length;
-    for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < w - 1; k++) {
-      const a0 = r * w + k, a1 = a0 + 1, b0 = a0 + w, b1 = b0 + 1;
-      idx.push(a0, b0, a1, a1, b0, b1);
+    for (const rows of strips) {
+      const w = rows[0].length, first = pos.length / 3;
+      rows.forEach(pts => pts.forEach(p => pos.push(...p)));
+      for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < w - 1; k++) {
+        const a0 = first + r * w + k, a1 = a0 + 1, b0 = a0 + w, b1 = b0 + 1;
+        idx.push(a0, b0, a1, a1, b0, b1);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -260,14 +300,12 @@ export function stationCanopy(track, from, to, glassMat, ribMat) {
     geo.computeVertexNormals();
     return geo;
   };
-  const glassRows = [];
+  const glassRows = [], ribs = [];
   for (let r = r0; r <= r1; r += STEP) glassRows.push(arcRow(r, 0));
-  const glass = new THREE.Mesh(quadStrip(glassRows), glassMat);
+  const glass = new THREE.Mesh(quadStrips([glassRows]), glassMat);
   g.add(glass);
-  for (let r = r0; r <= r1; r += Math.round(12 / ds / STEP) * STEP) {
-    const rib = new THREE.Mesh(quadStrip([arcRow(r, 0.06), arcRow(Math.min(r + 1, r1), 0.06)]), ribMat);
-    g.add(rib);
-  }
+  for (let r = r0; r <= r1; r += Math.round(12 / ds / STEP) * STEP) ribs.push([arcRow(r, 0.06), arcRow(Math.min(r + 1, r1), 0.06)]);
+  g.add(new THREE.Mesh(quadStrips(ribs), ribMat));
   return g;
 }
 
@@ -318,10 +356,10 @@ export function shortcutBarrier(tex) {
   const b = new ModelBuilder();
   for (const s of [1, -1]) b.add('post', box(0.28, 2.3, 0.28, 0.08, 1), { p: [s * 2.5, 1.15, 0] });
   b.add('skirt', box(5.6, 0.55, 0.18, 0.08, 1), { p: [0, 0.32, 0.05] });
-  const frame = b.build({ post: MAT.steel, skirt: paint(0xe8641e, { rough: 0.6 }) });
+  for (const [from, to] of [[0, 24], [30, 36]]) b.add('edge', boxFaces(5.6, 1.5, 0.14, from, to), { p: [0, 1.62, 0.06] });
+  const frame = b.build({ post: MAT.steel, skirt: paint(0xe8641e, { rough: 0.6 }), edge: MAT.dark });
   pivot.add(frame);
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 0.14),
-    [MAT.dark, MAT.dark, MAT.dark, MAT.dark, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), MAT.dark]);
+  const panel = new THREE.Mesh(boxFaces(5.6, 1.5, 0.14, 24, 30), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }));
   panel.position.set(0, 1.62, 0.06);
   pivot.add(panel);
   grp.userData.pivot = pivot;
@@ -341,6 +379,7 @@ export function robotaxi(tex) {
   b.add('eye', box(1.3, 0.13, 0.1, 0.04, 1), { p: [0, 0.78, 2.16] });
   b.add('tail', box(1.3, 0.1, 0.1, 0.04, 1), { p: [0, 0.82, -2.16] });
   for (const sx of [1, -1]) for (const sz of [1, -1]) b.add('wheel', cyl(0.34, 0.34, 0.24, 12), { p: [sx * 0.86, 0.34, sz * 1.42], r: [0, 0, Math.PI / 2] });
+  if (tex) b.add('wheel', boxFaces(1.5, 0.42, 0.3, 0, 24), { p: [0, 1.62, 0.9] });   // the roof sign's edges
   const car = b.build({
     body: paint(0xf2f0e9, { rough: 0.32, metal: 0.05 }),
     stripe: paint(0x14b8a6, { rough: 0.4 }),
@@ -352,14 +391,10 @@ export function robotaxi(tex) {
   });
   grp.add(car);
   if (tex) {
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 0.3),
-      [MAT.dark, MAT.dark, MAT.dark, MAT.dark, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55 }), MAT.dark]);
+    const sign = new THREE.Mesh(boxFaces(1.5, 0.42, 0.3, 24, 36),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55 }));
     sign.position.set(0, 1.62, 0.9);
     grp.add(sign);
-    const sign2 = sign.clone();
-    sign2.rotation.y = Math.PI;
-    sign2.position.z = 0.9;
-    grp.add(sign2);
   }
   return grp;
 }
@@ -544,33 +579,30 @@ export function digGantry(tex, { span = 23, beamY = 8.0 } = {}) {
     b.add('foot', box(2.2, 0.7, 2.2, 0.1, 1), { p: [s * span / 2, 0.35, 0] });
     b.add('brace', box(0.28, beamY * 0.72, 0.28, 0.05, 1), { p: [s * span / 4, beamY * 0.42, 0], r: [0, 0, s * 0.62] });
   }
-  b.add('beam', box(span + 1.6, 1.15, 1.3, 0.12, 2), { p: [0, beamY + 0.55, 0] });
-  b.add('beam', box(span + 1.6, 0.5, 0.9, 0.08, 1), { p: [0, beamY - 0.35, 0] });
+  b.add('leg', box(span + 1.6, 1.15, 1.3, 0.12, 2), { p: [0, beamY + 0.55, 0] });
+  b.add('leg', box(span + 1.6, 0.5, 0.9, 0.08, 1), { p: [0, beamY - 0.35, 0] });
   b.add('tub', box(2.6, 1.5, 1.8, 0.1, 1), { p: [4.6, beamY - 1.55, 0] });
   b.add('cable', cyl(0.05, 0.05, 0.85, 6), { p: [4.6, beamY - 0.45, 0] });
   b.add('lamp', box(0.5, 0.3, 0.14, 0.04, 1), { p: [-span / 4, beamY - 0.85, 0.72] });
   b.add('lamp', box(0.5, 0.3, 0.14, 0.04, 1), { p: [span / 4, beamY - 0.85, 0.72] });
+  const w = span - 4, h = 2.5;
+  if (tex) b.add('back', new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1), { p: [0, beamY - 1.85, 0.79] });
   grp.add(b.build({
     leg: paint(YELLOW, { rough: 0.45, metal: 0.25 }),
     foot: MAT.dark,
     brace: MAT.dark,
-    beam: paint(YELLOW, { rough: 0.45, metal: 0.25 }),
+    back: plastic(0x2a2d33, 0.8),
     tub: MAT.steel,
     cable: MAT.dark,
     lamp: glow(0xffe9b0, 3),
   }));
   if (tex) {
-    const w = span - 4, h = 2.5;
     const panel = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, 0.22),
       new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.55 }),
     );
     panel.position.set(0, beamY - 1.85, 0.95);
     grp.add(panel);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.8 }));
-    back.position.set(0, beamY - 1.85, 0.79);
-    grp.add(back);
   }
   return grp;
 }
@@ -641,7 +673,7 @@ export function paceSnail() {
     eyes.add('white', sphere(0.051, 8, 6), { p: [x + 0.27, h + 0.064, z + 0.52] });
   }
   group.add(
-    b.build({ foot: plastic(0x289676), skin: mint, shell, stripe: cream, helmet: brim, brim, smile: MAT.dark, lamp: glow(0xffefb8, 1.2) })
+    joinPaints(b.build({ foot: plastic(0x289676), skin: mint, shell, stripe: cream, helmet: brim, brim, smile: MAT.dark, lamp: glow(0xffefb8, 1.2) }))
   );
   const stalks = eyes.build({ skin: mint, white: plastic(0xffffee), pupil: MAT.dark });
   group.add(stalks);
@@ -661,7 +693,7 @@ export function stalledPrototype() {
       b.add('jack', cyl(0.1, 0.33, 0.44, 4), { p: [x, 0.22, z * 0.72], r: [0, Math.PI / 4, 0] });
     }
   b.add('lamp', box(0.12, 0.2, 1.6, 0.04, 1), { p: [2.34, 1.04, 0] });
-  return b.build({ body: paint(0xeae7d2), glass: plastic(0x234754), tire: MAT.dark, jack: paint(0xfa5727), lamp: glow(0xffc155, 1.5) });
+  return joinPaints(b.build({ body: paint(0xeae7d2), glass: plastic(0x234754), tire: MAT.dark, jack: paint(0xfa5727), lamp: glow(0xffc155, 1.5) }));
 }
 
 /** Single open-sided carriage with exactly four seats, facing local +X. */
@@ -681,7 +713,7 @@ export function fourSeatShuttle() {
     }
   b.add('nose', box(0.95, 0.43, 2.48, 0.17, 2), { p: [2.59, 1.34, 0] });
   b.add('lamp', box(0.12, 0.19, 1.9, 0.04, 1), { p: [3.0, 1.04, 0] });
-  return b.build({
+  return joinPaints(b.build({
     body: paint(0xf1e5b7),
     roof: paint(0x1e998e),
     nose: paint(0x1f8f8d),
@@ -689,7 +721,7 @@ export function fourSeatShuttle() {
     tire: MAT.dark,
     seat: paint(0xdc7146),
     lamp: glow(0x91fff2, 1.4)
-  });
+  }));
 }
 
 /** A thick, illuminated left arrow fixed above the boarding bay. */
@@ -730,7 +762,7 @@ export function boardingQueue() {
     b.add('belt', box(12.8, 0.12, 0.08), { p: [0, 1.22, z + 0.55] });
     if (run < 2) b.add('belt', box(0.08, 0.12, 1.36), { p: [run ? -6.4 : 6.4, 1.22, z + 1.23] });
   }
-  return b.build({
+  return joinPaints(b.build({
     deck: MAT.concrete,
     rail: MAT.steel,
     belt: paint(0xf2af45),
@@ -743,7 +775,7 @@ export function boardingQueue() {
     blue: paint(0x65bfd7),
     green: paint(0x75b995),
     sand: paint(0xf3c577)
-  });
+  }));
 }
 
 /** A literal flat-pack house: individual courses of bricks, plus a mould,
@@ -765,14 +797,14 @@ export function brickShowroom() {
   for (const z of [-0.04, 0.99]) b.add('steel', box(1.6, 0.27, 0.09), { p: [2.9, 1.88, z] });
   for (const x of [2.14, 3.66]) b.add('steel', box(0.1, 0.27, 0.98), { p: [x, 1.88, 0.48] });
   b.add('clay', box(0.81, 0.49, 0.66, 0.04, 1), { p: [2.89, 1.84, -0.81], r: [0, 0.22, 0] });
-  return b.build({
+  return joinPaints(b.build({
     base: plastic(0x29353b),
     trim: paint(0xf6ae44),
     steel: MAT.steel,
     clay: paint(0xc77f51),
     rust: paint(0xad5838),
     salmon: paint(0xdb9662)
-  });
+  }));
 }
 
 /** Flag judge on the inside platform, facing the timing lane across the road. */

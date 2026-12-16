@@ -3,9 +3,12 @@
    Textures are only created inside builder functions that receive them, so
    the module imports cleanly in Node. */
 import * as THREE from 'three';
-import { ModelBuilder, box, cyl, sphere, torus, cone, paint, plastic, glow, MAT } from './build.js';
+import { ModelBuilder, box as roundedBox, cyl, sphere, torus, cone, paint, plastic, glow, MAT } from './build.js';
 
-const GLASS = new THREE.MeshStandardMaterial({ color: 0xaad4e2, roughness: .12, metalness: .1, transparent: true, opacity: .38 });
+/** Edges this fine look the same cut with one facet as with three, for a fifth of the triangles. */
+const box = (w, h, d, r = .05) => roundedBox(w, h, d, r, r <= .03 ? 1 : 3);
+
+export const GLASS = new THREE.MeshStandardMaterial({ color: 0xaad4e2, roughness: .12, metalness: .1, transparent: true, opacity: .38 });
 const GLASS_DARK = new THREE.MeshStandardMaterial({ color: 0x5a7080, roughness: .2, metalness: .2, transparent: true, opacity: .5 });
 
 /** Phone-booth pod: a glass call booth. Also the track's slalom obstacle. */
@@ -96,14 +99,13 @@ export function receptionDesk() {
 }
 
 /** The SoftBank ATM: it believes in the fund. The fund is gone. */
-export function atm(screenMat) {
+export function atm() {
   const b = new ModelBuilder();
   b.add('body', box(1.1, 2.2, .7, .04), { p: [0, 1.1, 0] });
   b.add('face', box(.8, .62, .03, .01), { p: [0, 1.5, .36] });
   b.add('slot', box(.5, .06, .03, .01), { p: [0, .95, .36] });
   b.add('slot', box(.34, .22, .03, .01), { p: [0, .62, .36] });
-  const g = b.build({ body: paint(0x24408f, { rough: .45 }), face: screenMat || glow(0xbfe0ff, .9), slot: MAT.dark });
-  return g;
+  return b.build({ body: paint(0x24408f, { rough: .45 }), face: MAT.white, slot: MAT.dark });
 }
 
 /** A grand piano, lid up, nobody coming back to play it. */
@@ -134,12 +136,12 @@ export function parachuteCase() {
   return b.build({ stand: paint(0x2a2c33, { rough: .4 }), canopy: paint(0xd9a821, { rough: .35, metal: .65 }), line: MAT.dark, pack: paint(0xb8912a, { rough: .5, metal: .4 }), case: GLASS });
 }
 
-/** A hanging banner (rod + cloth). Decorate supplies the cloth texture. */
-export function hangingBanner(w, h, clothMat) {
+/** A hanging banner (rod + cloth). Decorate puts the picture on the cloth. */
+export function hangingBanner(w, h) {
   const b = new ModelBuilder();
   b.add('rod', cyl(.045, .045, w + .3, 8), { p: [0, 0, 0], r: [0, 0, Math.PI / 2] });
   b.add('cloth', box(w, h, .04, .01), { p: [0, -h / 2 - .05, 0] });
-  return b.build({ rod: MAT.steel, cloth: clothMat });
+  return b.build({ rod: MAT.steel, cloth: MAT.white });
 }
 
 /** A glass meeting room shell: floor pad, glass walls with a door gap on

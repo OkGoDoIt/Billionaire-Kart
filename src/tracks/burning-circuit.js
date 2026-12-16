@@ -8,8 +8,8 @@ import { loadTexture } from '../render/textures.js';
 import { makeGroundHit, EDGE } from '../track/track.js';
 import * as P from '../models/props.js';
 import * as B from '../models/props-burning-circuit.js';
-import { makeBaker } from '../models/props-international-waters.js';
 import { ModelBuilder, cyl, box, plastic, glow } from '../models/build.js';
+import { joinSolids, matte, plant } from '../render/solids.js';
 
 const FIGURE = { x: 170, z: -46 };
 const JETS = { x0: 100, x1: 186, z0: -292, z1: -100 };   // the private jet park east of the fire slalom
@@ -206,9 +206,9 @@ export default {
     const cleanup = sc.beside(21.02, 1, 9);
     take(cleanup.x, cleanup.z, 10);
 
-    // ---- the sign kit: lettering on a shared atlas, static props baked by material ----
-    const bake = makeBaker(ctx.group, sc.shadows), atlas = B.makeAtlas(ctx.group, { glow: 0.4 });
-    /** Small repeated props baked into the shared material buckets (no shadows): far fewer draw calls than instancing each kind. */
+    // ---- the sign kit: lettering on a shared atlas, static props baked by the cell of land they stand on ----
+    const bake = B.makeBaker(ctx.group, sc.shadows), atlas = B.makeAtlas(ctx.group, { glow: 0.4, around: [CENTRE.x, CENTRE.z] });
+    /** Small repeated props baked with the rest (no shadows): far fewer draw calls than instancing each kind. */
     const bakeAll = (proto, list, scale = 1) => { for (const p of list) bake.add(sc.place(proto.clone(), p.x, p.z, { yaw: p.yaw || 0, y: p.y, scale }), false); };
     /** Yaw that faces the road at sample i from `side`, turned toward oncoming karts by k. */
     const faceIn = (i, side, k = 0.5) => Math.atan2(-side * track.lx[i] - track.tx[i] * k, -side * track.lz[i] - track.tz[i] * k);
@@ -265,8 +265,9 @@ export default {
 
     // ---- start/finish: gantry, grandstands, crowds ----
     const g0 = sc.beside(0, 1, -track.hwL[0]);
-    const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'BURNING CIRCUIT', { color: 0xff6a2a, color2: 0xffd23c });
+    const gantry = matte(P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'BURNING CIRCUIT', { color: 0xff6a2a, color2: 0xffd23c }));
     sc.place(gantry, g0.x, g0.z, { yaw: g0.along, y: g0.roadY });
+    for (const o of gantry.children) if (o.isMesh) o.castShadow = false;   // its sign and lights: the beam behind them casts the same shadow
     view.startLights = gantry.userData.lights;
     {
       const span = track.hwL[0] + track.hwR[0] + 1.5, cx = Math.cos(g0.along), cz = -Math.sin(g0.along), mb = new ModelBuilder();
@@ -323,7 +324,7 @@ export default {
     void dx; void dz;
     const loos = []; for (let k = 0; k < 12; k++) { const t = (k - 5.5) * 1.75; loos.push({ x: loo.x + Math.sin(loo.along) * t, z: loo.z + Math.cos(loo.along) * t, y: 0, yaw: loo.yaw }); }
     loos.forEach(p => { p.y = sc.y(p.x, p.z); });
-    sc.instances(partsOf(B.portaloo()), loos, { tints: [0x2f7be0, 0x2f7be0, 0x2fb36b, 0xff8a3c], cast: false });
+    bake.copies(sc.instances(partsOf(B.portaloo()), loos, { tints: [0x2f7be0, 0x2f7be0, 0x2fb36b, 0xff8a3c], cast: false }));
 
     // ---- the Figure, in the middle of the Bowl ----
     const FIG_YAW = -1.2;                                   // faces the Esplanade
@@ -470,7 +471,7 @@ export default {
       }
       const chairs = [];
       for (let k = 0; k < 10; k++) { const th = Math.PI - 0.75 + (k % 5) * 0.375, r = 17.5 + Math.floor(k / 5) * 2.3, x = OD.x + Math.cos(th) * r, z = OD.z + Math.sin(th) * r; chairs.push({ x, z, y: sc.y(x, z), yaw: Math.atan2(-Math.cos(th), -Math.sin(th)) + (rng() - 0.5) * 0.3 }); }
-      sc.instances(partsOf(B.foldingChair()), chairs, { tints: [0xff8a3c, 0xff4fa8, 0x46d6ff, 0xffd23c, 0x7dff6a], cast: false });
+      bake.copies(sc.instances(partsOf(B.foldingChair()), chairs, { tints: [0xff8a3c, 0xff4fa8, 0x46d6ff, 0xffd23c, 0x7dff6a], cast: false }));
       const odRing = []; for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.5, x = OD.x + Math.cos(a) * 16.5, z = OD.z + Math.sin(a) * 16.5; odRing.push({ x, z, y: sc.y(x, z), yaw: a }); }
       bakeAll(B.glowCube(0xff4fa8, { h: 2.6, size: 0.7 }), odRing);
 
@@ -573,11 +574,11 @@ export default {
       const tx = c.x + 14 * sa, tz = c.z - 14 * ca;
       if (clear(tx, tz, 3)) towers.push({ x: tx, z: tz, y: sc.y(tx, tz), yaw: rng() * 6.28 });
     }
-    sc.instances(partsOf(B.bellTent()), tentSpots, { scale: [0.9, 1.15], tints: canvasTints, sink: 0.05 });
-    sc.instances(partsOf(B.yurt()), yurtSpots, { scale: [0.9, 1.15], tints: canvasTints, sink: 0.05 });
+    sc.instances(B.camp(B.bellTent()), tentSpots, { scale: [0.9, 1.15], tints: canvasTints, sink: 0.05 });
+    sc.instances(B.camp(B.yurt()), yurtSpots, { scale: [0.9, 1.15], tints: canvasTints, sink: 0.05 });
     const domeS = domeSpots.filter(d => !d.big), domeL = domeSpots.filter(d => d.big);
-    sc.instances(partsOf(B.dome(3.6)), domeS, { scale: [0.85, 1.2], sink: 0.1 });
-    sc.instances(partsOf(B.dome(6.5, { door: 0xff7ad0 })), domeL, { scale: [0.9, 1.25], sink: 0.2 });
+    bake.copies(sc.instances(partsOf(B.dome(3.6)), domeS, { scale: [0.85, 1.2], sink: 0.1 }));
+    bake.copies(sc.instances(partsOf(B.dome(6.5, { door: 0xff7ad0 })), domeL, { scale: [0.9, 1.25], sink: 0.2 }));
     bakeAll(B.lightTower({ h: 14 }), towers);
 
     // ---- the luxury camp: big domes, silver trailers in rows, palms in planters ----
@@ -587,7 +588,7 @@ export default {
     // the luxury yurts behind a velvet rope, each with its own air conditioner
     const luxYurts = [], acs = [];
     for (let k = 0; k < 10; k++) { const x = 46.5, z = -112 - k * 16.5; if (clear(x, z, 5) && !luxDomes.some(([dx2, dz2, r]) => near(x, z, { x: dx2, z: dz2 }, r + 5)) && Math.abs(z + 200) > 8) { luxYurts.push({ x, z, y: sc.y(x, z), yaw: Math.PI / 2 }); acs.push({ x: x + 5.1, z: z + 1.5, y: sc.y(x + 5.1, z + 1.5), yaw: Math.PI / 2 }); } }
-    sc.instances(partsOf(B.yurt()), luxYurts, { scale: 1.7, tints: [0xffffff, 0xf6e7d0], sink: 0.05 });
+    bake.copies(sc.instances(partsOf(B.yurt()), luxYurts, { scale: 1.7, tints: [0xffffff, 0xf6e7d0], sink: 0.05 }));
     bakeAll(B.acUnit(), acs);
     {
       const pts = []; for (let z = -106; z > -280; z -= 3.2) { if (Math.abs(z + 200) < 4.5) continue; const x = 55.5; if (clear(x, z, 0.3)) pts.push([x, sc.y(x, z), z]); }
@@ -605,11 +606,11 @@ export default {
       signAt(37, -244, Math.PI / 2 + 0.45, B.board('YURTS WITH DUAL-ZONE AC', { bg: '#ffffff', fg: '#0e7490', size: 130, border: '#0e7490' }), 13, 4.6, 7, { frame: 0x1a1d29 });
     }
     for (let k = 0; k < 10; k++) { const x = -165 - (k % 2) * 12, z = -60 - k * 16; if (clear(x, z, 4) && flat(x, z)) trailers.push({ x, z, y: sc.y(x, z), yaw: 0.2 + rng.range(-0.2, 0.2) }); }
-    sc.instances(partsOf(B.trailer()), trailers, { tints: [0xff8a3c, 0x46d6ff, 0xff4fa8, 0xffd23c] });
+    bake.copies(sc.instances(partsOf(B.trailer()), trailers, { tints: [0xff8a3c, 0x46d6ff, 0xff4fa8, 0xffd23c] }));
     const palms = [];
     for (let k = 0; k < 12; k++) { const x = 16 + (k % 2) * 22, z = -104 - Math.floor(k / 2) * 30; if (clear(x, z, 3) && !luxDomes.some(([dx2, dz2, r]) => near(x, z, { x: dx2, z: dz2 }, r + 3))) palms.push({ x, z, y: sc.y(x, z), yaw: 0 }); }
     bakeAll(B.planter(), palms);
-    sc.instances(partsOf(P.palm(3, { h: 7.5 })), palms.map(p => ({ ...p, y: p.y + 1.1 })), { scale: [0.9, 1.1], yaw: 'random' });
+    sc.instances(plant(P.palm(3, { h: 7.5 })), palms.map(p => ({ ...p, y: p.y + 1.1 })), { scale: [0.9, 1.1], yaw: 'random' });
 
     // ---- the jet park beside the fire slalom: a runway, a row of private jets, and the sign ----
     {
@@ -656,7 +657,7 @@ export default {
       if (clear(p.x, p.z, 4)) { const yaw = faceIn(p.i, -1, 0.6); bake.add(sc.place(B.iceShack(), p.x, p.z, { yaw })); take(p.x, p.z, 8); }
       sign(14.35, -1, 39, B.board('DUST IS FREE.', { bg: '#46d6ff', fg: '#1a1d29', size: 150, sub: 'ICE IS $40.', subFg: '#b0102c', subScale: 0.8, lines: 1 }), 18, 7, 9, { turn: 0.6 });
       const dishes = sc.along({ from: 20.0, to: 20.9, side: -1, offset: 38, spacing: 8 }).filter(q => clear(q.x, q.z, 3)).map(q => ({ ...q, yaw: q.yaw + Math.PI + rng.range(-0.3, 0.3) }));
-      sc.instances(partsOf(B.satDish()), dishes, { scale: [1.2, 1.6], cast: false });
+      bake.copies(sc.instances(partsOf(B.satDish()), dishes, { scale: [1.2, 1.6], cast: false }));
       dishes.forEach(q => take(q.x, q.z, 5));
       const d = sc.beside(20.45, -1, 52); if (clear(d.x, d.z, 8)) bake.add(sc.place(B.dome(6, { door: 0x46d6ff }), d.x, d.z, { yaw: d.yaw, y: d.y - 0.3 }));
       sign(20.25, -1, 38, B.board('DIGITAL DETOX CAMP', { bg: '#ffffff', fg: '#7b5cff', size: 150, border: '#7b5cff' }), 20, 6.5, 11, { turn: 0.6 });
@@ -802,7 +803,7 @@ export default {
         sign(25.1, -1, 19, B.board('GIFT ECONOMY', { bg: '#ff4fa8', fg: '#ffffff', size: 150, sub: 'CARD ONLY', subFg: '#ffd23c', subScale: 0.8, lines: 1 }), 16, 6.4, 8.5, { turn: 0.5 });
       }
       const bikes = sc.along({ from: 25.95, to: 26.4, side: -1, offset: 14, spacing: 1.1 }).filter(q => clear(q.x, q.z, 1));
-      sc.instances(partsOf(B.bicycle()), bikes, { tints: [0xff6a2a, 0x46d6ff, 0xffd23c, 0xff4fa8, 0x7dff6a], cast: false });
+      bake.copies(sc.instances(partsOf(B.bicycle()), bikes, { tints: [0xff6a2a, 0x46d6ff, 0xffd23c, 0xff4fa8, 0x7dff6a], cast: false }));
       bikes.forEach(q => take(q.x, q.z, 2));
       sign(26.15, -1, 19, B.board('BIKES', { bg: '#ffd23c', fg: '#1a1d29', size: 150, sub: '$900/DAY', subFg: '#b0102c', subScale: 0.95, lines: 1 }), 16, 8, 8.5, { turn: 0.5 });
       const l = sc.beside(25.75, -1, 26);
@@ -830,7 +831,7 @@ export default {
 
     // ---- the dunes and the foothills ----
     const rocks = sc.scatter({ count: 110, min: 45, max: 260, maxSlope: 1.4, minGap: 12, where: (x, z, h) => h > 7 && Math.hypot((x - CENTRE.x) * 0.82, (z - CENTRE.z) * 0.92) > 250 });
-    sc.instances(partsOf(P.rock(2, { r: 4 })), rocks, { scale: [1, 3], yaw: 'random', sink: 1.2, tints: [0xb08f9a, 0xa38290, 0xc09aa0, 0x9a7f8c] });
+    sc.instances(partsOf(P.rock(2, { r: 4 })), rocks, { scale: [1, 3], yaw: 'random', sink: 1.2, tints: [0xb08f9a, 0xa38290, 0xc09aa0, 0x9a7f8c], cast: false });   // too far out for a shadow to reach the road
     const pebbles = sc.scatter({ count: 70, min: 34, max: 120, maxSlope: 0.8, minGap: 6, where: (x, z, h) => h > 4 && clear(x, z, 2) && z > -300 });
     sc.instances(partsOf(P.rock(5, { r: 1.4 })), pebbles, { scale: [0.6, 1.6], yaw: 'random', sink: 0.3, tints: [0xc4a898, 0xb89a8c, 0xd0b4a0], cast: false });
 
@@ -871,7 +872,8 @@ export default {
 
     // balloons drifting over the playa
     const cols = [[0xff6a2a, 0xffd23c], [0x7b5cff, 0xff4fa8], [0x46d6ff, 0xffffff]];
-    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.9, r = 260 + (i % 2) * 70; b.position.set(CENTRE.x + Math.cos(a) * r, 60 + i * 12, CENTRE.z + Math.sin(a) * r); b.scale.setScalar(1.5 + (i % 2) * 0.3); ctx.group.add(b); return b; });
+    const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = (i / cols.length) * Math.PI * 2 + 0.9, r = 260 + (i % 2) * 70; b.traverse(o => { o.castShadow = false; }); b.position.set(CENTRE.x + Math.cos(a) * r, 60 + i * 12, CENTRE.z + Math.sin(a) * r); b.scale.setScalar(1.5 + (i % 2) * 0.3); ctx.group.add(b); return b; });
     anim.push((dt, time) => { balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.rotation.y += dt * 0.05; }); });
+    joinSolids(ctx.group);
   },
 };

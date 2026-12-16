@@ -7,6 +7,7 @@
    one mesh per material). Canvas textures are only made when a builder runs. */
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, loft, plastic, glow, MAT } from './build.js';
+import { joinSolids } from '../render/solids.js';
 import { makeRng } from '../core/util.js';
 
 const DARK = plastic(0x2c323c, 0.55, 0.3), STEEL = plastic(0x8d96a6, 0.4, 0.7), CONCRETE = plastic(0xb4b8bc, 0.9);
@@ -486,7 +487,8 @@ export function vent() {
   b.add('glow', cube(2.3, 0.04, 2.3), { p: [0, 0.1, 0] });
   for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) b.add('stripe', cube(0.28, 0.18, 0.28), { p: [x, 0.12, z] });
   grp.add(b.build({ frame: MAT.dark, bar: plastic(0x5a6474, 0.4, 0.6), glow: glow(0xff8a3c, 1.4), stripe: plastic(0xffc928, 0.5) }));
-  const mat = new THREE.MeshBasicMaterial({ color: 0xf2f6fa, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+  joinSolids(grp);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xf2f6fa, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.75, 5.5, 14, 1, true), mat);
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.5, 4.2, 12, 1, true), mat);
   col.position.y = 2.9; core.position.y = 2.2; grp.add(col, core);

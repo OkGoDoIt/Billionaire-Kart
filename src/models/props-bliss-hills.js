@@ -4,10 +4,34 @@
    only created inside the functions, so this module imports cleanly in Node. */
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, torus, tube, lathe, plastic, paint, glow, MAT } from './build.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex } from '../render/textures.js';
 import { makeRng } from '../core/util.js';
 
 const BEIGE = 0xe6dcc0, BEIGE_D = 0xcfc3a3;
+
+const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+/** Instancing parts for a small matte prop, like partsOf() but always just one: the colors go into the vertices, so a
+    flock or a row of trees is one draw however many colors it has. */
+export function onePart(group) {
+  const list = [];
+  group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld), rgb = o.material.color.toArray();
+    g.deleteAttribute('uv');
+    if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).map((_, i) => rgb[i % 3]), 3));
+    list.push(g);
+  });
+  return [{ geometry: mergeGeometries(list), material: matte }];
+}
+
+/** One picture on several upright panels (the two sides of a sign): [x, y, z, yaw] each, drawn together. */
+export function panels(w, h, mat, places) {
+  const b = new ModelBuilder();
+  for (const [x, y, z, yaw] of places) b.add('panel', new THREE.PlaneGeometry(w, h), { p: [x, y, z], r: [0, yaw, 0] });
+  return b.build({ panel: mat }, { cast: false });
+}
 
 /** A triangular prism (for roofs) with flat shading, apex up, length along Z. */
 function prism(width, height, len) {
@@ -28,7 +52,7 @@ export function windTurbine({ h = 34, blade = 14 } = {}) {
   b.add('w', cyl(2.2, 2.6, 0.8, 16), { p: [0, 0.4, 0] });
   b.add('w', box(2.4, 2.4, 6.2, 1.0, 3), { p: [0, h + 0.8, -0.8] });
   b.add('stripe', cyl(0.82, 0.86, 1.2, 16, true), { p: [0, h * 0.12, 0] });
-  grp.add(b.build({ w: plastic(0xf6f7f4, 0.45), stripe: paint(0xe23b3b, { rough: 0.4 }) }));
+  grp.add(b.build({ w: plastic(0xf6f7f4, 0.45), stripe: plastic(0xe23b3b, 0.4) }));
   const r = new ModelBuilder();
   r.add('w', sphere(1.25, 14, 10), { p: [0, 0, 0.4], s: [1, 1, 1.5] });
   for (let i = 0; i < 3; i++) {
@@ -138,7 +162,7 @@ export function farmhouse() {
   b.add('glass', box(1.4, 1.2, 0.12, 0.04, 1), { p: [-3, H * 0.62, D / 2 + 0.03] });
   b.add('glass', box(1.4, 1.2, 0.12, 0.04, 1), { p: [3, H * 0.62, D / 2 + 0.03] });
   b.add('trim', box(4.2, 0.3, 2.4, 0.1, 1), { p: [0, 3.2, D / 2 + 1.1] });
-  return b.build({ wall: plastic(0xfaf6ea, 0.7), roof: paint(0xd23a2e, { rough: 0.55, clear: 0.2 }), trim: plastic(0xffffff, 0.5), brick: plastic(0xa2563f, 0.85), glass: plastic(0x5f8fc0, 0.2, 0.3), door: plastic(0x3d6a3f, 0.6) });
+  return b.build({ wall: plastic(0xfaf6ea, 0.7), roof: plastic(0xd23a2e, 0.55), trim: plastic(0xffffff, 0.5), brick: plastic(0xa2563f, 0.85), glass: plastic(0x5f8fc0, 0.2, 0.3), door: plastic(0x3d6a3f, 0.6) });
 }
 
 /** Red barn with white trim, doors on +Z. */
@@ -156,7 +180,7 @@ export function barn() {
   for (const s of [1, -1]) b.add('white', box(0.35, 5.2, 0.2, 0.05, 1), { p: [s * 3.1, 2.55, D / 2 + 0.3] });
   b.add('white', box(2.0, 2.0, 0.2, 0.1, 1), { p: [0, H + 1.6, D / 2 + 0.02] });
   b.add('dark', box(1.5, 1.5, 0.22, 0.08, 1), { p: [0, H + 1.6, D / 2 + 0.04] });
-  return b.build({ red: paint(0xc7362b, { rough: 0.6, clear: 0.1 }), roof: plastic(0x6e3b33, 0.75), white: plastic(0xffffff, 0.55), dark: MAT.dark });
+  return b.build({ red: plastic(0xc7362b, 0.6), roof: plastic(0x6e3b33, 0.75), white: plastic(0xffffff, 0.55), dark: MAT.dark });
 }
 
 /** A cartoon sheep: a cloud of wool with a black face. Instance it. */
@@ -206,7 +230,7 @@ export function errorDialog() {
     b.add('red', box(0.16, 0.36, 0.42, 0.06, 2), { p: [s * (T / 2 + 0.08), y0 + H + bar / 2 - 0.05, zr * (W / 2 - 0.34)] });
     for (const r of [Math.PI / 4, -Math.PI / 4]) b.add('white', box(0.05, 0.26, 0.06, 0.02, 1), { p: [s * (T / 2 + 0.17), y0 + H + bar / 2 - 0.05, zr * (W / 2 - 0.34)], r: [r, 0, 0] });
   }
-  grp.add(b.build({ grey: plastic(0xc3c3c3, 0.55), blue: paint(0x1f4fd0, { rough: 0.35, clear: 0.4 }), red: paint(0xe5352b, { rough: 0.35, clear: 0.4 }), white: MAT.white, yellow: paint(0xffd23c, { rough: 0.4 }), black: MAT.black, btn: plastic(0xdedede, 0.5) }));
+  grp.add(b.build({ grey: plastic(0xc3c3c3, 0.55), blue: plastic(0x1f4fd0, 0.35), red: plastic(0xe5352b, 0.35), white: MAT.white, yellow: paint(0xffd23c, { rough: 0.4 }), black: MAT.black, btn: plastic(0xdedede, 0.5) }));
   const which = dialogN++ % DIALOGS.length, D = DIALOGS[which];
   const dialogTex = dialogTexs[which] || (dialogTexs[which] = canvasTex(512, 320, (g, w, h) => {
     g.fillStyle = '#ece9d8'; g.fillRect(0, 0, w, h);
@@ -219,16 +243,12 @@ export function errorDialog() {
     D.buttons.forEach((t, k) => { const x = x0 + k * (bw + gap); g.fillStyle = '#ffffff'; g.fillRect(x, 230, bw, 64); g.strokeStyle = '#12142b'; g.lineWidth = 4; g.strokeRect(x, 230, bw, 64); g.fillStyle = '#12142b'; g.font = 'bold 36px "Arial Black", Arial, sans-serif'; g.fillText(t, x + bw / 2, 263); });
   }, { repeat: false, aniso: 4 }));
   const mat = new THREE.MeshStandardMaterial({ map: dialogTex, emissiveMap: dialogTex, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.6 });
-  for (const s of [1, -1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, H - 0.16), mat);
-    face.position.set(s * (T / 2 + 0.005), y0 + H / 2, 0); face.rotation.y = s * Math.PI / 2;
-    grp.add(face);
-  }
+  grp.add(panels(W - 0.2, H - 0.16, mat, [1, -1].map(s => [s * (T / 2 + 0.005), y0 + H / 2, 0, s * Math.PI / 2])));
   return grp;
 }
 
 /* ---------- the joke pass: Clippy, the recycle bin, the modem, mines, cards ---------- */
-/** The paperclip assistant, H metres tall, facing +Z. userData.brows bob; userData.body sways. */
+/** The paperclip assistant, H metres tall, facing +Z. userData.brows bob; userData.body sways; userData.paper, the sheet he stands on, stays still. */
 export function clippy({ H = 34 } = {}) {
   const grp = new THREE.Group(), body = new THREE.Group(), b = new ModelBuilder(), k = H / 34, pts = [];
   const line = (x0, y0, x1, y1, n = 8) => { for (let i = 0; i < n; i++) { const t = i / n; pts.push([(x0 + (x1 - x0) * t) * k, (y0 + (y1 - y0) * t) * k, 0]); } };
@@ -250,9 +270,9 @@ export function clippy({ H = 34 } = {}) {
   paper.add('paper', box(20 * k, 0.4, 26 * k, 0.1, 1), { p: [0, 0.2, 0] });
   for (let i = 0; i < 9; i++) paper.add('rule', new THREE.BoxGeometry(18 * k, 0.05, 0.25), { p: [0, 0.42, (-10 + i * 2.5) * k] });
   paper.add('margin', new THREE.BoxGeometry(0.3, 0.06, 25 * k), { p: [-6.5 * k, 0.43, 0] });
-  grp.add(paper.build({ paper: plastic(0xfffbe0, 0.8), rule: plastic(0x7fb2ff, 0.7), margin: plastic(0xff6b6b, 0.7) }));
+  const sheet = paper.build({ paper: plastic(0xfffbe0, 0.8), rule: plastic(0x7fb2ff, 0.7), margin: plastic(0xff6b6b, 0.7) }); grp.add(sheet);
   body.position.y = 0.4;
-  grp.userData.brows = brows; grp.userData.body = body;
+  grp.userData.brows = brows; grp.userData.body = body; grp.userData.paper = sheet;
   return grp;
 }
 
@@ -267,7 +287,7 @@ export function recycleBin({ R = 7, H = 14 } = {}) {
   return b.build({ bin: plastic(0xbfd3e6, 0.35, 0.2), rib: plastic(0x8fa9c4, 0.4, 0.2), j0: plastic(0x2a2d36, 0.5), j1: plastic(0x7a8a3a, 0.6), j2: plastic(0x2f6bff, 0.5), j3: plastic(0xe6dcc0, 0.6) });
 }
 
-/** A beige external modem the size of a house, front (with its LEDs) on +Z. userData.leds: lit LED meshes. */
+/** A beige external modem the size of a house, front (with its LEDs) on +Z. userData.blink(isLit) sets which of its 8 LEDs are lit. */
 export function modem({ W = 24, D = 14, Hh = 5 } = {}) {
   const grp = new THREE.Group(), b = new ModelBuilder();
   b.add('beige', box(W, Hh, D, 1.2, 3), { p: [0, Hh / 2 + 0.8, 0] });
@@ -275,9 +295,18 @@ export function modem({ W = 24, D = 14, Hh = 5 } = {}) {
   for (let i = 0; i < 7; i++) b.add('beigeD', new THREE.BoxGeometry(W * 0.7, 0.25, 0.3), { p: [0, Hh + 0.85, -D * 0.3 + i * 0.9] });
   b.add('dark', box(W * 0.8, 1.2, 0.3, 0.2, 1), { p: [0, Hh * 0.55 + 0.8, D / 2 + 0.05] });
   grp.add(b.build({ beige: plastic(BEIGE, 0.6), beigeD: plastic(BEIGE_D, 0.65), dark: MAT.dark }));
-  const leds = [];
-  for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), glow(i % 3 ? 0x37ff6a : 0xff3b30, 2.2)); m.position.set((i - 3.5) * W * 0.095, Hh * 0.55 + 0.8, D / 2 + 0.3); grp.add(m); leds.push(m); }
-  grp.userData.leds = leds;
+  // two rows of lights, green and red; one that is off shrinks to nothing
+  const M = new THREE.Matrix4(), bulb = new THREE.SphereGeometry(0.42, 10, 8), rows = [0x37ff6a, 0xff3b30].map((color, red) => {
+    const at = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => (i % 3 === 0) === !!red), m = new THREE.InstancedMesh(bulb, glow(color, 2.2), at.length);
+    grp.add(m); return { m, at };
+  });
+  let shown = '';
+  const blink = isLit => {
+    const now = rows.map(r => r.at.map(i => +!!isLit(i)).join('')).join(' '); if (now === shown) return; shown = now;
+    for (const { m, at } of rows) { at.forEach((i, k) => { const s = isLit(i) ? 1 : 0; m.setMatrixAt(k, M.makeScale(s, s, s).setPosition((i - 3.5) * W * 0.095, Hh * 0.55 + 0.8, D / 2 + 0.3)); }); m.instanceMatrix.needsUpdate = true; }
+  };
+  blink(() => true); for (const { m } of rows) m.computeBoundingSphere();
+  grp.userData.blink = blink;
   return grp;
 }
 
@@ -292,7 +321,7 @@ export function mine() {
   b.add('shine', box(0.36, 0.36, 0.1, 0.04, 1), { p: [-0.32, y + 0.36, R * 0.82], r: [-0.4, -0.3, 0] });
   b.add('flagpole', cyl(0.05, 0.05, 2.4, 6), { p: [0.2, y + 1.6, -0.2] });
   b.add('flag', prism(0.9, 0.7, 0.06), { p: [0.55, y + 2.4, -0.2], r: [0, 0, -Math.PI / 2] });
-  return b.build({ mine: plastic(0x16171c, 0.45, 0.3), shine: plastic(0xffffff, 0.4), flagpole: MAT.dark, flag: paint(0xe5352b, { rough: 0.4 }) });
+  return b.build({ mine: plastic(0x16171c, 0.45, 0.3), shine: plastic(0xffffff, 0.4), flagpole: MAT.dark, flag: plastic(0xe5352b, 0.4) });
 }
 
 /** The desktop pointer that freezes above the paperclip arch on lap two. */
@@ -328,7 +357,7 @@ export function updateHourglass() {
   upper.position.y = 5.41;
   upper.rotation.z = Math.PI;
   const stream = new THREE.InstancedMesh(cyl(0.08, 0.12, 0.31, 6), sand, 8);
-  stream.frustumCulled = false;
+  stream.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3, 0), 3);   // the whole fall: the grains move every frame
   const grains = new THREE.Group();
   grains.add(lower, upper, stream);
   const grainPose = new THREE.Matrix4();

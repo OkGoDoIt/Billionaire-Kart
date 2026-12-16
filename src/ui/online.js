@@ -101,6 +101,9 @@ export class Online {
     // a computer going to sleep does not hide its page: without a word, everyone would see its karts stand still first
     P.on('pause', d => { if (d?.reason === 'suspend' && this.inRace()) this.app.session.net.rest(true); });
     P.on('resume', () => { if (this.inRace()) this.app.session.net.wake(); });
+    // back from another app, such as the one the invitation was sent in: the wait for the server starts again
+    const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.bye && !this.updating) this._reconnecting(this.conn); };
+    P.on('resume', back); document.addEventListener('visibilitychange', back);
     this.qr = import('../../vendor/uqr/uqr.js').then(m => m.encode).catch(() => null);   // the room card's QR code
     // scanning needs a camera: phones and tablets have one; a computer is asked which devices it has
     // (never on a TV: its app gives the game no camera)
@@ -188,10 +191,15 @@ export class Online {
     conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol', /^\/v\/[0-9a-f]+\/$/.test(m.at) ? m.at : null); });
   }
 
-  /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. */
+  /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. Time that nobody was
+      looking, or that the device had the page stopped (then the timer comes late), does not count. */
   _reconnecting(conn) {
     this.setPill('Reconnecting…');
-    clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => { if (conn === this.conn && !conn.ready && !this.bye) this.unreachable(); }, LOST_MS);
+    const due = Date.now() + LOST_MS;
+    clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => {
+      if (conn !== this.conn || conn.ready || this.bye) return;
+      if (document.hidden || Date.now() - due > 1000) this._reconnecting(conn); else this.unreachable();
+    }, LOST_MS);
   }
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
@@ -224,15 +232,24 @@ export class Online {
     if (updated && this.room) this.roomClosed(UPDATED);
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
     if (this._carryOn()) return;
-    // back after a drop: the server sends our room straight away if we still have a seat; if none comes, it has gone
+    // back after a drop: the server sends our room straight away if we still have a seat
     if (!first && this.room && !this.leaving) {
       clearTimeout(this.lostTimer);
-      this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn) this.roomClosed(); }, 2500);
+      this.lostTimer = setTimeout(() => { if (this.room && this.conn === conn && conn.ready) this._rejoin(); }, 2500);
     }
+  }
+  /** Back, and our seat has gone. A friends' room may still be open: ask for it by its code, once, with the racer we had
+      (and, in route, our name). The answer is the room, or the error that says it has closed. */
+  _rejoin() {
+    const { code, public: strangers } = this.room, racer = this.mine()?.racer;
+    if (strangers) { this.roomClosed(); return; }
+    this.nameSentFor = null; this.join(code);
+    if (racer) this.conn.send({ t: 'racer', id: racer });
   }
 
   _err(code) {
     const s = this.menus.screen;
+    if (this.room && this.joining === this.room.code && JOIN_ERRORS[code]) { this.roomClosed(code === 'no_room' ? CLOSED : JOIN_ERRORS[code]); return; }   // (_rejoin)
     if (this.joining && this.orFind && JOIN_ERRORS[code]) { this.orFind = false; this.find(); return; }
     if (this.joining && JOIN_ERRORS[code]) {
       const msg = JOIN_ERRORS[code], c = this.joining; this.joining = null;

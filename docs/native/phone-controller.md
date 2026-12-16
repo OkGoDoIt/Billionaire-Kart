@@ -89,7 +89,7 @@ it has not seen. A press that could not be delivered for a second is dropped.
 | | |
 |---|---|
 | Phones on one screen | 4. A dropped phone's place is held for `SeatHoldSeconds` (120). |
-| Screen gone | The pairing ends after `RoomIdleMinutes` (5) |
+| Screen gone | The pairing ends after `RoomIdleMinutes` (30) |
 | No phone connected | The code ends after `PairingIdleMinutes` (60) |
 | Wrong codes | `WrongCodesPerAddress` (40) in 10 minutes from one network, then every code is refused. There are 160,000 codes. Keys still work. |
 | Screens at once | `MaxPairings` (300) |

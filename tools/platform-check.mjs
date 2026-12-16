@@ -69,7 +69,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -79,7 +79,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only away: leaving the game for another app and coming back
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -751,11 +751,73 @@ async function menubarCases() {
   await clean(c, 'menu bar');
 }
 
+/* 21. leaving the game for another app and coming back. A friends' room: a seat that was given away meanwhile is asked for
+   again by the room's code, only "no_room" means closed, and time the page was stopped is not held against the server. */
+async function awayCases() {
+  const ME = '00000000-0000-0000-0000-000000000001', SITE = 'http://localhost:59999';
+  {
+    const route = async ctx => {
+      await ctx.route(SITE + '/**', r => {
+        const path = new URL(r.request().url()).pathname, headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+        const json = path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1 } : path === '/api/session' ? { id: ME, token: 't', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
+        return r.request().method() !== 'OPTIONS' && json ? r.fulfill({ status: 200, headers, json }) : r.fulfill({ status: 204, headers });
+      });
+      await ctx.addInitScript(me => {
+        // a server that welcomes everyone, and says nothing more than the case tells it to (__say); __drop cuts the line
+        const socks = window.__socks = [];
+        window.WebSocket = class { constructor() { this.readyState = 0; this.sent = []; socks.push(this); if (!window.__deaf) setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 10); }
+          send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => window.__say({ t: 'welcome', you: me, now: 0 }), 10); }
+          close() { this.readyState = 3; } };
+        window.__say = m => socks.at(-1).onmessage?.({ data: JSON.stringify(m) });
+        window.__drop = () => { const s = socks.at(-1); s.readyState = 3; s.onclose?.(); };
+        // the 30 seconds that a lost connection gets: kept here, so that the case can say when they are over
+        const later = window.setTimeout; window.setTimeout = (fn, ms, ...a) => { if (ms === 30000) window.__lost = fn; return later(fn, ms, ...a); };
+      }, ME);
+    };
+    const c = await open({ shell: { mode: 'bundled', site: SITE, caps: ['store', 'links', 'updates'] }, route, local: { [KEY]: save({ online: { name: 'Ada' } }) } });
+    const { page } = c;
+    const said = t => page.evaluate(t => __socks.at(-1).sent.filter(m => m.t === t), t);
+    const at = () => page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, room: BK.app.online.room?.code, state: BK.app.online.state, words: document.querySelector('.menu-layer').innerText.replace(/\s+/g, ' '), pill: document.querySelector('.ol-pill')?.textContent }));
+    const room = () => page.evaluate(me => __say({ t: 'room', room: { code: 'BCDF', public: false, host: me, phase: 'lobby', until: null, rules: { mode: 'single', cup: null, cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members: [{ id: me, handle: { title: 1, number: 2 }, name: null, racer: 'elon', ready: false, connected: true, spectating: false, valuation: null, track: null, away: false }], race: null, offer: null, cupState: null, last: null } }), ME);
+    const back = async () => { await page.evaluate(() => __drop()); await page.waitForFunction(() => BK.app.online.conn?.ready, null, { timeout: 10000 }); };
+    await toMain(page);
+    await page.evaluate(() => BK.app.goOnline({ room: 'BCDF' }));
+    await page.waitForFunction(() => __socks.at(-1)?.sent.some(m => m.t === 'join'), null, { timeout: 15000 });
+    await room(); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineRoom', null, { timeout: 10000 });
+    // back, and the server still has the seat: nothing is asked
+    await back(); await room(); await page.waitForTimeout(2800);
+    ok((await said('join')).length === 0 && (await at()).screen === 'onlineRoom', 'back in a friends\' room with the seat still held: nothing to ask for');
+    // back, and it does not
+    await back();
+    await page.waitForFunction(() => __socks.at(-1).sent.some(m => m.t === 'join'), null, { timeout: 10000 }).catch(() => {});
+    const asked = { join: await said('join'), racer: await said('racer'), screen: (await at()).screen };
+    await room(); await page.waitForTimeout(3000);
+    const after = { ...await at(), joins: (await said('join')).length, name: await said('name') };
+    ok(asked.join.length === 1 && asked.join[0].code === 'BCDF' && asked.racer[0]?.id === 'elon' && asked.screen === 'onlineRoom' && after.joins === 1 && after.room === 'BCDF' && after.name[0]?.name === 'Ada',
+      'back in a friends\' room with the seat given away: in again by its code, with racer and name, on the same screen: ' + JSON.stringify([asked, after.joins, after.name]));
+    // the page was stopped for five minutes while the line was down: the 30 seconds start again, and only then is it over
+    await page.evaluate(() => { __deaf = true; __drop(); });
+    const real = await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 300000; const first = __lost; first(); Date.now = now; return { again: __lost !== first }; });
+    const waiting = await at();
+    ok(real.again && waiting.room === 'BCDF' && waiting.state === 'ready' && waiting.pill === 'Reconnecting…', 'stopped for five minutes with the line down: still in the room, reconnecting: ' + JSON.stringify([real, waiting.state, waiting.pill]));
+    const shown = await page.evaluate(() => { const first = __lost; __deliver({ v: 1, ev: 'app.resume', data: { reason: 'background' } }); return new Promise(r => setTimeout(() => r(__lost !== first), 50)); });
+    ok(shown, 'app.resume with the line down: the 30 seconds start again');
+    // and when it has really closed
+    await page.evaluate(() => { __deaf = false; });
+    await page.waitForFunction(() => BK.app.online.conn?.ready && __socks.at(-1).sent.some(m => m.t === 'join'), null, { timeout: 40000 }).catch(() => {});
+    await page.evaluate(() => { __say({ t: 'err', code: 'no_room' }); __say({ t: 'err', code: 'no_room' }); });   // (to join, and to racer)
+    const closed = await at();
+    ok(closed.screen === 'online' && !closed.room && /That room has closed\./.test(closed.words), 'the room has closed meanwhile: the hub says so: ' + closed.words.slice(0, 120));
+    await clean(c, 'a friends\' room, away and back');
+  }
+}
+
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -2128,6 +2190,7 @@ try {
   }
   await servicesCases();
   await menubarCases();
+  await awayCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

@@ -151,6 +151,12 @@ room = {
 }
 ```
 
+**Seats.** A member whose connection closes keeps their seat, with `connected: false`, and a new connection from the same player gets it back with the `room` that follows `welcome`.
+
+- In a public room the seat is held for `SeatHoldSeconds`.
+- In a private room it is held for `FriendsSeatHoldMinutes`, because a phone stops the game while its player is in another app, sending the invitation. After `SeatHoldSeconds` the room no longer waits for them: the host role goes to someone who is connected, as soon as there is anyone, and stays there. In a full room, the one gone longest (and for more than `SeatHoldSeconds`) makes way for a newcomer.
+- A client that gets no `room` within 2.5 s of a `welcome` has lost its seat. If the room was private it sends `join` with the same code, once, and then its `racer` and `name`. Only `no_room` means that the room has closed. The 30 s after which a client gives up on a lost connection start again when the page is back in view or the app sends `app.resume`.
+
 ### Lobby and picks
 
 - → `{t:"name", name}` private rooms only: the name my friends see in place of my handle. The server strips control characters, collapses spaces, trims, and cuts it to 16 characters; empty clears it. The room shows it to its members, and the server keeps it with the player's stay for the admin ([analytics.md](analytics.md), "Names"). `members[].name` is always null in a public room, and the Rich List only ever shows handles: a typed name is seen only by people you invited.
@@ -246,8 +252,9 @@ The winner's valuation never falls and last place's never rises (when at least 3
 | FinishGraceSeconds | 30 |
 | RaceMaxSeconds | 480 |
 | OwnerSilenceSeconds (without driving, before someone stands in) | 2 |
-| SeatHoldSeconds (a disconnected member keeps their place) | 120 |
-| RoomIdleMinutes (empty room is removed) | 5 |
+| SeatHoldSeconds (a disconnected member keeps their place in a public room; in a private one, someone else becomes the host) | 120 |
+| FriendsSeatHoldMinutes (a disconnected member keeps their place in a private room) | 20 |
+| RoomIdleMinutes (empty room is removed; a public one after 5 at most) | 30 |
 | HandoffMinutes (a room link opened in Safari waits for the installed game) | 10 |
 | AppSeenDays (how long an opened installed game counts as installed) | 30 |
 | ValuationBaseDollars / ValuationDoublingPoints | 1000000 / 2.5 |

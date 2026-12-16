@@ -142,8 +142,8 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                     var frame = buf.AsMemory(0, len);
                     await WithRoom(room, rm =>
                     {
-                        rm.Touch(conn.PlayerId, now, driving: true);
-                        rm.RelaySnapshot(conn.PlayerId, frame.Span);
+                        // a kart that others drive by now is this device's old copy of it: that is not driving
+                        rm.Touch(conn.PlayerId, now, driving: rm.RelaySnapshot(conn.PlayerId, frame.Span) ? true : null);
                         return Task.CompletedTask;
                     });
                 }

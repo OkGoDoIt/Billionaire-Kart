@@ -138,6 +138,8 @@
   .panel.records { width: 100%; padding: calc(var(--u) * 1.8) calc(var(--u) * 1.6); }
   .records table { font-size: calc(var(--u) * 1.75); }
   .records th, .records td { padding: calc(var(--u) * 1.1) calc(var(--u) * 0.6); }
+  .records table:has(thead th:nth-child(6)) { font-size: calc(var(--u) * 1.6); }   /* with a fifth column of times (Class unknown) */
+  .records table:has(thead th:nth-child(6)) :is(th, td) { padding-inline: calc(var(--u) * 0.3); }
 
   /* join */
   .join-list { grid-template-columns: 1fr; }
@@ -147,7 +149,7 @@
   .panel.narrow .btn { min-width: 0; padding: calc(var(--u) * 1.7) calc(var(--u) * 3) calc(var(--u) * 1.3); }
 
   /* results: the panel at the bottom, the race shows above */
-  .screen-results, .screen-cupResults { align-items: center; justify-content: flex-end; background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.3) 40%, rgba(11,13,32,0.6)); padding-left: calc(var(--u) * 2 + var(--safe-l)); padding-right: calc(var(--u) * 2 + var(--safe-r)); }
+  .screen-results, .screen-cupResults { align-items: center; justify-content: flex-end; justify-content: safe flex-end; background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.3) 40%, rgba(11,13,32,0.6)); padding-left: calc(var(--u) * 2 + var(--safe-l)); padding-right: calc(var(--u) * 2 + var(--safe-r)); }
   /* these two screens pad their sides at 2u, so their scroll fade bleeds 2u too — at the
      generic 3u it overshot the screen by 1u a side and let both screens scroll sideways */
   .screen-results .scroll-fade, .screen-cupResults .scroll-fade { margin-left: calc(var(--u) * -2 - var(--safe-l)); margin-right: calc(var(--u) * -2 - var(--safe-r)); }

@@ -189,7 +189,8 @@
 .racer-tile { font: inherit; position: relative; display: flex; flex-direction: column; border: calc(var(--u) * 0.4) solid var(--ink); border-radius: calc(var(--u) * 1.8); background: var(--ink); padding: 0; cursor: pointer; overflow: hidden; min-height: 0; box-shadow: 0 calc(var(--u) * 0.6) 0 rgba(0,0,0,0.42); transition: transform 0.1s; }
 .racer-tile img { flex: 1; min-height: 0; width: 100%; object-fit: cover; object-position: 50% 30%; display: block; background: var(--rc); }
 .racer-tile span { flex: none; height: var(--plate); display: grid; place-items: center; font-family: var(--display); font-size: min(calc(var(--u) * 1.7), calc(var(--side) * 0.185)); line-height: 1; color: #fff; padding: calc(var(--u) * 0.25) calc(var(--u) * 0.2) 0; background: var(--ink); white-space: nowrap; overflow: hidden; }
-.racer-tile.long span { font-size: min(calc(var(--u) * 1.25), calc(var(--side) * 0.135)); line-height: 0.98; white-space: normal; text-align: center; padding-top: calc(var(--u) * 0.15); }
+/* a long name takes two lines of the plate, or one as soon as the portrait is wide enough for it at a larger size */
+.racer-tile.long span { font-size: max(min(calc(var(--u) * 1.02), calc(var(--side) * 0.135)), calc((var(--side) - var(--u) * 1.2) * 0.13)); line-height: 0.98; white-space: normal; text-align: center; padding-top: calc(var(--u) * 0.15); }
 .racer-tile.taken { filter: grayscale(0.9) brightness(0.55); }
 .racer-tile.sel { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.35); z-index: 1; }
 .racer-tile.sel span { background: var(--gold); color: var(--ink); }
@@ -345,7 +346,7 @@
 .pad-rows { display: flex; flex-direction: column; gap: calc(var(--u) * 0.8); }
 /* one line per action, always: name on the left, the one button name on the right */
 .pad-row { display: flex; align-items: center; flex-wrap: nowrap; gap: calc(var(--u) * 1.6); font-weight: 600; font-size: calc(var(--u) * 2.15); background: rgba(255,255,255,0.08); border-radius: calc(var(--u) * 1.4); padding: calc(var(--u) * 0.85) calc(var(--u) * 2); cursor: pointer; }
-.pad-row .pad-label { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pad-row .pad-label { margin-right: auto; }
 .bind-name { font-weight: 700; color: var(--gold); white-space: nowrap; }
 .bind-name.listening { color: #fff; animation: pad-blink 0.9s ease-in-out infinite; }
 @keyframes pad-blink { 50% { opacity: 0.45; } }
@@ -369,6 +370,7 @@
 .ctl { border-collapse: collapse; font-size: calc(var(--u) * 1.8); min-width: calc(var(--u) * 34); }
 .ctl th, .ctl td { text-align: left; padding: calc(var(--u) * 0.22) calc(var(--u) * 2.4) calc(var(--u) * 0.22) 0; white-space: nowrap; height: calc(var(--u) * 2.6); }   /* nine rows, Rescue included, under the header on a 16:9 screen */
 .ctl tr > :last-child { padding-right: 0; }
+.howto.touch .ctl td { white-space: normal; }   /* half the screen: a long button name takes two lines */
 .ctl th { font-weight: 700; }
 .ctl-how { display: inline-flex; align-items: center; gap: 0.4em; }
 kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.4em; padding: 0.05em 0.5em; border-bottom: 0.2em solid #b8bed0; margin-right: 0.2em; }

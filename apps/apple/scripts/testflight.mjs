@@ -36,12 +36,16 @@ function token() {
   return `${head}.${sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
 async function apple(method, path, data) {
-  const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) });
-  const answer = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(answer?.errors || []).map(e => e.detail).join(' ')}`);
-  return answer;
+  for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
+    const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
+    if (r.status >= 200 && r.status < 300) return r.json().catch(() => null);
+    if (left && (r.status === 0 || r.status === 429 || r.status >= 500)) { await new Promise(go => setTimeout(go, 15000)); continue; }
+    throw new Error(`${method} ${path}: ${r.status || r.error?.message} ${((await r.json?.().catch(() => null))?.errors || []).map(e => e.detail).join(' ')}`);
+  }
 }
 const uploaded = async (app, number) => (await apple('GET', `/builds?filter[app]=${appId}&filter[version]=${number}&filter[preReleaseVersion.platform]=${APPS[app].platform}&limit=1`)).data[0];
+/** Apple has the file and is working on it; it is not among the builds until that is done. */
+const underWay = async (app, number) => (await apple('GET', `/apps/${appId}/buildUploads?limit=20`)).data.some(({ attributes: u }) => u.platform === APPS[app].platform && u.cfBundleVersion === number && ['PROCESSING', 'COMPLETE'].includes(u.state?.state));
 
 git('fetch', '-q', 'origin', 'main');
 const commit = git('rev-parse', '--verify', `${asked || (await (await fetch(`${SITE}/version.txt`, { cache: 'no-store' })).text()).trim()}^{commit}`), number = git('rev-list', '--count', commit);
@@ -52,7 +56,7 @@ try {
   for (const app of only ? [only] : Object.keys(APPS)) {
     if (!APPS[app]) throw new Error(`--only ios or mac, not ${app}`);
     if (!git('show', `${commit}:apps/apple/project.yml`).includes(`${APPS[app].scheme}:`)) say(`${app}: ${commit.slice(0, 8)} has no such app yet`);
-    else if (await uploaded(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
+    else if (await uploaded(app, number) || await underWay(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
     else todo.push(app);
   }
   if (todo.length) {

@@ -10,7 +10,8 @@ import UIKit
 /// switch off, no connection, or an older server, nothing shows or the time just runs down, and the game is as it always was.
 @MainActor final class RoomCall: NSObject, URLSessionDownloadDelegate {
     static let shared = RoomCall()
-    static let session = "com.okgodoit.billionairekart.room-news"
+    /// A session for each of the two requests: the system wakes an app only once everything in a session is done.
+    static let sessions = ["com.okgodoit.billionairekart.room-news", "com.okgodoit.billionairekart.room-start"]
 
     /// What one request is about. It goes with the request, because the app may be started anew for the answer.
     struct Watch: Codable, Equatable {
@@ -37,16 +38,16 @@ import UIKit
     private var room: GameRoom?
     private var server = "", token: () -> String? = { nil }
     private var asking = false
-    private var events: (() -> Void)?
+    private var events: [String: () -> Void] = [:]
     private var work: Task<Void, Never>?
-    private lazy var urls: URLSession = {
-        let c = URLSessionConfiguration.background(withIdentifier: RoomCall.session)
+    private lazy var urls: [URLSession] = RoomCall.sessions.map {
+        let c = URLSessionConfiguration.background(withIdentifier: $0)
         c.isDiscretionary = false
         c.sessionSendsLaunchEvents = true
         c.httpCookieStorage = nil
         c.urlCache = nil
         return URLSession(configuration: c, delegate: self, delegateQueue: .main)
-    }()
+    }
 
     func attach(rooms: RoomWatch, server: String, token: @escaping () -> String?) {
         self.server = server
@@ -80,10 +81,12 @@ import UIKit
     }
 
     func back() {
-        if asking || !Activity<RoomActivity>.activities.isEmpty { urls.getAllTasks { $0.forEach { $0.cancel() } } }
+        if asking || !Activity<RoomActivity>.activities.isEmpty { stop() }
         asking = false
         for a in Activity<RoomActivity>.activities { then { await a.end(nil, dismissalPolicy: .immediate) } }
     }
+
+    private func stop() { for s in urls { s.getAllTasks { $0.forEach { $0.cancel() } } } }
 
     // MARK: asking
 
@@ -100,7 +103,7 @@ import UIKit
 
     private func ask(_ w: Watch, after delay: TimeInterval = 0) {
         guard let request = RoomCall.request(w), let note = try? JSONEncoder().encode(w) else { return }
-        let task = urls.downloadTask(with: request)
+        let task = urls[w.onlyStart ? 1 : 0].downloadTask(with: request)
         task.taskDescription = String(data: note, encoding: .utf8)
         if delay > 0 { task.earliestBeginDate = Date().addingTimeInterval(delay) }
         task.resume()
@@ -158,7 +161,7 @@ import UIKit
     }
 
     private func over(_ a: Activity<RoomActivity>) {
-        urls.getAllTasks { $0.forEach { $0.cancel() } }
+        stop()
         then { await a.end(nil, dismissalPolicy: .immediate) }
     }
 
@@ -180,15 +183,15 @@ import UIKit
 
     // MARK: the system woke the app
 
-    func wake(_ done: @escaping () -> Void) {
-        events = done
+    func wake(_ session: String, _ done: @escaping () -> Void) {
+        events[session] = done
         _ = urls
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let id = session.configuration.identifier ?? ""
         MainActor.assumeIsolated {
-            let done = events
-            events = nil
+            let done = events.removeValue(forKey: id)
             then { done?() }
         }
     }

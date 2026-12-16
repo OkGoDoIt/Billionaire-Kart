@@ -9,8 +9,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     /// A request of the room's has an answer, and the app may have been started for it alone, with no window.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        guard identifier == RoomCall.session else { return completionHandler() }
-        RoomCall.shared.wake(completionHandler)
+        guard RoomCall.sessions.contains(identifier) else { return completionHandler() }
+        RoomCall.shared.wake(identifier, completionHandler)
     }
 
     override func buildMenu(with builder: UIMenuBuilder) {

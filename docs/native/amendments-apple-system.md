@@ -55,7 +55,7 @@ The Apple TV app can use `CloudSave.swift` as it is: `[[BKCloudSave alloc] initW
 
 9. When the player of a friends' room goes to another app, a Live Activity shows the room and how long the seat is kept. iOS itself asks
    `GET /api/rooms/news` ([online-protocol.md](../online-protocol.md)) and wakes the app for the answer. Two requests run: one for people and one for the start,
-   both begun as the player leaves, because iOS puts off requests that an app makes in the background. It ends when the player is back, the seat is gone, or the room has
+   both begun as the player leaves, because iOS puts off requests that an app makes in the background, and each in a session of its own, because iOS wakes an app only when a whole session is done. It ends when the player is back, the seat is gone, or the room has
    closed. No permission is asked. If iOS does not wake the app, the activity only counts down.
 
 ## The iPad's menu bar

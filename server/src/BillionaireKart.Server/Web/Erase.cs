@@ -31,6 +31,7 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
 
             // before the visits go, as they say which browsers were the player's
             await db.Database.ExecuteSqlAsync($"DELETE FROM known_people WHERE visitor_id = {vid} OR player_id = {pid} OR visitor_id IN (SELECT visitor_id FROM analytics_visits WHERE player_id = {pid})", ct);
+            // (reports of problems go with the visit they belong to: problem_reports.visit_id)
             // This device's visits, the player's on any device, and the ones those devices made before the player first went online.
             await db.Database.ExecuteSqlAsync($"""
                 DELETE FROM analytics_visits

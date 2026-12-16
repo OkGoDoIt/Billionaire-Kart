@@ -1,6 +1,7 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Pads;
+using BillionaireKart.Server.Problems;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
@@ -83,6 +84,12 @@ builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
+builder.Services.AddSingleton<SourceMaps>();
+builder.Services.AddSingleton<Intake>();
+builder.Services.AddScoped<ProblemBook>();
+builder.Services.AddSingleton<ProblemBook.Word>();
+builder.Services.AddSingleton<ReleaseWatch>();
+builder.Services.AddHostedService(s => s.GetRequiredService<ReleaseWatch>());
 builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
@@ -172,11 +179,12 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
+app.MapGet("/healthz", async (RoomManager rooms, RaceVersion version, Cities cities, ProblemBook.Word problems, IConfiguration c) =>
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month, problems = await problems.GetAsync() }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
+ProblemApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);

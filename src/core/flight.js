@@ -1,0 +1,155 @@
+/* The flight recorder: a short trail of what the game was doing, kept so that it survives the sudden end of the page.
+   A page that dies (a phone out of memory, a crash) can say nothing any more, and whatever was waiting to be sent dies
+   with it. So each step that matters is written to localStorage as it begins. A page that ends in an orderly way takes
+   its trail away again; the next page to start finds the trail of one that did not, and reports it at once (`crash` or
+   `vanished`, docs/problems.md). src/core/tally.js owns this: it opens the trail, closes it, and sends what is found,
+   and while statistics are turned off nothing is written at all.
+
+   Steps come from what the tally records anyway, and from step() where a race is built. Never call step() from a frame
+   of a race. Nothing here throws, and nothing typed by a player and no room code goes in. Imports nothing. */
+
+/** Under the tally's own prefix, so that turning statistics off and deleting the player's data take it along. */
+export const TRAIL = 'billionaire-kart-tally:trail:';
+const TAB = 'bk-tab';            // sessionStorage: the visit this tab had last
+const MAX_STEPS = 30, SENT_STEPS = 24;
+const LATE_MS = 60000;           // a race that is not being driven this long after it was asked for
+const BEAT_MS = 15000;           // a visible page says it is still there this often (on the tally's timer)
+const SAME_TAB_MS = 90000;       // the same tab, back within this: its page died and was loaded again
+
+let id = null, visit = null, trail = null, wrote = 0, release = null, measure = null, late = 0, onLate = null, cameBack = 0;
+const read = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
+
+/** What a step may say: a few plain facts, never a name, a code, or an address. */
+const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'screen', 'message'];
+function plain(step, details) {
+  if (!details || typeof details !== 'object') return undefined;
+  const out = {};
+  for (const k of KEEP) { const v = details[k]; if ((k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** What the player was in the middle of, from the step that began it. */
+const PHASE = {
+  // a menu over a race (pause, options) does not end it: race_end does
+  screen: p => (trail.doing === 'racing' || trail.doing === 'grid' ? null : p?.name === 'results' || p?.name === 'cupResults' ? 'results' : /^online/.test(p?.name || '') ? 'online' : 'menu'),
+  race: () => 'building', build: p => (p?.tv ? 'title' : 'building'), built: p => (p?.tv ? 'menu' : 'grid'), racing: () => 'racing', race_end: p => (p?.outcome === 'finished' ? 'results' : 'menu'),
+};
+
+function write() {
+  if (!trail) return;
+  try { trail.at = wrote = Date.now(); trail.v = visit(); localStorage.setItem(id, JSON.stringify(trail)); } catch { /* full or private: this visit goes without */ }
+}
+
+/** Something began. Written at once: what comes next may be the last thing this page does. */
+export function step(name, details) {
+  if (!trail) return;
+  try {
+    const p = plain(name, details), next = PHASE[name]?.(p);
+    if (next) trail.doing = next;
+    if (name === 'build') trail.step = p?.at; else if (name === 'built' || name === 'race') trail.step = undefined;
+    if (p?.track && (name === 'race' || name === 'build' || name === 'race_start')) trail.track = p.track;
+    if (name === 'race') { trail.online = !!p?.online; if (!p?.tv) arm(); } else if (name === 'racing' || name === 'race_end' || (name === 'screen' && trail.doing !== 'building')) disarm();
+    trail.steps.push([Date.now(), name, p]);
+    if (trail.steps.length > MAX_STEPS) trail.steps.splice(0, trail.steps.length - MAX_STEPS);
+    if (name === 'build' || name === 'built' || name === 'race' || name === 'gl_lost') size();
+    write();
+  } catch { /* never the game's problem */ }
+}
+/** The numbers of memory that can be had (src/game/app.js says how): read at the steps that cost the most, and kept at their highest. */
+export function measureWith(fn) { measure = fn; }
+function size() {
+  try { const m = measure?.(); if (m) { trail.mem = m; for (const k in m) if (Number.isFinite(m[k]) && m[k] > (trail.most[k] || 0)) trail.most[k] = m[k]; } } catch { /* goes without */ }
+}
+
+/* A race that was asked for and is not being driven a minute later. The clock stands still while the page is hidden. */
+function arm() { disarm(); let left = LATE_MS; const tick = () => { if (!document.hidden) left -= 5000; if (left > 0) late = setTimeout(tick, 5000); else { late = 0; onLate?.(now()); } }; late = setTimeout(tick, 5000); }
+function disarm() { clearTimeout(late); late = 0; }
+export function whenLate(fn) { onLate = fn; }
+
+/** What the game is doing, for an event that reports something wrong. */
+export const now = (steps = 8) => (trail ? { doing: trail.doing, step: trail.step, track: trail.doing === 'menu' ? undefined : trail.track, online: trail.online || undefined,
+  back: cameBack && Date.now() - cameBack < 20000 ? Math.round((Date.now() - cameBack) / 1000) : undefined, mem: trail.mem, steps: told(trail, Date.now(), steps) } : {});
+/** Steps as they are sent: how many seconds before `end`, what, and its details. */
+const told = (t, end, n) => t.steps.slice(-n).map(([at, name, p]) => [Math.round((at - end) / 100) / 10, name, p].slice(0, p ? 3 : 2));
+
+/** The tally's timer: a visible page is still here. */
+export function beat() { if (trail && !trail.hid && Date.now() - wrote >= BEAT_MS) { size(); write(); } }
+/** Off the screen, where the system may end a page whenever it likes, and back. */
+export function hidden(yes) { if (!trail || !!trail.hid === yes) return; if (!yes) cameBack = Date.now(); trail.hid = yes ? Date.now() : undefined; write(); }
+/** An orderly end: closed, reloaded, or on to another page. */
+export function end() {
+  disarm(); release?.(); release = null;
+  try { if (id) localStorage.removeItem(id); } catch { /* no storage */ }
+}
+
+/** Begin this page's trail. `about()` gives the visit it belongs to, as it is then known; `app`: the page runs alone, in an app. */
+export function open(about) {
+  visit = about;
+  const name = about().visit;
+  if (id && id !== TRAIL + name) end();
+  id = TRAIL + name;
+  trail = { v: null, began: Date.now(), at: 0, doing: trail?.doing || 'starting', steps: trail?.steps || [], most: {}, track: trail?.track };
+  hold(name); write();
+  try { sessionStorage.setItem(TAB, name); } catch { /* no storage */ }
+}
+/** A page the browser had put away is shown again: its trail was taken away when it left. */
+export function again() { if (trail) { trail.hid = undefined; hold(visit().visit); write(); } }
+export function stop() { end(); id = trail = visit = null; }
+
+/* While a page lives it holds a lock by its visit's name, and the browser lets go of it however the page ends: so another
+   tab of the game is never taken for a dead one. */
+const lockName = name => 'bk-visit:' + name;
+function hold(name) { release?.(); release = null; try { navigator.locks?.request(lockName(name), () => new Promise(r => { release = r; })).catch(() => {}); } catch { /* not here */ } }
+async function living(app) {
+  if (app) return () => false;   // an app has one page
+  try { const { held } = await navigator.locks.query(); const names = new Set(held.map(l => l.name)); return (key) => names.has(lockName(key.slice(TRAIL.length))); } catch { /* an old browser */ }
+  return (key, t) => Date.now() - t.at < BEAT_MS * 3;   // it would have said something by now
+}
+
+let before = null;
+/** The trails there were when this page began, and the visit its tab had last: read before open() writes. */
+export function look() {
+  before = { tab: null, keys: [] };
+  try {
+    before.tab = sessionStorage.getItem(TAB);
+    for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key?.startsWith(TRAIL)) before.keys.push(key); }
+  } catch { /* no storage */ }
+}
+/**
+ * The pages before this one that ended without a word, each as { v, name, at, props }, and their trails are gone with that.
+ * `died`: what the app saw ([{ at, by, ... }], newest last); null in a browser, or in an app that cannot say.
+ *
+ * Three degrees of knowing, never mixed up:
+ *   certain   the app itself saw the page's process, or the whole app, end by a fault
+ *   likely    the same tab came straight back without its page having said goodbye, or the app ended while it was in use
+ *   possible  a page on the screen is just gone: a crash, or a browser forced to quit, or an empty battery
+ * A page that was off the screen is none of these: systems end those all the time.
+ */
+export async function ended(app, died, missing = () => {}) {
+  if (!before?.keys.length) return [];
+  const alive = await living(app), out = [], t0 = Date.now();
+  for (const key of before.keys) {
+    const t = read(key);
+    if (!t?.v?.visit || !Array.isArray(t.steps)) { try { localStorage.removeItem(key); } catch { /* no storage */ } continue; }
+    if (key === id) continue;
+    if (alive(key, t)) { missing(key); continue; }
+    try { localStorage.removeItem(key); } catch { /* no storage */ }
+    // the app's word on this page: the first end it saw after the trail's last sign of life (its clock is the same one)
+    const near = d => d.at == null || d.at >= t.at - 2000;   // (no time: how the whole run before this one ended)
+    const word = died?.find(d => !d.away && near(d));
+    const tab = before.tab === t.v.visit, gap = t0 - t.at;
+    if (t.hid && !word) continue;
+    if (!word && globalThis.document?.wasDiscarded) continue;   // the browser put the tab away itself
+    if (!word && died?.some(d => d.away && near(d))) continue;
+    const sure = word ? word.sure || 'certain' : !app && tab && gap < SAME_TAB_MS ? 'likely' : 'possible';
+    const end = word?.at ? Math.max(word.at, t.at) : t.at;
+    const { at, sure: _, away, id: _id, kind, ...shell } = word || {};
+    out.push({
+      v: t.v, at: end, name: sure === 'possible' ? 'vanished' : 'crash', taken: word?.id,
+      props: { sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
+    });
+  }
+  return out;
+}
+/** Look at one trail again later: an old browser without locks cannot tell a live tab from a dead one until it has been silent. */
+export const RECHECK_MS = BEAT_MS * 3;

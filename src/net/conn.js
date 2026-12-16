@@ -33,7 +33,7 @@ export function webSocketTransport(url, protocols) {
     };
     ws.onopen = () => t.onopen?.();
     ws.onmessage = ev => t.onmessage?.(ev.data);
-    ws.onclose = () => t.onclose?.();
+    ws.onclose = ev => { t.why = ev?.code; t.onclose?.(); };   // why: 1006 a connection that broke, 1001 a server going away
     ws.onerror = () => {};   // onclose follows
     return t;
   };
@@ -172,7 +172,7 @@ export class Conn {
     const was = this.ready;
     this.ready = false;
     for (const c of this.cancels) c(); this.cancels = [];
-    if (was) this.emit('close', {});
+    if (was) this.emit('close', { why: t.why });
     if (this.closed || this.opts.reconnect === false) return;
     // back off: 0.5 s, 1 s, 2 s, ... up to 10 s, with a little jitter so a room does not reconnect in lockstep
     const wait = Math.min(10000, 500 * 2 ** this.tries++) * (0.8 + Math.random() * 0.4);

@@ -21,7 +21,7 @@ public static partial class TallyApi
     /// <summary>nginx allows /api 64 KB (ops/nginx/billionaire-kart.conf); the game keeps its batches under that.</summary>
     public const int MaxBodyBytes = 64 * 1024;
     public const int MaxEventsPerBatch = 100;
-    const int MaxPropsChars = 4096, MaxContextChars = 8192;
+    const int MaxPropsChars = 12_000, MaxContextChars = 8192;
     /// <summary>An event older than this when it arrives is stored as this old: the game keeps unsent events between visits.</summary>
     static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
     static readonly TimeSpan PruneEvery = TimeSpan.FromHours(1);
@@ -35,7 +35,9 @@ public static partial class TallyApi
 
     public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
 
-    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities)
+    internal static bool Automated(string userAgent) => userAgent.Length == 0 || Machine().IsMatch(userAgent);
+
+    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities, Problems.Intake problems)
     {
         var s = settings.Current;
         if (!limit.TryCount(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", s.AnalyticsBatchesPerAddress))
@@ -152,6 +154,8 @@ public static partial class TallyApi
             WHERE v.id = {visitId}
             """, ctx.RequestAborted);
 
+        await problems.TakeAsync(db, visit, v, events, ctx.RequestAborted);   // what among these is wrong with the game (docs/problems.md)
+
         int room = s.AnalyticsEventsPerVisit - visit.Events;
         if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();
         if (events.Count > 0)
@@ -176,6 +180,7 @@ public static partial class TallyApi
         {
             await Prune(db, s, now, ctx.RequestAborted);
             await ShareApi.Prune(db, s, now, ctx.RequestAborted);
+            await Problems.ProblemBook.Prune(db, s, now, ctx.RequestAborted);
             var old = now.AddDays(-s.AnalyticsKeepDays);
             await db.RoomStays.Where(x => x.JoinedAt < old).ExecuteDeleteAsync(ctx.RequestAborted);
             await db.LinkViews.Where(x => x.At < old).ExecuteDeleteAsync(ctx.RequestAborted);

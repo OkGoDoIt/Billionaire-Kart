@@ -183,7 +183,15 @@ opened();
 
 /* ---------- statistics (docs/analytics.md) ---------- */
 /* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */
-let told = null;
+let told = null, faults = 0;
+// until then a fault of this page goes by itself, with no visit to belong to (docs/problems.md)
+const fault = (message, error, where) => {
+  if (told || faults++ >= 3) return;
+  const clean = text => String(text || '').replace(/[?#][^\s):]*/g, ''), at = Date.now();
+  fetch('/api/problem', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: at, list: [{ id: at.toString(36) + Math.random().toString(36).slice(2, 10), n: 'error', t: at, p: { message: clean(message).slice(0, 300), where, stack: clean(error?.stack).slice(0, 2500), on: 'pad' } }] }) }).catch(() => {});
+};
+addEventListener('error', e => { if (e.message) fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`); });
+addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
 const tell = setInterval(() => {
   const { link, code } = phone.state;
   if (link !== 'on' || !code || code === told) return;

@@ -25,7 +25,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./mac', './shortcuts', './details'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './name', './pads', './steam', './shortcuts', './details'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -174,20 +174,21 @@ function ready() {
   // The bkart scheme: registered by the packaged app only. An unpackaged run would claim it for the generic
   // Electron binary on this machine; links are tested there through the command line (second-instance).
   // On Linux the system finds the handler through a desktop entry, which a plain folder does not install: the app
-  // writes its own (hidden from menus) next to the user's other applications.
+  // writes its own (linux-entry.js). A copy from Steam is in the menus through Steam, so its entry is only for links.
   if (!DEV && !SMOKE) {
     if (process.platform === 'linux') {
-      const r = links.installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON });
+      const r = require('./linux-entry').installDesktopEntry({ env: process.env, home: os.homedir(), exe: process.execPath, icon: ICON, hidden: pkg.store === 'steam' });
       if (r !== true) log('desktop entry not written:', r);
     }
     if (!app.setAsDefaultProtocolClient(links.SCHEME)) log('could not register', links.SCHEME + '://');
   }
   app.userAgentFallback = shellUserAgent(app.userAgentFallback, app.getName(), app.getVersion(), OS, FORM);   // 4.5, amendment 6
 
-  store = new SaveStore(saveDir({
+  const saves = saveDir({
     platform: process.platform, env: process.env, home: os.homedir(), appData: app.getPath('appData'),
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
-  }), { log });
+  });
+  store = new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
   log('save folder', store.dir, `(${store.items.size} keys)`);
 
   versions = new GameVersions({ shipped: GAME, dir: path.join(app.getPath('userData'), 'game'), enabled: !noUpdates, origin: liveOrigin, fetch: (u, o) => net.fetch(u, o), log });
@@ -430,7 +431,7 @@ function noPicture() {
 /* The app starts itself again: the only way back to a graphics card that Chromium has given up on. */
 function restart(why) {
   log('starting again:', why);
-  app.relaunch({ args: process.argv.slice(1).filter(a => !links.isLink(a)) });
+  app.relaunch({ args: links.withoutLinks(process.argv.slice(1)) });
   app.quit();
   setTimeout(() => app.exit(0), 3000);   // a window that will not close does not keep the new one waiting
 }

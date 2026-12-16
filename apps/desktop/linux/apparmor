@@ -1,0 +1,10 @@
+# Lets Billionaire Kart start Chromium's sandbox on Ubuntu 23.10 and later, which allow it only to programs they know.
+# It confines nothing: the game runs as any other program of the player's.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile billionaire-kart /opt/billionaire-kart/billionaire-kart.bin flags=(unconfined) {
+  userns,
+
+  include if exists <local/billionaire-kart>
+}

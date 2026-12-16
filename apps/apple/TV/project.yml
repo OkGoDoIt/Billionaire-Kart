@@ -27,8 +27,13 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Sources
+        excludes: [pads.js]
+      - path: Sources/pads.js       # runs in the page, before the game
+        buildPhase: resources
       - path: ../Shared/GameVersions.swift   # the copies of the game on the device, shared with the iPhone app
       - path: ../Shared/DeviceInfo.swift
+      - path: ../Shared/Pads.swift           # controller rumble and lights (Sources/PadHost.swift stands in for the iPhone's bridge)
+      - path: ../Shared/PadLights.swift
       - path: ../Shared/Log.swift
       - path: ../Shared/Units.swift
       - path: Assets.xcassets
@@ -57,6 +62,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: BillionaireKart-tvOS.entitlements
         CLANG_ENABLE_OBJC_ARC: YES
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging-Header.h
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(BK_GAME_UPDATES_$(BK_GAME_UPDATES))"

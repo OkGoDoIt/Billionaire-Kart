@@ -23,6 +23,7 @@
 #import "SaveStore.h"
 #import "SwipeSteps.h"
 #import "TextEntry.h"
+#import "PressOrigin.h"
 #import "Log.h"
 #import "BillionaireKart-Swift.h"
 #import <GameController/GameController.h>
@@ -41,6 +42,7 @@ static const NSUInteger kDefaultMaxBytes = 64 * 1024, kStoreMaxBytes = 2500000 +
 typedef NS_ENUM(NSInteger, BKPhase) { BKPhaseIdle, BKPhaseLoading, BKPhaseBooting, BKPhaseReady, BKPhaseStopped };
 
 static BOOL IsRemote(GCController *c);
+static NSTimeInterval Now(void) { return NSProcessInfo.processInfo.systemUptime; }
 static UIColor *Night(void) { return [UIColor colorWithRed:0x0b / 255.0 green:0x10 / 255.0 blue:0x26 / 255.0 alpha:1]; }
 
 static NSString *JSON(id obj) {
@@ -70,6 +72,19 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)suspend;   // private: what the system does with a Menu press no app view handles
 @end
 
+/// A press the game took when it went down.
+@interface BKPress : NSObject {
+@public
+    BKButton button;
+    NSString *key;         // the key it is for the game; nil for Menu, and for a button the game has no use for
+    BOOL waiting, over;    // whose it is, is not known yet (PressOrigin.h), and it ended meanwhile
+    BOOL told;             // the page heard the key go down
+    NSTimeInterval began;
+}
+@end
+@implementation BKPress
+@end
+
 @interface BKGameController () <UIGestureRecognizerDelegate>
 @end
 
@@ -82,6 +97,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BOOL _debug;
     NSString *_startPath;          // debug: a page to open at launch in place of the game
     NSString *_gameDir;            // debug: a folder on the Mac to run the game from
+    NSString *_fakePad;            // debug: a controller that is not there, whose rumble goes to the log
     NSString *_player;             // the player cookie a build that still loaded the site was given (BKShell.player)
     NSString *_launchUrl;          // where a new version of the game carries on (update.use)
 
@@ -110,7 +126,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
     // the page and the remote
     BOOL _backHandling, _keepAwake;
-    NSMutableSet<UIPress *> *_ours;         // presses the game took when they went down (their end is ours too)
+    NSMapTable<UIPress *, BKPress *> *_ours; // presses the game took when they went down (their end is ours too)
     NSMutableSet<UIPress *> *_late;         // of those, the ones that ended for the game when the app left: their real end may still come
     NSString *_heldKey;                     // the arrow held down now, and the timer that repeats it
     NSTimer *_heldTimer;
@@ -118,6 +134,15 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BKSwipeSteps *_swipe;
     BKTextEntry *_text;                     // tvOS's keyboard, while the page asks for text
     dispatch_block_t _openKeyboard;         // waits for the press that asked for it to end
+
+    // controllers
+    BKPressOrigin *_origin;                 // tells a controller's presses from the remote's
+    NSMutableSet<GCController *> *_pads;    // the controllers, without the remote
+    BKPadHost *_padHost;                    // their rumble and lights
+
+    BKStoppedView *_stoppedView;
+    NSURL *_gameRoot;
+    NSDate *_installEnds;                   // nil in the Simulator
 #if DEBUG
     NSString *_cmdPath, *_scriptPath;
     NSDate *_cmdStamp;
@@ -132,10 +157,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _pending = [NSMutableArray array];
     _loggedDrops = [NSMutableSet set];
     _crashes = [NSMutableArray array];
-    _ours = [NSMutableSet set];
+    _ours = [NSMapTable strongToStrongObjectsMapTable];
     _late = [NSMutableSet set];
     _swipe = [BKSwipeSteps new];
     _text = [BKTextEntry new];
+    _origin = [BKPressOrigin new];
+    _pads = [NSMutableSet set];
+    _installEnds = [BKInstall ends];
     _network = -1;
     _checkAt = NSDate.distantPast;
     _liveOrigin = kReleaseLiveOrigin;
@@ -151,8 +179,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
     // tvOS keeps nothing but caches for an app; what it clears is found missing and fetched again
     _versions = [[BKGameVersions alloc] initWithShipped:gameRoot dir:[caches URLByAppendingPathComponent:@"game" isDirectory:YES] origin:_liveOrigin];
-    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo" ]];
+    _gameRoot = gameRoot;
     __weak typeof(self) weakSelf = self;
+    _padHost = [[BKPadHost alloc] initWithPretend:_fakePad send:^(NSString *ev, NSDictionary *data) { [weakSelf send:ev data:data]; }];
+    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo" ]];
+    _caps = [_caps arrayByAddingObjectsFromArray:_padHost.caps];
     _device = [[BKDeviceInfo alloc] initWithVersions:_versions folder:caches send:^(NSDictionary *state) { [weakSelf send:@"device.changed" data:state]; }];
 
     if (!BKLoadWebKit()) { [self fail:@"WebKit could not be loaded"]; return; }
@@ -185,7 +216,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _web.insetsLayoutMarginsFromSafeArea = NO;
     [_web setNavigationDelegate:self];
     [_web setUIDelegate:self];
-    if (_debug && [_web respondsToSelector:@selector(setInspectable:)]) [_web setInspectable:YES];
+    if ([_web respondsToSelector:@selector(setInspectable:)]) [_web setInspectable:YES];   // Safari on the owner's Mac; this app is on nobody else's TV
     [self.view addSubview:_web];
 
     _splash = [[UIView alloc] initWithFrame:self.view.bounds];
@@ -201,11 +232,11 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) { [weakSelf networkIs:nw_path_get_status(path) == nw_path_status_satisfied]; });   // an Apple TV's network is never metered
     nw_path_monitor_start(_monitor);
 
-    for (GCController *c in GCController.controllers) BKSay(@"controller: %@ (%@)%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
-    [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-        GCController *c = n.object;
-        BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
-    }];
+    if (_installEnds) BKSay(@"install: works until %@", _installEnds);
+    for (GCController *c in GCController.controllers) [self controllerCame:c];
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    [nc addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { [weakSelf controllerCame:n.object]; }];
+    [nc addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { [weakSelf controllerLeft:n.object]; }];
     [self startReason:@"launch" shippedOnly:NO];
     // read beside the page's start, which takes longer; only an install that is older than the updates has one
     [[[cfg websiteDataStore] httpCookieStore] getAllCookies:^(NSArray<NSHTTPCookie *> *cookies) {
@@ -221,7 +252,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)fail:(NSString *)why {
     BKSay(@"FAIL: %@", why);
     UILabel *l = [[UILabel alloc] initWithFrame:self.view.bounds];
-    l.text = @"Billionaire Kart can\u2019t start on this version of tvOS.";
+    l.text = [NSString stringWithFormat:@"Billionaire Kart can\u2019t start on tvOS %@.", UIDevice.currentDevice.systemVersion];
     l.font = [UIFont systemFontOfSize:48 weight:UIFontWeightSemibold];
     l.textColor = UIColor.whiteColor; l.textAlignment = NSTextAlignmentCenter;
     [self.view addSubview:l];
@@ -242,6 +273,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if ([dir hasPrefix:@"/"]) _gameDir = dir;
     _cmdPath = [a stringForKey:@"BKCmd"];
     _scriptPath = [a stringForKey:@"BKScript"];
+    _fakePad = [a stringForKey:@"BKFakePad"];
+    if ([a objectForKey:@"BKInstallDays"]) _installEnds = [NSDate dateWithTimeIntervalSinceNow:[a doubleForKey:@"BKInstallDays"] * 86400 + 60];
 #endif
 }
 
@@ -304,6 +337,9 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (_rebuild) { dispatch_block_cancel(_rebuild); _rebuild = nil; }
     id<BKWK> ucc = [[_web configuration] userContentController];
     [ucc removeAllUserScripts];
+    NSString *pads = [NSString stringWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"pads" withExtension:@"js"] encoding:NSUTF8StringEncoding error:nil];
+    if (pads) [ucc addUserScript:[[NSClassFromString(@"WKUserScript") alloc] initWithSource:pads injectionTime:0 forMainFrameOnly:YES]];
+    else BKSay(@"FAIL: pads.js is missing from the app");
     [ucc addUserScript:[[NSClassFromString(@"WKUserScript") alloc] initWithSource:[self script] injectionTime:0 /* document start */ forMainFrameOnly:YES]];
 }
 - (void)scheduleRebuild {
@@ -365,10 +401,12 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
                    @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo" };
     });
     NSString *cap = known[cmd];
+    if (!cap && !rid && [_padHost take:cmd args:args]) return;   // pad.rumble, pad.stop, pad.light
+    if ([cmd isEqual:@"tv.pads"]) return [self pagePads:args[@"pads"]];
 #if DEBUG
     if ([cmd isEqual:@"debug.log"]) { BKSay(@"page: %@", args[@"text"]); return; }
     if ([cmd isEqual:@"app.state"] || [cmd isEqual:@"app.setBackHandling"] || [cmd isEqual:@"update.use"]) BKSay(@"bridge: <- %@ %@", cmd, JSON(args));
-    else if (![cmd isEqual:@"haptic.play"] && ![cmd isEqual:@"haptic.stop"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
+    else if (![cmd hasPrefix:@"haptic."] && ![cmd hasPrefix:@"pad."] && ![cmd isEqual:@"tv.pads"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
 #endif
     if (!cap) return [self reply:rid code:@"unsupported" message:cmd];   // an unknown notice is dropped silently
     BOOL request = [cmd isEqual:@"update.get"] || [cmd isEqual:@"device.info"] || [cmd isEqual:@"ui.textInput"];
@@ -478,6 +516,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 
 /// Every launch, every recovery after a crash, and every change of version.
 - (void)startReason:(NSString *)reason shippedOnly:(BOOL)shippedOnly {
+    [_stoppedView removeFromSuperview];
+    _stoppedView = nil;
     [self start:shippedOnly || _startPath ? _versions.shipped : [_versions pick] reason:reason];
 }
 - (void)start:(BKGameVersion *)v reason:(NSString *)reason {
@@ -541,6 +581,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)screenIs:(NSString *)screen {
     if (![screen isEqual:_lastScreen]) [self stopTyping:YES];   // the field is gone: the host has started, or the room closed
     _lastScreen = screen;
+    if (_installEnds && ([screen isEqual:@"title"] || [screen isEqual:@"main"])) [BKInstall noteOver:self.view ends:_installEnds gameRoot:_gameRoot];
     if (![self inMenus]) [_swipe cancel];                       // a race has begun
     if ([screen isEqual:@"race"]) { if ([_versions stop]) _checkAt = NSDate.distantPast; return; }   // nothing competes with a race
     [self check];
@@ -583,6 +624,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     [self stopRepeat];
     [_swipe cancel];
     [self stopTyping:NO];
+    [_padHost pageChanged];       // nothing rumbles on for it, and the next page hears which controllers there are
 }
 
 #pragma mark - navigation (3.4 navigation lock)
@@ -640,7 +682,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         [self cancelTimer];
         _phase = BKPhaseStopped;
         [self showSplash:YES];
-        BKSay(@"load: stopped after crashes; next start when the app comes back to the foreground");
+        BKSay(@"load: stopped after crashes; next start on Try again, or when the app comes back to the foreground");
+        if (!_stoppedView) [_splash addSubview:_stoppedView = [[BKStoppedView alloc] initWithFrame:_splash.bounds gameRoot:_gameRoot]];
         return;
     }
     if (_crashes.count > 3) _bundledAfterCrashes = YES;
@@ -656,11 +699,15 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason {
     // tvOS does not cancel a press held while the app leaves. Its end may go to whatever is in front then, or still
     // come here: the game hears it end now, and takePresses: swallows the real end.
-    if (pause) for (UIPress *p in _ours.allObjects) { [self pressUp:p]; [_late addObject:p]; }
+    if (pause) for (UIPress *p in _ours.keyEnumerator.allObjects) { [_ours objectForKey:p]->waiting = NO; [self pressUp:p]; [_late addObject:p]; }
+    if (pause) {
+        [_padHost stopAll:reason];
+        [_store flush];   // any pause may be the last this app hears: changing the Apple TV's user ends it
+    }
     [self send:pause ? @"app.pause" : @"app.resume" data:@{ @"reason": reason }];
     if (pause && [reason isEqual:@"background"]) {
         UIApplication.sharedApplication.idleTimerDisabled = NO;
-        [_store flush];
+        [_padHost background];
         // if it is closed from there, that says nothing about the version that was loading
         if (!_away) { _away = YES; if ([self starting]) [_versions left]; [self expect]; }
     }
@@ -713,29 +760,74 @@ static BOOL IsMenu(UIPress *p) {
     return p.type == UIPressTypeMenu || p.type == 17 || p.key.keyCode == UIKeyboardHIDUsageKeyboardEscape;
 }
 
-/// A controller also drives tvOS menus with presses; the game already reads it through the Gamepad API, so a press
-/// that a connected controller is making right now is not sent again as a key.
+static BKButton ButtonFor(UIPress *p) {
+    switch (p.type) {
+        case UIPressTypeUpArrow: return BKButtonUp;
+        case UIPressTypeDownArrow: return BKButtonDown;
+        case UIPressTypeLeftArrow: return BKButtonLeft;
+        case UIPressTypeRightArrow: return BKButtonRight;
+        case UIPressTypeSelect: return BKButtonSelect;
+        case UIPressTypePlayPause: return BKButtonPlayPause;
+        default: return BKButtonMenu;
+    }
+}
+
+#if DEBUG
+static NSMutableSet<GCController *> *pretended;   // the driver's own controllers (`pad`), which are snapshots
+#endif
+/// The Siri Remote (and the Simulator's stand-in for it, and the remote in Control Center) is a GCController too, with no
+/// sticks: never a controller the game reads. The page's side of the same rule is pads.js.
 static BOOL IsRemote(GCController *c) {
-    // the Siri Remote (and the Simulator's stand-in for it) is never a controller the game reads
+#if DEBUG
+    if ([pretended containsObject:c]) return !c.extendedGamepad;
+#endif
     return !c.extendedGamepad || [c.productCategory containsString:@"Remote"] || c.isSnapshot;
 }
-static BOOL FromController(UIPress *p) {
-    for (GCController *c in GCController.controllers) {
-        GCExtendedGamepad *g = c.extendedGamepad;
-        if (IsRemote(c)) continue;
-        GCControllerDirectionPad *d = g.dpad, *s = g.leftThumbstick;
-        switch (p.type) {
-            case UIPressTypeUpArrow: if (d.up.pressed || s.yAxis.value > 0.5) return YES; break;
-            case UIPressTypeDownArrow: if (d.down.pressed || s.yAxis.value < -0.5) return YES; break;
-            case UIPressTypeLeftArrow: if (d.left.pressed || s.xAxis.value < -0.5) return YES; break;
-            case UIPressTypeRightArrow: if (d.right.pressed || s.xAxis.value > 0.5) return YES; break;
-            case UIPressTypeSelect: if (g.buttonA.pressed) return YES; break;
-            case UIPressTypeMenu: if (g.buttonB.pressed || g.buttonMenu.pressed) return YES; break;
-            case UIPressTypePlayPause: if (g.buttonMenu.pressed || g.buttonOptions.pressed) return YES; break;
-            default: break;
-        }
-    }
-    return NO;
+
+/// What a controller holds, as the presses tvOS makes of it: A is Select, B is Menu, and X is Play/Pause.
+static NSUInteger DownNow(GCExtendedGamepad *g) {
+    GCControllerDirectionPad *d = g.dpad, *s = g.leftThumbstick;
+    static const float push = 0.2;   // tvOS takes a push of the stick for a direction somewhere above this
+    NSUInteger on = 0;
+    if (d.up.pressed || s.yAxis.value > push) on |= 1u << BKButtonUp;
+    if (d.down.pressed || s.yAxis.value < -push) on |= 1u << BKButtonDown;
+    if (d.left.pressed || s.xAxis.value < -push) on |= 1u << BKButtonLeft;
+    if (d.right.pressed || s.xAxis.value > push) on |= 1u << BKButtonRight;
+    if (g.buttonA.pressed) on |= 1u << BKButtonSelect;
+    if (g.buttonB.pressed || g.buttonMenu.pressed) on |= 1u << BKButtonMenu;
+    if (g.buttonX.pressed || g.buttonMenu.pressed || g.buttonOptions.pressed) on |= 1u << BKButtonPlayPause;
+    return on;
+}
+
+- (void)controllerCame:(GCController *)c {
+    BKSay(@"controller: %@ (%@) connected%@", c.vendorName, c.productCategory, IsRemote(c) ? @", the remote" : @"");
+    if (IsRemote(c) || [_pads containsObject:c]) return;
+    [_pads addObject:c];
+    _origin.controllers = _pads.count;
+    [_origin controller:c down:DownNow(c.extendedGamepad) time:Now()];
+    // WebKit listens to each button by itself, and to the axes; this handler is free
+    __weak typeof(self) weakSelf = self;
+    __weak GCController *weakPad = c;
+    c.extendedGamepad.valueChangedHandler = ^(GCExtendedGamepad *g, GCControllerElement *e) {
+        typeof(self) me = weakSelf;
+        GCController *pad = weakPad;
+        if (me && pad) [me->_origin controller:pad down:DownNow(g) time:Now()];
+    };
+}
+- (void)controllerLeft:(GCController *)c {
+    BKSay(@"controller: %@ (%@) disconnected", c.vendorName, c.productCategory);
+    [_pads removeObject:c];
+    [_origin controllerGone:c];
+    _origin.controllers = _pads.count;
+}
+
+/// What the page can see of the controllers (pads.js), for the log: on a real Apple TV this is the proof that the remote is not one.
+- (void)pagePads:(NSArray *)pads {
+    if (![pads isKindOfClass:NSArray.class]) return;
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSDictionary *p in pads) if ([p isKindOfClass:NSDictionary.class])
+        [lines addObject:[NSString stringWithFormat:@"\"%@\" mapping \"%@\": %@", p[@"id"], p[@"mapping"], IsNumber(p[@"place"]) ? [NSString stringWithFormat:@"controller %d", [p[@"place"] intValue] + 1] : @"hidden from the game"]];
+    BKSay(@"pads: WebKit shows %@", lines.count ? [lines componentsJoinedByString:@"; "] : @"none");
 }
 
 - (void)key:(NSString *)type key:(NSString *)key repeat:(BOOL)again {
@@ -764,36 +856,56 @@ static BOOL FromController(UIPress *p) {
     _heldKey = nil;
 }
 
-/// One press going down: YES when the game takes it (it then never reaches WebKit or the system).
-- (BOOL)pressDown:(UIPress *)p {
-    if (IsMenu(p)) {
-        if (!_backHandling) {
-            // Left to UIKit, the press never reaches the system with WebKit's view in front, so the app asks to go
-            // to the Home screen itself, the way the system does for an unhandled Menu press (private, like WebKit
-            // here). Without that call the press goes on to UIKit as before.
-            BKSay(@"remote: Menu at the title -> Home screen");
-            UIApplication *app = UIApplication.sharedApplication;
-            if (![app respondsToSelector:@selector(suspend)]) return NO;
-            if (!FromController(p)) [app performSelector:@selector(suspend)];
-            return YES;
+/// One press going down: what it is when the game takes it (it then never reaches WebKit or the system), else nil.
+- (BKPress *)pressDown:(UIPress *)p {
+    BKPress *b = [BKPress new];
+    b->began = Now();
+    if (!IsMenu(p)) {
+        b->key = KeyFor(p);
+        // a controller's other buttons make presses as well: they go no further either, so that tvOS leaves them to the Gamepad API
+        if (!b->key) return _pads.count && !p.key ? b : nil;
+    } else if (!_backHandling && ![UIApplication.sharedApplication respondsToSelector:@selector(suspend)]) return nil;
+    b->button = ButtonFor(p);
+    switch (p.key ? BKMakerRemote : [_origin makerOf:b->button time:b->began]) {
+        case BKMakerRemote: [self act:b]; break;
+        case BKMakerController: BKSay(@"remote: press %ld skipped (a controller made it)", (long)p.type); break;
+        case BKMakerUnknown: {
+            b->waiting = YES;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kBKPressWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (!b->waiting) return;
+                b->waiting = NO;
+                if ([self->_origin makerOfWaiting:b->button began:b->began] == BKMakerController) { BKSay(@"remote: press %ld skipped (a controller made it)", (long)b->button); return; }
+                [self act:b];
+                if (b->over) [self release:b];
+            });
         }
-        if (!FromController(p)) { BKSay(@"remote: Menu -> app.back"); [self send:@"app.back" data:@{}]; }
-        return YES;
     }
-    NSString *key = KeyFor(p);
-    if (!key) return NO;
-    if (FromController(p)) BKSay(@"remote: press %ld skipped (a controller is pressing it)", (long)p.type);
-    else { [self key:@"keydown" key:key repeat:NO]; [self startRepeat:key]; }
-    return YES;
+    return b;
+}
+
+/// The remote's press does what it is for.
+- (void)act:(BKPress *)b {
+    if (b->key) { b->told = YES; [self key:@"keydown" key:b->key repeat:NO]; [self startRepeat:b->key]; return; }
+    if (_backHandling) { BKSay(@"remote: Menu -> app.back"); [self send:@"app.back" data:@{}]; return; }
+    // Left to UIKit, the press never reaches the system with WebKit's view in front, so the app asks to go to the Home
+    // screen itself, the way the system does for an unhandled Menu press (private, like WebKit here). Without that call
+    // pressDown: leaves the press to UIKit.
+    BKSay(@"remote: Menu at the title -> Home screen");
+    [UIApplication.sharedApplication performSelector:@selector(suspend)];
+}
+- (void)release:(BKPress *)b {
+    if (!b->told) return;
+    b->told = NO;
+    if ([b->key isEqual:_heldKey]) [self stopRepeat];
+    [self key:@"keyup" key:b->key repeat:NO];
 }
 
 /// A press the game took is over: the page hears the key come up, and swipes count again.
 - (void)pressUp:(UIPress *)p {
-    [_ours removeObject:p];
-    NSString *key = IsMenu(p) ? nil : KeyFor(p);
-    if (key && [key isEqual:_heldKey]) [self stopRepeat];
-    if (key) [self key:@"keyup" key:key repeat:NO];
-    [_swipe clickUpAtTime:NSProcessInfo.processInfo.systemUptime];
+    BKPress *b = [_ours objectForKey:p];
+    [_ours removeObjectForKey:p];
+    if (b->waiting) b->over = YES; else [self release:b];
+    [_swipe clickUpAtTime:Now()];
 }
 
 /// Every press of the remote comes here first (BKWindow): WebKit's own view, which holds the focus so controllers
@@ -811,10 +923,12 @@ static BOOL FromController(UIPress *p) {
     for (UIPress *p in event.allPresses) {
         if (p.phase == UIPressPhaseBegan) {
             [_late removeObject:p];
-            if (_text.open || ![self pressDown:p]) { all = NO; continue; }
-            [_ours addObject:p];
+            if (_stopped && [self again:p]) { [_late addObject:p]; continue; }
+            BKPress *b = _text.open ? nil : [self pressDown:p];
+            if (!b) { all = NO; continue; }
+            [_ours setObject:b forKey:p];
             [_swipe clickDown];
-        } else if ([_ours containsObject:p]) {
+        } else if ([_ours objectForKey:p]) {
             if (p.phase != UIPressPhaseEnded && p.phase != UIPressPhaseCancelled) continue;
             [self pressUp:p];
         } else if ([_late containsObject:p]) {
@@ -826,6 +940,16 @@ static BOOL FromController(UIPress *p) {
     dispatch_block_t open = _openKeyboard;
     if (open && !_ours.count) open();
     return all;
+}
+
+/// Try again is all there is on the screen, so Select is its press, whoever makes it: with the page gone, nothing else
+/// hears a controller. Menu still leaves to the Home screen.
+- (BOOL)again:(UIPress *)p {
+    if (p.type != UIPressTypeSelect && p.type != UIPressTypePlayPause && ![KeyFor(p) isEqual:@"Enter"]) return NO;
+    BKSay(@"load: Try again");
+    [self forgetCrashes];
+    [self startReason:@"Try again" shippedOnly:NO];
+    return YES;
 }
 
 #pragma mark - swipes on the remote's touch surface
@@ -848,7 +972,7 @@ static BOOL FromController(UIPress *p) {
 
 - (void)panned:(UIPanGestureRecognizer *)g {
     CGPoint p = [g translationInView:g.view];
-    NSTimeInterval t = NSProcessInfo.processInfo.systemUptime;
+    NSTimeInterval t = Now();
     BKStep step = BKStepNone;
     if (![self inMenus] || _text.open) { [_swipe cancel]; return; }
     switch (g.state) {
@@ -920,7 +1044,9 @@ static BOOL FromController(UIPress *p) {
 // loads; the result is logged. -BKCmd <file>: a file on the Mac polled four times a second; when it changes, each line
 // runs: `remote <up|down|left|right|select|menu|playpause> [ms]`, `key <Enter|Escape|ArrowUp|…> [ms]`, `hid <page> <usage> [ms]` (hex) (a
 // press made with the same HID events a remote or keyboard makes), `js <code>` (logged), `wait <ms>`, `net <up|down>` (what the
-// network monitor would say), `type <text>` (letters into the open keyboard).
+// network monitor would say), `type <text>` (letters into the open keyboard), `pad add <remote|controller>`, `pad gone <n>`, and
+// `pad <n> <a|b|x|menu|up|down|left|right> [ms]` (a GCController that is not there, which WebKit and this app take for a real one:
+// n counts them from 0), `crash` (ends the page's process).
 - (void)runScript {
     NSString *js = _scriptPath ? [NSString stringWithContentsOfFile:_scriptPath encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!js) return;
@@ -950,6 +1076,34 @@ static BOOL FromController(UIPress *p) {
     }
 }
 
+- (void)padCommand:(NSArray<NSString *> *)w {
+    static NSMutableArray<GCController *> *list;
+    if (!list) { list = [NSMutableArray array]; pretended = [NSMutableSet set]; }
+    BKSay(@"cmd: pad %@", [w componentsJoinedByString:@" "]);
+    if (w.count < 2) return;
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    if ([w[0] isEqual:@"add"]) {
+        GCController *c = [w[1] isEqual:@"remote"] ? [GCController controllerWithMicroGamepad] : [GCController controllerWithExtendedGamepad];
+        [list addObject:c]; [pretended addObject:c];
+        return [nc postNotificationName:GCControllerDidConnectNotification object:c];
+    }
+    NSUInteger n = [[w[0] isEqual:@"gone"] ? w[1] : w[0] integerValue];
+    if (n >= list.count) return;
+    GCController *c = list[n];
+    if ([w[0] isEqual:@"gone"]) return [nc postNotificationName:GCControllerDidDisconnectNotification object:c];
+    void (^set)(float) = ^(float v) {
+        GCExtendedGamepad *g = c.extendedGamepad; GCMicroGamepad *m = c.microGamepad;
+        GCControllerDirectionPad *d = g ? g.dpad : m.dpad;
+        if ([w[1] isEqual:@"a"]) [g ? g.buttonA : m.buttonA setValue:v];
+        else if ([w[1] isEqual:@"b"]) [g.buttonB setValue:v];
+        else if ([w[1] isEqual:@"x"]) [g ? g.buttonX : m.buttonX setValue:v];
+        else if ([w[1] isEqual:@"menu"]) [g ? g.buttonMenu : m.buttonMenu setValue:v];
+        else [d setValueForXAxis:[w[1] isEqual:@"left"] ? -v : [w[1] isEqual:@"right"] ? v : 0 yAxis:[w[1] isEqual:@"down"] ? -v : [w[1] isEqual:@"up"] ? v : 0];
+    };
+    set(1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((w.count > 2 ? w[2].doubleValue : 80) * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ set(0); });
+}
+
 - (void)command:(NSString *)line {
     NSRange sp = [line rangeOfString:@" "];
     NSString *verb = sp.location == NSNotFound ? line : [line substringToIndex:sp.location];
@@ -958,6 +1112,8 @@ static BOOL FromController(UIPress *p) {
     double hold = w.count > 1 ? [w[1] doubleValue] : 80;
     if ([verb isEqual:@"js"]) return [self js:rest];
     if ([verb isEqual:@"net"]) { BKSay(@"cmd: %@", line); [_device pretendWithOnline:[rest isEqual:@"up"]]; return [self networkIs:[rest isEqual:@"up"]]; }
+    if ([verb isEqual:@"pad"]) return [self padCommand:w];
+    if ([verb isEqual:@"crash"]) { BKSay(@"cmd: crash"); SEL kill = NSSelectorFromString(@"_killWebContentProcess"); if ([_web respondsToSelector:kill]) ((void (*)(id, SEL))[(id)_web methodForSelector:kill])(_web, kill); return; }
     if ([verb isEqual:@"type"]) { BKSay(@"cmd: %@", line); return [_text insertText:rest]; }
     NSDictionary *usage = [verb isEqual:@"remote"]
         ? @{ @"menu": @0x40, @"select": @0x41, @"up": @0x42, @"down": @0x43, @"left": @0x44, @"right": @0x45, @"playpause": @0xCD }

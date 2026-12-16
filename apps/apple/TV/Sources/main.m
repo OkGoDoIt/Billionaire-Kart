@@ -15,6 +15,12 @@
     c.delegateClass = NSClassFromString(@"BKSceneDelegate");
     return c;
 }
+/// tvOS ends the app when somebody else becomes the Apple TV's user: what is still on its way to the disk goes now.
+- (void)applicationWillTerminate:(UIApplication *)app {
+    BKSay(@"app: ending");
+    for (UIWindowScene *scene in app.connectedScenes) if ([scene isKindOfClass:UIWindowScene.class])
+        [(BKGameController *)scene.windows.firstObject.rootViewController lifecycleIsPause:YES reason:@"background"];
+}
 @end
 
 /// The window hands every remote press to the game before any view sees it.

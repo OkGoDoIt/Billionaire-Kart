@@ -147,6 +147,8 @@ if (q.get('view') === 'kart') {
   keepAddress(go?.room);
   markAddress();
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
+  if (P.form === 'tv') import('./platform/tv-remote.js').then(m => m.startRemoteHelp(app)).catch(() => {});   // tricks and steering help with a remote alone
+  if (P.has('padLights')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn

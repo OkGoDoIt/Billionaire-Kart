@@ -81,16 +81,31 @@ public sealed class TestApp : IAsyncLifetime
     /// <summary>The folder the site would be served from. A deploy is a new race.txt.</summary>
     static readonly DirectoryInfo SiteRoot = Directory.CreateTempSubdirectory("bk-site-");
 
-    /// <summary>The site now serves this race version (null: one that names none), and the server has noticed.</summary>
-    public async Task Deploy(string? race)
+    /// <summary>The site now serves this race version (null: one that names none) and keeps these for the store builds, and
+    /// the server has noticed. A kept version has every track and racer but <see cref="NotKept"/>.</summary>
+    public async Task Deploy(string? race, params string[] kept)
     {
+        var parent = SiteRoot.CreateSubdirectory("v");
+        foreach (var k in kept.Where(k => !Directory.Exists(Path.Combine(parent.FullName, k))))
+        {
+            var dir = parent.CreateSubdirectory(k);
+            foreach (var t in Settings.Current.Tracks.Except(NotKept)) Touch(dir, "src/tracks", t + ".js");
+            foreach (var r in Settings.Current.Racers.Except(NotKept)) Touch(dir, "assets/portraits", r + ".webp");
+            Touch(dir, "", "index.html");
+            File.WriteAllText(Path.Combine(dir.FullName, "race.txt"), k + "\n");
+        }
+        foreach (var gone in parent.EnumerateDirectories().Where(d => !kept.Contains(d.Name))) gone.Delete(true);
         var file = Path.Combine(SiteRoot.FullName, "race.txt");
         if (race == null) File.Delete(file);
         else { File.WriteAllText(file + ".new", race + "\n"); File.Move(file + ".new", file, overwrite: true); }
         var version = Factory.Services.GetRequiredService<BillionaireKart.Server.Rooms.RaceVersion>();
-        for (int i = 0; i < 100 && version.Current != race; i++) await Task.Delay(20);
+        for (int i = 0; i < 100 && !(version.Current == race && version.Kept.Keys.ToHashSet().SetEquals(kept)); i++) await Task.Delay(20);
         Assert.Equal(race, version.Current);
+        Assert.Equal(kept.Order(), version.Kept.Keys.Order());
     }
+    public static readonly string[] NotKept = ["boring-tunnel", "davos", "murdoch"];
+    static void Touch(DirectoryInfo dir, string sub, string name) { var d = sub == "" ? dir : dir.CreateSubdirectory(sub); File.WriteAllText(Path.Combine(d.FullName, name), ""); }
+    public static DirectoryInfo Site => SiteRoot;
 
     public SettingsService Settings => Factory.Services.GetRequiredService<SettingsService>();
 
@@ -109,7 +124,7 @@ public sealed class TestApp : IAsyncLifetime
 
     /// <summary>A new guest: POST /api/session, then a WebSocket that has said hello. <paramref name="factory"/> picks
     /// another app than the shared one (a test that shuts its own server down).</summary>
-    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null, string? race = null)
+    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null, string? race = null, string? move = null)
     {
         var http = Http(factory: factory);
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/session");
@@ -119,7 +134,7 @@ public sealed class TestApp : IAsyncLifetime
         var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
         var setCookie = res.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("bk_player="));
         cookie = setCookie.Split(';')[0];
-        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie) { Race = race };
+        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie) { Race = race, Move = move };
         await g.ConnectAsync(this, factory);
         return g;
     }
@@ -147,6 +162,8 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
     public string Cookie { get; } = cookie;
     /// <summary>The race version this device's copy of the game reports (null: a page from before race versions).</summary>
     public string? Race { get; init; }
+    /// <summary>Which other versions it says it can load (null: a page that does not say).</summary>
+    public string? Move { get; init; }
     public WebSocket Ws { get; private set; } = null!;
     public WebSocketCloseStatus? CloseStatus { get; private set; }
     public JsonElement LastRoom { get; private set; }
@@ -160,7 +177,8 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
         Ws = await app.OpenSocket(Cookie, factory: factory);
         _ = Task.Run(ReceiveLoop);
         if (Race == null) await Send(new { t = "hello", proto = 1, build = "test" });
-        else await Send(new { t = "hello", proto = 1, build = "test", race = Race });
+        else if (Move == null) await Send(new { t = "hello", proto = 1, build = "test", race = Race });
+        else await Send(new { t = "hello", proto = 1, build = "test", race = Race, move = Move });
         var w = await Next("welcome");
         Assert.Equal(Id.ToString(), w.GetProperty("you").GetString());
     }

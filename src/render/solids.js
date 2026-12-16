@@ -4,7 +4,7 @@
    Each vertex carries the number of its old material, and the shader reads that material's color, glow, and finish
    from a small table, so one material draws them all. Parts stay with their own model: what an animation moves, hides,
    or turns still does, and each model is still skipped when it is out of view. Textured, see-through, and repainted
-   parts are left alone. */
+   parts are left alone. Split screen's simplifier (splitgeometry.js) passes the joined mesh by, as it did most of its parts. */
 import * as THREE from 'three';
 import { isShared } from '../models/build.js';
 

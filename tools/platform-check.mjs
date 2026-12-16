@@ -361,7 +361,7 @@ async function servicesCases() {
     const out = await page.evaluate(() => {
       const S = BK.app.services, n0 = window.__posts.length; S.signedIn = false;
       S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [], { time: 100 });
-      S.signedIn = true; return window.__posts.slice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
+      S.signedIn = true; return window.__posts.splice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
     });
     ok(out === '100000', 'W6 Time Trial board, signed out: the time is handed to the app all the same: ' + out);
     // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit

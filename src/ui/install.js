@@ -153,7 +153,7 @@ export function installContext() {
     'inapp'  advice to open the page in a real browser
     null     nothing useful to say (desktop without a prompt, already installed…) */
 export function installOffer() {
-  if (P.native) return null;   // in an app: nothing to offer, so no sheet, button, or panel anywhere
+  if (P.native || P.edition) return null;   // in an app, or an app's edition of the game: nothing to offer, so no sheet, button, or panel anywhere
   const c = installContext();
   if (c.standalone || store.read().installed) return null;
   if (c.forced) return c.forced === 'prompt' ? 'prompt' : c.forced === 'ios' ? 'ios' : c.forced === 'inapp' ? 'inapp' : 'menu';

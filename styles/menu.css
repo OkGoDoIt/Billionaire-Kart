@@ -514,9 +514,9 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 }
 /* the way to a track's board in a game service: the trophy at the end of its row, and the row itself */
 .records tr:has(.rec-btn) { position: relative; }
-.rec-btn { background: none; border: 0; padding: 0; cursor: pointer; border-radius: calc(var(--u) * 0.5); vertical-align: middle; }
+.rec-btn { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; outline: none; border-radius: calc(var(--u) * 0.5); vertical-align: middle; }
 .rec-btn::after { content: ''; position: absolute; inset: 0; border-radius: calc(var(--u) * 0.8); }
-.rec-btn img { display: block; height: 1.25em; }
+.rec-btn img { display: block; height: 1.2em; margin-block: -0.2em; }
 .rec-btn.focus::after { outline: calc(var(--u) * 0.35) solid var(--gold); }
 @media (hover: hover) { .rec-btn:hover::after { background: rgba(255,255,255,0.08); } }
 .screen-setup .trial-classes { margin-block: auto; }

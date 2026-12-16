@@ -4,8 +4,8 @@
 
 - **Goal:** the iPhone app must not die while a race is being built. Roger: "we got through to the part where we selected the track and then when the race started the entire game crashed and restarted, at least for me." It was an online race on Datacenter Dash, iPhone 17, App Store edition from TestFlight (build 1550). His friend, in Safari, raced on.
 - **Cause:** very likely memory. Not proven on his phone, which kept no report. The code is shared, so the website has the same weakness.
-- **The fix works in measurement and is not yet safe to ship.** Last commit: `ac8aea4d`. The agent working on it stopped in the middle of its checks.
-- **Next step:** merge `main` in (after #495 and #499, which also change `src/ui/online.js`; on 16 December there was no conflict), then do the checks below.
+- **The fix works in measurement and is not yet safe to ship.** A new agent took over on 16 December; checks run in the order (a) tests, (b) no black flash, (c) sign textures, (d) split, context loss, background, (e) Davos, online, three races.
+- **Next step:** (b) title to race in pictures, phone and desktop size.
 
 ## Left to do
 
@@ -55,3 +55,8 @@ Half-size sheets on phones were neither needed nor tried. If they ever are, comp
 - WebKit also ends every page after the GPU process has crashed three times in a short time, which looks the same. Not ruled out.
 - The new smoke textures of #486 are too small to matter.
 - Two textures on Datacenter Dash differ after a forced context loss in the old build as well.
+
+## Checks (newest last)
+
+- 16 Dec: merged `origin/claude/bug-fixes-1` (no conflict; `src/ui/online.js` read: `_onTurn` is gone on both sides, the staged start is intact).
+- 16 Dec: (a) `npm run test:race` passes; `boot-check` passes (race running after 4.1 s, split screen ok).

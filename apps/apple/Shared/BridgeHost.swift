@@ -125,7 +125,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
           Object.defineProperty(window, '__bkIn', { value: deliver, writable: false, configurable: false });
           var shell = {
             v: f.v, platform: f.platform, os: f.os, form: f.form, store: f.store,
-            shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(),
+            shellVersion: f.shellVersion, shellBuild: f.shellBuild, caps: f.caps.slice(), units: f.units || null,
             mode: 'bundled', liveOrigin: f.liveOrigin, player: f.player || null,
             bundledBuild: f.bundledBuild, kept: f.kept === true, launchUrl: f.launchUrl || null, save: f.save || {},
             post: function (msg) {

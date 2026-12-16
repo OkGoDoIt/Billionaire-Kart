@@ -169,6 +169,8 @@ const stress = async () => {
     if (banner === 'finish') h.onKartEvent({ type: 'finish', data: 1 }); else if (banner) h.banner(banner[0], banner[1], 9000);
     h.warn(nameItem.id);
   });
+  // a speed at its longest, held there: the karts are still on the grid, and one digit hides what three would run into
+  huds.forEach(h => { h.$.speedN.textContent = '188'; h.$.speedN = document.createElement('b'); });
   const settle = async tag => { await wait(650); huds.forEach((h, i) => scan(h.root, `${tag}, player ${i + 1}`, faults)); window.bkShared(faults, tag); };
   // what you hold, with its description showing, and nothing in the feed
   for (const item of [nameItem, descItem]) for (const b of [['SLIPSTREAM!', 'good small'], ['FINAL LAP!', 'final'], ['ROCKET START!', 'good']]) {
@@ -222,7 +224,7 @@ const stress = async () => {
 const RACERS4 = ['larrysergey', 'elon', 'sam', 'zuck'];
 let total = 0;
 for (const c of CASES) {
-  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.touch ? 2 : 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.touch ? 2 : 1, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });   // km/h: the longer unit
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${base}?track=bliss-hills&intro=0&seed=3&r=${(c.r || RACERS4.slice(0, c.racers || 1)).join(',')}`, { waitUntil: 'load' });

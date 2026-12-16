@@ -375,7 +375,7 @@ async function screens() {
   const found = new Map(); let looked = 0;
   for (const place of places()) {
     const sizes = place.sizes.filter(s => !want || want.includes(`${s.w}x${s.h}`) || want.includes(place.name)); if (!sizes.length) continue;
-    const ctx = await browser.newContext({ viewport: { width: sizes[0].w, height: sizes[0].h }, ...(place.touch ? { isMobile: true, hasTouch: true } : {}), serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: { width: sizes[0].w, height: sizes[0].h }, ...(place.touch ? { isMobile: true, hasTouch: true } : {}), timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
     await ctx.addInitScript(init); if (place.shell) await ctx.addInitScript(fakeShell, place.shell);
     await ctx.addInitScript(() => { try { sessionStorage.setItem('bk-sheet-seen', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage(); page.on('pageerror', e => { bad++; console.log(`FAIL ${place.name}: page error: ${e.message}`); });

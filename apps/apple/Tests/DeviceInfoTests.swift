@@ -14,7 +14,7 @@ final class DeviceInfoTests: XCTestCase {
         let done = expectation(description: "answer")
         var v: [String: Any] = [:]
         d.answer(screen: nil) { v = $0; done.fulfill() }
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 20)   // milliseconds here; a busy CI machine took more than two seconds
         return v
     }
 

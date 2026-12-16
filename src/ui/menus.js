@@ -12,6 +12,7 @@ import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } fr
 import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
+import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';
 import P from '../platform/platform.js';
@@ -626,7 +627,6 @@ export class Menus {
         time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
     });
     // The payoff strip: each human's race in numbers, from the stats the race already kept (#143).
-    // Top speed in honest mph: kart speed is m/s; 2.23694 is MPH_PER_MS in ui/hud.js (PR #160), so the strip matches the speedometer.
     const humans = results.filter(r => r.isPlayer);
     const strips = humans.map(r => {
       const s = r.stats || {}, parts = [];
@@ -634,7 +634,7 @@ export class Menus {
       if (s.hitsTaken) parts.push(`Lawsuits weathered: ${s.hitsTaken}`);
       parts.push(`Drifts: ${s.drifts || 0}`, `Boosts: ${s.boosts || 0}`);
       if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
-      parts.push(`Top speed: ${Math.round((s.topSpeed || 0) * 2.23694)} mph`, `Coins banked: ${s.coins || 0}`);
+      parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
         h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });

@@ -5,9 +5,7 @@ import { ITEMS } from '../race/items.js';
 import { TUNE } from '../race/kart.js';
 import { CAP_COUNTDOWN } from '../race/race.js';
 import { fmtTime, ordinalSuffix, clamp } from '../core/util.js';
-
-/* kart.speed is metres per second (the class table in race/kart.js says so); the readout shows honest mph. */
-const MPH_PER_MS = 2.23694;
+import { SPEED_UNIT, speedShown } from '../core/units.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const hex = n => '#' + n.toString(16).padStart(6, '0');
@@ -109,7 +107,7 @@ export class Hud {
       <div class="hud-talk"><img alt=""><div><b></b><span></span></div></div>
       <div class="hud-wrong">WRONG WAY</div>
       <div class="hud-ink"><i>EXCLUSIVE!</i><i>SOURCES SAY</i><i>SHOCKING!</i><i>SCANDAL</i><i>YOU WON’T BELIEVE</i></div>
-      <div class="hud-speed"><b>0</b><span>mph</span></div>
+      <div class="hud-speed"><b>0</b><span>${SPEED_UNIT}</span></div>
       <div class="hud-draft"></div>`;
     parent.appendChild(root);
     const q = s => root.querySelector(s);
@@ -348,7 +346,7 @@ export class Hud {
     const capN = race.state === 'racing' && race.capT > 0 && race.capT <= CAP_COUNTDOWN && !k.finished ? Math.ceil(race.capT) : 0;
     if (capN !== this._capN) { this._capN = capN; if (capN) this.banner(String(capN), 'count cap', 900, 3); }   // the start countdown's look, in this pane's own callout slot
     $.ink.classList.toggle('show', k.inkT > 0);
-    $.speedN.textContent = Math.round(k.speed * MPH_PER_MS);
+    $.speedN.textContent = speedShown(k.speed);
     this.mapT -= dt; if (this.mapT <= 0 && !this.root.classList.contains('hud-nomap')) { this.mapT = 0.05; this._drawMap(); }
   }
 
@@ -358,9 +356,9 @@ export class Hud {
   /** The shared field map's clearance at each corner, in CSS px (splitlayout.js hubClearance): that corner's readouts
       move along the seam to make way for it. Null or zeros when the hub is elsewhere. A pane that keeps its own
       minimap (Thiel's) keeps it in the corner, dropped below the hub with the speed under it: moved along the seam,
-      the map would reach into the centre lane. */
+      the map would reach into the centre lane. down: the way below the hub, for the speed in a narrow pane. */
   setHub(c, keepsMap = false) {
-    const v = { tl: c?.tl, tr: c?.tr, bl: c?.bl, br: c?.br, ty: 0 };
+    const v = { tl: c?.tl, tr: c?.tr, bl: c?.bl, br: c?.br, ty: 0, down: c?.tr && c.ty };
     if (keepsMap && v.tr) { v.ty = c.ty; v.tr = 0; }
     for (const k in v) this.root.style.setProperty('--hub-' + k, Math.round(v[k] || 0) + 'px');
   }

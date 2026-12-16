@@ -500,12 +500,13 @@ export function makeBaker(group, shadows, { solid = false } = {}) {
   };
 }
 
-/** Text panels packed into big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive. */
-export function makeAtlas(group, S = 2048, { emissive = 0.3 } = {}) {
+/** Text panels packed into big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive.
+    cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black. */
+export function makeAtlas(group, S = 2048, { emissive = 0.3, cutout = false } = {}) {
   const pages = [], newPage = (W = S, H = S) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6, alphaTest: cutout ? 0.5 : 0 });
     const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
   };
   let main = newPage(), changing = null;

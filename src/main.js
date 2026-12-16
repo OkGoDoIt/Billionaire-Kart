@@ -147,6 +147,8 @@ if (q.get('view') === 'kart') {
   keepAddress(go?.room);
   markAddress();
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
+  if (P.has('power') || P.has('gameMode')) import('./platform/power.js').then(m => m.startPower(app)).catch(() => {});   // an app that knows of heat and battery modes
+  if (P.has('backPreview')) import('./platform/back-preview.js').then(m => m.startBackPreview(app)).catch(() => {});   // Android's Back gesture
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn

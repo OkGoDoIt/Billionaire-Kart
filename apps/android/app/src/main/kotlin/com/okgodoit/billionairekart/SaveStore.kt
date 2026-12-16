@@ -33,6 +33,8 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
     }
 
     private val entries = LinkedHashMap<String, Entry>()
+    /** Each entry as it stands in [snapshotJson]: a write makes one again, not the whole save with its ghosts. */
+    private val texts = HashMap<String, String>()
 
     init {
         dir.mkdirs()
@@ -65,17 +67,16 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
         if (newTotal > MAX_TOTAL_CHARS) return Result.Rejected("over the size cap")
         val entry = Entry(value, at)
         entries[key] = entry
+        texts.remove(key)
         val file = fileOf(key)
         writer.execute { if (!write(file, entry)) Log.e("BKSave", "write of $key failed") }
         return Result.Accepted
     }
 
-    /** `{ "<key>": { "v": "<string>", "at": <ms> } }`, the shape of `BKShell.save`. */
+    /** `{ "<key>": { "v": "<string>", "at": <ms> } }`, the shape of `BKShell.save`, as JSON text. */
     @Synchronized
-    fun snapshotJson(): JSONObject {
-        val o = JSONObject()
-        for ((k, e) in entries) o.put(k, JSONObject().put("v", e.v).put("at", e.at))
-        return o
+    fun snapshotJson(): String = entries.entries.joinToString(",", "{", "}") { (k, e) ->
+        texts.getOrPut(k) { JSONObject.quote(k) + ":" + JSONObject().put("v", e.v).put("at", e.at) }
     }
 
     private fun fileOf(key: String) = File(dir, key.replace(':', '~') + SUFFIX)
@@ -93,16 +94,19 @@ class SaveStore(private val dir: File, private val writer: Executor = Executor {
         }
     }
 
-    private fun read(file: File): Entry? = try {
-        val o = JSONObject(String(AtomicFile(file).readFully(), Charsets.UTF_8))
-        val v = o.opt("v")
-        val at = stamp(o.opt("at"))
-        if (v is String && at != null) Entry(v, at) else null
-    } catch (e: Exception) {
-        null
-    }
-
     companion object {
+        private fun read(file: File): Entry? = try {
+            val o = JSONObject(String(AtomicFile(file).readFully(), Charsets.UTF_8))
+            val v = o.opt("v")
+            val at = stamp(o.opt("at"))
+            if (v is String && at != null) Entry(v, at) else null
+        } catch (e: Exception) {
+            null
+        }
+
+        /** One entry straight from the disk, for a part of the app that runs without the game. */
+        fun peek(dir: File, key: String): Entry? = read(File(dir, key.replace(':', '~') + SUFFIX))
+
         /** Keys the web may mirror (3.4). */
         val KEY = Regex("^billionaire-kart-v2(:[A-Za-z0-9._:-]{1,120})?$")
         /** One ghost per track and engine class, and the main save: sixteen tracks pass 64. The same in every app. */

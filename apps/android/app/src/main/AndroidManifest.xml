@@ -8,6 +8,13 @@
     <!-- Android 14: that a screenshot was taken, never the picture. Granted at install; nothing asks the player. -->
     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
 
+    <!-- A friends' room stays open for a few minutes while its player sends the invitation (RoomKeeper.kt). Only the
+         notices ask the player, and only when a friend has joined meanwhile. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Wi-Fi without its power saving while a race is on over the network (RaceMode.kt). Granted at install. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
@@ -53,7 +60,7 @@
                 <!-- the TV home screen (Android TV, Google TV) -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- App Links (5.6): room links (/?room=), challenges (/?c= and /s/<id>), shared tracks (/t/<id>/), and the
+            <!-- App Links (5.6): room links (/?room=), challenges (/?c= and /s/<id>), shared tracks (/t/<id>/), rooms (/r/<code>), and the
                  game's own address (/play). The bare address is the website's front page: the app hands it on to the browser.
                  Never /api, /admin, or the game's files. Verified against /.well-known/assetlinks.json once a release
                  signing fingerprint exists; until then `adb shell pm set-app-links` approves the domain for tests. -->
@@ -68,6 +75,9 @@
                 <data android:path="/play/" />
                 <data android:pathPrefix="/s/" />
                 <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/r/" />
+                <!-- the code on a TV or a computer: this phone becomes a controller, inside the app -->
+                <data android:pathPrefix="/pad/" />
                 <!-- Known difference from the AASA (5.6): /s/<id>.jpg, the share card's picture, also matches here, so a
                      tapped picture link opens the app at its title. A uri-relative-filter-group exclusion was tried and
                      is not applied by API 36's matcher (emulator, 15 Dec 2026), so it is not used. -->
@@ -79,7 +89,11 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="bkart" android:host="open" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <service android:name=".RoomService" android:exported="false" android:foregroundServiceType="shortService" />
+        <service android:name=".RoomJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- The share sheet reads the result picture from cacheDir/share/ through this provider, nothing else. -->
         <provider

@@ -3,4 +3,6 @@
     <color name="bk_night">#0B1026</color>
     <color name="bk_mint">#2EE6A6</color>
     <color name="bk_ink">#12142B</color>
+    <!-- behind the mark in a notice: the blue of the app icon -->
+    <color name="bk_mark">#1F5BFF</color>
 </resources>

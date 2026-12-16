@@ -19,6 +19,8 @@ class LinksTest {
         assertEquals(Links.Link("$rel/t/silicon-valley/", "applink"), t("$rel/t/silicon-valley/"))
         assertEquals(Links.Link("$rel/play?room=BCDF", "applink"), t("$rel/play?room=BCDF"))
         assertEquals("$rel/?c=abcdefghij#x", t("$rel/?c=abcdefghij#x")?.url)
+        assertEquals(Links.Link("$rel/r/BCDF", "applink"), t("$rel/r/BCDF"))
+        assertEquals("the code on a TV, for a phone that becomes a controller", Links.Link("$rel/pad/#BCDF", "applink"), t("$rel/pad/#BCDF"))
         assertEquals("$rel/", t(rel)?.url) // no path at all is the root
         assertEquals("$rel/?room=BCDF", t("HTTPS://Billionaire-Kart.OkGoDoIt.com/?room=BCDF")?.url)
     }

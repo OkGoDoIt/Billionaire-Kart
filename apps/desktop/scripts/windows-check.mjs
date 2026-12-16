@@ -150,7 +150,7 @@ async function connect(port) {
   if (!target) throw new Error('no page on the debugging port');
   const page = await open(target.webSocketDebuggerUrl), browser = await open((await get('version')).webSocketDebuggerUrl);
   const run = async expression => { const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
-  return { run, browser };
+  return { run, browser, page };
 }
 async function app() {
   const h = existsSync(helperFile) ? require(helperFile) : { getKeys: () => null, setKeys() {}, canShare: () => false }, was = h.getKeys(), electron = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -195,6 +195,12 @@ async function app() {
     launch('bkart://open/?go=howto');
     ok(await until(() => c.run(`BK.app.menus.screen?.spec.name === 'howto'`), 30000), 'one of its links reaches the window that is open');
     note('screen', await c.run('BK.app.menus.screen?.spec.name'));
+
+    // the right mouse button in a text field
+    await c.run(`(() => { const i = Object.assign(document.createElement('input'), { id: '__t', value: 'Sam', style: 'position:fixed;left:200px;top:200px;width:300px;height:50px;z-index:999' }); document.body.append(i); i.focus(); i.select(); })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) c.page('Input.dispatchMouseEvent', { type, button: 'right', x: 300, y: 225, clickCount: 1 });
+    await sleep(1500); await picture('text-field'); await keys('{ESC}');
+    await c.run(`document.getElementById('__t').remove()`);
 
     // the Share window
     if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {

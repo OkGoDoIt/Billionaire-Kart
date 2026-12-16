@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+/* From a packaged Mac app to what players download (docs/native-apps.md, "The Mac download"): signs it, has Apple check it,
+   and makes the disk image, the zip for updates, and mac.json, which tells the apps out there about it.
+   scripts/package.mjs calls it when BK_MAC_IDENTITY is set, and signs for this Mac alone when it is not.
+     BK_MAC_IDENTITY     "Developer ID Application: … (TEAM)", from the keychain. With another identity (Apple Development)
+                         it stops after the zip: good for trying an update on one's own Mac, refused by every other one.
+     BK_NOTARY_PROFILE   the name given to `xcrun notarytool store-credentials` (default: billionaire-kart)
+     BK_RELEASE_URL      where the files will be (default: the GitHub release desktop-<build> of this repository)
+   Output in apps/desktop/out/release/. It uploads nothing but the app itself, to Apple. */
+import { sign } from '@electron/osx-sign';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, createReadStream, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts });
+const read = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+
+/* Apple's check of a zip or a disk image. It takes a few minutes; what Apple objected to is printed. */
+function notarize(file, profile, step) {
+  step('Apple checks', basename(file));
+  const r = JSON.parse(read('xcrun', ['notarytool', 'submit', file, '--keychain-profile', profile, '--wait', '--timeout', '30m', '--output-format', 'json']));
+  if (r.status === 'Accepted') return;
+  if (r.id) run('xcrun', ['notarytool', 'log', r.id, '--keychain-profile', profile]);
+  throw new Error(`Apple did not accept ${basename(file)}: ${r.status}`);
+}
+
+async function sha256(file) {
+  const h = createHash('sha256');
+  for await (const part of createReadStream(file)) h.update(part);
+  return h.digest('hex');
+}
+
+export async function signMac({ app, out, entitlements, identity, version, build, step = console.log }) {
+  const release = /^Developer ID Application/.test(identity), profile = process.env.BK_NOTARY_PROFILE || 'billionaire-kart';
+  if (release && !(build > 1000)) throw new Error('the build number is the commit count, and this checkout does not have them all');
+  const dir = join(out, 'release'), name = basename(app, '.app'), file = ext => join(dir, `Billionaire-Kart-${version}-${build}.${ext}`);
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+
+  step('signing as', identity.replace(/:.*/, ''));
+  // every part on its own, from the inside out, under the hardened runtime and with what the game may do and no more
+  await sign({ app, identity, platform: 'darwin', preAutoEntitlements: false, ...(release ? {} : { type: 'development', timestamp: 'none' }),
+    optionsForFile: () => ({ hardenedRuntime: true, entitlements, ...(release ? {} : { timestamp: 'none' }) }) });
+  run('codesign', ['--verify', '--deep', '--strict', app]);
+
+  const zip = file('zip'), pack = () => run('ditto', ['-c', '-k', '--keepParent', app, zip]);
+  pack();
+  if (release) {
+    notarize(zip, profile, step);
+    run('xcrun', ['stapler', 'staple', app]);      // so that it opens without a connection too
+    run('spctl', ['--assess', '--type', 'execute', '--verbose', app]);
+    rmSync(zip); pack();                           // the zip that players get has Apple's word in it
+
+    const disk = join(out, '.disk'), dmg = file('dmg');
+    rmSync(disk, { recursive: true, force: true }); mkdirSync(disk);
+    cpSync(app, join(disk, `${name}.app`), { recursive: true, verbatimSymlinks: true });
+    symlinkSync('/Applications', join(disk, 'Applications'));
+    run('hdiutil', ['create', '-volname', name, '-srcfolder', disk, '-ov', '-format', 'ULFO', '-quiet', dmg]);
+    rmSync(disk, { recursive: true, force: true });
+    run('codesign', ['--sign', identity, '--timestamp', dmg]);
+    notarize(dmg, profile, step);
+    run('xcrun', ['stapler', 'staple', dmg]);
+  }
+
+  const tag = `desktop-${build}`, at = (process.env.BK_RELEASE_URL || `https://github.com/OkGoDoIt/Billionaire-Kart/releases/download/${tag}`).replace(/\/$/, '');
+  const feed = { version, build, url: `${at}/${basename(zip)}`, sha256: await sha256(zip), size: statSync(zip).size, name: `Billionaire Kart ${version}`, pub_date: new Date().toISOString().replace(/\.\d+Z$/, 'Z') };
+  writeFileSync(join(dir, 'mac.json'), JSON.stringify(feed, null, 2) + '\n');
+  step('ready in', dir);
+  if (release) step(`to release: gh release create ${tag} ${dir}/*.zip ${dir}/*.dmg --title "Billionaire Kart ${version}", then put mac.json in download/ and deploy the site`);
+  return dir;
+}

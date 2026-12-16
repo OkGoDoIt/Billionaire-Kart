@@ -294,6 +294,24 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         Assert.True(Here(host.LastRoom, host));
     }
 
+    /// <summary>K28: a page that has not left yet when the store player goes stays where it is, and is told afresh when another comes.</summary>
+    [Fact]
+    public async Task A_move_that_has_lost_its_point_is_called_off()
+    {
+        var host = await Mover();
+        var code = await Create(host);
+        for (int i = 0; i < 2; i++)
+        {
+            var store = await Store();
+            await Join(store, code);
+            await Told(host, Kept);
+            await host.Room(r => !Here(r, host));
+            await store.Send(new { t = "leave" });
+            await host.Room(r => Here(r, host));   // this is what the page goes by
+            Assert.True(await NotTold(host));
+        }
+    }
+
     /// <summary>K17, K18.</summary>
     [Fact]
     public async Task A_deploy_moves_nobody_in_a_room_with_a_store_player_until_their_version_is_dropped()

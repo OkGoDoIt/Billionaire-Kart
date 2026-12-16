@@ -78,6 +78,7 @@ export class Online {
     this.room = null;          // the latest room, or null when not in one
     this.state = 'idle';       // idle | connecting | ready | failed | updating | stuck (the update did not work) | store (only a new app can help)
     this.updating = false; this.progress = null; this.pendingGo = null;
+    this.move = null;          // while updating in a room, until the page goes: { race, at, stop }, the move that _stay can still call off
     this.notice = null;        // one line for the hub ("That room has closed.")
     this.names = new Map();    // member id -> { handle, name }, kept after they leave so results can still name them
     this.attempt = 0; this.leaving = false; this.joining = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
@@ -170,17 +171,18 @@ export class Online {
     conn.on('bye', () => { if (conn === this.conn) { this.bye = true; this.setPill(UPDATING, true); } });
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
-      if (!this.bye) {
-        // Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud
-        this.setPill('Reconnecting…');
-        clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => { if (conn === this.conn && !conn.ready && !this.bye) this.unreachable(); }, LOST_MS);
-        return;
-      }
+      if (!this.bye) { this._reconnecting(conn); return; }
       this.byeClosed = true; this.setPill(UPDATING, true);
       // cut off mid-race: the race is over; lobbies, track picks, and results wait for the server to come back
       if (this.room?.phase === 'race' && this.inRace()) this.roomClosed(UPDATED);
     });
     conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol', /^\/v\/[0-9a-f]+\/$/.test(m.at) ? m.at : null); });
+  }
+
+  /** Conn reconnects on its own; a connection still gone after LOST_MS is given up on, out loud. */
+  _reconnecting(conn) {
+    this.setPill('Reconnecting…');
+    clearTimeout(this.goneTimer); this.goneTimer = setTimeout(() => { if (conn === this.conn && !conn.ready && !this.bye) this.unreachable(); }, LOST_MS);
   }
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
@@ -203,7 +205,7 @@ export class Online {
     if (conn !== this.conn) return;
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     this.setPill(null);
-    lastMove.arrived();
+    lastMove.arrived(conn.opts.race);
     try { if (sessionStorage.getItem(CLOSED_BY_UPDATE)) { sessionStorage.removeItem(CLOSED_BY_UPDATE); this.notice = UPDATED; } } catch { /* no storage */ }
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
@@ -233,26 +235,29 @@ export class Online {
   /** The server says that another race version is needed here, `race` (docs/online-protocol.md, "One version per race"):
       the one the site serves now, or one kept for a store player, in the folder `at`. Get it and carry on to what was
       asked for: an app fetches the files that changed, a web page reloads. In a room this happens between races, and the
-      seat waits. Told again about the version this page was loaded to get, it stops and says so, so it can never go
-      round in circles. */
+      seat waits, and the move is called off if it has no point any more (_stay). Told again about the version this page
+      was loaded to get, it stops and says so, so it can never go round in circles. */
   async _old(race, at = null) {
-    if (this.updating) return;
+    if (this.updating) {
+      if (!this.move || this.move.race === race) return;
+      this._stay();   // another version than a moment ago: straight to that one
+    }
+    if (at && !this.room && this.leaving && this.conn?.ready) { this.conn.stay(); return; }   // meant for the room we have just left
     const again = lastMove.is(race), here = ['files', 'mixed'].includes(race);   // here: the same version, with its files put right
     track('online_update', { race, again, kept: !!at || undefined, in_room: !!this.room, phase: this.room?.phase });
     clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer); clearTimeout(this.lostTimer);
     const attempt = ++this.attempt, gone = () => attempt !== this.attempt, seated = !!this.room && !this.inRace(), reading = this.room?.phase === 'results' ? RESULTS_MS : 0;
     const end = state => {
       if (gone()) return;
-      this.updating = false; this.setPill(null);
+      this.updating = false; this.move = null; this.setPill(null);
       this.leaveRoom(); this.conn?.close(); this.conn = null; this.state = state; this.progress = null;
       if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
     };
     // a kept version that cannot be had: no reason to miss a race with strangers, so on to one without it. A friend's
     // room is on that version, so there the screen says so, and Try again goes for the same room
-    const strangers = this.room ? this.room.public : this.orFind || (this.asked || this.pendingGo) === 'find', inRoom = !!this.room;
+    const strangers = this.room ? this.room.public : this.orFind || (this.asked || this.pendingGo) === 'find';
     const keptFailed = () => {
       if (gone()) return;
-      if (inRoom && !this.room) { lastMove.set(null); end('connecting'); this.connect(); return; }   // left it meanwhile
       if (!strangers) { const code = this.room?.code || this.joining || this.pendingJoin; end('stuck'); this.pendingJoin = code; return; }
       stayHere.set(); lastMove.set(null);
       if (keptAt) { location.replace('/' + goQuery({ go: 'find' })); return; }
@@ -260,10 +265,13 @@ export class Online {
     };
     if (again) { lastMove.set(null); if (at) keptFailed(); else end('stuck'); return; }
     this.updating = true;
+    const move = { race, at, stop: new AbortController() };
+    this.move = this.room && !here && this.conn?.ready ? move : null;
     if (this.room) this.setPill('Updating the game…', true);
     const hub = () => {   // how far it is
       this.state = 'updating'; this.progress = null; this.setPill(null);
-      if (this.inRace()) this.toScene(() => this.show('online')); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
+      // (called off while the wipe closes: the room that we are still in)
+      if (this.inRace()) this.toScene(() => { if (this.room && !this.updating) this.route(this.room); else this.show('online'); }); else if (this.menus.screen?.spec.name === 'online') this.refreshHub(); else this.show('online');
     };
     const wait = new Promise(r => setTimeout(r, reading));
     // on the way in, and whenever it is a kept version, which can take a while: not over results that are being read
@@ -273,7 +281,8 @@ export class Online {
     const arrive = () => {
       const closed = this.byeClosed && !!this.room, room = closed ? null : this.room?.code || this.joining || this.pendingJoin;
       const go = this.asked || this.pendingGo || (room && strangers ? 'find' : null);
-      lastMove.set(race);
+      this.move = null;   // from here on the page goes
+      lastMove.set(at ? 'kept:' + race : race);
       try { if ((closed || this.notice === UPDATED) && !go && !room) sessionStorage.setItem(CLOSED_BY_UPDATE, '1'); } catch { /* no storage */ }
       return { go, room };
     };
@@ -292,12 +301,23 @@ export class Online {
       return;
     }
     if (at) {
-      try { await Promise.all([wait, fetchKept(at, race, (done, total) => { if (!gone()) { this.progress = { done, total, files: true }; this.refreshHub(); } })]); }
+      try { await Promise.all([wait, fetchKept(at, race, (done, total) => { if (!gone()) { this.progress = { done, total, files: true }; this.refreshHub(); } }, move.stop.signal)]); }
       catch { keptFailed(); return; }
     } else await Promise.all([wait, !here && keptAt ? null : freshFiles()]);   // (from a kept version, none of the site's own files are loaded)
     if (gone()) return;
     const to = arrive();
     location.replace((at || (here ? location.pathname : homeAt())) + goQuery(to));
+  }
+
+  /** A move out of a room that has no point any more is called off, and the game stays as it is: the room runs on this
+      page's version again (the store player has gone), or the player has left the room that a kept version was for. */
+  _stay() {
+    const { conn, move } = this;
+    this.attempt++; this.updating = false; this.move = this.progress = null; move.stop.abort();
+    if (this.state === 'updating') this.state = 'ready';
+    this.askedRacer = null;   // the racer may have been given up for the other version
+    conn.stay();
+    if (conn.ready) this.setPill(this.bye ? UPDATING : null, true); else this._reconnecting(conn);
   }
 
   /** The small pill at the top of the screen ("Reconnecting…"); null hides it. A calm one is news, not trouble. */
@@ -350,9 +370,10 @@ export class Online {
   /** Back to the main menu: leave any room and close the connection. From a kept version that is the main menu of the
       game as it is now. */
   exit() {
-    if (keptAt) { lastMove.set('menu'); setTimeout(() => location.replace('/' + goQuery({ go: 'menu' }))); }   // (lastMove: the same visit goes on, for the tally)
+    if (keptAt || P.update.kept) lastMove.set('menu');   // (the same visit goes on, for the tally)
+    if (keptAt) setTimeout(() => location.replace('/' + goQuery({ go: 'menu' })));
     this.leaveRoom();
-    this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
+    this.attempt++; this.move = null; clearTimeout(this.welcomeTimer); clearTimeout(this.lostTimer); clearTimeout(this.goneTimer); this.bye = this.byeClosed = this.updating = false;
     this.conn?.close(); this.conn = null; this.state = 'idle';
     this.setPill(null); this.setBanner(null);
     if (P.update.kept) P.update.use(`${siteOrigin()}/${goQuery({ go: 'menu' })}`);
@@ -364,6 +385,7 @@ export class Online {
   find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find', stay: stayHere.get() || undefined }); }
   join(code) { this.leaving = false; this.joining = code; this.asked = null; this.conn?.send({ t: 'join', code }); }
   leaveRoom() {
+    if (this.room && this.updating && this.move?.at) this._stay();
     if (this.room && this.conn) this.conn.send({ t: 'leave' });
     this.room = null; this.leaving = true; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
     this.asking = false; this.forgetOthers();
@@ -416,6 +438,7 @@ export class Online {
     // a friends' room: the name this player typed last time goes with them, once per room
     if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.savedName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
+    if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
     // the racer we asked for: ours now (go back to where the player came from), or someone else's (stay and choose again)

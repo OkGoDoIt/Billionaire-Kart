@@ -87,6 +87,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         if (Version is not { } want || (Phase == Phase.Race && _raceVersion != want)) return;
         _runs = want;
+        // back on the room's version without having moved: the page has called its move off, so it is told again next time
+        foreach (var m in Members) if (m.MovingTo != null && m.Conn?.Version == want) { m.MovingTo = null; m.Told = null; }
         var stale = Members.Where(m => m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
             && (m.Moves == Moves.Any || want == manager.Version.Current)).ToList();
         if (stale.Count == 0) return;

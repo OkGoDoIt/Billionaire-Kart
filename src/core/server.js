@@ -85,9 +85,10 @@ export function freshFiles() {
 }
 /** Before a move to the kept version in the folder `at`: everything it starts with is asked for here, so that one that is
     not there, or a connection that stops, is noticed while there is still a page to go on with. The browser then has
-    the files already. onProgress(done, total) in files. Throws when it cannot be had. */
-export async function fetchKept(at, race, onProgress = () => {}) {
+    the files already. onProgress(done, total) in files. Throws when it cannot be had, or when `signal` ends it. */
+export async function fetchKept(at, race, onProgress = () => {}, signal = null) {
   const stop = new AbortController();
+  signal?.addEventListener('abort', () => stop.abort());
   let timer = null, done = 0;
   const heard = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), SILENT_MS); };   // silence, not slowness
   const get = async path => {
@@ -116,10 +117,12 @@ export const stayHere = {
     go round in circles. */
 export const lastMove = {
   get() { try { return sessionStorage.getItem(MOVED); } catch { return null; } },
-  /** This page was loaded for `race`, or a page before it was and did not start (index.html leaves 'failed:' and the version). */
-  is(race) { const was = lastMove.get(); return was === race || was === 'failed:' + race; },
-  /** The server let this page in: done, unless it stands in for one that did not start. */
-  arrived() { if (!lastMove.get()?.startsWith('failed:')) lastMove.set(null); },
+  /** This page was loaded for `race`, or a page before it was and did not start: in a browser index.html then leaves 'failed:'
+      and the version, and an app has loaded its usual version again, with the note for the kept one still there. */
+  is(race) { return [race, 'kept:' + race, 'failed:' + race].includes(lastMove.get()); },
+  /** The server let this page in, which runs `race`: done, unless it stands in for a kept version that did not start. */
+  arrived(race) { const was = lastMove.get(); if (was === 'kept:' + race || !/^(kept|failed):/.test(was)) lastMove.set(null); },
+  /** A race version, 'kept:' and one that the site keeps, or another reason for the move. */
   set(race) { try { if (race) sessionStorage.setItem(MOVED, race); else sessionStorage.removeItem(MOVED); } catch { /* no storage: the server still has the last word */ } },
 };
 /** The room socket's address, and the subprotocols that carry an app's token. */

@@ -85,6 +85,8 @@ export class Conn {
     return c;
   }
 
+  /** After an 'old' that no longer counts: this connection is kept up again, and opened again if it has gone meanwhile. */
+  stay() { if (!this.closed) return; this.closed = false; if (!this.ready) this._connect(); }
   close() { this.closed = true; this.ready = false; for (const c of this.cancels) c(); this.cancels = []; this.t?.close?.(); }
 
   _connect() {

@@ -100,8 +100,8 @@ time, and the next race on it needs no download. If the shipped copy has that ra
 menu; and when the page asks, which it does only on the way into Online.
 
 **When it checks:** three seconds after the title is up, on a return to the front, when the network comes back, and on
-leaving a race, at most every ten minutes (one minute after a failure). While a kept version runs, it looks for what is newer than the usual one. Never during a race: entering one stops a
-download where it is, and files already fetched are kept.
+leaving a race, at most every ten minutes (one minute after a failure). While a kept version runs, it looks for what is
+newer than the usual one. Never during a race: entering one stops a download where it is, and files already fetched are kept.
 
 **What it takes by itself:** a version newer than the one running, or any different one when the running version was
 itself a download (the site was rolled back). On a metered connection it leaves more than 10 MB for later.
@@ -257,25 +257,27 @@ looking. A store player on the current version is matched like anyone else.
 ### State table for kept versions
 
 "Current" is the version the site serves now, and K is the store player's version, which the site keeps. "Told" and "moves"
-are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
+are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`. An app fetches what it lacks of K, and comes back with
+no download. "Real apps" here: the App Store edition on an iPhone, left behind by a deploy, with the Android, iPad, Apple TV, and
+Mac apps one after the other (simulators, 16 December 2026).
 
 | # | Situation | What happens | Proof |
 |---|---|---|---|
 | K0 | Nobody in the room has a copy that cannot change | As before. No kept version is ever mentioned | `VersionTests`, `KeptVersionTests` |
-| K1 | A store player goes Online on K | Straight in, with nothing to do or to see | `KeptVersionTests`, `version-check` |
+| K1 | A store player goes Online on K | Straight in, with nothing to do or to see | `KeptVersionTests`, `version-check`, real apps |
 | K2 | The same, but the site does not keep K, or its folder is damaged | "Update needed", as before. It is true by then: a newer app is in the store | `KeptVersionTests`, `version-check` |
 | K3 | The store player's version is also the current one | One version for all, and nobody moves | `KeptVersionTests` |
-| K4 | A store player makes a friends' room; a mover on the current version joins | The mover gets the seat at once, moves, and is back in it. The store player sees them as reconnecting meanwhile | `KeptVersionTests`, `version-check` |
+| K4 | A store player makes a friends' room; a mover on the current version joins | The mover gets the seat at once, moves, and is back in it. The store player sees them as reconnecting meanwhile | `KeptVersionTests`, `version-check`, real apps |
 | K5 | A mover is the host, in the lobby or picking a track; a store player joins | The room changes to K. Everyone else is told and moves. The host keeps the room, the racer, and the host's seat | `KeptVersionTests`, `version-check` |
 | K6 | A store player joins while a race is on | The race ends as it began. The store player waits and is told a race is on. At the results the others see them for five seconds, move, and are back at the same results | `KeptVersionTests` |
 | K7 | The same in the middle of a cup | As K6. The cup's points, places, and next track are kept | `KeptVersionTests` |
 | K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
-| K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check` |
+| K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check`, real apps |
 | K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`). One that does not moves only once they are back | `KeptVersionTests` |
 | K11 | A second store player on K joins | One room, on K | `KeptVersionTests` |
 | K12 | A second store player, on another version, joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
 | K13 | An app or page that can only move to the current version | In a room on K: not let in, as K12. When it is there first: the store player is not let in. Find a Race never brings the two together | `KeptVersionTests` |
-| K14 | Find a Race, every combination | The two lists above | `KeptVersionTests`, `version-check` |
+| K14 | Find a Race, every combination | The two lists above | `KeptVersionTests`, `version-check`, real apps |
 | K15 | The store player waits alone in public and a mover is sent there | The seat is taken at once, so the race waits for the mover, and the next person is not sent there as well | `KeptVersionTests` |
 | K16 | Deploy while a room runs on K | Nothing. Its people stay on K, and the race goes on. New ones move from the new current version to K | `KeptVersionTests` |
 | K17 | Deploy while a store player on the then current version is in a room | That version is on the list already, so the room stays on it and nobody moves | `KeptVersionTests` |
@@ -284,14 +286,14 @@ are as above. Moving to K, a web page goes to `/v/K/`, and back to `/`.
 | K20 | Server restart | As 1e. Rooms are gone. Pages on K say so at their hub, and find, create, or join from there as usual | as 1e; not tried from a page on K |
 | K21 | An old open tab whose version happens to be K | It is let in, and can race a store player without moving. It moves to the current version when it asks for anything that needs it | `KeptVersionTests` |
 | K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests` |
-| K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check` |
-| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again | `version-check` |
+| K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check`, unit tests, real apps |
+| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again | `version-check`, unit tests, real apps |
 | K25 | An old address of a kept version that is gone | Leads to the current version | `version-check` |
-| K26 | A page reloads while on K | Back into the same room on K, with no tap | `version-check` |
+| K26 | A page reloads while on K | Back into the same room on K, with no tap. An app that starts over there (a crash, or closed and opened again) is on its usual version, at the title | `version-check`, unit tests, real apps |
 | K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |
 | K28 | The store player leaves while a mover is on the way | The mover arrives, is told, and goes back. The room is theirs | `KeptVersionTests` |
 | K29 | The mover reloads into the current version during a race on K | Told K, moves, and drives their kart again if the race is still on | `KeptVersionTests` |
-| K30 | Leave Online on K | The current version loads, at its main menu | `version-check` |
+| K30 | Leave Online on K | The current version loads, at its main menu | `version-check`, real apps |
 | K31 | Several players on one device | One connection and one copy. Nothing to do | none needed |
 
 ### What a move costs

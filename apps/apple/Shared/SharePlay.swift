@@ -36,6 +36,9 @@ struct RaceTogether: GroupActivity {
     /// The game's icon, for the system's own cards.
     nonisolated(unsafe) fileprivate(set) static var picture: CGImage?
 
+    /// A session is on. The game's sound must then stay the kind that plays alone: SharePlay supports no other.
+    nonisolated(unsafe) private(set) static var active = false
+
     private let invites: Invites
     /// A room's link from the call.
     private let open: (URL) -> Void
@@ -104,6 +107,7 @@ struct RaceTogether: GroupActivity {
         BKLog.say("shareplay: a session for a room")
         let activity = session.activity
         self.session = session
+        SharePlay.active = true
         entered = room?.code == activity.code ? activity.code : nil
         ending = session.$state.receive(on: DispatchQueue.main).sink { [weak self, weak session] state in
             guard case .invalidated = state else { return }
@@ -121,6 +125,7 @@ struct RaceTogether: GroupActivity {
 
     private func forget() {
         (session, ending, entered) = (nil, nil, nil)
+        SharePlay.active = false
     }
 
     #if os(iOS)

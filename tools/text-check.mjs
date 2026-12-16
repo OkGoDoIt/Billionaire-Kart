@@ -187,6 +187,7 @@ async function fillWithLongest() {
     'online-name': online('onlineName', () => null), 'online-join': online('onlineJoin', () => null, { code: 'WMWM', error: 'The camera is off for this game. Type the code instead.' }),
     'room-1': online('onlineRoom', () => room(1)), 'room-4': online('onlineRoom', () => room(4)),
     'room-8': online('onlineRoom', () => room(8, { rules: cupRules, host: 'm1' })),
+    'room-race': online('onlineRoom', () => room(8, { phase: 'race', host: 'm1' })),   // with a newer version than the race that is on: this room until the next one
     'room-waiting': online('onlineRoom', () => { const r = room(8); r.members[5].racer = null; return r; }),
     'room-standings': () => { O.standingsSeen = null; online('onlineRoom', () => room(8, { rules: cupRules, cupState, last: lastRace(8) }))(); },
     'public-8': online('onlinePublic', () => room(8, { public: true })),
@@ -233,6 +234,7 @@ async function fillWithLongest() {
     'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
     'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
     'room-1': [...roomOf(1), 'Type their code', 'Change rules', '=Start', '=Host'], 'room-4': [...roomOf(4), 'Change rules', '=Start', '=Host', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Waiting for the host to start.', '=Host', 'Reconnecting'],
+    'room-race': [...roomOf(8), 'Race in progress. You are in the next one.'],
     'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8)],
     'public-8': [...people(8, true), ...racersIn(8), 'Change racer', 'Reconnecting'], 'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Everyone picks', 'Host picks', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...trackNames.map(t => [t, 3]), ...engines, ...levels],
     'track-pick': [...tracksIn(TRACKS), 'Random', '14:48'], 'track-note': [...tracksIn(TRACKS), 'Random', '14:48', typed[0], 'is reconnecting'], 'track-vote': [...trackNames, 'Random', '14:48'],

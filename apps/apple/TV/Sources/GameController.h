@@ -7,6 +7,8 @@
 - (void)lifecycleIsPause:(BOOL)pause reason:(NSString *)reason;
 /// Back in the foreground after `away` seconds: the crash limit starts over, and a bundled page may check the live copy.
 - (void)cameToForegroundAfter:(NSTimeInterval)away;
+/// A link from the system, or nil (Links.swift): `launch` when it is what opened the app.
+- (void)openLink:(NSURL *)url launch:(BOOL)launch;
 /// A press event, before any view sees it (BKWindow). YES: the game took every press in it.
 - (BOOL)takePresses:(UIPressesEvent *)event;
 @end

@@ -99,7 +99,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSString *_gameDir;            // debug: a folder on the Mac to run the game from
     NSString *_fakePad;            // debug: a controller that is not there, whose rumble goes to the log
     NSString *_player;             // the player cookie a build that still loaded the site was given (BKShell.player)
-    NSString *_launchUrl;          // where a new version of the game carries on (update.use)
+    NSURL *_opener;                // the link that opened the app
+    NSString *_launchUrl;          // the same for the page, or where a new version of the game carries on (update.use)
 
     // bridge
     NSArray<NSString *> *_caps;
@@ -170,6 +171,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _shellVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
     _shellBuild = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"0";
     [self readDebugArguments];
+    if (_opener) _launchUrl = [BKLinks pageLink:_opener liveOrigin:_liveOrigin];
 
     NSURL *gameRoot = [NSBundle.mainBundle URLForResource:@"Game" withExtension:nil] ?: [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Game"];
     if (_gameDir) gameRoot = [NSURL fileURLWithPath:_gameDir isDirectory:YES];
@@ -182,7 +184,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _gameRoot = gameRoot;
     __weak typeof(self) weakSelf = self;
     _padHost = [[BKPadHost alloc] initWithPretend:_fakePad send:^(NSString *ev, NSDictionary *data) { [weakSelf send:ev data:data]; }];
-    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo" ]];
+    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo", @"links", @"shortcuts" ]];
     _caps = [_caps arrayByAddingObjectsFromArray:_padHost.caps];
     _device = [[BKDeviceInfo alloc] initWithVersions:_versions folder:caches send:^(NSDictionary *state) { [weakSelf send:@"device.changed" data:state]; }];
 
@@ -398,7 +400,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo", @"shortcuts.state": @"shortcuts" };
     });
     NSString *cap = known[cmd];
     if (!cap && !rid && [_padHost take:cmd args:args]) return;   // pad.rumble, pad.stop, pad.light
@@ -460,6 +462,8 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         _keepAwake = [args[@"on"] boolValue];
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         BKSay(@"keepAwake: idle timer %@", _keepAwake ? @"disabled" : @"enabled");
+    } else if ([cmd isEqual:@"shortcuts.state"]) {
+        [BKLinks shortcuts:args];
     } else if ([cmd isEqual:@"device.info"]) {
         if (args.count) return [self reply:rid code:@"invalid" message:cmd];
         [_device answerWithScreen:_web.window.screen reply:^(NSDictionary *value) { [self deliver:JSON(@{ @"v": @1, @"re": rid, @"ok": @YES, @"value": value })]; }];
@@ -615,7 +619,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
 - (void)forgetPage {
     [_device pageChanged];
     _helloSeen = NO;              // events wait for the next page's hello; those for the page that left are void
-    [_pending removeAllObjects];
+    [_pending filterUsingPredicate:[NSPredicate predicateWithFormat:@"SELF CONTAINS %@", @"\"link.open\""]];   // but a link somebody chose still has to arrive
     _lastScreen = nil;
     _backHandling = NO;           // Menu leaves to the Home screen until a page has a use for it
     if (_keepAwake) BKSay(@"keepAwake: idle timer enabled (the page is gone)");
@@ -715,6 +719,13 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         [self focusWeb];
     }
+}
+
+- (void)openLink:(NSURL *)url launch:(BOOL)launch {
+    if (launch && !self.viewLoaded) { _opener = url; return; }   // the first page gets it as the link that opened the app
+    NSString *link = [BKLinks pageLink:url liveOrigin:_liveOrigin];
+    // an event waits for the page's hello, and the page decides when it may take the player there (src/platform/links.js)
+    if (link) [self send:@"link.open" data:@{ @"url": link, @"source": @"scheme" }];
 }
 
 - (void)forgetCrashes { [_crashes removeAllObjects]; _bundledAfterCrashes = NO; _stopped = NO; }

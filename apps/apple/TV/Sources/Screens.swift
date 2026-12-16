@@ -9,20 +9,13 @@ private enum Look {
     static let mint = UIColor(red: 0x2e / 255, green: 0xe6 / 255, blue: 0xa6 / 255, alpha: 1)
     static let gold = UIColor(red: 0xff / 255, green: 0xd2 / 255, blue: 0x3c / 255, alpha: 1)
 
-    static var fonts: [String: String] = [:]
     /// The game's own font file, read from the copy that came with the app; the system's when it cannot be.
     static func font(_ file: String, _ size: CGFloat, in root: URL) -> UIFont {
-        if fonts[file] == nil,
-           let data = try? Data(contentsOf: root.appendingPathComponent("assets/fonts/\(file)-latin.woff2")),
-           let desc = (CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])?.first {
-            let cg = CTFontCopyGraphicsFont(CTFontCreateWithFontDescriptor(desc, 0, nil), nil)
-            CTFontManagerRegisterGraphicsFont(cg, nil)
-            fonts[file] = CTFontDescriptorCopyAttribute(desc, kCTFontNameAttribute) as? String
-        }
-        guard let name = fonts[file], let f = UIFont(name: name, size: size) else { return .systemFont(ofSize: size, weight: .semibold) }
-        guard file == "fredoka" else { return f }
-        // the body text's weight, 600, on the variable font's own axis ('wght')
-        return UIFont(descriptor: f.fontDescriptor.addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x77676874: 600]]), size: size)
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("assets/fonts/\(file)-latin.woff2")),
+              var face = (CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])?.first
+        else { return .systemFont(ofSize: size, weight: .semibold) }
+        if file == "fredoka" { face = CTFontDescriptorCreateCopyWithVariation(face, 0x77676874 as CFNumber, 600) }   // 'wght' 600, the body text's weight
+        return CTFontCreateWithFontDescriptor(face, size, nil) as UIFont
     }
 }
 
@@ -98,7 +91,7 @@ private enum Look {
     }
 
     /// Once a day in the last two weeks, for twelve seconds, over the title or the main menu. It asks for nothing and takes no press.
-    @objc static func note(over view: UIView, ends end: Date, gameRoot: URL) {
+    @objc(noteOver:ends:gameRoot:) static func note(over view: UIView, ends end: Date, gameRoot: URL) {
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withFullDate)
         guard daysLeft(end) != nil, UserDefaults.standard.string(forKey: shownKey) != today else { return }
         UserDefaults.standard.set(today, forKey: shownKey)

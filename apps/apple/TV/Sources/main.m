@@ -52,8 +52,10 @@
     self.window = [[BKWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.backgroundColor = UIColor.blackColor;
     self.window.rootViewController = _game;
+    if (options.URLContexts.count) [_game openLink:options.URLContexts.anyObject.URL launch:YES];
     [self.window makeKeyAndVisible];
 }
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts { [_game openLink:contexts.anyObject.URL launch:NO]; }
 - (void)sceneDidDisconnect:(UIScene *)scene { BKSay(@"scene: disconnected"); }
 - (void)sceneWillResignActive:(UIScene *)scene { BKSay(@"scene: will resign active"); [_game lifecycleIsPause:YES reason:@"inactive"]; }
 - (void)sceneDidEnterBackground:(UIScene *)scene {

@@ -331,6 +331,20 @@ jobs:
           xcodebuild test -project BillionaireKart.xcodeproj -scheme BillionaireKart-macOS -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
 
+      # The owner's own Apple TV app: only that it still builds, because it shares files with the iPhone app and nobody
+      # installs it for months. It uses private API, so it is never signed, archived, or uploaded here or anywhere else.
+      - name: Apple TV app, rules and build
+        working-directory: apps/apple/TV
+        run: |
+          mkdir -p build
+          for t in swipes:SwipeSteps presses:PressOrigin; do
+            clang -fobjc-arc -Wall -framework Foundation -framework CoreGraphics -ISources "scripts/test-${t%%:*}.m" "Sources/${t##*:}.m" -o "build/test-${t%%:*}"
+            "build/test-${t%%:*}"
+          done
+          # the icon needs a tvOS runtime to compile, and the image may come without one
+          xcrun simctl list runtimes | grep -q tvOS || xcodebuild -downloadPlatform tvOS
+          node scripts/install.mjs --build-only
+
       - name: Upload the test results
         if: failure()
         uses: actions/upload-artifact@v4

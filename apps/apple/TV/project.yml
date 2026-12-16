@@ -34,6 +34,8 @@ targets:
       - path: ../Shared/DeviceInfo.swift
       - path: ../Shared/Pads.swift           # controller rumble and lights (Sources/PadHost.swift stands in for the iPhone's bridge)
       - path: ../Shared/PadLights.swift
+      - path: ../Shared/LinkRouter.swift
+      - path: TopShelf/ShelfNote.swift
       - path: ../Shared/Log.swift
       - path: ../Shared/Units.swift
       - path: Assets.xcassets
@@ -70,6 +72,34 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         # Never archived: an archive of this target holds no app (sideload only, see README.md).
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: TopShelf
+  # what the Home Screen shows above the app while it stands in the top row
+  TopShelf:
+    type: tv-app-extension
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: TopShelf
+        excludes: [Info.plist, TopShelf.entitlements]
+      - path: build/Shelf          # written by scripts/make-shelf.mjs
+        type: folder
+        buildPhase: resources
+        optional: true
+    preBuildScripts:
+      - name: Pictures and names
+        script: 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" node "$SRCROOT/scripts/make-shelf.mjs" "$SRCROOT/build/Shelf"'
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_NAME: TopShelf
+        PRODUCT_BUNDLE_IDENTIFIER: com.okgodoit.billionairekart.tv.topshelf
+        TARGETED_DEVICE_FAMILY: "3"
+        INFOPLIST_FILE: TopShelf/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: TopShelf/TopShelf.entitlements
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         SKIP_INSTALL: YES
 schemes:
   BillionaireKart-tvOS:

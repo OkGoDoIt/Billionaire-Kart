@@ -799,6 +799,7 @@ try {
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
+  if (!ONLY || ONLY === 'tv') { await (await import('./platform-cases/apple-tv.mjs')).appleTVCases({ open, ok, wait, posts, racing, clean, root: ROOT }); if (ONLY) throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });

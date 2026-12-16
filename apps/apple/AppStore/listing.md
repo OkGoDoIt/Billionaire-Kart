@@ -94,7 +94,7 @@ Data is collected, linked to the player, and never used for tracking. The table 
 
 ## Review notes
 
-Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name, and the game contains no third-party logos. There is no account, no purchase, no ad, and no chat.
+Billionaire Kart is a parody kart racing game. Every character is a fictional caricature with an invented name. Some signs joke about well-known technology in plain words. The game contains no company logos. There is no account, no purchase, no ad, and no chat.
 
 HOW TO TRY IT
 1. Tap to start, choose Quick Race, pick a racer, and pick a track. The game plays in landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.

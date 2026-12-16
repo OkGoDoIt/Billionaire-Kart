@@ -10,8 +10,9 @@ namespace BillionaireKart.Server.Rooms;
 /// Every room and connection, in memory (lost on restart, by design). Reads frames from each socket and hands them to
 /// the player's room, one at a time per room.
 /// </summary>
-public sealed class RoomManager(SettingsService settings, RatingService rating, ILogger<RoomManager> log)
+public sealed class RoomManager(SettingsService settings, RatingService rating, RaceVersion version, ILogger<RoomManager> log)
 {
+    public RaceVersion Version { get; } = version;
     public SettingsService Settings { get; } = settings;
     public RatingService Rating { get; } = rating;
     public ILogger Log { get; } = log;
@@ -141,8 +142,8 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                     var frame = buf.AsMemory(0, len);
                     await WithRoom(room, rm =>
                     {
-                        rm.Touch(conn.PlayerId, now, driving: true);
-                        rm.RelaySnapshot(conn.PlayerId, frame.Span);
+                        // a kart that others drive by now is this device's old copy of it: that is not driving
+                        rm.Touch(conn.PlayerId, now, driving: rm.RelaySnapshot(conn.PlayerId, frame.Span) ? true : null);
                         return Task.CompletedTask;
                     });
                 }
@@ -175,6 +176,28 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 conn.Close(WebSocketCloseStatus.NormalClosure, "old");
                 return;
             }
+            conn.Version = Str(msg, "race") is { Length: <= 64 } named ? named : "";
+            var moves = Str(msg, "move");
+            conn.SaidMoves = moves != null;
+            conn.Moves = moves switch { "any" => Moves.Any, "none" => Moves.None, _ => Moves.Current };
+            // Not a version anyone can race on now: load the right one first (docs/online-protocol.md, "One version per
+            // race"). Only a race that began on this very version lets its own people back in, and a device that can
+            // only follow the site needs the site's version unless its room runs this one.
+            bool back = false;
+            string? seatRuns = null;
+            if (MemberOf.TryGetValue(id, out var held))
+                await WithRoom(held, async r =>
+                {
+                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Member == id));
+                    // their seat is in a room whose version this copy of the game can never have
+                    if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
+                });
+            if (!back && !(Version.Runs(conn.Version) && (conn.Moves != Moves.Current || IsCurrent(conn))))
+            {
+                SendOld(conn, conn.Moves == Moves.Any ? seatRuns ?? await HeadedForAsync(conn, Str(msg, "to")) : Version.Current);
+                conn.Close(WebSocketCloseStatus.NormalClosure, "old");
+                return;
+            }
             conn.HasSaidHello = true;
             // A second connection from the same player replaces the first.
             Connections.AddOrUpdate(id, conn, (_, old) =>
@@ -199,6 +222,13 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         }
 
         if (_draining && t is "create" or "join" or "find") { SendBye(conn, now); return; }
+        // the site was updated since this device connected, or it is on a version kept for a store build and opens a room
+        // of its own: it moves on before it takes a new seat
+        if (t is "create" or "join" or "find" && (!Version.Runs(conn.Version) || (conn.Moves != Moves.None && !IsCurrent(conn) && (t == "create" || conn.Moves == Moves.Current))))
+        {
+            SendOld(conn, conn.Moves == Moves.Any && t != "create" ? await HeadedForAsync(conn, t == "find" ? t : Str(msg, "code")) : Version.Current);
+            return;
+        }
 
         switch (t)
         {
@@ -208,7 +238,14 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
                 var code = msg.TryGetProperty("code", out var cdp) && cdp.ValueKind == JsonValueKind.String ? cdp.GetString() : null;
                 await JoinAsync(conn, code, now);
                 return;
-            case "find": await FindAsync(conn, now); return;
+            case "find":
+                if (conn.Moves == Moves.Any && Flag(msg, "stay") == true)   // it could not load a kept version: no more of those
+                {
+                    conn.Moves = Moves.Current;
+                    if (!IsCurrent(conn)) { SendOld(conn, Version.Current); return; }
+                }
+                await FindAsync(conn, now);
+                return;
             case "leave": await LeaveCurrentAsync(id, now); return;
         }
 
@@ -248,6 +285,23 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
 
     static string? Str(JsonElement msg, string name) =>
         msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    bool IsCurrent(Connection c) => Version.Current is not { } now || now == c.Version;
+
+    /// <summary>Tells a device that it needs another race version, and where it is when that is not the site itself.</summary>
+    public void SendOld(Connection c, string? race) => c.SendText(race != null && race != Version.Current && Version.Kept.ContainsKey(race)
+        ? $$"""{"t":"old","race":"{{race}}","at":"/v/{{race}}/"}""" : $$"""{"t":"old","race":"{{Version.Current}}"}""");
+
+    /// <summary>The version a device needs for where it is going (a room's code, or "find"), so that it changes once and not twice.</summary>
+    async Task<string?> HeadedForAsync(Connection conn, string? to)
+    {
+        Room? room = null;
+        if (to == "find") room = await ChooseAsync(conn);
+        else if (to != null) Rooms.TryGetValue(to.Trim().ToUpperInvariant(), out room);
+        string? runs = null;
+        if (room != null) await WithRoom(room, r => { runs = r.Version; return Task.CompletedTask; });
+        return runs ?? Version.Current;
+    }
 
     // ---------- rooms ----------
 
@@ -292,13 +346,50 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     {
         code = code?.Trim().ToUpperInvariant();
         if (code == null || !Rooms.TryGetValue(code, out var room)) { conn.SendText("""{"t":"err","code":"no_room"}"""); return; }
-        if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);
         string? err = null;
-        await WithRoom(room, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+        await WithRoom(room, r => { if (!r.CanSeat(conn)) err = "version"; return Task.CompletedTask; });   // asked first, so nobody loses their own room over it
+        if (err == null)
+        {
+            if (MemberOf.TryGetValue(conn.PlayerId, out var current) && current != room) await LeaveCurrentAsync(conn.PlayerId, now);
+            await WithRoom(room, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+        }
+        if (err == "version" && !conn.SaidMoves) err = "no_room";   // a page from before this code would say nothing at all
         if (err != null) conn.SendText($$"""{"t":"err","code":"{{err}}"}""");
     }
 
-    /// <summary>Joins the open public room whose members' average rating is closest, or opens a new one.</summary>
+    /// <summary>
+    /// The open public room this device should join, or null for a new one: the best kind first, then the one whose members'
+    /// average rating is closest. Store players get company without breaking up a group that is racing together, and others
+    /// change version only for a store player who is alone, or when there is nobody else to race
+    /// (docs/native/offline-updates.md, "Where Find a Race leads").
+    /// </summary>
+    async Task<Room?> ChooseAsync(Connection conn)
+    {
+        int max = Settings.Current.MaxMembersPerRoom;
+        long now = Clock.Now;
+        Room? best = null;
+        (int Kind, int People, double Gap) bestAt = default;
+        foreach (var room in Rooms.Values.Where(r => r.IsPublic))
+        {
+            await WithRoom(room, r =>
+            {
+                if (r.Closed || r.Members.Count >= max || !r.Members.Any(m => m.Connected) || !r.CanSeat(conn)) return Task.CompletedTask;
+                // A race that began before an update can be neither raced nor watched by a device that has it.
+                if (r.Phase == Phase.Race && r.Version is { } v && !r.RacingOn(v)) return Task.CompletedTask;
+                bool current = r.Version == Version.Current, alone = r.Company(now) == 1;
+                int kind = conn.Moves == Moves.None
+                    ? r.Version == null || r.Version == conn.Version ? 0 : r.Phase == Phase.Lobby ? 1 : alone ? 2 : -1
+                    : !current && alone && r.Phase != Phase.Race ? 0 : current ? 1 : 2;
+                if (kind < 0) return Task.CompletedTask;
+                var at = (kind, conn.Moves == Moves.None && kind == 1 ? r.Company(now) : 0, Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal));
+                if (best == null || at.CompareTo(bestAt) < 0) { best = r; bestAt = at; }
+                return Task.CompletedTask;
+            });
+        }
+        return best;
+    }
+
+    /// <summary>Joins the public room chosen for this device, or opens a new one.</summary>
     async Task FindAsync(Connection conn, long now)
     {
         await _findGate.WaitAsync();
@@ -306,24 +397,13 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
         {
             if (MemberOf.TryGetValue(conn.PlayerId, out var current))
             {
-                if (current.IsPublic) { await WithRoom(current, r => { r.Join(conn.Player, conn, now); return Task.CompletedTask; }); return; }
+                string? kept = "private";
+                if (current.IsPublic) await WithRoom(current, r => { kept = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+                if (kept == null) return;
                 await LeaveCurrentAsync(conn.PlayerId, now);
             }
-            int max = Settings.Current.MaxMembersPerRoom;
-            Room? best = null;
-            double bestGap = double.MaxValue;
-            foreach (var room in Rooms.Values.Where(r => r.IsPublic))
-            {
-                await WithRoom(room, r =>
-                {
-                    if (r.Closed || r.Members.Count >= max || !r.Members.Any(m => m.Connected)) return Task.CompletedTask;
-                    double gap = Math.Abs(r.Members.Average(m => m.Player.Ordinal) - conn.Player.Ordinal);
-                    if (gap < bestGap) { bestGap = gap; best = r; }
-                    return Task.CompletedTask;
-                });
-            }
             string? err = "full";
-            if (best != null) await WithRoom(best, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+            if (await ChooseAsync(conn) is { } best) await WithRoom(best, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
             if (err != null)
             {
                 var room = NewRoom(true, now);
@@ -355,9 +435,10 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
 
     public async Task TickAsync()
     {
+        bool updated = Version.Refresh();
         foreach (var room in Rooms.Values)
         {
-            try { await WithRoom(room, r => r.TickAsync(Clock.Now)); }
+            try { await WithRoom(room, r => { if (updated) r.TellStale(Clock.Now); return r.TickAsync(Clock.Now); }); }
             catch (Exception e) { Log.LogError(e, "Tick failed for room {Room}", room.Code); }
         }
     }

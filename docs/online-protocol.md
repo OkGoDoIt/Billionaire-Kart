@@ -14,12 +14,48 @@ Every hook in the simulation is behind `race.net` (null offline). With `race.net
 
 ## Transport
 
-One WebSocket per device: `wss://<host>/ws`. The player is identified by the `bk_player` cookie (see HTTP below).
+One WebSocket per device: `wss://<host>/ws`. The player is identified by the `bk_player` cookie (see HTTP below). A native app's page runs on the app's own origin, where that cookie is never sent: it offers the subprotocols `bk` and `bk.<token>` instead, and the server answers `bk`.
 
 - **Text frames** are JSON objects with a `t` field. Reliable and ordered.
 - **Binary frames** are kart snapshots. The server reads only the fixed header and relays the frame unchanged to every other device in the room.
 - Size limits: text 4 KB, binary 256 bytes. The server drops the connection on a larger frame or on more than 400 frames a second.
 - `PROTO = 1`. The client sends it in `hello`; a server that does not support it answers `{t:"old"}` and the client must reload itself to update.
+- `hello` also names the client's **race version**, and the server admits only one that the site has ("One version per race" below).
+
+### One version per race
+
+Everyone in a race must run the same version of the code that decides it: tracks, physics, items, kart stats, AI, and netcode. The design, with every case, is in [native/offline-updates.md](native/offline-updates.md).
+
+- The **race version** is 14 hex digits, a fingerprint of those files. The site publishes its own in `race.txt`, and the server reads it from there every two seconds. A page works out its own from the files it has loaded (`src/core/version.js`). A change to menus, pictures, or sound does not change it.
+- The server compares for equality with what the site serves **now**, so a rollback moves everyone back. While the site names no version, nothing is compared. A client that names none does not match a site that does.
+- → `{t:"hello", proto, build, race, move, to}`. If `race` is not the site's (or a kept one, next section), the answer is ← `{t:"old", race: <the site's>}` and the server closes the socket. One exception: a player with a kart in a race that is still running may come back on the version that race began on.
+- → `create`, `join`, or `find` from a connection that has fallen behind since its `hello` gets ← `{t:"old", race}` too. The socket stays open.
+- **A race is never interrupted.** When the site's version changes, rooms in **lobby**, **track**, or **results** are told at once, and a room in **race** when it reaches **results**: every member on another version gets ← `{t:"old", race}`, and the socket stays open.
+- A member who has been told keeps their seat, host powers, racer, and pick, but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
+- A member who comes back during a race with another version than it began on watches: `connected` stays false for them, and a stand-in keeps their kart.
+- `find` never leads to a race that began on another version than the asker's: it picks another room, or opens one.
+
+On `old` the client gets the site's version and carries on to what it was doing, with no tap. An installed app downloads the files that changed and loads them. A web page reloads at `/?go=online`, `find`, or `create`, with `&room=CODE` if it was in a room or on its way to one. It shows results for five seconds first. Told again about the version it has just loaded, it stops and says so, so it never loops.
+
+Pages from before race versions also answer `old` by reloading, and are then current.
+
+#### Versions kept for store builds
+
+A store build cannot change its version, so the site keeps the versions such builds carry, each in `/v/<race version>/`, and a room with such a player runs on theirs. The rules and every case are in [native/offline-updates.md](native/offline-updates.md), "A build that may not update itself". On the wire:
+
+- `hello` carries `move`: `"any"` (this device can load any version the site has), `"site"` (only the one the site serves now), or `"none"` (a store build). Left out, it means `"site"`.
+- `hello` may carry `to`: the room code this device is headed for, or `"find"`. It only helps a device on a wrong version to be sent to the right one at once.
+- The server admits the site's version, and a kept one from a device with `move` `"any"` or `"none"`.
+- A room's version is that of its first member with `"none"`, otherwise the site's.
+- ← `{t:"old", race, at}`: `at` is the folder, `"/v/<race>/"`, when the version needed is a kept one. Only a device with `"any"` is ever sent one. Without `at`, it is the site's own version, as before.
+- `join` and `find` give a device on another version its seat first (`connected: false`), then `old`. The socket stays open. The seat, the wait, and the way back are those of an update between races. Someone who comes while a race is on is told at once and can watch it.
+- The wait (`UpdateWaitSeconds`) runs for each member from when they were first told, and a second connection does not start it over.
+- A member who was told and whose version is the room's again before they moved (the store player left) shows as `connected: true` in the next `room`, on the same socket. The client calls its move off and stays. Should the room need another version later, they are told again.
+- ← `{t:"err", code:"version"}` to `join`: this device and that room can never be on one version. A client that sent no `move` gets `no_room`.
+- → `{t:"find", stay: true}`: this device failed to load a kept version, so it is matched as `"site"` from here on.
+- In a room on a kept version, the tracks and racers added to the game since are refused, not offered, and not given to CPUs.
+
+**The server has to go on speaking to every kept version.** Until a version is off the list, changes to this protocol may only add to it. The same goes for `/ws/pad` and the messages between a screen and its phones: the screen may run a kept version, while a phone opens the site's current `/pad/`.
 
 ### Binary snapshot
 
@@ -39,17 +75,17 @@ One snapshot per owned kart every 2 simulation steps (30 Hz).
 
 ## Clock
 
-`server.now` is milliseconds on the server's monotonic clock. The client estimates `offset = serverNow - localNow` from `ping`/`pong`, keeping the sample with the smallest round trip (8 pings on connect, then one every 5 s).
+`server.now` is milliseconds on the server's monotonic clock. The client estimates `offset = serverNow - localNow` from `ping`/`pong`, keeping the sample with the smallest round trip (8 pings on connect, then one every 5 s). A sample that the estimate cannot be true for, by more than the two round trips allow, replaces it: a page's clock stops while its device sleeps.
 
 A race has `startAt` (server ms). Simulation step `n` happens at `startAt + n * 1000/60`. The race's own countdown (3.6 s) is part of the simulation, so step 0 is the start of the countdown. **Online, the client always steps until it has caught up with the shared clock** (no forgiving of lost time). If it is more than 2 s behind (the tab was hidden, or it came in during the race), it first hears what happened meanwhile ("Away and back" below) and then fast-forwards without rendering. While it catches up it sends only the snapshots of the last 24 steps: no device shows a kart further back than that, and a burst for a whole field would break the limit on frames.
 
 ## HTTP
 
-All under `/api`, JSON, same origin.
+All under `/api`, JSON, same origin. The pages of the native apps may also call them, from exactly two origins: `bkapp://game` and `https://appassets.androidplatform.net`. They send no cookie; the player's token goes in the header `X-BK-Player`.
 
 | Route | Does |
 |---|---|
-| `POST /api/session` | Creates the guest player if there is no valid cookie and sets `bk_player` (HttpOnly, Secure, SameSite=Lax, 400 days). Returns `{ id, handle: {title, number}, rating: {valuation, races} }`. |
+| `POST /api/session` | Creates the guest player if there is no valid cookie and sets `bk_player` (HttpOnly, Secure, SameSite=Lax, 400 days). Returns `{ id, handle: {title, number}, rating: {valuation, races} }`. For an app's origin it sets no cookie and adds `token`, the same value. |
 | `POST /api/handle` `{title}` | Sets the handle's title index (0 to 199). The number is assigned by the server and never changes. |
 | `GET /api/leaderboard?board=all\|week&limit=50` | `{ rows: [{rank, handle, valuation, current, races, me}], me: {rank, valuation} }`. On the week board `valuation` is the gain over the last 7 days; `current` is always the valuation itself (for the tier name). |
 | `POST /api/handoff` `{code}` | Safari, opened from a room link, leaves the room code for the installed game. 204; 400 if it is not a room code; 404 if no such room is open (then say nothing about the installed game). Replaces any earlier code for this device and expires after HandoffMinutes. |
@@ -59,7 +95,7 @@ All under `/api`, JSON, same origin.
 | `GET /api/app` | The phone's browser asks whether the installed game has been opened by this player (cookie) or on this device within AppSeenDays. `{ app: true\|false }`. A room link then says to open the game rather than install it. |
 | `GET /api/stats` | The website's numbers (`Web/Stats.cs`), counted at most every five minutes: `{ finishes, laps, hits, track, racer, records: [{track, cc, seconds, racer, handle}] }`. `track` and `racer` are the most finished. Until `FrontPageTotalsFrom` races have been finished (a setting in `/admin`, 1,000 at first), the three totals are 0 and these two are null, and the page leaves them all out. `records` has the fastest rated finish on each track raced in public. |
 | `POST /api/player/delete` `{visitor}` | Deletes the caller's online data for good, in one transaction (`Web/Erase.cs`). The player is whoever the cookie names; `visitor` is the random id this device keeps for its statistics (`src/core/tally.js`), and either may be missing. Gone: the player and their rating, their shared results, and their visits and events on every device that carried the cookie. In races with other people, their row keeps the racer and the place and names nobody. 204 always, with the cookie cleared; asking again does nothing. A room they are in sees them leave, and their socket closes. The next `POST /api/session` makes a new player. |
-| `GET /healthz` | `{ ok, sha, protocol, minProtocol, rooms, players }`. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
+| `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, kept, rooms, players }`. `race` is the race version the site serves, or null, and `kept` lists the ones it keeps for store builds. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
 
 The handoff exists because on iPhone a link always opens in Safari, never in the Home Screen game, and the two keep separate cookies. So the handoff routes take no player cookie: "the same device" means the same network address (an IPv6 address by its /64) and the same hardware and OS version from the User-Agent (`iPhone 18_6`, `iPad 18_6`, `Android 14 Pixel 8`; anything else is a hash of the whole UA), which Safari and the installed game share. Codes wait in memory only and are lost on restart. `/api/app` uses the same device key; since iOS 17.2, adding the game to the Home Screen copies Safari's cookies into it, so the player cookie also ties the two, across networks and restarts.
 
@@ -71,8 +107,8 @@ Client to server is marked →, server to client ←.
 
 ### Connecting
 
-- → `{t:"hello", proto, build}` first message.
-- ← `{t:"welcome", you: playerId, now}` or `{t:"old"}`.
+- → `{t:"hello", proto, build, race, move?, to?}` first message.
+- ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
 - `hello` and `ping` may also carry `drive: bool`, about who drives this device's karts: see "Ownership" below. A `pong` arrives after everything the server sent before it.
@@ -92,7 +128,7 @@ Shutdown, in order:
 
 - → `{t:"create"}` makes a private room. → `{t:"join", code}` joins one. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
 - ← `{t:"room", room}` the full room state, sent on join and after **every** change (rooms are small; no deltas).
-- ← `{t:"err", code}` with `code` one of `no_room`, `full`, `bad`, `rate`.
+- ← `{t:"err", code}` with `code` one of `no_room`, `full`, `version`, `bad`, `rate`.
 
 Room codes are 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words; no easily confused letters).
 
@@ -141,14 +177,15 @@ A cup never enters **track**: `start` goes straight to its first race and result
 - `race.startAt` is `RaceStartLeadSeconds` (6 s) after the `room` message that announces it, so clients can load the track. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards. ← the latest snapshot of every kart that has one, unchanged, as binary frames. At the start of a race there are none.
 - Slot order is grid order. Humans start at the back, as offline.
 - **Ownership.** A human's kart is owned by that human. CPU karts are owned by the host (in a public room, the member connected longest). When an owner stops driving for 2 s (`OwnerSilenceSeconds`), says that it has stopped, or disconnects, the server gives its karts to the CPU owner and sends `room`. The new owner adopts each kart from its puppet state and drives it with an AI driver. When the human drives again, the server gives the kart back (and the CPU karts, to a host), and the client adopts it from its puppet state. Clients learn ownership only from `race.slots[].owner`.
-- **What counts as driving.** A kart snapshot, or a `ping` with `drive: true`. Nothing else does, and a clock ping least of all: a hidden page goes on pinging. `drive: false` in a `ping` says that the device has stopped, and someone stands in at once. `drive` in `hello` says whether the device was driving until a moment ago (it sent a snapshot in the last 2 s): after a short drop it gets its karts back on connecting, and any other connection gets none until it asks. With nobody else there to drive, the karts stay with their owner and wait.
+- **What counts as driving.** A snapshot of a kart that the sender owns at that moment, or a `ping` with `drive: true`. Nothing else does: not a snapshot of a kart that someone else drives by now, which is the sender's old copy, and a clock ping least of all: a hidden page goes on pinging. `drive: false` in a `ping` says that the device has stopped, and someone stands in at once. `drive` in `hello` says whether the device was driving until a moment ago (it sent a snapshot in the last 2 s): after a short drop it gets its karts back on connecting, and any other connection gets none until it asks. With nobody else there to drive, the karts stay with their owner and wait.
+- **A connection that has gone.** It can go silent without closing. During a race a page that has heard nothing for 0.4 s sends a `ping`, sends no more snapshots 0.3 s after that, and from 2 s of silence counts as away: it stops, says `drive: false`, and comes back as below. With nobody else driving when it was last heard, the race goes on there instead. A socket still silent after 4.4 s is dropped for a new one. Race events that waited longer than 2 s for a connection are not sent.
 - **Pages from before `drive`** send a `hello` without it. For them any frame counts as driving, as it always did. A server from before `drive` ignores the field, and treats every ping as a sign of life.
-- **Away and back.** A page that goes out of sight sends `{t:"ping", c, drive:false}`. A page that returns (also after a stall of more than 2 s), or comes into a race under way after a reload, does this, in order:
-  1. It sends a `ping` and takes no step until the `pong`, so that every `room` and snapshot from its absence has arrived. A page that has just come in sends `loaded` first, and so knows where every kart is.
+- **Away and back.** A page that goes out of sight, or whose computer is going to sleep, sends `{t:"ping", c, drive:false}`. A page that returns (also after a stall or a lost connection of more than 2 s), or comes into a race under way after a reload, does this, in order:
+  1. It sends a `ping` and takes no step until the `pong`, so that every `room` and snapshot from its absence has arrived. It sends `loaded` before that, and so knows where every kart is now.
   2. It fast-forwards, with every kart where its present driver has it.
   3. It asks for its own kart with `{t:"ping", c, drive:true}`, at most once a second, until the server gives it back.
 
-  A client never takes a kart over from its own old copy: it waits until it has shown the kart's newest snapshot. Only a kart that nobody has driven yet starts from the grid. The same goes for karts that stayed with a device because nobody else was there (a lone player reloads, or the other player has left or is out of sight): the `room` still names that device as their owner, and it takes each one over from the snapshot that `loaded` brings. CPU karts then race on through the time that was missed, and the player's own kart has rolled out.
+  A client never takes a kart over from its own old copy: it waits until it has heard from the kart's present driver, and has shown the newest snapshot. What it shows can be a little past that snapshot: a checkpoint or finish line in between counts as it takes the kart over. Only a kart that nobody has driven yet starts from the grid. The same goes for karts that stayed with a device because nobody else was there (a lone player reloads, or the other player has left or is out of sight): the `room` still names that device as their owner, and it takes each one over from the snapshot that `loaded` brings. CPU karts then race on through the time that was missed, and the player's own kart has rolled out.
 - → `{t:"ev", e}` a game event. ← `{t:"ev", e, from: playerId}` relayed to every other device in the room, in order. The server does not read `e`. Events are defined below.
 - → `{t:"finish", slot, time}` from the kart's owner when it crosses the line. `time` is race seconds. ← the server adds it to `race.finished` in time order and sends `room`.
 - The race ends when every slot has finished, or `finishGraceSeconds` after the first human who is still connected finishes (the kart of someone who has gone is driven on and takes its place, but does not start the countdown), or `raceMaxSeconds` after `startAt`. Unfinished karts are ranked after the finishers by latest `raceDistance`, marked `estimated`. A member who left or was disconnected at the end is ranked last among humans in a rated race.

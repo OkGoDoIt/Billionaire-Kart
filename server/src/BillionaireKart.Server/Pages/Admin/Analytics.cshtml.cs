@@ -241,7 +241,7 @@ public sealed partial class AnalyticsModel(KartDb db) : PageModel
             await writer.WriteLineAsync(string.Join(',', new[]
             {
                 r.At.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture), r.VisitId.ToString(), r.VisitorId.ToString(), r.PlayerId?.ToString() ?? "",
-                r.Seq.ToString(CultureInfo.InvariantCulture), r.Name, r.Props, r.Automated ? "true" : "false", r.Standalone ? "true" : "false",
+                r.Seq.ToString(CultureInfo.InvariantCulture), r.Name, r.Props, r.Automated ? "true" : "false", r.Standalone && r.Browser != "app" ? "true" : "false",
                 r.Device ?? "", r.Platform ?? "", r.Browser ?? "", r.Language ?? "", r.Landing ?? "", r.ReferrerHost ?? "", r.UtmSource ?? "", r.Build ?? "",
                 r.Country ?? "", r.Region ?? "", r.City ?? "", r.Latitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Longitude?.ToString(CultureInfo.InvariantCulture) ?? "", r.Channel ?? "", r.Source ?? "", r.Back ? "true" : "false",
             }.Select(Csv)));

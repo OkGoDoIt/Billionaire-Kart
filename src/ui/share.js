@@ -7,11 +7,15 @@
    prepareShare(result) picks the words, makes the link's id, and draws the card straight away. The tap then shares
    the link at once (Safari refuses navigator.share() once a tap's moment has passed) and uploads the card beside it;
    the server holds a previewer's request until the upload lands. Without the race server (a plain file server, or
-   offline) the tap shares the picture itself.
+   offline) the tap shares the picture itself. Inside an app with its own share sheet (src/platform, 'share'), the
+   tap hands the app the link and the picture together; an app that can save to the player's photos ('saveImage')
+   also gets a Save picture button (savePrepared).
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
 import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
+import P from '../platform/platform.js';
+import { api, openSession } from '../core/server.js';
 
 const W = 1200, H = 630;                            // the link-preview shape every app shows uncropped
 const INK = '#12142b', GOLD = '#ffd23c', HOT = '#ff4d6d', SKY = '#38b6ff', MINT = '#2ee6a6';
@@ -158,7 +162,7 @@ export async function drawCard(r, words = cardWords(r)) {
   [['K', GOLD], ['A', HOT], ['R', SKY], ['T', MINT]].forEach(([c, col]) => { stroked(ctx, c, kx, 18, col, INK, 0.1); kx += ctx.measureText(c).width + 1; });
   ctx.restore();
   ctx.font = `600 22px ${BODY}`; ctx.fillStyle = 'rgba(255,253,245,0.88)'; ctx.textBaseline = 'middle';
-  ctx.fillText(`Beat that at ${shortAddress()}`, L + 150, fy + 34);
+  ctx.fillText(P.edition === 'store' ? 'Beat that' : `Beat that at ${shortAddress()}`, L + 150, fy + 34);   // the App Store's edition does not send players to the website's game
   return { canvas: cv, words };
 }
 
@@ -201,7 +205,7 @@ function upload(p) {
   if (!p.upload) {
     p.upload = (async () => {
       const { blob } = await card(p), r = p.result;
-      await fetch('/api/session', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(10000) });   // the player cookie the upload is checked against
+      await openSession();   // the player the upload is checked against
       const f = new FormData(), put = (k, v) => { if (v != null && v !== '') f.set(k, String(v)); };
       put('id', p.id); put('mode', r.mode); put('racer', r.racer.id); put('cc', r.cc);
       if (r.mode === 'cup') { put('cup', r.cup?.id); put('points', r.points); } else put('track', r.track?.id);
@@ -209,7 +213,7 @@ function upload(p) {
       if (r.mode !== 'cup' && !r.estimated && isFinite(r.time)) put('timeMs', Math.round(r.time * 1000));
       put('title', p.words.title); put('description', p.words.head);
       f.set('image', blob, 'card.jpg');
-      const res = await fetch('/api/shares', { method: 'POST', body: f, credentials: 'same-origin', signal: AbortSignal.timeout(30000) });   // a stalled upload gives way to the next tap's
+      const res = await api('/api/shares', { method: 'POST', body: f, signal: AbortSignal.timeout(30000) });   // a stalled upload gives way to the next tap's
       if (!res.ok && res.status !== 409) throw new Error(`The share upload failed (${res.status})`);
     })();
     p.upload.catch(() => { p.upload = null; });
@@ -220,7 +224,8 @@ function upload(p) {
 /** Share a prepared result. Call it straight from the tap. Returns 'shared', 'cancelled', 'copied' (the link is on the
     clipboard), 'saved' (the picture was downloaded), 'preparing' (the picture is not drawn yet: tap again in a
     moment), 'again' (the browser wants a fresh tap), or 'failed'. */
-export async function sharePrepared(p) {
+export async function sharePrepared(p, anchor) {
+  if (P.has('share')) return shareInApp(p, anchor);
   if (p.url) {
     upload(p).catch(() => {});
     if (navigator.share) {
@@ -238,11 +243,29 @@ export async function sharePrepared(p) {
     try { await navigator.share(data); return 'shared'; }
     catch (e) { if (e?.name === 'AbortError') return 'cancelled'; if (e?.name === 'NotAllowedError') return 'again'; }
   }
-  // no file sharing at all (a computer, or a phone browser without it): save the picture
+  /* no file sharing at all (a computer, or a phone browser without it): save the picture. An app's 'saveImage' is
+     not used here: every app that offers it also offers 'share' (handled above), and has its own Save picture button */
   const a = document.createElement('a');
   a.href = URL.createObjectURL(p.ready.blob); a.download = p.ready.file.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   return 'saved';
+}
+
+/** Inside an app: its share sheet gets the link (when the race server holds one) and the picture together.
+    'shared', 'cancelled', 'preparing', or 'failed'. No tap's moment to keep here, so the picture is waited for. */
+async function shareInApp(p, anchor) {
+  if (p.url) upload(p).catch(() => {});
+  try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
+  const how = await P.share({ title: p.words.title, text: p.words.head, url: p.url || undefined, image: p.ready?.file, anchor });
+  return how === 'shared' || how === 'cancelled' ? how : 'failed';
+}
+
+/** Save a prepared result's picture to the player's photos (an app with 'saveImage'). 'photos' (saved), 'denied'
+    (the player said no to photos), or 'failed'. */
+export async function savePrepared(p) {
+  try { await card(p); } catch { return 'failed'; }
+  const how = await P.saveImage(p.ready.blob, p.ready.file.name);
+  return how === 'saved' ? 'photos' : how === 'denied' ? 'denied' : 'failed';
 }
 
 export { HEADLINES };

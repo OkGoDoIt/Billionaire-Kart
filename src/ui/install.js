@@ -21,13 +21,15 @@
    whose game was installed before; POST /api/handoff, docs/online-protocol.md).
 
    The get-the-app sheet opens by itself in a phone browser, once per visit and for every room link,
-   and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it. */
+   and never blocks play: "Play in Safari" is always one tap. Installed players never see any of it, and neither
+   does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
-import { track, SERVER_HOSTS } from '../core/tally.js';
+import { track } from '../core/tally.js';
+import { api } from '../core/server.js';
+import P from '../platform/platform.js';
 
 const STORE_KEY = 'bk-install';
 const ROOM_KEY = 'bk-room', ROOM_MS = 30 * 60 * 1000, SEEN_KEY = 'bk-sheet-seen', APP_KEY = 'bk-app-seen', APP_MS = 30 * 24 * 60 * 60 * 1000;
-const ONLINE_HOSTS = SERVER_HOSTS;   // one list for everything that talks to the game's server
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -46,9 +48,7 @@ const store = {
 /** A room code: four of these twenty consonants (the server's alphabet; online.js, menus.js, and install.js all use these). */
 export const ROOM_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 export const ROOM_RE = new RegExp(`^[${ROOM_LETTERS}]{4}$`);
-const server = (method, path, body) => ONLINE_HOSTS.includes(location.host)
-  ? fetch(path, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, keepalive: true, signal: AbortSignal.timeout(8000) })
-  : Promise.reject(new Error('no race server here'));
+const server = (method, path, body) => api(path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, keepalive: true, signal: AbortSignal.timeout(8000) });
 /** Remember a room link for the installed game: cookie, localStorage, and the server's note. */
 export function rememberRoom(code) {
   if (!ROOM_RE.test(code)) return;
@@ -124,7 +124,7 @@ const forced = () => new URLSearchParams(location.search).get('install');   // ?
 const launchedStandalone = navigator.standalone === true
   || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches;
 export function installContext() {
-  const f = forced();
+  const f = P.native ? null : forced();
   if (f) {
     return {
       standalone: f === 'standalone', platform: f === 'ios' ? 'ios' : f === 'standalone' ? 'ios' : 'android',
@@ -141,7 +141,9 @@ export function installContext() {
     : /FxiOS|Firefox\//.test(ua) ? 'firefox'
     : /CriOS|Chrome\/|SamsungBrowser/.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'other';
-  return { standalone, platform: ios ? 'ios' : android ? 'android' : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
+  const c = { standalone, platform: ios ? 'ios' : android ? 'android' : 'desktop', browser, inApp, coarse: matchMedia('(pointer: coarse)').matches, forced: null };
+  // in one of the game's apps: the installed game, with nothing to offer (room links reach the app itself)
+  return P.native ? { ...c, standalone: true, app: P.os } : c;
 }
 
 /** What we can offer this player, if anything:
@@ -151,6 +153,7 @@ export function installContext() {
     'inapp'  advice to open the page in a real browser
     null     nothing useful to say (desktop without a prompt, already installed…) */
 export function installOffer() {
+  if (P.native || P.edition) return null;   // in an app, or an app's edition of the game: nothing to offer, so no sheet, button, or panel anywhere
   const c = installContext();
   if (c.standalone || store.read().installed) return null;
   if (c.forced) return c.forced === 'prompt' ? 'prompt' : c.forced === 'ios' ? 'ios' : c.forced === 'inapp' ? 'inapp' : 'menu';

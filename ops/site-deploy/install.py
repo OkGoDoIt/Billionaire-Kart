@@ -3,18 +3,21 @@
 appears; ops/deploy.sh can use it too. One commit, one go-live path:
 
   incoming/<sha>/server/   the online server (dotnet publish output), optional
-  incoming/<sha>/site/     the game files (tools/build-site.mjs output), optional
+  incoming/<sha>/site/     the game files (tools/build-site.mjs output), optional; in v/, the versions kept for the store
+                           builds (tools/keep-versions.mjs), which go live and away with their release
   incoming/<sha>/index.html ...   (older uploads: the game files at the top level)
 
 The server goes first: database dump, migrations as the migrate identity, symlink swap, restart, and a health
 check that must report this commit. If any of that fails, the previous server is put back and the game files are
 NOT swapped, so players never get a client ahead of its server. Then the game files go live. Each part that is
-already live at this commit is skipped, so a repeat request is harmless. Six releases of each are kept.
+already live at this commit is skipped, so a repeat request is harmless. Six releases of each are kept. A release that
+is here already is used as it is, except for its v/: that follows the list of store builds on main, not the commit, so
+it is brought up to date from the upload.
 Requests go in arrival order (the receiver's 'arrived' stamp, or the file's mtime): when several are queued, only
 the newest goes live and the older ones are reported as superseded.
 It takes /run/lock/billionaire-kart.lock, the same lock as ops/deploy.sh.
 Installed as /usr/local/libexec/billionaire-kart-site-install."""
-import fcntl, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
+import fcntl, filecmp, json, os, pathlib, re, shutil, stat, subprocess, time, urllib.request
 
 APP = 'billionaire-kart'
 BASE = pathlib.Path(f'/var/lib/{APP}-deploy')
@@ -28,13 +31,14 @@ KEEP = 6
 
 def plain_tree(folder):
     """Refuse anything but plain files and folders (a symlink could expose a root-only file), and huge uploads."""
-    total = 0
+    total, counted = 0, set()
     for root, dirs, files in os.walk(folder, followlinks=False):
         for name in dirs + files:
             info = os.lstat(os.path.join(root, name))
             if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 return f'not a plain file or folder: {os.path.relpath(os.path.join(root, name), folder)}'
-            total += info.st_size if stat.S_ISREG(info.st_mode) else 0
+            if stat.S_ISREG(info.st_mode) and info.st_ino not in counted:   # a hard link costs nothing
+                counted.add(info.st_ino); total += info.st_size
     return f'upload is {total // 1048576} MB, over the limit' if total > MAX_BYTES else None
 
 
@@ -45,14 +49,48 @@ def copy_release(src, releases, sha):
     if dest.exists():
         return dest
     staging = releases / f'.{sha}.staging'
+    copy_tree(src, staging, {})
+    staging.rename(dest)
+    return dest
+
+
+def copy_tree(src, staging, copied):
+    """Copy a folder, owned by root and world-readable. Files that are one file in the upload (a version kept for the store
+    builds shares most of them) stay one. `copied`: where each went, by its inode in the upload; it may start with some that
+    are on the host already."""
     shutil.rmtree(staging, ignore_errors=True)
-    shutil.copytree(src, staging, symlinks=True)
+    def copy(a, b):
+        info = os.lstat(a); first = copied.setdefault(info.st_ino, b)
+        return shutil.copy2(a, b) if first == b else os.link(first, b) or b
+    shutil.copytree(src, staging, symlinks=True, copy_function=copy)
     for root, dirs, files in os.walk(staging):
         os.chown(root, 0, 0); os.chmod(root, 0o755)
         for f in files:
             p = os.path.join(root, f); os.chown(p, 0, 0); os.chmod(p, 0o644)
-    staging.rename(dest)
-    return dest
+
+
+def kept(site):
+    """The versions a site keeps for the store builds: which, and which commit each was built from."""
+    return {b.parent.name: b.read_bytes() for b in (site / 'v').glob('*/bundle.json')}
+
+
+def renew_kept(src, dest):
+    """Give a release that was here already the v/ of this upload. Nothing else of it is touched: it may be live."""
+    if kept(src) == kept(dest): return False
+    staging, old = (dest.parent / f'.{dest.name}.{what}' for what in ('kept', 'old'))
+    for folder in (staging, old): shutil.rmtree(folder, ignore_errors=True)
+    if (src / 'v').is_dir():
+        shared = {}
+        for root, dirs, files in os.walk(src):
+            if root == str(src): dirs.remove('v')
+            for f in files:
+                a = pathlib.Path(root, f); b = dest / a.relative_to(src)
+                if os.lstat(a).st_nlink > 1 and b.is_file() and filecmp.cmp(a, b, shallow=False): shared[os.lstat(a).st_ino] = b
+        copy_tree(src / 'v', staging, shared)
+    if (dest / 'v').exists(): (dest / 'v').rename(old)
+    if staging.exists(): staging.rename(dest / 'v')
+    shutil.rmtree(old, ignore_errors=True)
+    return True
 
 
 def point(link, target):
@@ -112,15 +150,17 @@ def install_server(src, sha, log):
 
 
 def install_site(src, sha, log):
-    if (SRV / 'current').resolve().name == sha:
-        log.append('game files already live'); return True
     problem = plain_tree(src)
     if not problem and not (src / 'index.html').is_file(): problem = 'game upload has no index.html'
     if not problem and not ((src / 'version.txt').is_file() and (src / 'version.txt').read_text().strip() == sha):
         problem = 'version.txt does not name this commit'
     if problem:
         log.append(problem); return False
-    point(SRV / 'current', copy_release(src, SRV / 'releases', sha))
+    dest = copy_release(src, SRV / 'releases', sha)
+    renewed = renew_kept(src, dest)
+    if (SRV / 'current').resolve() == dest.resolve():
+        log.append('versions for the store builds renewed' if renewed else 'game files already live'); return True
+    point(SRV / 'current', dest)
     prune(SRV / 'releases', SRV / 'current'); log.append('game files live'); return True
 
 

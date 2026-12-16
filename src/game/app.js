@@ -15,13 +15,16 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, SERVER_HOSTS } from '../core/tally.js';
+import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js';
+import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
+import P from '../platform/platform.js';
+import { Haptics } from '../platform/haptics.js';
+import { Services } from '../platform/services.js';
+import { installBring } from '../ui/bring.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
-/* Where a race server lives beside the game (the list is the tally's, which posts to the same server). */
-const ONLINE_HOSTS = SERVER_HOSTS;
 /* While the race server does not answer: ask again after these waits, then once a minute while the main menu is up (App#checkOnline). */
 const ONLINE_RETRY_MS = [2000, 5000, 10000, 20000];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -29,6 +32,8 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 export class App {
   constructor(canvas, ui, { quality = null } = {}) {
     this.ui = ui; this.save = new Save();
+    // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
+    if (mayChoose && this.save.settings.statistics === false) share(false);
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
@@ -41,23 +46,37 @@ export class App {
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);
+    // what the apps add (src/platform/): device haptics, game services, and the confirm screen for brought-in progress
+    this.haptics = new Haptics(this);
+    this.services = P.services = new Services(this);
+    this.services.bootCheck();   // inside an app: what the save has already earned (nothing in a browser)
+    installBring(this.menus, this);
     this.audio = new AudioEngine(this.save);
     this.session = null; this.showroom = null; this.attract = false; this.flow = {}; this.gp = null; this.inputs = []; this._turnOk = false;
     this.wipe = new Wipe(canvas.parentElement);
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
-    this.input.onJoinKey = device => this.menus.screen?.spec.name === 'join' && device !== 'kb' && this.menus.handle('confirm', device);
+    this.input.onSystemKey = e => this._systemKey(e);
+    this.input.onJoinKey = (device, code) => this.menus.screen?.spec.name === 'join' && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
     this.input.onAnyInput = () => this.audio?.unlock?.();
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
     this.input.onPadFound = i => this._padFound('pad' + i);
+    try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
     // menus work either way up; a race on a touch screen needs the phone on its side
     this.gfx.resizeHooks.add(() => this._onTurn());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
+    // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
+    // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
+    // the system Back button is Escape
+    P.on('pause', () => { if (this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
+    P.on('resume', () => this.audio?.resumeIfAllowed?.());
+    P.on('back', () => this.onMenu('back', 'kb'));
+    if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
     this._motionStart();
     this.checkOnline();
@@ -77,10 +96,14 @@ export class App {
     });
     // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);
     // look when the game starts and whenever it comes back to the front
-    const claim = () => { announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
+    // the App Store's app is a guest until it goes online: it leaves the server no note that this device has it
+    const claim = () => { if (P.edition !== 'store') announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
     claim();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
   }
+
+  /** Share play statistics, the App Store edition's switch in Options (src/core/tally.js). */
+  shareStatistics(on) { this.save.set('statistics', on); share(on); if (on) this._describeVisit(); }
 
   /** What the tally (src/core/tally.js) knows about this visit beyond the browser's own facts: how the game is
       installed, the picture it is drawing, and how far the save has come. */
@@ -92,17 +115,28 @@ export class App {
         quality: this.gfx.qualityName, quality_setting: S.quality, gpu: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '').slice(0, 120),
         progress: { races: d.stats.races, wins: d.stats.wins, trophies: Object.keys(d.trophies).length, bests: Object.keys(d.best).length },
         music: S.music, sfx: S.sfx,
+        ...P.context(),   // in an app: which app, device, and copy of the game (nothing in a browser)
       });
     } catch { /* the tally goes without */ }
   }
 
   /** A room link arrived (or was left for the installed game): on the title it waits for the tap; mid-race it is
-      dropped; anywhere else in the menus it opens the room. */
+      dropped in a browser and, inside an app, kept until the player is back in the menus (src/platform/links.js);
+      anywhere else in the menus it opens the room. */
   openRoomLink(room) {
-    if (this.session && !this.attract) return;
-    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { const u = new URL(location.href); u.searchParams.set('room', room); history.replaceState(history.state, '', u); this.menus.screen?.onRoomLink?.(); return; }
+    if (this.session && !this.attract) { if (P.native) import('../platform/links.js').then(m => m.routeLink(this, { room })).catch(() => {}); return; }
+    if (!this.menus.screen || this.menus.screen.spec.name === 'title') { this.titleOffers({ room }); this.menus.screen?.onRoomLink?.(); return; }
     if (this.online?.room?.code === room) return;
+    this.titleOffers();
     this.goOnline({ room });
+  }
+  /** What the title's tap leads to: the room or the friend's challenge of the last link ({ room } or { c }, kept in the
+      address), or neither once another link was taken. */
+  titleOffers(offer = {}) {
+    const u = new URL(location.href);
+    for (const k of ['room', 'c']) if (offer[k]) u.searchParams.set(k, offer[k]); else u.searchParams.delete(k);
+    history.replaceState(history.state, '', u);
+    this.challengeAsk = null;
   }
 
   /* ---------- loop ---------- */
@@ -114,8 +148,10 @@ export class App {
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
       const began = performance.now();
       this.inputs = this.input.poll(dt);
-      if (this.session) this.session.frame(dt);
-      else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
+      if (this.session) {
+        if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
+        this.session.frame(dt);
+      } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
       requestAnimationFrame(frame);
@@ -125,8 +161,13 @@ export class App {
 
   onMenu(action, device) {
     if (action === 'mute') { this.audio?.toggleMute?.(); return; }
-    if (action === 'fullscreen') { this.fullscreen(!document.fullscreenElement); return; }
+    if (action === 'fullscreen') { this.fullscreen(!P.fullscreen.isOn()); return; }
     if (handleInstallAction(action)) return true;
+    if (action === 'mediaPause') {   // a remote's Play/Pause (inside an app): pauses a race and resumes it, never leaves a menu
+      const s = this.session, onPause = !!s?.paused && !this.menus.stack.length && ['pause', 'onlinePause'].includes(this.menus.screen?.spec.name);
+      if (!s || this.attract || (this.menus.visible && !onPause)) return false;
+      action = 'pause';
+    }
     if (this.menus.visible) return this.menus.handle(action, device);
     const s = this.session; if (!s || this.attract) return;
     if (action === 'pause' || (action === 'back' && device.startsWith('kb'))) { if (s.phase !== 'intro' && s.race.state !== 'done') this.pause(); else s.skipIntro(); }
@@ -135,6 +176,15 @@ export class App {
     else if (action === 'reset') this.rescue(this.playerFor(device));
   }
 
+  /** Cmd+W in the Mac app closes the window, and with it the game. W also drives, so while a race is on the game's own
+      question comes first; Cancel goes back to the paused race. */
+  _systemKey(e) {
+    if (e.code !== 'KeyW' || !P.has('quit') || !this.session || this.attract || this.session.race.state === 'done') return;
+    e.preventDefault();
+    if (e.repeat || this.menus.screen?.spec.name === 'quit') return;
+    this.pause();
+    if (this.menus.visible) this.menus.open('quit');
+  }
   /** The local player a device drives: in solo play every device drives player 0; in split screen, whoever joined with it. -1 for nobody. */
   playerFor(device) { const a = this.input.assign; return a.length === 1 && a[0] === 'any' ? 0 : a.indexOf(device); }
   /** Rescue one local player's kart, under the kart's own guards (once per rescue, never past the line or before the start). */
@@ -228,33 +278,37 @@ export class App {
   }
 
   /** Enter or leave full screen. Must be called from a user gesture. */
-  fullscreen(on) {
-    try {
-      if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
-      else if (!on && document.fullscreenElement) document.exitFullscreen?.();
-    } catch { /* not supported here */ }
-  }
+  fullscreen(on) { P.fullscreen.set(on); }   // the browser's Fullscreen API, or the app's window where it has one
   /** True while a touch-driven race is on, the phone is upright, and the player has not chosen to race upright anyway. */
   mustTurn() {
     if (!this.session?.touch || this.attract || this.session.race.state === 'done') return false;
+    if (this.session.race.players[0]?.finished) return false;       // past the line nobody steers: watching the others works either way up
     if (this.save.settings.pausePortrait === false) return false;   // the Options switch: never pause for portrait
     if (this._turnOk) return false;                                 // resumed upright: sticks until the phone has been sideways and back
     if (this._nonTouchPlayer()) return false;                       // a controller or keyboard player is not holding the screen to steer
+    if (P.has('orientation.lock')) return false;                    // an app that holds the screen sideways itself (an upright frame is only its turn)
     return this.gfx.width <= this.gfx.height;
   }
+  /** Can phones be controllers now? They reach this screen through the game's server. (A phone is no screen to gather
+      around, unless its game plays on a TV.) */
+  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
+  /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
+  openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
   /** The controls actually in use are a gamepad or a keyboard, not the on-screen ones. lastDevice alone
       cannot say so: it starts life as 'kb' and touch never overwrites it. A connected pad, a pad that has
       driven the menus, or a real key press are the honest signals. */
-  _nonTouchPlayer() { return this.input.lastDevice.startsWith('pad') || this.input.pads().length > 0 || this.input.kbUsed; }
+  _nonTouchPlayer() { return /^(pad|phone)/.test(this.input.lastDevice) || this.input.pads().length > 0 || this.input.kbUsed; }
   /** Where the browser allows it (Android, in full screen), hold the screen sideways for the race; elsewhere the pause panel asks. */
-  _lockLandscape(on) { try { if (on) screen.orientation?.lock?.('landscape')?.catch(() => {}); else screen.orientation?.unlock?.(); } catch { /* not supported here */ } }
+  _lockLandscape(on) { P.orientation(on ? 'landscape' : 'any'); P.chrome(on); }   // inside an app: its own lock, and the system's bars out of the way
   _onTurn() {
     if (this.gfx.width > this.gfx.height) this._turnOk = false;   // sideways again: the upright prompt re-arms
     const turn = this.mustTurn();
     document.body.classList.toggle('must-turn', turn);
     if (!this.session?.touch || this.attract) return;
-    if (turn && !this.session.paused) this.pause();
-    else if (this.session.paused && this.menus.screen?.spec.name === 'pause' && !this.menus.stack.length && !!this.menus.screen.el.querySelector('.turn') !== turn) this.menus.reset('pause');
+    const M = this.menus, name = M.screen?.spec.name, panel = (name === 'pause' || name === 'onlinePause') && !M.stack.length, asks = panel && !!M.screen.el.querySelector('.turn');
+    if (turn && !this.session.paused && !this.session.menuOpen) this.pause();
+    else if (asks && this.session.race.players[0]?.finished) this.resume();   // home with the question still up (online, a stand-in drove): on to the others
+    else if (panel && asks !== turn) M.reset(name);
   }
   /* ---------- a controller drops out mid-race (#353) ----------
      Like turning the phone upright or switching away, losing a controller pauses the race, and the pause panel
@@ -298,7 +352,7 @@ export class App {
   padNotice() {
     const lost = this.padsLost;
     if (!lost.length || !this.session || this.attract) return null;
-    if (this.input.assign.length === 1) return ['Controller disconnected', 'Reconnect it to keep racing.'];
+    if (this.input.assign.length === 1) return ['Controller disconnected', this.input.remoteAlone() ? 'Reconnect it, or race with the remote.' : 'Reconnect it to keep racing.'];
     const names = lost.map(p => `Player ${p + 1}`);
     if (names.length === 1) return [`${names[0]}’s controller disconnected`, 'Reconnect it to keep racing.'];
     const list = names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
@@ -306,9 +360,7 @@ export class App {
   }
 
   /** Keep the screen awake while racing (phones dim otherwise, especially with tilt steering). */
-  async _wake(on) {
-    try { if (on && !this.wakeLock && navigator.wakeLock) { this.wakeLock = await navigator.wakeLock.request('screen'); this.wakeLock.addEventListener('release', () => { this.wakeLock = null; }); } else if (!on && this.wakeLock) { await this.wakeLock.release(); this.wakeLock = null; } } catch { /* unsupported or denied */ }
-  }
+  _wake(on) { return P.keepAwake(on); }   // the browser's wake lock, or the app's (which, unlike the browser's, is never let go by itself)
 
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
@@ -326,6 +378,12 @@ export class App {
     const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
     this.session = new RaceSession(this, { trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
+  }
+  /** The title or the main menu came up. Picking a racer put the turntable in the race's place: start a race behind the
+      menus again, under the wipe that brings the menu in. */
+  raceBehind() {
+    if (this.session) return;
+    this.wipe.through(() => { const s = this.menus.screen; if (!this.session && s && !s.stage) this._attract(); }, { cover: 200, reveal: 240 });
   }
   onRaceDone(session, results) {
     if (this.attract) { setTimeout(() => { if (this.attract && this.session === session) this._attract(); }, 2500); return; }
@@ -345,9 +403,9 @@ export class App {
     if (this._onlineBusy) return this._onlineAsk;
     clearTimeout(this._onlineRetry);
     const ask = async () => {
-      if (!ONLINE_HOSTS.includes(location.host)) return 'none';   // a plain file server or the old address: no race server to ask
+      if (!hasServer()) return 'none';   // a plain file server or the old address: no race server to ask
       try {
-        const r = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const r = await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
         if (r.status === 404) return 'none';
         const h = r.ok ? await r.json() : null;
         if (!h?.ok || !Number.isInteger(h.protocol)) return 'down';
@@ -369,9 +427,20 @@ export class App {
     });
   }
   async goOnline(opts) {
-    if (this.onlineState === 'old') { try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload anyway */ } location.reload(); return; }
+    if (this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
+      await freshFiles(); location.reload(); return;
+    }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
-    catch { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = 'Can’t reach the online server.'; return; }
+    catch {
+      if (keptAt) { location.replace('/' + goQuery({ go: 'menu' })); return; }   // a kept version with no way online is no use: back to the game as it is now
+      const say = text => { const sub = this.menus.screen?.el.querySelector('.btn.c4 .btn-sub'); if (sub) sub.textContent = text; };
+      // the server answers, so the file is there but does not fit this page, open since before a deploy: move to the
+      // version the site serves now and carry on, once, as Online#_old does
+      const h = P.mode !== 'bundled' && await api('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null), race = h?.race || 'files';
+      if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
+      say('Updating the game…');
+      lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
     this.online.enter(opts);
   }
 
@@ -388,13 +457,14 @@ export class App {
   }
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
-    const f = this.flow; this.gp = null;
+    const f = this.flow; this.gp = null; this.input.phones?.lineup();
     this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
   }
   /** A friend's challenge (ui/challenge.js), once the racer is picked: its track, or its cup. */
   startChallenge() { const c = this.flow.challenge; if (c.mode === 'cup') this.startCup(c.cupDef); else this.startSingle(c.trackDef.id); }
   startCup(cup, grid = null) {
     if (this._askFlick(() => this.startCup(cup, grid))) return;
+    if (!grid) this.input.phones?.lineup();
     const f = this.flow, tracks = cupTracks(cup), humans = f.racers.map(id => RACER_BY_ID[id]);
     const rivals = grid || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
     const field = [...rivals, ...f.racers];
@@ -458,6 +528,7 @@ export class App {
   restartRace() {
     const config = this.lastConfig;
     if (!config) return;
+    if (this.input.phones && !this.gp && !this.flow.challenge) { this.input.phones.lineup(); config.players = this._players(); }
     this.session?.tally?.end('restart');
     const { autoTrick, smartSteer } = this.save.settings;
     const players = config.players.map(player => ({ ...player, autoTrick, smartSteer }));
@@ -467,7 +538,7 @@ export class App {
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */
   restartCup() { const g = this.gp; if (g) this.startCup(g.cup, g.grid); }
   backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); }); }
-  backToTracks() { this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
+  backToTracks() { if (P.native) this._wake(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.menus.open('tracks'); }); }
   quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
 
   /* ---------- pause ---------- */
@@ -494,6 +565,7 @@ export class App {
       if (cfg.mode === 'timetrial' && session.rec && saved.newBestRace && fastest.kart === session.race.players[0]) this.save.setGhost(cfg.trackId, cfg.cc, session.rec.ghost(fastest.time));
       const st = this.save.data.stats;
       for (const r of humans) { st.coins += r.stats.coins; st.hitsGiven += r.stats.hitsGiven; st.hitsTaken += r.stats.hitsTaken; }
+      this.services?.raceDone(session, results, saved.newBestRace ? fastest : null);   // inside an app: achievements and the Time Trial board
       this.save.write();
     }
     let gp = null;
@@ -505,6 +577,7 @@ export class App {
     }
     for (const h of session.huds) h.setVisible(false);
     session.touch?.setVisible(false); this._lockLandscape(false); document.body.classList.remove('must-turn');
+    if (P.native) this._wake(false);   // an app's keep-awake holds until told (a browser's lock lasts while the results show, as it always has)
     // a single race gets the cup's finish framing on the one results screen (#243)
     if (!gp && cfg.mode === 'race') this._raceFinish({ results, track: def, records });
     else this.menus.reset('results', { results, gp, track: def, records, trialCc: cfg.mode === 'timetrial' ? cfg.cc : null, trialBest: session.trialBest });
@@ -539,6 +612,7 @@ export class App {
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);
     const best = Math.min(...playerRanks), bestPts = standings[best - 1].points, stars = cupStars(best, bestPts, g.tracks.length);
     this.save.recordCup(g.cup.id, g.cc, best, bestPts, stars);
+    this.services?.cupDone();
     track('cup_end', { cup: g.cup.id, cc: g.cc, level: g.level, players: playerRanks.length, rank: best, points: bestPts, stars });
     this.menus.close();
     this.transition(() => {

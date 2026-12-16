@@ -20,6 +20,14 @@ The old address, okgodoit.github.io/Billionaire-Kart, is still published from `m
 
 nginx serves the game's files itself and passes `/api`, `/ws`, `/admin`, and `/healthz` to the app. If the app is down the game still loads and plays offline modes.
 
+The game files include `/.well-known/apple-app-site-association`, which lets the iPhone and iPad app open the game's links. It has no file extension, so the nginx file gives it its JSON type; a host set up before that block was added needs `ops/deploy.sh --setup` once.
+
+Each release also holds two files that nobody links to ([docs/native/offline-updates.md](../docs/native/offline-updates.md)). `race.txt` is the race version: the online server reads it from `/srv/billionaire-kart/current` every two seconds (`Kart:SiteRoot`) and lets only that version race, so a site-only deploy and a rollback count by themselves. `/healthz` shows it as `race`; `null` there means the server cannot read the file and checks nothing. `bundle.json` lists every file with its hash, and the installed apps update from it.
+
+`v/<race version>/` in a release is a complete copy of an older version of the game, kept because a build in an app store carries it and cannot update itself. Everyone who races with such a player loads it for that race. `apps/store-versions.json` lists them, every deploy builds them again, and `/healthz` shows them as `kept`. nginx needs no setup to serve them; the block for `/v/` in its file (apply it once with `ops/deploy.sh --setup`) only sends an address that is no longer kept to the current game. Run `ops/site-deploy/setup.sh` again before the first line goes on the list: the installer from before kept versions loses them when a commit that is still on the host is deployed again, as in a rollback, and stores their shared files twice (about 27 MB for each).
+
+To take back a bad release, revert it on `main` or deploy an older commit by hand (pointing `current` at an older release by hand also takes back its `v/` folder, so a store build added since cannot race until the next deploy). Browsers and apps that have updated to the bad one follow the site back.
+
 ## Deploying
 
 Deploys happen by themselves. After the checks pass on `main`, CI publishes the game files here and to GitHub Pages, and ships the server app too when its sources changed ([site-deploy/README.md](site-deploy/README.md)). The server goes first; if it does not come up healthy the previous one is put back and the game files are not swapped.

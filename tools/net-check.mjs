@@ -32,6 +32,7 @@ if (opt.pages) { await import('./net-pages.mjs'); process.exit(process.exitCode 
 await takeSlot('net-check');
 const only = opt.only ? new Set(String(opt.only).split(',')) : null;
 const STEP = 1 / 60, DELAY = 6, COUNTDOWN_STEPS = 216;
+Math.random = makeRng(4711);   // reconnecting waits a random moment: the same one in every run
 let failures = 0;
 const result = (ok, name, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); return ok; };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -48,9 +49,12 @@ class Sched {
 
 /* A one-way link: ordered like TCP. Each frame may stall (lost and retransmitted), holding up everything behind it. */
 class Link {
-  constructor(sched, rng, { latency = 40, jitter = 0.15, stall = 0, rto = 200 } = {}) { Object.assign(this, { sched, rng, latency, jitter, stall, rto }); this.last = 0; this.cut = false; }
+  constructor(sched, rng, { latency = 40, jitter = 0.15, stall = 0, rto = 200 } = {}) { Object.assign(this, { sched, rng, latency, jitter, stall, rto }); this.last = 0; this.held = null; }
+  /** The network is gone, and nobody is told: what is sent waits, and arrives in one go when it is back. The server
+      skips snapshots for a device with more than 240 frames waiting (Connection.cs). */
+  hold(on) { const h = this.held; this.held = on ? h || [] : null; if (!on) for (const [data, deliver] of h || []) this.send(data, deliver); }
   send(data, deliver) {
-    if (this.cut) return;
+    if (this.held) { if (typeof data === 'string' || this.held.length < 240 || this.isUp) this.held.push([data, deliver]); return; }
     // frames written in the same moment travel in one packet and share its fate
     if (this.sched.t !== this.sentAt) {
       this.sentAt = this.sched.t;
@@ -68,20 +72,20 @@ class Relay {
     this.world = world; this.room = room; this.members = new Map(); this.rejected = 0; this.latest = new Map();
     this.firstHumanFinish = null; this.silenceMs = 2000;
   }
-  attach(id, down) { this.members.delete(id); this.members.set(id, { id, down, droveAt: -Infinity, here: true, rate: [], peak: 0 }); }
+  attach(id, down, sock) { const { peak = 0, rate = [] } = this.members.get(id) || {}; this.members.delete(id); this.members.set(id, { id, down, sock, droveAt: -Infinity, here: true, rate, peak }); }
   /** The socket closed: someone else drives at once. The seat stays. */
   detach(id) { const m = this.members.get(id); m.here = false; this._reassign(); }
   get now() { return this.world.sched.t; }
   sendTo(m, obj) { m.down.send(typeof obj === 'string' || obj instanceof ArrayBuffer ? obj : JSON.stringify(obj)); }
   broadcastRoom() { const s = JSON.stringify({ t: 'room', room: this.room }); for (const m of this.members.values()) this.sendTo(m, s); }
   others(id, data) { for (const m of this.members.values()) if (m.id !== id) this.sendTo(m, data); }
-  receive(id, data) {
-    const m = this.members.get(id); if (!m?.here) return;
+  receive(id, data, sock) {
+    const m = this.members.get(id); if (!m?.here || m.sock !== sock) return;
     m.rate.push(this.now); while (this.now - m.rate[0] >= 1000) m.rate.shift(); m.peak = Math.max(m.peak, m.rate.length);
     if (typeof data !== 'string') {
-      this._touch(m, true);
       const h = readHeader(data), slot = h && this.room.race?.slots[h.slot];
       if (!slot || slot.owner !== id || this.room.phase !== 'race') { this.rejected++; return; }
+      this._touch(m, true);
       this.latest.set(h.slot, { ...h, frame: data });
       this.others(id, data);
       return;
@@ -138,19 +142,30 @@ class Device {
   constructor(world, id, idx, { comesIn = false } = {}) {
     this.world = world; this.id = id; this.idx = idx; this.frozen = false; this.hidden = false; this.held = [];
     this.offset = 1000 * (idx + 1) * 7.3 + 123.4;    // its own clock, unrelated to the server's
-    const w = world, rng = makeRng(31 + idx * 17);
-    this.up = new Link(w.sched, rng, w.link); this.down = new Link(w.sched, rng, w.link);
-    const dev = this;
-    this.transport = {
-      open: true, onopen: null, onmessage: null, onclose: null,
-      send(d) { if (!dev.frozen) dev.up.send(d, x => w.relay.receive(id, x)); },
-      close() {},
-    };
-    w.relay.attach(id, { send: d => this.down.send(d, x => this._deliver(() => this.transport.onmessage?.(x))) });
-    this.conn = new Conn({ transport: () => this.transport, clock: () => w.sched.t + this.offset, schedule: (fn, ms) => w.sched.after(ms, () => this._deliver(fn)), reconnect: false });
+    const w = world; this.rng = makeRng(31 + idx * 17); this.gone = null; this.sockets = 0;
+    this.conn = new Conn({ transport: () => this._socket(), clock: () => w.sched.t + this.offset, schedule: (fn, ms) => w.sched.after(ms, () => this._deliver(fn)) });
     // a page that comes in during the race builds it from the room it is sent, as the game does
     if (comesIn) { const off = this.conn.on('room', m => { off(); this._load(m.room); }); } else this._load(JSON.parse(JSON.stringify(w.relay.room)));
   }
+  /** A connection to the relay. The first is there at once; a later one opens as soon as the network lets it. */
+  _socket() {
+    const w = this.world, id = this.id, dev = this, up = new Link(w.sched, this.rng, w.link), down = new Link(w.sched, this.rng, w.link);
+    up.isUp = true;
+    const t = { open: false, up, down, onopen: null, onmessage: null, onclose: null, send(d) { if (!dev.frozen) up.send(d, x => w.relay.receive(id, x, t)); }, close() { if (dev.opening === t) dev.opening = null; } };
+    const attach = () => w.relay.attach(id, { send: d => down.send(d, x => dev._deliver(() => t.onmessage?.(x))) }, t);
+    if (!this.sockets++) { attach(); t.open = true; } else {
+      t.begin = () => w.sched.after(w.link.latency * 4, () => { if (dev.opening !== t || dev.gone) return; dev.opening = null; attach(); dev._deliver(() => t.onopen?.()); });
+      if (this.gone === 'refused') w.sched.after(5, () => t.onclose?.()); else { this.opening = t; if (!this.gone) t.begin(); }
+    }
+    return this.transport = t;
+  }
+  /** The network goes: 'silent' (nothing arrives and nobody is told) or 'refused' (the connection breaks, and no other can be made). */
+  cut(how) {
+    this.gone = how; const t = this.transport;
+    if (how === 'silent') { t.up.hold(true); t.down.hold(true); } else { this.world.relay.detach(this.id); t.onclose?.(); }
+    this.cutSocket = t;
+  }
+  mend() { this.gone = null; this.cutSocket.up.hold(false); this.cutSocket.down.hold(false); this.opening?.begin(); }
   _load(room) {
     const w = this.world, id = this.id;
     this.race = new Race(NetRace.raceOptions(room, id, RACER_BY_ID, getTrack));
@@ -530,25 +545,50 @@ function watch(dev, slots, from) {
 function checkAway() {
   const START = COUNTDOWN_STEPS + 25 * 60;
   const all = [0, 1, 2, 3, 4, 5, 6, 7], kartsOf = { A: [0, 1, 2, 3, 4, 5, 6], B: [7] };
-  for (const [who, id, seer] of [['guest', 'B', 'A'], ['host', 'A', 'B']]) for (const [what, go, back] of [
+  for (const [who, id, seer] of [['guest', 'B', 'A'], ['host', 'A', 'B']]) for (const [what, go, back, latency = 80] of [
     ['reloads, back after 7 s', w => w.reload(id, 7000), () => {}],
     ['is hidden for 13 s', w => w.dev[id].hide(), w => w.dev[id].show()],
     ['is suspended for 13 s', w => w.dev[id].freeze(), w => w.dev[id].resume()],
+    ['hears nothing for 13 s', w => w.dev[id].cut('silent'), w => w.dev[id].mend()],
+    ['hears nothing for 13 s, on a fast network', w => w.dev[id].cut('silent'), w => w.dev[id].mend(), 4],
+    ['cannot connect for 13 s', w => w.dev[id].cut('refused'), w => w.dev[id].mend()],
   ]) {
-    const w = new World({ latency: 80, stall: 0.01, slots: field() }), slots = kartsOf[id], see = w.dev[seer];
+    const w = new World({ latency, stall: 0.01, slots: field() }), slots = kartsOf[id], see = w.dev[seer];
     w.runTo(START);
     const own = slots.at(-1), was = see.race.karts[own].raceDistance, moves = () => slots.map(s => w.room.race.slots[s].moves || 0);
     const gone = w.dev[id], from = see.net.n;
-    go(w); w.run(13000); back(w);
+    const held = [];       // what the other screen showed in the last 0.3 s: an item that came in that moment is still on its way
     let atReturn = null;   // the kart as the others see it, and as the device that takes it has it, at the moment it changes hands
-    w.run(8000, () => { const d = w.dev[id], k = d.net && d.race.karts[own]; if (!atReturn && k && !k.puppet && (d !== gone || d.net.n > from + 60)) { const o = see.race.karts[own]; atReturn = { rd: [k.raceDistance, o.raceDistance], lap: [k.lap, o.lap], item: [k.item, o.item], v: k.speed }; } return false; });
+    const look = () => { const d = w.dev[id], k = d.net && d.race.karts[own], o = see.race.karts[own]; held.push(o.item); if (!atReturn && d.net && d.took.findLast(t => t.slot === own)?.n > from) { atReturn = { rd: [k.raceDistance, o.raceDistance], lap: [k.lap, o.lap], item: [k.item, o.item], same: held.slice(-75).includes(k.item), v: k.speed }; } return false; };
+    go(w); w.run(13000, look); back(w); w.run(8000, look);
     const seen = watch(see, slots, from), name = `away: the ${who} ${what}`;
     // a hidden page says so, and a closed one is missed at once; a suspended one is missed after the 2 s of silence
-    const limit = what.includes('suspended') ? 2.4 : 0.5;
+    const limit = /suspended|hears nothing/.test(what) ? 2.4 : 0.5;
     result(seen.back < 4 && seen.still < limit, `${name}: on the other screen no kart goes back or stands still again`, `furthest back ${seen.back.toFixed(1)} m, longest still ${seen.still.toFixed(2)} s`);
-    result(!!atReturn && Math.abs(atReturn.rd[0] - atReturn.rd[1]) < 12 && atReturn.rd[0] > was + 150 && atReturn.lap[0] === atReturn.lap[1] && atReturn.item[0] === atReturn.item[1] && atReturn.v > 5,
+    result(!!atReturn && Math.abs(atReturn.rd[0] - atReturn.rd[1]) < 12 && atReturn.rd[0] > was + 150 && atReturn.lap[0] === atReturn.lap[1] && atReturn.same && atReturn.v > 5,
       `${name}: the kart goes on from where its stand-in had it`, atReturn ? `${was.toFixed(0)} m when it left; taken over at ${atReturn.rd[0].toFixed(0)} m (the other screen: ${atReturn.rd[1].toFixed(0)} m), lap ${atReturn.lap.join('/')}, item ${atReturn.item.join('/')}, ${atReturn.v.toFixed(0)} m/s` : 'never taken over');
     result(moves().every(n => n === 2), `${name}: its karts change hands twice, out and back`, moves().join(' '));
+    if (gone.cutSocket) result(w.relay.members.get(id).peak < 400, `${name}: it comes back without a burst the server would cut it off for`, `at most ${w.relay.members.get(id).peak} frames in a second`);
+  }
+  // short silences: nobody stands in for the first, and the second is over before the device gives its socket up
+  for (const ms of [1500, 3000]) {
+    const w = new World({ latency: 80, slots: field() });
+    w.runTo(START);
+    const { A, B } = w.dev, from = B.net.n, sockets = A.sockets;
+    w.relay.members.get('A').peak = 0;
+    A.cut('silent'); w.run(ms); A.mend(); w.run(6000);
+    const seen = watch(B, kartsOf.A, from), peak = w.relay.members.get('A').peak;
+    result(seen.back < 4 && A.sockets === sockets && peak < 400 && kartsOf.A.every(s => A.net.mine.has(s)), `away: the host hears nothing for ${ms / 1000} s: no kart goes back, it keeps its connection, and it drives on`, `furthest back ${seen.back.toFixed(1)} m, ${A.sockets - sockets} new connections, at most ${peak} frames in a second`);
+  }
+  // nobody else in the race: a lost connection stops nothing here, and nothing has to be handed back
+  {
+    const w = new World({ latency: 80, slots: field({ humans: ['A'], cpus: 7 }) });
+    w.runTo(START);
+    const A = w.dev.A, from = A.net.n, was = A.race.karts[7].raceDistance;
+    A.cut('silent'); w.run(13000); const there = A.race.karts[7].raceDistance; A.mend(); w.run(6000);
+    const seen = watch(A, all, from);
+    result(there > was + 200 && seen.back < 4 && seen.still < 1 && A.net.owns(A.race.karts[7]) && w.relay.latest.get(7).step > A.net.n - 30, 'away: a lone player hears nothing for 13 s: the race goes on, and the server has it again afterwards',
+      `${was.toFixed(0)} to ${there.toFixed(0)} m meanwhile, furthest back ${seen.back.toFixed(1)} m, longest still ${seen.still.toFixed(2)} s`);
   }
   // nobody else there to stand in, so the karts stay with the device that has gone: every one goes on from its last snapshot
   for (const [name, id, humans, before] of [
@@ -580,6 +620,27 @@ function checkAway() {
     w.dev.A.freeze(); w.run(ms); w.dev.A.resume(); w.run(4000);
     const peak = w.relay.members.get('A').peak;
     result(peak < 400 && w.dev.A.net.owns(w.dev.A.race.karts[0]), `away: a device with 8 karts that stalls for ${ms / 1000} s stays under the limit of 400 frames a second`, `at most ${peak}`);
+  }
+}
+
+/* ---------- a kart whose driver goes as it reaches the line ---------- */
+function checkLine() {
+  // the other device shows the kart a little past where it was last heard of, which may be over the line: the lap must count
+  for (const trackId of ['silicon-valley', 'apple-park']) {
+    const lost = [], how = []; let runs = 0, over = 0;
+    for (const gap of [12, 9, 7, 5, 3, 2, 1, 0.5]) for (const slot of [0, 7]) {   // a CPU kart, and the player's own
+      const w = new World({ trackId, latency: 60, slots: [...field({ humans: ['H'], cpus: 6 }), { slot: 7, racer: RACERS.at(-1).id, member: 'G', level: null, owner: 'G' }].map((s, i, all) => ({ ...s, slot: i, racer: RACERS[i].id, ...(i === 6 ? { member: 'G', owner: 'G' } : i === 7 ? { member: 'H', owner: 'H' } : {}) })) });
+      const line = w.track.lapLines ? w.track.lapLines[0] : w.track.length, { H, G } = w.dev, k = H.race.karts[slot]; runs++;
+      w.run(120000, () => line - k.raceDistance < gap && k.lap === 1);
+      H.freeze();
+      let took = null; w.run(10000, () => took = G.took.find(t => t.slot === slot));
+      w.run(8000);
+      const there = G.race.karts[slot];
+      if (took?.rd > line) over++;
+      if (there.lap !== 2 || there.raceDistance < line) lost.push(`${slot} at ${gap} m: lap ${there.lap}, ${there.raceDistance.toFixed(0)} m`);
+      how.push(took?.rd - line);
+    }
+    result(!lost.length && over > 2, `line, ${trackId}: a kart whose driver goes as it reaches the line gets its lap`, `${runs - lost.length} of ${runs}; ${over} taken over past the line${lost.length ? '; lost: ' + lost.join(', ') : ''}`);
   }
 }
 
@@ -680,6 +741,18 @@ function checkConn() {
   sched.until(sched.t + 40000);
   result(ok.ready && shut === 0, 'conn: a welcomed socket is never timed out', `ready ${ok.ready}, closed ${shut} times`);
   ok.close();
+  // a page's clock stops while its device sleeps: the next pong puts the estimate right, whatever the best one before it said
+  let slept = 0, link = 20;
+  const timed = () => (t = { open: true, onopen: null, onmessage: null, onclose: null, close() {},
+    send(d) { const m = JSON.parse(d); sched.after(link, () => { const now = sched.t; sched.after(link, () => t.onmessage?.(JSON.stringify(m.t === 'hello' ? { t: 'welcome', you: 'A', now } : { t: 'pong', c: m.c, now }))); }); } });
+  const sleeper = new Conn({ transport: timed, clock: () => sched.t - slept, schedule });
+  sched.until(sched.t + 3000);
+  const before = Math.abs(sleeper.now() - sched.t);
+  slept = 12000; link = 90; sleeper.ping(); sched.until(sched.t + 400);
+  const after = Math.abs(sleeper.now() - sched.t);
+  link = 25; sched.until(sched.t + 6000);
+  result(before < 2 && after < 2 && Math.abs(sleeper.now() - sched.t) < 2, 'conn: a clock that stopped for 12 s is put right by the next answer', `${before.toFixed(0)} ms out before, ${after.toFixed(0)} ms after`);
+  sleeper.close();
 }
 
 const run = async (name, fn) => { if (!only || only.has(name)) await fn(); };
@@ -690,6 +763,7 @@ await run('items', checkItems);
 await run('ownership', checkOwnership);
 await run('tracking', checkTracking);
 await run('race', checkFullRace);
+await run('line', checkLine);
 await run('away', checkAway);
 console.log(failures ? `\nnet-check: ${failures} FAILED` : '\nnet-check: ok');
 process.exit(failures ? 1 : 0);

@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/* Package the desktop app as a plain folder for one OS and architecture (architecture 10.3), from any machine:
+     node scripts/package.mjs <mac|win|linux> <arch> [--skip-game]
+       mac    arm64 | x64 | universal   ->  out/Billionaire Kart-darwin-<arch>/Billionaire Kart.app (unsigned; ad-hoc
+                                            signed when built on a Mac, so it runs here)
+       win    x64                       ->  out/Billionaire Kart-win32-x64/Billionaire Kart.exe (unsigned; icon and
+                                            version resources written in Node, no Wine)
+       linux  x64 | arm64               ->  out/Billionaire Kart-linux-<arch>/billionaire-kart
+   Every package carries the stamped bundled game (resources/game, built from the committed HEAD by build-game.mjs
+   unless --skip-game and a copy is already there), the app icon, the security fuses below, and the bkart:// scheme
+   (macOS: CFBundleURLTypes in Info.plist; Windows: registered by the app at first run; Linux: the app writes its
+   own desktop entry at first run). Output goes to apps/desktop/out (gitignored). Exits non-zero on any failure.
+   CI calls it the same way on each runner. It stops at the folder: making the download archive is CI's step (C1):
+   win32-x64 zip, darwin-universal zip (ditto -c -k --keepParent, to keep the signature and links), linux-x64 tar.gz.
+   Linux: chrome-sandbox here is not setuid (it cannot be, from a plain folder), so where unprivileged user namespaces
+   are blocked (Ubuntu 24.04 and later, by AppArmor) a downloaded folder will not start. The answer is a .deb or
+   AppImage with an AppArmor profile (owner decision); never ship --no-sandbox. */
+import { packager } from '@electron/packager';
+import { flipFuses, getCurrentFuseWire, FuseVersion, FuseV1Options } from '@electron/fuses';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DESKTOP = join(HERE, '..');
+const OUT = join(DESKTOP, 'out');
+const GAME = join(DESKTOP, 'game');
+const pkg = JSON.parse(readFileSync(join(DESKTOP, 'package.json'), 'utf8'));
+
+const OSES = { mac: 'darwin', macos: 'darwin', darwin: 'darwin', win: 'win32', windows: 'win32', win32: 'win32', linux: 'linux' };
+const ARCHES = { darwin: ['arm64', 'x64', 'universal'], win32: ['x64'], linux: ['x64', 'arm64'] };
+const NAME = pkg.productName;                       // "Billionaire Kart": also the userData folder; never change it
+const LINUX_EXE = 'billionaire-kart';
+
+const [osArg, arch] = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const platform = OSES[String(osArg || '').toLowerCase()];
+if (!platform || !ARCHES[platform].includes(arch)) {
+  console.error('usage: node scripts/package.mjs <mac|win|linux> <arch>\n  mac: arm64, x64, universal   win: x64   linux: x64, arm64');
+  process.exit(2);
+}
+const skipGame = process.argv.includes('--skip-game');
+/* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
+const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
+
+/* The files of the app itself (inside app.asar). Everything else in this folder (tests, scripts, the game copy,
+   node_modules: the app has no runtime dependencies) stays out. */
+const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js',
+  '/window.js', '/smoke.js', '/message.js', '/versions.js']);
+const ignore = p => !(p === '' || APP_FILES.has(p));
+
+/* Security fuses (10.3). Cookie encryption is off on Linux: gaming mode on a Steam Deck has no keyring. */
+const fuses = {
+  version: FuseVersion.V1,
+  resetAdHocDarwinSignature: platform === 'darwin',
+  [FuseV1Options.RunAsNode]: false,
+  [FuseV1Options.EnableCookieEncryption]: platform !== 'linux',
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false,
+  [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+  [FuseV1Options.OnlyLoadAppFromAsar]: true,
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
+};
+
+const step = (...a) => console.log('package:', ...a);
+
+// 1. the bundled game: a stamped copy of the committed tree
+if (!skipGame || !existsSync(join(GAME, 'version.txt'))) {
+  step('building the bundled game copy');
+  execFileSync(process.execPath, [join(DESKTOP, 'build-game.mjs')], { stdio: 'inherit' });
+}
+for (const f of ['index.html', 'version.txt', 'bundle.json']) if (!existsSync(join(GAME, f))) throw new Error(`the game copy has no ${f}`);
+if (existsSync(join(GAME, 'assets', 'bliss.jpg'))) throw new Error('the game copy holds the private photo');
+const build = readFileSync(join(GAME, 'version.txt'), 'utf8').trim();
+
+// 2. the app folder
+mkdirSync(OUT, { recursive: true });
+step(`${platform} ${arch}, app ${pkg.version} (${pkg.buildNumber}), game ${build.slice(0, 12)}`);
+const [dir] = await packager({
+  dir: DESKTOP, out: OUT, overwrite: true, platform, arch, name: NAME, quiet: true,
+  tmpdir: join(OUT, '.tmp'),
+  asar: true, prune: true, junk: true, ignore,
+  afterCopy: [({ buildPath }) => {
+    const file = join(buildPath, 'package.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates }, null, 2));
+  }],
+  appVersion: pkg.version,
+  // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)
+  buildVersion: platform === 'win32' ? `${pkg.version}.${pkg.buildNumber}` : String(pkg.buildNumber),
+  appCopyright: `© ${new Date().getUTCFullYear()} ${pkg.author}`,   // DRAFT: the owner names the publisher
+  icon: join(DESKTOP, 'icons', 'icon'),        // .icns on macOS, .ico on Windows
+  extraResource: [GAME, join(DESKTOP, 'icons', 'icon.png')],
+  executableName: platform === 'linux' ? LINUX_EXE : NAME,
+  // macOS
+  appBundleId: 'com.okgodoit.billionairekart', appCategoryType: 'public.app-category.racing-games',
+  protocols: [{ name: NAME, schemes: ['bkart'] }],
+  // Electron's Info.plist asks for more than the game uses, in generic words a player would see if macOS ever asked:
+  // each says what is true for this game (DRAFT strings for the owner). The microphone is always refused (main.js).
+  extendInfo: {
+    NSCameraUsageDescription: 'Scan a friend’s room code.', LSMinimumSystemVersion: '12.0',
+    NSMicrophoneUsageDescription: 'Billionaire Kart doesn’t use the microphone.',
+    NSAudioCaptureUsageDescription: 'Billionaire Kart doesn’t record sound.',
+    NSBluetoothAlwaysUsageDescription: 'Use your Bluetooth controller.',
+    NSBluetoothPeripheralUsageDescription: 'Use your Bluetooth controller.',
+  },
+  // Windows version resources
+  win32metadata: { CompanyName: pkg.author, ProductName: NAME, FileDescription: NAME, InternalName: NAME, OriginalFilename: `${NAME}.exe` },
+});
+step('folder', dir, gameUpdates ? '' : '(never updates its game)');
+
+// 3. fuses on the Electron binary
+const binary = platform === 'darwin' ? join(dir, `${NAME}.app`) : platform === 'win32' ? join(dir, `${NAME}.exe`) : join(dir, LINUX_EXE);
+await flipFuses(binary, fuses);
+const wire = await getCurrentFuseWire(binary);
+step('fuses', Object.entries(wire).filter(([k]) => isNaN(+k) === false).map(([k, v]) => `${FuseV1Options[k]}=${({ 48: 'off', 49: 'on' })[v] ?? v}`).join(' '));
+
+// 4. macOS built on a Mac: sign ad hoc (no identity) so the fused app runs here; a release needs Developer ID and
+//    notarization (10.3). The hardened runtime that notarization requires is on already, with the release entitlements
+//    (entitlements.mac.plist). An ad hoc signature has no team, so macOS would refuse to load Electron's own framework
+//    under it: this build alone also turns library validation off. A Developer ID build must not.
+if (platform === 'darwin' && process.platform === 'darwin') {
+  const release = readFileSync(join(DESKTOP, 'entitlements.mac.plist'), 'utf8');
+  const adhoc = join(OUT, 'entitlements.adhoc.plist');
+  writeFileSync(adhoc, release.replace(/<\/dict>\s*<\/plist>\s*$/, '  <key>com.apple.security.cs.disable-library-validation</key>\n    <true/>\n  </dict>\n</plist>\n'));
+  execFileSync('codesign', ['--force', '--deep', '--options', 'runtime', '--entitlements', adhoc, '--sign', '-', binary], { stdio: 'inherit' });
+  execFileSync('codesign', ['--verify', '--deep', '--strict', binary], { stdio: 'inherit' });
+  step('signed ad hoc (not for distribution)');
+}
+
+if (process.platform !== 'win32') {
+  try { step('size', execFileSync('du', ['-sh', dir], { encoding: 'utf8' }).trim().split('\t')[0]); } catch {}
+}
+console.log(dir);

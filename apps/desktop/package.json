@@ -1,0 +1,23 @@
+{
+  "name": "billionaire-kart-desktop",
+  "productName": "Billionaire Kart",
+  "version": "1.0.0",
+  "description": "Billionaire Kart for Windows, macOS, and Linux",
+  "private": true,
+  "author": "OkGoDoIt",
+  "main": "main.js",
+  "desktopName": "billionaire-kart.desktop",
+  "type": "commonjs",
+  "scripts": {
+    "game": "node build-game.mjs",
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "electron": "45.7.0"
+  },
+  "buildNumber": "1",
+  "gameUpdates": true
+}

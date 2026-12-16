@@ -2,6 +2,7 @@
 User-agent: *
 Disallow: /admin
 Disallow: /api/
+Disallow: /v/
 Allow: /
 
 Sitemap: https://billionaire-kart.okgodoit.com/sitemap.xml

@@ -4,10 +4,15 @@
    Usage: node tools/sim.mjs [--track id] [--races n] [--cc 150] [--level normal] [--quick] [--verbose]
           [--seed n]     another repeatable set of fields and race seeds (default 0, the usual set)
           [--balance]    shipping tracks only, then a table of average finish and win rate per racer
-                         (issue 85: node tools/sim.mjs --balance --races 30 is 240 races) */
+                         (issue 85: node tools/sim.mjs --balance --races 30 is 240 races)
+          [--trial]      a solo Time Trial on each shipping track (or --track id) by the game's autopilot (the 'hard'
+                         AI driving the player's kart, with the Time Trial's three boosts), once with every racer at
+                         --cc (default 150); prints each track's fastest run and the leaderboard floor it gives
+                         (src/content/achievements.js TRIAL_FLOOR_MS: 0.7 of that time, rounded down to the second) */
 import { readdirSync } from 'node:fs';
 import { Track } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
+import { AIDriver } from '../src/race/ai.js';
 import { RACERS } from '../src/content/racers.js';
 import { makeRng } from '../src/core/util.js';
 import { takeSlot } from './slot.mjs';
@@ -16,6 +21,32 @@ await takeSlot('sim');   // a few heavy jobs at a time on this machine: see slot
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { const k = a.slice(2); opt[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } }
+if (opt.trial) {
+  const { TRACKS } = await import('../src/content/tracks.js'), cc = +(opt.cc || 150), floors = {};
+  let missing = 0;
+  for (const def of opt.track ? TRACKS.filter(t => t.id === opt.track) : TRACKS) {
+    const track = new Track(def);
+    let best = null;
+    for (const racer of RACERS) {
+      // as the game's development loop runs it (?auto=1): the player's kart in a Time Trial, driven by AIDriver 'hard'
+      const race = new Race({ track, cc, seed: 18, entries: [{ racer, player: 0, autoTrick: false, assist: { steer: 0 } }], mode: 'timetrial' });
+      const k = race.players[0], pilot = new AIDriver(k, 'hard', makeRng(99));
+      for (let steps = 0; race.state !== 'done' && steps < 60 * 60 * 10; steps++) {
+        race.step(1 / 60, [pilot.think(1 / 60)]);
+        for (const kart of race.karts) kart.events.length = 0;
+        race.events.length = 0;
+      }
+      const t = k.finished && !k.dnfEstimate ? k.finishTime : NaN;
+      if (opt.verbose) console.log(`  ${def.id} ${racer.id}: ${Number.isFinite(t) ? t.toFixed(2) + ' s' : 'did not finish'}`);
+      if (Number.isFinite(t) && (!best || t < best.t)) best = { t, racer: racer.id };
+    }
+    if (!best) { console.log(`${def.id}: no finished run (no floor)`); missing++; continue; }
+    floors[def.id] = Math.floor(best.t * 0.7) * 1000;
+    console.log(`${def.id}: fastest autopilot run ${best.t.toFixed(2)} s (${best.racer}), floor ${floors[def.id]} ms`);
+  }
+  console.log('TRIAL_FLOOR_MS = ' + JSON.stringify(floors));
+  process.exit(missing ? 1 : 0);
+}
 const trackIds = opt.track ? [opt.track] : readdirSync(new URL('../src/tracks/', import.meta.url)).filter(f => f.endsWith('.js') && !(opt.balance && f.startsWith('_'))).map(f => f.replace('.js', ''));
 const races = +(opt.races || (opt.quick ? 2 : 6)), cc = +(opt.cc || 150), level = opt.level || 'normal', seed = +(opt.seed || 0) * 7919;
 const DT = 1 / 60;

@@ -4,6 +4,7 @@ import { fbm, smoothstep } from '../core/util.js';
 
 import { Scenery, partsOf } from '../render/scenery.js';
 import { joinSolids } from '../render/solids.js';
+import { tunnelWallLat } from '../track/trackmesh.js';
 import * as P from '../models/props.js';
 import * as T from '../models/props-boring-tunnel.js';
 import { canvasTex, fitText, whenFontsArrive } from '../render/textures.js';
@@ -477,15 +478,18 @@ export default {
       sc.place(T.workLight(), p.x, p.z, { yaw: faceCentre(p, side), y: p.y });
     }
 
+    // as wide as the arch has room for at the board's top corners, which it would otherwise cut off
     const bannerAt = (at, text, amber = false) => {
+      const i = track.indexAtCp(at), up = 4.1; let w = 11;
+      for (let k = 0; k < 6; k++) w = Math.min(11, 2 * (Math.min(...[1, -1].map(side => Math.abs(tunnelWallLat(track, i, side, up + w * 0.1758)))) - 0.6));
       const p = atPos(at), colors = amber ? { bg: '#f4aa28', fg: '#18202a' } : {};
       const tex = signTex(text, { w: 1280, h: 225, size: 165, ...colors });
-      sc.place(T.hangBanner(tex, { w: 11, h: 1.9 }), p.x, p.z, { yaw: p.yaw + Math.PI, y: p.y + 4.3 });
+      sc.place(T.hangBanner(tex, { w, h: w * 0.1758 }), p.x, p.z, { yaw: p.yaw + Math.PI, y: p.y + up });
     };
     bannerAt(1.85, 'NEXT EXIT: 40 MILES');
     bannerAt(6.08, 'NOT A FLAMETHROWER', true);
     bannerAt(8.15, 'EST. COMPLETION: SOON');
-    bannerAt(10.1, 'AIR SOLD SEPARATELY', true);
+    bannerAt(9.55, 'AIR SOLD SEPARATELY', true);   // ahead of the fans, which would hang in front of it
     bannerAt(13.4, 'LIGHT AT THE END');
 
     // A pair of pressure mains traces the shaft on the climb. The repeated

@@ -7,12 +7,15 @@
    offline) it does nothing or waits. Unsent events are kept in localStorage and go out on a later visit; the
    server ignores anything it has already stored.
 
-   The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
+   In the App Store's edition the player can turn it off: Share play statistics in Options (docs/analytics.md, "The App
+   Store's edition"). Off means nothing is recorded, kept, or sent, and the id is forgotten.
 
-/* Where a race server lives beside the game: the live site, and the development server (server/README.md). */
-export const SERVER_HOSTS = ['billionaire-kart.okgodoit.com', 'localhost:5210', '127.0.0.1:5210', 'localhost:5211', '127.0.0.1:5211', 'localhost:5212', '127.0.0.1:5212', 'localhost:5240', '127.0.0.1:5240'];   // 5212 and 5240: more local servers, while another session's test holds 5211
+   The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
+import P from '../platform/platform.js';
+import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
+const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
 const SEND_MS = 10000;       // queued events wait at most this long
 const BEAT_MS = 60000;       // with nothing queued, a visible game still says it is open this often
@@ -48,30 +51,53 @@ const store = (key, value) => { try { if (value == null) localStorage.removeItem
 /** What can be known about this visit without asking the game: where it came from and what it is running on. */
 function describe() {
   const q = new URLSearchParams(location.search);
+  const moved = q.has('go') && lastMove.get() !== null;   // the page reloaded itself for a new version (src/ui/online.js): the same player, carrying on
   let ref = document.referrer || '', came = null;
   // the website's front page stands between a link and the game: it notes who sent the visitor (src/site/home.js)
   try { if (ref && new URL(ref).host === location.host) came = JSON.parse(sessionStorage.getItem('bk-came-from')); sessionStorage.removeItem('bk-came-from'); } catch { /* no storage, or not ours */ }
   const from = new URLSearchParams(typeof came?.query === 'string' ? came.query : ''), tag = k => short(q.get(k) || from.get(k), 80);
   if (typeof came?.ref === 'string') ref = came.ref;
-  let landing = q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
+  let landing = moved ? 'resume' : q.has('room') ? 'room' : q.has('c') ? 'challenge' : 'home';
   try { const r = ref && new URL(ref); if (landing === 'home' && r && r.host === location.host && r.pathname.startsWith('/t/')) landing = 'track-page'; } catch { /* not an address */ }
   const coarse = matchMedia('(pointer: coarse)').matches, w = screen.width, h = screen.height;
   return {
-    landing, ref: short(ref, 300),
+    landing, ref: moved ? undefined : short(ref, 300),
     // the shared result or the room whose link brought this visit: who sent it is worked out from these
-    share: short(q.get('c'), 16), room: short(q.get('room'), 8),
+    share: short(q.get('c'), 16), room: moved ? undefined : short(q.get('room'), 8),
     utm_source: tag('utm_source'), utm_medium: tag('utm_medium'), utm_campaign: tag('utm_campaign'),
     lang: short(navigator.language, 16), tz: short(Intl.DateTimeFormat().resolvedOptions().timeZone, 64), tzo: -new Date().getTimezoneOffset(),   // tzo: minutes ahead of UTC
     screen: [w, h], view: [innerWidth, innerHeight], dpr: Math.round((devicePixelRatio || 1) * 100) / 100,
-    touch: coarse, device: !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',
+    touch: coarse, device: P.native ? P.form : !coarse ? 'desktop' : Math.min(w, h) < 600 ? 'phone' : 'tablet',   // an app says what it is
     cores: navigator.hardwareConcurrency || undefined, mem: navigator.deviceMemory || undefined, net: short(navigator.connection?.effectiveType, 12),
     webdriver: navigator.webdriver === true || undefined,
     cached: !!navigator.serviceWorker?.controller || undefined,   // the game's files came from this device, not the network
   };
 }
 
+/** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
+export const mayChoose = P.edition === 'store';
+let declined = false, listening = false;
+try { declined = mayChoose && localStorage.getItem(CHOICE) === '0'; } catch { /* no storage: the switch lasts as long as the page */ }
+/** Whether statistics are shared, as the player left the switch. */
+export const sharing = () => !declined;
+/** The switch in Options. Off forgets who this device was, so turning it on again is a new visitor's first visit. */
+export function share(yes) {
+  if (!mayChoose || yes === sharing()) return;
+  declined = !yes;
+  try { if (yes) localStorage.removeItem(CHOICE); else localStorage.setItem(CHOICE, '0'); } catch { /* as above */ }
+  try { if (yes) start(); else forget(); } catch { on = false; }
+}
+/** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
+function forget() {
+  on = false; ctx = null; queue = []; older.length = 0;
+  seq = active = errors = failures = 0;
+  clearTimeout(saveTimer); saveTimer = 0;
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
+}
+
 function start() {
-  if (typeof window === 'undefined' || !SERVER_HOSTS.includes(location.host)) return;
+  if (typeof window === 'undefined' || !hasServer()) return;
+  if (!sharing()) return forget();
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
@@ -88,6 +114,10 @@ function start() {
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
+  // which build this is: the live site and an app's copy both name their commit
+  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+  if (listening) return;   // turned off and on again: the page is already watched
+  listening = true;
   setInterval(tick, TICK_MS);
   // the page going away is the last chance to send; whatever does not make it is kept for the next visit
   const leave = () => {
@@ -109,8 +139,6 @@ function start() {
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
   // the player deleted their online data in another tab: this one has nothing left to say for that visitor either
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
-  // which build this is: only the live site publishes its commit
-  if (location.host === SERVER_HOSTS[0]) fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
 }
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
@@ -140,7 +168,7 @@ function fault(message, error, where) {
 /** Seconds the game has been on screen this visit. */
 function clock() {
   const t = now();
-  if (!document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  if (on && !document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
   lastTick = t;
 }
 
@@ -160,19 +188,26 @@ function save() {
 }
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 
+/** From an app's copy this is a plain cross-origin post: a header of our own would need a question first, which a page
+    that is going away cannot wait for. */
+const send = body => P.mode === 'bundled' ? fetch(P.liveOrigin + ENDPOINT, { method: 'POST', body, credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'text/plain' } })
+  : api(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } });
+
 async function flush() {
   if (!on || sending) return;
   sending = true;
   let again = false;
   try {
+    const { visitor } = ctx;
     const job = older[0] || null, source = job ? job.e : queue;
     let events = source.slice(0, MAX_BATCH), body;
-    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, e: events });
+    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
     for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
     lastSend = now();
     let status = 0;
-    try { status = (await fetch(ENDPOINT, { method: 'POST', body, credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'text/plain' } })).status; }
+    try { status = (await send(body)).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
+    if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
     const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
     // a server that keeps failing on one batch never gets to hold up the ones behind it
     const stuck = status >= 500 && ++refusals >= MAX_REFUSALS;
@@ -218,14 +253,7 @@ export function context(more) {
 }
 
 /** This device's statistics may be on the server (src/core/erase.js asks, to know whether there is anything to delete). */
-export const hasVisitor = () => typeof location !== 'undefined' && SERVER_HOSTS.includes(location.host) && UUID.test(load(KEY)?.visitor || '');
-
-/** Stop recording for this visit and forget who this device is, here. The next visit is a stranger's first. */
-function forget() {
-  on = false; queue = []; older.length = 0;
-  clearTimeout(saveTimer); saveTimer = 0;
-  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
-}
+export const hasVisitor = () => typeof location !== 'undefined' && hasServer() && UUID.test(load(KEY)?.visitor || '');
 
 /** Delete this device's statistics: `ask(visitor)` has the server do it, and throws if it did not, which leaves all as
     it was. Nothing is sent meanwhile, or a batch on its way could arrive after the deletion and be kept. */

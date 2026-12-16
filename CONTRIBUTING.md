@@ -37,7 +37,7 @@ If you touched the HUD or the touch controls, or any text painted onto a sign, a
 
 ```bash
 node tools/hud-check.mjs        # the HUD at fourteen screen shapes with the longest text it can show: prints "hud-check: ok"
-node tools/text-check.mjs       # sign text on every track: nothing squashed or cut off
+node tools/text-check.mjs       # sign text on every track, and the longest names on every screen: nothing squashed, shortened, or cut off
 ```
 
 If you placed signs, boards, posters, or anything near them (trees, stands, walls), also run:

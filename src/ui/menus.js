@@ -13,8 +13,13 @@ import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/k
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
-import { track } from '../core/tally.js';
+import { track, sharing } from '../core/tally.js';
+import P from '../platform/platform.js';
+import { siteOrigin, SITE } from '../core/server.js';
+import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
+import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
+import { joinScreen, KINDS } from './join.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -22,6 +27,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
   return e;
 };
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 
 /* The Controller panel's pad picture (issue #194): one generic gamepad, drawn
@@ -51,6 +57,8 @@ const PAD_SVG = `<svg class="pad-svg" viewBox="0 0 360 216" role="img" aria-labe
 </svg>`;
 const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
+/** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
+const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
 /* Cup art: a gold, silver, or bronze trophy for a podium finish, and a three-star rating. */
 const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', src: `assets/ui/trophy-${['gold', 'silver', 'bronze'][rank - 1]}.webp`, alt: '' }) : null;
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
@@ -70,15 +78,44 @@ function recordBadges(records) {
   return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, 'New best time' + by(records.raceBy)), lap && h('div', { class: 'badge' }, 'New best lap' + by(records.lapBy)));
 }
 
+/* Where an arrow goes, on every screen: from `from` to one of the other buttons in `all`, or null to stay put.
+   Left and right stay in the row: only a button beside this one, never one above or below it.
+   Up and down go to the nearest row straight above or below, and in it to the button nearest the middle; only where
+   nothing is straight that way, to one off to the side. A button on a card (your name on the Online card, your racer in
+   a room) is straight above or below everything the card is, so no card on the way is passed over.
+   Two boxes are in one row (or one column) when they share at least a quarter of the smaller one's height (or width). */
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const shared = (a, b, c, d) => Math.min(b, d) - Math.max(a, c) >= Math.min(b - a, d - c) / 4;
+const inRow = (a, b) => shared(a.top, a.bottom, b.top, b.bottom), inColumn = (a, b) => shared(a.left, a.right, b.left, b.right);
+function nextFocus(from, all, dir) {
+  const ahead = dir === 'right' || dir === 'down' ? 1 : -1, r = from.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+  const nearest = (list, far) => list.reduce((a, b) => (!a || far(b) < far(a) - 1 ? b : a), null);   // of two as near, the first
+  const boxes = all.filter(e => e !== from).map(e => ({ e, q: e.getBoundingClientRect() }));
+  if (dir === 'left' || dir === 'right') {
+    const along = ({ q }) => ((q.left + q.right) / 2 - cx) * ahead;
+    return nearest(boxes.filter(b => inRow(r, b.q) && along(b) >= 4), along)?.e || null;
+  }
+  const that = boxes.filter(({ q }) => !inRow(r, q) && ((q.top + q.bottom) / 2 - cy) * ahead >= 4);
+  const straight = that.filter(({ e, q }) => { const card = e.closest('.panel, .join-slot'); return inColumn(r, card && !card.contains(from) ? card.getBoundingClientRect() : q); });
+  const way = straight.length ? straight : that, row = nearest(way, ({ q }) => (ahead > 0 ? q.top - r.bottom : r.top - q.bottom));
+  return row && nearest(way.filter(b => inRow(row.q, b.q)), ({ q }) => Math.max(0, q.left - cx, cx - q.right)).e;
+}
+
 export class Menus {
   constructor(app) {
     this.app = app; this.layer = h('div', { class: 'menu-layer' }); app.ui.appendChild(this.layer);
+    // a TV's sizes, also for a phone's game while it plays on one (Play on TV)
+    const onTv = () => this.layer.classList.toggle('tv', P.form === 'tv' || P.display.using === 'external');
+    onTv(); P.on('display', onTv);
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');
       if (target && this.screen?.el.contains(target)) this.focus(target, false);
     });
     this.layer.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-f]'); if (t && t !== this.focusEl && e.pointerType === 'mouse' && !t.hasAttribute('data-nohover')) this.focus(t, false); });
+    // inside an app, a touch player feels every choice once as the finger lifts, and a way back (the Back button, or a
+    // button marked data-back) as Back and nothing else; a browser sends nothing (src/platform/haptics.js)
+    this.layer.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && !b.disabled) app.haptics?.ui(b.matches('.back, [data-back]') ? 'uiBack' : 'uiConfirm'); }, true);
     // screens that frame the 3D scene (racer select, podium) re-measure when the layout changes
     app.gfx.resizeHooks.add(() => requestAnimationFrame(() => this.screen?.onLayout?.()));
   }
@@ -87,7 +124,13 @@ export class Menus {
 
   /* ---------- screen plumbing ---------- */
   open(name, params = {}, { replace = false } = {}) {
-    if (this.screen && !replace) this.stack.push(this.screen.spec);
+    if (this.screen && !replace) {
+      // Back to this screen puts the focus where it was (the button that opened the next one), for every input alike
+      // (never moved, the ring still marks the screen's own first choice, which may be another by then: a room's Start)
+      const spec = this.screen.spec, at = this.focusEl === this.screen.first ? -1 : [...this.screen.el.querySelectorAll('[data-f]')].indexOf(this.focusEl);
+      if (at >= 0) spec.focusAt = at; else delete spec.focusAt;
+      this.stack.push(spec);
+    }
     this._mount({ name, params });
   }
   back() {
@@ -111,14 +154,19 @@ export class Menus {
   }
   _doMount(spec) {
     if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
+    P.state(P.native && this.app.services ? this.app.services.state(spec.name) : { screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up, and for which way of playing (nothing in a browser; a new screen in a flow joins FLOW_SCREENS in src/platform/services.js)
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
     this._scrollHint(def);
-    const first = def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
+    const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
+    delete spec.focusAt;
+    const first = (was && !was.disabled && !was.hidden ? was : null) || def.el.querySelector('[data-f][data-default]') || def.el.querySelector('[data-f]:not(.back):not(:disabled)') || def.el.querySelector('.back');
+    def.first = first === was ? null : first;
     if (first) this.focus(first, false);
     def.onOpen?.(); def.onLayout?.();
+    if (spec.name === 'title' || spec.name === 'main') this.app.raceBehind();
     this.app.showroom?.setShown(!!def.stage);   // the turntable karts appear only on screens that place them
     if (def.onLayout) requestAnimationFrame(() => { if (this.screen === def) def.onLayout(); });   // again once fonts and images have settled the layout
   }
@@ -144,67 +192,100 @@ export class Menus {
   handle(action, device) {
     const s = this.screen; if (!s) return false;
     if (s.onAction && s.onAction(action, device) === true) return true;
-    if (action === 'back' || action === 'pause') { this.back(); return true; }
+    if (action === 'back' || action === 'pause') {
+      if (s.leaveBy) { if (action === 'back') this._leaveBy(s.leaveBy); return true; }
+      this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
+      return true;
+    }
     if (action === 'confirm') { if (this.focusEl) { this.app.audio?.ui('select'); this.keyClick = true; try { this.focusEl.click(); } finally { this.keyClick = false; } } return true; }
     if (['up', 'down', 'left', 'right'].includes(action)) { this._move(action); return true; }
     return false;
+  }
+  /** Back on a screen of results, which nothing lies behind (def.leaveBy: { button, ask }). It is answered only in the
+      apps where Back is the device's own button, the way out of every screen (P.systemBack): it presses the button that
+      leaves, or with `ask` only moves the ring there, so one press never loses a cup or a room. Elsewhere it does
+      nothing there, and neither does the pause button anywhere. */
+  _leaveBy({ button, ask }) {
+    if (!P.systemBack || this.app.wipe?.active) return;
+    if (ask) return this.focus(button);
+    this.app.audio?.ui('back'); button.click();
   }
   _move(dir) {
     const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
     if (!all.length) return;
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
-    // From a volume minus or plus, horizontal movement reaches its partner
-    // before a nearby button in a different settings row.
-    const volume = this.focusEl.closest('.volume');
-    if (volume && (dir === 'left' || dir === 'right')) {
-      const pair = volume.querySelectorAll('button'), next = pair[dir === 'left' ? 0 : 1];
-      if (this.focusEl !== next) return this.focus(next);
-    }
     // value controls respond to left/right themselves
     if ((dir === 'left' || dir === 'right') && this.focusEl.hasAttribute('data-adjust') && getComputedStyle(this.focusEl.parentElement).display !== 'grid') { this.focusEl.dispatchEvent(new CustomEvent('adjust', { detail: dir === 'right' ? 1 : -1 })); return; }
-    const r = this.focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
-    let best = null, bs = Infinity;
-    for (const e of all) {
-      if (e === this.focusEl) continue;
-      const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy;
-      const along = ex * dx + ey * dy; if (along < 4) continue;
-      const across = Math.abs(ex * dy) + Math.abs(ey * dx);
-      const score = along + across * 2.4;
-      if (score < bs) { bs = score; best = e; }
-    }
-    if (best) this.focus(best);
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0, from = this.focusEl, r = from.getBoundingClientRect();
+    // straight back the way the ring just came: to the button it came from
+    const was = this.lastMove?.to === from && this.lastMove.dir === OPPOSITE[dir] && all.includes(this.lastMove.from) ? this.lastMove.from : null;
+    const best = was || nextFocus(from, all, dir);
+    if (dy && this._scrollFor(dy, r, best)) return;
+    if (best) { this.focus(best); this.lastMove = { from, to: best, dir }; }
   }
-  btn(label, onClick, { cls = '', def = false, sub = null, icon = null } = {}) {
-    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
+  /* Up and down read a list that has nothing to focus in it (Records, How to play, the results, the Rich List) with
+     a controller, a D-pad, or the keys: a list with more rows that way scrolls before the focus moves past it, then the
+     screen itself scrolls where there is nothing left to move to, or where the move would jump more than a screenful.
+     Down scrolls only a list below the focus. Up scrolls any list read down from, on purpose: these lists sit below
+     the controls that open them (the Records and Rich List chips), so Up reads back to the first row before the focus
+     leaves, and a list is never left scrolled where no press could bring it back. Back (B) leaves at once. */
+  _scrollFor(dy, from, best) {
+    const sc = this.screen.el, more = e => dy > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0;
+    const step = e => this._scrollBy(e, dy * Math.max(40, Math.round(e.clientHeight * 0.6)));
+    const to = best?.getBoundingClientRect();
+    for (const e of sc.querySelectorAll('*')) {
+      if (e.scrollHeight <= e.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(e).overflowY) || !more(e)) continue;
+      if ([...e.querySelectorAll('[data-f]')].some(f => f.offsetParent !== null)) continue;   // its rows take the focus themselves
+      const q = e.getBoundingClientRect();
+      if (dy > 0 ? q.bottom > from.bottom && (!to || to.top >= q.bottom - 1) : !to || to.bottom <= q.top + 1) { step(e); return true; }
+    }
+    if (!more(sc)) return false;
+    if (!to) { step(sc); return true; }
+    const view = sc.getBoundingClientRect(), need = dy > 0 ? to.bottom - view.bottom : view.top - to.top;
+    if (need > sc.clientHeight * 0.85) { step(sc); return true; }
+    return false;
+  }
+  _scrollBy(e, top) { e.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  btn(label, onClick, { cls = '', def = false, sub = null, icon = null, back = false } = {}) {   // back: it only leaves what is open (Back, Cancel, Done)
+    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, 'data-back': back, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
-  shareButton(result) {
-    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? location.origin : null;
+  shareButtons(result) {
+    if (P.form === 'tv') return [];   // nothing to share from on a TV
+    const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: 'Picture saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
-    const b = this.btn('Share', async () => {
-      const label = b.querySelector('.btn-label');
-      if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
-      const how = p ? await mod.sharePrepared(p) : failed ? 'failed' : 'preparing';
-      track('share', { how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
-      if (SAY[how]) { label.textContent = SAY[how]; clearTimeout(b.t); b.t = setTimeout(() => { label.textContent = 'Share'; }, how === 'preparing' ? 1200 : 2600); }
-    });
-    b.classList.add('share');
-    return b;
+    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const button = (word, act) => {
+      const b = this.btn(word, async () => {
+        const label = b.querySelector('.btn-label');
+        if (!p) { const retry = failed, ask = prepare(); if (retry) await ask; }
+        const how = p ? await act(p, b) : failed ? 'failed' : 'preparing';
+        track('share', { how: how === 'photos' ? 'saved' : how, id: p?.url ? p.id : undefined, mode: result.mode, track: result.track?.id, cup: result.cup?.id, cc: result.cc, rank: result.rank, racer: result.racer?.id });
+        if (SAY[how]) {   // the answer stands in the button for a moment, on two lines if need be; the button and its neighbors keep their size
+          clearTimeout(b.t); if (!b.style.width) { b.style.width = b.offsetWidth + 'px'; b.style.height = b.offsetHeight + 'px'; } b.classList.add('said'); label.textContent = SAY[how];
+          b.t = setTimeout(() => { label.textContent = word; b.classList.remove('said'); b.style.width = b.style.height = ''; }, how === 'preparing' ? 1200 : 2600);
+        }
+      });
+      b.classList.add('share');
+      return b;
+    };
+    const out = [button('Share', (q, el) => mod.sharePrepared(q, el))];
+    // inside an app that can put a picture in the player's photos, the card can go there too
+    if (P.has('saveImage')) out.push(button('Save picture', q => mod.savePrepared(q)));
+    return out;
   }
   cupShare(cup, standings, best) {
     const me = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best) || standings.find(s => s.isPlayer);
     if (!me) return null;
     const tracks = cupTracks(cup);
-    return this.shareButton({ racer: me.racer, rank: best, fieldSize: standings.length, points: me.points, cup, track: { id: tracks[tracks.length - 1] }, cc: this.app.gp?.cc, mode: 'cup' });
+    return this.shareButtons({ racer: me.racer, rank: best, fieldSize: standings.length, points: me.points, cup, track: { id: tracks[tracks.length - 1] }, cc: this.app.gp?.cc, mode: 'cup' });
   }
 
   /* ---------- title ---------- */
@@ -218,17 +299,19 @@ export class Menus {
     let challenge = null;
     const go = () => {
       if (this.screen?.el !== el) return;
-      if (coarse) A.fullscreen(true); A.audio?.unlock?.(); A.audio?.ui('start'); A.audio?.say?.('title', { force: true, delay: 0.25 }); this.reset('main');
+      if (coarse && P.fullscreen.supported) A.fullscreen(true); A.audio?.unlock?.(); A.audio?.ui('start'); A.audio?.say?.('title', { force: true, delay: 0.25 }); this.reset('main');
       const room = roomNow(); if (room) return A.goOnline({ room });
       if (challenge) { A.challengeAsk = Promise.resolve(null); const q = new URLSearchParams(location.search); q.delete('c'); history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '')); this.raceChallenge(challenge); }
     };
     const card = h('div', { class: 'challenge', hidden: true }), press = h('div', { class: 'press' });
     const label = () => {
-      const room = roomNow(), tap = coarse ? 'Tap' : 'Press any button';
-      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : coarse ? 'Tap to start' : 'Press any button';
+      // the words follow what the player holds: a touch screen in hand says Tap, a controller, a remote, or keys say Press
+      const room = roomNow(), touch = primaryInput() === 'touch', tap = touch ? 'Tap' : 'Press any button';
+      press.textContent = room ? `${tap} to join room ${room}` : challenge ? `${tap} to race` : touch ? 'Tap to start' : 'Press any button';
     };
-    A.challengeAsk?.then(c => {
-      if (!c || !card.isConnected) return;
+    const asked = A.challengeAsk;
+    asked?.then(c => {
+      if (!c || !card.isConnected || asked !== A.challengeAsk) return;
       challenge = c;
       track('challenge_open', { id: c.id, mode: c.mode, track: c.track || undefined, cup: c.cup || undefined, cc: c.cc });
       const [goal, where] = challengeLines(c);
@@ -242,7 +325,7 @@ export class Menus {
     label();
     // in a phone browser the get-the-app sheet comes first; its "Play in Safari" is this same first tap
     autoInstall({ room: roomNow() || null, onPlay: go, when: () => this.screen?.el === el });
-    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: label };
+    return { el, onAction: a => { if (a !== 'mute') go(); return true; }, onBack: () => false, onRoomLink: () => { challenge = null; card.hidden = true; label(); } };
   }
   /** Race a friend's challenge: pick a racer, then straight onto its track (or into its cup) at its engine class. */
   raceChallenge(c) {
@@ -256,6 +339,10 @@ export class Menus {
     const A = this.app;
     const start = mode => { A.flow = { mode, players: 1 }; this.open('players'); };
     const row = h('div', { class: 'row' }, this.btn('How to play', () => this.open('howto'), { cls: 'small' }), this.btn('Options', () => this.open('options'), { cls: 'small' }), this.btn('Records', () => this.open('records'), { cls: 'small' }));
+    // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here, after asking; a browser tab and a phone
+    // have their own way out. Four small buttons go two by two on an upright window (styles/portrait.css).
+    const quits = P.has('quit');
+    if (quits) { row.appendChild(this.btn('Quit', () => this.open('quit'), { cls: 'small' })); row.classList.add('four'); }
     /* install guidance (src/ui/install.js): a persistent Get the app button in the row, present only where
        installing is actually possible (the sheet itself opens on the title, once per visit); it redraws if the
        browser hands us its install prompt while the menu is up */
@@ -272,11 +359,11 @@ export class Menus {
     const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
     const drawOnline = state => {
       onlineBtn.hidden = state !== 'ok' && state !== 'old';
-      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? 'A new version is ready. Reload.' : 'Friends, strangers, and CPUs';
-      onlineBtn.closest('.main-nav')?.classList.toggle('no-online', onlineBtn.hidden);
+      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
+      const nav = onlineBtn.closest('.main-nav');
+      nav?.classList.toggle('no-online', onlineBtn.hidden);
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
     };
-    drawOnline(A.onlineState);
     // a later answer (a retry, the network coming back) shows or hides the button in place; focus stays where it is
     const onState = state => { if (onlineBtn.isConnected) drawOnline(state); };
     A.onOnlineState = onState;
@@ -289,52 +376,76 @@ export class Menus {
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
         row));
+    drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
     return { el, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+  }
+  /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
+  s_quit() {
+    const el = h('div', {}, h('div', { class: 'panel narrow' },
+      h('h1', {}, 'Quit the game?'),
+      this.btn('Quit', () => P.quit(), { cls: 'danger' }),
+      this.btn('Cancel', () => this.back(), { def: true, back: true })));
+    return { el };
   }
 
   /* ---------- how many players, and who holds what ---------- */
   s_players() {
     const A = this.app;
+    // one player with nothing to drive with here (a TV, and no controller) joins with a phone
+    const bare = () => !A.input.pads().length && !hasKeyboard() && !(P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
     const pick = n => {
       A.flow.players = n;
-      if (n === 1) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
+      if (n === 1 && !(A.canPair() && bare())) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
     };
     const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
-    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards));
+    const kinds = h('div', { class: 'pj-with' }, h('span', {}, h('i', { html: KINDS.phone }), h('b', {}, 'Phones')), h('span', {}, h('i', { html: KINDS.pad }), h('b', {}, 'Controllers')));
+    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), kinds);
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
-      const touchOnly = matchMedia('(pointer: coarse)').matches && !A.input.pads().length;
+      // one player only when nobody else has anything to hold: no controllers, and no keyboard (in a browser, a touch screen)
+      const touchOnly = !A.canPair() && !A.input.pads().length && (P.native ? !hasKeyboard() : matchMedia('(pointer: coarse)').matches);
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
+      kinds.hidden = !A.canPair(); head.classList.toggle('pj-head', A.canPair());
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
     };
     const prevPads = A.input.onPads;
     const onPads = () => { prevPads?.(); refresh(); };
     A.input.onPads = onPads;
+    // in an app a keyboard counts from its first key press: open the cards then, before the press itself moves the focus
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); refresh(); };
+    addEventListener('keydown', onKey, true);
+    A.onOnlineState = refresh; A.checkOnline();
     refresh();
-    return { el, onClose: () => { if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
+    return { el, onClose: () => { removeEventListener('keydown', onKey, true); if (A.input.onPads === onPads) A.input.onPads = prevPads; } };
   }
 
   s_join({ n }) {
+    if (this.app.canPair()) return joinScreen(this, h, PLAYER_COLORS);   // phones can play too
     const A = this.app, joined = [];
     const list = h('div', { class: 'join-list' });
     const draw = () => {
       const keys = d => {
         const k = A.input.keyBinds[d];
         if (k) return `${keyName(k.left[0])} / ${keyName(k.right[0])} steer · ${keyName(k.gas[0])} go · ${keyName(k.drift[0])} drift · ${keyName(k.item[0])} item`;
-        const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id), key = a => describePadBind(A.input.padBinds, a, family);
+        const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
         return `${key('accelerate')} go · ${key('drift')} drift · ${key('item')} item`;
       };
       list.replaceChildren(...Array.from({ length: n }, (_, i) => h('div', { class: 'join-slot' + (joined[i] ? ' in' : ''), style: `--pc:${PLAYER_COLORS[i]}` }, h('b', {}, `P${i + 1}`), h('span', {}, joined[i] ? [DEVICE_LABEL[joined[i]] || joined[i], h('small', {}, keys(joined[i]))] : i === joined.length ? 'Press a button to join' : 'Waiting'))));
     };
     draw();
-    const el = h('div', {}, this.header('Join the race', `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.`), list);
+    // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
+    const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
+    const head = this.header('Join the race', how()), el = h('div', {}, head, list);
+    // the keyboard sentence appears with the first key press, as on the players screen
+    const onKey = () => { if (!hasKeyboard()) return; removeEventListener('keydown', onKey, true); head.querySelector('p').textContent = how(); };
+    addEventListener('keydown', onKey, true);
     return {
-      el, onAction: (a, dev) => {
+      el, onClose: () => removeEventListener('keydown', onKey, true), onAction: (a, dev) => {
         if (a === 'back') return false;
         if (a !== 'confirm' && a !== 'pause') return true;
         if (dev === 'kb') return true;
@@ -383,13 +494,13 @@ export class Menus {
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
     const stage = h('div', { class: 'r-stage' });
-    const el = h('div', {}, this.header(heading || (n > 1 ? `Player ${player + 1}: pick your racer` : 'Pick your racer')),
+    const el = h('div', {}, ...(heading || n < 2 ? [this.header(heading || 'Pick your racer')] : [this.header(`Player ${player + 1}`, 'Pick your racer')]),   // who, and then what: on one line it ran over the racer on the turntable
       h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
     return {
       el, onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
       // on a short upright screen the portraits and the card take the height; the turntable steps aside rather than show as a sliver
       stage: true, onLayout: () => { const r = stage.getBoundingClientRect(), room = r.height >= 90 && r.width >= 90; A.showroom?.setShown(room); if (room) A.showroom?.setStage(r); },
-      onBack: () => { flow.racers.length = player; },
+      onBack: () => { if (!onChoose) flow.racers.length = player; },
     };
   }
 
@@ -440,24 +551,31 @@ export class Menus {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); } },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
-      const say = () => { focused = t; sub.textContent = t.tagline || '\u00a0'; };
-      card.addEventListener('menufocus', say); card.addEventListener('pointerenter', say);
+      card.addEventListener('menufocus', () => { focused = t; sub.textContent = t.tagline || '\u00a0'; nameShare(); });
       return card;
     });
-    // Share the focused track: the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
-    const shareTrack = this.btn('Share track', async () => {
+    // Share the track with the ring, named on the button (the list may have scrolled it away): the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
+    const shareTrack = this.btn('', async () => {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
       const url = trackShareUrl(t.id);
+      if (P.has('share')) {   // inside an app: its own share sheet
+        const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
+        if (how === 'shared' || how === 'cancelled') return;
+        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
+        return;
+      }
       if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return; } catch (e) { if (e?.name === 'AbortError') return; /* no share sheet after all: fall through to the clipboard */ } }
       let how = 'Link copied';
       try { await navigator.clipboard.writeText(url); } catch {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
       }
-      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(() => { label.textContent = 'Share track'; }, 2000);
+      label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
     }, { cls: 'small' });
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), h('div', { class: 'foot' }, shareTrack)) };
+    const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
+    nameShare();
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
   }
 
   /* ---------- pause ---------- */
@@ -468,7 +586,7 @@ export class Menus {
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
     const el = h('div', {}, h('div', { class: 'panel narrow' + (turn ? ' turn' : lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { def: true })]
-        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, 'Turn your phone sideways'), h('p', { class: 'turn-sub' }, 'The race is paused.'), this.btn('Resume anyway', () => A.resume(), { def: true })] : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
+        : turn ? [h('div', { class: 'turn-phone', 'aria-hidden': 'true' }), h('h1', {}, `Turn your ${handheldWord()} sideways`), h('p', { class: 'turn-sub' }, 'The race is paused.'), this.btn('Resume anyway', () => A.resume(), { def: true })] : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       this.btn('Restart race', () => A.restartRace()), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
@@ -520,9 +638,12 @@ export class Menus {
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
         h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
+    // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
+    const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
     const buttons = gp
-      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true })]
-      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), this.btn('Main menu', () => A.quitToMenu())];
+      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true }), leave].filter(Boolean)
+      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), leave];
+    const leaveBy = { button: leave || buttons[0], ask: !!gp };
     // Share: the best human finish as a poster with a headline, ready before the tap (see ui/share.js)
     const me = humans.slice().sort((a, b) => a.rank - b.rank)[0];
     if (me) {
@@ -532,7 +653,7 @@ export class Menus {
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
         if (diff > 0) delta = diff < 10 ? `${diff}\u00a0ms` : `${(diff / 1000).toFixed(2)}\u00a0s`;
       }
-      buttons.splice(1, 0, this.shareButton({
+      buttons.splice(1, 0, ...this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,
         cc: trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
       }));
@@ -540,6 +661,7 @@ export class Menus {
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
+    if (vs?.beat) A.services?.challengeBeaten();
     if (trialCc) {
       const run = humans[0], laps = run.kart.lapTimes;
       const difference = trialBest == null ? null : Math.round(run.time * 1000) - Math.round(trialBest * 1000);
@@ -547,14 +669,14 @@ export class Menus {
       const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
         `${(Math.abs(difference) / 1000).toFixed(3)} s ${improved ? 'faster' : 'off your best'}`;
       const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
-      return { onBack: () => false, el: h('div', {}, h('div', { class: 'panel results trial-results' },
+      return { leaveBy, el: h('div', {}, h('div', { class: 'panel results trial-results' },
         h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
         h('h1', {}, track.name),
         h('div', { class: 'trial-finish' }, h('div', {}, h('span', { class: 'trial-caption' }, improved ? 'New personal best' : trialBest == null ? 'First finish' : 'Finish time'), h('strong', {}, fmtTime(run.time))),
           delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
         h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
           h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
-        vsLine, ...strips, h('div', { class: 'foot' }, buttons))) };
+        vsLine, ...strips, h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons))) };
     }
     // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.
     const measured = results.filter(r => !r.estimated);
@@ -576,26 +698,29 @@ export class Menus {
       photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${photo.gap < 0.001 ? 'less than 0.001' : photo.gap.toFixed(3)} s`) :
       h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
         results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
-      h('div', { class: 'foot' }, buttons)));
+      h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons)));
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
-      : { el, onBack: () => false };
+      ? { el, leaveBy, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
+      : { el, leaveBy };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
     const A = this.app, best = Math.min(...playerRanks);
     const mine = standings.find(s => s.isPlayer && standings.indexOf(s) + 1 === best);
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
+    if (vs?.beat) A.services?.challengeBeaten();
+    const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
       h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),
       vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
-      h('div', { class: 'foot' }, this.btn('Replay cup', () => A.restartCup(), { def: true }), this.cupShare(cup, standings, best), this.btn('Change racer', () => A.backToRacers()), this.btn('Main menu', () => A.quitToMenu()))));
-    return { el, onBack: () => false, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
+      // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
+      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
+    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
   }
 
   /* ---------- options ---------- */
@@ -613,18 +738,34 @@ export class Menus {
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
-    const onoff = [[true, 'On'], [false, 'Off']], touch = matchMedia('(pointer: coarse)').matches;   // touch settings only where there is a touch screen
+    // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
+    // and not while the phone's game plays on a TV, where a controller drives it; moving between the two redraws this screen
+    const using = P.display.using, onoff = [[true, 'On'], [false, 'Off']], touch = touchHere();
     const pct = v => Math.round(v * 100) + '%';
-    // full screen is a row like the others; it follows the browser's own state, since Esc and F11 change it too
-    let fsOff = null;
+    const offs = [];   // listeners to drop when Options closes
+    // full screen is a row like the others; it follows the browser's own state (or the app window's), since Esc, F11, and
+    // the window's own button change it too
     const fullScreenRow = () => {
-      const val = h('b', {}, document.fullscreenElement ? 'On' : 'Off');
-      const set = () => { A.fullscreen(!document.fullscreenElement); A.audio?.ui('move'); };
+      const val = h('b', {}, P.fullscreen.isOn() ? 'On' : 'Off');
+      const sync = () => { val.textContent = P.fullscreen.isOn() ? 'On' : 'Off'; };
+      const set = () => { A.fullscreen(!P.fullscreen.isOn()); A.audio?.ui('move'); if (P.native) sync(); };
       const row = h('button', { class: 'opt', 'data-f': true, onclick: set }, h('span', {}, 'Full screen'), h('div', { class: 'opt-ctl' }, val));
-      const sync = () => { val.textContent = document.fullscreenElement ? 'On' : 'Off'; };
-      document.addEventListener('fullscreenchange', sync); fsOff = () => document.removeEventListener('fullscreenchange', sync);
+      if (P.native) offs.push(P.on('window', sync));
+      else { document.addEventListener('fullscreenchange', sync); offs.push(() => document.removeEventListener('fullscreenchange', sync)); }
       return row;
     };
+    /* rows that come and go with what is connected while Options is open: Vibration (6.1: only where it does something
+       now; in a browser, only for a controller that can rumble) and Play on TV (an app with a TV attached, and a
+       controller to play with, since the phone becomes the TV's remote; not once the game is on the TV already) */
+    const vibShown = () => P.native ? canVibrate(A.input) : padCanRumble();
+    const vibRow = cycle('Vibration', 'rumble', onoff);
+    const tvShown = () => P.has('externalDisplay') && !!P.display.external && P.display.using !== 'external' && A.input.pads().length > 0;
+    const tvRow = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.display.use('external'); } }, h('span', {}, 'Play on TV'));
+    const live = () => {
+      vibRow.hidden = !vibShown(); tvRow.hidden = !tvShown();
+      if (this.screen?.spec.name === 'options' && this.focusEl?.hidden) this.focus(this.screen.el.querySelector('[data-f]:not(.back)'), false);
+    };
+    live();
     // the controller mapping lives on its own screen (below); this row is the door
     const padRow = () => h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('pad') }, h('span', {}, 'Controller'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Buttons…')));
     // installing is a row too, wherever the browser allows it; the label says what tapping does here
@@ -637,18 +778,38 @@ export class Menus {
     const tricksRow = () => touch && Input.motionSupported() && !(A.input.motion.enabled && !A.input.motion.available)
       ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']])
       : cycle('Automatic tricks', 'autoTrick', onoff);
+    // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
+    /* the App Store's edition: the switch for play statistics, which starts on */
+    const statsRow = () => {
+      const val = h('b', {}, sharing() ? 'On' : 'Off');
+      return h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+    };
+    const store = P.edition === 'store';
+    const portraitRow = !P.native || (touch && !P.has('orientation.lock'));
+    // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
+    // the browser, or with none (a TV), the address to open elsewhere
+    const pageRow = (label, page) => P.has('openExternal')
+      ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
+      : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
-      document.fullscreenEnabled && fullScreenRow(),
+      P.has('externalDisplay') && tvRow,
+      P.fullscreen.supported && fullScreenRow(),
       installRow(),
-      h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('keyboard') }, h('span', {}, 'Keyboard'), h('span', { class: 'opt-ctl' }, h('b', {}, 'Keys…'))),
+      hasKeyboard() && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('keyboard') }, h('span', {}, 'Keyboard'), h('span', { class: 'opt-ctl' }, h('b', {}, 'Keys…'))),
       padRow(),
-      cycle('Camera shake', 'shake', onoff), tricksRow(), cycle('Steering assist', 'smartSteer', onoff), cycle('Pause in portrait', 'pausePortrait', onoff),
+      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+      store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu
-      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')))));
-    return { el, onClose: () => fsOff?.() };
+      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
+      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));
+    // a controller connecting or leaving, the app's controller list, or a TV attached or detached redraws those rows in place
+    const prevPads = A.input.onPads, onPads = () => { prevPads?.(); live(); };
+    A.input.onPads = onPads;
+    offs.push(() => { if (A.input.onPads === onPads) A.input.onPads = prevPads; }, P.on('pads', () => setTimeout(live)), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
+    return { el, onClose: () => offs.forEach(off => off()) };
   }
 
   /** Delete my online data: asks once, then says it is done. */
@@ -695,7 +856,7 @@ export class Menus {
       bindings[layout][action].splice(slot, 1); persist(); drawRow(action);
       stop('Alternate key removed.');
     }, { cls: 'small' });
-    const cancel = this.btn('Cancel', () => stop('Key unchanged.'), { cls: 'small' });
+    const cancel = this.btn('Cancel', () => stop('Key unchanged.'), { cls: 'small', back: true });
     const prompt = h('div', { class: 'key-prompt', hidden: true }, remove, cancel);
     const capture = (action, slot, button) => {
       clearCapture(); field = { action, slot, button };
@@ -741,7 +902,7 @@ export class Menus {
     const el = h('div', {}, this.header('Keyboard', 'Choose a key to change it. Players 1 and 2 share one keyboard.'),
       h('div', { class: 'panel key-panel' }, h('div', { class: 'seg key-profiles' }, profiles.map(([, b]) => b)), list,
         h('div', { class: 'key-status' }, message, prompt),
-        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small' }))));
+        h('div', { class: 'foot' }, reset, this.btn('Done', () => this.back(), { cls: 'go small', back: true }))));
     return { el, onClose: clearCapture, onAction: action => {
       if (!field) return false;
       if (action === 'back') { stop('Key unchanged.'); return true; }
@@ -832,7 +993,7 @@ export class Menus {
         if (!capturing) readout.textContent = idlePrompt;
       }
       displayPad = shown?.index ?? null;
-      setFamily(padFamily(shown?.id), changedPad);
+      setFamily(padFamily(shown?.id, shown?.index), changedPad);
       const pressed = active.get(displayPad) || [];
       if (hold) {
         const down = active.get(hold.pad);
@@ -871,7 +1032,7 @@ export class Menus {
     const el = h('div', {}, this.header('Controller'),
       h('div', { class: 'panel pad' }, diagram, readout, list, steerRow,
         note,
-        h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go' }))));
+        h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go', back: true }))));
     drawAll(); drawSteer();
     return {
       el,
@@ -893,14 +1054,18 @@ export class Menus {
 
   /* ---------- how to play ---------- */
   s_howto() {
-    const touch = matchMedia('(pointer: coarse)').matches;
+    // only the controls this device has: touch where there is a touch screen, keys where there is a keyboard, a TV's
+    // remote while no controller is connected, and controllers everywhere
+    const touch = touchHere(), remote = this.app.input.remoteAlone();
     const key = (...k) => h('span', { class: 'keys' }, k.map(x => h('kbd', {}, x)));
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
-    const B = this.app.input.padBinds, gp0 = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected), D = a => describePadBind(B, a, padFamily(gp0?.id)), withTrig = (a, idx, word) => this.app.input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
+    const B = this.app.input.padBinds, gp0 = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected), D = a => describePadBind(B, a, padFamily(gp0?.id, gp0?.index)), withTrig = (a, idx, word) => this.app.input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
     const padRows = [['Steer', this.app.input.padSteer === 'dpad' ? 'D-pad' : this.app.input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad'],
       ['Accelerate', withTrig('accelerate', 7, 'right trigger')], ['Drift and hop', D('drift')], ['Use item', D('item')],
       ['Brake and reverse', withTrig('brake', 6, 'left trigger')], ['Look behind', D('rear')], ['Rescue', D('rescue')], ['Pause', D('pause')]];
+    const remoteRows = [['Steer', 'Left or Right'], ['Accelerate', 'Automatic'], ['Use item', 'Select'], ['Brake and reverse', 'Down'],
+      ['Pause', P.os === 'tvos' ? 'Menu or Back' : 'Back']];   // Apple's older remote says Menu, its newer one has an arrow
     const keyboardHelp = layout => {
       const keys = this.app.input.keyBinds[layout], rescue = rescueKey(layout, this.app.input.keyBinds);
       return [...Object.entries(KEY_ACTIONS).map(([action, label]) => [label, key(...keys[action].map(keyName))]), rescue && ['Rescue', key(keyName(rescue))], ['Pause', key('Esc')]].filter(Boolean);
@@ -915,13 +1080,12 @@ export class Menus {
       ['Trick off ramps', 'Press drift as you leave a ramp for a boost.'],
       ['Collect coins', 'Each coin makes you faster, up to ten.'],
       ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
-    ];
-    const types = touch ? [['touch', 'Touch']] : [];
+    ].slice(remote ? 2 : 0);   // no button of a remote drifts or tricks
+    const types = touch ? [['touch', 'Touch']] : remote ? [['remote', 'Remote']] : [];
     const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
-    if (shared) types.push(['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']);
-    else types.push(['kb', 'Keyboard']);
+    if (hasKeyboard()) types.push(...(shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]));
     types.push(['pad', 'Controller']);
-    let kind = this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
+    let kind = !remote && this.app.input.lastDevice.startsWith('pad') ? 'pad' : types[0][0];
     const half = (who, ...lines) => h('div', { class: 'pd-half' }, h('b', {}, who), lines.map(l => h('span', {}, l)));
     const content = h('div');
     const show = () => {
@@ -934,7 +1098,7 @@ export class Menus {
           whole.length > 0 && h('div', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line)))));
       }
       else {
-        const rows = kind === 'pad' ? padRows : keyboardHelp(kind);
+        const rows = kind === 'pad' ? padRows : kind === 'remote' ? remoteRows : keyboardHelp(kind);
         content.replaceChildren(h('table', { class: 'ctl' }, h('tbody', {}, rows.map(([label, how]) => h('tr', {}, h('th', {}, label), h('td', {}, h('span', { class: 'ctl-how' }, how)))))));
       }
       for (const [id, button] of chips) { button.classList.toggle('sel', id === kind); button.setAttribute('aria-pressed', String(id === kind)); }
@@ -946,7 +1110,7 @@ export class Menus {
       controls,
       h('div', { class: 'panel' }, h('h3', {}, 'Go faster'), h('ul', { class: 'tips' }, tips.map(t => h('li', {}, h('b', {}, t[0]), h('span', {}, t[1]))))),
       installPanel()),
-      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true }), this.btn('Controller buttons', () => this.open('pad')), this.btn('See the items', () => this.open('items'))));
+      h('div', { class: 'foot' }, this.btn('Done', () => this.back(), { cls: 'go', def: true, back: true }), this.btn('Controller buttons', () => this.open('pad')), this.btn('See the items', () => this.open('items'))));
     return { el };
   }
 
@@ -980,7 +1144,7 @@ export class Menus {
     };
     const choices = [[false, 'Races'], [true, 'Time Trial']].map(([trial, label]) => [trial, h('button', { class: 'chip', 'data-f': true, onclick: () => draw(trial) }, label)]);
     draw(false);
-    const el = h('div', {}, this.header('Records', `${st.races} races · ${st.wins} wins · ${st.coins} coins banked · ${st.hitsGiven} hostile takeovers`),
+    const el = h('div', {}, this.header('Records', [count(st.races, 'race'), count(st.wins, 'win'), `${count(st.coins, 'coin')} banked`, count(st.hitsGiven, 'hostile takeover')].join(' · ')),
       h('div', { class: 'chips record-modes' }, choices.map(([, b]) => b)),
       h('div', { class: 'panel records' }, h('table', {}, h('thead', {}, heading), body)));
     return { el };

@@ -1,7 +1,8 @@
 /* The game's analytics (src/core/tally.js) are best effort: they must never break or hold up the game, and they
    must not lose what they can keep. This loads the module in a fake browser and checks that it stays silent where
    there is no server, sends what was tracked, survives storage and network failures, keeps unsent events for a
-   later visit, and stops when told there is nothing to send to.
+   later visit, stops when told there is nothing to send to, and in the App Store's edition stops and forgets who the
+   player is when they turn it off.
    Run: node tools/tally-check.mjs (fast, no browser). Exits non-zero on any failure. */
 
 let fails = 0;
@@ -152,7 +153,42 @@ let visitor;
   ok(none.page.sent.length === 1, 'a 404 stops the tally for the visit');
 }
 
-// 6. the player deletes their online data: the server is told who, this device forgets, and nothing more is said this visit
+// 6. the App Store's edition: on as everywhere, until the player turns it off; then nothing is recorded, kept, or sent, and the id is gone
+{
+  const { default: P } = await import('../src/platform/platform.js');
+  const ours = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally')).sort().join();
+  P.edition = 'store';
+  store.clear();
+  const { track, context, sharing, share, whenLeaving, page } = await visit();
+  whenLeaving(() => ({ screen: 'title' }));
+  track('screen', { name: 'main' }); await page.pass(15);
+  const first = page.sent[0];
+  ok(sharing() && first?.e.length === 1 && first.v.nth === 1, 'App Store edition: on from the start, with nothing to ask');
+  track('screen', { name: 'options' });
+  share(false);
+  const sent = page.sent.length;
+  track('screen', { name: 'main' }); context({ quality: 'high' }); await page.pass(30); page.listeners.pagehide?.(); await settle();
+  page.hidden = true; page.listeners.visibilitychange(); await page.pass(2400); page.hidden = false; page.listeners.visibilitychange(); await page.pass(30);
+  ok(!sharing() && page.sent.length === sent && ours() === 'billionaire-kart-tally-on', 'turned off: nothing more is sent, and the id and the unsent events are gone');
+  store.set('billionaire-kart-tally:left-over', '{}');
+  const later = await visit();
+  later.track('screen', { name: 'title' }); await later.page.pass(60);
+  ok(!later.sharing() && later.page.sent.length === 0 && later.page.tick === null && ours() === 'billionaire-kart-tally-on', 'the next launch remembers it: nothing sent, nothing left, no timer');
+  later.share(true); later.track('screen', { name: 'options' }); await later.page.pass(15);
+  const again = later.page.sent[0];
+  ok(later.sharing() && again?.e.length === 1 && again.v.visitor !== first.v.visitor && again.v.nth === 1 && ours() === 'billionaire-kart-tally', 'turned on again: a new visitor, whose first visit this is');
+  // turned off and on while a batch is on its way: what the new visitor has to say is not mistaken for it
+  later.track('a'); let arrive; const post = globalThis.fetch;
+  globalThis.fetch = (...a) => new Promise(r => { arrive = () => r(post(...a)); });
+  later.page.pass(15); await settle();
+  later.share(false); later.share(true); later.track('b');
+  globalThis.fetch = post; arrive?.(); await settle(); await later.page.pass(30);
+  const b = later.page.sent.at(-1);
+  ok(arrive && b.e.map(e => e.n).join() === 'b' && b.v.visitor !== again.v.visitor, 'off and on during a send: the new visitor loses nothing and inherits nothing');
+  P.edition = '';
+}
+
+// 7. the player deletes their online data: the server is told who, this device forgets, and nothing more is said this visit
 {
   const v = await visit();
   ok(v.hasVisitor(), 'a device with statistics has something to delete');

@@ -55,7 +55,7 @@ public sealed partial class RoomHandoff(SettingsService settings)
     /// <summary>Network plus device: "203.0.113.7 iPhone 18_6". An IPv6 address counts by its /64, since phones rotate the rest.</summary>
     public static string Key(IPAddress? address, string? userAgent) => $"{Network(address)} {DeviceOf(userAgent)}";
 
-    static string Network(IPAddress? a)
+    internal static string Network(IPAddress? a)
     {
         if (a == null) return "unknown";
         if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();

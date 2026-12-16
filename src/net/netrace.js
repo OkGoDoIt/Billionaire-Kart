@@ -9,7 +9,8 @@
 
    A device that has been away (a hidden tab, a reload, a long stall) first hears what happened meanwhile
    (_awake), catches up with every kart where its driver has it, and only then asks for its own (_claim). A
-   kart it is given is taken over from its newest known state, never from this device's old copy (_ready).
+   kart it is given is taken over from its newest known state, never from this device's old copy (_ready). A device
+   whose connection has gone counts as away too, while there is anyone else to drive (_cutOff).
 
    The Race calls pre() at the start of each step and post() at the end; the
    items and karts call spawn/gone/boom/commit at the few places they need to.
@@ -84,8 +85,9 @@ export class NetRace {
     this.mine = new Set();
     this.due = new Set();                          // karts the server has given this device that it has yet to take over
     this.aim = 0;                                  // the step this frame is stepping up to
-    this.resting = false;                          // the page went out of sight: see rest()
-    this.awayAt = null; this.asked = null; this.answered = -Infinity; this.claimedAt = -Infinity;   // see _awake() and _claim()
+    this.resting = false;                          // the page went out of sight, or the connection has gone: see rest()
+    this.asleep = false;                           // the computer is going to sleep: rest until wake()
+    this.awayAt = null; this.asked = null; this.answered = -Infinity; this.claimedAt = this.takenAt = -Infinity;   // see _awake() and _claim()
     // a race already under way (a reload, or a seat taken up again): its karts are somewhere out on the track
     this.late = conn.you != null && conn.now() - this.startAt > AWAY * STEP_MS;
     if (this.late) {
@@ -124,8 +126,10 @@ export class NetRace {
 
   dispose() { for (const f of this.off) f(); this.off = []; if (this.race.net === this) this.race.net = null; }
 
-  /** The page is out of sight and no longer steps the race: say so, so that someone stands in at once. */
-  rest() { if (!this.ended) { this.resting = true; this.conn.ping(false); } }
+  /** The page is out of sight and no longer steps the race: say so, so that someone stands in at once.
+      `asleep`: the page can still be seen, so it stops here until wake(). */
+  rest(asleep = false) { if (!this.ended) { this.resting = true; this.asleep = asleep; this.conn.ping(false); } }
+  wake() { this.asleep = false; }
 
   owns(k) { return !k.puppet; }
   kart(slot) { return slot >= 0 ? this.race.karts[slot] || null : null; }
@@ -134,6 +138,7 @@ export class NetRace {
       heard what happened meanwhile. */
   targetStep(now = this.conn.now()) {
     if (this.conn.synced === false) return this.n;   // no clock yet: wait for the first pong
+    if (this.asleep || this._cutOff()) return this.n;
     const t = now - this.startAt, target = t < 0 ? 0 : Math.floor(t / STEP_MS) + 1;
     if ((this.resting || target - this.n > AWAY) && !this._awake()) return this.n;
     return this.aim = target;
@@ -246,6 +251,8 @@ export class NetRace {
     if (this.fresh[d.slot]) {   // a new owner's stream replaces whatever the old one said about the same moments
       this.fresh[d.slot] = false;
       while (b.length && b[b.length - 1].step >= d.step) b.pop();
+      // nor is a kart shown part of the way between two moments far apart: its lap and item would be those of the first
+      if (b.length && d.step - b[b.length - 1].step > LAG_MAX) b.length = 0;
     }
     this._keep(d.slot, d);
   }
@@ -262,7 +269,7 @@ export class NetRace {
   /** Called on arrival (not in pre): snapshots that follow an ownership change belong to the new owner. */
   _roomArrived(room) {
     if (room?.race && room.race.n === this.raceN) {
-      for (const s of room.race.slots) if (s.slot < this.heard.length && this.heard[s.slot] !== s.owner) { this.fresh[s.slot] = true; this.heard[s.slot] = s.owner; }
+      for (const s of room.race.slots) if (s.slot < this.heard.length && this.heard[s.slot] !== s.owner) { this.fresh[s.slot] = true; this.heard[s.slot] = s.owner; if (s.member === this.me) this.takenAt = this.conn.now(); }
       // a device that drives nothing now was late because it stopped: if it comes back, that says nothing about its link
       for (const id of this.lag.keys()) if (!this.heard.includes(id)) this.lag.delete(id);
     }
@@ -366,13 +373,22 @@ export class NetRace {
 
   /* ---------- ownership ---------- */
 
+  /** The connection has been silent for so long that others drive this device's karts by now, so it stops, as a page out of
+      sight does, and comes back the same way. With nobody else driving when it was last heard, the race simply goes on here. */
+  _cutOff() {
+    if (this.ended || !this.conn.alive || this.conn.alive() || this.heard.every(id => id === this.me)) return false;
+    if (!this.resting) this.rest();
+    this.awayAt = this.asked = null;   // the question to ask on the way back is a new one
+    return true;
+  }
+
   /** True once everything the server sent while this device was away has arrived: its answer to a ping sent on the way
-      back comes after all of that. Without an answer for AWAKE_MS the race goes on from what is known, unless that is
-      only the grid: a device that has just come in also asks where every kart is, and waits until it has been told. */
+      back comes after all of that, and after where every kart is now, which this device asks for first. Without an answer
+      for AWAKE_MS the race goes on from what is known, unless that is only the grid (a device that has just come in). */
   _awake() {
     const now = this.conn.now();
     this.awayAt ??= now;
-    if (this.asked == null && this.conn.ready) { if (this.late) this.conn.send({ t: 'loaded' }); this.asked = this.conn.ping(); }
+    if (this.asked == null && this.conn.ready) { this.conn.send({ t: 'loaded' }); this.asked = this.conn.ping(); }
     const heard = this.asked != null && this.answered >= this.asked;
     if (!heard && (this.late || now - this.awayAt < AWAKE_MS)) return false;
     if (heard) this.late = false;
@@ -388,10 +404,12 @@ export class NetRace {
     return last ? (last.step <= this.n || this.n + 1 >= this.aim) && !!(pp.raw || pp.cont) : !this.late;
   }
 
-  /** Back and caught up, with this device's kart still in other hands: ask for it. */
+  /** Back and caught up, with this device's kart still in other hands: ask for it, once its driver has been heard from. */
   _claim() {
     const s = this.slots.find(s => s.member === this.me), now = this.conn.now();
-    if (!s || this.ended || this.heard[s.slot] === this.me || !this.pp[s.slot].raw || now - this.claimedAt < CLAIM_MS) return;
+    // a kart that finished here while the server could not be heard is brought home by whoever has it
+    if (!s || this.ended || this.race.karts[s.slot].finished || this.heard[s.slot] === this.me || !this.pp[s.slot].raw || now - this.claimedAt < CLAIM_MS) return;
+    if (this.fresh[s.slot] && now - this.takenAt < CLAIM_MS) return;   // what is shown is still this device's own old copy
     this.claimedAt = now; this.conn.ping(true);
   }
 
@@ -402,7 +420,14 @@ export class NetRace {
     else if (s.member != null) k.ai = k.heldAi || (k.heldAi = new AIDriver(k, s.level || this.room.rules?.level || 'normal', makeRng(((this.room.race.seed | 0) ^ (k.slot * 7919)) >>> 0 || 1)));
     if (initial) return;
     // carry on from the puppet exactly where it is on this screen, with its last known velocity
-    const tr = this.race.track;
+    const tr = this.race.track, pp = this.pp[k.slot];
+    // where it is may be a guess, or lie between two snapshots, and so already past a checkpoint or the finish line that
+    // its lap count, from the last of them, knows nothing of: count those now, or that lap never would
+    if (pp.raw && !k.finished) {
+      const { rd0, circuit } = pp.last;
+      if (tr.lapLines) k._sectionLap(rd0, k.raceDistance, STEP, tr.lapLines);
+      else k._circuitLap(circuit, rd0 - circuit * tr.length, STEP, tr.length);
+    }
     tr.ground(k.x, k.z, k.hint, k.hit, k.y);
     k.hint = k.hit.i; k.lastSafeI = k.hit.i; k.gy = k.hit.y; k.safeT = 0;
     if (k.grounded) k.y = Math.max(k.y, k.hit.y);
@@ -410,7 +435,7 @@ export class NetRace {
     k.trick = false; k.trickArmT = 0; k.trickArmDir = null; k.prevDrift = false; k.prevTrick = false; k.prevItem = false; k.landingSpeedKeep = 1; k._steal = null;
     k.airT = k.grounded ? 0 : 0.1; k.revving = false; k.draftT = 0; k.drafting = false;
     if (k.ai) { k.ai.bestProg = null; k.ai.progT = 0; k.ai.stuckT = 0; k.ai.reverseT = 0; k.ai.driftPlan = null; k.ai.cut = null; }
-    this.pp[k.slot].raw = null;
+    pp.raw = null;
   }
 
   _release(k) {
@@ -473,7 +498,7 @@ export class NetRace {
     const o = this._out || (this._out = {});
     let i = b.length - 1; while (i > 0 && b[i].step > t) i--;
     const a = b[i], next = a.step <= t && i + 1 < b.length ? b[i + 1] : null;
-    Object.assign(o, a);
+    Object.assign(o, a); o.rd0 = a.rd;   // the progress that lap, cpNext, and circuit belong to (see _adopt)
     let f = 0, ext = 0;
     if (next) {
       f = (t - a.step) / (next.step - a.step);

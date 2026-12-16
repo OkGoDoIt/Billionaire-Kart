@@ -24,7 +24,7 @@
     <!-- the handle titles are game content; the admin shows players by the same words -->
     <EmbeddedResource Include="../../../src/content/handles.js" LogicalName="handles.js" />
     <!-- so are racer, cup, and track names: the roster, the cups, and each track's share page (t/<id>/index.html) -->
-    <EmbeddedResource Include="../../../src/content/racers.js" LogicalName="racers.js" />
+    <EmbeddedResource Include="../../../src/content/racer-words.js" LogicalName="racer-words.js" />
     <EmbeddedResource Include="../../../src/content/cups.js" LogicalName="cups.js" />
     <EmbeddedResource Include="../../../src/race/items.js" LogicalName="items.js" />
     <EmbeddedResource Include="../../../t/**/index.html" LogicalName="track/%(RecursiveDir)index.html" />

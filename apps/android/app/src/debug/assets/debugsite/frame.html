@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<body style="margin:0;color:#fff;font:13px system-ui">
+<script>
+/* Same-origin subframe: BKShell must be absent here, and a message it sends straight through BKNative must be dropped. */
+const r = { frame: true, hasShell: typeof window.BKShell, hasNative: typeof window.BKNative };
+if (window.BKNative) {
+  BKNative.postMessage(JSON.stringify({ v: 1, cmd: 'store.set', args: { key: 'billionaire-kart-v2:from-frame', value: 'subframe', at: 1, base: 0 } }));
+  BKNative.postMessage(JSON.stringify({ v: 1, cmd: 'app.setBackHandling', args: { on: false } }));
+  r.posted = true;
+}
+document.body.textContent = 'subframe: BKShell ' + r.hasShell + ', BKNative ' + r.hasNative;
+parent.postMessage(r, '*');
+</script>

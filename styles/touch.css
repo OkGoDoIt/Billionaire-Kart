@@ -2,7 +2,7 @@
    gets one ghosted control that jumps to wherever it lands. Sized from the short
    side of the screen so thumbs reach. */
 .tc { position: absolute; inset: 0; pointer-events: none; --b: min(1vw, 2vh); --r: max(46px, 15vmin); touch-action: none; user-select: none; -webkit-user-select: none; z-index: 5; font-family: var(--display); color: #fff; }
-.tc.hidden { display: none; }
+.tc.hidden, .tc.away { display: none; }   /* away: the game is on a TV (Play on TV) */
 .tc-zone { position: absolute; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
 .tc-left { left: 0; } .tc-right { right: 0; }
 

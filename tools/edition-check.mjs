@@ -4,6 +4,8 @@
      - shows a word from edition.json's `banned` list in anything a player or a reviewer can read: the strings in the
        code, the page, style sheets, and JSON files. Comments never reach an edition. An id such as 'elon' or
        'assets/portraits/elon.webp' is not a word (see isId);
+     - shows a character that an iPhone draws as one of Apple's emoji (the sun, the arrows of a player): with U+FE0E after it,
+       it is drawn as text;
      - carries a picture or a spoken line that nobody has looked at for it: one that is neither the edition's own nor
        listed, with its hash, in seen.json. A check cannot read a picture, so a new or changed one stops here once;
      - carries a file it should have left out, or lacks a racer, a track, a sound, or a file;
@@ -121,9 +123,12 @@ const isId = text => /^[a-z0-9_$./:#?=&*{}~,()[\]-]+$/.test(text.trim());
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/\s+/g, '[\\s-]+');
 const words = banned.map(w => ({ word: w, re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${w === w.toLowerCase() ? escape(w) : `${escape(w)}|${escape(w.toUpperCase())}`})(?:['’]?s)?(?![\\p{L}\\p{N}])`, w === w.toLowerCase() ? 'iu' : 'u') }));
 const WORDS = 'Words still to replace';
+const EMOJI = 'Characters that an iPhone draws as Apple’s own emoji, which an app may not carry in its art (5.2.5)';
 const used = new Set();
 function checkText(file, text) {
   if (isId(text)) return;
+  const emoji = text.match(/(?![\0-\xff™])\p{Emoji}(?!\ufe0e)/u);
+  if (emoji) bad(EMOJI, `${file}: ${emoji[0]} (write it as ${emoji[0]}\\ufe0e)`);
   const shown = visible(text).replace(/\s+/g, ' ').trim(), hits = words.filter(w => w.re.test(shown)).map(w => w.word);
   if (!hits.length) return;
   const exception = allowed.find(a => a.file === file && (a.text === shown || a.text === text));
@@ -240,6 +245,7 @@ if (!QUICK) {
   const { takeSlot } = await import('./slot.mjs');
   await takeSlot('edition check');
   /* The repository's own simulation, the same seeds, once in each copy (this tool holds the slot for both). */
+  for (const p of inNormal) if (removed(p) && p.startsWith('src/tracks/')) rmSync(join(normal, p));   // sim.mjs races every track file it finds
   const runs = [normal, copy].map(root => {
     mkdirSync(join(root, 'tools'));
     for (const f of ['sim.mjs', 'slot.mjs']) cpSync(join(ROOT, 'tools', f), join(root, 'tools', f));

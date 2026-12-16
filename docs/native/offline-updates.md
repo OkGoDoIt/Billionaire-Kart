@@ -117,7 +117,7 @@ may take ten minutes.
 
 **Did it boot?** For a downloaded version the app expects `app.boot` within 10 seconds and `app.ready` within 60. At
 `app.bootFailed`, a renderer crash before `app.ready`, or either limit, the one before it loads. The shipped copy has no
-clock: nothing is left to fall back to.
+clock: nothing is left to fall back to. The one exception is a kept version that is the shipped copy: then the usual one is there.
 
 **What becomes of a version that did not boot** depends on why:
 
@@ -235,7 +235,8 @@ never reviewed.)
    that of the one who came first, and nobody with a copy that cannot run it gets in. A race always ends on the version it
    began on.
 5. **Nobody changes version unless a store player is in the room** (or the site was updated, as before). Moving happens
-   between races. The room holds its timers for each one who is moving (`UpdateWaitSeconds`).
+   between races. The room holds its timers for each one who is moving (`UpdateWaitSeconds`). Until the page has left, the
+   move is called off as soon as it has no point any more: the store player has gone, or this player has left the room.
 6. **Find a Race** keeps store players company and leaves everyone else alone where it can. The order is below.
 7. **Going back is automatic.** When the last store player has left, the room moves back to the current version. Someone who
    leaves Online on a kept version is taken back to the current one, at the main menu.
@@ -269,7 +270,7 @@ Mac apps one after the other (simulators, 16 December 2026).
 | K3 | The store player's version is also the current one | One version for all, and nobody moves | `KeptVersionTests` |
 | K4 | A store player makes a friends' room; a mover on the current version joins | The mover gets the seat at once, moves, and is back in it. The store player sees them as reconnecting meanwhile | `KeptVersionTests`, `version-check`, real apps |
 | K5 | A mover is the host, in the lobby or picking a track; a store player joins | The room changes to K. Everyone else is told and moves. The host keeps the room, the racer, and the host's seat | `KeptVersionTests`, `version-check` |
-| K6 | A store player joins while a race is on | The race ends as it began. The store player waits and is told a race is on. At the results the others see them for five seconds, move, and are back at the same results | `KeptVersionTests` |
+| K6 | A store player joins while a race is on | The race ends as it began. The store player waits and is told a race is on. At the results the others see them for five seconds, move, and are back at the same results. Someone who leaves the room before that stays on the current version | `KeptVersionTests`, `version-check` |
 | K7 | The same in the middle of a cup | As K6. The cup's points, places, and next track are kept | `KeptVersionTests` |
 | K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
 | K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check`, real apps |
@@ -282,16 +283,16 @@ Mac apps one after the other (simulators, 16 December 2026).
 | K16 | Deploy while a room runs on K | Nothing. Its people stay on K, and the race goes on. New ones move from the new current version to K | `KeptVersionTests` |
 | K17 | Deploy while a store player on the then current version is in a room | That version is on the list already, so the room stays on it and nobody moves | `KeptVersionTests` |
 | K18 | Deploy that takes K off the list, with people on it | As for any deploy: told after the race. The others move to the current version, and the store player sees "Update needed" | `KeptVersionTests` |
-| K19 | Rollback | Kept versions are the ones on `main`'s list, whichever commit is deployed, so they stay | tried on a clone, with an older commit and the list on `main` |
+| K19 | Rollback | Kept versions are the ones on `main`'s list, whichever commit is deployed, so they stay. That holds for a commit that is still on the host too: its release gets the `v/` of the new upload | the list: tried on a clone, with an older commit and the list on `main`. The installer: its own functions on scratch folders, with a rollback, a repeat, and a changed list |
 | K20 | Server restart | As 1e. Rooms are gone. Pages on K say so at their hub, and find, create, or join from there as usual | as 1e; not tried from a page on K |
 | K21 | An old open tab whose version happens to be K | It is let in, and can race a store player without moving. It moves to the current version when it asks for anything that needs it | `KeptVersionTests` |
 | K22 | An old tab on neither version opens a link to a room on K | Told K at once, so it moves once and not twice | `KeptVersionTests` |
 | K23 | The kept folder is missing, a file in it is, or the connection stops | Noticed before the page leaves: it asks for every startup file first. From Find a Race, the player gets a current room instead and is not sent to a kept version again in this visit. From a friend's room, "Couldn’t update the game", with Try again and Back | `version-check`, unit tests, real apps |
-| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again | `version-check`, unit tests, real apps |
+| K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again. It is tried once, however it fails (broken code, a hang, or a lost process), and again only when the player asks | `version-check`, also with a stand-in for an app; unit tests; real apps for broken code |
 | K25 | An old address of a kept version that is gone | Leads to the current version | `version-check` |
 | K26 | A page reloads while on K | Back into the same room on K, with no tap. An app that starts over there (a crash, or closed and opened again) is on its usual version, at the title | `version-check`, unit tests, real apps |
 | K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |
-| K28 | The store player leaves while a mover is on the way | The mover arrives, is told, and goes back. The room is theirs | `KeptVersionTests` |
+| K28 | The store player leaves while the others read the results, or while a mover still fetches K | The move is called off with no page load: they stay in the room, on the version they have. A mover whose page has left already arrives, is told, and goes back | `KeptVersionTests`, `version-check` |
 | K29 | The mover reloads into the current version during a race on K | Told K, moves, and drives their kart again if the race is still on | `KeptVersionTests` |
 | K30 | Leave Online on K | The current version loads, at its main menu | `version-check`, real apps |
 | K31 | Several players on one device | One connection and one copy. Nothing to do | none needed |
@@ -350,7 +351,12 @@ A deploy, by hand or from CI, runs `node tools/keep-versions.mjs <site folder>` 
   rolled back with it.
 - The list is the one of the commit being deployed and the one on `origin/main` together, so deploying an older commit
   forgets no store build.
+- The host keeps six releases and uses one again when its commit is deployed again. The installer then replaces that
+  release's `v/` with the uploaded one. **The installer on the host has to know this before the first line goes on the
+  list:** run `ops/site-deploy/setup.sh` once. The older one drops the uploaded `v/` without a word.
 - With an empty list it does nothing.
 
 **The server must go on speaking to every version on the list,** and the site must go on answering its requests. Until a
-version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things.
+version is off the list, the wire protocol, `/api`, and `/healthz` may only gain things. So may `/ws/pad` and the messages
+between a screen and its phones (`src/pad/screen.js`, `src/pad/phone.js`): a screen on a kept version runs the code of its day,
+and the phones that join it open the site's current `/pad/`.

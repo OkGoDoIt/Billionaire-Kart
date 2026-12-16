@@ -50,11 +50,12 @@ A store build cannot change its version, so the site keeps the versions such bui
 - ← `{t:"old", race, at}`: `at` is the folder, `"/v/<race>/"`, when the version needed is a kept one. Only a device with `"any"` is ever sent one. Without `at`, it is the site's own version, as before.
 - `join` and `find` give a device on another version its seat first (`connected: false`), then `old`. The socket stays open. The seat, the wait, and the way back are those of an update between races. Someone who comes while a race is on is told at once and can watch it.
 - The wait (`UpdateWaitSeconds`) runs for each member from when they were first told, and a second connection does not start it over.
+- A member who was told and whose version is the room's again before they moved (the store player left) shows as `connected: true` in the next `room`, on the same socket. The client calls its move off and stays. Should the room need another version later, they are told again.
 - ← `{t:"err", code:"version"}` to `join`: this device and that room can never be on one version. A client that sent no `move` gets `no_room`.
 - → `{t:"find", stay: true}`: this device failed to load a kept version, so it is matched as `"site"` from here on.
 - In a room on a kept version, the tracks and racers added to the game since are refused, not offered, and not given to CPUs.
 
-**The server has to go on speaking to every kept version.** Until a version is off the list, changes to this protocol may only add to it.
+**The server has to go on speaking to every kept version.** Until a version is off the list, changes to this protocol may only add to it. The same goes for `/ws/pad` and the messages between a screen and its phones: the screen may run a kept version, while a phone opens the site's current `/pad/`.
 
 ### Binary snapshot
 

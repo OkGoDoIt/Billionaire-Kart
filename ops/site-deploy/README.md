@@ -18,6 +18,7 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
   - installs the server under `/opt/billionaire-kart/releases/<sha>` and the game files under `/srv/billionaire-kart/releases/<sha>`, both as root;
   - swaps each `current` link and keeps six releases of each;
   - skips any part that's already live at that commit;
+  - uses a release again when its commit is still there, and gives it the `v/` of the new upload, because the versions kept for store builds follow the list on `main` and not the commit;
   - goes by arrival, not by SHA: the receiver stamps each request, and when several are queued only the newest goes live. The older ones are reported as superseded and their uploads deleted, so an older commit never lands on top of a newer one;
   - writes `/var/lib/billionaire-kart-deploy/results/<sha>.json`.
 
@@ -38,3 +39,5 @@ After the checks pass on `main`, CI publishes the same tested commit to GitHub P
   ```bash
   ln -sfn /srv/billionaire-kart/releases/<sha> /srv/billionaire-kart/current
   ```
+
+  An older release keeps the versions for store builds (`v/`) it had when it was last deployed. Once `apps/store-versions.json` has entries, roll back with `ops/deploy.sh <commit>` instead, which brings them up to date.

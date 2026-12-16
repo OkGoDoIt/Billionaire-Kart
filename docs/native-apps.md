@@ -311,6 +311,7 @@ To do:
 - [ ] Owner: create the App Store Connect record, with the privacy answers, screenshots, and age rating.
 - [ ] Owner: turn on Game Center for the version and add the achievements, each with a 1024 by 1024 image, and the leaderboards. First open the `.gamekit` file once in Xcode, because its format was worked out from Xcode itself and not from a published description. To test against it, tick GameKit Debug Mode in the scheme's Run options.
 - [ ] Owner: apply the nginx step for the app link file after the merge: `ops/deploy.sh --setup` (see [ops/README.md](../ops/README.md)). Until then, links to the site open the browser.
+- [ ] Owner, once, before the first build goes on that list: run `ops/site-deploy/setup.sh` (see [site-deploy/README.md](../ops/site-deploy/README.md)). The installer on the host loses the kept versions at a rollback until then.
 - [ ] With every build that goes to review: `node tools/keep-versions.mjs --add appstore <version> <commit>`, commit `apps/store-versions.json`, and let it deploy before the app is released. Without it, the app's players can go online only until the next change to race code. See "The list and the deploy" in [offline-updates.md](native/offline-updates.md).
 - [ ] Archive, from `apps/apple`, with a new build number each time. This command has not been run yet:
 

@@ -166,6 +166,12 @@ FROM analytics_visits v JOIN analytics_events s ON s.name = 'share' AND s.props-
 WHERE NOT v.automated AND NOT v.back;
 ```
 
+## The App Store's edition
+
+In the App Store's edition of the game ([native/app-store-edition.md](native/app-store-edition.md)) statistics are on, as everywhere else, and the player can turn them off: **Share play statistics** in Options. Nothing asks about it at launch. A visit's `context` has `"edition": "store"`. Off means nothing is recorded, kept, or sent, script errors included. Turning it off also drops whatever had not been sent and forgets the visitor id, so turning it on again begins a new visitor's first visit. The answer is kept in the browser's storage and in the save (`settings.statistics`), because the app keeps the save even when the web view's storage is emptied.
+
+What was sent before stays on the server under the old visitor id. Every other copy of the game has no switch.
+
 ## Limits
 
 All three are settings in `/admin/settings` under Analytics: how long visits are kept (730 days), how many events one visit may store (5,000), and how many reports one network address may send in 10 minutes (1,200). A report is at most 64 KB and 100 events.

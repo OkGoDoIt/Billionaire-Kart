@@ -1,7 +1,7 @@
 #!/bin/bash
 # Assemble the game copy the app ships (apps/apple/build/Game), run by Xcode before every build of the app.
 # `tools/build-site.mjs --stamp --app` builds from the committed tree (git archive HEAD), so uncommitted edits never ship,
-# and writes version.txt and bundle.json.
+# and writes version.txt and bundle.json. BK_EDITION (project.yml) builds an edition of the game instead.
 # Debug builds also get the shell's own test pages under /__debug/ and the bridge probe page at
 # /apps/shared/probe.html (never in Release).
 set -euo pipefail
@@ -23,12 +23,20 @@ if [ ! -d "$REPO/node_modules/three" ]; then
 fi
 node "$APPLE/scripts/gamekit.mjs" --check
 
-node "$BUILD_SITE" "$OUT" --stamp --app
+if [ -n "${BK_EDITION:-}" ]; then
+  # an update would bring the website's copy into the edition
+  if [ "${BK_GAME_UPDATES:-}" != NO ]; then echo "error: the $BK_EDITION edition needs BK_GAME_UPDATES=NO"; exit 1; fi
+  node "$BUILD_SITE" "$OUT" --stamp --edition "$BK_EDITION"
+  # An archive is what gets uploaded: never one with a word or a picture the edition must not carry. CI runs the whole check.
+  if [ "${ACTION:-}" = install ]; then node "$REPO/tools/edition-check.mjs" "$BK_EDITION" --quick --built "$OUT" 2>&1; fi
+else
+  node "$BUILD_SITE" "$OUT" --stamp --app
+fi
 
 # The owner's private reference photo must never ship, whatever build-site does.
 rm -f "$OUT/assets/bliss.jpg"
 
-if [ "${CONFIGURATION:-Debug}" = "Debug" ]; then
+if [[ "${CONFIGURATION:-Debug}" = *Debug ]]; then
   mkdir -p "$OUT/__debug"
   cp "$APPLE/iOS/DebugPages/"*.html "$OUT/__debug/"
   # the shared bridge probe page, at the same path as on the local server, so it also runs on the bundled origin

@@ -236,7 +236,7 @@ function euro() {
     for (const side of [-1, 1]) line(b, 'gold', [[x, y + 0.73, 0.06], [x + side * 0.62, y + 0.08, 0.16]], 0.035);
     for (let j = 0; j < count; j++) b.add('gold', cyl(0.43, 0.43, 0.116, 12), { p: [x + Math.sin(j * 5) * 0.1, y + 0.11 + j * 0.113, 0.05] });
   }
-  b.add('metal', cyl(1.19, 1.34, 0.21, 16), { p: [2.7, 1.86, 0.5] });
+  b.add('metal', cyl(1.19, 1.34, 0.21, 16), { p: [2.7, 1.86, 0.1] });
   const group = exhibit(b, 'STEERING PENALTY', '€500M FOR THE TURN SIGNAL', {
     w: 10.2, z: 1.56, y: 1.5, backing: 'gold', paper: '#ffe9b4', foreground: '#33243d', accent: '#9b3042',
   });
@@ -355,9 +355,9 @@ function repair() {
   block(b, 'ink', [5.37, 0.23, 0.45], [-1.12, 4.49, 0.5], 0.09);
   block(b, 'gold', [5.22, 0.075, 0.12], [-1.12, 4.51, 0.78], 0.031);
   block(b, 'metal', [0.49, 1.38, 0.48], [-3.72, 3.85, 0.5], 0.15);
-  for (const x of [-4.8, 4.8]) block(b, 'casing', [0.35, 3.75, 0.47], [x, 2.59, 1.34], 0.08);
+  for (const x of [-4.15, 4.15]) block(b, 'casing', [0.35, 3.75, 0.47], [x, 2.59, 1.14], 0.08);
   const group = exhibit(b, 'CRACKGATE CARE', 'PLEASE FOLD RESPONSIBLY', {
-    w: 13.1, z: 1.57, y: 5.10, h: 2.56, backing: 'casing', paper: '#ffedd8', foreground: '#4e1b3f', accent: '#a03169',
+    w: 8.7, z: 1.57, y: 5.10, h: 2.56, backing: 'casing', paper: '#ffedd8', foreground: '#4e1b3f', accent: '#a03169',
   });
   const strip = new THREE.Mesh(box(1, 0.49, 0.05, 0.019, 1), plastic(0xffdf78, 0.80));
   strip.position.set(-2.42, 3.32, 0.85);

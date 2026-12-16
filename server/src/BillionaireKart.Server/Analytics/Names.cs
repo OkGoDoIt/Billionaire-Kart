@@ -11,11 +11,11 @@ namespace BillionaireKart.Server.Analytics;
 public static partial class Names
 {
     static readonly Dictionary<string, string> Tracks = LoadTracks();
-    static readonly Dictionary<string, string> Racers = Load("racers.js", RacerPattern());
+    static readonly Dictionary<string, string> Racers = Load("racer-words.js", RacerPattern());
     static readonly Dictionary<string, string> Cups = Load("cups.js", CupPattern());
     static readonly Dictionary<string, string> Items = Load("items.js", CupPattern());
 
-    [GeneratedRegex(@"R\('([a-z0-9-]+)',\s*'((?:[^'\\]|\\.)+)'")]
+    [GeneratedRegex(@"^  ([a-z0-9]+): \{\s*name: '((?:[^'\\]|\\.)+)'", RegexOptions.Multiline)]
     private static partial Regex RacerPattern();
     [GeneratedRegex(@"id:\s*'([a-z0-9-]+)',\s*name:\s*'((?:[^'\\]|\\.)+)'")]
     private static partial Regex CupPattern();

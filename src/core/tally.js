@@ -7,11 +7,15 @@
    offline) it does nothing or waits. Unsent events are kept in localStorage and go out on a later visit; the
    server ignores anything it has already stored.
 
+   In the App Store's edition the player can turn it off: Share play statistics in Options (docs/analytics.md, "The App
+   Store's edition"). Off means nothing is recorded, kept, or sent, and the id is forgotten.
+
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
 import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
+const CHOICE = 'billionaire-kart-tally-on';   // the App Store's edition: '0' once the player has turned statistics off
 const TICK_MS = 5000;        // the one timer: keeps the play clock and decides when to send
 const SEND_MS = 10000;       // queued events wait at most this long
 const BEAT_MS = 60000;       // with nothing queued, a visible game still says it is open this often
@@ -70,8 +74,30 @@ function describe() {
   };
 }
 
+/** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
+export const mayChoose = P.edition === 'store';
+let declined = false, listening = false;
+try { declined = mayChoose && localStorage.getItem(CHOICE) === '0'; } catch { /* no storage: the switch lasts as long as the page */ }
+/** Whether statistics are shared, as the player left the switch. */
+export const sharing = () => !declined;
+/** The switch in Options. Off forgets who this device was, so turning it on again is a new visitor's first visit. */
+export function share(yes) {
+  if (!mayChoose || yes === sharing()) return;
+  declined = !yes;
+  try { if (yes) localStorage.removeItem(CHOICE); else localStorage.setItem(CHOICE, '0'); } catch { /* as above */ }
+  try { if (yes) start(); else forget(); } catch { on = false; }
+}
+/** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
+function forget() {
+  on = false; ctx = null; queue = []; older.length = 0;
+  seq = active = errors = failures = 0;
+  clearTimeout(saveTimer); saveTimer = 0;
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
+}
+
 function start() {
   if (typeof window === 'undefined' || !hasServer()) return;
+  if (!sharing()) return forget();
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), visits = (known && Number.isFinite(me.visits) ? me.visits : 0) + 1;
@@ -88,6 +114,10 @@ function start() {
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
+  // which build this is: the live site and an app's copy both name their commit
+  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
+  if (listening) return;   // turned off and on again: the page is already watched
+  listening = true;
   setInterval(tick, TICK_MS);
   // the page going away is the last chance to send; whatever does not make it is kept for the next visit
   const leave = () => {
@@ -109,8 +139,6 @@ function start() {
   addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
   // the player deleted their online data in another tab: this one has nothing left to say for that visitor either
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
-  // which build this is: the live site and an app's copy both name their commit
-  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
 }
 
 /** Back on screen after a long time away: the earlier visit is closed (what it still has to send goes out as an
@@ -140,7 +168,7 @@ function fault(message, error, where) {
 /** Seconds the game has been on screen this visit. */
 function clock() {
   const t = now();
-  if (!document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
+  if (on && !document.hidden) active += Math.min(Math.max(0, t - lastTick), TICK_MS * 2) / 1000;
   lastTick = t;
 }
 
@@ -170,6 +198,7 @@ async function flush() {
   sending = true;
   let again = false;
   try {
+    const { visitor } = ctx;
     const job = older[0] || null, source = job ? job.e : queue;
     let events = source.slice(0, MAX_BATCH), body;
     const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
@@ -178,6 +207,7 @@ async function flush() {
     let status = 0;
     try { status = (await send(body)).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
+    if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
     const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
     // a server that keeps failing on one batch never gets to hold up the ones behind it
     const stuck = status >= 500 && ++refusals >= MAX_REFUSALS;
@@ -224,13 +254,6 @@ export function context(more) {
 
 /** This device's statistics may be on the server (src/core/erase.js asks, to know whether there is anything to delete). */
 export const hasVisitor = () => typeof location !== 'undefined' && hasServer() && UUID.test(load(KEY)?.visitor || '');
-
-/** Stop recording for this visit and forget who this device is, here. The next visit is a stranger's first. */
-function forget() {
-  on = false; queue = []; older.length = 0;
-  clearTimeout(saveTimer); saveTimer = 0;
-  try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
-}
 
 /** Delete this device's statistics: `ask(visitor)` has the server do it, and throws if it did not, which leaves all as
     it was. Nothing is sent meanwhile, or a batch on its way could arrive after the deletion and be kept. */

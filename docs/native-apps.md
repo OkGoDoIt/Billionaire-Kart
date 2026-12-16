@@ -290,7 +290,7 @@ Done in code:
 To do:
 
 - [ ] Owner: confirm the app id, the name, and the scheme. They cannot change after the first release.
-- [ ] Owner: decide the store content: the real logo pins, the Apple Park track, and the real people.
+- [x] Owner: decide the store content. The App Store gets an edition of its own, with altered names and no logos: [app-store-edition.md](native/app-store-edition.md).
 - [ ] Owner: approve the new wording. Every new string is a draft, including the achievement names and the permission prompts.
 - [ ] Merge to `main` and let the server and the site deploy before any app goes out. Until then a release app plays everything offline and shows no Online button.
 - [ ] Owner: decide for each store whether the app may update its own game. The setting is `BK_GAME_UPDATES` (iOS), `bkGameUpdates` (Android), and `BK_GAME_UPDATES` (desktop); see "A build that may not update itself" in [offline-updates.md](native/offline-updates.md).

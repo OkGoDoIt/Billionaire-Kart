@@ -14,6 +14,7 @@ import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { siteOrigin } from '../core/server.js';
+import P from '../platform/platform.js';
 import { RelayLink, onWake } from './link.js';
 import { Receiver, FLAG } from './wire.js';
 
@@ -88,8 +89,9 @@ export class Phones {
   _joined(i, on) {
     const known = this.seats[i], s = this.seats[i] ||= new Seat(i);
     s.shown = ''; s.silent = on ? Math.min(s.silent, QUIET) : Math.max(s.silent, QUIET + 0.01);
-    // the racers it can choose from, with the names this copy of the game gives them, and the pictures the item slot rolls through
-    if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img) } });
+    // the racers it can choose from, with the names this copy of the game gives them, and the pictures the item slot rolls through.
+    // store: the phone's page is the website's, and this tells it to show the App Store edition's pictures
+    if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img), store: P.edition === 'store' || undefined } });
     if (known) return;
     this.gone.delete(s.device);
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;

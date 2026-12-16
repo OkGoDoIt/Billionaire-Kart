@@ -40,6 +40,8 @@
        older player cookie becomes its token; room links and QR codes name the public site; a challenge link with no
        server says so; told it is out of date, it gets the update with its progress shown and carries on to what was
        asked for, and "failed", "store", and an app without 'updates' each say one clear thing;
+     - the App Store's edition: a launch makes no player and leaves no note that the device has the game, one switch in
+       Options turns statistics off and on, its two pages open outside the game, and online names are preset ones only;
      - orientation, chrome, and keepAwake notices at race start and end when the app offers them; none without;
      - P.state does no JSON work when handed the object it was handed last;
      - app-only rows and buttons (W4b): Quit only with 'quit' (app.quit); Full screen follows window.changed and sends
@@ -481,7 +483,49 @@ async function deviceCases() {
     await wait(page, 500);
     const links = await page.evaluate(async () => { const { siteOrigin } = await import('/src/core/server.js'); return siteOrigin(); });
     ok(links === SITE && (await updates(page)).length === 0, 'device copy: links name the site; nothing asked of the app');
+    const rows = await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); BK.app.menus.open('options'); return document.querySelector('.panel.options').innerText; });
+    ok(!/statistics|Privacy|Support/i.test(rows) && await page.evaluate(() => /"billionaire-kart-tally"/.test(JSON.stringify(Object.keys(localStorage)))), 'every copy but the App Store\'s: statistics as before, with no switch');
     await clean(c, 'device copy online');
+  }
+  // the App Store's edition: statistics with a switch that turns them off, the two pages in the system's browser, and
+  // preset names only, whatever a friend on the website typed
+  {
+    const server = fakes(), you = '00000000-0000-0000-0000-000000000001';
+    const c = await open({ shell: device({ caps: ['store', 'links', 'openExternal', 'share'], store: 'appstore', player: 'tok_cookie', replies: { 'app.openExternal': { ok: true, value: {} } } }), local: { [KEY]: save({ online: { name: 'Typed Before' } }) },
+      route: async ctx => { await server(ctx); await ctx.route('**/src/core/edition.js', r => r.fulfill({ contentType: 'text/javascript', body: "export default 'store';" })); } });
+    const { page } = c, talk = () => (c.ctx.asked || []).map(a => a.path), ids = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('billionaire-kart-tally')).sort().join());
+    await toMain(page);
+    await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(16000);   // longer than statistics wait to be sent
+    ok(talk().includes('/api/tally') && !talk().some(p => p === '/api/app' || p === '/api/session'), 'store edition: a launch sends statistics, makes no player, and leaves no note that this device has the game: ' + [...new Set(talk())].join(' '));
+    const row = label => page.evaluate(l => { const b = [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === l); b?.click(); return b?.innerText.replace(/\s+/g, ' '); }, label);
+    await page.evaluate(() => BK.app.menus.open('options'));
+    await row('Privacy policy'); await row('Support');
+    ok((await posts(page)).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join(' ') === 'https://billionaire-kart.okgodoit.com/privacy/ https://billionaire-kart.okgodoit.com/support/', 'store edition: Options opens the privacy policy and support outside the game');
+    ok(/ Off$/.test(await row('Share play statistics') || '') && await ids() === 'billionaire-kart-tally-on', 'store edition: one switch turns statistics off, and the id and everything unsent are gone: ' + await ids());
+    await page.waitForTimeout(1000);   // a batch that was already on its way
+    const sent = talk().filter(p => p === '/api/tally').length;
+    await page.evaluate(() => { BK.app.menus.back(); BK.app.goOnline(); });
+    ok(await state(page, 'ready'), 'store edition: Online connects from the app\'s own copy');
+    const room = await page.evaluate(async you => {
+      const members = [{ id: you, handle: { title: 1, number: 2 }, racer: 'elon', connected: true, name: 'Typed Before' }, { id: 'm2', handle: { title: 5, number: 77 }, racer: 'sam', connected: true, name: 'RUDE WORD' }];
+      const room = { code: 'BCDF', public: false, host: 'm2', phase: 'lobby', rules: { mode: 'single', cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members }, O = BK.app.online;
+      O.route(room); await new Promise(r => setTimeout(r, 600));
+      const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText, fields = lobby.querySelectorAll('input').length;
+      O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
+      return { seen, fields, results: document.querySelector('.menu-layer').innerText, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name').length };
+    }, you);
+    ok(room.fields === 0 && room.names === 0 && /Unpaid Intern 0077/i.test(room.seen) && /Serial Founder 0002/i.test(room.seen) && /Unpaid Intern 0077/i.test(room.results) && room.tag === 'Unpaid Intern 0077' && !/rude word|typed before/i.test(room.seen + room.results),
+      'store edition: a friends\' room has no field for a name, sends none, and shows everyone\'s preset name: ' + JSON.stringify(room).slice(0, 400));
+    await page.waitForTimeout(16000);
+    ok(talk().filter(p => p === '/api/tally').length === sent && await ids() === 'billionaire-kart-tally-on', 'store edition: nothing more is sent once statistics are off');
+    await page.evaluate(() => localStorage.removeItem('billionaire-kart-tally-on'));   // the web view's storage was emptied; the app still has the save
+    await page.reload(); await toMain(page); await page.waitForTimeout(16000);
+    ok(talk().filter(p => p === '/api/tally').length === sent && await page.evaluate(() => BK.app.menus.open('options') || /Share play statistics\s+Off/.test(document.querySelector('.panel.options').innerText)), 'store edition: the save remembers that they are off');
+    await page.evaluate(() => [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === 'Share play statistics').click());
+    await page.evaluate(() => BK.app.menus.back()); await page.waitForTimeout(16000);
+    ok(talk().filter(p => p === '/api/tally').length > sent, 'store edition: and on again when the player says so');
+    await clean(c, 'store edition');
   }
   {
     // told it is out of date on the way in from a room link: progress, then the new version with the room to go to

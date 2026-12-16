@@ -13,10 +13,10 @@ export class WatchPanel {
     this.hud = hud;
     const card = this.card = el('div', 'wa-card');
     card.innerHTML = `
-      <button class="wa-step" data-d="-1" aria-label="Watch the racer ahead">◀</button>
+      <button class="wa-step" data-d="-1" aria-label="Watch the racer ahead">◀︎</button>
       <img class="wa-face" alt="">
       <div class="wa-who"><small>Watching</small><b></b><span></span></div>
-      <button class="wa-step" data-d="1" aria-label="Watch the racer behind">▶</button>`;
+      <button class="wa-step" data-d="1" aria-label="Watch the racer behind">▶︎</button>`;
     for (const b of card.querySelectorAll('.wa-step')) b.addEventListener('click', e => { e.stopPropagation(); onStep(+b.dataset.d); });
     this.board = el('div', 'wa-board');
     this.list = el('ol', 'wa-list'); this.until = el('p', 'wa-until');

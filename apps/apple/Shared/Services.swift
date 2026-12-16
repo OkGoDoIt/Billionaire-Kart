@@ -9,9 +9,9 @@ enum ServiceIds {
         GameCenterIds.achievements.contains(web) ? "bk.ach.\(web)" : nil
     }
 
-    /// `bk.<board>` for a known Time Trial board, else nil.
+    /// The Game Center id of a known Time Trial board, else nil.
     static func leaderboard(_ board: String) -> String? {
-        GameCenterIds.boardFloorMs[board] != nil ? "bk.\(board)" : nil
+        GameCenterIds.boardIds[board]
     }
 
     /// The boards keep hundredths of a second (Game Center's finest elapsed-time format); the game sends milliseconds.

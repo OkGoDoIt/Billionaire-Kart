@@ -2,7 +2,7 @@
 // Do not edit: change the content and run `node apps/apple/scripts/gamekit.mjs`.
 
 /// What Game Center knows about (BillionaireKart.gamekit): the web ids the app may report, mapped as in
-/// architecture 7.1 (achievement bk.ach.<id>, leaderboard bk.<board>).
+/// architecture 7.1 (achievement bk.ach.<id>, leaderboard as in boardIds).
 enum GameCenterIds {
     /// Web achievement ids, in the content file's order.
     static let achievements: [String] = [
@@ -65,6 +65,22 @@ enum GameCenterIds {
         "tt150_wework-memorial": 87000,
         "tt150_boring-tunnel": 69000,
         "tt150_apple-park": 68000,
+    ]
+    /// Each board's id in Game Center.
+    static let boardIds: [String: String] = [
+        "tt150_silicon-valley": "bk.tt150_silicon-valley",
+        "tt150_bliss-hills": "bk.tt150_bliss-hills",
+        "tt150_crypto-cove": "bk.tt150_crypto-cove",
+        "tt150_datacenter-dash": "bk.tt150_datacenter-dash",
+        "tt150_capitol-hill": "bk.tt150_capitol-hill",
+        "tt150_burning-circuit": "bk.tt150_burning-circuit",
+        "tt150_mars-colony": "bk.tt150_mars-colony",
+        "tt150_singularity-speedway": "bk.tt150_singularity-speedway",
+        "tt150_davos": "bk.tt150_davos",
+        "tt150_international-waters": "bk.tt150_international-waters",
+        "tt150_wework-memorial": "bk.tt150_coworking",
+        "tt150_boring-tunnel": "bk.tt150_boring-tunnel",
+        "tt150_apple-park": "bk.tt150_cupertino",
     ]
     /// The slowest time a board accepts, in milliseconds.
     static let boardMaxMs = 3600000

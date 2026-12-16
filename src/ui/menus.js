@@ -13,7 +13,7 @@ import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/k
 import { trialKey } from '../core/save.js';
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
-import { track } from '../core/tally.js';
+import { track, sharing } from '../core/tally.js';
 import P from '../platform/platform.js';
 import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
@@ -575,7 +575,7 @@ export class Menus {
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && h('div', { class: 'foot' }, shareTrack)) };
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
   }
 
   /* ---------- pause ---------- */
@@ -779,6 +779,12 @@ export class Menus {
       ? cycle('Tricks', 'flickTrick', [[true, `Flick ${handheldWord()}`], [false, 'Automatic']])
       : cycle('Automatic tricks', 'autoTrick', onoff);
     // Pause in portrait: never inside an app that holds the screen sideways itself, nor where there is no touch screen
+    /* the App Store's edition: the switch for play statistics, which starts on */
+    const statsRow = () => {
+      const val = h('b', {}, sharing() ? 'On' : 'Off');
+      return h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+    };
+    const store = P.edition === 'store';
     const portraitRow = !P.native || (touch && !P.has('orientation.lock'));
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
     // the browser, or with none (a TV), the address to open elsewhere
@@ -795,6 +801,7 @@ export class Menus {
       padRow(),
       cycle('Camera shake', 'shake', onoff), vibRow, tricksRow(), cycle('Steering assist', 'smartSteer', onoff), portraitRow && cycle('Pause in portrait', 'pausePortrait', onoff),
       touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+      store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu
       hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
       P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));

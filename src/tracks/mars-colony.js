@@ -423,7 +423,8 @@ function dress(ctx) {
   {
     const i = track.indexAtCp(1.8), H = track.def.tunnelHeight ?? 7.5, w = 24, h = 9.4, yaw = track.yaw[i] + Math.PI;
     const x = track.px[i], z = track.pz[i], roof = track.py[i] + H + 0.4, up = roof + 1.6 + h / 2, rx = Math.cos(yaw), rz = -Math.sin(yaw), mb = new ModelBuilder();
-    for (const sx of [-w * 0.3, w * 0.3]) mb.add('m', box(0.6, up - roof, 0.6, 0.1, 1), { p: [x + rx * sx, (roof + up) / 2, z + rz * sx] });
+    // the posts end under the board: they are thicker than it, and stood out through its words
+    for (const sx of [-w * 0.3, w * 0.3]) mb.add('m', box(0.6, 1.6, 0.6, 0.1, 1), { p: [x + rx * sx - Math.sin(yaw) * 0.2, roof + 0.8, z + rz * sx - Math.cos(yaw) * 0.2] });
     mb.add('m', box(w + 0.6, h + 0.6, 0.3, 0.05, 1), { p: [x - Math.sin(yaw) * 0.2, up, z - Math.cos(yaw) * 0.2], r: [0, yaw, 0] });
     const g = mb.build({ m: plastic(0x2a2026, 0.5) }); ctx.group.add(g); bake.add(g);
     const r = atlas.add(1280, 500, (gg, w, h) => {

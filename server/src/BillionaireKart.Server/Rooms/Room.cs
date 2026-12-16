@@ -117,8 +117,16 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         }
     }
 
-    /// <summary>Adds a player, or re-binds their connection if they already have a seat. Returns an error code or null.</summary>
-    public string? Join(PlayerInfo player, Connection? conn, long now)
+    /// <summary>The party code from Apple's Games app that this room was opened with, and who opened it (docs/online-protocol.md, "Parties").</summary>
+    public string? Party { get; init; }
+    public Guid? PartyBy { get; init; }
+
+    /// <summary>How long a member's seat is kept for them after their connection closes.</summary>
+    public long HoldMs => Ms(S.SeatHoldSeconds);
+
+    /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
+    /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
+    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null)
     {
         if (Closed) return "no_room";
         if (conn != null && !CanSeat(conn)) return "version";
@@ -142,6 +150,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         manager.MemberOf[player.Id] = this;
         Host ??= player.Id;
         m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
+        if (!IsPublic && CleanName(name) is { } typed) { m.Name = typed; manager.Stays.Named(m.Stay, typed); }
 
         if (IsPublic && Phase == Phase.Lobby && !_secondArrived && Members.Count >= 2)
         {

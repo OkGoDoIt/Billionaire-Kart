@@ -193,6 +193,8 @@ export class Save {
     this.data.online = { ...rest, ...(name !== null && { name }), nameAt: Math.max(Date.now(), (rest.nameAt || 0) + 1) };
     this.write();
   }
+  /** The player has typed a name, cleared it, or had it forgotten: an app's suggestion has no say any more (src/platform/rooms.js). */
+  get nameTouched() { this._catchUp(); return nameAge(this.data) >= 0; }
   get settings() { return this.data.settings; }
   set(key, value) { this.data.settings[key] = value; this.write(); }
   /** Record a finished race; returns { newBestRace, newBestLap }. */

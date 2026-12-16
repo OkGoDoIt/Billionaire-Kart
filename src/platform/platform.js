@@ -140,7 +140,8 @@ const P = {
       if (image) { try { args.image = { mime: image.type || 'image/jpeg', base64: await toBase64(image), name: image.name || 'billionaire-kart.jpg' }; } catch { return 'unavailable'; } }
       const r = await request('share.open', args);
       P.sharedWith = r.ok && typeof r.value.via === 'string' ? r.value.via.slice(0, 100) : undefined;
-      return r.ok ? (r.value.result === 'cancelled' ? 'cancelled' : 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
+      // 'menu': the app showed a menu and cannot know what was picked, so nothing is said of it, as when it was cancelled
+      return r.ok ? ({ cancelled: 'cancelled', menu: 'cancelled', copied: 'copied' }[r.value.result] || 'shared') : r.error.code === 'cancelled' ? 'cancelled' : 'unavailable';
     }
     const nav = g?.navigator;
     const data = image ? { files: [image instanceof File ? image : new File([image], 'billionaire-kart.jpg', { type: image.type || 'image/jpeg' })] } : { title, text, url };

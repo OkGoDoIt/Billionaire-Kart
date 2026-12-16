@@ -477,4 +477,42 @@ public sealed class RoomTests(TestApp app)
         Assert.True(seen.MemberOf(a.Id).IsNull("name"));
         Assert.DoesNotContain("Only For Friends", seen.GetRawText());
     }
+
+    [Fact]
+    public async Task A_name_comes_along_with_create_and_join()
+    {
+        await using var a = await app.NewGamer(); await using var b = await app.NewGamer(); await using var c = await app.NewGamer();
+        await a.Send(new { t = "create", name = "  Sam \n the First " });
+        var room = await a.Room(_ => true);
+        Assert.Equal("Sam the First", room.MemberOf(a.Id).Str("name"));
+        Assert.Equal((8, 30_000), (room.Int("capacity"), room.Int("holdMs")));
+        await b.Send(new { t = "join", code = Code(room), name = "Andy" });
+        // the first that anyone hears of them is the name
+        Assert.Equal("Andy", (await a.Room(r => r.Arr("members").Count() == 2)).MemberOf(b.Id).Str("name"));
+        await c.Send(new { t = "find", name = "Nobody" });
+        Assert.True((await c.Room(_ => true)).MemberOf(c.Id).IsNull("name"));
+    }
+
+    [Fact]
+    public async Task A_party_from_Apples_Games_app_gets_one_room()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "2", ["RoomIdleMinutes"] = "1" });
+        await using var a = await app.NewGamer(); await using var b = await app.NewGamer(); await using var c = await app.NewGamer();
+        // both at once: one opens it, the other comes in
+        await Task.WhenAll(a.Send(new { t = "create", party = "2CF-GHJ" }), b.Send(new { t = "create", party = "2CF-GHJ" }));
+        var room = await a.Room(r => r.Arr("members").Count() == 2);
+        Assert.Equal(Code(room), Code(await b.Room(r => r.Arr("members").Count() == 2)));
+        await c.Send(new { t = "create", party = "2CF-GHJ" });
+        Assert.Equal("full", (await c.Next("err")).Str("code"));
+        // not a party code: a room of one's own, as ever
+        foreach (var odd in new[] { "2CF-GH", "ABE-DEF", "BCDF", "2CF-GHJ-2CF" })
+        {
+            await c.Send(new { t = "create", party = odd });
+            Assert.Single((await c.Room(_ => true)).Arr("members"));
+        }
+        // nobody needs many at once
+        for (int i = 2; i < 7; i++) { await c.Send(new { t = "create", party = $"2CF-GH{i}" }); await c.Room(_ => true); }
+        await c.Send(new { t = "create", party = "2CF-GH9" });
+        Assert.Equal("rate", (await c.Next("err")).Str("code"));
+    }
 }

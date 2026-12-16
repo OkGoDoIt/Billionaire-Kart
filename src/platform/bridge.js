@@ -17,7 +17,7 @@ export const has = cap => caps.has(cap);
 const LIMIT = { 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
 const MAX = 64 * 1024;
 /* Requests that wait for the player (a share sheet, a dashboard, a keyboard) get a minute; the rest ten seconds. */
-const SLOW = new Set(['share.open', 'media.saveImage', 'services.show', 'ui.textInput']);
+const SLOW = new Set(['share.open', 'invite.open', 'media.saveImage', 'services.show', 'ui.textInput']);
 
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }

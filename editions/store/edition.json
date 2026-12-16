@@ -146,7 +146,8 @@
       ["'Vision-ish Pro'", "'Tunnel Vision'"]
     ],
     "src/race/items.js": [
-      ["'Viral Tweet'", "'Viral Post'"]
+      ["'Viral Tweet'", "'Viral Post'"],
+      ["HIT BY A VIRAL TWEET!", "HIT BY A VIRAL POST!"]
     ],
     "src/tracks/apple-park.js": [
       ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],

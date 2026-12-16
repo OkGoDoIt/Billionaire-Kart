@@ -1,0 +1,14 @@
+{
+  "swaps": {
+    "src/content/tracks.js": [
+      ["name: 'Apple Park'", "name: 'Cupertino Circuit'"],
+      ["name: 'WeWork Memorial'", "name: 'WeWere Memorial'"]
+    ],
+    "src/content/racer-words.js": [
+      ["name: 'Elon'", "name: 'Melon'"]
+    ]
+  },
+  "remove": ["assets/logos"],
+  "banned": [],
+  "allowed": []
+}

@@ -5,6 +5,7 @@
 import { shell, has, request, notify, on as onEvent } from './bridge.js';
 import { formFactor, racingCursor } from './device.js';
 import { onRemoteSave } from './store.js';
+import edition from '../core/edition.js';
 
 const g = typeof window !== 'undefined' ? window : null;
 
@@ -44,6 +45,9 @@ const P = {
   get form() { return formFactor(); },
   /** Where the app came from ('appstore', 'play', 'direct', …); '' in a browser. */
   store: shell ? String(shell.store || '') : '',
+  /** Which edition of the game this copy is: '' for the game itself, 'store' for the one the App Store gets. The build
+      sets it (tools/build-site.mjs --edition), so it is the same in the app and in a browser that looks at the copy. */
+  edition,
   version: shell ? (shell.shellVersion ?? null) : null,
   /** The site, which is also the game's server; '' in an app that has none to talk to (the desktop app's self-test). */
   liveOrigin: shell && shell.mode === 'bundled' ? String(shell.liveOrigin || '') : shell?.liveOrigin || g?.location?.origin || '',

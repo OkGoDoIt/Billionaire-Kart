@@ -439,3 +439,7 @@ Written on 16 December 2026. Faults found by reading the code, and what the apps
 68. **The 2-second gap between side effects (3.4) counts for each command by itself** on iPhone, iPad, the Mac App Store app, and Android,
     and not at all for `share.open`: there is one sheet at a time, and only the player closes it. Save picture and then Share used to be
     refused. **The page waits ten minutes for `share.open`,** not one (3.2): the message is written while the sheet is up.
+69. **`leaderboard.submit` goes to the app signed in or not (7.1).** The iPhone, iPad, and Mac App Store apps keep a best time that Game
+    Center does not have yet, in `Application Support/unsent-times.json`, and send it after the next sign-in, with the next best, and when
+    the app comes back to the front. The times belong to the player who was signed in last, or to the first one who is: they are dropped
+    when somebody else signs in. A time counts as sent when Game Center has taken it.

@@ -72,7 +72,28 @@ final class ServicesTests: XCTestCase {
         XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_500))
         XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_600))   // slower
         XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
+        l.forgetScore("tt150_davos", 9_500)                    // an older one failed: the newer one stands
+        XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_400))
+        l.forgetScore("tt150_davos", 9_400)
+        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
         l.reset()
         XCTAssertTrue(l.shouldUnlock("first_race"))
+    }
+
+    func testATimeSetWhileSignedOutWaitsForItsPlayer() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("unsent-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var u = UnsentScores.read(file)
+        XCTAssertEqual(u.scores, [:])
+        u.add("tt150_davos", 9_500); u.add("tt150_davos", 9_400); u.add("tt150_davos", 9_600)
+        u.write(file)
+        u = UnsentScores.read(file)                            // the app was closed meanwhile
+        XCTAssertEqual(u.scores, ["tt150_davos": 9_400])
+        u.signedIn("A"); XCTAssertEqual(u.scores.count, 1)     // the first player to sign in: theirs
+        u.sent("tt150_davos", 9_500); XCTAssertEqual(u.scores.count, 1)   // an older one arrived: the better one still waits
+        u.sent("tt150_davos", 9_400); XCTAssertEqual(u.scores, [:])
+        u.add("tt150_davos", 9_300)
+        u.signedIn("A"); XCTAssertEqual(u.scores.count, 1)
+        u.signedIn("B"); XCTAssertEqual(u.scores, [:])         // somebody else's phone now
     }
 }

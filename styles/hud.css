@@ -250,7 +250,7 @@
    coins and lap, speed, rivals' bubbles, and control reminders. The place, the time, the map, and the feed stay. */
 .hud-after .hud-item, .hud-after .hud-item-info, .hud-after .hud-bl, .hud-after .hud-speed, .hud-after .hud-draft, .hud-after .hud-talk, .hud-after .hint-card, .hud-after .hud-warn, .hud-after .hud-wrong, .hud-after .hud-ink { display: none; }
 /* online: who is on screen, bottom-centre, with arrows to switch (the arrows are real buttons: tap or click) */
-.wa-card { position: absolute; left: 50%; bottom: calc(var(--edge) + var(--safe-b)); transform: translate(-50%, calc(var(--u) * 3)); display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 0.9); border-radius: calc(var(--u) * 6); background: rgba(11,13,32,0.78); box-shadow: inset 0 0 0 calc(var(--u) * 0.45) rgba(255,255,255,0.75), 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.25s, transform 0.3s cubic-bezier(.2,1.6,.4,1); max-width: calc(100cqw - var(--u) * 70); }
+.wa-card { position: absolute; left: 50%; bottom: calc(var(--edge) + var(--safe-b)); transform: translate(-50%, calc(var(--u) * 3)); display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 0.9); border-radius: calc(var(--u) * 6); background: rgba(11,13,32,0.78); box-shadow: inset 0 0 0 calc(var(--u) * 0.45) rgba(255,255,255,0.75), 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.25s, transform 0.3s cubic-bezier(.2,1.6,.4,1); width: max-content; max-width: calc(100cqw - var(--u) * 70); }
 .wa-card.show { opacity: 1; transform: translate(-50%, 0); }
 .hud .wa-card.show .wa-step { pointer-events: auto; }
 .wa-step { flex: none; width: max(40px, calc(var(--u) * 8.5)); height: max(40px, calc(var(--u) * 8.5)); border-radius: 50%; border: none; background: rgba(255,255,255,0.14); color: #fff; font: normal calc(var(--u) * 3.4)/1 var(--display); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; transition: background 0.15s, transform 0.1s; }
@@ -291,7 +291,7 @@
 @container (aspect-ratio < 1) {
   .wa-board, .wa-card { --u: min(1cqh, 0.9cqw); }
   .wa-board { top: calc(var(--edge) + var(--safe-t) + var(--u) * 20); }
-  .wa-card { bottom: calc(var(--edge) + var(--safe-b) + var(--u) * 14); width: max-content; max-width: calc(100cqw - var(--edge) * 2); }
+  .wa-card { bottom: calc(var(--edge) + var(--safe-b) + var(--u) * 14); max-width: calc(100cqw - var(--edge) * 2); }
 }
 /* on a touch screen the place moves out of the board's corner, to where a desktop has it: past the line no thumb is there */
 .hud.hud-touch.hud-board .hud-rank { left: auto; top: auto; right: calc(var(--edge) + var(--safe-r) + var(--u)); bottom: calc(var(--edge) + var(--safe-b) - var(--u) * 1.5); transform-origin: 80% 90%; }

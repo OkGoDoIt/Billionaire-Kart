@@ -20,6 +20,7 @@ public sealed record KartSettings
     public double RaceMaxSeconds { get; init; }
     public double OwnerSilenceSeconds { get; init; }
     public double SeatHoldSeconds { get; init; }
+    public double FriendsSeatHoldMinutes { get; init; }
     public double UpdateWaitSeconds { get; init; }
     public double RoomIdleMinutes { get; init; }
     public double HandoffMinutes { get; init; }
@@ -79,9 +80,10 @@ public sealed record SettingDef(
     [
         new("MaxRooms", "Rooms", "Most rooms at once", "New rooms are refused once this many are open.", SettingKind.Integer, "200", 1, 10000),
         new("MaxMembersPerRoom", "Rooms", "Most people in a room", "Includes people watching. A race has 8 karts at most.", SettingKind.Integer, "8", 1, 8),
-        new("SeatHoldSeconds", "Rooms", "Seat hold after a drop", "How long someone who lost their connection keeps their place.", SettingKind.Number, "120", 0, 3600, Unit: "seconds"),
+        new("SeatHoldSeconds", "Rooms", "Seat hold after a drop", "How long someone who lost their connection keeps their place in a public room. In a friends' room, someone else becomes the host after this long.", SettingKind.Number, "120", 0, 3600, Unit: "seconds"),
+        new("FriendsSeatHoldMinutes", "Rooms", "Seat hold in a friends' room", "How long someone who is away, such as in Messages to invite a friend, keeps their place in a friends' room.", SettingKind.Number, "20", 0, 1440, Unit: "minutes"),
         new("UpdateWaitSeconds", "Rooms", "Wait for updates between races", "When the game is updated while a room is open, the room waits this long for its players to get the new version and come back.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
-        new("RoomIdleMinutes", "Rooms", "Empty room lifetime", "An empty room is closed after this long.", SettingKind.Number, "5", 0, 1440, Unit: "minutes"),
+        new("RoomIdleMinutes", "Rooms", "Empty room lifetime", "An empty friends' room is closed after this long. An empty public room closes after 5 minutes at most.", SettingKind.Number, "30", 0, 1440, Unit: "minutes"),
         new("HandoffMinutes", "Rooms", "Room link handoff", "A room link opened in Safari waits this long for the game on the Home Screen to pick it up.", SettingKind.Number, "10", 0, 1440, Unit: "minutes"),
         new("AppSeenDays", "Rooms", "Installed game memory", "A room link opened in the browser offers to open the installed game, not to install it, if the game was opened on that phone within this long.", SettingKind.Number, "30", 0, 3650, Unit: "days"),
 
@@ -226,6 +228,7 @@ public sealed record SettingDef(
             RaceMaxSeconds = D("RaceMaxSeconds"),
             OwnerSilenceSeconds = D("OwnerSilenceSeconds"),
             SeatHoldSeconds = D("SeatHoldSeconds"),
+            FriendsSeatHoldMinutes = D("FriendsSeatHoldMinutes"),
             UpdateWaitSeconds = D("UpdateWaitSeconds"),
             RoomIdleMinutes = D("RoomIdleMinutes"),
             HandoffMinutes = D("HandoffMinutes"),

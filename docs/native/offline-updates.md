@@ -274,7 +274,7 @@ Mac apps one after the other (simulators, 16 December 2026).
 | K7 | The same in the middle of a cup | As K6. The cup's points, places, and next track are kept | `KeptVersionTests` |
 | K8 | A mover joins while a race on K is on | Moves at once and watches the rest of that race | `KeptVersionTests` |
 | K9 | The store player leaves between races | The room goes back to the current version: the others are told and move | `KeptVersionTests`, `version-check`, real apps |
-| K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`). One that does not moves only once they are back | `KeptVersionTests` |
+| K10 | The store player leaves, or drops, during a race | Nobody is told before it ends. After a drop, a room that runs K already stays on it while their seat is held (`SeatHoldSeconds`, or `FriendsSeatHoldMinutes` in a friends' room). One that does not moves only once they are back | `KeptVersionTests` |
 | K11 | A second store player on K joins | One room, on K | `KeptVersionTests` |
 | K12 | A second store player, on another version, joins by code or link | Not let in: "That room is on a different version of the game." on the join screen, with Back | `KeptVersionTests`, `version-check` |
 | K13 | An app or page that can only move to the current version | In a room on K: not let in, as K12. When it is there first: the store player is not let in. Find a Race never brings the two together | `KeptVersionTests` |
@@ -291,7 +291,7 @@ Mac apps one after the other (simulators, 16 December 2026).
 | K24 | The kept version opens but does not start | The current version loads instead, and then it is as K23: strangers get a current room, and for a friend’s room it says so, with Try again. It is tried once, however it fails (broken code, a hang, or a lost process), and again only when the player asks | `version-check`, also with a stand-in for an app; unit tests; real apps for broken code |
 | K25 | An old address of a kept version that is gone | Leads to the current version | `version-check` |
 | K26 | A page reloads while on K | Back into the same room on K, with no tap. An app that starts over there (a crash, or closed and opened again) is on its usual version, at the title | `version-check`, unit tests, real apps |
-| K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds` | `KeptVersionTests` |
+| K27 | A mover drops while moving, or never comes | The room waits `UpdateWaitSeconds` for them, once, then goes on. The seat stays for `SeatHoldSeconds`, or `FriendsSeatHoldMinutes` in a friends' room | `KeptVersionTests` |
 | K28 | The store player leaves while the others read the results, or while a mover still fetches K | The move is called off with no page load: they stay in the room, on the version they have. A mover whose page has left already arrives, is told, and goes back | `KeptVersionTests`, `version-check` |
 | K29 | The mover reloads into the current version during a race on K | Told K, moves, and drives their kart again if the race is still on | `KeptVersionTests` |
 | K30 | Leave Online on K | The current version loads, at its main menu | `version-check`, real apps |

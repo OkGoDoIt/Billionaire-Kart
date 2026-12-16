@@ -98,6 +98,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     BOOL _debug;
     NSString *_startPath;          // debug: a page to open at launch in place of the game
     NSString *_gameDir;            // debug: a folder on the Mac to run the game from
+    NSString *_fakeCloud;          // debug: a folder on the Mac in iCloud's place
     NSString *_fakePad;            // debug: a controller that is not there, whose rumble goes to the log
     NSString *_player;             // the player cookie a build that still loaded the site was given (BKShell.player)
     NSURL *_opener;                // the link that opened the app
@@ -140,6 +141,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     // controllers
     BKPressOrigin *_origin;                 // tells a controller's presses from the remote's
     NSMutableSet<GCController *> *_pads;    // the controllers, without the remote
+    BKCloudSave *_cloud;                    // the save in iCloud
     BKPadHost *_padHost;                    // their rumble and lights
     NSMutableSet<GCController *> *_remotes; // the Siri Remote, and whatever else counts as one
     BKThumbSteer *_thumb;                   // a thumb that steers, while a race wants it
@@ -186,12 +188,14 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     _store = [[BKSaveStore alloc] initWithDefaults:NSUserDefaults.standardUserDefaults ghostFolder:[caches URLByAppendingPathComponent:@"save" isDirectory:YES]];
+    __weak typeof(self) me = self;
+    _cloud = [BKCloudSave forTVWithFolder:caches fake:_fakeCloud arrived:^(NSString *text) { [me send:@"cloud.changed" data:@{ @"value": text }]; }];
     // tvOS keeps nothing but caches for an app; what it clears is found missing and fetched again
     _versions = [[BKGameVersions alloc] initWithShipped:gameRoot dir:[caches URLByAppendingPathComponent:@"game" isDirectory:YES] origin:_liveOrigin];
     _gameRoot = gameRoot;
     __weak typeof(self) weakSelf = self;
     _padHost = [[BKPadHost alloc] initWithPretend:_fakePad send:^(NSString *ev, NSDictionary *data) { [weakSelf send:ev data:data]; }];
-    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo", @"links", @"shortcuts", @"remoteSteer" ]];
+    _caps = [BKGameVersions.canUpdate ? @[ @"updates", @"updates.kept" ] : @[] arrayByAddingObjectsFromArray:@[ @"store", @"keepAwake", @"insets", @"textInput", @"deviceInfo", @"links", @"shortcuts", @"remoteSteer", @"cloudSave" ]];
     _caps = [_caps arrayByAddingObjectsFromArray:_padHost.caps];
     _device = [[BKDeviceInfo alloc] initWithVersions:_versions folder:caches send:^(NSDictionary *state) { [weakSelf send:@"device.changed" data:state]; }];
 
@@ -283,6 +287,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     _cmdPath = [a stringForKey:@"BKCmd"];
     _scriptPath = [a stringForKey:@"BKScript"];
     _fakePad = [a stringForKey:@"BKFakePad"];
+    _fakeCloud = [a stringForKey:@"BKFakeCloud"];
     if ([a objectForKey:@"BKInstallDays"]) _installEnds = [NSDate dateWithTimeIntervalSinceNow:[a doubleForKey:@"BKInstallDays"] * 86400 + 60];
 #endif
 }
@@ -405,12 +410,12 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     NSDictionary *args = obj[@"args"] ?: @{};
     if (![args isKindOfClass:NSDictionary.class]) return [self reply:rid code:@"invalid" message:@"args"];
 
-    // Every command this app knows, with the capability it needs ("": core). All are notices but update.get, device.info, and ui.textInput.
+    // Every command this app knows, with the capability it needs ("": core). All are notices but update.get, device.info, ui.textInput, and cloud.get.
     static NSDictionary *known;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         known = @{ @"app.hello": @"", @"app.boot": @"", @"app.bootFailed": @"", @"app.ready": @"", @"app.state": @"",
-                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo", @"shortcuts.state": @"shortcuts", @"remote.steer": @"remoteSteer" };
+                   @"app.setBackHandling": @"", @"store.set": @"store", @"update.get": @"updates", @"update.use": @"updates", @"screen.keepAwake": @"keepAwake", @"ui.textInput": @"textInput", @"device.info": @"deviceInfo", @"shortcuts.state": @"shortcuts", @"remote.steer": @"remoteSteer", @"cloud.get": @"cloudSave", @"cloud.set": @"cloudSave" };
     });
     NSString *cap = known[cmd];
     if (!cap && !rid && [_padHost take:cmd args:args]) return;   // pad.rumble, pad.stop, pad.light
@@ -421,10 +426,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     else if (![cmd hasPrefix:@"haptic."] && ![cmd hasPrefix:@"pad."] && ![cmd isEqual:@"tv.pads"]) BKSay(@"bridge: <- %@%@", cmd, rid ? [NSString stringWithFormat:@" #%@", rid] : @"");
 #endif
     if (!cap) return [self reply:rid code:@"unsupported" message:cmd];   // an unknown notice is dropped silently
-    BOOL request = [cmd isEqual:@"update.get"] || [cmd isEqual:@"device.info"] || [cmd isEqual:@"ui.textInput"];
+    BOOL request = [cmd isEqual:@"update.get"] || [cmd isEqual:@"device.info"] || [cmd isEqual:@"ui.textInput"] || [cmd isEqual:@"cloud.get"];
     if (cap.length && ![_caps containsObject:cap]) return [self reply:rid code:@"unsupported" message:cmd];
     if (request != (rid != nil)) return [self reply:rid code:@"invalid" message:@"a request needs an id; a notice has none"];
-    if (size > ([cmd isEqual:@"store.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) {
+    if (size > ([cmd isEqual:@"store.set"] || [cmd isEqual:@"cloud.set"] ? kStoreMaxBytes : kDefaultMaxBytes)) {
         BKSay(@"bridge: %@ too large (%lu bytes)", cmd, (unsigned long)size);
         return [self reply:rid code:@"invalid" message:@"size"];
     }
@@ -472,6 +477,10 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
         _keepAwake = [args[@"on"] boolValue];
         UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
         BKSay(@"keepAwake: idle timer %@", _keepAwake ? @"disabled" : @"enabled");
+    } else if ([cmd isEqual:@"cloud.get"]) {
+        [self deliver:JSON(@{ @"v": @1, @"re": rid, @"ok": @YES, @"value": @{ @"values": [_cloud others] } })];
+    } else if ([cmd isEqual:@"cloud.set"]) {
+        if ([args[@"value"] isKindOfClass:NSString.class]) [_cloud set:args[@"value"]];
     } else if ([cmd isEqual:@"remote.steer"]) {
         if (IsBool(args[@"on"])) [self thumbSteers:[args[@"on"] boolValue]];
     } else if ([cmd isEqual:@"shortcuts.state"]) {
@@ -719,6 +728,7 @@ typedef void *(*BKCreateKeyFn)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, Boo
     if (pause) for (UIPress *p in _ours.keyEnumerator.allObjects) { [_ours objectForKey:p]->waiting = NO; [self pressUp:p]; [_late addObject:p]; }
     if (pause) {
         [_padHost stopAll:reason];
+        [_cloud flush];
         [_store flush];   // any pause may be the last this app hears: changing the Apple TV's user ends it
     }
     [self send:pause ? @"app.pause" : @"app.resume" data:@{ @"reason": reason }];

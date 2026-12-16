@@ -7,6 +7,9 @@
 	<array>
 		<string>runs-as-current-user-with-user-independent-keychain</string>
 	</array>
+	<!-- the same save as the iPhone, iPad, and Mac apps: this is their key (../iOS/BillionaireKart.entitlements), and it must stay the same -->
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.okgodoit.billionairekart</string>
 	<!-- shared with the Top Shelf (TopShelf/ShelfNote.swift) -->
 	<key>com.apple.security.application-groups</key>
 	<array>

@@ -35,6 +35,7 @@ targets:
       - path: ../Shared/Pads.swift           # controller rumble and lights (Sources/PadHost.swift stands in for the iPhone's bridge)
       - path: ../Shared/PadLights.swift
       - path: ../Shared/LinkRouter.swift
+      - path: ../Shared/CloudSave.swift
       - path: TopShelf/ShelfNote.swift
       - path: ../Shared/Log.swift
       - path: ../Shared/Units.swift

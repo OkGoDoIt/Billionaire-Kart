@@ -500,7 +500,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun caps(): JSONArray {
         val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems")
         if (versions.enabled) caps.put("updates").put("updates.kept")
-        if (form != "tv") caps.put("openExternal").put("share").put("chrome")
+        if (form != "tv") caps.put("openExternal").put("share").put("chrome").put("firstName")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
             caps.put("orientation")
@@ -517,14 +517,12 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (power.hasModes) caps.put("gameMode")
         if (form != "tv") caps.put("shortcuts")
         if (form != "tv" && shortcuts.canPin) caps.put("shortcuts.pin")
-        if (suggestedName != null) caps.put("suggestedName")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && form != "tv") caps.put("backPreview")
         for (what in pickers.offered) caps.put("system.$what")
         for (c in edition.caps) caps.put(c)
         return caps
     }
 
-    private val suggestedName: String? by lazy { PlayerName.suggested(this) }
     private val pickers by lazy { Pickers(this, form) }
 
     /** The player cookie an earlier build of the app, which loaded the site, was given. */
@@ -550,7 +548,6 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("problems", problems.pending())
         .put("trail", problems.lastTrail ?: JSONObject.NULL)
         .put("otherAudio", sound.other)
-        .put("suggestedName", suggestedName ?: JSONObject.NULL)
 
     override fun save(): String = store.snapshotJson()
 
@@ -655,6 +652,16 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "pad.stop" -> {
                 val slot = (args.opt("slot") as? Number)?.toInt()
                 if (slot == null) pads.stopAll("pad.stop") else if (slot in 0..3) pads.stop(slot)
+            }
+            "identity.firstName" -> {
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                if (args.length() > 0) bridge.error(reply, id, "invalid", cmd)
+                else {
+                    val offer = PlayerName.offer(form, shell.lastScreen, foreground && hasWindowFocus()) { PlayerName.device(this) }
+                    if (offer == null) bridge.error(reply, id, "denied", "not now")
+                    else bridge.reply(reply, id, offer)
+                }
             }
             "device.info" -> {
                 val reply = bridge.current ?: return true

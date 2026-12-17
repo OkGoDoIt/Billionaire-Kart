@@ -271,6 +271,8 @@ try {
   ok(await B.sees(/You left the race/i) && await until(tv, i => !BK.app.session.paused && BK.app.input.states[i].away, left), 'a phone that leaves: the race goes on, and the stand-in has its kart');
   await E.evaluate(c => BKPad.join(c), code);
   ok(await E.link('on') && await until(E, () => document.querySelector('.pad.road')), 'the fifth phone joins and takes that kart over');
+  await tv.evaluate(i => { const k = BK.race.players[i]; k.rouletteT = 0; k.item = 'boost3'; k.itemUses = 3; }, left);
+  ok(await until(E, () => BKPad.state.game.img === 'boost' && document.querySelector('.tc.has-item') && document.querySelector('.pad-item img')?.src.endsWith('/assets/items/boost.webp')), 'the new phone receives the held item');
   ok(await E.evaluate(() => location.pathname === '/pad/' && document.baseURI === location.origin + '/' && window.__posts.some(m => m.cmd === 'app.ready') && [...document.images].every(img => !img.src || img.src.startsWith(location.origin + '/assets/'))), 'the dedicated app controller loads the page, portraits and item art from its own edition');
   await E.gas(true);
   ok(await inputIs(left, 'v.throttle === 1 && !v.away'), 'and drives it');
@@ -315,6 +317,9 @@ try {
 
   /* ---------- the screen reloads ---------- */
   const words = until(A, () => !BKPad.state.screen && /Reconnecting/i.test(document.querySelector('.pad-ask')?.innerText) && !/autopilot/i.test(document.querySelector('.pad-ask').innerText), null, 10000);
+  // The phone deliberately hides outages shorter than half a second. Hold the screen's new
+  // connection until it has actually displayed the message, even on a warm local reload.
+  await tv.route('**/src/main.js', async route => { await words; await route.continue(); }, { times: 1 });
   await tv.reload(); ok(await words, 'the screen goes: the phone says it is reconnecting, and not that anything drives');
   ok(await until(tv, c => window.BK?.app?.input?.phones?.code === c && BK.app.input.phones.ids().length === 4 && BK.app.menus.screen?.spec.name === 'title', code, 120000), 'the screen reloads: same code, same four phones');
   const first = (await Promise.all(byPlayer.map(async p => ((await p.state()).game.lead ? p : null)))).find(Boolean) || byPlayer[0];

@@ -29,7 +29,7 @@ const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = () => '', keepLabel = false } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = null, keepLabel = false } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
@@ -159,7 +159,7 @@ export class TouchControls {
     const id = k.item || '';
     if (id !== this.lastItem) {
       this.lastItem = id; this.root.classList.toggle('has-item', !!id);
-      if (id) { $.tapImg.src = $.upImg.src = this.icon(id); }
+      if (id && this.icon) { $.tapImg.src = $.upImg.src = this.icon(id); }
     }
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);

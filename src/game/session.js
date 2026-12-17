@@ -43,7 +43,7 @@ export class RaceSession {
    * config: { trackId, cc, laps?, players: [{ racerId, device }], level, seed?, mode?, auto?, intro? , grid?: [racerId...] }
    * Online: config.net = { conn, room, me, NetRace } (NetRace is the class from src/net/netrace.js, which the
    * caller loads with import(), so the offline game never fetches it). Track, field, grid, laps, and seed then
-   * come from room.race; the local players are the slots whose member is `me` (none: spectate on the TV camera).
+   * come from room.race; the local players are the slots whose member is `me` (none: watch a racer).
    * config.names and config.open say who drives which kart there (setPeople).
    */
   constructor(app, config) {
@@ -134,9 +134,9 @@ export class RaceSession {
       const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
-    // online, watching a race from a touch screen: the pause button, which is the way to Options and Leave race
+    // Viewers on touch and desktop can open the menu to stop watching.
     this.watchPause = null;
-    if (this.net && !n && isTouchDevice()) {
+    if (this.net && !n) {
       this.watchPause = new PauseButton(app.ui, () => app.pause?.());
       const away = () => this.watchPause.setAway(P.display.using === 'external');
       this.offDisplay = P.on('display', away); away();
@@ -182,7 +182,7 @@ export class RaceSession {
       trackId: rr.trackId, cc: room.rules?.cc || 150, laps: rr.laps, seed: rr.seed, level: room.rules?.level || 'normal', mode: 'race',
       intro: conn.now() < rr.startAt,
       players: config.players?.length === mine.length ? config.players : mine.map(s => ({ racerId: s.racer, device: 'any', autoTrick: !!S.autoTrick || !!this.app.input?.touch?.active, smartSteer: !!S.smartSteer })),
-      tv: !mine.length,
+      tv: false,   // a spectator follows a person with the chase camera; the title uses the TV cameras
     });
   }
 
@@ -489,7 +489,7 @@ export class RaceSession {
       this.menuOpen = p; if (p) this.tally?.paused(); else this.net.wake();
       this.watchPause?.setVisible(!p);
       if (p) { this.app.input.stopRumble(); this.app.audio?.stopRouteCues(); for (const a of this._standIns()) Object.assign(a, FRESH); }
-      this.net.conn?.send?.({ t: 'away', on: !!p });
+      if (this.race.players.length) this.net.conn?.send?.({ t: 'away', on: !!p });
       return;
     }
     if (p && !this.paused) this.tally?.paused();

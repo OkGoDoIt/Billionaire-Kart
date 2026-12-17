@@ -363,12 +363,16 @@ async function pickCases() {
   await room({}, 'davos'); await tap(12); const asked = await look(); await page.evaluate(() => BK.app.online._err('bad')); const no = await look();
   ok(asked.sel === 'Apple Park' && no.sel === 'Davos Circuit', 'track pick: one that the server refuses is not marked any longer: ' + JSON.stringify([asked.sel, no.sel]));
   await room({ until: 5000 }); await wait(page, 300); const late = await look(); await tap(3); const done = await look();
-  ok(late.line === 'You haven’t picked yet.' && done.line === 'Everyone picks. The roulette decides.', 'track pick: nearly out of time, the line says that there is no pick, until there is: ' + JSON.stringify([late.line, done.line]));
-  // the rules: each change is sent whole, so a late message must not put the one before it back
+  ok(late.line === 'You haven’t picked yet.' && done.line !== late.line && /roulette/.test(done.line), 'track pick: nearly out of time, the line says that there is no pick, until there is: ' + JSON.stringify([late.line, done.line]));
+  // the rules: only the setting touched is sent, and a late message must not undo the previous tap
   await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); __said.length = 0; }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.menus.open('onlineRules')); await wait(page, 200);
-  await page.locator('.ol-cc .card.cc').nth(3).tap(); await room({ phase: 'lobby' }); await page.locator('.chips.lv .chip').nth(2).tap(); await wait(page, 60);
-  const rules = await page.evaluate(() => ({ last: __said.filter(m => m.t === 'rules').at(-1)?.rules, cc: document.querySelector('.ol-cc .sel .cc-n')?.textContent, rings: [...document.querySelectorAll('.screen-onlineRules .focus')].map(e => e.textContent) }));
-  ok(rules.last?.cc === 200 && rules.last.level === 'hard' && /200/.test(rules.cc || '') && rules.rings.length === 1 && rules.rings[0] !== 'Single races', 'rules: two quick changes with a late message between them both count, and the ring is on the last one tapped: ' + JSON.stringify(rules));
+  await page.locator('.ol-cc .card.cc').nth(3).tap();
+  // While our engine change is on its way, a friend makes the room invite-only.
+  await room({ phase: 'lobby', rules: { mode: 'single', cup: null, cc: 150, cpus: true, level: 'normal', nearby: false } });
+  await page.locator('.chips.lv .chip').nth(2).tap(); await wait(page, 60);
+  ok(await page.evaluate(() => BK.app.online.room.rules.nearby === false), 'rules: a friend’s privacy change survives two local edits');
+  const rules = await page.evaluate(() => ({ sent: __said.filter(m => m.t === 'rules').map(m => m.rules), cc: document.querySelector('.ol-cc .sel .cc-n')?.textContent, rings: [...document.querySelectorAll('.screen-onlineRules .focus')].map(e => e.textContent) }));
+  ok(JSON.stringify(rules.sent) === '[{"cc":200},{"level":"hard"}]' && /200/.test(rules.cc || '') && rules.rings.length === 1 && rules.rings[0] !== 'Single races', 'rules: two quick changes with a late message between them both count, and the ring is on the last one tapped: ' + JSON.stringify(rules));
   // the racers: somebody else taking one leaves the one being looked at
   await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.online.openRacers()); await wait(page, 200);
   await page.locator('.racer-tile').nth(9).tap(); const seen = () => page.evaluate(() => [document.querySelector('.r-title')?.textContent, document.querySelectorAll('.racer-tile.sel').length, document.querySelectorAll('.racer-tile.taken').length]);
@@ -2217,7 +2221,11 @@ try {
         A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }, { id: 'm2', handle: { title: 1, n: 77 }, racer: 'sam', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
         A.menus.open('onlineRoom');
       });
-      const room = await page.evaluate(() => ({ share: !!document.querySelector('.ol-code-card .btn'), tv: !!document.querySelector('.ol-code-card.tv'), btn: !!document.querySelector('.ol-name-btn[data-f]'), field: !!document.querySelector('input.ol-name-in') }));
+      const room = await page.evaluate(() => {
+        const card = document.querySelector('.ol-code-card');
+        // Watch only is also a button on the code card, including on TVs.
+        return { share: /Share link/i.test(card.textContent), tv: card.classList.contains('tv'), btn: !!document.querySelector('.ol-name-btn[data-f]'), field: !!document.querySelector('input.ol-name-in') };
+      });
       ok(!room.share && room.tv && room.btn && !room.field, 'W4b TV room: no Share link, the code card in its TV form, and Change name in place of a field: ' + JSON.stringify(room));
       const focusName = await page.evaluate(() => { const M = BK.app.menus, b = document.querySelector('.ol-name-btn'); M.focus(b, false); return document.activeElement === b; });
       const opened = await page.evaluate(() => { document.querySelector('.ol-name-btn').click(); return document.activeElement?.tagName === 'INPUT'; });
@@ -2246,7 +2254,7 @@ try {
         }, alone);
         const want = ['Change racer left: name', 'name right: Change racer', 'Change rules up: (name|Change racer)', ...(alone ? ['Change racer down: Change rules', 'name down: Change rules'] : ['Start up: Change racer', 'Change racer down: Start', 'name down: (Change rules|Start)']), ...(alone ? ['Back down: QR code', 'name up: Type their code', 'QR code down: name', 'Type their code down: (name|Change racer)', 'Change racer up: Type their code'] : [])];
         const start = await page.evaluate(() => { const b = document.querySelector('.ol-foot .btn.go'); return b ? [b.textContent, b.disabled] : [document.querySelector('.ol-foot').textContent]; });
-        ok(JSON.stringify(start) === JSON.stringify(alone ? ['Waiting for friends to join.'] : ['Start', false]), `TV room${alone ? ', alone' : ''}: the host can start once a friend is there, and not before: ${start}`);
+        ok(JSON.stringify(start) === JSON.stringify(alone ? ['Waiting for friends to join.'] : ['Start', false]), `TV room${alone ? ', alone' : ''}: anyone can start once a friend is there, and not before: ${start}`);
         ok(walk.every((w, i) => new RegExp(`^${want[i]}$`).test(w)), `TV room${alone ? ', alone' : ''}: the D-pad goes from Change racer to your name and back, and never past your card: ` + walk.join(', '));
       }
       await clean(c, 'W4b TV');

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-/* Online play end to end: the real server (server/, on Postgres) and two real browsers, each its own player.
+/* Online play end to end: the real server (server/, on Postgres) and independent browser players.
    Friends: A makes a room and picks a racer; B opens the link, is refused A's racer, picks another; A changes a rule
-   and both see it; A starts; both pick tracks; the roulette; a race on autopilot on both; B leaves it and comes back; the same results on both;
+   and both see it; B changes privacy and starts; both pick tracks; the roulette; a race on autopilot on both; B leaves it and comes back; the same results on both;
    Next race on both, back to the track pick; the server restarts for an update while both sit there, and both show
-   the update line and land on the hub saying the room closed. Public: A finds a race, the solo wait runs out, a race with
-   CPUs runs, A's valuation card shows the change, and the Rich List shows A.
+   the update line and land on the hub saying the room closed. Public: A waits without a timer until a rival joins.
+   The rival leaves and rejoins, both vote and race, B watches, and A sees their valuation and the Rich List.
    Fails on any page error, console error, or failed request. Builds and starts the server itself and stops it.
    Public-room timers are shortened in the dev database for the run and put back afterwards.
 
@@ -31,7 +31,7 @@ const fails = [], log = (...a) => console.log('net-bot:', ...a);
 const fail = msg => { fails.push(msg); console.log('net-bot: FAIL', msg); };
 
 /* ---------- settings for the run ---------- */
-const SETTINGS = { PublicSoloWaitSeconds: SHOTS ? 14 : 5, PublicWaitSeconds: 10, TrackPickSeconds: SHOTS ? 30 : 12, ResultsSeconds: SHOTS ? 40 : 20, FinishGraceSeconds: 25, ShutdownDrainSeconds: SHOTS ? 8 : 25 };
+const SETTINGS = { PublicWaitSeconds: SHOTS ? 14 : 8, TrackPickSeconds: SHOTS ? 30 : 12, ResultsSeconds: SHOTS ? 40 : 20, FinishGraceSeconds: 25, ShutdownDrainSeconds: SHOTS ? 8 : 25 };
 const psql = sql => execFileSync('psql', ['-d', DB, '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
 const saved = Object.fromEntries(psql(`select key, value from settings where key in (${Object.keys(SETTINGS).map(k => `'${k}'`).join(',')})`).trim().split('\n').filter(Boolean).map(l => l.split('|')));
 for (const [k, v] of Object.entries(SETTINGS)) psql(`insert into settings (key, value, updated_at) values ('${k}', '${v}', now()) on conflict (key) do update set value = excluded.value, updated_at = now()`);
@@ -154,7 +154,21 @@ try {
   await press(A, 'button:has-text("Rich List")'); await waitScreen(A, 'onlineBoard'); await A.waitForTimeout(600); await shoot(A, '04-rich-list-before');
   await press(A, '.back'); await waitScreen(A, 'online');
 
-  await press(A, '.ol-modes .btn.c4');
+  const openFriends = async () => {
+    await press(A, '.ol-modes .btn.c4');
+    await waitScreen(A, 'onlineRoom');
+    return A.evaluate(() => BK.app.online.room.code);
+  };
+  const first = await openFriends();
+  await shoot(A, '04b-room-before-picking');
+  await press(A, 'button:has-text("Pick a racer")'); await waitScreen(A, 'onlineRacers');
+  await press(A, '.back'); await waitScreen(A, 'onlineRoom');
+  if (!await A.evaluate(c => BK.app.online.room.code === c && !BK.app.online.mine().racer, first)) fail('A: Back from the picker changed the room or picked a racer');
+  await press(A, '.back'); await waitScreen(A, 'online');
+  if (await A.evaluate(() => !!BK.app.online.room)) fail('A: Back from the room kept a seat');
+
+  await openFriends();
+  await press(A, 'button:has-text("Pick a racer")');
   await waitScreen(A, 'onlineRacers');
   await shoot(A, '05-racers-host');
   await press(A, '.r-go');
@@ -205,7 +219,12 @@ try {
   await B.waitForFunction(() => /100cc/.test(document.querySelector('.ol-rules-line')?.textContent || '') && /Single races/.test(document.querySelector('.ol-rules-line')?.textContent || ''), null, { timeout: 8000 }).catch(() => fail('B did not see the rule change'));
   log('rules on B:', await text(B, '.ol-rules-line .ol-line'));
 
-  await press(A, '.ol-foot .btn.go');
+  // The friend who joined has the same controls. Switch the room to invite-only and start from there.
+  await press(B, 'button:has-text("Change rules")'); await waitScreen(B, 'onlineRules');
+  await press(B, '.ol-rules .chip:text-is("Invited only")');
+  await A.waitForFunction(() => BK.app.online.room.rules.nearby === false, null, { timeout: 8000 });
+  await press(B, '.back'); await waitScreen(B, 'onlineRoom');
+  await press(B, '.ol-foot .btn.go');
   await waitScreen(A, 'onlineTrack'); await waitScreen(B, 'onlineTrack');
   await shoot(A, '12-track-pick');
   await press(A, '.cards.tracks .card.track', 0);
@@ -334,31 +353,77 @@ try {
 
   /* ---------- public ---------- */
   if (!touch) {
-    await press(A, '.ol-modes .btn.c1');
-    await waitScreen(A, 'onlinePublic', 10000);
+    const find = p => press(p, '.ol-modes .btn.c1');
+    const pickIfAsked = async p => { if (await screen(p) === 'onlineRacers') await press(p, '.r-go'); };
+    const lobby = async n => {
+      await waitScreen(A, 'onlinePublic');
+      await A.waitForFunction(n => {
+        const o = BK.app.online, r = o.room, time = document.querySelector('.ol-lobby [role="timer"]')?.textContent;
+        return r.phase === 'lobby' && r.members.filter(m => m.connected).length === n && o.presence?.waiting === n - 1 &&
+          (n === 1 ? r.until == null && !time : r.until > o.now() && !!time);
+      }, n, { timeout: 4000 }).catch(() => fail(`A: incorrect public wait or player count with ${n} in the room`));
+    };
+    await find(A);
+    await lobby(1);
+    await A.waitForFunction(() => BK.app.online.presence?.online === 0, null, { timeout: 4000 }).catch(() => fail('A: counted a player after B went offline'));
     await shoot(A, '20-public-lobby');
-    await waitScreen(A, 'onlineTrack', 30000);
+    const publicCode = await A.evaluate(() => BK.app.online.room.code);
+    await press(A, '.ol-lobby .mine button:has-text("Change name")'); await waitScreen(A, 'onlineName');
+    await press(A, '.ol-names .chip', 8); await lobby(1);
+    await A.waitForFunction(code => BK.app.online.room.code === code && BK.app.online.mine().handle.title === 8, publicCode, { timeout: 8000 });
+    await press(A, '.ol-lobby .mine button:has-text("Change racer")'); await waitScreen(A, 'onlineRacers');
+    await press(A, '.back'); await lobby(1);
+    const tip = await text(A, '.ol-tip p');
+    await A.waitForFunction(first => {
+      const next = document.querySelector('.ol-tip p')?.innerText;
+      return next && next !== first;
+    }, tip, { timeout: 12000 });
+    await lobby(1);
+    const rival = await player('Rival');
+    await toTitleAndOnline(rival); await waitScreen(rival, 'main');
+    await press(rival, '.main-nav .btn.c4'); await rival.waitForFunction(() => BK.app.online?.state === 'ready', null, { timeout: 15000 });
+    await find(rival); await waitScreen(rival, 'onlinePublic'); await lobby(2);
+    await press(rival, '.back'); await waitScreen(rival, 'online'); await lobby(1);
+    await find(rival); await waitScreen(rival, 'onlinePublic'); await lobby(2);
+    await shoot(A, '20b-public-countdown');
+    // A vote must take precedence over either kind of edit. Neither person relinquishes their seat.
+    await Promise.all([press(A, '.ol-lobby .mine button:has-text("Change name")'), press(rival, '.ol-lobby .mine .btn:last-child')]);
+    await Promise.all([waitScreen(A, 'onlineName'), waitScreen(rival, 'onlineRacers')]);
+    for (const p of [A, rival]) {
+      const code = await p.evaluate(() => BK.app.online.room.code);
+      if (code !== publicCode || !await text(p, '.ol-picker-status .ol-count')) fail(`${p.label}: lost the public wait while choosing`);
+    }
+    await Promise.all([A, rival].map(p => waitScreen(p, 'onlineTrack', 30000)));
     await shoot(A, '21-public-vote');
-    await press(A, '.cards.tracks .card.track', 0);
-    await A.waitForFunction(() => BK.app.session?.net && !BK.app.attract, null, { timeout: 40000 });
+    await Promise.all([A, rival].map(p => press(p, '.cards.tracks .card.track', 0)));
+    await Promise.all([A, rival].map(p => p.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.players.length === 1, null, { timeout: 40000 })));
+    if (await A.evaluate(() => BK.app.online.room.race.slots.filter(s => s.member).length !== 2)) fail('A: public race did not seat both players');
     log('public race on', await A.evaluate(() => BK.app.session.config.trackId));
     await flyover(A);
     // B arrives mid-race: B watches, with the banner, and is in the next one
     await press(B, '.main-nav .btn.c4'); await B.waitForFunction(() => BK.app.online?.state === 'ready', null, { timeout: 15000 });
-    await press(B, '.ol-modes .btn.c1');
+    await find(B);
+    await B.waitForFunction(() => BK.app.online.room?.phase === 'race', null, { timeout: 15000 });
+    await pickIfAsked(B);
     await B.waitForFunction(() => BK.app.session?.net && !BK.app.attract && !BK.app.session.race.players.length, null, { timeout: 30000 }).catch(() => fail('B did not spectate the race in progress'));
-    await B.waitForFunction(() => document.querySelector('.ol-banner')?.textContent === 'Race in progress. You are in the next one.', null, { timeout: 8000 }).catch(() => fail('B: no spectator banner'));
+    await B.waitForFunction(() => {
+      const banner = document.querySelector('.ol-banner'), online = BK.app.online;
+      return online.room?.phase === 'race' && online.mine()?.spectating && banner?.checkVisibility() && banner.innerText.trim();
+    }, null, { timeout: 8000 }).catch(() => fail('B: no spectator seat or visible banner'));
     await B.waitForTimeout(2500); await B.screenshot({ path: join(out, '21b-spectating.jpg'), type: 'jpeg', quality: 80 });
     await waitScreen(A, 'onlineResults', 300000);
     const card = await A.evaluate(() => { const c = document.querySelector('.ol-val'); return c && { value: c.querySelector('strong')?.textContent, change: c.querySelector('.ol-change')?.textContent }; });
     if (!card?.value || !card.change) fail('A: no valuation card after a public race'); else log('valuation card:', card.value, card.change);
     await shoot(A, '22-results-public');
-    await waitScreen(B, 'onlineResults', 60000);
-    if ((await order(A)).join() !== (await order(B)).join()) fail('public results differ between A and B');
+    await Promise.all([B, rival].map(p => waitScreen(p, 'onlineResults', 60000)));
+    const orders = await Promise.all([A, B, rival].map(order));
+    if (orders.some(rows => rows.length < 2 || rows.join() !== orders[0].join())) fail('public results differ between drivers and spectator');
     await press(B, 'button:has-text("Leave")');
     await A.waitForFunction(() => / left$/.test(document.querySelector('.ol-note')?.textContent || ''), null, { timeout: 4000 }).catch(() => fail('A was not told that B left'));
     await waitScreen(B, 'online', 15000); await press(B, '.back'); await waitScreen(B, 'main');
-    await press(A, 'button:has-text("Leave")'); await waitScreen(A, 'online', 15000);
+    await press(rival, 'button:has-text("Leave")'); await waitScreen(rival, 'online'); await rival.context().close();
+    await press(A, '.ol-res .foot .btn.go'); await lobby(1);   // nobody left for the next race
+    await press(A, '.back'); await waitScreen(A, 'online', 15000);
     await press(A, 'button:has-text("Rich List")'); await waitScreen(A, 'onlineBoard');
     await A.waitForFunction(() => !!document.querySelector('.ol-board .res-row.me'), null, { timeout: 8000 }).catch(() => fail('A is not on the Rich List after a public race'));
     await shoot(A, '23-rich-list');
@@ -370,7 +435,8 @@ try {
   if (SHOTS && !touch) {
     await press(A, '.main-nav .btn.c4'); await waitScreen(A, 'online');
     await A.waitForFunction(() => BK.app.online?.state === 'ready', null, { timeout: 15000 });
-    await press(A, '.ol-modes .btn.c4'); await waitScreen(A, 'onlineRacers'); await press(A, '.r-go'); await waitScreen(A, 'onlineRoom');
+    await openFriends(); await press(A, 'button:has-text("Pick a racer")');
+    await waitScreen(A, 'onlineRacers'); await press(A, '.r-go'); await waitScreen(A, 'onlineRoom');
     const code2 = await A.evaluate(() => BK.app.online.room.code);
     await toTitleAndOnline(B, '&room=' + code2);
     await waitScreen(B, 'onlineRacers', 20000); await press(B, '.r-go'); await waitScreen(B, 'onlineRoom');

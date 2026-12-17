@@ -243,7 +243,8 @@ never reviewed.)
 8. **A kept version has the tracks and racers of its day.** The room offers only what its version has, so a track added since
    is not picked there.
 
-**Where Find a Race leads**, best first. Among equals, the closest rating wins, as before.
+**Where Find a Race leads**, best first. Skip rooms with no active connections. Among equals, prefer a room
+where you can enter the next race over having to watch one in progress, then the closest rating.
 
 | A mover, or anyone on the current version | A store player whose version is not the current one |
 |---|---|

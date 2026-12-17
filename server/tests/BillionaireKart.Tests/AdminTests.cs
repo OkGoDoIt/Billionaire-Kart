@@ -78,14 +78,14 @@ public sealed partial class AdminTests(TestApp app)
             ["key"] = "MaxMembersPerRoom", ["value"] = "99", ["__RequestVerificationToken"] = token,
         }));
         Assert.Equal(HttpStatusCode.OK, bad.StatusCode);
-        Assert.Contains("Enter a number from 1 to 8", await bad.Content.ReadAsStringAsync());
+        Assert.Contains("Enter a number from 2 to 8", await bad.Content.ReadAsStringAsync());
 
         var ok = await admin.PostAsync("/admin/settings", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["key"] = "MaxMembersPerRoom", ["value"] = "1", ["__RequestVerificationToken"] = token,
+            ["key"] = "MaxMembersPerRoom", ["value"] = "2", ["__RequestVerificationToken"] = token,
         }));
         Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
-        Assert.Equal(1, app.Settings.Current.MaxMembersPerRoom);
+        Assert.Equal(2, app.Settings.Current.MaxMembersPerRoom);
 
         try
         {
@@ -94,7 +94,10 @@ public sealed partial class AdminTests(TestApp app)
             await a.Send(new { t = "create" });
             var room = await a.Room(_ => true);
             await b.Send(new { t = "join", code = room.Str("code") });
-            Assert.Equal("full", (await b.Next("err")).Str("code"));
+            await b.Room(r => r.Arr("members").Count() == 2);
+            await using var c = await app.NewGamer();
+            await c.Send(new { t = "join", code = room.Str("code") });
+            Assert.Equal("full", (await c.Next("err")).Str("code"));
         }
         finally { await app.UseSettings(); }
     }

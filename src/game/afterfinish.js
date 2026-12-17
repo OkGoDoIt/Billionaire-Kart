@@ -2,7 +2,8 @@
    itself (Race._cruise) and the camera circles it for the finish. Online, with other people still out there, the
    screen then watches them: a chase camera on one of them, a card saying who it is, and a board of every human's
    race. Left and right (or the card's arrows, or a row on the board) switch who is on screen. Offline, the other
-   players are already on screen in their own panes, so the camera stays on your kart. */
+   players are already on screen in their own panes, so the camera stays on your kart.
+   Someone watching from the start or joining mid-race gets the same controls without a kart of their own. */
 import { WatchPanel } from '../ui/watch.js';
 import { nameHtml } from '../ui/symbols.js';
 import { ordinalSuffix } from '../core/util.js';
@@ -19,11 +20,17 @@ export class AfterFinish {
     this.remote = (race.humans || []).filter(k => !k.isPlayer);   // humans on other devices
     this.humans = race.humans || race.players;
     this.panes = race.players.map((k, i) => ({ k, i, t: 0, target: k, doneT: 0, manual: false, panel: null, seen: new Set() }));
+    if (this.online && !this.panes.length && this.remote.length) {
+      const p = { i: 0, k: null, target: null, doneT: 0 };
+      p.panel = new WatchPanel(null, { parent: session.app.ui, onStep: d => this.step(0, d), onPick: k => this._aim(p, k, true) });
+      this.panes.push(p);
+    }
   }
 
   /** The remote humans still racing, best placed first, leaving out anyone another pane already shows when there is a choice. */
   _pick(p) {
     const open = this.remote.filter(k => !k.finished).sort((a, b) => a.rank - b.rank);
+    if (!p.k) return open.find(k => !this.s.who(k).away) || open[0];
     const free = open.filter(k => !this.panes.some(q => q !== p && q.target === k));
     return free[0] || open[0] || null;
   }
@@ -39,8 +46,8 @@ export class AfterFinish {
 
   /** Left or right from a player's controls or the card's arrows: the next person in race order, yourself included. */
   step(i, dir) {
-    const p = this.panes[i]; if (!p?.k.finished || !this.remote.length) return false;
-    const ring = [p.k, ...this.remote].sort((a, b) => a.rank - b.rank), at = ring.indexOf(p.target);
+    const p = this.panes[i]; if (!p || (p.k && !p.k.finished) || !this.remote.length) return false;
+    const ring = (p.k ? [p.k, ...this.remote] : [...this.remote]).sort((a, b) => a.rank - b.rank), at = ring.indexOf(p.target);
     this._aim(p, ring[(at + dir + ring.length) % ring.length], true);
     return true;
   }
@@ -48,13 +55,32 @@ export class AfterFinish {
   paneFor(device) {
     const assign = this.s.app.input.assign || ['any'];
     const i = assign.findIndex(d => d === 'any' || d === device);
-    return i >= 0 ? i : this.panes.findIndex(p => p.k.finished);
+    return i >= 0 ? i : this.panes.findIndex(p => !p.k || p.k.finished);
+  }
+
+  /** Wait for the first snapshots before picking the leading human. Hold a manual choice through overtakes. */
+  _watch(p, dt) {
+    const s = this.s, cam = s.view.cams[0];
+    const hidden = !!(s.menuOpen || s.net.ended || s.net.late);
+    if (p.panel.root.hidden !== hidden) p.panel.root.hidden = hidden;
+    if (hidden) return;
+    if (!p.target || (!p.manual && s.who(p.target).away)) this._aim(p, this._pick(p) || p.target || this.remote[0], false);
+    if (p.target.finished) {
+      if (cam.mode !== 'orbit') { cam.mode = 'orbit'; cam.t = 0; }
+      p.doneT += dt;
+      if (p.doneT > THEIRS) {
+        const next = this._pick(p);
+        if (next) this._aim(p, next, false);
+      }
+    }
+    p.panel.render(this._state(p, true));
   }
 
   frame(dt) {
     const s = this.s;
     let boardShown = false;
     for (const p of this.panes) {
+      if (!p.k) { this._watch(p, dt); continue; }
       const cam = s.view.cams[p.i], hud = s.huds[p.i];
       if (!p.k.finished || !cam) continue;
       p.t += dt;
@@ -87,7 +113,7 @@ export class AfterFinish {
     const target = rows.find(r => r.kart === p.target) || row(p.target);
     const net = this.s.net, until = net?.room?.until, left = until ? (until - net.conn.now()) / 1000 : null;
     // the card names who is on screen: it waits through your own finish, and shows yourself only when you chose to look
-    return { target: this.remote.length && (p.target !== p.k || p.manual) ? target : null, rows, board, switchable: this.remote.length > 0, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };
+    return { target: this.remote.length && (p.target !== p.k || p.manual) ? target : null, rows, board, switchable: p.k ? this.remote.length > 0 : rows.length > 1, until: left != null && left >= 0 && left < GRACE_SHOWN ? left : null };
   }
 
   dispose() { for (const p of this.panes) p.panel?.dispose(); }

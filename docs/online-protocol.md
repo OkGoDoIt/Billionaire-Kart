@@ -31,7 +31,7 @@ Everyone in a race must run the same version of the code that decides it: tracks
 - → `{t:"hello", proto, build, race, move, to}`. If `race` is not the site's (or a kept one, next section), the answer is ← `{t:"old", race: <the site's>}` and the server closes the socket. One exception: a player with a kart in a race that is still running may come back on the version that race began on.
 - → `create`, `join`, or `find` from a connection that has fallen behind since its `hello` gets ← `{t:"old", race}` too. The socket stays open.
 - **A race is never interrupted.** When the site's version changes, rooms in **lobby**, **track**, or **results** are told at once, and a room in **race** when it reaches **results**: every member on another version gets ← `{t:"old", race}`, and the socket stays open.
-- A member who has been told keeps their seat, host powers, racer, and pick, but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
+- A member who has been told keeps their seat, racer, and pick (unless the vote is canceled), but shows as `connected: false` and takes no part until they are back with the right version. While any of them is away the room's timers do not move it on, for at most `UpdateWaitSeconds` (30). After that the room goes on without them.
 - A member who comes back during a race with another version than it began on watches: `connected` stays false for them, and a stand-in keeps their kart.
 - `find` never leads to a race that began on another version than the asker's: it picks another room, or opens one.
 
@@ -96,7 +96,7 @@ All under `/api`, JSON, same origin. The pages of the native apps may also call 
 | `GET /api/rooms/news?members=2&phase=lobby`, header `X-BK-Room: BCDF` | For an iPhone whose player is in another app, where iOS runs only a request of its own (`Web/RoomNews.cs`). Answers when somebody new takes a seat, when the race is being chosen or starts, or at once if that has happened already: `{ members, phase, again, gone }`, with `phase` as in the room. `again`: nothing in that time, 25 minutes at most, or the server restarts; ask again. `gone`: the room has closed. `&wait=<seconds>` waits no longer than that (0: answers at once), and `&only=start` is about the race alone. With the token or cookie of somebody who has a seat there, also `capacity` and `last: {n, name}`: how many have come in so far, and the latest one's typed name (null: none typed, or it is the one who asks). 404: no friends' room has that code. 429: four are waiting from this address for this room, or 500 in all. Asking is not being in the room. While it waits it sends a space every 20 s. The code is in a header so that no log has it. |
 | `GET /api/stats` | The website's numbers (`Web/Stats.cs`), counted at most every five minutes: `{ finishes, laps, hits, track, racer, records: [{track, cc, seconds, racer, handle}] }`. `track` and `racer` are the most finished. Until `FrontPageTotalsFrom` races have been finished (a setting in `/admin`, 1,000 at first), the three totals are 0 and these two are null, and the page leaves them all out. `records` has the fastest rated finish on each track raced in public. |
 | `POST /api/player/delete` `{visitor}` | Deletes the caller's online data for good, in one transaction (`Web/Erase.cs`). The player is whoever the cookie names; `visitor` is the random id this device keeps for its statistics (`src/core/tally.js`), and either may be missing. Gone: the player and their rating, their shared results, and their visits and events on every device that carried the cookie. In races with other people, their row keeps the racer and the place and names nobody. 204 always, with the cookie cleared; asking again does nothing. A room they are in sees them leave, and their socket closes. The next `POST /api/session` makes a new player. |
-| `GET /r/{code}` | A friends' room's link, what Share sends. An app that makes previews gets a page with "Sam wants to race you", "Join room BCDF in Billionaire Kart.", and the picture `/r/{code}.jpg?v=…`: the host's racer in their kart, the host's name (typed, or the preset one), and the code. `v` changes with the name and the racer, and nothing else on the card ever changes. A person is sent on to `/play?room={code}`. A room that has closed, or one of strangers, says "That room has closed", and the game opens all the same. After 60 codes in 10 minutes that name no room, an address gets that answer to every code. |
+| `GET /r/{code}` | The link Share sends for either kind of room. A public room uses the game’s standard artwork and invites anyone to join the public race without naming a host. For a friends’ room a preview gets a page with "Sam wants to race you", "Join room BCDF in Billionaire Kart.", and the picture `/r/{code}.jpg?v=…`: the host's racer in their kart, the host's name (typed, or the preset one), and the code. `v` changes with the name and the racer, and nothing else on the card ever changes. A person is sent on to `/play?room={code}`. A closed room says "That room has closed", and the game opens all the same. After 60 codes in 10 minutes that name no room, an address gets that answer to every code. |
 | `GET /healthz` | `{ ok, sha, protocol, minProtocol, race, kept, rooms, players }`. `race` is the race version the site serves, or null, and `kept` lists the ones it keeps for store builds. The game shows its Online button only when this answers and its own protocol is within `minProtocol..protocol`; a build older than `minProtocol` offers a reload instead. The server accepts the current protocol and the one before it, so a cached game survives a deploy. |
 
 An app keeps the player's token in its own store, beside the save (`billionaire-kart-v2:player`, `{"token": "…"}`, empty once the player was deleted), so a phone's backup brings the player to a new phone.
@@ -114,6 +114,10 @@ Client to server is marked →, server to client ←.
 - → `{t:"hello", proto, build, race, move?, to?}` first message.
 - ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
+- ← `{t:"presence", online, waiting, racing, available, waitSeconds, waitSamples}` in the Online menu and public lobby, on change (checked once a second) and about every five seconds otherwise. Missing fields on older servers mean unknown.
+  - All four counts refer to **other** players. `online` includes the menu and private rooms. `waiting` and `racing` are subsets in public rooms, respectively in a lobby or track vote, and in a race. They do not promise a free seat or a compatible version. No CPUs, spectators, players away or updating, held seats, or connections silent for over 15 seconds.
+  - `available` counts compatible players at Online outside any room. In a lobby it counts only those the room could admit, or zero if full. They have not yet chosen to race.
+  - `waitSeconds` is the median time to find a first rival, rounded to the nearest second (at least one). `waitSamples` counts first matches completed in the past 30 minutes on this server. Both players must use Find a Race. Invitations, reconnects, and repeat rounds add no matches. The estimate is null until at least three matches outnumber abandoned searches and other ongoing searches. History resets on restart. This is independent of the countdown to the track vote after pairing.
 - A second connection of the same player closes the first with the reason `replaced`. That page stops, and says that the player is online somewhere else; only "Play here" connects it again.
 - A socket not welcomed within 10 s is closed and tried again (`Conn`, `OPEN_TIMEOUT`), with the usual back-off. The hub shows "Can’t reach the online server" when the way in (the session, then the socket) takes longer than 10 s a leg, and when a connection that dropped has not come back within 30 s.
 - `hello` and `ping` may also carry `drive: bool`, about who drives this device's karts: see "Ownership" below. A `pong` arrives after everything the server sent before it.
@@ -131,18 +135,26 @@ Shutdown, in order:
 
 ### Rooms
 
-- → `{t:"create", name?, party?}` makes a private room. → `{t:"join", code, name?}` joins one. `name` is the typed name (as in `name` below), sent along so that nobody sees the player come in under another first. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
+- → `{t:"create", name?, party?, nearby?}` makes a private room. → `{t:"join", code, name?}` joins one. `name` is the typed name (as in `name` below), sent along so that nobody sees the player come in under another first. → `{t:"find"}` joins or creates a public room. → `{t:"leave"}`.
 - ← `{t:"room", room}` the full room state, sent on join and after **every** change (rooms are small; no deltas).
-- ← `{t:"err", code}` with `code` one of `no_room`, `full`, `version`, `bad`, `rate`.
+- ← `{t:"err", code}` with `code` one of `no_room`, `no_race`, `full`, `version`, `bad`, `rate`.
+
+**Watching without a seat.** A viewer receives the room with `watching: true`, kart snapshots, and race events. They are absent from `members`, player counts, results, and ratings. They take no seat and cannot drive, vote, start, or hold up a round.
+
+- → `{t:"watch"}` from Online finds a compatible public race with someone racing, even a full one. Otherwise the answer is `no_race`. It never looks in friends' rooms.
+- → `{t:"watch", code}` watches that room in any phase. In a friends' lobby even the last driver can switch to watching. Watching cannot change the room's version.
+- → `{t:"loaded"}` asks for the latest snapshots. Watching continues through results and later races. A reconnect asks to watch the code again. → `{t:"leave"}` ends the watch. Watching ends with `no_room` when a public room loses its last member, or `version` when a room changes to an incompatible version.
+- In a friends' room, losing the last member returns viewers to the lobby with the same code and rules. They can share the invitation or take the first seat. The empty room timer starts once the last member and viewer have left.
+- → `{t:"join", code, name?}` requests a driver's seat in the watched room between races. A failed request leaves the watch in place. A player who joined as a driver during a race still has a seat for the next race (`members[].spectating`), unlike a viewer.
 
 **Parties.** Apple's Games app can begin a party, and then every friend arrives with the same code, `XXX-XXX` in its own letters (two equal halves of 2 to 6 of `0-9CFGHJMPQRVWX`). They all send `create` with it as `party`: the first opens the room, and for the others it is a `join` of that room, with the same answers. The room keeps its ordinary code too. The server forgets the party with the room, and one player can have five such rooms open at most (`rate`). A party code that is malformed is ignored, and so is the field by a server from before it.
 
 **Rooms nearby.** A friends' room can show by name to people on its host's own network, so that nobody has to pass on a code at home.
 
-- → `{t:"near", show: bool}` from the host: this room shows on the network I am connected from, or not. The client sends it once for each room it hosts and each connection, and when the player changes the switch (Rules, "Who can join"). It says `false` on mobile data. From anyone but the host it does nothing. Another host says it again. A room that nobody spoke for does not show.
+- → `{t:"near", show: bool}` reports whether this connection can advertise on its own network. One device (the internal `host`) sends this once per room and connection. It sends `false` on mobile data. A replacement device reports its network again. A room stays private until somebody reports a suitable network and the shared `rules.nearby` setting allows it.
 - → `{t:"near", look: bool}`: the list is on my screen (Online, or Join a room), or no longer. A device on mobile data does not look.
 - ← `{t:"near", rooms: [{code, name: string|null, handle, racer: id|null, members: int, phase}]}`, the oldest first: at once after `look: true`, and then when it changes, at most once a second. `name`, `handle`, and `racer` are the host's.
-- Listed: private rooms whose host said `show` from the same network (the same IPv4 address, or the same IPv6 /64) and is connected, or has been gone for less than `SeatHoldSeconds`. A full room is left out, and so are one that this device can never be on one version with and the one it is in. A race that is on is no reason to leave a room out: a newcomer watches it.
+- Listed: private rooms with nearby enabled whose device said `show` from the same network (the same IPv4 address, or the same IPv6 /64) and is connected, or has been gone for less than `SeatHoldSeconds`. A full room is left out, and so are one that this device can never be on one version with and the one it is in. A race that is on is no reason to leave a room out: a newcomer watches it.
 - With more than `NearbyRoomsMax` such rooms on one network, the answer is an empty list: that is a campus, a hotel, or a carrier. The address of a connection on a network that the big carriers keep for phones never matches anything.
 - The network is kept with the connection and the room, in memory. It is never stored, logged, or sent.
 
@@ -150,13 +162,14 @@ Room codes are 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words; no
 
 ```
 room = {
-  code, public: bool, host: playerId,
+  code, public: bool, host: playerId | null, watching: bool,
   phase: "lobby" | "track" | "race" | "results",
   until: serverMs | null,          // when the current phase's timer runs out, if it has one
-  capacity: int,                   // MaxMembersPerRoom
+  capacity: int,                   // MaxMembersPerRoom, at least two
+  full: bool,                      // no free or reclaimable seat, updated when a dropped player's hold expires
   holdMs: int,                     // how long a member's seat is kept after their connection closes
   rules: { mode: "single"|"cup", cup: id|null, cc: 50|100|150|200, level: "easy"|"normal"|"hard",
-           cpus: bool, pick: "vote"|"host" },
+           cpus: bool, nearby: bool, pick: "vote" },
   members: [{ id, handle, name: string|null, racer: id|null, screen: id|null, showing: bool, ready: bool, connected: bool, spectating: bool,
               valuation: int|null, track: id|null, away: bool }],
   race: null | { n, trackId, seed, laps, startAt,
@@ -172,15 +185,16 @@ room = {
 **Seats.** A member whose connection closes keeps their seat, with `connected: false`, and a new connection from the same player gets it back with the `room` that follows `welcome`.
 
 - In a public room the seat is held for `SeatHoldSeconds`.
-- In a private room it is held for `FriendsSeatHoldMinutes`, because a phone stops the game while its player is in another app, sending the invitation. After `SeatHoldSeconds` the room no longer waits for them: the host role goes to someone who is connected, as soon as there is anyone, and stays there. In a full room, the one gone longest (and for more than `SeatHoldSeconds`) makes way for a newcomer.
+- All racers have equal controls. The room keeps its code and shared rules when somebody leaves. The internal `host` identifies a device for nearby announcements and CPU ownership. When it leaves, drops, or goes silent for over 15 seconds, those duties pass to the longest-connected available player. During a required update the current device can retain those duties for `UpdateWaitSeconds`.
+- A disconnected friend keeps their seat for `FriendsSeatHoldMinutes`, including when their phone stops the game to send an invitation. In a full room, the one gone longest (and for more than `SeatHoldSeconds`) makes way for a newcomer.
 - A client that gets no `room` within 2.5 s of a `welcome` has lost its seat. If the room was private it sends `join` with the same code, once, and then its `racer` and `name`. Only `no_room` means that the room has closed. The 30 s after which a client gives up on a lost connection start again when the page is back in view or the app sends `app.resume`.
 
 ### Lobby and picks
 
 - → `{t:"name", name}` private rooms only: the name my friends see in place of my handle. The server strips control characters, collapses spaces, trims, and cuts it to 16 characters; empty clears it. The room shows it to its members, and the server keeps it with the player's stay for the admin ([analytics.md](analytics.md), "Names"). `members[].name` is always null in a public room, and the Rich List only ever shows handles: a typed name is seen only by people you invited.
 - → `{t:"racer", id}` claims a racer. The server refuses one that another member holds (it just re-sends `room`).
-- → `{t:"rules", rules}` host only, lobby phase, private rooms only.
-- → `{t:"start"}` host only: lobby → track (or straight to race when the host picks and has picked).
+- → `{t:"rules", rules}` from any connected racer in a private lobby. Send the changed fields. The room's `nearby` option starts with the creator’s saved preference (default true). Old `pick` settings are ignored, and older clients still receive `"vote"`.
+- → `{t:"start"}` from any connected racer in the private lobby starts a track vote or begins a cup.
 - → `{t:"track", id}` my pick. `id` may be `"random"`. In a public room it must be one of `offer` or `"random"`.
 - → `{t:"screen", id}` in a private lobby or results. Use `"own"` for an independent view, your member ID to offer a split, or another member’s ID to join their offered display. The room reports `screen` as null, self, or the chosen member. A display holds four members including its owner. A refused choice returns `err` with code `screen`. Leaving or disconnecting releases the display. This never changes slot ownership.
 - → `{t:"loaded", showing:true}` when the shared cameras are up. The room marks the screen owner as `showing` for this race. The guests can now hide their local view.
@@ -189,18 +203,23 @@ room = {
 
 Phases:
 
-- **lobby** (private rooms): people arrive and pick racers. The host presses start. Needs every connected member to have a racer.
-- **track**: everyone picks. Ends when all connected members have picked or the timer runs out. The server chooses uniformly among the picks (or the host's pick when `pick:"host"`; in a cup, the cup's next track), fills empty slots with CPUs when `rules.cpus`, assigns owners, and sends `room` with `race` set and phase `race`. The client plays the roulette from `members[].track` to `race.trackId`.
+- **lobby** (private rooms). Open the room, share the code, and choose racers. Any racer can start once at least two are present and everyone present has chosen a racer.
+- **track**: everyone picks. Ends when all connected members have picked or the timer runs out. Dropping below two players cancels the vote. The server draws one ticket per present player who voted (three votes for A and one for B gives A a 75% chance), resolves a winning Random ticket to an available track, fills empty slots with CPUs when `rules.cpus`, assigns owners, and sends `room` with `race` set and phase `race`. The client plays the roulette from `members[].track` to `race.trackId`.
 - **race**: see below.
-- **results**: `last` is set. Ends when every connected member is ready or the timer runs out, then back to **track** (or the cup's next race; after a cup's last race, to **lobby**). A private room without CPUs whose race had two or more humans goes back to **lobby** instead when fewer than two members are still connected; a cup cut short this way keeps its `cupState` with `ended: true`.
+- **results**: `last` is set. Ends when every connected member is ready or the timer runs out, then back to **track** (or the cup's next race; after a cup's last race, to **lobby**). A room with fewer than two players returns to **lobby** instead. A cup cut short this way keeps its `cupState` with `ended: true`.
 
-Public rooms have no host powers. A new public room waits in **lobby** with `until` set (`PublicSoloWaitSeconds`; when a second person arrives it becomes `PublicWaitSeconds` from then, once; a full room goes at once), then moves to **track** by itself. Members pick racers at any time outside a race, and a member with no racer when a race starts gets a random free one.
+Public races use fixed rules. Members can pick racers at any time outside a race. Anyone without a racer when the race starts gets a random free one.
+
+- **Waiting for a rival.** The public **lobby** has `until: null` until two people are present. Only connected players on the room’s version count. A seat held after a drop, a device silent for over 15 seconds, and CPUs never count toward the two. A public race cannot start with fewer than two human drivers.
+- **Waiting for more.** When the pair forms, the server sets `until` for the **track vote**. Allow 8 seconds, plus 4 if both joined in the last 10 seconds, plus 3 per other active player at the Online menu who can join this version, up to the number of open seats. Cap the total at `PublicWaitSeconds`. Later arrivals leave the deadline alone, except that a full room votes immediately. The vote has its own `TrackPickSeconds` timer.
+- **Losing a rival.** If fewer than two remain during the countdown or vote, the room clears the deadline, offer, and votes and returns to the untimed **lobby**. A new pair, including a reconnect, gets a fresh countdown. A race already past `startAt` continues with stand-ins. After **results**, two or more present players move on to **track** as before. A lone player goes back to the untimed **lobby**.
 
 A cup never enters **track**: `start` goes straight to its first race and results go straight to its next. In **results**, `race` is null and `last` holds the outcome.
 
 ### Race
 
 - `race.startAt` is `RaceStartLeadSeconds` (12 s by default) after the `room` message that announces it. After the vote result and loading, each screen fits the track flyover and any split into the remaining time. Skipping goes to the grid on that screen only. A client joining at or after `startAt` goes straight to the countdown or race. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards. ← the latest snapshot of every kart that has one, unchanged, as binary frames. At the start of a race there are none.
+- If fewer than two connected drivers from the announced grid remain before `startAt`, cancel the flyover and return everyone to the same lobby. Cups keep only completed rounds. Once the shared countdown begins, the race continues with stand-ins.
 - Slot order is grid order. Humans start at the back, as offline.
 - **Ownership.** A human's kart is owned by that human. CPU karts are owned by the host (in a public room, the member connected longest). When an owner stops driving for 2 s (`OwnerSilenceSeconds`), says that it has stopped, or disconnects, the server gives its karts to the CPU owner and sends `room`. The new owner adopts each kart from its puppet state and drives it with an AI driver. When the human drives again, the server gives the kart back (and the CPU karts, to a host), and the client adopts it from its puppet state. Clients learn ownership only from `race.slots[].owner`.
 - **What counts as driving.** A snapshot of a kart that the sender owns at that moment, or a `ping` with `drive: true`. Nothing else does: not a snapshot of a kart that someone else drives by now, which is the sender's old copy, and a clock ping least of all: a hidden page goes on pinging. `drive: false` in a `ping` says that the device has stopped, and someone stands in at once. `drive` in `hello` says whether the device was driving until a moment ago (it sent a snapshot in the last 2 s): after a short drop it gets its karts back on connecting, and any other connection gets none until it asks. With nobody else there to drive, the karts stay with their owner and wait.
@@ -212,7 +231,7 @@ A cup never enters **track**: `start` goes straight to its first race and result
   3. It asks for its own kart with `{t:"ping", c, drive:true}`, at most once a second, until the server gives it back.
 
   A client never takes a kart over from its own old copy: it waits until it has heard from the kart's present driver, and has shown the newest snapshot. What it shows can be a little past that snapshot: a checkpoint or finish line in between counts as it takes the kart over. Only a kart that nobody has driven yet starts from the grid. The same goes for karts that stayed with a device because nobody else was there (a lone player reloads, or the other player has left or is out of sight): the `room` still names that device as their owner, and it takes each one over from the snapshot that `loaded` brings. CPU karts then race on through the time that was missed, and the player's own kart has rolled out.
-- → `{t:"ev", e}` a game event. ← `{t:"ev", e, from: playerId}` relayed to every other device in the room, in order. The server does not read `e`. Events are defined below.
+- → `{t:"ev", e}` a game event from a driver on the current grid. Spectators can receive events but cannot send them. ← `{t:"ev", e, from: playerId}` relayed to every other device in the room, in order. The server does not read `e`. Events are defined below.
 - → `{t:"finish", slot, time}` from the kart's owner when it crosses the line. `time` is race seconds. ← the server adds it to `race.finished` in time order and sends `room`.
 - The race ends when every slot has finished, or `finishGraceSeconds` after the first human who is still connected finishes (the kart of someone who has gone is driven on and takes its place, but does not start the countdown), or `raceMaxSeconds` after `startAt`. Unfinished karts are ranked after the finishers by latest `raceDistance`, marked `estimated`. A member who left or was disconnected at the end is ranked last among humans in a rated race.
 - A device that joins mid-race gets the same `room`; it spectates (owns nothing) until the next race.
@@ -266,14 +285,13 @@ The winner's valuation never falls and last place's never rises (when at least 3
 | NearbyRoomsMax (friends' rooms on one network before none of them show there; 0 turns it off) | 3 |
 | TrackPickSeconds | 20 |
 | ResultsSeconds | 25 |
-| PublicWaitSeconds (a second human has arrived) | 30 |
-| PublicSoloWaitSeconds (alone) | 20 |
+| PublicWaitSeconds (maximum wait for more players after the first pair forms) | 30 |
 | PublicTrackOfferCount | 3 |
 | PublicCc / PublicLevel | 150 / normal |
 | FinishGraceSeconds | 30 |
 | RaceMaxSeconds | 480 |
 | OwnerSilenceSeconds (without driving, before someone stands in) | 2 |
-| SeatHoldSeconds (a disconnected member keeps their place in a public room; in a private one, someone else becomes the host) | 120 |
+| SeatHoldSeconds (a public seat is held after a drop, and a full friends' room waits this long before giving it to a newcomer) | 120 |
 | FriendsSeatHoldMinutes (a disconnected member keeps their place in a private room) | 20 |
 | RoomIdleMinutes (empty room is removed; a public one after 5 at most) | 30 |
 | HandoffMinutes (a room link opened in Safari waits for the installed game) | 10 |

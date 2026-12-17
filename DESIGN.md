@@ -17,4 +17,6 @@
 
 **How the code is organised.** The simulation (`src/race`, `src/track`) has no rendering in it, so whole races run headless at hundreds of times real speed for testing and balance (`tools/sim.mjs`). Rendering mirrors the simulation and reacts to its events. Tracks are data; the engine generates road, kerbs, walls, tunnels, bridges, and terrain from a spline.
 
+**Online.** [Trackside](docs/research/online-play.md) is the public lobby design. Keep the wait, the next action, and the invitation in view together. Friends share the same controls. Watching is a separate way to join, with a clear choice to take a seat between races.
+
 **Research.** `docs/research/` holds notes on how the reference games work mechanically, what players and reviewers praise and criticise, and a visual study of their composition, HUD, and track dressing.

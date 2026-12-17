@@ -324,6 +324,22 @@
 .hud.hud-touch.hud-board .hud-rank { left: auto; top: auto; right: calc(var(--edge) + var(--safe-r) + var(--u)); bottom: calc(var(--edge) + var(--safe-b) - var(--u) * 1.5); transform-origin: 80% 90%; }
 /* the board has everyone's time, yours included: the clock in the corner would say it twice */
 .hud-board .hud-time { display: none; }
+/* A viewer's card can take the empty place counter's corner, clear of the kart and all eight standings. */
+.hud-watching { inset: 0; }
+.hud-watching .wa-board { top: calc(var(--safe-t) + var(--u) * 12); }
+.hud-watching .wa-card.solo .wa-step { display: none; }
+.hud-watching .wa-step { min-width: 44px; min-height: 44px; }
+@container (aspect-ratio >= 1) {
+  .hud-watching .wa-card {
+    left: auto; right: calc(var(--edge) + var(--safe-r)); transform: translateY(calc(var(--u) * 3));
+    max-width: calc(100cqw - var(--u) * 60 - var(--edge) * 3 - var(--safe-l) - var(--safe-r));
+  }
+  .hud-watching .wa-card.show { transform: none; }
+}
+@container (aspect-ratio < 1) {
+  .hud-watching .wa-board { --u: min(0.7cqh, 0.9cqw); top: calc(var(--safe-t) + var(--u) * 20); }
+  .hud-watching .wa-card { bottom: calc(var(--edge) + var(--safe-b)); }
+}
 @media (prefers-reduced-motion: reduce) { .wa-card, .wa-board { transition: opacity 0.2s; } .wa-bar i { transition: none; } }
 
 /* Once text hits its minimum size in a shared pane, reserve enough of the

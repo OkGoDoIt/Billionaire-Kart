@@ -18,8 +18,8 @@ function roomState(online, room, url) {
     phase: PHASE[room.phase] || 'lobby', title: roomTitle(online, room), joined: joined && online.nameOf(joined, room), holdMs: room.holdMs || 120000,
   };
 }
-/** What to call a room: "Sam's room". Nobody's name is on a public one. */
-export const roomTitle = (online, room) => (room.public ? 'Public race' : room.host ? `${online.nameOf(room.host, room)}’s room` : 'Your room');
+/** Keep the same name when the player who opened a room leaves. */
+export const roomTitle = (online, room) => room.public ? 'Public race' : `Room ${room.code}`;
 const onChange = new Set();
 /** Run fn at every change of the room, and when the player leaves it. */
 export function onRoom(fn) { onChange.add(fn); return () => onChange.delete(fn); }

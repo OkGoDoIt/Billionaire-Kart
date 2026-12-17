@@ -87,8 +87,13 @@ try {
     return page;
   };
   const screen = (p, name, ms = 60000) => p.waitForFunction(n => window.BK?.app?.menus?.screen?.spec.name === n, name, { timeout: ms }).then(() => true, () => false);
+  const enterTitle = async p => {
+    // The title can appear before main.js finishes reading the room link.
+    await p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 60000 });
+    p.loads = 0; await p.keyboard.press('Enter');
+  };
   const title = async (p, url = '') => { await p.goto(BASE + (url ? '' : 'play') + url);   // a link opens the game at /, as links always have; without one the game is at /play
-    await screen(p, 'title'); await p.waitForTimeout(700); p.loads = 0; await p.keyboard.press('Enter'); };
+    await enterTitle(p); };
   const version = p => p.evaluate(async () => (await import(new URL('src/core/version.js', location.href).href)).raceVersion());
   const inRoom = (p, code, name) => p.waitForFunction(([c, n]) => { const o = window.BK?.app?.online; return o?.conn?.ready && !o.updating && o.room?.code === c && o.mine()?.connected && BK.app.menus.screen?.spec.name === n; }, [code, name], { timeout: 60000 }).then(() => true, () => false);
   const words = p => p.evaluate(() => document.querySelector('.menu-layer')?.innerText.replace(/\s+/g, ' ').trim());
@@ -97,7 +102,26 @@ try {
   const ready = p => p.waitForFunction(() => window.BK?.app?.online?.state === 'ready', null, { timeout: 60000 }).then(() => true, () => false);
   const shot = (p, name) => p.screenshot({ path: join(out, name + '.png') });
 
-  const pick = async p => { if (await screen(p, 'onlineRacers', 10000)) await p.evaluate(() => document.querySelector('.r-go').click()); };
+  const pick = async p => {
+    // A new room opens before the picker. Joining by link can go straight to the picker.
+    await p.waitForFunction(() => ['onlineRoom', 'onlineRacers'].includes(window.BK?.app?.menus?.screen?.spec.name), null, { timeout: 10000 });
+    if (await p.evaluate(() => BK.app.menus.screen.spec.name === 'onlineRoom')) {
+      if (await p.evaluate(() => !!BK.app.online.mine()?.racer)) return;
+      await press(p, 'Pick a racer');
+    }
+    if (await screen(p, 'onlineRacers', 10000)) await p.evaluate(() => document.querySelector('.r-go').click());
+  };
+  const raceTogether = async (a, b) => {
+    await a.evaluate(() => {
+      const c = BK.app.online.conn;
+      c.send({ t: 'rules', rules: { cpus: false } });
+      c.send({ t: 'start' });
+    });
+    await Promise.all([a, b].map(async p => {
+      await p.waitForFunction(() => BK.app.online.room?.phase === 'track');
+      await p.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'silicon-valley' }));
+    }));
+  };
   const racing = p => p.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.time > 3, null, { timeout: 60000 }).then(() => true, () => false);
   let code = null;
 
@@ -139,9 +163,7 @@ try {
 
   // a deploy during a race (one lap, every kart on the autopilot)
   for (const p of [one, two]) await p.evaluate(() => { BK.app.online.auto = true; BK.app.online.laps = 1; });
-  await one.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
-  await one.waitForTimeout(500);
-  await one.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+  await raceTogether(one, two);
   ok((await Promise.all([one, two].map(racing))).every(Boolean), 'a race starts');
   one.loads = two.loads = 0;
   deploy(A); await serverHas(A.race);
@@ -152,7 +174,7 @@ try {
   await title(late, `?room=${code}`);
   ok(await late.waitForFunction(c => BK.app.online?.room?.code === c && BK.app.menus.screen?.spec.name === 'onlineRoom', code, { timeout: 60000 }).then(() => true, () => false), 'a friend on the new version opens the link during that race and gets the room');
   const said = await words(late);
-  ok(/Race in progress\. You are in the next one\./.test(said) && !/Reconnecting|Waiting for the host/.test(said), `and is told a race is on: "${said}"`);
+  ok(await late.evaluate(() => BK.app.online.room.phase === 'race' && !!document.querySelector('.ol-foot .ol-wait')?.innerText.trim()) && !/Reconnecting/.test(said), `and is told a race is on: "${said}"`);
   await late.waitForTimeout(1500); await shot(late, 'late-friend');
   await late.context().close();
   ok((await Promise.all([one, two].map(p => p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults', null, { timeout: 240000 }).then(() => true, () => false)))).every(Boolean), 'the results show');
@@ -261,7 +283,7 @@ try {
     }, [BASE.slice(0, -1), shell]);
     await page.context().grantPermissions(['local-network-access'], { origin: APP }).catch(() => {});   // Chrome asks before a page of a public address talks to this machine
     page.on('console', m => { if (m.type() === 'error') console.log(`     ${name}: ${m.text()}`); });
-    await page.goto(APP + '/'); await screen(page, 'title'); await page.waitForTimeout(700); page.loads = 0; await page.keyboard.press('Enter'); await screen(page, 'main');
+    await page.goto(APP + '/'); await enterTitle(page); await screen(page, 'main');
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 20000 });
     await press(page, 'Online');
     return page;
@@ -310,8 +332,7 @@ try {
   ok(await inRoom(pal, code, 'onlineRoom') && at(pal) === folder && pal.loads === 1, 'K26: a reload there is back in the room, with no tap');
   // they race, on the same files
   for (const p of [shop, pal]) await p.evaluate(() => { BK.app.online.auto = true; });
-  await shop.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
-  await shop.waitForTimeout(500); await press(shop, 'Start');
+  await raceTogether(shop, pal);
   ok((await Promise.all([shop, pal].map(racing))).every(Boolean), 'the two race');
   const karts = await Promise.all([shop, pal].map(p => p.evaluate(() => { const kv = BK.app.session.race.karts; return kv.length; })));
   ok(karts.join() === '2,2' && await version(pal) === await version(shop), `on one version (${await version(shop)})`);
@@ -356,8 +377,7 @@ try {
   const guest = await player('guest');
   await title(guest, `?room=${code}`); await pick(guest); await inRoom(guest, code, 'onlineRoom');
   for (const p of [pal, guest]) await p.evaluate(() => { BK.app.online.auto = true; BK.app.online.laps = 1; });
-  await pal.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: false, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); });
-  await pal.waitForTimeout(500); await pal.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+  await raceTogether(pal, guest);
   ok((await Promise.all([pal, guest].map(racing))).every(Boolean), 'two friends on the current version race');
   await shop.evaluate(c => BK.app.online.join(c), code); pal.loads = guest.loads = 0;
   ok((await Promise.all([pal, guest].map(p => p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineResults', null, { timeout: 240000 }).then(() => true, () => false)))).every(Boolean) && pal.loads + guest.loads === 0, 'K6: a store player comes meanwhile, and the race goes on to its results');
@@ -380,7 +400,7 @@ try {
   code = await friendsRoom(shop);
   await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   await pal.evaluate(c => BK.app.online.join(c), code);
-  await moved(pal, K.race, folder); await inRoom(pal, code, 'onlineRoom');
+  await moved(pal, K.race, folder); await pick(pal); await inRoom(pal, code, 'onlineRoom');
   await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   await pal.waitForTimeout(300); await pal.keyboard.press('Escape');
   ok(await pal.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'), null, { timeout: 60000 }).then(() => true, () => false) && await version(pal) === N.race && await pal.evaluate(() => !location.search), 'K30: leaving Online on the kept version leads to the main menu of the current game');

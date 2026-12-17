@@ -17,7 +17,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicSoloWaitSeconds"] = "20", ["PublicWaitSeconds"] = "20" });
+        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicWaitSeconds"] = "20" });
         await app.Deploy(Now, Kept, Older);
     }
 
@@ -32,6 +32,23 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
     Task<Gamer> Store(string race = Kept) => New(race, "none");
     /// <summary>A browser, or an app that can load any version.</summary>
     Task<Gamer> Mover(string race = Now) => New(race, "any");
+
+    [Fact]
+    public async Task Only_compatible_unseated_players_are_available_to_form_a_pair()
+    {
+        var a = await Store();
+        var b = await Store(Older);
+        var web = await Mover();
+        Assert.Equal(1, (await a.Next("presence", p => p.Int("online") == 2)).Int("available"));
+        Assert.Equal(2, (await web.Next("presence", p => p.Int("online") == 2)).Int("available"));
+        await a.Send(new { t = "find" });
+        await a.Room(_ => true);
+        Assert.Equal(1, (await b.Next("presence", p => p.Int("waiting") == 1)).Int("available"));
+        await web.Send(new { t = "create" });
+        await web.Room(_ => true);
+        await a.Next("presence", p => p.Int("online") == 2 && p.Int("available") == 0);
+    }
+
     /// <summary>The same player on another copy of the game, as after a move.</summary>
     async Task<Gamer> Back(Gamer g, string race) { g.Abort(); return await New(race, g.Move, g.Cookie); }
 
@@ -283,9 +300,8 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         var friend = await Mover();
         var code = await Create(host);
         await Join(friend, code, "sam");
-        await host.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
-        await host.Send(new { t = "track", id = "silicon-valley" });
-        await host.Send(new { t = "start" });
+        await host.Send(new { t = "rules", rules = new { cpus = false } });
+        await host.StartWithVote(friend, "silicon-valley");
         var room = await host.Room(r => r.Str("phase") == "race");
         host.KeepAlive(); friend.KeepAlive();
         var store = await Store();
@@ -396,17 +412,22 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         Assert.Equal(Older, (await TurnedAway(new { t = "hello", proto = 1, race = Gone, move = "any", to = "find" })).Str("race"));
     }
 
-    /// <summary>K14, the rest: a store player does not break up people who are racing together, and joins someone who races alone.</summary>
+    /// <summary>K14, the rest: a store player joins someone left alone in a race, without breaking up a group.</summary>
     [Fact]
     public async Task Find_a_race_does_not_interrupt_a_group()
     {
-        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicSoloWaitSeconds"] = "0.2", ["PublicWaitSeconds"] = "0.2", ["TrackPickSeconds"] = "0.1" });
+        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicWaitSeconds"] = "0.2", ["TrackPickSeconds"] = "0.1" });
         var a = await Mover();
         var room = await Find(a);
+        var rival = await Mover();
+        Assert.Equal(room, await Find(rival));
         await a.Room(r => r.Str("phase") == "race");
         a.KeepAlive();
+        await Task.Delay(200);   // leave after startAt, once one remaining driver can carry on
+        await rival.Send(new { t = "leave" });
+        await a.Room(r => r.Arr("members").Count() == 1);
         var store = await Store();
-        Assert.Equal(room, await Find(store));   // one person against CPUs: company for the next race
+        Assert.Equal(room, await Find(store));   // only A left, so the store player can join for the next race
         Assert.True(await NotTold(a));
         await store.Send(new { t = "leave" });
 
@@ -415,7 +436,9 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         var own = await Find(store);
         Assert.NotEqual(room, own);
         Assert.True(await NotTold(a, 0.2) && await NotTold(b, 0.2));
-        await store.Room(r => r.Str("phase") == "race");   // alone for now, against CPUs, like anyone who comes first
+        Assert.True(store.LastRoom.IsNull("until"));
+        Assert.Equal(own, await Find(await Store()));
+        await store.Room(r => r.Str("phase") == "race");
         store.KeepAlive();
         Assert.Equal(room, await Find(await Mover()));     // and nobody is sent into the middle of that race while others are about
     }
@@ -424,7 +447,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
     [Fact]
     public async Task A_room_on_a_kept_version_has_the_tracks_and_racers_of_its_day()
     {
-        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicTrackOfferCount"] = "12", ["PublicSoloWaitSeconds"] = "0.2", ["PublicWaitSeconds"] = "0.2" });
+        await app.UseSettings(new() { ["UpdateWaitSeconds"] = "3", ["PublicTrackOfferCount"] = "12", ["PublicWaitSeconds"] = "0.2" });
         var host = await Mover();
         var code = await Create(host, "murdoch");
         var store = await Store();
@@ -438,20 +461,33 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         host = await Back(host, Kept);
         await host.Send(new { t = "racer", id = "elon" });
         // the tracks that it has can be picked, the newest too, and one that it lacks cannot
-        await host.Send(new { t = "rules", rules = new { mode = "single", cup = (string?)null, cpus = true, pick = "host" } });
+        await host.Room(r => r.Arr("members").All(m => m.Str("racer") != null));
+        await host.Send(new { t = "start" });
+        await host.Room(r => r.Str("phase") == "track");
         await host.Send(new { t = "track", id = "apple-park" });
         await host.Room(r => r.MemberOf(host.Id).Str("track") == "apple-park");
         await host.Send(new { t = "track", id = "davos" });
         Assert.Equal("bad", (await host.Next("err")).Str("code"));
+        // Back to the lobby for a cup, keeping the room on the store player's version.
+        await host.Send(new { t = "leave" });
+        await store.Room(r => r.Arr("members").Count() == 1 && r.Str("phase") == "lobby");
+        await Join(host, code, "elon");
         await host.Send(new { t = "rules", rules = new { mode = "cup", cup = "offshore", cpus = true } });
         await host.Room(r => r.GetProperty("rules").Str("cup") == "offshore" && r.Arr("members").All(m => m.Str("racer") != null));
         await host.Send(new { t = "start" });
         var race = (await host.Room(r => r.Str("phase") == "race")).GetProperty("race");
         Assert.DoesNotContain(race.Arr("slots"), s => s.Str("racer") == "murdoch");
 
-        var alone = await Store();
-        await alone.Send(new { t = "find" });
-        var offer = (await alone.Room(r => r.Str("phase") == "track")).Arr("offer").Select(t => t.GetString()!).ToList();
+        var waiting = await Store();
+        var mover = await Mover();
+        Assert.Equal(await Find(waiting), await Find(mover));
+        await Told(mover, Kept);
+        var pending = await waiting.Room(r => r.Arr("members").Count() == 2);
+        Assert.True(pending.IsNull("until"));   // the seat is held, but a racer loading the kept version cannot vote
+        mover = await Back(mover, Kept);
+        var ready = await waiting.Room(r => Here(r, mover));
+        Assert.False(ready.IsNull("until"));
+        var offer = (await waiting.Room(r => r.Str("phase") == "track")).Arr("offer").Select(t => t.GetString()!).ToList();
         Assert.NotEmpty(offer);
         Assert.Empty(offer.Intersect(TestApp.NotKept));
     }

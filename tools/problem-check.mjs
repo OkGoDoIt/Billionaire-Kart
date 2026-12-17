@@ -71,15 +71,27 @@ try {
     await page.waitForFunction(() => BK.app.online.mine()?.racer);
     return page;
   };
-  const race = p => p.evaluate(() => {
-    const c = BK.app.online.conn;
-    c.send({ t: 'rules', rules: { cpus: true, pick: 'host' } });
-    c.send({ t: 'track', id: 'datacenter-dash' });
-    c.send({ t: 'start' });
-  });
+  // The second driver needs a separate cookie and must stay through the flyover.
+  const race = async p => {
+    const code = await p.evaluate(() => BK.app.online.room.code);
+    const other = await browser.newPage({ serviceWorkers: 'block' });
+    await other.route('**/*', r => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
+    await other.goto(base + '/play?go=online&room=' + code);
+    await other.waitForFunction(() => window.BK?.app?.online?.room?.phase === 'lobby');
+    await other.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' }));
+    await p.waitForFunction(() => BK.app.online.room.members.some(m => m.racer === 'sam'));
+    await p.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+    for (const driver of [p, other]) {
+      await driver.waitForFunction(() => BK.app.online.room.phase === 'track');
+      await driver.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'datacenter-dash' }));
+    }
+    await other.waitForFunction(() => BK.app.online.room.phase === 'race');
+    return other;
+  };
   const page = await open();
-  await race(page);
+  const rival = await race(page);
   await page.waitForFunction(() => BK.app.session?.net && BK.app.session.race.time > 0, null, { timeout: 60000 });
+  await rival.close();
   await page.evaluate(() => {
     setTimeout(() => { throw Error('Synthetic failure at ' + location.origin + '/play?room=BCDF'); });
     BK.app.online.conn.t.close();
@@ -123,7 +135,7 @@ try {
       if (key.includes(':trail:') && JSON.parse(text).step === 'karts') debugger;
     };
   });
-  await race(doomed);
+  const secondRival = await race(doomed);
   const timeout = new AbortController();
   await Promise.race([paused, sleep(60000, null, { signal: timeout.signal }).then(() => { throw Error('No build step'); })]);
   timeout.abort();
@@ -131,6 +143,7 @@ try {
   cdp.send('Page.crash').catch(() => {});
   await crashed;
   await doomed.close();
+  await secondRival.close();
   const restarted = await context.newPage();
   await restarted.goto(base + '/play');
   await until('the next launch reports a crash with the track and last stage of the prior visit', async () => reports().some(({ kind, props }) =>

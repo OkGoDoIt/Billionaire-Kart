@@ -7,7 +7,7 @@ import { roomTitle, onRoom } from './rooms.js';
 /** { room: { code, title } | null, cup: { title, race, races } | null, track: { id, name, best } | null } */
 export function shortcutState(app) {
   const room = app.online?.room, { cup = null, track = null } = app.shortcuts?.() || {};
-  return { room: room && !room.public ? { code: room.code, title: roomTitle(app.online, room) } : null, cup, track };
+  return { room: room && !room.watching && !room.public ? { code: room.code, title: roomTitle(app.online, room) } : null, cup, track };
 }
 
 /** Once the title is up: now, and whenever the room (rooms.js) or what can be gone on with (App#onShortcuts) changes. */

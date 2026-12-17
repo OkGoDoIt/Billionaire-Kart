@@ -132,16 +132,31 @@ public sealed class ShareTests(TestApp app)
         // a person goes on into the game, with which sending of the link it was
         Assert.Contains($"location.replace(\"/play?room={code}\\u0026i=abcdefgh\")", await (await Get(http, $"/r/{code}?i=abcdefgh", Safari)).Content.ReadAsStringAsync());
 
-        // no such room, or one of strangers: the card says so, the game still opens, and there is no picture
+        // A viewer with no drivers can still invite friends. The preview names no one.
+        await guest.Send(new { t = "leave" });
+        await host.Room(r => r.Arr("members").Count() == 1);
+        await host.Send(new { t = "watch", code });
+        await host.Room(r => r.GetProperty("watching").GetBoolean());
+        var (privateLink, privateImage) = await Card();
+        Assert.Contains($"Join room {code} in Billionaire Kart.", privateLink);
+        Assert.DoesNotContain("wants to race you", privateLink);
+        Assert.DoesNotContain("public race", privateLink);
+        Assert.Equal("/assets/og.jpg", privateImage);
+
+        // Anyone can share a public room. It never names a player or draws a personal card.
         await using var stranger = await app.NewGamer();
         await stranger.Send(new { t = "find" });
         var open = (await stranger.Room(_ => true)).Str("code")!;
-        foreach (var gone in new[] { open, code == "ZZZZ" ? "ZZZX" : "ZZZZ" })
-        {
-            Assert.Contains("That room has closed", await (await Get(http, $"/r/{gone}", ApplePreview)).Content.ReadAsStringAsync());
-            Assert.Contains($"/play?room={gone}", await (await Get(http, $"/r/{gone}", Safari)).Content.ReadAsStringAsync());
-            Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{gone}.jpg", ApplePreview)).StatusCode);
-        }
+        var preview = await (await Get(http, $"/r/{open}", ApplePreview)).Content.ReadAsStringAsync();
+        Assert.Contains("Join a public race in Billionaire Kart", preview);
+        Assert.DoesNotContain("wants to race you", preview);
+        Assert.Contains("/assets/og.jpg", preview);
+        Assert.Contains($"/play?room={open}", await (await Get(http, $"/r/{open}", Safari)).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{open}.jpg", ApplePreview)).StatusCode);
+        var gone = new[] { "ZZZZ", "ZZZX", "ZZZW" }.First(c => c != code && c != open);
+        Assert.Contains("That room has closed", await (await Get(http, $"/r/{gone}", ApplePreview)).Content.ReadAsStringAsync());
+        Assert.Contains($"/play?room={gone}", await (await Get(http, $"/r/{gone}", Safari)).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{gone}.jpg", ApplePreview)).StatusCode);
         Assert.Equal("/", (await Get(http, "/r/nonsense", Safari)).Headers.Location!.ToString());
     }
 

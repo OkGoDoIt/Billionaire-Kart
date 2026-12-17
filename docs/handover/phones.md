@@ -5,3 +5,5 @@ Integrated both commits from the phone controller session (3df27de8 and 89d272b4
 The separate phone session exercised room changes, a two-screen race, loss of the display, and independent touch and phone controls on a local server. The combined game also needs its own check because the reports and names use the same files. The controller page in an app signals startup, loads the shared save, and checks the saved statistics switch before sending a report. The store-edition check covers a pending failure and an empty web store.
 
 Camera scanning and performance on physical devices are still device checks. Entering the code works without camera access. The listing source has matching instructions for the owner to review before submission. No store listing changes were made remotely.
+
+The combined check used the actual server and two clients. It found that the pedal caught attempts to switch views and that touch controls covered other drivers’ panes. The touch zones now belong to the driver's pane. The room can also update a name while a race is running. The local checks compare the whole heading, camera layers, and hit targets.

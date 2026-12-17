@@ -17,3 +17,5 @@
 - #504 registers 1642 and the earlier iOS build 1550. The two platforms share one TestFlight number. Archive, export, and the compatibility rebuild use the shared job limit.
 - The release includes problem reports through a2bf26f7, driver labels through 3ecf7d56, phone controllers through 89d272b4, and the corrected mobile item check. Registry changes must be live before this release. No changes to CI, the privacy pages, app manifests for privacy, or App Privacy answers.
 - Database migrations, server startup, and the full game checks run locally. Check active rooms immediately before merging. No online tests against production.
+
+The first full npm test finished successfully on the Mac. The release branch also passed the store edition, including controller opt-out with empty web storage, and the version change tests. The standalone phone check exposed a timing problem in its item test. The check now waits for a legal use after a spin and watches the item-use counter. Build 1645 from 48528b25 is valid in both internal TestFlight groups. #504 merged as e102e863. Check its deployment before merging the game.

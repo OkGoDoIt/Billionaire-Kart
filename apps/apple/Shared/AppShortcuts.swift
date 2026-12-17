@@ -9,6 +9,14 @@ struct GameShortcuts: AppShortcutsProvider {
             "Open a room in \(.applicationName)",
             "Play \(.applicationName) with friends",
         ], shortTitle: "Race with Friends", systemImageName: "person.2.fill")
+        AppShortcut(intent: JoinRoomIntent(), phrases: [
+            "Join a room in \(.applicationName)",
+            "Join with a code in \(.applicationName)",
+        ], shortTitle: "Join a Room", systemImageName: "rectangle.portrait.and.arrow.right")
+        AppShortcut(intent: FindRaceIntent(), phrases: [
+            "Find a race in \(.applicationName)",
+            "Find an online race in \(.applicationName)",
+        ], shortTitle: "Find a Race", systemImageName: "globe")
         AppShortcut(intent: QuickRaceIntent(), phrases: [
             "Start a race in \(.applicationName)",
             "Start a quick race in \(.applicationName)",

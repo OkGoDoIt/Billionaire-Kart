@@ -204,6 +204,20 @@ final class WaysInTests: XCTestCase {
         WaysIn.take = nil
     }
 
+    #if os(macOS)  // This target includes the same intents as the iPhone and iPad apps.
+    @MainActor func testTheOnlineShortcutsAndCupControlReachTheRightPlaceColdAndWarm() async throws {
+        WaysIn.take = nil
+        defer { WaysIn.take = nil }
+        let links = LinkRouter(liveOrigin: "https://site.test")
+        var got: [String] = []
+        _ = try await JoinRoomIntent().perform()
+        WaysIn.take = { if let to = links.translate($0) { got.append(to.url) } }
+        _ = try await FindRaceIntent().perform()
+        _ = try await ContinueCupIntent().perform()
+        XCTAssertEqual(got, ["https://site.test/?go=join", "https://site.test/?go=find", "https://site.test/?go=cup"])
+    }
+    #endif
+
     func testRoomAndPadLinks() {
         let links = LinkRouter(liveOrigin: "https://site.test")
         func go(_ s: String) -> String? { links.translate(URL(string: s)!)?.url }

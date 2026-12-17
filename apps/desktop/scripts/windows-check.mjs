@@ -39,7 +39,6 @@ const ps = async (script, ms = 120000) => {
 const reg = (...a) => { const r = spawnSync('reg', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; };
 /** The whole screen, as a player would see it. */
 const picture = async name => note('picture', name, await ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
-const keys = text => ps(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`);
 /* The installed app knows only the real server, which is not for tests: on this machine its name leads nowhere. */
 async function offline() {
   appendFileSync(join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts'), '\r\n127.0.0.1 billionaire-kart.okgodoit.com\r\n::1 billionaire-kart.okgodoit.com\r\n');
@@ -158,7 +157,15 @@ async function app() {
   rmSync(profile, { recursive: true, force: true });
   let child = null;
   const read = () => (existsSync(file) ? readFileSync(file, 'utf8') : '');
-  const launch = (...args) => spawn(electron, ['.', `--user-data-dir=${profile}`, ...SOFTWARE, ...args], { cwd: DESKTOP, env: { ...process.env, BK_GAME_UPDATES: '0', BK_LIVE_URL: 'http://localhost:5363' }, stdio: 'ignore' });
+  const launch = (...args) => spawn(electron, ['scripts/windows-check-app.js', `--user-data-dir=${profile}`, ...SOFTWARE, ...args], { cwd: DESKTOP, env: { ...process.env, BK_GAME_UPDATES: '0', BK_LIVE_URL: 'http://localhost:5363' }, stdio: 'ignore' });
+  const menu = async name => {
+    const file = join(profile, name);
+    if (!await until(() => existsSync(file + '.open'), 10000, 100)) return false;
+    await sleep(500);
+    await picture(name);
+    writeFileSync(file + '.choose', '');
+    return until(() => existsSync(file + '.closed'), 5000, 100);
+  };
   const begin = async () => { child = launch(`--remote-debugging-port=${port}`); const c = await connect(port); if (!await until(() => c.run(`!!window.BK?.app?.menus?.screen`), 120000)) throw new Error('the game did not start'); return c; };
   const tell = (c, cmd, args) => c.run(`BKShell.post(${JSON.stringify(JSON.stringify({ v: 1, cmd, args }))})`);
   try {
@@ -169,8 +176,8 @@ async function app() {
     ok(caps.includes('share') === h.canShare(), 'and Share where Windows has it');
     ok(!await c.run('BKShell.suggestedName') && !caps.includes('suggestedName'), 'the account name is never filled in');
 
-    await picture('window');
     await c.run(`window.__render = BK.gfx.render; BK.gfx.render = () => {}`);   // the software card would keep the whole machine busy
+    await picture('window');
 
     // the shortcuts of Sticky Keys
     const focused = await until(() => c.run('document.hasFocus()'), 5000);
@@ -199,19 +206,22 @@ async function app() {
     // the right mouse button in a text field
     await c.run(`(() => { const i = Object.assign(document.createElement('input'), { id: '__t', value: 'Sam', style: 'position:fixed;left:200px;top:200px;width:300px;height:50px;z-index:999' }); document.body.append(i); i.focus(); i.select(); })()`);
     for (const type of ['mousePressed', 'mouseReleased']) c.page('Input.dispatchMouseEvent', { type, button: 'right', x: 300, y: 225, clickCount: 1 });
-    await sleep(1500); await picture('text-field'); await keys('{ESC}');
+    if (!await menu('text-field')) note('no text menu appeared');
     await c.run(`document.getElementById('__t').remove()`);
 
     // the Share window
-    if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {
+    if (caps.includes('share')) {
+      await c.page('Page.bringToFront');
+      if (!await until(() => c.run('document.hasFocus()'), 5000)) throw new Error('no game focus for Share');
       await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Sam’s room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', thumb: { mime: 'image/png', base64: ${JSON.stringify(readFileSync(join(DESKTOP, 'icons', 'msix', 'Square150x150Logo.png')).toString('base64'))} }, anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
-      await sleep(2000); await picture('share-menu');
-      await keys('{DOWN}{DOWN}{ENTER}');
+      if (!await menu('share-menu')) throw new Error('no enabled Share item in the game menu');
+      const opened = await until(() => /share: the Share window/.test(read()), 10000, 100);
+      ok(opened, 'the Share item asks Windows to share');
       await sleep(6000); await picture('share-window');
-      note('log', read().split('\n').filter(l => /share/.test(l)).join(' | '));
-      ok(/share: the Share window/.test(read()), 'Share opens Windows’ own window');
-      await keys('{ESC}'); await sleep(1500); await ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
-      ok(await until(() => c.run('!!window.__shared'), 60000), 'and the page hears how it ended: ' + JSON.stringify(await c.run('window.__shared')));
+      // Bring the game back without pressing Escape in some other window. A rejected native open returns a bridge error.
+      await ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
+      const answer = await until(() => c.run('window.__shared'), 60000);
+      ok(answer?.ok && answer.value?.result === 'cancelled', 'Windows accepted Share and the page heard it was cancelled');
     }
 
     // called back to the room

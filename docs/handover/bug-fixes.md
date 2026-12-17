@@ -1,4 +1,6 @@
-# Bug fixes on their way (16 December 2026)
+# Bug fixes of 16 December 2026
+
+**All of this is merged and live** (#499 with #495, and #500). The rest is history, and what still needs a real device.
 
 ## #495, `claude/version-one`
 
@@ -8,8 +10,6 @@ Rooms that stay open, your own name, apps that start or say why not. Reviewed an
 2. The new name and pick cases ran in a browser that had gone full screen at the first tap, as GitHub's does, and then cannot be resized.
 
 The same commit fixes a small real error: a race that started while the title was still coming up threw "Cannot read properties of null (reading 'pass')".
-
-So do not merge #495 by itself: merge #499.
 
 ## #499, `claude/bug-fixes-1`
 

@@ -21,7 +21,7 @@ Unfinished. The last commit, `abcce199`, is what was on disk when its agent stop
 
 ## Next steps
 
-1. Merge `main` in. It conflicts with `claude/one-person` (#498) in `KartDb.cs` and `Web/Tally.cs`. If #498 has landed, delete this branch's migration and make it again.
+1. Merge `main` in. It conflicts with `claude/one-person` (#498) in `KartDb.cs` and `Web/Tally.cs`. #498 has landed, so delete this branch's migration and make it again.
 2. Make everything build: `dotnet test server`, the Apple, Android, and desktop unit tests, and `node tools/tally-check.mjs`.
 3. Finish Android, then the admin pages. Follow the existing admin design, on a phone as well. The page answers, in this order: is anything broken now, how bad and for whom, what is it, and what was the player doing.
 4. Part 6, then part 8: kill the page's process while a race is being built, throw errors, lose the context, cut the network, and see each arrive on a local server within a minute.

@@ -1,18 +1,15 @@
-# Status, 16 December 2026, 4:27 PM Pacific
+# Status, 16 December 2026, 4:40 PM Pacific
 
 Trust GitHub and the live site over this page.
 
-**Live:** `32eb8f78` (everything up to #498). `/healthz` accepts the TestFlight builds 1465, 1550, and 1580.
+**Everything that was reviewed is merged and live.** No pull request is waiting. The live site has, at least, `41e74ee6`: #498 (analytics), #499 with #495 (rooms that stay open, names, Apple Park online, track picks), and #500 (loading a race takes far less memory). TestFlight builds 1465, 1550, and 1580 can still go online.
 
-**Open, reviewed, and waiting only for GitHub's checks. Merge in this order:**
+**GitHub runs only a few minutes of checks now** (Roger's rule): the race simulation, the server tests, and one start of the site. Everything slower runs locally with `npm test`. Do not put it back.
 
-1. **#499** `claude/bug-fixes-1` at `3fc4a5d6`: rooms that stay open, names, Apple Park online, track picks. Only `app-bridge` is left. It contains #495, which closes with it.
-2. **#500** `claude/race-memory`: loading a race takes far less memory. It contains #499. Wait for `app-bridge`.
+## Do first
 
-If both are green at the same moment, merging #500 alone lands all three with one deploy. Both restart nothing by themselves except that #499 changes `server/`: look at `rooms` in `/healthz` first.
-
-**Then:** TestFlight builds for iPhone, iPad, and Mac from the live commit (`node apps/apple/scripts/testflight.mjs`), commit the line it adds to `apps/store-versions.json`, and ask Roger to race on Datacenter Dash online with a friend.
+1. **Test what went live quickly.** #500 went live at Roger's word before the long game check had finished on it. Run `npm test` on `main`, or at least `platform-check`, `version-check`, `home-check`, `sw-check`, and `net-check`, and fix what they show.
+2. **TestFlight** for iPhone, iPad, and Mac from the live commit: `node apps/apple/scripts/testflight.mjs`. Commit the line it adds to `apps/store-versions.json`.
+3. Ask Roger to race on **Datacenter Dash online on his iPhone**. Only that shows whether the crash is gone.
 
 **Next to build:** `claude/problem-reports`. **After 1.0.0:** the `claude/pf-*` branches ([native-overview.md](native-overview.md)).
-
-**To clean up after those merges:** the branches and worktrees of #499 and #500, and the branches `claude/version-one`, `version-one-more`, `room-name`, `release-fixes`, `race-start-crash`, `one-person`, and `keep-testflight-1580`, which are all contained in them or in `main`.

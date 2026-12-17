@@ -1,5 +1,7 @@
 # Log: the crash when a race loads (branch `claude/race-memory`)
 
+> **Merged and live since 16 December 2026, 4:35 PM Pacific (#500).** What is left: a race on Datacenter Dash online on a real iPhone. If it still crashes, the ideas are: find why online holds about 150 MB more than offline, and half-size sign sheets on phones. The rest of this page is the log.
+
 ## Where it stands (16 December 2026, 3:50 PM Pacific)
 
 - **Goal:** the iPhone app must not die while a race is being built. Roger: "we got through to the part where we selected the track and then when the race started the entire game crashed and restarted, at least for me." It was an online race on Datacenter Dash, iPhone 17, App Store edition from TestFlight (build 1550). His friend, in Safari, raced on.

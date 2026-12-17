@@ -203,7 +203,10 @@ export class Gfx {
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this._stillDrawn = 0; this._stillAt = 0;   // see still()
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
+    this.contextLost = false;
+    this.restoring = null;
+    canvas.addEventListener('webglcontextlost', () => { this.contextLost = true; this.restoring = null; });
+    canvas.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this._beat = 0; this._early = 0;   // see beat()
     this._jitter = 0; this._fullFt = 0; this._fullAt = 0;   // how steady the frames are, and the frame time when the picture was last whole
@@ -352,10 +355,18 @@ export class Gfx {
      baked from the sky. Without this the rest of the race ran under a black sky with no reflections. The hooks
      go first (a track bakes its sky again, the race draws everything once so no shader is left to compile as it
      comes into view), then the reflections, which are baked from that sky. */
-  _restored() {
+  async _restored() {
     this._stillDrawn = 0;
-    for (const hook of this.restoreHooks) hook();
-    if (this.sky) this._bakeEnvironment();
+    this.contextLost = false;
+    // A normal draw would upload every visible texture before the next batch gets a chance to run.
+    // Keep the game and the network ticking. A second loss cancels this pass, even if its work finishes later.
+    const pass = this.restoring = {};
+    try {
+      await Promise.all([...this.restoreHooks].map(hook => hook()));
+      if (this.restoring === pass && this.sky) this._bakeEnvironment();
+    } finally {
+      if (this.restoring === pass) { this.restoring = null; this._stillDrawn = 0; }
+    }
   }
 
   /** Reflections follow the sky: bake them again, and free the last bake (the whole render target: freeing only its texture leaves it on the card). */
@@ -404,6 +415,7 @@ export class Gfx {
    * scene takes on later (it still compiles against the whole scene's lights and fog).
    */
   prewarm(only = null) {
+    if (this.contextLost) return;
     const camera = this.views[0]?.camera; if (!camera) return;
     const r = this.renderer, rt = this.composer.readBuffer, undo = [], WARM = 31, layers = camera.layers.mask;
     this.scene.traverse(o => {
@@ -467,6 +479,7 @@ export class Gfx {
   }
 
   render(dt, frameTime = dt) {
+    if (this.contextLost || this.restoring) return;
     this._stillDrawn = 0;
     if (this.fitStage() || this.resizePending) {
       this.resizePending = false;

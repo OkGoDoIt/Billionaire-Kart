@@ -117,8 +117,8 @@ export class RaceView {
     this.layout();
     // a resize while paused has no update() to catch it, so listen for it as well
     this._onResize = () => this.relayout(); gfx.resizeHooks?.add(this._onResize);
-    // a graphics context handed back mid-race is empty: draw everything once again rather than as it comes into view
-    this._onRestore = () => this.prewarm(); gfx.restoreHooks?.add(this._onRestore);
+    // Recovery has the same texture memory peak as a new race. Upload in batches before the first draw.
+    this._onRestore = () => this.warm(); gfx.restoreHooks?.add(this._onRestore);
   }
 
   /** Before the lights go out, draw once everything this race can put on screen, so nothing is made mid-race
@@ -137,8 +137,11 @@ export class RaceView {
 
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
   async warm() {
-    await this.gfx.sendTextures(this.root, () => this.disposed);
-    if (!this.disposed) this.prewarm();
+    const pass = this.warming = {};
+    const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
+    if (gone()) return;
+    await this.gfx.sendTextures(this.root, gone);
+    if (!gone()) this.prewarm();
   }
 
   _newItem(type) { const m = itemModel(type); m.userData.spare = type; this.spares.add(m); return m; }

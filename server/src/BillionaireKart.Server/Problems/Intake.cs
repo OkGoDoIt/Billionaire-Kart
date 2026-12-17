@@ -148,7 +148,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
                     ? Make(ProblemKind.Start, "The game did not finish loading: nothing came for 20 seconds", from.Family, "silence")
                     : Make(ProblemKind.Start, message.Length > 0 ? $"The game did not start: {message}" : "The game did not start: one of its files did not load or did not run", from.Family, "script|" + Plain(message));
             case "gl_lost": return Make(ProblemKind.Picture, $"The device took the picture away {While(doing)}", from.Family, $"lost|{from.Family}|{Group(doing)}");
-            case "gl_gone": return Make(ProblemKind.Picture, $"The picture did not come back {While(doing)}", from.Family, $"gone|{from.Family}|{Group(doing)}");
+            case "gl_gone": return Make(ProblemKind.Picture, $"The picture was gone for at least 10 seconds {While(doing)}", from.Family, $"gone|{from.Family}|{Group(doing)}");
             case "shader_fail": return Make(ProblemKind.Shader, "A shader would not build" + (message.Length > 0 ? ": " + message.Split('\n')[0] : ""), Text(p, "where"), $"{Text(p, "where")}|{Plain(message)}");
             case "race_late": return Make(ProblemKind.Late, doing == "grid" ? "A race was built and did not begin" : "A race took more than a minute to build", from.Family, $"{from.Family}|{Group(doing)}");
             case "freeze": return Make(ProblemKind.Freeze, $"The game stood still for seconds {While(doing)}", from.Family, $"{from.Family}|{Group(doing)}");

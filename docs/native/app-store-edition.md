@@ -97,7 +97,7 @@ What the edition does differently, all of it through `P.edition`:
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |
 | **Share** on the track list | Not there. A track's link names the track as the website does and opens the website's game. | `s_tracks` in `src/ui/menus.js` |
 | The share sheet for a room | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
-| A phone that joins an iPad as a controller | It opens the website's small controller page (`/pad/`). The racers' names come from the iPad, and the page shows the edition's own portraits, which the website carries in `editions/store/files/assets/portraits/`. | `store` in `src/pad/` |
+| A phone as a controller | The app carries its own `/pad/` and portraits. Scanning with the system camera opens the website’s `/pad/`, which uses the screen’s edition for portraits. Racer labels come from the screen. | `store` in `src/pad/` |
 
 **No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
 (`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's
@@ -124,7 +124,7 @@ player, and nothing is used for tracking:
 interactions, Crash logs, Diagnostics (model, maker, Android version, memory, screen, kind of connection, heat, and
 what installed the app), and Approximate location (the city).
 
-**Permission texts** (`Info.plist`): the camera reads a friend's room code, and Photos is asked only to add a picture. iOS
+**Permission texts** (`Info.plist`): the camera reads room and controller codes, and Photos is asked only to add a picture. iOS
 asks each when it is first used. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
 flick for a trick); the question itself is the game's and WebKit's.
 

@@ -58,7 +58,7 @@ export class AfterFinish {
       const cam = s.view.cams[p.i], hud = s.huds[p.i];
       if (!p.k.finished || !cam) continue;
       p.t += dt;
-      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.i === 0) s.touch?.root.classList.add('done'); }
+      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.i === s.touchIndex) s.touch?.root.classList.add('done'); }
       const t = p.target;
       if (t !== p.k && t.finished) p.doneT += dt;
       // who to show: your own finish first; then whoever is still racing; someone who just finished gets their moment

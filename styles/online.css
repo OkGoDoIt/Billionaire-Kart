@@ -333,3 +333,25 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 /* a TV: the room's QR code larger, for the phones across the room (src/ui/online.js) */
 .ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }
 .ol-code-card.tv .ol-code { font-size: calc(var(--u) * 4.9); }   /* four Ws still fit beside it */
+
+/* Private rooms. Only an offered screen can be selected by another member. */
+.panel.ol-screens { display: flex; flex-direction: column; width: min(100%, calc(var(--u) * 55)); gap: calc(var(--u) * 1.4); }
+.ol-screens .btn.big { white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--u) * 3.3); }
+.ol-screen-btn[hidden] { display: none; }
+.menu-head .ol-screen-btn { margin-left: auto; }
+.ol-screen-btn .btn-label { max-width: calc(var(--u) * 22); white-space: normal; overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .screen-onlineRoom .menu-head { flex-wrap: wrap; }
+  .menu-head .ol-screen-btn { margin: 0 auto; }
+  .menu-head .ol-screen-btn .btn-label { max-width: none; }
+}
+.ol-res .foot { flex-wrap: wrap; }
+.ol-pane-name, .ol-view-toggle, .ol-view-target { position: absolute; left: 50%; transform: translateX(-50%); max-width: 48%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding: 0.3em 0.8em; color: white; background: #12142bda; border-radius: 2em; font: 700 max(12px, 3.4cqmin)/1.25 var(--body); }
+.ol-pane-name { top: calc(var(--safe-t) + 2cqh); }
+.ol-view-toggle { z-index: 6; pointer-events: auto; top: calc(var(--safe-t) + 2cqh); border: 2px solid var(--gold); min-height: 44px; cursor: pointer; }
+.ol-view-target { display: none; }
+.hud.ol-controls { background: radial-gradient(ellipse at 50% 15%, #374262, var(--ink)); }
+.ol-controls .ol-view-target { display: block; top: calc(var(--safe-t) + 2cqh); max-width: 60%; }
+.ol-controls .ol-view-toggle { top: calc(var(--safe-t) + 2cqh + max(36px, 7cqmin)); }
+.ol-controls .tc-stick, .ol-controls .tc-pedal { opacity: 1; }
+.ol-controls .hud-map, .ol-controls .hud-time, .ol-controls .hud-speed { display: none; }

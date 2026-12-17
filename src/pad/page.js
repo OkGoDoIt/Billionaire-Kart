@@ -22,8 +22,8 @@ const SETTLE_MS = 500;
 let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
 const phone = window.BKPad = new PadPhone({ onChange: draw });
 const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
-/* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones. */
-const picture = path => (phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
+/* The website also has the App Store portraits. A native controller has its own edition's portraits in the bundle. */
+const picture = path => (P.mode !== 'bundled' && phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
 const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = picture(`assets/portraits/${id}.webp`); return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
@@ -39,7 +39,11 @@ const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls, ...ki
 const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
 
 /* ---------- views ---------- */
-const plain = (...kids) => h('div', 'pad plain', ...kids);
+const exit = () => {
+  if (phone.state.link !== 'ended') phone.leave();
+  location.replace(P.mode === 'bundled' ? '/?go=menu' : '/play?go=menu');
+};
+const plain = (...kids) => h('div', 'pad plain', back(exit), ...kids);
 const again = () => phone.join(phone.state.code);
 const ask = (title, note) => {
   const input = h('input', 'pad-code'), form = h('form', '', input, btn('Join', null, 'go'));
@@ -48,9 +52,12 @@ const ask = (title, note) => {
   return plain(out(title), note && h('p', '', note), form);
 };
 const ENDED = {
-  code: () => ask('Enter the code'),
-  no_code: () => ask('No race has that code', 'Check the four letters under the QR code.'),
-  full: () => plain(out('All four seats are taken'), btn('Try again', again)),
+  code: () => ask('Controller code'),
+  room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
+    btn('Join room ' + phone.state.code, () => location.replace((P.mode === 'bundled' ? '/' : '/play') + '?go=online&room=' + phone.state.code), 'go')),
+  dropped: () => plain(out('No controller spots left'), btn('Try again', again)),
+  no_code: () => ask('No controller has that code', 'Check the four letters under the QR code.'),
+  full: () => plain(out('No controller spots left'), btn('Try again', again)),
   tries: () => plain(out('Too many wrong codes'), h('p', '', 'Try again in a few minutes.')),
   left: () => plain(out('You left the race'), btn('Join again', again)),
   replaced: () => plain(out('Open in another tab'), btn('Play here', again)),
@@ -58,7 +65,8 @@ const ENDED = {
 };
 /** The card, and beside it the one or two things there are to do; `aside` has a way out as well. */
 const beside = (...kids) => pad('aside', card(), h('div', 'pad-side', ...kids));
-const aside = (...kids) => { const e = beside(...kids); e.append(back(() => { leaving = true; draw(); })); return e; };
+const askLeave = () => { leaving = true; draw(); };
+const aside = (...kids) => { const e = beside(...kids); e.append(back(askLeave)); return e; };
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
 const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
 const VIEWS = {
@@ -68,7 +76,7 @@ const VIEWS = {
     const choose = btn('', () => { picking = false; phone.say({ racer: looking }); phone.state.game.chosen = true; phone.state.game.racer = looking; draw(); }, 'go');
     const tiles = phone.state.roster.map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
-    return pad('picking', h('div', 'pad-pick', h('header', '', h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
+    return pad('picking', h('div', 'pad-pick', h('header', '', back(askLeave), h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
   },
   wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? 'Waiting for Player 1 to start.' : 'Player 1 is choosing the next race.'), !g.fixed && change()),
   done: g => {
@@ -77,9 +85,9 @@ const VIEWS = {
     e.querySelector('.pad-side').classList.add(g.acts ? 'won' : 'told');
     return e;
   },
-  paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', () => { leaving = true; draw(); }, 'danger')),
+  paused: () => beside(out('Paused'), btn('Resume', () => phone.say({ resume: 1 }), 'go'), btn('Leave race', askLeave, 'danger')),
   leave: () => beside(out('Leave the race?'), btn('Leave', () => { leaving = false; phone.leave(); }, 'danger'), btn('Cancel', () => { leaving = false; draw(); })),
-  nav: () => pad('nav', card(), back(() => phone.press('back')),
+  nav: () => pad('nav', card(), back(() => phone.press('back')), named(h('button', 'pad-disconnect', 'Leave'), 'Leave', askLeave),
     h('div', 'pad-keys', ['up', 'left', 'right', 'down'].map(k => { const b = named(h('button', '', svg(CHEVRON[k])), k[0].toUpperCase() + k.slice(1), () => {}); b.dataset.k = k; hold(b, k); return b; })),
     (() => { const b = h('button', 'pad-ok', h('b', 'pad-out', 'OK')); b.onclick = () => { phone.haptics.tap(8); phone.press('confirm'); }; return b; })()),
   road: () => { const e = pad('road', card(), slot(), named(h('button', 'pad-pause', 'II'), 'Pause', () => phone.press('pause'))); phone.drive(e); return e; },
@@ -117,6 +125,7 @@ function draw(s = phone.state) {
   const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
   if (key !== view) {
     view = key;
+    P.chrome(name === 'road' && !front);
     if (name !== 'road') phone.drive(null);
     const keep = name === 'road' && el.classList.contains('road') && el.dataset.who === r.p + r.id ? el : null;   // only the card changes: the thumbs keep their controls
     const next = keep || (VIEWS[name] || ENDED[name])(g);
@@ -169,7 +178,7 @@ const art = name => picture(`assets/items/${name}.webp`);
    game, until the system shows its bars again: then one more ends full screen. So every touch that ends asks for it again
    (a browser allows that only then), and one Back after that finds an entry of our own and stays on the page. An iPhone
    has neither the problem nor the means. */
-if (P.os === 'android') addEventListener('pointerup', () => {
+if (!P.native && P.os === 'android') addEventListener('pointerup', () => {
   if (phone.state.link === 'ended') return;
   if (!history.state?.pad) history.pushState({ pad: true }, '');
   if (P.fullscreen.supported && !P.fullscreen.isOn()) P.fullscreen.set(true);
@@ -180,6 +189,15 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 function go(code) { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + '#' + code); picking = leaving = false; looking = null; phone.join(code); }
 const opened = () => { const c = codeFrom(location.hash), s = phone.state; if (!c) { if (s.link === 'ended') { s.why = 'code'; draw(); } } else if (c !== s.code || s.link === 'ended') go(c); };
 addEventListener('hashchange', opened);   // another code scanned into the same tab
+P.state({ screen: 'controller' });
+P.backHandling(true);
+P.on('back', () => {
+  if (leaving) { leaving = false; draw(); }
+  else if (phone.state.link === 'ended' || !phone.state.game.phase) exit();
+  else if (el.classList.contains('road') && !ahead) phone.press('pause');
+  else if (el.classList.contains('nav')) phone.press('back');
+  else askLeave();
+});
 opened();
 
 /* ---------- statistics (docs/analytics.md) ---------- */

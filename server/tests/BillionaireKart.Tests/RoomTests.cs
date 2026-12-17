@@ -32,6 +32,42 @@ public sealed class RoomTests(TestApp app)
     }
 
     [Fact]
+    public async Task Friends_can_move_their_view_without_giving_up_their_kart()
+    {
+        var (a, b, code) = await TwoInPrivate();
+        await using var _a = a; await using var _b = b;
+        var share = new { t = "screen", id = a.Id };
+        await b.Send(share); // A has not offered a split yet.
+        Assert.Equal("screen", (await b.Next("err")).Str("code"));
+        await a.Send(share);
+        await b.Room(r => r.MemberOf(a.Id).Str("screen") == a.Id.ToString());
+        await b.Send(share);
+        await a.Room(r => r.MemberOf(b.Id).Str("screen") == a.Id.ToString());
+
+        await using var c = await app.NewGamer();
+        await using var d = await app.NewGamer();
+        await using var e = await app.NewGamer();
+        foreach (var g in new[] { c, d, e })
+        {
+            await g.Send(new { t = "join", code });
+            await g.Room(_ => true);
+            await g.Send(share);
+            if (g != e) await g.Room(r => r.MemberOf(g.Id).Str("screen") == a.Id.ToString());
+        }
+        Assert.Equal("screen", (await e.Next("err")).Str("code"));
+        await e.Send(new { t = "screen", id = b.Id }); // No chains.
+        Assert.Equal("screen", (await e.Next("err")).Str("code"));
+        await b.Send(new { t = "screen", id = "own" });
+        var solo = await b.Room(r => r.Arr("members").Count() == 5 && r.MemberOf(b.Id).Str("screen") == null);
+        Assert.Equal("sam", solo.MemberOf(b.Id).Str("racer"));
+        await e.Send(share);
+        await a.Room(r => r.Arr("members").Count() == 5 && r.MemberOf(e.Id).Str("screen") == a.Id.ToString());
+        await a.Send(new { t = "leave" });
+        var after = await e.Room(r => r.Arr("members").Count() == 4 && r.Arr("members").All(m => m.Str("screen") == null));
+        Assert.Equal("sam", after.MemberOf(b.Id).Str("racer"));
+    }
+
+    [Fact]
     public async Task Session_cookie_makes_one_player_and_stays_the_same()
     {
         var http = app.Http();

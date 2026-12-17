@@ -50,6 +50,13 @@ function roomFromText(text) {
   code = code.toUpperCase();
   return ROOM_RE.test(code) ? code : null;
 }
+/** A controller QR is a /pad/ link, never a room invitation. Only take its code, never navigate to a scanned URL. */
+function controllerFromText(text) {
+  try {
+    const u = new URL(text), code = u.hash.slice(1).toUpperCase();
+    return u.origin === siteOrigin() && u.pathname === '/pad/' && ROOM_RE.test(code) ? code : null;
+  } catch { return null; }
+}
 /** The objects in a list from the server, or none if it is not a list. */
 const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 /** A room's address: what Share sends and what the QR code holds. */
@@ -94,7 +101,7 @@ export class Online {
       setTimeout(resolve, CONNECT_MS);   // a stalled stylesheet must not hold the screen back for good
       document.head.appendChild(link);
     });
-    for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
+    for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineScreens', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
       this.menus['s_' + name] = params => this['s_' + name](params || {});
     this.pill = null; this.banner = null; this.note = null;
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
@@ -248,6 +255,7 @@ export class Online {
 
   _err(code) {
     const s = this.menus.screen;
+    if (code === 'screen') { s?.screenError?.(); return; }
     if (code === 'bad') {   // refused: it stands no longer, and a track that was is not marked
       const t = this.chosen.track, me = this.mine(); this.chosen = { track: null, rules: null };
       if (t && me?.track === t.id && t.code === this.room.code && performance.now() - t.at < STANDS_MS) { me.track = t.was; if (s?.spec.name === 'onlineTrack') s.onRoom(this.room); }
@@ -492,6 +500,7 @@ export class Online {
       const own = this.app.session.race.players[0]?.racer.id;
       if (me && !me.racer && own && room.phase === 'results' && !room.members.some(m => m.racer === own)) this.conn.send({ t: 'racer', id: own });
     } else if (!racing && room.phase !== 'lobby' && this.askRacer()) { goOn(); return; }
+    if (name === 'onlineScreens' && prev?.code === room.code && prev.phase === room.phase) { s.onRoom(room); return; }
     switch (room.phase) {
       case 'lobby': {
         const home = room.public ? 'onlinePublic' : 'onlineRoom';
@@ -709,14 +718,20 @@ export class Online {
 
   /** Join with a code: four boxes, twenty letters, and a delete key; typing works too. Or the camera: point it at
       a friend's room card and the code fills itself in. ({ scan: true } opens on the camera.) */
-  s_onlineJoin({ code = '', error = null, scan = false }) {
+  s_onlineJoin({ code = '', error = null, scan = false, controller = false }) {
     const M = this.menus;
     let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false;
-    const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': 'Room code' }, boxes);
+    const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': controller ? 'Controller code' : 'Room code' }, boxes);
     const err = h('p', { class: 'ol-err', role: 'status' }, error);
     const say = (msg, bad = true) => { err.textContent = msg || ''; err.classList.toggle('ok', !bad); };
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = c => {
+      if (controller) {
+        // Stay on this origin: the app has its own controller, and only the four letters come from the QR.
+        if (this.app.input.phones?.ids().length) { say('Disconnect your phone controllers first.'); return; }
+        location.replace('/pad/#' + c);
+        return;
+      }
       if (c === this.room?.code) { say('That’s your own room.'); stale = true; draw(); return; }
       this.joinedBy ||= { how: 'typed' };
       this.join(c);
@@ -754,9 +769,14 @@ export class Online {
     const read = found => {
       busy = false;
       if (!found || !scanning) return;
-      const c = roomFromText(found);
-      if (!c) { say('That isn’t a room code.'); return; }
-      this.joinedBy = { how: 'scan', code: codeIn(found) };
+      const c = controller ? controllerFromText(found) : roomFromText(found);
+      if (!c) {
+        if (controller && roomFromText(found)) say('Room code. Choose Join a room in Online.');
+        else if (!controller && controllerFromText(found)) say('Controller code. Choose Phone controllers on the main menu.');
+        else say(controller ? 'That isn’t a controller code.' : 'That isn’t a room code.');
+        return;
+      }
+      if (!controller) this.joinedBy = { how: 'scan', code: codeIn(found) };
       setScan(false); text = c; stale = false; draw(); this.app.audio?.ui('select');
       submit(c);
     };
@@ -766,7 +786,9 @@ export class Online {
       catch (e) { if (!closed && scanning) { setScan(false); say(e?.name === 'NotAllowedError' ? 'The camera is off for this game. Type the code instead.' : 'No camera found. Type the code instead.'); } return; }
       if (closed || !scanning) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s; video.srcObject = s; video.play().catch(() => {});
-      worker = new Worker(new URL('./qr-worker.js', import.meta.url));
+      const unavailable = () => { if (stream === s) { setScan(false); say('Can’t scan here. Type the four letters.'); } };
+      try { worker = new Worker(new URL('./qr-worker.js', import.meta.url)); } catch { unavailable(); return; }
+      worker.onerror = e => { e.preventDefault(); unavailable(); };
       worker.onmessage = e => read(e.data);
       timer = setInterval(grab, 150);
     };
@@ -777,7 +799,7 @@ export class Online {
       if (on === scanning) return;
       scanning = on; finder.hidden = !on; keyGrid.hidden = on; boxRow.hidden = on;
       scanLabel.textContent = on ? 'Type the code' : 'Scan a QR code'; scanIcon.innerHTML = on ? KEYS_SVG : CAMERA_SVG;
-      if (on) { text = ''; stale = false; say('Point your camera at your friend’s room code.', false); startCam(); M.focus(scanBtn, false); }
+      if (on) { text = ''; stale = false; say(controller ? 'Point your camera at the code on the other screen.' : 'Point your camera at your friend’s room code.', false); startCam(); M.focus(scanBtn, false); }
       else { stopCam(); say(''); if (!M.focusEl || M.focusEl === scanBtn || M.focusEl.offsetParent === null) M.focus(keys[0], false); }
       draw();
     };
@@ -792,7 +814,7 @@ export class Online {
     };
     addEventListener('keydown', onKey, true);
     draw();
-    const el = h('div', {}, M.header('Join a room'), h('div', { class: 'ol-join' }, boxRow, err, keyGrid, finder, scanBtn));
+    const el = h('div', {}, M.header(controller ? 'Controller code' : 'Join a room', controller ? 'Drive on the other screen.' : 'Race on this device.'), h('div', { class: 'ol-join' }, boxRow, err, keyGrid, finder, scanBtn));
     return {
       el,
       onClose: () => { closed = true; stopCam(); removeEventListener('keydown', onKey, true); },
@@ -850,6 +872,60 @@ export class Online {
   }
 
   /** Room (private, lobby): the code to share, who is here, the rules, and Start for the host. */
+  // A room code always joins as a racer. The device that displays a kart is a separate, reversible choice.
+  screenButton() {
+    const button = this.menus.btn('', () => this.menus.open('onlineScreens'), { cls: 'small ol-screen-btn' });
+    const update = r => {
+      const m = this.mine(r);
+      button.hidden = r.public || !m || !('screen' in m) || !['lobby', 'results'].includes(r.phase);
+      if (button.hidden) return;
+      const count = r.members.filter(g => g.screen === m.id).length;
+      const label = !m.screen ? 'Screen · This device' : m.screen === m.id ? 'Split screen · ' + count + '/4' : 'On ' + this.nameOf(m.screen, r) + '’s screen';
+      button.querySelector('.btn-label').textContent = label;
+      button.title = label;
+    };
+    return { button, update };
+  }
+
+  s_onlineScreens() {
+    const M = this.menus, head = M.header('Where will you race?', 'You always drive your own kart.');
+    const choices = h('div', { class: 'panel ol-screens' }), el = h('div', {}, head, choices);
+    let pending, timer;
+    const screenError = () => {
+      pending = undefined; clearTimeout(timer);
+      head.querySelector('p').textContent = 'Couldn’t switch screens. Choose an available screen.';
+    };
+    const onRoom = r => {
+      const me = this.mine(r), current = me?.screen || 'own';
+      if (pending === current) { M.back(); return; }
+      const focused = M.focusEl?.dataset.screen;
+      const choice = (id, label, sub, full = false) => {
+        const active = id === current;
+        const b = M.btn((active ? '✓ ' : '') + label, () => {
+          if (pending) return;
+          if (active) { M.back(); return; }
+          pending = id; timer = setTimeout(screenError, ASK_MS);
+          this.conn.send({ t: 'screen', id });
+        }, { cls: active ? 'big c1' : 'big', def: active, sub });
+        b.disabled = full && !active; b.dataset.screen = id;
+        return b;
+      };
+      const count = id => r.members.filter(m => m.screen === id).length;
+      const guests = r.members.filter(m => m.id !== this.you && m.screen === this.you);
+      const local = choice('own', 'This device', guests.length ? 'Friends will see their races on their own devices.' : 'See the race and drive here.');
+      const offer = choice(this.you, 'Split screen here', guests.length ? guests.map(g => this.nameOf(g.id, r)).join(', ') : 'Let up to three friends show their karts here.');
+      const others = r.members.filter(m => m.id !== this.you && m.connected && m.screen === m.id).map(m => {
+        const full = count(m.id) >= 4 && current !== m.id;
+        const racer = RACER_BY_ID[m.racer]?.name;
+        return choice(m.id, this.nameOf(m.id, r) + '’s screen', full ? 'Full' : (racer ? racer + ' · ' : '') + 'Use this device as a controller.', full);
+      });
+      choices.replaceChildren(local, ...(innerWidth < 700 ? [...others, offer] : [offer, ...others]));
+      if (M.screen?.el === el && focused) M.focus([...choices.children].find(b => b.dataset.screen === focused && !b.disabled) || choices.querySelector('[data-default]'), false);
+    };
+    onRoom(this.room);
+    return { el, onRoom, screenError, onClose: () => clearTimeout(timer) };
+  }
+
   s_onlineRoom() {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
@@ -895,6 +971,7 @@ export class Online {
       h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share)),
       instead, members);
     const rules = h('span', { class: 'ol-line' });
+    const display = this.screenButton();
     const rulesBtn = M.btn('Change rules', () => M.open('onlineRules'), { cls: 'small' });
     const foot = h('div', { class: 'foot ol-foot' });
     const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go' }), startLabel = start.querySelector('.btn-label');
@@ -905,7 +982,7 @@ export class Online {
       list.update(r);
       instead.hidden = r.members.length > 1; grid.classList.toggle('alone', r.members.length < 2); members.classList.toggle('many', r.members.length > 4);
       rules.textContent = rulesLine(r.rules);
-      rulesBtn.hidden = !amHost;
+      rulesBtn.hidden = !amHost; display.update(r);
       // alone, the next step is to share the code: a Start there would read as what opens the room to friends
       const alone = r.members.length < 2, ready = !alone && r.members.every(m => !m.connected || m.racer);
       start.disabled = !ready; startLabel.textContent = ready ? 'Start' : 'Waiting for everyone to pick a racer';
@@ -935,7 +1012,9 @@ export class Online {
         }
       } else standings.replaceChildren();
     };
-    const el = h('div', {}, M.header('Race with Friends', 'Share the code. Up to eight can race.'),
+    const head = M.header('Race with Friends', 'Scan to join as a racer. Up to eight can race.');
+    head.append(display.button);
+    const el = h('div', {}, head,
       standings,
       grid,
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
@@ -1123,10 +1202,12 @@ export class Online {
     }
     const lastOfCup = inCup && cs.index >= cs.tracks.length - 1;
     const next = M.btn(lastOfCup ? 'See final standings' : 'Next race', () => { if (this.mine()?.ready) return; this.conn.send({ t: 'ready' }); const me = this.mine(); if (me) me.ready = true; update(this.room); }, { cls: 'go', def: true, sub: '0:00' });
+    const display = this.screenButton();
     const nextLabel = next.querySelector('.btn-label'), nextSub = next.querySelector('.btn-sub');
     nextSub.hidden = true;
     const leave = M.btn('Leave', () => { this.leaveRoom(); this.toScene(() => this.show('online')); });
     const update = r => {
+      display.update(r);
       const ready = !!this.mine(r)?.ready;
       // pressed: it looks and reads as waiting but keeps the focus, so a second press does nothing (never Leave)
       if (ready && nextSub.hidden) { next.setAttribute('aria-disabled', 'true'); nextLabel.textContent = 'Waiting for the others'; nextSub.hidden = false; }
@@ -1137,7 +1218,7 @@ export class Online {
     const panel = h('div', { class: 'panel results ol-res' + (card ? ' with-card' : '') },
       h('h1', {}, track?.name || ''), inCup && h('p', { class: 'res-sub' }, `${CUP_BY_ID[room.rules.cup]?.name || 'Cup'} · Race ${cs.index + 1} of ${cs.tracks.length}`),
       h('div', { class: 'ol-res-body' }, card, h('div', { class: 'res-table ol-table' + (inCup ? ' cup' : '') + (pub ? ' pub' : '') }, rows)),
-      h('div', { class: 'foot' }, next, leave)), el = h('div', { class: 'screen-results' }, panel);
+      h('div', { class: 'foot' }, next, display.button, leave)), el = h('div', { class: 'screen-results' }, panel);
     update(room); this.placeNote(panel);
     return { el, noteAt: panel, onRoom: update, onClose: () => clearInterval(timer), onBack: () => false };
   }

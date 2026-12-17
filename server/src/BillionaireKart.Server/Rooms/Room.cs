@@ -189,6 +189,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         var m = Members.Find(x => x.Conn == conn);
         if (m == null) return;
+        ReleaseScreen(m);
         m.Conn = null;
         m.Away = false;   // a dropped device shows as reconnecting, not away
         m.DisconnectedAt = now;
@@ -211,6 +212,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 
     void Remove(Member m, long now)
     {
+        ReleaseScreen(m);
         Members.Remove(m);
         manager.Stays.Left(m.Stay, Host == m.Id, [.. m.Raced]);
         manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(m.Id, this));
@@ -237,6 +239,30 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public void Kick(Guid id) => Find(id)?.Conn?.Close(System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "banned");
 
     // ---------- lobby and picks ----------
+
+    void ReleaseScreen(Member m)
+    {
+        if (m.Screen == m.Id)
+            foreach (var guest in Members.Where(x => x.Screen == m.Id)) guest.Screen = null;
+        m.Screen = null; m.Showing = false;
+    }
+
+    // Only change where this member watches. The member, grid slot, and controller stay together.
+    public void SetScreen(Guid id, string? screen)
+    {
+        if (Find(id) is not { } m) return;
+        if (IsPublic || Phase is not (Phase.Lobby or Phase.Results) || !Present(m)) { Err(m, "screen"); return; }
+        Guid? next = null;
+        if (screen != "own")
+        {
+            if (!Guid.TryParse(screen, out var target) || Find(target) is not { } other ||
+                (target != id && (other.Screen != target || !Present(other) || Members.Count(g => g != m && g.Screen == target) >= 4)))
+            { Err(m, "screen"); return; }
+            next = target;
+        }
+        if (next != m.Screen) { ReleaseScreen(m); m.Screen = next; }
+        Broadcast();
+    }
 
     public void SetRacer(Guid id, string? racer)
     {
@@ -412,7 +438,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         var s = S;
         if (!HasTrack(trackId)) trackId = Resolve("random");   // picked, or put in a cup, before the room's version changed
         var humans = Members.Where(Present).OrderBy(_ => Rng.Next()).ToList();
-        foreach (var m in Members) { m.Spectating = !Present(m); m.Ready = false; m.Away = false; }
+        foreach (var m in Members) { m.Spectating = !Present(m); m.Ready = false; m.Away = false; m.Showing = false; }
 
         // Anyone without a racer gets a random free one.
         foreach (var m in humans.Where(m => m.Racer == null))
@@ -495,9 +521,10 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     }
 
     /// <summary>A device has loaded the race. One that comes in late gets every kart as it was last seen, so it can carry on from there.</summary>
-    public void SendKarts(Guid id)
+    public void SendKarts(Guid id, bool showing = false)
     {
         if (Phase != Phase.Race || Race == null || Find(id)?.Conn is not { } conn) return;
+        if (showing && Find(id) is { Showing: false } m && m.Screen == id) { m.Showing = true; Broadcast(); }
         foreach (var slot in Race.Slots)
             if (slot.Frame != null) conn.SendBinary(slot.Frame);
     }

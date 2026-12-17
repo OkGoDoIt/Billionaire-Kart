@@ -45,6 +45,18 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
     /// <summary>True once shutdown has begun: no new rooms or races, and races in progress are left to finish.</summary>
     public bool Draining => _draining;
 
+    // Both keypads accept the same four letters. Never let a live code mean two things.
+    readonly Lock _codeGate = new();
+    readonly HashSet<string> _controllerCodes = [];
+    internal bool ReserveControllerCode(string code)
+    {
+        lock (_codeGate) return !Rooms.ContainsKey(code) && _controllerCodes.Add(code);
+    }
+    internal void ReleaseControllerCode(string code)
+    {
+        lock (_codeGate) _controllerCodes.Remove(code);
+    }
+
     bool AnyRacing => Rooms.Values.Any(r => r.Phase == Phase.Race);
 
     /// <summary>Seconds until every socket is closed: 0 when nothing is racing.</summary>
@@ -264,13 +276,14 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
             r.Touch(id, now);
             switch (t)
             {
+                case "screen": r.SetScreen(id, Str(msg, "id")); break;
                 case "racer": r.SetRacer(id, Str(msg, "id")); break;
                 case "name": r.SetName(id, msg.TryGetProperty("name", out var nm) ? nm : default); break;
                 case "rules": r.SetRules(id, msg.TryGetProperty("rules", out var rl) ? rl : default); break;
                 case "start": r.Start(id, now); break;
                 case "track": await r.PickTrackAsync(id, Str(msg, "id"), now); break;
                 case "ready": await r.ReadyAsync(id, now); break;
-                case "loaded": r.SendKarts(id); break;
+                case "loaded": r.SendKarts(id, msg.TryGetProperty("showing", out var live) && live.ValueKind == JsonValueKind.True); break;
                 case "away":
                     if (msg.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) r.SetAway(id, on.GetBoolean());
                     else conn.SendText("""{"t":"err","code":"bad"}""");
@@ -337,7 +350,7 @@ public sealed class RoomManager(SettingsService settings, RatingService rating, 
             });
             var room = new Room(code, isPublic, this, now);
             room.Setup(now);
-            if (Rooms.TryAdd(code, room)) return room;
+            lock (_codeGate) if (!_controllerCodes.Contains(code) && Rooms.TryAdd(code, room)) return room;
         }
         return null;
     }

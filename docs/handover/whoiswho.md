@@ -1,17 +1,15 @@
 # Who is driving each kart
 
-16 December 2026, feature branch. Continued the two existing changes from `e6222454` and `83eafef5`. Synced with `18412e44` and kept #500's staged race start. The room's players are passed in at creation, so the first tags already have the right names. The offline shell includes both new modules. The local `npm test` runs `who-check` in addition to #501's checks. No new GitHub checks.
+16 December 2026. Continued `e6222454` and `83eafef5` on the feature branch and synced with `18412e44`. Kept #500's staged race start. Names arrive at creation. The offline shell includes both modules. Local `npm test` adds `who-check` to #501's chain. GitHub checks are unchanged.
 
-The race version will change. Both `src/game/session.js` and `src/ui/online.js` count toward it. Preserve every supported app version on the live server first.
+[Three layouts](../../screenshots/pr-who-is-who/layouts.jpg) · [Phone before and after](../../screenshots/pr-who-is-who/before-after-phone.jpg) · [Split screen before and after](../../screenshots/pr-who-is-who/before-after-split.jpg)
 
-Pending local checks and review of the three layouts, long names, reconnects, taunts, split screens, and standings. Pictures must use a made-up room. No release from this branch.
+Choose C. In the same crowded spot on Silicon Valley, A lost a friend's label to overlap, and B's second line blended into the bridge. C gives people their seat colors and leaves the road clearer around computer drivers.
 
-The rule check passed for shared play, friends, public races, autopilot, returning players, and unchanged text including wide letters, several scripts, emoji, and markup. Tags now release their canvases with the staged uploads, repaint on demand, and leave the set of active tags at teardown. The local two-player check expects the friend's name above their racer on the results screen.
+- Solo and Time Trial keep the road free of extra symbols. Ghosts are unchanged. In local split screen, P1 to P4 wear the keyboard, phone, or controller they hold.
+- A mixed online race shows a person or robot. Friends get their own name first, their racer below, and the racer's face and line when they taunt. The feed credits the driver. Public races lead with the familiar racer and keep the full preset name below. Strangers do not speak.
+- Friends alone skip the symbols. Autopilot turns a plate gray with a robot until the driver returns. The map, watching, and standings use the same identities. Shared panes need the host's name and an independent layer for each guest's tag.
 
-The two-player check now types a maximum-length name. It asks the friend to land a hit and checks the label, the taunt, the feed, both symbols, and each name in the results. The text check counts each human twice on the lobby with final standings, once on each list. These checks still need the browser.
+The rule check passed, including 16 wide letters, other scripts, emoji, and markup. The first 28 local captures covered a phone both ways, a tablet, a desktop, and two and four panes. Draw calls matched in all seven pairs. Desktop tag area fell from 127,656 to 95,694 pixels. Disconnect, return, stable colors, rename, both edges, and identical pixels after staged texture release passed.
 
-Compared three layouts on the same crowded section of Silicon Valley on a phone in both orientations, a tablet, a desktop, and two and four panes. [Comparison](../../screenshots/pr-who-is-who/layouts.jpg). Choose C. A lost the third friend to overlap, and B's small racer line faded into the bridge. C keeps friends easy to spot, with distinct symbols and lighter labels for computer drivers. Removed A and B from the game. The tablet picture caught a speech bubble over a label, so it now sits a little lower in that shape. Verify with a new picture.
-
-Draw calls matched before and after in all seven views, including 201 on desktop, 190 upright, and 417 in four desktop panes. The eight tag canvases in the desktop friends scene fell from 127,656 to 95,694 pixels. These measure tag area, not process memory. Disconnect and return, stable colors, rename, safe markup, both edges, and identical pixels after a staged texture release passed in a local browser.
-
-For shared online panes, pass `shared: !!this.net?.shared?.size` into the name rule after pairing the screens. A guest needs the host's name on their kart. The map now uses each player's room color, and the board updates both names and the symbol when a driver changes. Assign each pane's kart its own tag layer, even when a guest drives from another device. Touch uses the Join screen's phone symbol.
+Recheck the lower tablet speech bubble, board, and remaining local proofs on the combined branch. Preserve every supported app version before deploying. Both `src/game/session.js` and `src/ui/online.js` change the race fingerprint. No release from this branch.

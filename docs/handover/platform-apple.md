@@ -6,6 +6,8 @@ The initial integration at e3c61f56 built for generic iOS in Store configuration
 
 Follow-up checks cover a delayed account lookup interrupted by opt-out, deletion, or an account change, room credentials in headers only, replies to the correct Live Activity, and system aliases kept out of room suggestions. The player can still type their own name in the game. A new launch refreshes the icon menu even when there is no saved room or cup. Crash queues and the player's sound preference remain part of the bridge.
 
+At c226b451 all 43 Mac tests passed. The cloud browser case initially stopped before the simulated deletion because the live mode rejects arbitrary localhost ports. Running that case in the app’s bundled mode reached the local stub. `node tools/platform-check.mjs --only cloud` passed, including erasure and 200 three-device trials with no lost records or further writes after convergence.
+
 ## What needs devices
 
 - Check that the iOS and macOS profiles include Group Activities and the same iCloud key-value store. The iOS app embeds a separate widget extension.

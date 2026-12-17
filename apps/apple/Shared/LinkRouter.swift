@@ -69,7 +69,8 @@ struct LinkRouter {
     static func describe(_ url: URL) -> String {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "(unreadable)" }
         let names = (c.queryItems ?? []).map(\.name)
-        var out = "\(c.scheme ?? "?")://\(c.host ?? "")\(c.path.isEmpty ? "/" : String(c.path.prefix(80)))"
+        let path = c.path.hasPrefix("/r/") ? "/r/…" : String(c.path.prefix(80))
+        var out = "\(c.scheme ?? "?")://\(c.host ?? "")\(path.isEmpty ? "/" : path)"
         if !names.isEmpty { out += " [\(names.prefix(8).joined(separator: ","))]" }
         if c.fragment != nil { out += " #…" }
         return out

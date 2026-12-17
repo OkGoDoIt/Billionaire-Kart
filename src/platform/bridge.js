@@ -14,7 +14,8 @@ const caps = new Set(shell && Array.isArray(shell.caps) ? shell.caps.filter(c =>
 export const has = cap => caps.has(cap);
 
 /* Size limits in characters of the serialised message (3.2): most 64 KB, a save write 2.5 MB, a picture 4 MB. */
-const LIMIT = { 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
+// A cloud copy has up to 200,000 characters before its JSON is quoted inside the notice.
+const LIMIT = { 'cloud.set': 2 * 200000 + 4096, 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
 const MAX = 64 * 1024;
 /* Requests that wait for the player (a dashboard, a question) get a minute; the rest ten seconds. A share or an invitation gets ten minutes:
    the message is written while its sheet is up. */

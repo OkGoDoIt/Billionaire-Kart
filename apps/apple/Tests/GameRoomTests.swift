@@ -15,6 +15,8 @@ final class GameRoomTests: XCTestCase {
         say(room())
         w.observe { two.append($0?.members) }          // late, and told at once
         say(room())                                    // nothing new
+        say(room(["code": "A&BC"]))
+        say(room(["code": "BCDF\n"]))
         say(room(["members": 3, "joined": "Andy"]))
         XCTAssertEqual(w.room?.joined, "Andy")
         XCTAssertEqual(w.room?.hold, 120)
@@ -40,6 +42,9 @@ final class GameRoomTests: XCTestCase {
         }
         XCTAssertTrue(open("gamecenter").contains("\"result\":\"menu\""))
         XCTAssertEqual(anchor, CGRect(x: 10, y: 20, width: 100, height: 40))
+        bridge.isForeground = { false }
+        XCTAssertTrue(open("gamecenter").contains("denied"))
+        bridge.isForeground = { true }
         i.withdraw("gamecenter")
         XCTAssertTrue(open("gamecenter").contains("unavailable"))
     }
@@ -49,13 +54,19 @@ final class GameRoomTests: XCTestCase {
         XCTAssertEqual(Invites.tidy("Maximilian Powerhouse"), "Maximilian Power")
         XCTAssertEqual(Invites.tidy("123456789012345👨‍👩‍👧x"), "123456789012345")     // never half of a character, and nothing after it
         XCTAssertNil(Invites.tidy(" \n"))
-        let i = Invites.attach(to: BridgeHost(isAllowedOrigin: { _ in true }))
-        i.suggest(name: "Sam", from: .computer)
-        XCTAssertEqual(i.suggestedName, "Sam")
-        i.suggest(name: "TurboSam", from: .gameCenter)
-        i.suggest(name: "Samuel", from: .computer)
-        XCTAssertEqual(i.suggestedName, "TurboSam")
-        i.suggest(name: nil, from: .gameCenter)                                         // signed out
-        XCTAssertEqual(i.suggestedName, "Samuel")
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), i = Invites.attach(to: bridge)
+        bridge.shellFields = { i.shellFields }
+        i.suggest(name: "SystemAccount", from: .computer)
+        i.suggest(name: "SystemAlias", from: .gameCenter)
+        XCTAssertNil(i.suggestedName)
+        XCTAssertTrue(i.shellFields["suggestedName"] is NSNull)
+        XCTAssertFalse(bridge.script().contains("SystemAccount"))
+        XCTAssertFalse(bridge.script().contains("SystemAlias"))
+        i.suggest(name: " Racer 1 ", from: .player)
+        i.suggest(name: "SystemAlias", from: .gameCenter)
+        i.suggest(name: nil, from: .gameCenter)
+        XCTAssertEqual(i.suggestedName, "Racer 1")
+        i.suggest(name: nil, from: .player)
+        XCTAssertNil(i.suggestedName)
     }
 }

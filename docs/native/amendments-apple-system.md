@@ -32,7 +32,8 @@ Written on 16 December 2026. The Swift side is in `apps/apple/Shared/` (`SystemF
    - It is made when the page first asks `device.info`, which it does only while statistics are on, and 30 seconds later, because another device's may still be on its way. Until then it is left out, and `device.changed` brings it.
    - The first one made wins. A device that made its own meanwhile takes over the older one. Another iCloud account is another person.
    - Notice `cloud.forget {}`, sent by "Delete my online data", removes it on every device. One from before the deletion never comes back. A new one is made when statistics next ask.
-   - In `device.changed`, a missing `account` means that there is none any more, as for the other fields.
+   - Turning statistics off cancels a pending lookup. Account changes restart the wait only if statistics are still on.
+   - In `device.changed`, an explicit null clears the previous account from the current visit.
 
 The Apple TV app can use `CloudSave.swift` as it is: `[[BKCloudSave alloc] initWithFolder:<Caches> arrived:]`, `others`, `set:`, and `flush`, and the entitlement
 `com.apple.developer.ubiquity-kvstore-identifier` with `$(TeamIdentifierPrefix)com.okgodoit.billionairekart`, the iPhone app's and not its own.
@@ -48,7 +49,8 @@ The Apple TV app can use `CloudSave.swift` as it is: `[[BKCloudSave alloc] initW
 
 ## SharePlay
 
-8. The activity is the room's code, title, and link. The race runs on our server as ever. The room has a **SharePlay** button while the player is on a call,
+8. A room name suggestion can only come from a name the player chose for the game. Game Center aliases and system account names stay out of the bridge.
+   The activity is the room's code, title, and link. The race runs on our server as ever. The room has a **SharePlay** button while the player is on a call,
    the share sheet of a room's link has it always, and two iPhones held together offer the open room. Leaving the room leaves the session, for this player alone.
 
 ## The room calls back
@@ -56,7 +58,7 @@ The Apple TV app can use `CloudSave.swift` as it is: `[[BKCloudSave alloc] initW
 9. When the player of a friends' room goes to another app, a Live Activity shows the room and how long the seat is kept. iOS itself asks
    `GET /api/rooms/news` ([online-protocol.md](../online-protocol.md)) and wakes the app for the answer. Two requests run: one for people and one for the start,
    both begun as the player leaves, because iOS puts off requests that an app makes in the background, and each in a session of its own, because iOS wakes an app only when a whole session is done. It ends when the player is back, the seat is gone, or the room has
-   closed. No permission is asked. If iOS does not wake the app, the activity only counts down.
+   closed. Each reply belongs to one Live Activity, and the player's token goes only in the request header. No permission is asked. If iOS does not wake the app, the activity only counts down.
 
 ## The iPad's menu bar
 

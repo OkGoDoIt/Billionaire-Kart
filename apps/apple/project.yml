@@ -151,6 +151,11 @@ targets:
     sources:
       - path: MacTests
       - path: Tests/ProblemLogTests.swift
+      - path: Tests/BridgeHostTests.swift
+      - path: Tests/LinkAndBundleTests.swift
+      - path: Tests/SystemTests.swift
+      - path: iOS/RoomUpdate.swift
+      - path: Tests/GameRoomTests.swift
       - path: Mac
         includes: [GameWindow.swift, MainMenu.swift, Pictures.swift, RoomNews.swift, ShareMenu.swift, ThisMac.swift]
       - *shared
@@ -193,6 +198,7 @@ targets:
       - path: Shared/PadLights.swift
       - path: Widgets/RoomActivity.swift
       - path: iOS/RoomCall.swift
+      - path: iOS/RoomUpdate.swift
       - path: Shared/GameRoom.swift
       - path: iOS/TVSceneDelegate.swift
     settings:

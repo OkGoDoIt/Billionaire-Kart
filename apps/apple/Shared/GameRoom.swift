@@ -16,7 +16,8 @@ struct GameRoom: Equatable {
     let hold: TimeInterval
 
     init?(_ a: [String: Any]?) {
-        guard let a, let code = a.string("code", max: 8), !code.isEmpty, let link = a.string("url", max: 400), let url = URL(string: link),
+        guard let a, let code = a.string("code", max: 4),
+              code.range(of: #"^[A-Z]{4}\z"#, options: .regularExpression) != nil, let link = a.string("url", max: 400), let url = URL(string: link),
               ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
         self.code = code
         self.url = url
@@ -65,8 +66,8 @@ final class Invites {
     /// Opens the system's screen at `anchor` (the button, in the page's points) and answers `sent`, `cancelled`, or `menu`
     /// where nobody can know what the player did there.
     typealias Open = (_ anchor: CGRect?, _ answer: @escaping (Result<String, BridgeHost.Failure>) -> Void) -> Void
-    /// Where a name came from; the higher one wins.
-    enum NameSource: Int { case computer, gameCenter }
+    /// Only a name chosen for the game may cross the bridge. A suggestion can be sent to a friends' room.
+    enum NameSource { case player, computer, gameCenter }
 
     private struct Way { let kind: String, label: String, open: Open }
     /// The order of the buttons.
@@ -74,13 +75,13 @@ final class Invites {
 
     private weak var bridge: BridgeHost?
     private var ways: [Way] = []
-    private var names: [NameSource: String] = [:]
+    private(set) var suggestedName: String?
 
     static func attach(to bridge: BridgeHost) -> Invites {
         let i = Invites()
         i.bridge = bridge
         bridge.addCaps(["invite", "suggestedName"])
-        bridge.onRequest("invite.open", cap: "invite") { [weak i] a, reply in i?.open(a, reply: reply) }
+        bridge.onRequest("invite.open", cap: "invite", sideEffect: true, gap: 0) { [weak i] a, reply in i?.open(a, reply: reply) }
         return i
     }
 
@@ -126,14 +127,12 @@ final class Invites {
 
     // MARK: the player's name
 
-    /// The name to offer: Game Center's before the computer's.
-    var suggestedName: String? { names.max { $0.key.rawValue < $1.key.rawValue }?.value }
-
-    /// nil takes the name back, as when the player signs out.
+    /// An account name or alias stays in its system UI, even if no name has been chosen.
     func suggest(name: String?, from source: NameSource) {
-        let before = suggestedName
-        names[source] = name.flatMap(Invites.tidy)
-        guard suggestedName != before else { return }
+        guard source == .player else { return }
+        let next = name.flatMap(Invites.tidy)
+        guard suggestedName != next else { return }
+        suggestedName = next
         bridge?.send(event: "identity.changed", data: ["suggestedName": suggestedName ?? NSNull()])
         bridge?.scheduleRebuild()
     }

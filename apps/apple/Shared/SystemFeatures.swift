@@ -7,10 +7,11 @@ import Foundation
     let sharePlay: SharePlay
     /// What can be gone on with now, for the icon's menu or the Dock's.
     private(set) var ways: [WayIn] = [WayIn.trial]
-    var onWays: (([WayIn]) -> Void)?
+    // iOS keeps dynamic shortcuts across launches. Replace a stale room even on a fresh save.
+    var onWays: (([WayIn]) -> Void)? { didSet { onWays?(ways) } }
 
     /// `open` takes a link as the system's own do, at any time.
-    init(bridge: BridgeHost, config: ShellConfig, device: DeviceInfo, rooms: RoomWatch, invites: Invites, icon: URL, open: @escaping (URL) -> Void) {
+    init(bridge: BridgeHost, config: ShellConfig, device: DeviceInfo, problems: ProblemLog, rooms: RoomWatch, invites: Invites, icon: URL, open: @escaping (URL) -> Void) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let arrived = { [weak bridge] (text: String) -> Void in bridge?.send(event: "cloud.changed", data: ["value": text]) }
         #if DEBUG
@@ -21,7 +22,8 @@ import Foundation
         cloud = CloudSave(store: store, idFile: CloudDeviceId(folder: folder), arrived: arrived)
         let person = CloudPerson(store: store)
         cloud.alsoChanged = { person.look(newAccount: $0 == .account) }
-        device.askAccount = { person.ask() }
+        device.askAccount = { [weak problems] in problems?.sharing == true ? person.ask() : nil }
+        problems.onSharingOff = { person.stop() }
         person.changed = { [weak device] in device?.accountChanged($0) }
         bridge.onNotice("cloud.forget", cap: "cloudSave") { _ in person.forget() }
         sharePlay = SharePlay(rooms: rooms, invites: invites, icon: icon, open: open)

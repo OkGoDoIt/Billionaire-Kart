@@ -67,6 +67,9 @@ final class LinkAndBundleTests: XCTestCase {
         XCTAssertFalse(d.contains("BCDF"))
         XCTAssertFalse(d.contains("SECRETSAVE"))
         XCTAssertTrue(d.contains("[room]"))
+        let invitation = LinkRouter.describe(URL(string: "bkart://open/r/BCDF?i=from-card")!)
+        XCTAssertFalse(invitation.contains("BCDF"))
+        XCTAssertFalse(invitation.contains("from-card"))
     }
 
     func testBundlePaths() {

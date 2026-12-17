@@ -8,7 +8,7 @@
    overwritten: best times and trophies keep the better, numeric stats the higher, settings the newer side's.
    In a browser, or in an app without 'store', nothing here does anything. */
 import { shell, has, notify, on } from './bridge.js';
-import { cleanSave } from '../core/save.js';
+import { cleanSave, laterName } from '../core/save.js';
 import { GHOST_SAMPLES } from '../core/ghost.js';
 
 const KEY = 'billionaire-kart-v2';
@@ -95,6 +95,7 @@ export function reconcile(game) {
           else {
             const localNewer = (stamps[key] || 0) > n.at;                                      // a tie goes to the app's copy
             const merged = cleanSave(localNewer ? better(mine, theirs) : better(parse(n.v), mine));   // better() changes its first argument: theirs stays as the app has it
+            laterName(merged, cleanSave(localNewer ? theirs : parse(lv)));
             if (canonical(merged) === canonical(theirs)) text = take(key, n);
             else {
               // the app gets the merge on its stamp; this origin's stamp moves on only if it holds the merge too
@@ -138,7 +139,7 @@ function arrived({ key, value, at, source }) {
   const stamps = readStamps();
   if (key === KEY && save) {
     const clean = cleanSave(theirs), d = save.data;
-    better(d, clean);
+    better(d, clean); laterName(d, clean);
     for (const k of Object.keys(clean)) if (!(k in d)) d[k] = clean[k];
     stamps[key] = at; writeStamps(stamps);
     if (canonical(d) === canonical(theirs)) put(key, JSON.stringify(d));   // the same save: adopt the app's stamp, nothing to send
@@ -146,7 +147,9 @@ function arrived({ key, value, at, source }) {
   } else if (key === KEY) {
     // no game yet: merge in storage, as reconcile does
     // (a stamp is taken only with the copy it belongs to, as in reconcile)
-    const mine = parse(get(key)), merged = mine ? cleanSave(better(mine, theirs)) : theirs, text = JSON.stringify(merged);
+    const mine = parse(get(key)), merged = mine ? cleanSave(better(mine, theirs)) : theirs;
+    if (mine) laterName(merged, cleanSave(theirs));
+    const text = JSON.stringify(merged);
     if (mine && canonical(merged) !== canonical(theirs)) { const next = stampAfter({ [key]: Math.max(at, stamps[key] || 0) }, key); send(key, text, next, at); if (put(key, text)) stamps[key] = next; }
     else if (put(key, value)) stamps[key] = at;
     writeStamps(stamps);

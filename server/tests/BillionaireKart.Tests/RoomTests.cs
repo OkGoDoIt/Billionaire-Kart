@@ -1,6 +1,9 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
+using BillionaireKart.Server.Rooms;
+using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -422,6 +425,126 @@ public sealed class RoomTests(TestApp app)
         Assert.Equal("bezos", slots[7].Str("racer"));
     }
 
+    /// <summary>The room's clock put forward: what its ticker would do this many minutes from now.</summary>
+    static Task Later(Room room, double minutes) => RoomManager.WithRoom(room, r => r.TickAsync(Clock.Now + (long)(minutes * 60_000)));
+
+    static async Task Gone(Room room, Gamer g)
+    {
+        g.Abort();
+        for (int i = 0; i < 100 && room.Find(g.Id)?.Connected == true; i++) await Task.Delay(20);
+        Assert.False(room.Find(g.Id)!.Connected);
+    }
+
+    static Dictionary<string, string> RealWaits(params (string, string)[] more) =>
+        new(more.Select(x => KeyValuePair.Create(x.Item1, x.Item2))) { ["SeatHoldSeconds"] = "120", ["RoomIdleMinutes"] = "30" };
+
+    [Fact]
+    public async Task A_friends_room_outlives_the_invitation()
+    {
+        await app.UseSettings(RealWaits());
+        var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
+        await using var a = await app.NewGamer();
+        await a.Send(new { t = "create" });
+        var code = Code(await a.Room(r => r.Str("phase") == "lobby"));
+        await a.Send(new { t = "racer", id = "elon" });
+        await a.Room(r => r.MemberOf(a.Id).Str("racer") == "elon");
+
+        // The host is in Messages, and the phone has stopped the game. Nobody else is here to take over the room.
+        var room = rooms.Rooms[code];
+        await Gone(room, a);
+        await Later(room, 10);
+        Assert.Equal(a.Id, room.Host);
+
+        // The friend taps the link: the room is there, and after the short wait it is theirs to start.
+        await using var b = await app.NewGamer();
+        await b.Send(new { t = "join", code });
+        var joined = await b.Room(r => r.Arr("members").Count() == 2);
+        Assert.Equal(a.Id.ToString(), joined.Str("host"));
+        await Later(room, 1.9);
+        Assert.Equal(a.Id, room.Host);
+        await Later(room, 2.1);
+        Assert.Equal(b.Id.ToString(), (await b.Room(r => r.Str("host") != a.Id.ToString())).Str("host"));
+
+        // The host comes back to the same seat, with nothing to ask for.
+        await using var again = await app.NewGamer(a.Cookie);
+        var back = await again.Room(r => r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        Assert.Equal("elon", back.MemberOf(a.Id).Str("racer"));
+        Assert.Equal(b.Id.ToString(), back.Str("host"));
+
+        // Everyone goes: the seats last 20 minutes, the empty room 30 more.
+        await Gone(room, again);
+        await Gone(room, b);
+        await Later(room, 19);
+        Assert.Equal(2, room.Members.Count);
+        await Later(room, 21);
+        Assert.Empty(room.Members);
+        await Later(room, 50);
+        Assert.False(room.Closed);
+        await Later(room, 52);
+        Assert.True(room.Closed);
+    }
+
+    [Fact]
+    public async Task In_a_full_friends_room_the_one_gone_longest_makes_way()
+    {
+        await app.UseSettings(RealWaits(("MaxMembersPerRoom", "2")));
+        var (a, b, code) = await TwoInPrivate();
+        await using var _a = a;
+        await using var c = await app.NewGamer();
+        var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[code];
+        await Gone(room, b);
+        await c.Send(new { t = "join", code });
+        Assert.Equal("full", (await c.Next("err")).Str("code"));   // only just dropped: the seat is held
+        room.Find(b.Id)!.DisconnectedAt -= 121_000;
+        await c.Send(new { t = "join", code });
+        var r = await c.Room(_ => true);
+        Assert.Equal([a.Id.ToString(), c.Id.ToString()], r.Arr("members").Select(m => m.Str("id")!));
+    }
+
+    [Fact]
+    public async Task A_public_seat_is_held_for_two_minutes_and_the_empty_room_for_five()
+    {
+        await app.UseSettings(RealWaits(("PublicSoloWaitSeconds", "600")));
+        var a = await app.NewGamer();
+        await a.Send(new { t = "find" });
+        var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[Code(await a.Room(r => r.GetProperty("public").GetBoolean()))];
+        await Gone(room, a);
+        await Later(room, 1.9);
+        Assert.Single(room.Members);
+        await Later(room, 2.1);
+        Assert.Empty(room.Members);
+        await Later(room, 7);
+        Assert.False(room.Closed);
+        await Later(room, 7.2);
+        Assert.True(room.Closed);
+    }
+
+    [Fact]
+    public async Task Every_track_and_racer_the_game_offers_is_taken()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "src/content/tracks.js"))) root = root.Parent!;
+        string[] Found(string file, string pattern) => [.. Regex.Matches(File.ReadAllText(Path.Combine(root.FullName, "src/content", file)), pattern, RegexOptions.Multiline).Select(m => string.Join(": ", m.Groups.Values.Skip(1).Select(g => g.Value.Replace("'", ""))))];
+        string Default(string key) => SettingDef.All.Single(d => d.Key == key).Default;
+        string[] tracks = Found("tracks.js", @"^\s*\{ id: '([a-z-]+)'");
+        Assert.True(tracks.Length >= 13);
+        Assert.Equal(tracks.Order(), SettingDef.AllTracks.Order());
+        Assert.Equal(Found("racers.js", @"^\s*R\('([a-z-]+)'").Order(), Default("Racers").Split(", ").Order());
+        Assert.Equal(Found("cups.js", @"^\s*\{ id: '([a-z-]+)'.* tracks: \[(.+?)\]"), Default("Cups").Split('\n'));   // in the order they are raced
+
+        // and a room really takes each of them
+        await using var a = await app.NewGamer();
+        await a.Send(new { t = "create" }); await a.Room(_ => true);
+        await a.Send(new { t = "racer", id = "elon" });
+        await a.Send(new { t = "rules", rules = new { mode = "single", cup = (string?)null, cc = 150, level = "normal", cpus = true, pick = "host" } });
+        await a.Room(r => r.GetProperty("rules").Str("pick") == "host");
+        foreach (var id in tracks)
+        {
+            await a.Send(new { t = "track", id });
+            Assert.Equal(id, (await a.Room(r => r.MemberOf(a.Id).Str("track") == id)).MemberOf(a.Id).Str("track"));
+        }
+    }
+
     [Fact]
     public async Task Typed_names_show_in_private_rooms_only_cleaned()
     {
@@ -457,5 +580,24 @@ public sealed class RoomTests(TestApp app)
         await a.Send(new { t = "racer", id = "bezos" });
         var room = await a.Room(r => r.MemberOf(a.Id).Str("racer") == "bezos");
         Assert.True(room.MemberOf(a.Id).IsNull("name"));
+    }
+
+    [Fact]
+    public async Task Typed_name_stays_behind_when_a_player_goes_from_a_friends_room_to_a_public_one()
+    {
+        var (a, b, _) = await TwoInPrivate();
+        await using var _a = a; await using var _b = b;
+        await a.Send(new { t = "name", name = "Only For Friends" });
+        await b.Room(r => r.MemberOf(a.Id).Str("name") == "Only For Friends");
+
+        // straight from one to the other, with no "leave" between, and a stranger looking on
+        await a.Send(new { t = "find" });
+        var seen = await a.Room(r => r.GetProperty("public").GetBoolean());
+        Assert.DoesNotContain("Only For Friends", seen.GetRawText());
+        await using var stranger = await app.NewGamer();
+        await stranger.Send(new { t = "join", code = seen.Str("code") });
+        seen = await stranger.Room(r => r.GetProperty("members").GetArrayLength() >= 2);
+        Assert.True(seen.MemberOf(a.Id).IsNull("name"));
+        Assert.DoesNotContain("Only For Friends", seen.GetRawText());
     }
 }

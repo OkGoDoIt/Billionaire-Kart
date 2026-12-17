@@ -82,7 +82,7 @@ Answers for the questionnaire. Apple works out the number.
 | Sexual content or nudity | None |
 | Medical information | None |
 | Unrestricted web access | No |
-| User-generated content | No. Player names come from the game's list, and nobody can type one. |
+| User-generated content | No. The only thing a player can write is a nickname for a private friends' room. |
 | Messaging or chat | No |
 | Advertising | No |
 | Parental controls, age checks | No |
@@ -98,12 +98,12 @@ Billionaire Kart is a parody kart racing game. Every character is a fictional ca
 
 HOW TO TRY IT
 1. Tap to start, choose Quick Race, pick a racer, and pick a track. The game plays in landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
-2. Online: from the main menu choose Online, then Race with Friends. A room opens at once, and Start fills the empty seats with computer drivers, so one device is enough. Find a Race does the same with public players.
+2. Online: from the main menu choose Online, then Find a Race. Computer drivers fill the empty seats, so one device is enough. Race with Friends opens a private room with a code, a QR code, and a link. Start appears there when a second device joins.
 3. Deleting data: Options, My online data, Delete. The row appears once the app has something to delete. Statistics can be turned off in Options, Share play statistics.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• Player names are always chosen from a list. Nobody can type one.
+• In a private friends' room, players can type a nickname for the others in that room to see. In public races, names are always assigned by the game.
 • The same game has another edition on the web. A room or result link shared from this app opens in the app where it is installed, and on that website where it is not. Players of both editions can race each other.
 • On an iPad, a phone can act as a controller. It scans a code and opens a small controller page in its browser.
 • The camera is used only to scan a room code, and Photos only to save a picture of a result. Both ask first.

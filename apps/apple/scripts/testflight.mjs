@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/* Puts the release that is live on TestFlight: the App Store edition for iPhone and iPad, and for the Mac.
+
+     node apps/apple/scripts/testflight.mjs ["What to test"] [--only ios|mac] [--commit <commit>] [--dry]
+
+   It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
+   uploads it, waits until Apple has worked through it, and adds the words for the testers (by default, the titles of what was
+   merged since the last build). The internal group gets every build by itself. A commit that is there already is left
+   alone, so it can be run after every deploy. It never submits anything for review. It puts the build on the list of versions
+   that the site keeps for online races (apps/store-versions.json): commit that.
+
+   The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
+   ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
+import { execFileSync } from 'node:child_process';
+import { createPrivateKey, sign } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), SITE = 'https://billionaire-kart.okgodoit.com', HOME = join(homedir(), '.appstoreconnect');
+const APPS = {
+  ios: { platform: 'IOS', scheme: 'Billionaire Kart (App Store)', destination: 'generic/platform=iOS' },
+  mac: { platform: 'MAC_OS', scheme: 'Billionaire Kart (Mac App Store)', destination: 'generic/platform=macOS' },
+};
+const args = process.argv.slice(2), opt = name => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
+const only = opt('--only'), asked = opt('--commit'), dry = args.includes('--dry'), words = args.find(a => !a.startsWith('--'));
+const say = text => console.log(`testflight: ${text}`);
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
+const run = (cmd, a, cwd, env = process.env) => execFileSync(cmd, a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
+
+const { keyId, issuerId, appId } = JSON.parse(readFileSync(join(HOME, 'config.json'), 'utf8'));
+function token() {
+  const b64 = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
+  const head = `${b64({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${b64({ iss: issuerId, iat: now, exp: now + 900, aud: 'appstoreconnect-v1' })}`;
+  const key = createPrivateKey(readFileSync(join(HOME, 'private_keys', `AuthKey_${keyId}.p8`)));
+  return `${head}.${sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+}
+async function apple(method, path, data) {
+  for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
+    const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
+    if (r.status >= 200 && r.status < 300) return r.json().catch(() => null);
+    if (left && (r.status === 0 || r.status === 429 || r.status >= 500)) { await new Promise(go => setTimeout(go, 15000)); continue; }
+    throw new Error(`${method} ${path}: ${r.status || r.error?.message} ${((await r.json?.().catch(() => null))?.errors || []).map(e => e.detail).join(' ')}`);
+  }
+}
+const uploaded = async (app, number) => (await apple('GET', `/builds?filter[app]=${appId}&filter[version]=${number}&filter[preReleaseVersion.platform]=${APPS[app].platform}&limit=1`)).data[0];
+/** Apple has the file and is working on it; it is not among the builds until that is done. */
+const underWay = async (app, number) => (await apple('GET', `/apps/${appId}/buildUploads?limit=20`)).data.some(({ attributes: u }) => u.platform === APPS[app].platform && u.cfBundleVersion === number && ['PROCESSING', 'COMPLETE'].includes(u.state?.state));
+
+git('fetch', '-q', 'origin', 'main');
+const commit = git('rev-parse', '--verify', `${asked || (await (await fetch(`${SITE}/version.txt`, { cache: 'no-store' })).text()).trim()}^{commit}`), number = git('rev-list', '--count', commit);
+try { git('merge-base', '--is-ancestor', commit, 'origin/main'); } catch { throw new Error(`${commit.slice(0, 8)} is not on main`); }
+const scratch = mkdtempSync(join(tmpdir(), 'bk-testflight-')), tree = join(scratch, 'tree');
+try {
+  const todo = [], there = [];
+  for (const app of only ? [only] : Object.keys(APPS)) {
+    if (!APPS[app]) throw new Error(`--only ios or mac, not ${app}`);
+    if (!git('show', `${commit}:apps/apple/project.yml`).includes(`${APPS[app].scheme}:`)) say(`${app}: ${commit.slice(0, 8)} has no such app yet`);
+    else if (await uploaded(app, number) || await underWay(app, number)) { say(`${app}: build ${number} is there already`); there.push(app); }
+    else todo.push(app);
+  }
+  if (todo.length) {
+    say(`building ${number} from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
+    git('worktree', 'add', '-q', '--detach', tree, commit);   // the build reads its commit from git
+    run('npm', ['ci', '--ignore-scripts', '--silent'], tree); run(process.execPath, ['node_modules/esbuild/install.js'], tree);
+    const dir = join(tree, 'apps/apple');
+    run('xcodegen', ['generate', '--spec', 'project.yml'], dir);
+    const plist = join(scratch, 'export.plist');
+    writeFileSync(plist, readFileSync(join(dir, 'AppStore/upload.plist'), 'utf8').replace('<string>upload</string>', `<string>${dry ? 'export' : 'upload'}</string>`));
+    for (const app of todo) {
+      const { scheme, destination } = APPS[app], archive = join(scratch, `${app}.xcarchive`);
+      run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
+        '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
+      // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
+      run('xcodebuild', ['-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+      say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
+    }
+  }
+  if (!dry) for (const app of [...todo, ...there]) {
+    const before = (await apple('GET', `/builds?filter[app]=${appId}&filter[preReleaseVersion.platform]=${APPS[app].platform}&sort=-uploadedDate&limit=5`)).data.map(b => +b.attributes.version).filter(v => v < +number);
+    let build; const until = Date.now() + 45 * 60000;
+    while (!(build = await uploaded(app, number)) || build.attributes.processingState === 'PROCESSING') { if (Date.now() > until) throw new Error(`${app}: Apple is still working on build ${number}. Run this again later for the words.`); await new Promise(r => setTimeout(r, 30000)); }
+    if (build.attributes.processingState !== 'VALID') throw new Error(`${app}: Apple answered ${build.attributes.processingState} for build ${number}`);
+    // what was merged since the last build, newest first
+    const since = before.length ? git('rev-list', '--first-parent', '-80', commit).split('\n').find(c => +git('rev-list', '--count', c) <= Math.max(...before)) : null;
+    const merged = git('log', '--first-parent', '--merges', '--format=%b', since ? `${since}..${commit}` : '-12', ...(since ? [] : [commit])).split('\n').filter(Boolean);
+    const whatsNew = (words || merged.map(t => `• ${t}`).join('\n') || 'Small fixes.').slice(0, 3900);
+    const have = (await apple('GET', `/builds/${build.id}/betaBuildLocalizations`)).data.find(l => l.attributes.locale === 'en-US');
+    if (there.includes(app) && have?.attributes.whatsNew && !words) continue;
+    await (have ? apple('PATCH', `/betaBuildLocalizations/${have.id}`, { type: 'betaBuildLocalizations', id: have.id, attributes: { whatsNew } })
+      : apple('POST', '/betaBuildLocalizations', { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } }));
+    say(`${app}: build ${number} is on TestFlight`);
+  }
+  // its testers go on racing online after the next change of race code only if the site keeps this version
+  if (!dry && todo.length) {
+    run(process.execPath, [join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
+    say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
+  }
+} catch (e) {
+  console.error(`testflight: ${e.message}\n${String(e.stdout || '').split('\n').filter(l => /error:|FAILED/.test(l)).slice(0, 12).join('\n')}${String(e.stderr || '').slice(-1500)}`); process.exitCode = 1;
+} finally {
+  if (existsSync(tree)) git('worktree', 'remove', '--force', tree);
+  rmSync(scratch, { recursive: true, force: true });
+}

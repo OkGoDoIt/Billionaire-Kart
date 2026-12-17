@@ -130,7 +130,13 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             else Broadcast();
             return null;
         }
-        if (Members.Count >= S.MaxMembersPerRoom) return "full";
+        if (Members.Count >= S.MaxMembersPerRoom)
+        {
+            // a friend who is here comes before the one who has been away the longest
+            var gone = Members.Where(x => AwayTooLong(x, now)).MinBy(x => x.DisconnectedAt);
+            if (gone == null) return "full";
+            Remove(gone, now);
+        }
 
         m = new Member
         {
@@ -196,16 +202,25 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         var m = Find(id);
         if (m == null) return;
-        Members.Remove(m);
-        manager.Stays.Left(m.Stay, Host == id, [.. m.Raced]);
-        manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(id, this));
-        if (Members.Count == 0) _emptySince = now;
-        if (Host == id) Host = PickHost();
+        Remove(m, now);
         ReassignOwners(now);
         Broadcast();
         TellStale(now);   // the last store player has gone: back to the version the site serves
         await CheckPhaseDoneAsync(now);
     }
+
+    void Remove(Member m, long now)
+    {
+        Members.Remove(m);
+        manager.Stays.Left(m.Stay, Host == m.Id, [.. m.Raced]);
+        manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(m.Id, this));
+        if (Members.Count == 0) _emptySince = now;
+        if (Host == m.Id) Host = PickHost();
+    }
+
+    /// <summary>Gone for longer than a dropped connection takes. A public room gives the seat away then; a friends' room
+    /// keeps it for FriendsSeatHoldMinutes (a phone stops the game while its player is in Messages), but does not wait for them.</summary>
+    bool AwayTooLong(Member m, long now) => !m.Connected && now - m.DisconnectedAt > Ms(S.SeatHoldSeconds);
 
     /// <summary>The member connected the longest, preferring connected ones.</summary>
     Guid? PickHost() =>
@@ -342,7 +357,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         bool hostPrePick = !IsPublic && Phase == Phase.Lobby && Rules.Pick == PickMode.Host && Host == id;
         if (Phase != Phase.Track && !hostPrePick) { Err(m, "bad"); return; }
         bool valid = trackId == "random" || (trackId != null && (IsPublic ? Offer?.Contains(trackId) == true : S.Tracks.Contains(trackId)) && HasTrack(trackId));
-        if (!valid) { Err(m, "bad"); return; }
+        if (!valid) { manager.Refused(trackId, Version); Err(m, "bad"); return; }
         m.Track = trackId;
         Broadcast();
         await CheckPhaseDoneAsync(now);
@@ -700,20 +715,29 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         }
     }
 
+    /// <summary>Nobody is ever sent to an empty public room, so it need not wait as long as a friends' room does.</summary>
+    const double PublicIdleMinutes = 5;
+
     /// <summary>Called a few times a second by the ticker.</summary>
     public async Task TickAsync(long now)
     {
         if (Closed) return;
         var s = S;
-        foreach (var m in Members.Where(m => !m.Connected && now - m.DisconnectedAt > Ms(s.SeatHoldSeconds)).ToList())
+        foreach (var m in Members.Where(m => AwayTooLong(m, now) && (IsPublic || now - m.DisconnectedAt > Ms(s.FriendsSeatHoldMinutes * 60))).ToList())
             await LeaveAsync(m.Id, now);
 
         if (Members.Count == 0)
         {
-            if (now - _emptySince > Ms(s.RoomIdleMinutes * 60)) Close();
+            if (now - _emptySince > Ms(60 * (IsPublic ? Math.Min(s.RoomIdleMinutes, PublicIdleMinutes) : s.RoomIdleMinutes))) Close();
             return;
         }
-        if (ReassignOwners(now)) Broadcast();
+        bool changed = false;
+        if (!IsPublic && Host is Guid h && Find(h) is { } host && AwayTooLong(host, now) && Members.Any(m => m.Connected))
+        {
+            Host = PickHost();
+            changed = true;
+        }
+        if (ReassignOwners(now) || changed) Broadcast();
         await CheckPhaseDoneAsync(now);
     }
 

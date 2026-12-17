@@ -194,7 +194,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 
 The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists everyone named, whenever they last played. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
 
-A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. The App Store's edition has no typed names. Only the admin's pages read these; they go when the player's data is deleted.
+A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. Only the admin's pages read these; they go when the player's data is deleted.
 
 ### Small pictures
 

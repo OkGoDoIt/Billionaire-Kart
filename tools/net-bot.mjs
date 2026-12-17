@@ -172,12 +172,12 @@ try {
   await A.waitForFunction(() => BK.app.online.room.members.length === 2 && BK.app.online.room.members.every(m => m.racer), null, { timeout: 8000 });
   // A types a name on their own row (W, A, S, and D type rather than steer the menu; Enter hands the keyboard back); B sees it
   const NAME = 'Sad Wade';
-  if (touch) await A.locator('.ol-name-in').tap(); else await A.locator('.ol-name-in').click();
+  if (touch) await A.locator('.ol-name-btn').tap(); else await A.locator('.ol-name-btn').click();
   await A.keyboard.type(NAME, { delay: 40 });
   if (await screen(A) !== 'onlineRoom') fail('A: typing a name left the room screen');
   await A.keyboard.press('Enter'); await A.waitForTimeout(300);
   if (await A.evaluate(() => document.activeElement?.classList.contains('ol-name-in'))) fail('A: Enter did not leave the name field');
-  if (await A.evaluate(() => document.querySelector('.ol-name-in').value) !== NAME) fail('A: the name field holds ' + await A.evaluate(() => document.querySelector('.ol-name-in').value));
+  if (await text(A, '.ol-name') !== NAME) fail('A: the row shows ' + await text(A, '.ol-name'));
   await B.waitForFunction(n => [...document.querySelectorAll('.ol-member .ol-who b')].some(b => b.textContent === n), NAME, { timeout: 8000 }).catch(() => fail('B does not see A\'s typed name in the room'));
   if (await A.evaluate(() => BK.app.save.data.online?.name) !== NAME) fail('A: the typed name was not remembered in the save');
   await shoot(A, '08-room-host');

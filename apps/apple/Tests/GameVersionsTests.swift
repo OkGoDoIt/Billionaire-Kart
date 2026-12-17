@@ -1,4 +1,5 @@
 import CryptoKit
+import WebKit
 import XCTest
 
 /// The copies of the game on the device, and what the web view loads (docs/native/offline-updates.md). The same cases as
@@ -386,6 +387,45 @@ final class GameVersionsTests: XCTestCase {
             loader.cameToForeground(after: 1)
             XCTAssertEqual(loader.phase, .loading)
         }
+    }
+
+    /// The copy the app came with, and no other: a player is never left with an empty screen, and never told too early.
+    @MainActor func testWithNothingToFallBackToThePlayerIsToldAndCanTryAgain() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: launch())
+        var loads = 0, told: Bool?, timers: [(TimeInterval, DispatchWorkItem)] = []
+        loader.load = { _, _ in loads += 1 }
+        loader.later = { timers.append(($0, $1)) }
+        loader.onStart = { told = nil }; loader.onCommit = { told = nil }
+        loader.onStopped = { told = !$0 }   // true: "didn't load", not "stopped"
+        func page(_ cmd: String, _ args: String = "{}") { bridge.handle("{\"v\":1,\"cmd\":\"\(cmd)\",\"args\":\(args)}", origin: ShellConfig.bundledOrigin) { _ in } }
+        func clocks() -> [TimeInterval] { timers.filter { !$0.1.isCancelled }.map(\.0) }
+        func late() { let t = timers.last { !$0.1.isCancelled && $0.0 == 30 }; t?.1.perform() }
+        // a healthy start: once the page is there it has all the time it wants
+        loader.start(reason: "test"); XCTAssertEqual(clocks(), [30])
+        loader.didCommit(); page("app.boot"); XCTAssertEqual(clocks(), [])
+        page("app.bootFailed", "{\"reason\":\"silence\"}"); XCTAssertNil(told)   // the page says so itself
+        page("app.ready"); XCTAssertEqual(loader.phase, .ready)
+        // nothing comes; and then it does, after all
+        loader.start(reason: "test"); late()
+        XCTAssertEqual(told, true); XCTAssertEqual(loads, 2)
+        loader.didCommit(); page("app.boot"); page("app.ready")
+        XCTAssertNil(told); XCTAssertEqual(loader.phase, .ready)
+        // the load fails outright: told at once, and Try again or a return to the app loads it again
+        loader.start(reason: "test"); loader.didFailProvisional(URLError(.cannotOpenFile))
+        XCTAssertEqual(told, true); XCTAssertEqual(loads, 3)
+        loader.reloadAfterStop(); XCTAssertNil(told); XCTAssertEqual(loads, 4)
+        late(); XCTAssertEqual(told, true)
+        loader.wentToBackground(); loader.cameToForeground(after: 5)
+        XCTAssertNil(told); XCTAssertEqual(loads, 5); XCTAssertEqual(loader.phase, .loading)
+        // the system took the page's process (memory): that is loaded again, and nobody is told that it did not load
+        loader.didFailProvisional(WKError(.webContentProcessTerminated)); loader.webContentCrashed()
+        XCTAssertNil(told); XCTAssertEqual(loads, 6); XCTAssertEqual(loader.phase, .loading)
+        late(); XCTAssertEqual(told, true)
+        loader.webContentCrashed(); XCTAssertNil(told); XCTAssertEqual(loads, 7)
+        // away, no time counts
+        loader.wentToBackground(); let n = timers.filter { !$0.1.isCancelled && $0.0 == 30 }.count
+        loader.cameToForeground(after: 5); XCTAssertEqual(timers.filter { !$0.1.isCancelled && $0.0 == 30 }.count, n + 1)
     }
 
     func testAKeptVersionLoadsWhenThePageAsksAndTheUsualOneAfterIt() async {

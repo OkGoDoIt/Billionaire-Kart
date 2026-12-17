@@ -70,14 +70,22 @@ export class App {
     try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else this.audio?.resumeIfAllowed?.(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!P.has('audioMix') && !this.blurred) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
     this.input.onHeld = () => this._turnScreen();
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._pauseRacing(); });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
     // the system pauses a race as a hidden page does; coming back resumes the sound only (the race waits for Resume);
     // the system Back button is Escape
-    P.on('pause', () => { if (this.session && !this.attract && this.session.phase === 'racing' && !this.session.paused && !this.menus.visible) this.pause(); this.audio?.suspend?.(); this.input.stopRumble(); });
-    P.on('resume', () => this.audio?.resumeIfAllowed?.());
+    // headphones pulled out: an online race goes on without sound, until the next press
+    // while another window has the keyboard on a computer (reason 'blur'), only its return brings the sound back: the
+    // computer waking up, or the window coming into view, does not. A race that begins meanwhile pauses there (run())
+    this.blurred = false;
+    P.on('pause', d => {
+      if (d.reason === 'blur') this.blurred = true;
+      if (!(d.reason === 'headphones' && this.session?.net)) this._pauseRacing();
+      this.audio?.suspend?.(); this.input.stopRumble();
+    });
+    P.on('resume', d => { if (d.reason === 'blur') this.blurred = false; if (!this.blurred) this.audio?.resumeIfAllowed?.(); });
     P.on('back', () => this.onMenu('back', 'kb'));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
@@ -154,6 +162,7 @@ export class App {
       if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);
+        if (this.blurred && !this.session?.net) this._pauseRacing();
       } else if (this.showroom) { this.showroom.update(dt); this.gfx.render(dt); }
       else this.gfx.render(dt);
       this.gfx.worked?.(performance.now() - began);   // dynamic resolution needs to know whose time a slow frame was
@@ -300,10 +309,6 @@ export class App {
   canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
-  /* src/ui/online.js still asks these two about an upright phone, which no longer stops a race. It counts as race code, so
-     taking the questions out would part online players by version: do it with the next change to that code. */
-  mustTurn() { return false; }
-  _onTurn() {}
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
   _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
@@ -385,7 +390,7 @@ export class App {
     const title = this.menus.screen;
     setTimeout(() => {
       const go = this.titlePasses; this.titled = true;
-      if (this.menus.screen === title) title.pass?.(go);
+      if (title && this.menus.screen === title) title.pass?.(go);   // no screen: a link or a test went straight into a race
     }, TITLE_MS);
   }
   _attract(grid) {
@@ -556,6 +561,8 @@ export class App {
   quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); }); }
 
   /* ---------- pause ---------- */
+  /** Nobody is at the game any more: a race that is being driven stops here. */
+  _pauseRacing() { const s = this.session; if (s && !this.attract && s.phase === 'racing' && !s.paused && !this.menus.visible) this.pause(); }
   pause() { if (!this.session || this.attract || this.session.paused || this.session.menuOpen) return; this.session.setPaused(true); this.session.touch?.setVisible(false); this.menus.reset(this.session.net ? 'onlinePause' : 'pause'); }
   resume() {
     this.menus.close(); this.session?.setPaused(false); this.session?.touch?.setVisible(this.session.phase !== 'intro');

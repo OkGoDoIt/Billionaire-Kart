@@ -67,7 +67,22 @@ class PhoneTest {
         assertNull("the first answer only brings the count", first.newsSince(alone))
         assertEquals("out and in again", Room.News.Joined("Ana"), Room.ofNews(JSONObject("""{"members":1,"phase":"lobby","last":{"n":4,"name":"Ana"}}"""), first)!!.newsSince(first))
         assertNull(says("""{"members":0,"phase":"lobby","gone":true,"last":null}"""))
+        val retry = Room.ofNews(JSONObject("""{"members":0,"phase":"","again":true}"""), two)!!
+        assertEquals("a restart does not clear the count", two, retry)
+        assertNull("no false arrival on reconnect", two.newsSince(retry))
         assertNull("without the token there is no name and no count", says("""{"members":1,"phase":"lobby","again":true,"last":null}""")!!.newsSince(alone))
+    }
+
+    @Test fun androidCanReturnToAnInterruptedInvitationUnlessThePlayerOpenedSomethingElse() {
+        val origin = "http://localhost:5210"
+        val seat = Room.Seat("BCDF", 1_200_000, origin)
+        val other = "$origin/r/GHJK"
+        assertEquals("$origin/?go=online&room=BCDF", seat.launch(origin, 400, null))
+        assertEquals(other, seat.launch(origin, 400, other))
+        assertNull(seat.launch("http://localhost:5212", 400, null))
+        assertNull(seat.launch(origin, 1_200_000, null))
+        assertNull(seat.copy(until = Long.MAX_VALUE).launch(origin, 400, null))
+        assertNull(seat.copy(code = "BCDF&go=gp").launch(origin, 400, null))
     }
 
     @Test fun aNameFromTheDevicesName() {

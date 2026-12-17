@@ -57,14 +57,44 @@ final class ServicesTests: XCTestCase {
         XCTAssertNil(ServiceIds.progress("wins_25", percent: .nan))
     }
 
+    func testOneBannerAcrossRaceAndResultsWithoutLosingUnlocks() {
+        var ledger = ServiceLedger()
+        ledger.seed(["stalled": 100])
+        XCTAssertEqual(ledger.unlock("coins_1000"), .silent)   // sign-in sync
+        ledger.screenChanged("race")
+        XCTAssertNil(ledger.unlock("stalled"))                 // already earned
+        XCTAssertEqual(ledger.unlock("rocket_start"), .banner)
+        ledger.screenChanged("race")
+        XCTAssertEqual(ledger.unlock("clean_audit"), .silent)
+        XCTAssertEqual(ledger.unlock("first_race"), .silent)
+        XCTAssertEqual(ledger.unlock("first_win"), .silent)
+        ledger.screenChanged("results")
+        XCTAssertEqual(ledger.unlock("challenge_beaten"), .silent)
+        XCTAssertEqual(ledger.unlock("cup_seed"), .silent)
+        ledger.forgetUnlock("rocket_start")
+        XCTAssertEqual(ledger.unlock("rocket_start"), .silent) // retry
+        XCTAssertEqual(ledger.unlocked.count, 8)
+
+        ledger.screenChanged("race")
+        ledger.screenChanged("onlineResults")                  // online reports after the screen changes
+        XCTAssertEqual(ledger.unlock("going_public"), .banner)
+        XCTAssertEqual(ledger.unlock("unicorn_status"), .silent)
+        ledger.screenChanged("race")
+        ledger.screenChanged("main")
+        XCTAssertEqual(ledger.unlock("wins_25"), .silent)
+        ledger.screenChanged("race")
+        ledger.reset()
+        XCTAssertEqual(ledger.unlock("first_win"), .silent)    // different account
+    }
+
     func testLedgerSendsEachThingOnce() {
         var l = ServiceLedger()
         l.seed(["first_race": 100, "wins_25": 40])
-        XCTAssertFalse(l.shouldUnlock("first_race"))           // Game Center already has it: no second banner
-        XCTAssertTrue(l.shouldUnlock("first_win"))
-        XCTAssertFalse(l.shouldUnlock("first_win"))
+        XCTAssertNil(l.unlock("first_race"))           // Game Center already has it: no second banner
+        XCTAssertNotNil(l.unlock("first_win"))
+        XCTAssertNil(l.unlock("first_win"))
         l.forgetUnlock("first_win")                            // a report failed: the next page load tries again
-        XCTAssertTrue(l.shouldUnlock("first_win"))
+        XCTAssertNotNil(l.unlock("first_win"))
         XCTAssertFalse(l.shouldProgress("wins_25", 40))
         XCTAssertTrue(l.shouldProgress("wins_25", 44))
         XCTAssertFalse(l.shouldProgress("wins_25", 41))        // never backwards
@@ -79,9 +109,9 @@ final class ServicesTests: XCTestCase {
         XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
         l.clearScores()
         XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
-        XCTAssertFalse(l.shouldUnlock("first_race"))
+        XCTAssertNil(l.unlock("first_race"))
         l.reset()
-        XCTAssertTrue(l.shouldUnlock("first_race"))
+        XCTAssertNotNil(l.unlock("first_race"))
     }
 
     func testATimeSetWhileSignedOutWaitsForItsPlayer() {

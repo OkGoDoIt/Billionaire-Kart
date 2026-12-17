@@ -427,7 +427,7 @@ export class App {
       meanwhile, so it belongs under the wipe, which stays until this resolves: to the session, or to null when something
       else has taken the stage. */
   async _stage(build, prepare) {
-    const had = this.session || this.showroom;
+    const had = !!(this.session || this.showroom);
     this._clearScene();
     if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};

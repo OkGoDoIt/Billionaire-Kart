@@ -52,7 +52,27 @@ struct ServiceLedger {
         }
     }
 
-    mutating func shouldUnlock(_ id: String) -> Bool { unlocked.insert(id).inserted }
+    // One banner for the whole race, including later challenge and cup results. Repeated app.state
+    // notices (e.g. an online room update) don't start another race. Save sync on menus stays quiet.
+    private var raceOnScreen = false
+    private var bannerAvailable = false
+
+    mutating func screenChanged(_ screen: String?) {
+        if screen == "race" {
+            if !raceOnScreen { bannerAvailable = true }
+        } else if screen != "results" && screen != "onlineResults" && screen != "cupResults" {
+            bannerAvailable = false
+        }
+        raceOnScreen = screen == "race"
+    }
+
+    enum Unlock { case banner, silent }
+    mutating func unlock(_ id: String) -> Unlock? {
+        guard unlocked.insert(id).inserted else { return nil }
+        guard bannerAvailable else { return .silent }
+        bannerAvailable = false
+        return .banner
+    }
     mutating func forgetUnlock(_ id: String) { unlocked.remove(id) }
 
     mutating func shouldProgress(_ id: String, _ percent: Double) -> Bool {
@@ -314,6 +334,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// The page's screen (nil while a new page has not said).
     func screenChanged(_ s: String?) {
         screen = s
+        ledger.screenChanged(s)
         updateAccessPoint()
         presentSignInIfOnMenu()
     }
@@ -349,18 +370,18 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             return BKLog.say("services: achievement.unlock for an unknown id, dropped")
         }
         guard currentPlayer != nil else { return BKLog.say("services: unlock \(gid) not sent (not signed in)") }
-        guard ledger.shouldUnlock(id) else {
+        guard let presentation = ledger.unlock(id) else {
             #if DEBUG
             BKLog.say("services: unlock \(gid) already reported")
             #endif
             return
         }
         #if DEBUG
-        if fake { return BKLog.say("services: unlock \(gid) [stand-in, not sent]") }
+        if fake { return BKLog.say("services: unlock \(gid) \(presentation) [stand-in, not sent]") }
         #endif
         let ach = GKAchievement(identifier: gid)
         ach.percentComplete = 100
-        ach.showsCompletionBanner = true
+        ach.showsCompletionBanner = presentation == .banner
         BKLog.say("services: unlock \(gid)")
         let session = scoreSession
         GKAchievement.report([ach]) { [weak self] error in

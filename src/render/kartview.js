@@ -84,7 +84,9 @@ function tagPlan(cam, scene, frame) {
     const was = (r.kv.tag.userData.fade.get(cam) ?? 1) > 0.5, m = was ? 0.02 : 0.08;   // a little hysteresis, so two tags at the edge do not flicker
     const ok = !(mine && hits(r, mine, 0)) && !shown.some(s => hits(r, s, m));
     if (ok) shown.push(r);
-    plan.want.set(r.kv, ok ? 1 : 0);
+    // The renderer can keep the last camera between races. Its plan must not hold a kart
+    // (and through it the whole track) while the next race loads.
+    plan.want.set(r.kv.tag.id, ok ? 1 : 0);
   }
   return plan;
 }
@@ -92,7 +94,7 @@ function declutter(renderer, scene, cam) {
   const kv = this.userData.view; if (!kv) return;
   const plan = tagPlan(cam, scene, renderer.info.render.frame), fade = this.userData.fade, now = performance.now();
   const last = this.userData.last.get(cam) ?? now, dt = Math.min(0.1, (now - last) / 1000); this.userData.last.set(cam, now);
-  const v = fade.get(cam) ?? 1, want = plan.want.get(kv) ?? 0;
+  const v = fade.get(cam) ?? 1, want = plan.want.get(kv.tag.id) ?? 0;
   const next = want > v ? Math.min(want, v + dt * TAG_FADE) : Math.max(want, v - dt * TAG_FADE);
   fade.set(cam, next);
   this.material.opacity = this.userData.base * next;

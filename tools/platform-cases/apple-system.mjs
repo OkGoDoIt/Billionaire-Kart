@@ -9,7 +9,7 @@ export async function appleSystemCases({ open, ok, posts, wait, clean, stored, n
     const mine = save({ settings: { music: 0.1, quality: 'low' }, last: { track: 'davos' }, best: { 'davos:150': { race: 90, lap: 28, racer: 'elon' } }, stats: { races: 5, 'ach:first_race': 1 },
       online: { name: 'Sam', nameAt: 100, token: 'secret' }, cup: { id: 'seed', index: 2 } });
     const theirs = JSON.stringify({ settings: { music: 1 }, best: { 'davos:150': { race: 80, lap: 29, racer: 'sam' }, 'crypto-cove:150': { race: 70, racer: 'sam' } }, trophies: { 'seed:150': { rank: 1, points: 60, stars: 3 } }, stats: { races: 3, wins: 9 }, online: { name: 'Samuel', nameAt: 200, token: 'other' } });
-    const c = await open({ phone: true, shell: { caps: ['store', 'links', 'cloudSave'], save: { [KEY]: { v: mine, at: 10 } }, replies: { 'cloud.get': { ok: true, value: { values: [theirs, 'not json', '[]'] } } } } });
+    const c = await open({ phone: true, shell: { mode: 'bundled', caps: ['store', 'links', 'cloudSave'], save: { [KEY]: { v: mine, at: 10 } }, replies: { 'cloud.get': { ok: true, value: { values: [theirs, 'not json', '[]'] } } } } });
     const { page } = c;
     await wait(page, 800);
     const d = await stored(page, KEY), [first] = await sent(page);

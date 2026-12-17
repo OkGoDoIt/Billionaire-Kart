@@ -157,7 +157,7 @@ export class RaceSession {
     if (!config.staged) this.view.prewarm();   // while the wipe still covers the screen (App#_stage does it in steps)
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
-    else app.audio?.event('countdownStart', def);
+    else if (!config.quiet) app.audio?.event('countdownStart', def);
   }
 
   /** Who is at the wheel of each kart, for everything that names them. names (online): slot -> { name, color, away } of
@@ -212,6 +212,7 @@ export class RaceSession {
   }
 
   _onEvent(kind, e, kart) {
+    if (this.config.quiet) return;   // The demo behind the menu has no race sounds or haptics.
     this.tally?.event(kind, e, kart);
     this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);

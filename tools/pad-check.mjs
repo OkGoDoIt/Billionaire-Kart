@@ -272,7 +272,14 @@ try {
   ok(await E.link('on') && await until(E, () => document.querySelector('.pad.road')), 'the fifth phone joins and takes that kart over');
   await E.gas(true);
   ok(await inputIs(left, 'v.throttle === 1 && !v.away'), 'and drives it');
-  await tv.evaluate(i => BK.app.input.rumble(i, 1, 1, 400), left);
+  // A wall strike on the handoff frame can already be rumbling at full strength. Give the next hit its own pulse.
+  await E.evaluate(() => { window.__posts.length = 0; });
+  await tv.waitForFunction(i => {
+    const input = BK.app.input, phones = input.phones, seat = phones.seat(input.assign[i]);
+    if (!seat || phones.clock - seat.felt < 0.05) return false;
+    input.rumble(i, 1, 1, 400);
+    return true;
+  }, left);
   ok(await until(E, () => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'hit')), 'in the app, a hit plays the app\'s own effect');
   byPlayer[left] = E;
 

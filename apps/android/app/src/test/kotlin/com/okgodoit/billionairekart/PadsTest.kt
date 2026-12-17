@@ -1,5 +1,6 @@
 package com.okgodoit.billionairekart
 
+import android.hardware.BatteryState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,6 +40,19 @@ class PadsTest {
         assertEquals(PadInfo(3, "", null, null, false, "other"), unknown)
         assertEquals(true, unknown.toJson().isNull("vendor"))
         assertEquals(120, PadInfo.of(0, "x".repeat(300), 1, 1, false).name.length)
+    }
+
+    @Test fun lowBatteryIsOnlySentForADepletedControllerRunningOnBattery() {
+        val pad = PadInfo.of(0, "Gamepad", 0, 0, true)
+        fun row(fraction: Float, status: Int = BatteryState.STATUS_DISCHARGING, present: Boolean = true) =
+            pad.toJson(PadInfo.lowBattery(present, status, fraction))
+        assertEquals(true, row(.15f).getBoolean("lowBattery"))
+        assertEquals(true, row(0f).getBoolean("lowBattery"))
+        assertEquals(pad.toJson().length() + 1, row(.12f).length())
+        for (bad in listOf(Float.NaN, -.01f, .151f, 1f)) assertEquals(false, row(bad).has("lowBattery"))
+        for (state in listOf(BatteryState.STATUS_CHARGING, BatteryState.STATUS_NOT_CHARGING, BatteryState.STATUS_UNKNOWN, BatteryState.STATUS_FULL))
+            assertEquals(false, row(.01f, state).has("lowBattery"))
+        assertEquals(false, row(.1f, present = false).has("lowBattery"))
     }
 
     @Test fun motorStrength() {

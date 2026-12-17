@@ -979,6 +979,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onStart() {
         super.onStart()
         started = true
+        if (::pads.isInitialized) pads.visible(true)
         if (::sound.isInitialized) sound.start() // before the page hears that it is back, and makes a sound itself
         if (webView != null) watchScreenshots(true)
         if (::rooms.isInitialized) askForNotices = rooms.shouldAsk(rooms.back())
@@ -1039,6 +1040,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStop() {
         started = false
+        if (::pads.isInitialized) pads.visible(false)
         watchScreenshots(false)
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))

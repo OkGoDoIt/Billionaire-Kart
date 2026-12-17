@@ -1,6 +1,7 @@
 package com.okgodoit.billionairekart
 
 import android.content.Context
+import android.hardware.BatteryState
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
@@ -53,11 +54,15 @@ class PadSlots(private val size: Int = 4) {
 
 /** One row of `pads.changed`. */
 data class PadInfo(val slot: Int, val name: String, val vendor: String?, val product: String?, val rumble: Boolean, val family: String) {
-    fun toJson(): JSONObject = JSONObject().put("slot", slot).put("name", name)
+    fun toJson(lowBattery: Boolean = false): JSONObject = JSONObject().put("slot", slot).put("name", name)
         .put("vendor", vendor ?: JSONObject.NULL).put("product", product ?: JSONObject.NULL)
-        .put("rumble", rumble).put("family", family)
+        .put("rumble", rumble).put("family", family).apply { if (lowBattery) put("lowBattery", true) }
 
     companion object {
+        /** Android supplies a fraction, or NaN when the controller can't tell. A plugged-in pad needs no warning. */
+        fun lowBattery(present: Boolean, status: Int, capacity: Float): Boolean =
+            present && status == BatteryState.STATUS_DISCHARGING && capacity in 0f..0.15f
+
         /** USB vendor id as four lower-case hex digits, or null when the device reports none. */
         fun hex4(id: Int): String? = if (id in 1..0xffff) "%04x".format(id) else null
 
@@ -84,6 +89,9 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
     private val slots = PadSlots()
     private val limit = RateLimit()
     private var started = false
+    private var visible = false
+    private var low = emptySet<Int>()
+    private val poll = Runnable { refreshBatteries() }
     /** A [PadLights], which needs Android 12. */
     private val lights: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PadLights() else null
     val hasLights get() = lights != null
@@ -98,6 +106,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
 
     fun close() {
         if (!started) return
+        visible(false)
         stopAll("closing")
         lightsOff()
         input?.unregisterInputDeviceListener(this)
@@ -116,9 +125,31 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         val list = JSONArray()
         for ((slot, id) in slots.taken()) {
             val d = input?.getInputDevice(id) ?: continue
-            list.put(PadInfo.of(slot, d.name, d.vendorId, d.productId, canRumble(d)).toJson())
+            list.put(PadInfo.of(slot, d.name, d.vendorId, d.productId, canRumble(d)).toJson(id in low))
         }
         return JSONObject().put("pads", list)
+    }
+
+    /** Battery changes need not produce an input-device event. Only look while a controller and the player are here. */
+    fun visible(on: Boolean) {
+        visible = on
+        refreshBatteries()
+    }
+
+    private fun refreshBatteries(devicesChanged: Boolean = false) {
+        main.removeCallbacks(poll)
+        val before = low
+        if (visible && connected && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            low = slots.taken().mapNotNull { (_, id) ->
+                try {
+                    val state = input?.getInputDevice(id)?.batteryState ?: return@mapNotNull null
+                    id.takeIf { PadInfo.lowBattery(state.isPresent, state.status, state.capacity) }
+                } catch (_: RuntimeException) { null } // disconnected, or the driver cannot report
+            }.toSet()
+            main.postDelayed(poll, 60_000)
+        } else if (devicesChanged) low = emptySet()
+        // Never send the percentage or the device id to the page.
+        if (devicesChanged || before != low) changed(table())
     }
 
     /** `pad.rumble {slot, strong, weak, ms}`: ms 0 stops that pad. */
@@ -163,7 +194,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         if (!isPad(d)) return
         val slot = slots.add(deviceId)
         log { "controller connected: ${d?.name} -> slot $slot" }
-        if (slot >= 0) changed(table())
+        if (slot >= 0) refreshBatteries(devicesChanged = true)
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
@@ -171,7 +202,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (lights as PadLights).forget(deviceId)
         if (slot < 0) return
         log { "controller gone from slot $slot" } // its motors went with it; nothing left to stop
-        changed(table())
+        refreshBatteries(devicesChanged = true)
     }
 
     override fun onInputDeviceChanged(deviceId: Int) {
@@ -180,7 +211,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         val pad = isPad(d)
         if (pad && !had) onInputDeviceAdded(deviceId)
         else if (!pad && had) onInputDeviceRemoved(deviceId)
-        else if (pad) changed(table())
+        else if (pad) refreshBatteries(devicesChanged = true)
     }
 
     private fun run(d: InputDevice, strong: Int, weak: Int, ms: Long): String {

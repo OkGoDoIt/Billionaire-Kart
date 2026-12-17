@@ -121,8 +121,9 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  await app.toTitle(firstGrid);
+  const up = app.toTitle(firstGrid);
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
+  await up;
   boot.step(5);
   app.run();
   // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does

@@ -128,7 +128,7 @@ namespace BillionaireKart.Server.Data.Migrations
                 -- Each report with who it was and what it ran on: from its visit, which learns more as it goes on, or else
                 -- from the report itself. Every count of people on the admin's Problems pages reads "person" here.
                 CREATE VIEW problem_facts AS
-                SELECT r.id, r.problem_id, r.visit_id, r.seq, v.visitor_id AS person, v.player_id, r.at, r.received_at, coalesce(r.build, v.build) AS build,
+                SELECT r.id, r.problem_id, r.visit_id, r.seq, v.person_id AS person, v.player_id, r.at, r.received_at, coalesce(r.build, v.build) AS build,
                   coalesce(v.context->>'app_version', r.app_version) AS app_version, coalesce(v.context->>'edition', r.edition) AS edition,
                   coalesce(v.device, r.device) AS device, coalesce(v.model, r.model) AS model, coalesce(v.system, r.system) AS system, v.city, v.country,
                   CASE coalesce(v.context->>'app', r.app) WHEN 'ios' THEN 'iPhone app' WHEN 'ipados' THEN 'iPad app' WHEN 'tvos' THEN 'Apple TV app' WHEN 'android' THEN 'Android app' WHEN 'macos' THEN 'Mac app' WHEN 'windows' THEN 'Windows app' WHEN 'linux' THEN 'Linux app'

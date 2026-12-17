@@ -37,6 +37,21 @@ public static partial class Devices
 
     /// <param name="visit">What the game said about the visit (its context).</param>
     /// <param name="mobileNetwork">Whether the visit's address belongs to a network that is mainly a phone carrier's.</param>
+    /// <summary>The screen whichever way it is held, "402x874@3". Safari's protection against fingerprinting gives every iPhone the
+    /// same made-up screen (414 by 896); the page is still as wide as the real one, and only one kind of iPhone is.</summary>
+    public static string? Screen(JsonElement visit)
+    {
+        static double[]? Pair(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 2 && p.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Number) ? [.. p.EnumerateArray().Select(x => x.GetDouble()).Order()] : null;
+        if (Pair(visit, "screen") is not { } s) return null;
+        double dpr = visit.TryGetProperty("dpr", out var d) && d.ValueKind == JsonValueKind.Number ? Math.Round(d.GetDouble()) : 1;
+        if (s is [414, 896] && Pair(visit, "view") is { } v && v[0] != 414)
+        {
+            var like = Table.Value.Screens.Keys.Where(k => k.StartsWith($"{v[0]}x", StringComparison.Ordinal) && k.EndsWith($"@{dpr}", StringComparison.Ordinal)).ToList();
+            if (like.Count == 1) return like[0];
+        }
+        return $"{s[0]}x{s[1]}@{dpr}";
+    }
+
     public static Facts Read(JsonElement visit, string userAgent, bool mobileNetwork)
     {
         var app = Object(visit, "hw");
@@ -56,7 +71,7 @@ public static partial class Devices
         if (Text(hints, "model") is { } told) return Named(told, null);
         if (platform == "ios" && visit.TryGetProperty("screen", out var s) && s.ValueKind == JsonValueKind.Array && s.GetArrayLength() == 2
             && s[0].TryGetInt32(out int w) && s[1].TryGetInt32(out int h) && visit.TryGetProperty("dpr", out var d) && d.TryGetDouble(out double dpr))
-            return Table.Value.Screens.GetValueOrDefault($"{Math.Min(w, h)}x{Math.Max(w, h)}@{Math.Round(dpr):0}") ?? (device == "tablet" ? "iPad" : "iPhone");
+            return Screen(visit) is { } real && Table.Value.Screens.GetValueOrDefault(real) is { } byPage ? byPage : Table.Value.Screens.GetValueOrDefault($"{Math.Min(w, h)}x{Math.Max(w, h)}@{Math.Round(dpr):0}") ?? (device == "tablet" ? "iPad" : "iPhone");
         // Firefox, Samsung's browser, and others still name an Android phone in the user agent; Chrome says "K" for all of them
         if (AndroidModel().Match(userAgent) is { Success: true } m && m.Groups[1].Value is { Length: > 1 } name && name is not ("Mobile" or "Tablet")) return Named(name.Trim(), null);
         return null;

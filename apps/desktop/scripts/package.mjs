@@ -91,8 +91,8 @@ const [dir] = await packager({
   icon: join(DESKTOP, 'icons', 'icon'),        // .icns on macOS, .ico on Windows
   extraResource: [GAME, join(DESKTOP, 'icons', 'icon.png')],
   executableName: platform === 'linux' ? LINUX_EXE : NAME,
-  // macOS
-  appBundleId: 'com.okgodoit.billionairekart', appCategoryType: 'public.app-category.racing-games',
+  // macOS. Not the App Store app's id: one Mac may have both, and the system goes by it. The save folder goes by NAME.
+  appBundleId: 'com.okgodoit.billionairekart.desktop', appCategoryType: 'public.app-category.racing-games',
   protocols: [{ name: NAME, schemes: ['bkart'] }],
   // Electron's Info.plist asks for more than the game uses, in generic words a player would see if macOS ever asked:
   // each says what is true for this game (DRAFT strings for the owner). The microphone is always refused (main.js).

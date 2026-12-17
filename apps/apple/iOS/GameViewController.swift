@@ -35,7 +35,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var diagnostics: Diagnostics?
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)
     /// The player's own music, read before the first page is there.
-    private let audio = AudioWatch()
+    private lazy var audio: AudioWatch = {
+        #if DEBUG
+        if config.otherAudio { return AudioWatch(read: { true }) }
+        #endif
+        return AudioWatch()
+    }()
     /// Device haptics (nil where the hardware has none) and controllers (3.6.10, 3.6.11).
     private var haptics: Haptics?
     private var pads: Pads!
@@ -354,7 +359,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 reply(ok ? .success([:]) : .failure(BridgeHost.Failure(code: "failed", message: "open")))
             }
         }
-        bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in
+        // one at a time (below), and only the player closes it: no gap
+        bridge.onRequest("share.open", cap: "share", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true, gap: 0) { [weak self] a, reply in
             self?.share(a, reply: reply)
         }
         bridge.onRequest("media.saveImage", cap: "saveImage", maxBytes: 4 * 1024 * 1024 + 4096, sideEffect: true) { [weak self] a, reply in

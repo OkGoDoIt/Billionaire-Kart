@@ -78,7 +78,7 @@ edition
   another result in the same simulated races, or other solid scenery on any track (built in a browser)
 
 `--quick` leaves out the races and the browser and takes seconds. `--built <folder>` checks a copy that is already built.
-CI runs the whole check on every pull request (`store-edition` in `more-checks.yml`), because an edit to any line the edition
+`npm test` runs the whole check on your own machine, because an edit to any line the edition
 changes can break it. When it does: run the check, then fix the swap, or look at the picture and list it.
 
 `banned` holds Apple's names, the racers' real names, the words of everything else that stays changed, and other stores and

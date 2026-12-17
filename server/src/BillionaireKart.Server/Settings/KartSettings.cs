@@ -73,10 +73,12 @@ public sealed record SettingDef(
     string Key, string Group, string Label, string Description, SettingKind Kind, string Default,
     double Min = 0, double Max = 0, string[]? Choices = null, string Unit = "")
 {
+    /// <summary>Every track of the game (src/content/tracks.js). A room takes a pick of these only, so one that is missing can be tapped and never raced: a test compares the two lists.</summary>
     public static readonly string[] AllTracks =
     [
         "silicon-valley", "bliss-hills", "crypto-cove", "datacenter-dash", "capitol-hill", "burning-circuit",
         "mars-colony", "singularity-speedway", "davos", "international-waters", "wework-memorial", "boring-tunnel",
+        "apple-park",
     ];
 
     /// <summary>systemd stops the service with TimeoutStopSec=30 (ops/systemd/billionaire-kart.service); the drain must end
@@ -138,9 +140,9 @@ public sealed record SettingDef(
 
         new("FrontPageTotalsFrom", "Website", "Show race totals from", "The front page shows its totals, and the most raced track and mogul, once this many races have been finished. Until then it leaves them out. A change takes up to five minutes to show.", SettingKind.Integer, "1000", 0, 1000000000, Unit: "finishes"),
 
-        new("Tracks", "Content", "Tracks", "Track ids, separated by commas. Used for random picks and public offers.", SettingKind.List, string.Join(", ", AllTracks)),
+        new("Tracks", "Content", "Tracks", "Track ids, separated by commas. The ones that can be raced online: picked in a friends’ room, offered in a public one, or drawn at random.", SettingKind.List, string.Join(", ", AllTracks)),
         new("Cups", "Content", "Cups", "One cup per line: the cup id, a colon, and its four track ids.", SettingKind.Map,
-            "seed: silicon-valley, bliss-hills, crypto-cove, datacenter-dash\nunicorn: capitol-hill, burning-circuit, mars-colony, singularity-speedway\noffshore: international-waters, boring-tunnel, davos, wework-memorial"),
+            "seed: silicon-valley, bliss-hills, crypto-cove, datacenter-dash\nunicorn: capitol-hill, burning-circuit, mars-colony, singularity-speedway\noffshore: davos, international-waters, wework-memorial, boring-tunnel"),
         new("Racers", "Content", "Racers", "Racer ids, separated by commas.", SettingKind.List,
             "elon, sam, zuck, bezos, jensen, satya, dario, demis, trump, cook, larrysergey, bill, thiel, holmes, ellison, murdoch"),
     ];

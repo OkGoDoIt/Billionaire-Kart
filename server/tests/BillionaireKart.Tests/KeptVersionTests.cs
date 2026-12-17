@@ -437,6 +437,12 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         await store.Send(new { t = "racer", id = "sam" });
         host = await Back(host, Kept);
         await host.Send(new { t = "racer", id = "elon" });
+        // the tracks that it has can be picked, the newest too, and one that it lacks cannot
+        await host.Send(new { t = "rules", rules = new { mode = "single", cup = (string?)null, cpus = true, pick = "host" } });
+        await host.Send(new { t = "track", id = "apple-park" });
+        await host.Room(r => r.MemberOf(host.Id).Str("track") == "apple-park");
+        await host.Send(new { t = "track", id = "davos" });
+        Assert.Equal("bad", (await host.Next("err")).Str("code"));
         await host.Send(new { t = "rules", rules = new { mode = "cup", cup = "offshore", cpus = true } });
         await host.Room(r => r.GetProperty("rules").Str("cup") == "offshore" && r.Arr("members").All(m => m.Str("racer") != null));
         await host.Send(new { t = "start" });

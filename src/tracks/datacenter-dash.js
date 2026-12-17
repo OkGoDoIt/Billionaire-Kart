@@ -13,8 +13,8 @@ import { ModelBuilder, box, cyl, plastic, glow } from '../models/build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from '../models/props.js';
 import * as D from '../models/props-datacenter-dash.js';
-import { later } from '../render/uploads.js';
-import { whenFontsArrive, whiteTex } from '../render/textures.js';
+import { Sheet, whenFontsArrive, whiteTex } from '../render/textures.js';
+import { canGo } from '../render/canvasmem.js';
 import { joinSolids, matte } from '../render/solids.js';
 
 const POND = { x: 182, z: -208, rx: 62, rz: 78 };
@@ -417,10 +417,9 @@ function makeBaker(THREE, group, shadows, palette) {
 /** Text panels packed into a few big canvases, drawn as one mesh per canvas. Redraws once the web fonts arrive. */
 function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for panels that do not fill their rectangle; on the others' pages what is left out would be black.
   const pages = [], newPage = () => {
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const sheet = new Sheet(S), tex = sheet.tex;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, alphaTest: cutout ? 0.5 : 0 });
-    const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
+    const p = { sheet, mat, q: new Quads(), x: 0, y: 0, row: 0, get items() { return sheet.items; }, set items(list) { sheet.items = list; } }; pages.push(p); return p;
   };
   newPage();
   const alloc = (w, h) => {
@@ -439,7 +438,7 @@ function makeAtlas(THREE, group, S = 2048, cutout = false) {   // cutout: for pa
       if (back) { const b = api._back, bp = b.p, o = 0.04; bp.q.panel([c[0] - Math.sin(yaw) * o, c[1], c[2] - Math.cos(yaw) * o], yaw + Math.PI, w, h, [(b.x + 2) / S, 1 - (b.y + 6) / S, (b.x + 6) / S, 1 - (b.y + 2) / S], -tilt); }
     },
     /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
-    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    paint() { for (const p of pages) p.sheet.paint(); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(THREE), p.mat); m.matrixAutoUpdate = false; group.add(m); }
@@ -496,7 +495,7 @@ function canvasTexture(THREE, w, h, draw, { repeat = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
+  return canGo(t, draw);
 }
 
 /** The rack fronts: one shared texture, four LED blink frames and one material, so every rack on the
@@ -1851,10 +1850,11 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     }
     const crack = canvasTexture(THREE, 256, 256, (g, w, h) => {
       const r = makeRng(3), pts = []; for (let k = 0; k < 30; k++) pts.push([r() * w, r() * h]);
+      const across = [-w, 0, w], down = [-h, 0, h];   // made once: in the loop they were a quarter of a gigabyte of garbage
       const img = g.createImageData(w, h), d = img.data;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         let a = 1e9, b = 1e9;
-        for (const [px, py] of pts) for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { const dd = (x - px - ox) ** 2 + (y - py - oy) ** 2; if (dd < a) { b = a; a = dd; } else if (dd < b) b = dd; }
+        for (const [px, py] of pts) for (const ox of across) for (const oy of down) { const dd = (x - px - ox) ** 2 + (y - py - oy) ** 2; if (dd < a) { b = a; a = dd; } else if (dd < b) b = dd; }
         const edge = Math.sqrt(b) - Math.sqrt(a), k = (y * w + x) * 4;
         const cr = edge < 1.8 ? 1 : edge < 3.4 ? 0.35 : 0;
         d[k] = cr ? 40 : 236; d[k + 1] = cr ? 30 : 214; d[k + 2] = cr ? 20 : 170; d[k + 3] = cr ? Math.round(235 * cr) : Math.round(70 * Math.min(1, Math.sqrt(a) / 30));

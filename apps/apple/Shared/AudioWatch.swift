@@ -21,6 +21,7 @@ final class AudioWatch {
         self.read = read
         self.later = later
         others = read()
+        log("at launch")
         notices.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             if AudioWatch.unplugged(n.userInfo) { self?.onUnplugged?() }
         }
@@ -30,6 +31,11 @@ final class AudioWatch {
     /// began to play meanwhile would stop. From here on, for as long as something plays, look whether it still does. That
     /// also puts a wrong answer right: the game's own sound does not count as soon as it mixes.
     func look() {
+        check()
+        log("in front")
+    }
+
+    private func check() {
         next?.cancel()
         next = nil
         let on = read()
@@ -39,9 +45,16 @@ final class AudioWatch {
             onChange?(on)
         }
         guard on else { return }
-        let w = DispatchWorkItem { [weak self] in self?.look() }
+        let w = DispatchWorkItem { [weak self] in self?.check() }
         next = w
         later(AudioWatch.every, w)
+    }
+
+    /// Both of the system's answers, for a look at a real phone: the Simulator gives neither. The hint leaves out sound that
+    /// mixes, which the game does not stop.
+    private func log(_ when: String) {
+        let s = AVAudioSession.sharedInstance()
+        BKLog.say("audio: \(when): others \(others) (hint \(s.secondaryAudioShouldBeSilencedHint), other playing \(s.isOtherAudioPlaying))")
     }
 
     /// The app left the front.

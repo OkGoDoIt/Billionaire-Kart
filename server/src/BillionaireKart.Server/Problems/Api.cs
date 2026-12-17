@@ -68,9 +68,10 @@ public static class ProblemApi
             return new(os, Text(a, "version", 40), Text(a, "edition", 16), Text(a, "build", 64), os is "ios" or "ipados" ? "ios" : os == "android" ? "android" : "desktop", "app", Text(a, "form", 16), known.Model, known.System,
                 a.TryGetProperty("emulator", out var e) && e.ValueKind == JsonValueKind.True);
         }
-        var facts = Devices.Read(JsonDocument.Parse("{}").RootElement, userAgent, false);
+        using var empty = JsonDocument.Parse("{}");
+        var facts = Devices.Read(empty.RootElement, userAgent, false);
         bool apple = userAgent.Contains("iPhone", StringComparison.Ordinal) || userAgent.Contains("iPad", StringComparison.Ordinal), droid = userAgent.Contains("Android", StringComparison.Ordinal);
-        return new(null, null, null, current, apple ? "ios" : droid ? "android" : "desktop", Devices.Browser(userAgent), apple || droid ? "phone" : "desktop", facts.Model, facts.System, TallyApi.Automated(userAgent));
+        return new(null, null, null, current, apple ? "ios" : droid ? "android" : "desktop", Devices.Browser(userAgent), apple || droid ? "phone" : "desktop", facts.Model, facts.System, Testing.Is(empty.RootElement, userAgent, null));
     }
     static string? Text(JsonElement o, string name, int max) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String && p.GetString()?.Trim() is { Length: > 0 } s && s.Length <= max && !s.Contains('\0') ? s : null;
     static double? Number(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var d) && double.IsFinite(d) ? d : null;

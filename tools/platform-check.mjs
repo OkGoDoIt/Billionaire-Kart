@@ -1524,7 +1524,7 @@ try {
   {
     // no app: ?go=online carries on into online play there too (a page that reloaded to update)
     const c = await open({ query: '?go=online', first: ['title', 'main', 'online'] });
-    await wait(c.page, 800);
+    await c.page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 }).catch(() => {});
     ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && location.search === ''), 'no app: ?go=online opens the online hub, with no tap');
     await clean(c, 'no app go');
   }

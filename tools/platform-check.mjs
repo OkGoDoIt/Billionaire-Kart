@@ -754,7 +754,7 @@ async function onlineAlways() {
     const c = await open({ phone: form !== 'desktop', viewport: { width: size[0], height: size[1] },
       shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
     const { page } = c;
-    await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+    await page.waitForFunction(() => !document.getElementById('boot') && !BK.app.staging, null, { timeout: 60000 });
     const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
     await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
     const first = await look();
@@ -2275,7 +2275,8 @@ try {
         const c = await open({ shell, phone, passes: true });
         if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
         await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
-        const sound = await c.page.evaluate(() => window.BKShell ? window.__titleSound : !!BK.app.audio.ctx);
+        const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
+        if (shell) ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready at the first drawn title`);
         await wait(c.page, 2800);
         const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
         ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);

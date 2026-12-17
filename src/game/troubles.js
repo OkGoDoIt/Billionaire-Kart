@@ -13,7 +13,7 @@ export function watchPicture(app, canvas) {
   canvas.addEventListener('webglcontextlost', () => {
     lostAt = Date.now(); track('gl_lost', racing());
     clearTimeout(gone); gone = setTimeout(() => { if (!document.hidden) track('gl_gone', racing()); }, GONE_MS);
-  });
+  }, { capture: true });   // take the counts before Gfx releases the old context’s resources
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); track('gl_back', { ms: Date.now() - lostAt }); });
   renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
     if (gl.isContextLost()) return;   // nothing builds on a surface that is gone

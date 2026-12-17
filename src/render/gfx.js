@@ -19,6 +19,7 @@ export const QUALITY = {
   ultra:  { label: 'Ultra',  maxPixelRatio: 3,   pixels: 5e6,   msaa: 4, bloom: true,  shadow: 4096, shadowRange: 75, particles: 1,   aniso: 16, scenery: 1 },
 };
 
+const STEP_BYTES = 4 * 1024 * 1024, STEP_MESHES = 48;   // warmScene(): one large mesh can exceed the byte budget
 const STEP_PIXELS = 1024 * 1024;   // sendTextures(): how much goes to the graphics card between two pauses
 /** Let the browser finish what it has on hand, and take back what is no longer used. */
 export const breath = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -205,7 +206,20 @@ export class Gfx {
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
     this.contextLost = false;
     this.restoring = null;
-    canvas.addEventListener('webglcontextlost', () => { this.contextLost = true; this.restoring = null; });
+    canvas.addEventListener('webglcontextlost', () => {
+      this.contextLost = true; this.restoring = null;
+      // Drop three.js's old disposal listeners while the old context is still current. Otherwise a later
+      // rebake, resize or scene change tries to delete the old handles from the replacement context.
+      this.envTarget?.dispose();
+      this.sun.shadow.map?.dispose();
+      this.composer.readBuffer.dispose(); this.composer.writeBuffer.dispose();
+      this.bloom.dispose();
+      for (const t of sceneTextures(this.scene)) if (!t.isRenderTargetTexture) t.dispose();
+      this.scene.traverse(o => {
+        o.geometry?.dispose();
+        if (o.isInstancedMesh) o.dispose();
+      });
+    });
     canvas.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this._beat = 0; this._early = 0;   // see beat()
@@ -406,15 +420,44 @@ export class Gfx {
     }
   }
 
+  /** On the title, race load and recovery paths, let the driver finish linking before drawing. Then send
+      the meshes in groups. A single offscreen pixel still used to upload the whole track (about 80 MB on
+      Capitol Hill) and wait on all its shaders in one task. Never leave temporary scene changes across a yield. */
+  async warmScene(gone) {
+    const r = this.renderer;
+    if (!this.views.length || gone()) return;
+    if (r.extensions.has('KHR_parallel_shader_compile')) {
+      await this.ready(this.scene);
+      if (gone()) return;
+    }
+    const meshes = [];
+    this.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) meshes.push(o); });
+    const seen = new Set();
+    let start = 0, bytes = 0;
+    for (let i = 0; i < meshes.length; i++) {
+      const g = meshes[i].geometry;
+      if (g && !seen.has(g)) {
+        seen.add(g);
+        for (const a of [...Object.values(g.attributes), g.index]) bytes += a?.array?.byteLength || 0;
+      }
+      if (bytes < STEP_BYTES && i + 1 - start < STEP_MESHES && i + 1 < meshes.length) continue;
+      this.prewarm(null, meshes.slice(start, i + 1));
+      start = i + 1; bytes = 0;
+      r.getContext().flush();
+      await breath();
+      if (gone()) return;
+    }
+  }
+
   /**
    * Draw the whole scene once, off screen: every object, shown or hidden, in view or not, shadows included.
    * Afterwards every shader is compiled and every texture and mesh is on the graphics card. Left alone, each of
    * those waits for the first frame its object appears in and holds that frame up while it is made: a tenth of
    * a second or more for one new shader, the first time a player's machine meets it. Call it while the screen is
    * covered, after the scene is built. `only` limits the drawing to one object and its children, for a look the
-   * scene takes on later (it still compiles against the whole scene's lights and fog).
+   * scene takes on later. A batch limits the draw to specific meshes. Both use the scene's lights and fog.
    */
-  prewarm(only = null) {
+  prewarm(only = null, batch = null) {
     if (this.contextLost) return;
     const camera = this.views[0]?.camera; if (!camera) return;
     const r = this.renderer, rt = this.composer.readBuffer, undo = [], WARM = 31, layers = camera.layers.mask;
@@ -435,21 +478,25 @@ export class Gfx {
       if (o.castShadow && (o.isInstancedMesh || o.isSkinnedMesh) && o.customDepthMaterial === undefined && !cutsHoles(o.material))
         o.customDepthMaterial = o.isSkinnedMesh ? SHADOW.skinned : o.instanceColor ? SHADOW.tinted : SHADOW.instanced;
     });
-    if (only) {
-      for (const o of [this.sun, this.hemi]) { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); }
-      only.traverse(o => { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); });
+    if (only || batch) {
+      const include = o => { o.layers.enable(WARM); undo.push(() => o.layers.disable(WARM)); };
+      include(this.sun); include(this.hemi);
+      if (batch) batch.forEach(include); else only.traverse(include);
       camera.layers.set(WARM);
     }
     // The race is drawn into this buffer, and a shader is compiled for where it draws. One pixel is enough.
     rt.viewport.set(0, 0, 1, 1); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true;
-    r.setRenderTarget(rt);
-    this.scene.updateMatrixWorld();
-    r.compile(this.scene, camera);   // hands every shader to the compiler at once, so they build side by side...
-    r.render(this.scene, camera);    // ...then draws with each, which waits only for the ones still building
-    r.setRenderTarget(null);
-    rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
-    camera.layers.mask = layers;
-    for (const f of undo) f();
+    try {
+      r.setRenderTarget(rt);
+      this.scene.updateMatrixWorld();
+      if (!batch) r.compile(only || this.scene, camera, this.scene);
+      r.render(this.scene, camera);
+    } finally {
+      r.setRenderTarget(null);
+      rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+      camera.layers.mask = layers;
+      for (const f of undo) f();
+    }
   }
 
   /**
@@ -460,9 +507,8 @@ export class Gfx {
   ready(object) {
     const camera = this.views[0]?.camera; if (!camera) return Promise.resolve();
     this.renderer.setRenderTarget(this.composer.readBuffer);   // a shader is compiled for where it draws
-    const done = this.renderer.compileAsync(object, camera, this.scene);
-    this.renderer.setRenderTarget(null);
-    return done.catch(() => {});
+    try { return this.renderer.compileAsync(object, camera, this.scene).catch(() => {}); }
+    finally { this.renderer.setRenderTarget(null); }
   }
 
   /** A frame of a picture that is not moving (a paused race). The canvas keeps what it last showed, so drawing the

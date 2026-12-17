@@ -129,8 +129,15 @@ export class RaceView {
   prewarm() {
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
     this.gfx.prewarm();
+    this._finishWarm();
+  }
+
+  _finishWarm() {
     const kv = this.karts[0];
-    if (kv && !kv.ghost) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
+    if (kv && !kv.ghost) {
+      kv._ghost(true);
+      try { this.gfx.prewarm(kv.rig.root); } finally { kv._ghost(false); }
+    }
     pace(true);
     step('built', { track: this.def.id, tv: this.tv || undefined });
   }
@@ -141,7 +148,10 @@ export class RaceView {
     const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
     if (gone()) return;
     await this.gfx.sendTextures(this.root, gone);
-    if (!gone()) this.prewarm();
+    if (gone()) return;
+    step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
+    await this.gfx.warmScene(gone);
+    if (!gone()) this._finishWarm();
   }
 
   _newItem(type) { const m = itemModel(type); m.userData.spare = type; this.spares.add(m); return m; }

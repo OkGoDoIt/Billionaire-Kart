@@ -26,16 +26,25 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 const note = (...a) => console.log('     ', ...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms, every = 500) => { const t = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) return null; await sleep(every); } };
-const ps = script => { const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 60000 }); return (r.stdout || '').trim() || (r.stderr || '').trim(); };
+/* One PowerShell for the whole check: starting one takes a minute on a machine that is busy drawing. */
+let shell = null;
+const ps = async (script, ms = 120000) => {
+  if (!shell) { shell = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', '-'], { stdio: ['pipe', 'pipe', 'pipe'] }); shell.said = ''; for (const o of [shell.stdout, shell.stderr]) o.on('data', d => { shell.said += d; }); }
+  const mark = 'done-' + Math.random().toString(36).slice(2), from = shell.said.length;
+  shell.stdin.write(`try { ${script} } catch { "error: $_" }; '${mark}'\n\n`);
+  const end = await until(() => { const at = shell.said.indexOf(mark, from); return at >= 0 ? at + 1 : 0; }, ms, 50);
+  if (!end) { note('PowerShell did not answer:', script.slice(0, 80)); shell.kill(); shell = null; return ''; }
+  return shell.said.slice(from, end - 1).trim();
+};
 const reg = (...a) => { const r = spawnSync('reg', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; };
 /** The whole screen, as a player would see it. */
-const picture = name => note('picture', name, ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
+const picture = async name => note('picture', name, await ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
 const keys = text => ps(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`);
 /* The installed app knows only the real server, which is not for tests: on this machine its name leads nowhere. */
-function offline() {
+async function offline() {
   appendFileSync(join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts'), '\r\n127.0.0.1 billionaire-kart.okgodoit.com\r\n::1 billionaire-kart.okgodoit.com\r\n');
   spawnSync('ipconfig', ['/flushdns']);
-  const at = ps(`[Net.Dns]::GetHostAddresses('billionaire-kart.okgodoit.com') | ForEach-Object { $_.ToString() }`).split(/\s+/);
+  const at = (await ps(`[Net.Dns]::GetHostAddresses('billionaire-kart.okgodoit.com') | ForEach-Object { $_.ToString() }`)).split(/\s+/);
   if (!at.length || !at.every(a => ['127.0.0.1', '::1'].includes(a))) throw new Error('the real server can still be reached: ' + at.join(' '));
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -63,7 +72,7 @@ const running = () => /Billionaire Kart\.exe/i.test(spawnSync('tasklist', ['/fi'
 const play = (...args) => spawn(EXE, [...SOFTWARE, ...args], { detached: true, stdio: 'ignore' }).unref();
 const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
-  offline();
+  await offline();
   const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
   const run = extra => { const t = Date.now(), r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ...extra, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
   // a save from an earlier time: it has to be found, and to outlive the app
@@ -71,7 +80,7 @@ async function installer() {
   mkdirSync(dirname(saved), { recursive: true }); writeFileSync(saved, JSON.stringify({ at: 1765900000000, v: JSON.stringify({ stats: { races: 7 } }) }));
   ok(run([]) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
   ok(existsSync(LINK), 'the Start menu has it');
-  note('Start menu:', ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
+  note('Start menu:', await ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
   ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
   ok((reg('query', UNINSTALL) || '').includes('OkGoDoIt'), 'Installed apps lists it, with its publisher');
 
@@ -84,7 +93,7 @@ async function installer() {
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(log()), 30000), 'an invitation goes to the window that is open');
   ok(!/BCDF/.test(log()), 'and its code is not in the log');
-  await sleep(3000); picture('installed-invitation');
+  await sleep(3000); await picture('installed-invitation');
   spawnSync('taskkill', ['/im', `${NAME}.exe`]);
   ok(await until(() => !running(), 20000), 'it closes when asked');
   play();
@@ -110,23 +119,23 @@ async function installer() {
 
 /* ---- the Microsoft Store's package ---- */
 async function store() {
-  offline();
+  await offline();
   const name = 'OkGoDoIt.BillionaireKartTest', file = join(DESKTOP, 'out', `Billionaire-Kart-${process.arch}.msix`);
-  note('install', ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
-  const family = ps(`(Get-AppxPackage ${name}).PackageFamilyName`);
+  note('install', await ps(`Add-AppxPackage -Path '${file}'`) || 'ok');
+  const family = await ps(`(Get-AppxPackage ${name}).PackageFamilyName`);
   if (!ok(/^OkGoDoIt\.BillionaireKartTest_\w+$/.test(family), 'it installs: ' + family)) return;
   // Windows keeps a packaged app's folders apart from the others
   const own = join(process.env.LOCALAPPDATA, 'Packages', family, 'LocalCache', 'Roaming', NAME, 'logs', 'game.log'), read = () => [own, LOG].filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8')).join('');
-  note('start', ps(`Invoke-CommandInDesktopPackage -PackageFamilyName '${family}' -AppId BillionaireKart -Command (Join-Path (Get-AppxPackage ${name}).InstallLocation '${NAME}.exe') -Args '${SOFTWARE.join(' ')}'`) || 'ok');
+  note('start', await ps(`Invoke-CommandInDesktopPackage -PackageFamilyName '${family}' -AppId BillionaireKart -Command (Join-Path (Get-AppxPackage ${name}).InstallLocation '${NAME}.exe') -Args '${SOFTWARE.join(' ')}'`) || 'ok');
   ok(await until(() => /load: ready/.test(read()), 180000), 'it starts');
   ok(!/no Windows helper/.test(read()), 'with the native helper');
   spawnSync('cmd', ['/c', 'start', '', 'bkart://open/?room=BCDF']);
   ok(await until(() => /link scheme \(to the page\) room/.test(read()), 30000), 'an invitation goes to the window that is open');
-  await sleep(2000); picture('store');
+  await sleep(2000); await picture('store');
   note('log', existsSync(own) ? own : 'not in its own folder', read().split('\n').slice(-25).join('\n       '));
   spawnSync('taskkill', ['/im', `${NAME}.exe`]); await until(() => !running(), 15000);
-  note('remove', ps(`Get-AppxPackage ${name} | Remove-AppxPackage`) || 'ok');
-  ok(!ps(`(Get-AppxPackage ${name}).PackageFamilyName`), 'and it goes');
+  note('remove', await ps(`Get-AppxPackage ${name} | Remove-AppxPackage`) || 'ok');
+  ok(!await ps(`(Get-AppxPackage ${name}).PackageFamilyName`), 'and it goes');
 }
 
 /* ---- the app ---- */
@@ -141,7 +150,7 @@ async function connect(port) {
   if (!target) throw new Error('no page on the debugging port');
   const page = await open(target.webSocketDebuggerUrl), browser = await open((await get('version')).webSocketDebuggerUrl);
   const run = async expression => { const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
-  return { run, browser };
+  return { run, browser, page };
 }
 async function app() {
   const h = existsSync(helperFile) ? require(helperFile) : { getKeys: () => null, setKeys() {}, canShare: () => false }, was = h.getKeys(), electron = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -160,6 +169,9 @@ async function app() {
     ok(caps.includes('share') === h.canShare(), 'and Share where Windows has it');
     if (process.env.FULL_NAME) ok(await until(() => c.run('BKShell.suggestedName'), 5000) === process.env.FULL_NAME.split(' ')[0] || /identity/.test(read()), 'the first name is suggested');
 
+    await picture('window');
+    await c.run(`window.__render = BK.gfx.render; BK.gfx.render = () => {}`);   // the software card would keep the whole machine busy
+
     // the shortcuts of Sticky Keys
     const focused = await until(() => c.run('document.hasFocus()'), 5000);
     note('the window has the keyboard:', focused);
@@ -171,7 +183,7 @@ async function app() {
       await tell(c, 'app.state', { screen: 'race' }); await until(() => !(h.getKeys().sticky & 12), 5000);
       spawnSync('taskkill', ['/f', '/t', '/pid', String(child.pid)]); await sleep(3000);
       note('after it was killed:', JSON.stringify(h.getKeys()));
-      c = await begin();
+      c = await begin(); await c.run(`window.__render = BK.gfx.render; BK.gfx.render = () => {}`);
       ok(same(h.getKeys(), was), 'a run that was killed in a race: the next one puts it back');
     }
 
@@ -184,15 +196,21 @@ async function app() {
     ok(await until(() => c.run(`BK.app.menus.screen?.spec.name === 'howto'`), 30000), 'one of its links reaches the window that is open');
     note('screen', await c.run('BK.app.menus.screen?.spec.name'));
 
+    // the right mouse button in a text field
+    await c.run(`(() => { const i = Object.assign(document.createElement('input'), { id: '__t', value: 'Sam', style: 'position:fixed;left:200px;top:200px;width:300px;height:50px;z-index:999' }); document.body.append(i); i.focus(); i.select(); })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) c.page('Input.dispatchMouseEvent', { type, button: 'right', x: 300, y: 225, clickCount: 1 });
+    await sleep(1500); await picture('text-field'); await keys('{ESC}');
+    await c.run(`document.getElementById('__t').remove()`);
+
     // the Share window
     if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {
       await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Sam’s room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', thumb: { mime: 'image/png', base64: ${JSON.stringify(readFileSync(join(DESKTOP, 'icons', 'msix', 'Square150x150Logo.png')).toString('base64'))} }, anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
-      await sleep(2000); picture('share-menu');
-      keys('{DOWN}{DOWN}{ENTER}');
-      await sleep(6000); picture('share-window');
+      await sleep(2000); await picture('share-menu');
+      await keys('{DOWN}{DOWN}{ENTER}');
+      await sleep(6000); await picture('share-window');
       note('log', read().split('\n').filter(l => /share/.test(l)).join(' | '));
       ok(/share: the Share window/.test(read()), 'Share opens Windows’ own window');
-      keys('{ESC}'); await sleep(1500); ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
+      await keys('{ESC}'); await sleep(1500); await ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
       ok(await until(() => c.run('!!window.__shared'), 60000), 'and the page hears how it ended: ' + JSON.stringify(await c.run('window.__shared')));
     }
 
@@ -203,13 +221,15 @@ async function app() {
     if (await until(() => c.run('!document.hasFocus()'), 15000)) {
       await tell(c, 'room.state', { room: { ...room, members: 2, joined: 'Kim' } });
       ok(await until(() => /room news: joined 1/.test(read()), 5000), 'a friend who joins is news while another window is in front');
-      await sleep(1500); picture('joined');
+      await sleep(1500); await picture('joined');
       await tell(c, 'room.state', { room: { ...room, members: 2, joined: 'Kim', phase: 'track' } });
       ok(await until(() => /room news: starting/.test(read()), 5000), 'and so is the start');
-      await sleep(1500); picture('starting');
+      await sleep(1500); await picture('starting');
       note('log', read().split('\n').filter(l => /notification|room news/.test(l)).join(' | '));
     } else note('no other window took the keyboard: the news was not tried');
     spawnSync('taskkill', ['/f', '/im', 'charmap.exe']);
+
+    await c.run(`BK.gfx.render = window.__render; true`);
 
     // the graphics process dies twice
     const drawing = async () => { const f = () => c.run('BK.gfx.renderer.getContext().isContextLost() ? 0 : BK.gfx.renderer.info.render.frame'); const a = await f(); await sleep(4000); const b = await f(); return b && b !== a; };
@@ -226,5 +246,6 @@ async function app() {
 }
 
 try { await ({ helper, installer, store, app }[what] || (() => { throw new Error('which: helper, installer, store, or app'); }))(); } catch (e) { ok(false, `${what}: ${e?.stack || e}`); }
+shell?.kill();
 console.log(fails ? `windows-check ${what}: ${fails} failed` : `windows-check ${what}: all good`);
 process.exit(fails ? 1 : 0);

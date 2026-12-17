@@ -15,6 +15,12 @@ test('the jump list: what can be gone on with first, and every item a link the a
   assert.equal(jumpItems({ room: { code: '" --x' } }).length, 5);
 });
 
+test('the right mouse button: only in a text field', () => {
+  const { editItems } = require('../edit-menu.js');
+  assert.equal(editItems({ isEditable: false, editFlags: { canCopy: true } }), null);
+  assert.deepEqual(editItems({ isEditable: true, editFlags: { canPaste: true, canSelectAll: true } }).filter(i => i.enabled).map(i => i.role), ['paste', 'selectAll']);
+});
+
 test('what may be shared', () => {
   const png = Buffer.from('\x89PNG\r\n', 'latin1').toString('base64');
   assert.deepEqual(shared({ title: 'T', text: ' hi ', url: LIVE + '/r/BCDF' }, LIVE), { title: 'T', text: 'hi', url: LIVE + '/r/BCDF', picture: null });

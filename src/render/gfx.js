@@ -210,6 +210,7 @@ export class Gfx {
       this.contextLost = true; this.restoring = null;
       // Drop three.js's old disposal listeners while the old context is still current. Otherwise a later
       // rebake, resize or scene change tries to delete the old handles from the replacement context.
+      this.dropPreviewPrograms?.();
       this.envTarget?.dispose();
       this.sun.shadow.map?.dispose();
       this.composer.readBuffer.dispose(); this.composer.writeBuffer.dispose();
@@ -323,6 +324,42 @@ export class Gfx {
     if (windowChanged) for (const hook of this.resizeHooks || []) hook();
   }
 
+  /** A fresh driver otherwise compiles the sky and three reflection filters synchronously before the
+      first menu. Ask the same generator for the programs without drawing its six faces at every mip.
+      Keep the materials alive until the real bake has acquired those programs. */
+  async prepareTitle() {
+    const r = this.renderer;
+    if (!r.extensions.has('KHR_parallel_shader_compile')) return;
+    const pending = [], seen = new Set(), probe = Object.create(r);
+    probe.setRenderTarget = () => {};
+    probe.render = (object, camera) => {
+      const key = object.material || object;
+      if (seen.has(key)) return;
+      seen.add(key);
+      pending.push(r.compileAsync(object, camera));
+    };
+    const sky = new Sky(), scene = new THREE.Scene(), generator = new THREE.PMREMGenerator(probe);
+    scene.add(sky.mesh);
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.dropPreviewPrograms = () => {
+      generator.dispose(); sky.mesh.material.dispose(); sky.dispose(); target.dispose();
+      this.dropPreviewPrograms = null;
+    };
+    try {
+      r.setRenderTarget(target);
+      generator.fromScene(scene, 0.035, 0.1, 200).dispose();
+    } finally { r.setRenderTarget(null); }
+    // The bloom and color grade are otherwise compiled together on the first visible frame.
+    const b = this.bloom, passes = [this.grade.material];
+    if (b.enabled) passes.push(b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial);
+    const quad = new THREE.Mesh(new THREE.BufferGeometry(), passes);
+    try {
+      r.setRenderTarget(target);
+      pending.push(r.compileAsync(quad, new THREE.OrthographicCamera()));
+    } finally { r.setRenderTarget(null); }
+    await Promise.all(pending);
+  }
+
   /** Configure sky, lights, fog, and environment for a track. Returns the Sky. */
   setSky(preset = 'day', overrides = {}) {
     if (this.sky) { this.scene.remove(this.sky.mesh); this.sky.dispose(); }
@@ -388,6 +425,7 @@ export class Gfx {
     const old = this.envTarget;
     this.envTarget = this.sky.bakeEnvironment(this.renderer);
     this.scene.environment = this.envTarget.texture;
+    this.dropPreviewPrograms?.();
     old?.dispose();
   }
 
@@ -424,13 +462,14 @@ export class Gfx {
   /** On the title, race load and recovery paths, let the driver finish linking before drawing. Then send
       the meshes in groups. A single offscreen pixel still used to upload the whole track (about 80 MB on
       Capitol Hill) and wait on all its shaders in one task. Never leave temporary scene changes across a yield. */
-  async warmScene(gone) {
+  async warmScene(root, gone) {
     const r = this.renderer;
     if (!this.views.length || gone()) return;
     const parallel = r.extensions.has('KHR_parallel_shader_compile');
     const meshes = [];
     this.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) meshes.push(o); });
     const seen = new Set();
+    const batches = [];
     let start = 0, bytes = 0;
     for (let i = 0; i < meshes.length; i++) {
       const g = meshes[i].geometry;
@@ -440,20 +479,30 @@ export class Gfx {
       }
       if (bytes < STEP_BYTES && i + 1 - start < STEP_MESHES && i + 1 < meshes.length) continue;
       const batch = meshes.slice(start, i + 1);
-      if (parallel) {
-        // compileAsync traverses its first argument for materials and takes the lighting from the scene.
-        // Give it just this batch without reparenting any of the live meshes.
-        const group = new THREE.Group();
-        group.children = batch;
-        await this.ready(group);
-        if (gone()) return;
-      }
-      this.prewarm(null, batch);
+      batches.push(batch);
       start = i + 1; bytes = 0;
+    }
+    // Give the compiler work while textures travel. The first draw still waits for both, so it
+    // never tries to upload an entire track itself. Keep submitting groups even on a cold cache.
+    const compile = async () => {
+      if (!parallel) return;
+      const pending = [];
+      for (const batch of batches) {
+        if (gone()) return;
+        const group = new THREE.Group();
+        group.children = batch;   // use this batch with the scene's lights without reparenting the meshes
+        pending.push(this.ready(group));
+        await breath();
+      }
+      await Promise.all(pending);
+    };
+    await Promise.all([this.sendTextures(root, gone), compile()]);
+    for (const batch of batches) {
+      if (gone()) return;
+      this.prewarm(null, batch);
       r.getContext().flush();
       globalThis.BKBoot?.progress?.();
       await breath();
-      if (gone()) return;
     }
   }
 

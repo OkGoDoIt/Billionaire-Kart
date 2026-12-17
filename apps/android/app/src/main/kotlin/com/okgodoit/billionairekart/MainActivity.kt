@@ -675,7 +675,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "device.now" -> {
                 val reply = bridge.current ?: return true
-                if (id != null) bridge.reply(reply, id, JSONObject().put("mode", power.mode).put("thermal", power.thermal).put("lowPower", power.lowPower).put("form", form))
+                if (id != null) bridge.reply(reply, id, power.current(form))
             }
             "update.get" -> {
                 if (!versions.enabled) return false
@@ -1144,6 +1144,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         main.removeCallbacks(focusGone)
         if (hasFocus) {
             immersive()
+            // The game panel can change the system's game mode without ever pausing the activity.
+            if (foreground && ::power.isInitialized) power.resumed()
             if (foreground) resumeInactive(PauseWhy.WINDOW)
         } else if (foreground) {
             main.postDelayed(focusGone, FOCUS_GONE_MS)

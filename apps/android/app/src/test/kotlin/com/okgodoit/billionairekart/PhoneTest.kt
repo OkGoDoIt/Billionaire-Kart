@@ -1,5 +1,7 @@
 package com.okgodoit.billionairekart
 
+import android.app.GameManager
+import android.os.PowerManager
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +26,39 @@ class PhoneTest {
         assertEquals(120.00001f, RaceMode.rate(fast, slow = false)); assertEquals(60f, RaceMode.rate(fast, slow = true))
         assertEquals("nothing to choose", 0f, RaceMode.rate(listOf(60f), slow = false)); assertEquals(0f, RaceMode.rate(emptyList(), slow = true))
         assertEquals("a screen with only fast rates is left alone", 0f, RaceMode.rate(listOf(90f, 120f), slow = true))
+    }
+
+    @Test fun heatAndBatterySaverChangeTheRunningRaceIndependentlyWithoutAPause() {
+        val events = mutableListOf<Pair<String, JSONObject>>()
+        val requests = mutableListOf<Float>()
+        lateinit var state: Power.State
+        state = Power.State(true, { name, fields -> events += name to fields }) {
+            requests += RaceMode.rate(listOf(60f, 120f), state.thrifty)
+        }
+        state.update(GameManager.GAME_MODE_PERFORMANCE, false, PowerManager.THERMAL_STATUS_NONE, tell = false)
+        assertTrue(events.isEmpty())
+        state.tell()
+        assertEquals("performance", events.first().second.getString("mode"))
+        state.update(status = PowerManager.THERMAL_STATUS_SEVERE)
+        assertEquals("serious", events.last().second.getString("thermal"))
+        state.update(saver = true)
+        state.update(status = PowerManager.THERMAL_STATUS_NONE)
+        assertTrue("saver still on", state.thrifty)
+        state.update(saver = false)
+        state.update(saver = true)
+        state.update(status = PowerManager.THERMAL_STATUS_CRITICAL)
+        state.update(saver = false)
+        assertTrue("still hot", state.thrifty)
+        val count = events.size
+        state.update(status = -1)
+        state.update(status = PowerManager.THERMAL_STATUS_CRITICAL)
+        assertEquals("unknown and duplicate readings do not undo the last callback", count, events.size)
+        state.update(status = PowerManager.THERMAL_STATUS_NONE)
+        assertEquals(listOf(120f, 60f, 60f, 60f, 120f, 60f, 60f, 60f, 120f), requests)
+        assertEquals(listOf(false, false, true, true, false, true, true, false, false),
+            events.filter { it.first == "device.power" }.map { it.second.getBoolean("lowPower") })
+        assertFalse(state.current("phone").getBoolean("lowPower"))
+        assertEquals("nominal", state.current("phone").getString("thermal"))
     }
 
     private fun change(other: Boolean? = null, quiet: Boolean? = null) = SoundRules.Change(other, quiet)

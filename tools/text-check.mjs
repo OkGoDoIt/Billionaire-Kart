@@ -295,7 +295,7 @@ async function fillWithLongest() {
   window.__canvases = async () => {
     window.__textLog.length = 0;
     race(1);
-    for (const name of [...typed.filter(Boolean), ...HANDLE_TITLES.map(t => `${t} ${numbers}`)]) for (const symbol of ['person', 'kb', null]) for (const [first, second] of [[name, names[0]], [names[0], name]]) tagArt({ person: true, symbol, first, second, color: '#ff4d6d' });
+    for (const name of [...typed.filter(Boolean), '雪のきつね🦊', 'الصقر', '🏎️'.repeat(16), ...HANDLE_TITLES.map(t => `${t} ${numbers}`)]) for (const symbol of ['person', 'kb', null]) for (const [first, second] of [[name, names[0]], [names[0], name]]) tagArt({ person: true, symbol, first, second, color: '#ff4d6d' });
     const tags = window.__textLog.splice(0).filter(r => r.ch <= 160 && r.text.trim().length > 2).map(r => ({ ...r, where: 'name tag' }));
     for (const t of trackNames) for (const racer of RACERS.slice(0, 3)) for (const o of [{ mode: 'race' }, { mode: 'race', estimated: true }, { mode: 'cup', cup, points: 60 }])
       await share.drawCard({ racer, rank: 8, fieldSize: 8, track: { id: trackId, name: t }, time, cc: 200, ...o });
@@ -415,7 +415,7 @@ async function screens() {
         if (opt.shots || faults.length) await page.screenshot({ path: join(outdir, `${name}-${tag.replace(/ /g, '-')}.jpg`), type: 'jpeg', quality: 80 });
       }
     }
-    if (place.name === 'computer' && !only) {
+    if (place.name === 'computer' && (!only || list.includes('race-friend'))) {
       const drawn = (await page.evaluate(() => window.__canvases())).filter(r => r.squash < 0.995 || r.off > 0 || r.offY > 0);
       for (const where of new Set(drawn.map(r => r.where))) {
         const list = drawn.filter(r => r.where === where).sort((a, b) => a.squash - b.squash || b.off + b.offY - a.off - a.offY), r = list[0]; bad++;

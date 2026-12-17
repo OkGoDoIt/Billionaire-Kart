@@ -211,10 +211,9 @@ export class RaceView {
     // The light sees some casters behind the driver. Keep their geometry in this pane's batch.
     const sun = this.gfx.sun, shadow = (this.cull || this.pickupFrustum) && this.gfx.shadowsOn ? sun.shadow : null;
     if (shadow) shadow.updateMatrices(sun);
-    this.cull?.before(cam, shadow?.camera);
+    if (this.cull) this.cull.before(cam, shadow?.camera); else cam.updateMatrixWorld();
     const lightFrustum = shadow?.getFrustum();
     if (this.pickupFrustum) {
-      if (!this.cull) cam.updateMatrixWorld();
       this.pickupFrustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
     }
     if (this.coinMesh) this._coins(cam.position, lightFrustum);
@@ -231,7 +230,6 @@ export class RaceView {
     }
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
-    cam.updateMatrixWorld();
     const pane = v.drawRect || v.rect;
     for (const kv of this.karts) {
       kv.rig.root.visible = kv.kart === own || (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3;

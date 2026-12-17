@@ -253,7 +253,11 @@ try {
   const [oA, oB] = await Promise.all([order(A), order(B)]);
   if (oA.join() !== oB.join() || oA.length < 2) fail(`results differ: A ${oA.join(', ')} / B ${oB.join(', ')}`);
   log('results:', oA.join(', '));
-  if (!(await B.locator('.ol-table .res-name small').allTextContents()).includes(NAME)) fail('B: A\'s typed name is not in the results');
+  const friend = await B.evaluate(name => {
+    const label = [...document.querySelectorAll('.ol-table .res-name')].find(n => n.firstChild.textContent === name);
+    return label?.querySelector('small')?.textContent;
+  }, NAME);
+  if (friend !== await B.evaluate(id => BK.RACERS.find(r => r.id === id).name, aRacer)) fail('B: the results must show the friend’s name first and their racer below');
   await shoot(A, '17-results-private');
   await press(A, '.ol-res .foot .btn.go');
   await A.waitForTimeout(400);

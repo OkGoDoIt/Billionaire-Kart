@@ -5,6 +5,7 @@ import { batchKart } from './kartbatch.js';
 import { buildKart, KART } from '../models/kart.js';
 import { buildItemModel, TRAIL_MODEL } from '../models/items.js';
 import { whiteTex } from './textures.js';
+import { canGo } from './canvasmem.js';
 import { drawSymbol, symbolWidth } from '../ui/symbols.js';
 import { whoIs } from '../game/who.js';
 import { clamp, lerp, damp, wrapAngle, easeOutCubic, smoothstep } from '../core/util.js';
@@ -46,8 +47,8 @@ const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: tru
 export const TAG_LAYER = 4;
 const TAG_Y = 2.42;   // the tag's foot, over the driver's head
 
-/* Name tags. Every tag in the running race is in TAGS; just before a camera draws them, the tags are sorted nearest
-   first and a tag that would land on a nearer one, or on that camera's own kart, fades out. Each camera keeps its own
+/* Name tags. Every tag in the running race is in TAGS; just before a camera draws them, the tags are sorted by driver and
+   distance and a tag that would land on one already shown, or on that camera's own kart, fades out. Each camera keeps its own
    fade per tag, so split-screen views declutter independently, and a fade (not a pop) keeps a bunched pack calm. */
 const TAGS = new Set(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(), _plans = new WeakMap();
 const TAG_FADE = 8, _edge = {};   // per second
@@ -101,11 +102,11 @@ let RULER = null;   // measures a name before its tag is drawn
 const INK = '#12142b', FACE = '"Luckiest Guy", "Arial Black", sans-serif', TAG_PX = 110;   // canvas pixels to the meter
 const LOOK = globalThis.BKTAG || 'C';
 /** Draws the tag for who is at the wheel (src/game/who.js). Returns the canvas. */
-export function tagArt({ person, symbol, first, second, color, away }) {
+export function tagArt({ person, symbol, first, second, color, away }, c = document.createElement('canvas')) {
   const ruler = (RULER ||= document.createElement('canvas').getContext('2d'));
   const width = (text, px) => { ruler.font = `${px}px ${FACE}`; return ruler.measureText(text).width; };
   const fit = (text, px, max) => Math.min(px, px * max / width(text, px));
-  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const g = c.getContext('2d');
   if (LOOK === 'A') {   // one line, a round badge before it
     const n = fit(first, 36, 330), s = second && fit(second, 22, 230), nw = width(first, n), sw = second ? width(second, s) + 12 : 0, bd = symbol ? 50 : 0;
     c.width = Math.ceil(nw + sw + bd + 40 + 6); c.height = 60;
@@ -168,6 +169,8 @@ export class KartView {
     this.tag = nameTag(); this.setWho(who(kart));
     this.tag.position.set(0, TAG_Y, 0); this.tag.layers.set(kart.isPlayer ? TAG_LAYER + 1 + kart.playerIndex : TAG_LAYER);
     rig.root.add(this.tag); this.tag.userData.view = this; TAGS.add(this);
+    // RaceView disposes the subtree, not KartView. Drop the tag now, before the next race needs the memory.
+    this.tag.userData.dispose = () => { TAGS.delete(this); this.tag.material.dispose(); };
     // soft contact shadow, used when real shadows are off (low quality, or three or more split-screen views)
     this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); this.blob.rotation.x = -Math.PI / 2; this.blob.renderOrder = 3; this.blob.visible = false; scene.add(this.blob);
     // spinning rainbow halo on the ground while the hype-cycle star is active — readable from any camera, at any size
@@ -200,7 +203,10 @@ export class KartView {
     this._whoKey = key;
     const mat = this.tag.material, c = tagArt(who), tex = new THREE.CanvasTexture(c), had = mat.map;
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    mat.map = tex; if (!had) mat.needsUpdate = true; had?.dispose();
+    // The staged upload can release the canvas. Repaint after context loss from the same short list of fields.
+    mat.map = canGo(tex, g => tagArt(who, g.canvas));
+    if (!had) mat.needsUpdate = true;
+    had?.dispose();
     this.tagW = c.width / TAG_PX; this.tagH = c.height / TAG_PX; this.tag.scale.set(this.tagW, this.tagH, 1);
   }
 
@@ -344,7 +350,12 @@ export class KartView {
     // beside the edge of the picture it slides in, as long as the kart itself can be seen
     tag.center.x = 0.5;
     const r = tagRect(camera, this.pos.x, this.pos.y + tag.position.y, this.pos.z, tag.scale.x / 2, tag.scale.y / 2, _edge, 0.5, 0);
-    if (r && Math.abs(r.x) < 1) { const in_ = r.l < -0.98 ? -0.98 - r.l : r.r > 0.98 ? 0.98 - r.r : 0; tag.center.x = clamp(0.5 - in_ / (r.r - r.l), 0, 1); }
+    if (!r || Math.abs(r.x) >= 1 || r.t > 1 || r.b < -1) { tag.visible = false; return; }
+    // Fit even sixteen wide letters on a narrow split. The kart itself anchors the plate at the nearest edge.
+    const width = Math.min(r.r - r.l, 1.96);
+    if (width < r.r - r.l) tag.scale.multiplyScalar(width / (r.r - r.l));
+    const left = clamp(r.x - width / 2, -0.98, 0.98 - width);
+    tag.center.x = (r.x - left) / width;
   }
 
   _ghost(on) {

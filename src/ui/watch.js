@@ -25,7 +25,6 @@ export class WatchPanel {
     this.list.addEventListener('click', e => { const li = e.target.closest('.wa-row'); const row = li && this.rows?.[+li.dataset.i]; if (row) onPick(row.kart); });
     hud.root.append(this.board, this.card);
     this.$ = { face: card.querySelector('.wa-face'), label: card.querySelector('.wa-who small'), name: card.querySelector('.wa-who b'), line: card.querySelector('.wa-who span') };
-    this.key = '';
   }
 
   /**
@@ -40,13 +39,13 @@ export class WatchPanel {
     this.card.classList.toggle('solo', !state.switchable);
     if (target) {
       const line = target.finished ? (target.time ? `${place(target.rank)} · ${fmtTime(target.time)}` : `Finished ${place(target.rank)}`) : `${place(target.rank)} · Lap ${target.lap}/${target.laps}`;
-      const name = target.me ? 'You' : nameHtml(target.who, true), key = `${target.kart.slot}|${name}|${line}`;
-      if (key !== this.cardKey) {
-        this.cardKey = key;
+      const key = `${target.kart.slot}|${line}`;
+      if (key !== this.cardKey || target.who !== this.cardDriver) {
+        this.cardKey = key; this.cardDriver = target.who;
         if ($.face.dataset.src !== target.kart.racer.portrait) { $.face.src = $.face.dataset.src = target.kart.racer.portrait; }
         this.card.style.setProperty('--wc', target.who.color);
         $.label.textContent = target.me ? 'Your kart' : 'Watching';
-        $.name.innerHTML = name;
+        $.name.innerHTML = target.me ? 'You' : nameHtml(target.who, true);
         $.line.innerHTML = line;
       }
     }

@@ -142,6 +142,7 @@
 .hud-talk div { min-width: 0; overflow-wrap: anywhere; }
 .hud-talk b { display: block; position: relative; font-family: var(--display); font-size: calc(var(--u) * 2.7 * var(--fit, 1)); letter-spacing: 0.03em; color: var(--hot); line-height: 1.1; padding-top: calc(var(--u) * 0.2); }
 .hud-talk div > span { display: block; position: relative; font-weight: 700; font-size: calc(var(--u) * 3.3); line-height: 1.16; }
+.who-name { unicode-bidi: isolate; }
 .hud-talk .who-name { display: inline-block; white-space: nowrap; }
 .hud-talk b small { font: 700 0.82em/1 var(--body); letter-spacing: 0; color: var(--ink); opacity: 0.72; white-space: nowrap; }
 /* who is driving (src/ui/symbols.js), before a name in a line of text */
@@ -157,7 +158,7 @@
 /* event feed, top-centre */
 .hud-feed { position: absolute; left: calc(50% + var(--hub-tl)); top: calc(var(--edge) + var(--safe-t)); transform: translateX(-50%); display: flex; flex-direction: column; gap: calc(var(--u) * 0.6); align-items: center; }
 .hud-feed-row { font-family: var(--body); font-weight: 500; font-size: calc(var(--u) * 2.7); background: rgba(11,13,32,0.72); padding: calc(var(--u) * 0.6) calc(var(--u) * 2); border-radius: calc(var(--u) * 3); width: max-content; max-width: calc(100cqw - var(--side) * 2); text-align: center; text-wrap: balance; line-height: 1.2; animation: hud-feed 0.25s ease-out; transition: opacity 0.3s; }
-.hud-feed-row b { font-weight: 700; color: var(--gold); }
+.hud-feed-row b { font-weight: 700; color: var(--gold); overflow-wrap: anywhere; }
 .hud-feed-row.out { opacity: 0; }
 
 .hud-wrong { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: calc(var(--u) * 9); color: var(--hot); opacity: 0; }

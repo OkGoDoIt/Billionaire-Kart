@@ -214,7 +214,9 @@ export class Hud {
     const $ = this.$; $.talkImg.src = racer.portrait; $.talkName.innerHTML = nameHtml(who, true); $.talkLine.textContent = line;
     $.talk.style.setProperty('--rc', hex(racer.color)); $.talk.classList.remove('show');
     // a name of very wide letters is set a little smaller, so that it keeps to one line
-    $.talkName.style.setProperty('--fit', 1); $.talkName.style.setProperty('--fit', Math.min(1, $.talkName.clientWidth / $.talkName.firstChild.offsetWidth));
+    $.talkName.style.setProperty('--fit', 1);
+    const width = $.talkName.clientWidth, full = $.talkName.firstChild.offsetWidth;
+    if (width && full > width) $.talkName.style.setProperty('--fit', width / full);
     void $.talk.offsetWidth; $.talk.classList.add('show');
     this._talkUntil = this.t + ms / 1000 + 0.6; clearTimeout(this._kt); this._kt = setTimeout(() => $.talk.classList.remove('show'), ms);
     return true;

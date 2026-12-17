@@ -65,3 +65,18 @@ Land them in three or four pull requests, not ten: rooms with Apple; Android; co
 - **Never test against the live server.** An installed app knows only the real one: the Windows check once opened an invitation there. On GitHub's runners the site's name must point to the machine itself, as `pf-windows` does now. Do not start the Apps workflow on an older commit of that branch.
 - Clean up only folders and processes that you started. One agent's cleanup deleted another's work folder.
 - Send the server only what the App Privacy answers cover. If Roger wants a Game Center name there, it has to be declared to Apple first, not disguised.
+
+## Integration notes after reports and phone controllers
+
+On December 16, a read-only comparison against the combined game at 0a7a1b84 found the conflicts below. Counts are for each branch against the same game independently. Expect different counts as each group lands. The existing branches are still the sources. Keep TV paused.
+
+| Order after 1.0.0 | Branch and tip | Direct conflicts | Carry forward |
+| --- | --- | ---: | --- |
+| 1 | pf-rooms e2545b66 | 3 | offline-shell.js, online.js, and platform-check.mjs. Keep the staged race start, player map, phone scanner, and private-room screen selection. Verify seat holding, room news, and links including the host rule for /r. |
+| 1 | pf-apple-system 9220d34e | 6 | Take the newer rooms code over its older duplicate. Keep both Apple view controllers’ problem queues, bridge events, and the checks for early audio and links. |
+| 2 | pf-android f7d0431d | 6 | Use the common rooms protocol. Keep Bridge.kt and MainActivity.kt problem recovery, disconnect handling, and the saved statistics switch. |
+| 3 | pf-gamecenter 0c4003df | 7 | Keep the retry queue for unsent times. A system alias must never become an online name or controller name. Check account change and erase with pending scores, and reconcile the page and native save limits. |
+| 3 | pf-couch e22612f1 | 15 | Start from the integrated pairing flow. Reconcile input, phone pages, screen ownership, app bundling, load reports, and the new checks. The trial Game Center merge is only a reference. |
+| 4 | pf-linux e64e2b06, pf-windows 8875392c, pf-mac 8f270be6 | 14 each | Linux already contains part of Windows. Keep the desktop problem queue, store build inputs, packaging, and current manual workflow triggers. Exclude the online identity file from cloud saves. |
+
+Check the current approval state before any store operation. Both 1.0.0 listings already have text and eight pictures per device class. Compare the new controller paragraph in the listing source with the saved text before review. Do not upload pictures twice. Build numbers for the stores must come from the first live reports release, after a real iPhone check. No review or release by an agent.

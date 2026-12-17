@@ -4,9 +4,11 @@
    always name the public site. Safe to import anywhere, including Node tools. */
 import P from '../platform/platform.js';
 import { shell, has } from '../platform/bridge.js';
+import { mirrorSet } from '../platform/store.js';
+import { readParty } from './party-code.js';
 
 /* Where a server lives beside the game: the live site, and the development server (server/README.md). */
-const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):52\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
+const LIVE = 'billionaire-kart.okgodoit.com', DEV = /^(localhost|127\.0\.0\.1):5[23]\d\d$/;   // 5210 by hand; the tools and sessions that start a server of their own take the others
 export { LIVE as SITE };
 /** The game runs from inside an app, not from the site. */
 const onDevice = P.mode === 'bundled';
@@ -27,20 +29,34 @@ export const keptAt = (P.mode !== 'bundled' && typeof location !== 'undefined' &
 /** Which other versions this device can load, as the server is told: 'any' that the site has, only the 'site's own, or 'none'. */
 export const canMove = () => (P.mode === 'web' ? 'any' : P.mode !== 'bundled' ? 'site' : !has('updates') ? 'none' : has('updates.kept') ? 'any' : 'site');
 
-const TOKEN = 'bk-player';
+/* Who plays online from an app is kept with the save, in the app's own store, which a phone's backup brings to a new phone and
+   to a game that is installed again; the web view's storage is lost with both. '' stands for a player who was deleted: not
+   the same as none, which would let an older note bring them back. A browser has its cookie, and none of this. */
+const TOKEN = 'bk-player', KEPT_TOKEN = 'billionaire-kart-v2:player';   // the first is where builds before this kept it, and still the second place to look
 let token = null;
+const tokenIn = text => { try { const t = JSON.parse(text)?.token; return typeof t === 'string' ? t : null; } catch { return null; } };
+function keepToken(value) {
+  token = value;
+  const text = JSON.stringify({ token: value });
+  for (const [k, v] of [[TOKEN, value], [KEPT_TOKEN, text]]) { try { localStorage.setItem(k, v); } catch { /* kept for this visit, and by the app */ } }
+  mirrorSet(KEPT_TOKEN, text);
+}
 if (onDevice) {
-  try { token = localStorage.getItem(TOKEN); } catch { /* no storage: a new guest each time */ }
-  // a player from a build of the app that still loaded the site: the app hands over the cookie it was given then
-  if (token === null && typeof shell?.player === 'string' && shell.player) token = shell.player;
+  token = tokenIn(shell?.save?.[KEPT_TOKEN]?.v);
+  if (token === null) {
+    try { token = localStorage.getItem(TOKEN); } catch { /* no storage: a new guest each time */ }
+    // a player from a build of the app that still loaded the site: the app hands over the cookie it was given then
+    if (token === null && typeof shell?.player === 'string' && shell.player) token = shell.player;
+    // the app takes it into its store as the game starts, with the save (store.js reconcile)
+    if (token !== null) try { localStorage.setItem(KEPT_TOKEN, JSON.stringify({ token })); } catch { /* the next session does it */ }
+  }
 }
 /** Who is playing, for a request that cannot carry a header (the tally's); null where the cookie says it. */
 export const playerToken = () => token;
 
 /** This player is gone from the server (src/core/erase.js): stop saying who it was. The next session makes a new one. */
 export function forgetPlayer() {
-  token = null;
-  try { if (onDevice) localStorage.setItem(TOKEN, ''); } catch { /* it names nobody any more */ }   // '' and not gone: else the app would hand the old one over again
+  if (onDevice) keepToken(''); else token = null;
 }
 
 /** fetch() on the server: '/api/…' or '/healthz'. */
@@ -58,18 +74,33 @@ export async function openSession(ms = 10000) {
     throw new Error(message);
   }
   const me = await res.json();
-  if (onDevice && typeof me.token === 'string') { token = me.token; try { localStorage.setItem(TOKEN, token); } catch { /* kept for this visit */ } }
+  if (onDevice && typeof me.token === 'string' && me.token !== token) keepToken(me.token);
   return me;
 }
-/** Straight on into online play, with no tap at the title: ?go=online, find, or create, with the room to go back to; or
-    just to the main menu (?go=menu). This is how a page carries on after it changed version (src/ui/online.js _old, exit).
-    { go, room } or null. */
+/** A room's code (src/ui/install.js has the same, with its letters). */
+export const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
+/** The room an address names, as ?room=BCDF or as a party code (?c=000-443, party-code.js), or ''. */
+export const roomIn = q => { const room = (q.get('room') || '').trim().toUpperCase(); return ROOM_RE.test(room) ? room : readParty(q.get('c'))?.room || ''; };
+/** How a link came about, where its address says so: Game Center's invitations carry the activity they are for (?a=). */
+export const howIn = q => (q.get('a') === 'bk.activity.friends' ? 'gamecenter' : undefined);
+/** The room an address or a scanned code names: https://…/r/BCDF (what Share sends), or one that roomIn reads. Any site's: the
+    same game is on a local server and in the apps. '' for none. */
+export function roomOf(url) {
+  try { const u = new URL(url), m = /^\/r\/([^/]+)\/?$/.exec(u.pathname), code = m ? m[1].toUpperCase() : ''; return ROOM_RE.test(code) ? code : roomIn(u.searchParams); } catch { return ''; }
+}
+/** Every place a ?go= link can name; src/platform/go.js opens them. 'create' is the website's word for 'friends'. */
+const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
+/** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
+    a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
+    Apple's Games app began (?c=) is a room to open. { go, room, party, how, track, cc } or null. */
 export function goLink(q) {
-  const go = q.get('go'), room = (q.get('room') || '').trim().toUpperCase();
-  return ['online', 'find', 'create', 'menu'].includes(go) ? { go, ...(/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(room) ? { room } : {}) } : null;
+  const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc'), how = howIn(q);
+  if (!PLACES.includes(go)) return null;
+  return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
+    ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
 /** The address goLink reads. */
-export const goQuery = ({ go, room } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room ? { room } : {}) });
+export const goQuery = ({ go, room, party } = {}) => '?' + new URLSearchParams({ go: go || 'online', ...(room && { room }), ...(party && { c: party }) });
 
 /** A kept version keeps its way back into the room in the address, so a reload carries on there. */
 export const keepAddress = room => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room })); };

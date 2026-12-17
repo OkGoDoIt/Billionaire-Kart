@@ -4,7 +4,7 @@
      ?fly=1 (with the above) parks the camera on the track; ?fly=top is an aerial view
      ?view=kart&r=elon,sam is a turntable of kart models
      ?debug=audio shows the state of the sound engine in a corner (for checking phones)
-     ?go=create|find|online, ?race=<track>, ?racer=<id>, ?get=app are the website's links into the game
+     ?go=<place> (src/platform/go.js), ?race=<track>, ?racer=<id>, ?get=app are the links into the game from the website and the apps
      ?debug=motion shows the motion sensor's recent peaks and the flick count (for tuning flick to trick) */
 import * as THREE from 'three';
 import { App } from './game/app.js';
@@ -17,7 +17,9 @@ import { makeRng } from './core/util.js';
 import { track, askApp } from './core/tally.js';
 import { markAddress } from './core/links.js';
 import P from './platform/platform.js';
-import { goLink, hasServer, keptAt, keepAddress } from './core/server.js';
+import { notify } from './platform/bridge.js';
+import { goLink, roomIn, hasServer, keptAt, keepAddress } from './core/server.js';
+import { goTo } from './platform/go.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -31,7 +33,13 @@ function loadTimes() {
 }
 boot.step(3);                                                   // the code has arrived
 addEventListener('error', () => boot.fail(), { once: true });   // anything thrown before the title still says so
-const q = new URLSearchParams(location.search);
+const q = new URLSearchParams(location.search), go = goLink(q);
+if (go) q.delete('track');   // the Time Trial it names, not a race to develop on
+if (q.get('c')?.includes('-')) {   // Apple's way of naming a room or a party (src/core/party-code.js), not a friend's challenge
+  const room = roomIn(q);
+  q.delete('c'); if (room) q.set('room', room);
+  history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+}
 // inside an app there is no address bar to leave the development race loop by: only the apps' own smoke test (auto=1)
 // may start it, and a shared track page's forward (/t/<id>/ → ?track=) goes to the title instead
 if (P.native && q.get('auto') !== '1' && ['track', 'r', 'fly', 'auto'].some(k => q.has(k))) {
@@ -126,12 +134,12 @@ if (q.get('view') === 'kart') {
   await up;
   boot.step(5);
   app.run();
-  // ?go=: straight on into online play. The website's links say it (a room to share, a race with strangers), and so does
+  // ?go=: straight on to one place. The website's links say it (a room to share, a race with strangers), and so does
   // a page that has just reloaded itself for a new version (Online#_old), with the room to go back to.
-  const go = goLink(q), race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
+  const race = TRACKS.find(t => t.id === q.get('race')), racer = RACER_BY_ID[q.get('racer')];
   if (go) {
     q.delete('room');
-    app.menus.reset('main'); if (go.go !== 'menu') app.goOnline(go);
+    goTo(app, go);
     // a reload ended full screen, and only a tap may start it again: the first one does, as the title's would have
     if (matchMedia('(pointer: coarse)').matches && P.fullscreen.supported) addEventListener('pointerup', () => app.fullscreen(true), { once: true, capture: true });
   }
@@ -147,9 +155,15 @@ if (q.get('view') === 'kart') {
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
   markAddress();
+  import('./platform/paste.js').then(m => m.startPaste(app)).catch(() => {});   // a friend's message, pasted, opens their room
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});
+  /** What an app hears once the title is up, for its own menus and notices (docs/native/amendments-rooms.md). */
+  const forApp = () => {
+    if (P.has('rooms') && !app.online?.room) notify('room.state', { room: null });   // what it showed of an earlier one is over
+    if (P.has('shortcuts')) import('./platform/shortcuts.js').then(m => m.startShortcuts(app)).catch(() => {});
+  };
   // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
-  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) app.titleUp(); track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) { app.titleUp(); forApp(); } track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
 }

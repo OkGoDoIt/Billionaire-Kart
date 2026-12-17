@@ -636,4 +636,113 @@ public sealed class RoomTests(TestApp app)
         Assert.True(seen.MemberOf(a.Id).IsNull("name"));
         Assert.DoesNotContain("Only For Friends", seen.GetRawText());
     }
+
+    [Fact]
+    public async Task A_name_comes_along_with_create_and_join()
+    {
+        await using var a = await app.NewGamer(); await using var b = await app.NewGamer(); await using var c = await app.NewGamer();
+        await a.Send(new { t = "create", name = "  Sam \n the First " });
+        var room = await a.Room(_ => true);
+        Assert.Equal("Sam the First", room.MemberOf(a.Id).Str("name"));
+        Assert.Equal((8, 1_200_000), (room.Int("capacity"), room.Int("holdMs")));
+        await b.Send(new { t = "join", code = Code(room), name = "Andy" });
+        // the first that anyone hears of them is the name
+        Assert.Equal("Andy", (await a.Room(r => r.Arr("members").Count() == 2)).MemberOf(b.Id).Str("name"));
+        await c.Send(new { t = "find", name = "Nobody" });
+        Assert.True((await c.Room(_ => true)).MemberOf(c.Id).IsNull("name"));
+    }
+
+    [Fact]
+    public async Task A_party_from_Apples_Games_app_gets_one_room()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "2", ["RoomIdleMinutes"] = "1" });
+        await using var a = await app.NewGamer(); await using var b = await app.NewGamer(); await using var c = await app.NewGamer();
+        // both at once: one opens it, the other comes in
+        await Task.WhenAll(a.Send(new { t = "create", party = "2CF-GHJ" }), b.Send(new { t = "create", party = "2CF-GHJ" }));
+        var room = await a.Room(r => r.Arr("members").Count() == 2);
+        Assert.Equal(Code(room), Code(await b.Room(r => r.Arr("members").Count() == 2)));
+        await c.Send(new { t = "create", party = "2CF-GHJ" });
+        Assert.Equal("full", (await c.Next("err")).Str("code"));
+        // not a party code: a room of one's own, as ever
+        foreach (var odd in new[] { "2CF-GH", "ABE-DEF", "BCDF", "2CF-GHJ-2CF" })
+        {
+            await c.Send(new { t = "create", party = odd });
+            Assert.Single((await c.Room(_ => true)).Arr("members"));
+        }
+        // nobody needs many at once
+        for (int i = 2; i < 7; i++) { await c.Send(new { t = "create", party = $"2CF-GH{i}" }); await c.Room(_ => true); }
+        await c.Send(new { t = "create", party = "2CF-GH9" });
+        Assert.Equal("rate", (await c.Next("err")).Str("code"));
+    }
+
+    [Fact]
+    public async Task Rooms_nearby_show_to_their_own_network_only()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "3", ["SeatHoldSeconds"] = "1", ["RoomIdleMinutes"] = "1" });
+        static string[] Codes(JsonElement near) => [.. near.Arr("rooms").Select(r => r.Str("code")!)];
+        async Task<(Gamer Host, string Code)> Open(string from, string name, bool show = true)
+        {
+            var g = await app.NewGamer(from: from);
+            await g.Send(new { t = "create", name });
+            var code = Code(await g.Room(_ => true));
+            await g.Send(new { t = "near", show });
+            return (g, code);
+        }
+        async Task<JsonElement> Look(string from)
+        {
+            await using var g = await app.NewGamer(from: from);
+            await g.Send(new { t = "near", look = true });
+            return await g.Next("near");
+        }
+        const string home = "198.51.100.7";
+        var (sam, code) = await Open(home, "Sam");
+        await using var _s = sam;
+        await sam.Send(new { t = "racer", id = "elon" });
+        await sam.Room(r => r.MemberOf(sam.Id).Str("racer") == "elon");
+
+        // at home it shows, with who, as whom, and how many; next door, on a carrier, and with no address it does not
+        var row = Assert.Single((await Look(home)).Arr("rooms"));
+        Assert.Equal((code, "Sam", "elon", 1, "lobby"), (row.Str("code"), row.Str("name"), row.Str("racer"), row.Int("members"), row.Str("phase")));
+        Assert.Empty(Codes(await Look("198.51.100.8")));
+        await using (var lost = await app.NewGamer()) { await lost.Send(new { t = "near", look = true }); Assert.Empty(Codes(await lost.Next("near"))); }
+
+        // whoever looks hears of changes: another room, the switch, a full one, strangers' races never
+        await using var eve = await app.NewGamer(from: home);
+        await eve.Send(new { t = "near", look = true });
+        Assert.Equal([code], Codes(await eve.Next("near")));
+        var (kim, kims) = await Open(home, "Kim");
+        Assert.Equal([code, kims], Codes(await eve.Next("near")));
+        await kim.Send(new { t = "near", show = false });
+        Assert.Equal([code], Codes(await eve.Next("near")));
+        await using var stranger = await app.NewGamer(from: home);
+        await stranger.Send(new { t = "find" }); await stranger.Room(_ => true); await stranger.Send(new { t = "near", show = true });
+        await kim.Send(new { t = "join", code }); await kim.Room(r => Code(r) == code);
+        Assert.Equal(2, Assert.Single((await eve.Next("near")).Arr("rooms")).Int("members"));
+        await stranger.Send(new { t = "join", code }); await stranger.Room(r => Code(r) == code);
+        Assert.Empty(Codes(await eve.Next("near")));
+        await stranger.Send(new { t = "leave" }); await kim.Send(new { t = "leave" });
+        Assert.Equal([code], Codes(await eve.Next("near")));
+
+        // the same home over IPv6 counts by its /64; a guest cannot switch the host's room on or off
+        var (six, sixth) = await Open("2001:db8:1:2:aaaa::1", "Six");
+        await using var _x = six;
+        Assert.Equal([sixth], Codes(await Look("2001:db8:1:2:bbbb::9")));
+        Assert.Empty(Codes(await Look("2001:db8:1:3:bbbb::9")));
+        await kim.Send(new { t = "join", code }); await kim.Room(r => Code(r) == code); await kim.Send(new { t = "near", show = false });
+        Assert.Equal([code], Codes(await Look(home)));
+        await kim.DisposeAsync();
+
+        // a host who is gone takes the room off the list, though their seat and the room wait on
+        await using (var two = (await Open("198.51.100.20", "Two")).Host) { two.Abort(); await Task.Delay(1500); Assert.Empty(Codes(await Look("198.51.100.20"))); }
+
+        // four rooms on one address are no living room
+        var more = new List<Gamer>();
+        for (int i = 0; i < 3; i++) more.Add((await Open(home, "R" + i)).Host);
+        Assert.Empty(Codes(await Look(home)));
+        await more[0].Send(new { t = "leave" });
+        Assert.Equal(3, Codes(await Look(home)).Length);
+        foreach (var g in more) await g.DisposeAsync();
+        await app.UseSettings(new() { ["NearbyRoomsMax"] = "0" });
+        Assert.Empty(Codes(await Look(home)));
+    }
 }

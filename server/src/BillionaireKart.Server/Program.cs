@@ -96,6 +96,7 @@ builder.Services.AddSingleton<PadRelay>();
 builder.Services.AddSingleton<Cities>();
 builder.Services.AddSingleton<Networks>();
 builder.Services.AddHostedService<CityRefresh>();
+builder.Services.AddHostedService<Nearby>();
 builder.Services.AddHostedService<RoomTicker>();
 // After the ticker, so it stops first (see ShutdownDrain). The host's own stop budget covers the longest drain
 // plus closing sockets, and stays under systemd's TimeoutStopSec=30.
@@ -184,6 +185,7 @@ app.MapGet("/healthz", async (RoomManager rooms, RaceVersion version, Cities cit
     Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month, problems = await problems.GetAsync() }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
+InviteApi.Map(app);
 TallyApi.Map(app);
 ProblemApi.Map(app);
 EraseApi.Map(app);

@@ -27,7 +27,7 @@
        a key there: the remote's buttons with the remote alone, the controller's with one connected. With the remote
        alone the kart accelerates by itself, Down brakes, Left steers, and Back pauses; a controller turns that off.
      - links (W3): a room link through link.open lands on the online join flow with its code (from a menu at once, from
-       the title after its tap); a track link opens Quick Race's racer select on that track; a #moved= link opens
+       the title); a track link opens Quick Race's racer select on that track; a #moved= link opens
        "Bring in your progress?", whose Bring it in merges (counts, the save, the app's copy, ghosts) and whose Not now
        changes nothing; a damaged link, or one with nothing to bring, shows nothing; the launch link is taken once, and
        a link sent during boot is kept; a link during a race waits for the race to end; one held through a Quick Race
@@ -80,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs); --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -114,7 +114,7 @@ function fakeShell(cfg) {
   window.BKShell = {
     v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
-    bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets, ...cfg.more,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       // The title's menu exists while its race is still being built. Check sound on the first drawn title.
@@ -668,11 +668,8 @@ async function deviceCases() {
   }
   {
     // told it is out of date on the way in from a room link: progress, then the new version with the room to go to
-    const c = await open({ shell: device({ launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'old' }) });
+    const c = await open({ shell: device({ launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'old' }), first: ['title', 'online'] });
     const { page } = c;
-    await wait(page, 800);
-    ok(/to join room BCDF/.test(await words(page)), 'device copy: a room link waits for the tap on the title');
-    await page.keyboard.press('Enter');
     ok(await state(page, 'updating'), 'device copy, out of date: the hub says it is updating');
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'update.progress', data: { done: 1048576, total: 3145728 } }));
     await wait(page, 300);
@@ -703,9 +700,8 @@ async function deviceCases() {
   // which other versions an app can load, as it tells the server: none for a store build, the site's own for one whose
   // shell only knows that, any for one that can fetch the kept ones too, and then it is asked for that one
   for (const [caps, move] of [[['store', 'links'], 'none'], [['store', 'links', 'updates'], 'site'], [['store', 'links', 'updates', 'updates.kept'], 'any']]) {
-    const c = await open({ shell: device({ caps, launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'kept' }) });
+    const c = await open({ shell: device({ caps, launchUrl: '/?room=BCDF', hold: ['update.get'] }), route: fakes({ hello: 'kept' }), first: ['title', 'online'] });
     const { page } = c;
-    await wait(page, 800); await page.keyboard.press('Enter');
     await page.waitForFunction(() => ['updating', 'store', 'stuck'].includes(BK.app.online?.state), null, { timeout: 15000 }).catch(() => {});
     const hello = await page.evaluate(() => __socks[0].sent[0]), ask = (await updates(page))[0];
     ok(hello.move === move && hello.to === 'BCDF' && (move !== 'any' ? !ask : JSON.stringify(ask.args) === JSON.stringify({ race: 'aaaaaaaaaaaaaa', at: '/v/aaaaaaaaaaaaaa/' })), `device copy: hello says move "${hello.move}" and where it is headed` + (ask ? `, and the app is asked for ${JSON.stringify(ask.args)}` : ''));
@@ -996,12 +992,16 @@ async function awayCases() {
 }
 
 const SKIP = Symbol('skip');
+/* cases in files of their own (tools/platform-cases/), handed the tools above */
+const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
+const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
+  if (ONLY === 'rooms') { await rooms(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -1426,13 +1426,9 @@ try {
     const c = await open({ shell: {} });
     const { page } = c;
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=bcdf', source: 'scheme' } }));
-    // the page listens once the title's race is ready, and the link is kept until then
-    await page.waitForFunction(() => /join room BCDF/.test(document.querySelector('.press')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
-    ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'title' && /join room BCDF/.test(document.querySelector('.press').textContent) && !BK.app.online),
-      'room link on the title: the title says it will join room BCDF and waits for the tap');
-    await page.keyboard.press('Enter');
+    // The app keeps a link received while the title is loading and opens it as soon as it can.
     await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'online', null, { timeout: 20000 }).catch(() => {});
-    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'room link, after the tap: the online hub, joining BCDF');
+    ok(await page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'room link on the title: straight into the online hub, joining BCDF');
     await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=QRST', source: 'universal' } }));
     await page.waitForFunction(() => BK.app.online?.pendingJoin === 'QRST', null, { timeout: 30000 }).catch(() => {});
@@ -2269,7 +2265,7 @@ try {
         ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
         ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
         ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
-        ['a phone app opened by a room link', { form: 'phone', launchUrl: '/?room=WXZB' }, true, false, 'Tap to join room WXZB'],
+        ['a phone app opened by a challenge', { form: 'phone', launchUrl: '/?c=abcdefghij' }, true, false, 'Tap to start'],
         ['a phone browser', null, true, false, 'Tap to start'],
       ]) {
         const c = await open({ shell, phone, passes: true });
@@ -2379,6 +2375,7 @@ try {
   }
   await nameCases();
   await pickCases();
+  await rooms();
   await servicesCases();
   await menubarCases();
   await awayCases();

@@ -99,4 +99,57 @@ public sealed class ShareTests(TestApp app)
         Assert.Equal(HttpStatusCode.TooManyRequests, (await Post(http, cookie, Form(id + "z"))).StatusCode);
         await app.UseSettings();
     }
+
+    [Fact]
+    public async Task A_room_link_is_an_invitation()
+    {
+        await app.UseSettings();
+        var http = app.Http();
+        await using var host = await app.NewGamer();
+        await host.Send(new { t = "create", name = "Sam <b>&" });
+        var code = (await host.Room(_ => true)).Str("code")!;
+        await host.Send(new { t = "racer", id = "trump" });
+        await host.Room(r => r.MemberOf(host.Id).Str("racer") == "trump");
+
+        // an app that makes previews: who invites, the code, and a picture whose address is of what it shows
+        async Task<(string Page, string Image)> Card() { var page = await (await Get(http, $"/r/{code.ToLowerInvariant()}?i=abcdefgh", ApplePreview)).Content.ReadAsStringAsync(); return (page, System.Text.RegularExpressions.Regex.Match(page, "og:image\" content=\"http://[^/]+(/[^\"]+)").Groups[1].Value); }
+        var (page, image) = await Card();
+        Assert.Contains("<meta property=\"og:title\" content=\"Sam &lt;b&gt;&amp; wants to race you\">", page);
+        Assert.Contains($"<meta property=\"og:description\" content=\"Join room {code} in Billionaire Kart.\">", page);
+        Assert.DoesNotContain("location.replace", page);
+        Assert.DoesNotContain("og:url", page);
+        var res = await Get(http, image, ApplePreview);
+        Assert.Equal("image/jpeg", res.Content.Headers.ContentType!.MediaType);
+        Assert.InRange((await res.Content.ReadAsByteArrayAsync()).Length, 40_000, 300_000);
+        // another racer or name is another picture; someone else coming in is not
+        await using var guest = await app.NewGamer();
+        await guest.Send(new { t = "join", code }); await guest.Room(_ => true);
+        Assert.Equal(image, (await Card()).Image);
+        await host.Send(new { t = "racer", id = "sam" });
+        await guest.Room(r => r.MemberOf(host.Id).Str("racer") == "sam");
+        Assert.NotEqual(image, (await Card()).Image);
+
+        // a person goes on into the game, with which sending of the link it was
+        Assert.Contains($"location.replace(\"/play?room={code}\\u0026i=abcdefgh\")", await (await Get(http, $"/r/{code}?i=abcdefgh", Safari)).Content.ReadAsStringAsync());
+
+        // no such room, or one of strangers: the card says so, the game still opens, and there is no picture
+        await using var stranger = await app.NewGamer();
+        await stranger.Send(new { t = "find" });
+        var open = (await stranger.Room(_ => true)).Str("code")!;
+        foreach (var gone in new[] { open, code == "ZZZZ" ? "ZZZX" : "ZZZZ" })
+        {
+            Assert.Contains("That room has closed", await (await Get(http, $"/r/{gone}", ApplePreview)).Content.ReadAsStringAsync());
+            Assert.Contains($"/play?room={gone}", await (await Get(http, $"/r/{gone}", Safari)).Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await Get(http, $"/r/{gone}.jpg", ApplePreview)).StatusCode);
+        }
+        Assert.Equal("/", (await Get(http, "/r/nonsense", Safari)).Headers.Location!.ToString());
+    }
+
+    [Theory]
+    [InlineData("Roger", "Roger")]
+    [InlineData("Sam \U0001F680", "Sam")]
+    [InlineData("José", "José")]
+    [InlineData("Саша", null)]
+    [InlineData("\U0001F680", null)]
+    public void A_name_is_drawn_when_the_lettering_has_it(string name, string? drawn) => Assert.Equal(drawn, BillionaireKart.Server.Web.InviteCard.Drawable(name));
 }

@@ -138,6 +138,8 @@
   .panel.records { width: 100%; padding: calc(var(--u) * 1.8) calc(var(--u) * 1.6); }
   .records table { font-size: calc(var(--u) * 1.75); }
   .records th, .records td { padding: calc(var(--u) * 1.1) calc(var(--u) * 0.6); }
+  .records th.rec-board span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* no room for the word: the trophies say it */
+  .records .rec-board { padding-left: calc(var(--u) * 0.2); }
   .records table:has(thead th:nth-child(6)) { font-size: calc(var(--u) * 1.6); }   /* with a fifth column of times (Class unknown) */
   .records table:has(thead th:nth-child(6)) :is(th, td) { padding-inline: calc(var(--u) * 0.3); }
 

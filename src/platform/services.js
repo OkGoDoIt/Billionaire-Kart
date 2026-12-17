@@ -3,8 +3,10 @@
    so what a player earns in any app is kept for the day its service arrives. There an achievement is recorded in
    the save as a numeric stats key, 'ach:<id>' = when it was earned, and each racer finished with as 'racer:<id>' = how many
    races; numeric stats survive every copy of the game and every merge (architecture D2g). The app hears of each
-   recorded achievement once per page load, and of a new Time Trial best at 150cc as it is set, only when it offers a
-   game service ('services' and its sub-capability) that says the player is signed in; it keeps its own list, so hearing again does no harm.
+   recorded achievement once per page load, only when it offers a game service ('services' and its sub-capability) that
+   says the player is signed in; it keeps its own list, so hearing again does no harm. It hears of every finished Time
+   Trial at 150cc, signed in or not: a friend's challenge counts each try, the board keeps the best of them, and the app
+   keeps a time until somebody is signed in.
    A leaderboard only ever hears of a race finished in this page load, never of a time already in the save.
    In a browser every method here does nothing: the save gains no keys and nothing is sent. */
 import { shell, has, request, notify, on } from './bridge.js';
@@ -28,13 +30,14 @@ export class Services {
   constructor(app) {
     this.app = app;
     this.native = !!shell && P.native;   // inside an app: record (sending also needs its game service)
-    this.kind = null; this.signedIn = false; this.alias = null;
+    this.kind = null; this.signedIn = false; this.alias = null; this.challenges = false;
     this.sent = new Set();          // achievements the app has heard of in this page load
     this.told = new Map();          // id -> the last progress percent the app heard
     this.raceCache = null;          // the app.state object for the race on screen (handed over every frame)
     if (!this.native || !has('services')) return;
-    on('services.changed', d => this._status(d));
-    request('services.status', {}).then(r => { if (r.ok) this._status(r.value); });
+    let changed = false;
+    on('services.changed', d => { changed = true; this._status(d); });
+    request('services.status', {}).then(r => { if (!changed && r.ok) this._status(r.value); });
   }
 
   /* ---------- the game service ---------- */
@@ -45,6 +48,8 @@ export class Services {
     if (!d || typeof d !== 'object') return;
     if (typeof d.kind === 'string') this.kind = d.kind;
     this.alias = typeof d.alias === 'string' ? d.alias : null;
+    this.challenges = d.challenges === true;
+    this.challengeBoards = Array.isArray(d.challengeBoards) ? new Set(d.challengeBoards) : null;
     const was = this.signedIn;
     this.signedIn = d.signedIn === true;
     // signed out: whoever signs in next (another player, perhaps) hears of everything again
@@ -59,6 +64,12 @@ export class Services {
     if (args.view === 'leaderboard' && board) args.board = String(board);
     return (await request('services.show', args)).ok;
   }
+  /** The board of a track at a class ('tt150_<track>'), when its times can be seen now; else null. */
+  boardOf(trackId, cc = LEADERBOARD_CC) { return this._can('services.leaderboards') && cc === LEADERBOARD_CC && Number.isFinite(TRIAL_FLOOR_MS[trackId]) ? boardId(trackId) : null; }
+  /** Can friends be challenged to beat a time on a board? */
+  canChallenge(board) { return this.challenges && this._can('services.challenges') && (!this.challengeBoards || this.challengeBoards.has(board)); }
+  /** Open the service's own screen to challenge friends on a board. True if it opened. */
+  async challenge(board) { return this.canChallenge(board) && (await request('services.challenge', { board: String(board) })).ok; }
 
   /* ---------- the save ---------- */
 
@@ -135,8 +146,8 @@ export class Services {
     if (this._record(this._raceRows(counters))) this.app.save.write();
   }
   /** A local race finished (App._finishRace, before it writes the save): the racers finished with, every check, and a
-      new Time Trial best for the leaderboard. `best` is the fastest local human's line when it set the track's best. */
-  raceDone(session, results, best = null) {
+      Time Trial's time for the leaderboard. */
+  raceDone(session, results) {
     this.raceCache = null;
     if (!this.native) return;
     const cfg = session.config, d = this._data, counters = session.ach;
@@ -144,11 +155,11 @@ export class Services {
     for (const r of results) if (r.isPlayer && !r.estimated) d.stats[RACER + r.racer.id] = (d.stats[RACER + r.racer.id] || 0) + 1;
     this._record(this._raceRows(counters, results));
     this._saveRows();
-    // the leaderboard: a Time Trial best at its class, set just now on this screen, and not faster than anyone could drive
+    // the leaderboard: a Time Trial at its class, finished just now on this screen, and not faster than anyone could drive
     const floor = TRIAL_FLOOR_MS[cfg.trackId];
-    if (best && cfg.mode === 'timetrial' && (cfg.cc || 150) === LEADERBOARD_CC && Number.isFinite(best.time) && !best.estimated && Number.isFinite(floor) && has('services') && has('services.leaderboards')) {   // signed in or not: the app keeps it for the player
-      const value = Math.round(best.time * 1000);
-      if (value >= floor) notify('leaderboard.submit', { board: boardId(cfg.trackId), value });
+    if (cfg.mode === 'timetrial' && (cfg.cc || 150) === LEADERBOARD_CC && Number.isFinite(floor) && has('services') && has('services.leaderboards')) {
+      const value = Math.round(Math.min(...results.filter(r => r.isPlayer && !r.estimated && Number.isFinite(r.time)).map(r => r.time)) * 1000);
+      if (Number.isFinite(value) && value >= floor) notify('leaderboard.submit', { board: boardId(cfg.trackId), value });
     }
   }
   /** A cup finished (App.gpNext, after the trophy is recorded). */

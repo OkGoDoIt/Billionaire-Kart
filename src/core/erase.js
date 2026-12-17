@@ -16,6 +16,7 @@ export async function deleteOnlineData(app) {
     if (!res.ok) throw new Error('delete ' + res.status);
   });
   forgetPlayer();
+  if (has('services.forget')) notify('services.forget');   // no more retries for this player's outstanding scores
   if (has('cloudSave')) notify('cloud.forget');   // what says that this player's devices are one person's, on all of them
   if (app.online) app.online.me = null;
   app.save.roomName = null;   // the name typed for friends' rooms

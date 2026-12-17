@@ -253,12 +253,12 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         #else
         let fakeGameCenter = false
         #endif
-        _ = (rooms, invites)
-        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
-        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameRoot.appendingPathComponent("assets/icons/icon-180.png")) { [weak self] url in
+        let open: (URL) -> Void = { [weak self] url in
             NSApp.activate()
             self?.receiveLink(url)
         }
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter, rooms: rooms, invites: invites, open: open)
+        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameRoot.appendingPathComponent("assets/icons/icon-180.png"), open: open)
 
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
         bridge.onNotice("app.quit", cap: "quit") { _ in NSApp.terminate(nil) }

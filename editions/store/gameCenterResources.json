@@ -583,6 +583,346 @@
         "vendorIdentifier": "bk.ach.diversified"
       }
     ],
+    "challengeLeaderboardRelationships": {
+      "bk.challenge.tt150_silicon_valley": [
+        {
+          "leaderboardLocalID": "bk.tt150_silicon_valley",
+          "localID": "bk.challenge.tt150_silicon_valley-board"
+        }
+      ],
+      "bk.challenge.tt150_bliss_hills": [
+        {
+          "leaderboardLocalID": "bk.tt150_bliss_hills",
+          "localID": "bk.challenge.tt150_bliss_hills-board"
+        }
+      ],
+      "bk.challenge.tt150_crypto_cove": [
+        {
+          "leaderboardLocalID": "bk.tt150_crypto_cove",
+          "localID": "bk.challenge.tt150_crypto_cove-board"
+        }
+      ],
+      "bk.challenge.tt150_datacenter_dash": [
+        {
+          "leaderboardLocalID": "bk.tt150_datacenter_dash",
+          "localID": "bk.challenge.tt150_datacenter_dash-board"
+        }
+      ],
+      "bk.challenge.tt150_capitol_hill": [
+        {
+          "leaderboardLocalID": "bk.tt150_capitol_hill",
+          "localID": "bk.challenge.tt150_capitol_hill-board"
+        }
+      ],
+      "bk.challenge.tt150_burning_circuit": [
+        {
+          "leaderboardLocalID": "bk.tt150_burning_circuit",
+          "localID": "bk.challenge.tt150_burning_circuit-board"
+        }
+      ],
+      "bk.challenge.tt150_mars_colony": [
+        {
+          "leaderboardLocalID": "bk.tt150_mars_colony",
+          "localID": "bk.challenge.tt150_mars_colony-board"
+        }
+      ],
+      "bk.challenge.tt150_singularity_speedway": [
+        {
+          "leaderboardLocalID": "bk.tt150_singularity_speedway",
+          "localID": "bk.challenge.tt150_singularity_speedway-board"
+        }
+      ],
+      "bk.challenge.tt150_davos": [
+        {
+          "leaderboardLocalID": "bk.tt150_davos",
+          "localID": "bk.challenge.tt150_davos-board"
+        }
+      ],
+      "bk.challenge.tt150_international_waters": [
+        {
+          "leaderboardLocalID": "bk.tt150_international_waters",
+          "localID": "bk.challenge.tt150_international_waters-board"
+        }
+      ],
+      "bk.challenge.tt150_coworking": [
+        {
+          "leaderboardLocalID": "bk.tt150_coworking",
+          "localID": "bk.challenge.tt150_coworking-board"
+        }
+      ],
+      "bk.challenge.tt150_boring_tunnel": [
+        {
+          "leaderboardLocalID": "bk.tt150_boring_tunnel",
+          "localID": "bk.challenge.tt150_boring_tunnel-board"
+        }
+      ],
+      "bk.challenge.tt150_cupertino": [
+        {
+          "leaderboardLocalID": "bk.tt150_cupertino",
+          "localID": "bk.challenge.tt150_cupertino-board"
+        }
+      ]
+    },
+    "challengeLocalizations": {
+      "bk.challenge.tt150_silicon_valley": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_silicon_valley-en-US",
+          "locale": "en-US",
+          "name": "Silicon Valley Circuit"
+        }
+      ],
+      "bk.challenge.tt150_bliss_hills": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_bliss_hills-en-US",
+          "locale": "en-US",
+          "name": "Bliss Hills"
+        }
+      ],
+      "bk.challenge.tt150_crypto_cove": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_crypto_cove-en-US",
+          "locale": "en-US",
+          "name": "Crypto Cove"
+        }
+      ],
+      "bk.challenge.tt150_datacenter_dash": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_datacenter_dash-en-US",
+          "locale": "en-US",
+          "name": "Datacenter Dash"
+        }
+      ],
+      "bk.challenge.tt150_capitol_hill": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_capitol_hill-en-US",
+          "locale": "en-US",
+          "name": "Capitol Hill Climb"
+        }
+      ],
+      "bk.challenge.tt150_burning_circuit": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_burning_circuit-en-US",
+          "locale": "en-US",
+          "name": "Burning Circuit"
+        }
+      ],
+      "bk.challenge.tt150_mars_colony": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_mars_colony-en-US",
+          "locale": "en-US",
+          "name": "Mars Colony"
+        }
+      ],
+      "bk.challenge.tt150_singularity_speedway": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_singularity_speedway-en-US",
+          "locale": "en-US",
+          "name": "Singularity Speedway"
+        }
+      ],
+      "bk.challenge.tt150_davos": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_davos-en-US",
+          "locale": "en-US",
+          "name": "Davos Circuit"
+        }
+      ],
+      "bk.challenge.tt150_international_waters": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_international_waters-en-US",
+          "locale": "en-US",
+          "name": "International Waters"
+        }
+      ],
+      "bk.challenge.tt150_coworking": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_coworking-en-US",
+          "locale": "en-US",
+          "name": "WeWere Memorial"
+        }
+      ],
+      "bk.challenge.tt150_boring_tunnel": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_boring_tunnel-en-US",
+          "locale": "en-US",
+          "name": "Boring Tunnel GP"
+        }
+      ],
+      "bk.challenge.tt150_cupertino": [
+        {
+          "description": "The fastest Time Trial at 150cc wins.",
+          "localID": "bk.challenge.tt150_cupertino-en-US",
+          "locale": "en-US",
+          "name": "Cupertino Circuit"
+        }
+      ]
+    },
+    "challenges": [
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Silicon Valley Circuit",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_silicon_valley"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Bliss Hills",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_bliss_hills"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Crypto Cove",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_crypto_cove"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Datacenter Dash",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_datacenter_dash"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Capitol Hill Climb",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_capitol_hill"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Burning Circuit",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_burning_circuit"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Mars Colony",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_mars_colony"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Singularity Speedway",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_singularity_speedway"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Davos Circuit",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_davos"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: International Waters",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_international_waters"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: WeWere Memorial",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_coworking"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Boring Tunnel GP",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_boring_tunnel"
+      },
+      {
+        "archived": false,
+        "challengeType": "LEADERBOARD",
+        "referenceName": "Challenge 150cc: Cupertino Circuit",
+        "repeatable": true,
+        "vendorIdentifier": "bk.challenge.tt150_cupertino"
+      }
+    ],
+    "gameActivities": [
+      {
+        "archived": false,
+        "maximumPlayersCount": 8,
+        "minimumPlayersCount": 2,
+        "playStyle": "SYNCHRONOUS",
+        "properties": {},
+        "referenceName": "Race with Friends",
+        "supportsPartyCode": true,
+        "vendorIdentifier": "bk.activity.friends"
+      },
+      {
+        "archived": false,
+        "properties": {},
+        "referenceName": "Time Trial",
+        "supportsPartyCode": false,
+        "vendorIdentifier": "bk.activity.trial"
+      }
+    ],
+    "gameActivityAssociatedResources": [
+      "Leaderboard",
+      {
+        "bk.activity.trial": [
+          "bk.tt150_silicon_valley",
+          "bk.tt150_bliss_hills",
+          "bk.tt150_crypto_cove",
+          "bk.tt150_datacenter_dash",
+          "bk.tt150_capitol_hill",
+          "bk.tt150_burning_circuit",
+          "bk.tt150_mars_colony",
+          "bk.tt150_singularity_speedway",
+          "bk.tt150_davos",
+          "bk.tt150_international_waters",
+          "bk.tt150_coworking",
+          "bk.tt150_boring_tunnel",
+          "bk.tt150_cupertino"
+        ]
+      }
+    ],
+    "gameActivityFallbackURLs": {
+      "bk.activity.friends": "https://billionaire-kart.okgodoit.com/play",
+      "bk.activity.trial": "https://billionaire-kart.okgodoit.com/play"
+    },
+    "gameActivityLocalizations": {
+      "bk.activity.friends": [
+        {
+          "description": "A private room for up to eight players.",
+          "localID": "bk.activity.friends-en-US",
+          "locale": "en-US",
+          "name": "Race with Friends"
+        }
+      ],
+      "bk.activity.trial": [
+        {
+          "description": "You, the track, and the clock.",
+          "localID": "bk.activity.trial-en-US",
+          "locale": "en-US",
+          "name": "Time Trial"
+        }
+      ]
+    },
     "leaderboardLocalizations": {
       "bk.tt150_silicon_valley": [
         {
@@ -717,7 +1057,9 @@
     },
     "leaderboards": [
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_silicon_valley"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Silicon Valley Circuit",
@@ -729,7 +1071,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_bliss_hills"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Bliss Hills",
@@ -741,7 +1085,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_crypto_cove"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Crypto Cove",
@@ -753,7 +1099,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_datacenter_dash"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Datacenter Dash",
@@ -765,7 +1113,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_capitol_hill"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Capitol Hill Climb",
@@ -777,7 +1127,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_burning_circuit"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Burning Circuit",
@@ -789,7 +1141,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_mars_colony"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Mars Colony",
@@ -801,7 +1155,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_singularity_speedway"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Singularity Speedway",
@@ -813,7 +1169,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_davos"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Davos Circuit",
@@ -825,7 +1183,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_international_waters"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: International Waters",
@@ -837,7 +1197,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_coworking"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: WeWere Memorial",
@@ -849,7 +1211,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_boring_tunnel"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Boring Tunnel GP",
@@ -861,7 +1225,9 @@
         "visibility": "SHOW_FOR_ALL"
       },
       {
-        "activityProperties": {},
+        "activityProperties": {
+          "board": "bk.tt150_cupertino"
+        },
         "archived": false,
         "defaultFormatter": "ELAPSED_TIME_CENTISECOND",
         "referenceName": "Time Trial 150cc: Cupertino Circuit",

@@ -362,13 +362,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         padLights = PadLights.attach(to: bridge)
         let fakeGameCenter = false
         #endif
-        _ = (rooms, invites)
-        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
-
-        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameIcon) { [weak self] url in
+        let open: (URL) -> Void = { [weak self] url in
             guard let self else { return }
             self.receiveLink(url, warm: self.started)
         }
+        services = Services.attach(to: bridge, host: self, fake: fakeGameCenter, rooms: rooms, invites: invites, open: open)
+        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameIcon, open: open)
         system.onWays = { [weak self] in self?.showWays($0) }
         system.sharePlay.attach(to: self)
         RoomCall.shared.attach(rooms: rooms, server: config.liveOrigin) { [store] in store.playerToken }

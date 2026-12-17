@@ -156,6 +156,7 @@ targets:
       - path: Tests/SystemTests.swift
       - path: iOS/RoomUpdate.swift
       - path: Tests/GameRoomTests.swift
+      - path: Tests/ServicesTests.swift
       - path: Mac
         includes: [GameWindow.swift, MainMenu.swift, Pictures.swift, RoomNews.swift, ShareMenu.swift, ThisMac.swift]
       - *shared
@@ -200,6 +201,7 @@ targets:
       - path: iOS/RoomCall.swift
       - path: iOS/RoomUpdate.swift
       - path: Shared/GameRoom.swift
+      - path: Shared/GameParty.swift
       - path: iOS/TVSceneDelegate.swift
     settings:
       base:

@@ -5,7 +5,7 @@ import { buildTrackMesh, trackUniforms } from '../track/trackmesh.js';
 import { simplifyScenery } from './splitgeometry.js';
 import { splitScenery } from './splitcull.js';
 import { splitLayout } from './splitlayout.js';
-import { KartView } from './kartview.js';
+import { KartView, TAG_LAYER } from './kartview.js';
 import { ChaseCam, IntroCam, TvCam } from './chasecam.js';
 import { Particles, rgbOf } from './particles.js';
 import { loadTexture } from './textures.js';
@@ -103,6 +103,8 @@ export class RaceView {
     // karts and cameras
     // Rivals share the batched rig so a full grid still fits the draw budget (#361).
     this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this, who }));
+    // The camera hides the label on its own kart, even for a guest who is driving from another device.
+    players.forEach((kart, i) => this.karts[kart.slot].tag.layers.set(TAG_LAYER + 1 + i));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
     const many = players.length > 2;
     gfx.contactOnly = many;   // and it stays so if the quality is changed in Options mid-race

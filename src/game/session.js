@@ -71,7 +71,6 @@ export class RaceSession {
     } else
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
-    this.setPeople(config.names, config.open);
     // Additional cameras never grant control of a remote kart. Input, trophies, and haptics stay local.
     const panes = [...this.race.players];
     if (this.net && panes.length && !this.net.room.public) {
@@ -86,6 +85,7 @@ export class RaceSession {
         this.net.shared = new Set(panes.slice(1));
       } else if (screen && slots.some(s => s.member === screen)) this.sharedScreen = screen;
     }
+    this.setPeople(config.names, config.open);
     this.view = new RaceView(app.gfx, this.race, def, { players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
@@ -101,7 +101,7 @@ export class RaceSession {
         const tag = document.createElement('span');
         tag.className = 'ol-pane-name';
         tag.textContent = app.online.nameOf(this.net.slots[hud.kart.slot].member);
-        hud.root.appendChild(tag);
+        this._screenHeading(hud, tag);
       }
     }
     this.hudOf = new Map(this.race.players.map((k, i) => [k, this.huds[i]]));
@@ -161,7 +161,7 @@ export class RaceSession {
       every person in the race; open: a race with strangers. Called again when somebody goes, comes back, or changes their name. */
   setPeople(names = null, open = false) {
     this.names = names; this.open = open;
-    const race = { karts: this.race.karts, players: this.config.players, names, open };
+    const race = { karts: this.race.karts, players: this.config.players, names, open, shared: !!this.net?.shared?.size };
     this.whos = new Map(race.karts.map(k => [k, whoIs(k, race)]));
     for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
   }
@@ -330,6 +330,14 @@ export class RaceSession {
     this.carry = stepped ? null : inputs.map(s => s && (s.item || s.drift || s.trick) ? { item: s.item, itemBack: s.itemBack, drift: s.drift, trick: s.trick, trickDir: s.trickDir } : null);
   }
 
+  // Keep the feed below the entire name, including a second line on narrow panes.
+  _screenHeading(hud, ...labels) {
+    const group = document.createElement('div');
+    group.className = 'ol-screen-heading';
+    hud.$.feed.replaceWith(group);
+    group.append(...labels, hud.$.feed);
+  }
+
   /* Online: step to the shared clock (always catching up; fast-forward without drawing when more than 2 s
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
   // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
@@ -347,7 +355,7 @@ export class RaceSession {
       const label = document.createElement('span');
       label.className = 'ol-view-target';
       label.textContent = 'On ' + this.app.online.nameOf(sharedScreen) + '’s screen';
-      hud.append(label, toggle);
+      this._screenHeading(this.huds[0], label, toggle);
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
     const enabled = available && !race.players[0].finished && net.phase === 'race';

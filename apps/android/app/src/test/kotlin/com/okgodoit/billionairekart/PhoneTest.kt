@@ -1,5 +1,7 @@
 package com.okgodoit.billionairekart
 
+import android.app.GameManager
+import android.os.PowerManager
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +26,39 @@ class PhoneTest {
         assertEquals(120.00001f, RaceMode.rate(fast, slow = false)); assertEquals(60f, RaceMode.rate(fast, slow = true))
         assertEquals("nothing to choose", 0f, RaceMode.rate(listOf(60f), slow = false)); assertEquals(0f, RaceMode.rate(emptyList(), slow = true))
         assertEquals("a screen with only fast rates is left alone", 0f, RaceMode.rate(listOf(90f, 120f), slow = true))
+    }
+
+    @Test fun heatAndBatterySaverChangeTheRunningRaceIndependentlyWithoutAPause() {
+        val events = mutableListOf<Pair<String, JSONObject>>()
+        val requests = mutableListOf<Float>()
+        lateinit var state: Power.State
+        state = Power.State(true, { name, fields -> events += name to fields }) {
+            requests += RaceMode.rate(listOf(60f, 120f), state.thrifty)
+        }
+        state.update(GameManager.GAME_MODE_PERFORMANCE, false, PowerManager.THERMAL_STATUS_NONE, tell = false)
+        assertTrue(events.isEmpty())
+        state.tell()
+        assertEquals("performance", events.first().second.getString("mode"))
+        state.update(status = PowerManager.THERMAL_STATUS_SEVERE)
+        assertEquals("serious", events.last().second.getString("thermal"))
+        state.update(saver = true)
+        state.update(status = PowerManager.THERMAL_STATUS_NONE)
+        assertTrue("saver still on", state.thrifty)
+        state.update(saver = false)
+        state.update(saver = true)
+        state.update(status = PowerManager.THERMAL_STATUS_CRITICAL)
+        state.update(saver = false)
+        assertTrue("still hot", state.thrifty)
+        val count = events.size
+        state.update(status = -1)
+        state.update(status = PowerManager.THERMAL_STATUS_CRITICAL)
+        assertEquals("unknown and duplicate readings do not undo the last callback", count, events.size)
+        state.update(status = PowerManager.THERMAL_STATUS_NONE)
+        assertEquals(listOf(120f, 60f, 60f, 60f, 120f, 60f, 60f, 60f, 120f), requests)
+        assertEquals(listOf(false, false, true, true, false, true, true, false, false),
+            events.filter { it.first == "device.power" }.map { it.second.getBoolean("lowPower") })
+        assertFalse(state.current("phone").getBoolean("lowPower"))
+        assertEquals("nominal", state.current("phone").getString("thermal"))
     }
 
     private fun change(other: Boolean? = null, quiet: Boolean? = null) = SoundRules.Change(other, quiet)
@@ -67,7 +102,22 @@ class PhoneTest {
         assertNull("the first answer only brings the count", first.newsSince(alone))
         assertEquals("out and in again", Room.News.Joined("Ana"), Room.ofNews(JSONObject("""{"members":1,"phase":"lobby","last":{"n":4,"name":"Ana"}}"""), first)!!.newsSince(first))
         assertNull(says("""{"members":0,"phase":"lobby","gone":true,"last":null}"""))
+        val retry = Room.ofNews(JSONObject("""{"members":0,"phase":"","again":true}"""), two)!!
+        assertEquals("a restart does not clear the count", two, retry)
+        assertNull("no false arrival on reconnect", two.newsSince(retry))
         assertNull("without the token there is no name and no count", says("""{"members":1,"phase":"lobby","again":true,"last":null}""")!!.newsSince(alone))
+    }
+
+    @Test fun androidCanReturnToAnInterruptedInvitationUnlessThePlayerOpenedSomethingElse() {
+        val origin = "http://localhost:5210"
+        val seat = Room.Seat("BCDF", 1_200_000, origin)
+        val other = "$origin/r/GHJK"
+        assertEquals("$origin/?go=online&room=BCDF", seat.launch(origin, 400, null))
+        assertEquals(other, seat.launch(origin, 400, other))
+        assertNull(seat.launch("http://localhost:5212", 400, null))
+        assertNull(seat.launch(origin, 1_200_000, null))
+        assertNull(seat.copy(until = Long.MAX_VALUE).launch(origin, 400, null))
+        assertNull(seat.copy(code = "BCDF&go=gp").launch(origin, 400, null))
     }
 
     @Test fun aNameFromTheDevicesName() {

@@ -226,6 +226,7 @@ final class Pads {
 
     private weak var bridge: BridgeHost?
     private var slots = SlotTable<String>()
+    private let batteries = PadBatteries()
     private var pads: [String: Pad] = [:]
     private var observers: [NSObjectProtocol] = []
 
@@ -233,6 +234,7 @@ final class Pads {
 
     static func attach(to bridge: BridgeHost, pretend: String?) -> Pads {
         let p = Pads(bridge: bridge)
+        p.batteries.onChange = { [weak p] in p?.sendTable() }
         bridge.addCaps([cap])
         bridge.onNotice("pad.rumble", cap: cap, perSecond: 30) { [weak p] a in p?.rumble(a) }
         bridge.onNotice("pad.stop", cap: cap) { [weak p] a in
@@ -278,15 +280,16 @@ final class Pads {
         // match, so the name stays empty (the page then maps it only when it is the one pad) and the log says the
         // product category.
         add(key: Pads.key(c), name: c.vendorName ?? "", label: c.vendorName ?? c.productCategory,
-            family: PadFamily.of(category: c.productCategory, vendor: c.vendorName), rumbler: ControllerRumbler(c))
+            family: PadFamily.of(category: c.productCategory, vendor: c.vendorName), rumbler: ControllerRumbler(c), controller: c)
     }
 
-    private func add(key: String, name: String, label: String, family: String, rumbler: PadRumbler) {
+    private func add(key: String, name: String, label: String, family: String, rumbler: PadRumbler, controller: GCController? = nil) {
         guard pads[key] == nil else { return }
         guard let slot = slots.add(key) else {
             BKLog.say("pads: \(label) connected, but all four slots are taken")
             return
         }
+        batteries.watch(controller, slot: slot)
         pads[key] = Pad(name: name, label: label, family: family, rumbler: rumbler)
         BKLog.say("pads: \(label) connected in slot \(slot) (\(family), \(rumbler.canRumble ? "rumble" : "no rumble"))")
         sendTable()
@@ -297,6 +300,7 @@ final class Pads {
         pad.rumbler.shutdown()
         pads.removeValue(forKey: key)
         let slot = slots.remove(key) ?? -1
+        batteries.watch(nil, slot: slot)
         BKLog.say("pads: \(pad.label) disconnected from slot \(slot)")
         sendTable()
     }
@@ -316,8 +320,10 @@ final class Pads {
     private func sendTable() {
         let list: [[String: Any]] = slots.occupied.compactMap { entry in
             guard let p = pads[entry.id] else { return nil }
-            return ["slot": entry.slot, "name": p.name, "vendor": NSNull(), "product": NSNull(),
-                    "rumble": p.rumbler.canRumble, "family": p.family]
+            var info: [String: Any] = ["slot": entry.slot, "name": p.name, "vendor": NSNull(), "product": NSNull(),
+                                       "rumble": p.rumbler.canRumble, "family": p.family]
+            if batteries.low.contains(entry.slot) { info["lowBattery"] = true }
+            return info
         }
         bridge?.send(event: "pads.changed", data: ["pads": list])
         #if DEBUG

@@ -69,6 +69,8 @@ const cadence = await boot.cadence?.() || 0;   // read before anything is drawn:
 const app = new App(document.getElementById('game'), document.getElementById('ui'), { quality: q.get('q') });
 const gfx = app.gfx;
 gfx.beat(cadence);
+// A hot phone should already be drawing less when the title race starts.
+if (!q.has('q') && (P.has('power') || P.has('gameMode'))) import('./platform/power.js').then(m => m.startPower(app)).catch(() => {});
 window.BK = { app, gfx, THREE, RACERS };
 if (P.has('graphicsLost')) import('./platform/graphics.js').then(m => m.watchGraphics(gfx.canvas)).catch(() => {});   // an app that can load the game again
 if (q.get('debug') === 'audio') {
@@ -131,12 +133,12 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  const up = app.toTitle(firstGrid);
+  // Starting the menu can let the other tracks arrive before the demo. Keep the one whose picture we show.
+  const cover = P.native && ['phone', 'tablet'].includes(P.form) && TRACKS.find(t => t.id === firstTrack)?.thumb;
+  const preview = cover && gfx.preview(cover);
+  const up = app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
-  // A cold iOS shader cache can take much longer than the menus. The track picker already has a picture
-  // of this course on the device. Let the player start as soon as either picture is ready.
-  if (P.platform === 'ios' && app.session?.def.thumb) {
-    const preview = gfx.preview(app.session.def.thumb);
+  if (preview) {
     await Promise.race([up, preview.decode().catch(() => up)]);
     up.catch(error => console.error('Title race:', error));
   } else await up;
@@ -167,9 +169,8 @@ if (q.get('view') === 'kart') {
   startPaste(app);   // a friend's message, pasted, opens their room
   if (P.has('window')) import('./platform/quiet.js').then(m => { app.quiet = new m.Quiet(app); }).catch(() => {});   // an app on a computer: no drawing behind other windows
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
-  if (P.has('padLights')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
+  if (P.has('padLights') || P.has('padRumble')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
   if (P.has('cloudSave')) import('./platform/cloud.js').then(m => m.startCloud(app)).catch(() => {});   // one save on all of a player's devices
-  if (P.has('power') || P.has('gameMode')) import('./platform/power.js').then(m => m.startPower(app)).catch(() => {});   // an app that knows of heat and battery modes
   if (P.has('backPreview')) import('./platform/back-preview.js').then(m => m.startBackPreview(app)).catch(() => {});   // Android's Back gesture
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});

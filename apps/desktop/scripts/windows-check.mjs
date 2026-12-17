@@ -52,6 +52,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const helperFile = join(DESKTOP, 'native', 'win', 'build', 'Release', 'bkwin.node');
 async function helper() {
   const h = require(helperFile), was = h.getKeys();
+  ok(typeof h.energySaver() === 'boolean', 'the game can read Energy Saver without changing it');
   ok(was && [was.sticky, was.toggle, was.filter].every(Number.isInteger), 'the keyboard shortcuts can be read: ' + JSON.stringify(was));
   const off = Object.fromEntries(Object.entries(was).map(([k, v]) => [k, v & ~12]));
   ok(h.setKeys(off) && same(h.getKeys(), off), 'and turned off');

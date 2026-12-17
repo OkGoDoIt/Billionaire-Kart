@@ -8,6 +8,12 @@
   --hot: #ff4d6d;
   --sky: #38b6ff;
   --mint: #2ee6a6;
+  --surface: linear-gradient(165deg, #223768, #13224b 78%);
+  --panel: linear-gradient(155deg, #1a2c58fa, #0d193afa 75%);
+  --rim: #526ba1;
+  --muted: #c4d5fa;
+  --button-bevel: inset 0 -.13em 0 #0a174422, inset 0 .09em 0 #ffffff65;
+  --checkers: conic-gradient(#c8eaff 25%, transparent 0 50%, #c8eaff 0 75%, transparent 0);
   --display: "Luckiest Guy", "Arial Black", system-ui, sans-serif;
   --body: "Fredoka", system-ui, -apple-system, "Segoe UI", sans-serif;
   --safe-t: env(safe-area-inset-top, 0px);
@@ -25,6 +31,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; col
 #game { width: 100%; height: 100%; display: block; }
 #stage > .track-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
+.menu-head p.noted.pad-battery { background: var(--ink); opacity: 1; width: fit-content; padding: .15em .55em; border-radius: .5em; }
 /* each layer inside #ui opts in to pointer events itself (menus, touch controls) */
 /* a desktop app hides the mouse pointer while racing, until the mouse moves (src/platform/device.js racingCursor) */
 html.cursor-idle, html.cursor-idle * { cursor: none !important; }

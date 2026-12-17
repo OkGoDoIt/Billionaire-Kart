@@ -41,6 +41,11 @@ export class Haptics {
   /** The app plays named effects on this device. */
   get native() { return has('haptics'); }
 
+  /** Start the phone's engine under the wipe. The first countdown tick should only have to play. */
+  prepare() {
+    if (has('haptics.prepare') && rumbleOn(this.app) && this._touchPlayer() >= 0) notify('haptic.prepare', {});
+  }
+
   /** Send one effect, when the app plays them, Vibration is on, and the rate allows. */
   play(fx, k, hard) {
     if (!has('haptics') || !rumbleOn(this.app) || !hapticSlot(now())) return false;
@@ -143,7 +148,7 @@ if (shell) {
     doubled = new Set((Array.isArray(d.hide) ? d.hide : []).filter(v => typeof v === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/i.test(v)).map(v => v.toLowerCase()));
     nativePads = (Array.isArray(d.pads) ? d.pads : []).filter(p => p && Number.isInteger(p.slot) && p.slot >= 0 && p.slot < PADS).slice(0, PADS).map(p => ({
       slot: p.slot, name: typeof p.name === 'string' ? p.name.slice(0, 120) : '', vendor: hex4(p.vendor), product: hex4(p.product),
-      rumble: p.rumble === true, family: FAMILIES.includes(p.family) ? p.family : 'other',
+      lowBattery: p.lowBattery === true, rumble: p.rumble === true, family: FAMILIES.includes(p.family) ? p.family : 'other',
     }));
     mapCache.clear();
   });

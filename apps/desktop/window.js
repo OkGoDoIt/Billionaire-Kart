@@ -2,7 +2,8 @@
 /* The game's window (architecture 3.6.7, 4.6, 10.3): windowed or full screen, with the mode, size, and place
    remembered in userData/window.json (machine-local, not part of the save). F11 and Alt+Enter toggle full screen on
    every OS; on macOS so do the green button and Window > Enter Full Screen (Ctrl+Cmd+F). Every change, however it was
-   made, reaches the page as window.changed. macOS gets a small application menu; Windows and Linux get none.
+   made, reaches the page as window.changed. macOS gets a small application menu. With more than one screen,
+   View > Display also appears on Windows and X11 (Alt, or right-click on the game).
    The pure parts (restoring a rectangle, the keys, the menu template) run under plain Node in tests. */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -71,7 +72,7 @@ function keyAction(input, platform, form = 'desktop') {
    keyAction. Labels are DRAFT strings for the owner. */
 function macMenuTemplate(name, fullscreen, game = null, choose = () => {}) {
   const items = game?.items || {};
-  const own = (id, label, accelerator, more) => ({ id, label, enabled: items[id] === true, visible: game ? id in items : id !== 'website', ...(accelerator && { accelerator }), ...more, click: () => choose(id) });
+  const own = (id, label, accelerator, more) => ({ id, label, enabled: items[id] === true, visible: game ? id in items : id !== 'website' && id !== 'cup', ...(accelerator && { accelerator }), ...more, click: () => choose(id) });
   return [
     { label: name, submenu: [
       { role: 'about', label: `About ${name}` },
@@ -85,6 +86,7 @@ function macMenuTemplate(name, fullscreen, game = null, choose = () => {}) {
       { role: 'quit', label: `Quit ${name}` },
     ] },
     { label: 'Game', submenu: [
+      own('cup', 'Continue Cup'),
       own('gp', 'Grand Prix', 'Cmd+1'), own('quick', 'Quick Race', 'Cmd+2'), own('trial', 'Time Trial', 'Cmd+3'), own('online', 'Online', 'Cmd+4'),
       { type: 'separator' },
       own('pause', game?.paused ? 'Resume' : 'Pause'), own('restart', 'Restart Race'), own('leave', 'Leave Race'),
@@ -127,7 +129,7 @@ function writeState(file, state) {
 /* Drives one BrowserWindow. `send(ev, data)` reaches the page; `remember` false (the smoke run) keeps window.json
    untouched. Call place() before showing the window and start() right after. */
 class WindowControl {
-  constructor({ win, file, form, platform = process.platform, send = () => {}, log = () => {}, Menu = null, screen = null, appName = 'Billionaire Kart', remember = true }) {
+  constructor({ win, file, form, platform = process.platform, send = () => {}, log = () => {}, Menu = null, screen = null, appName = 'Billionaire Kart', remember = true, wayland = false }) {
     Object.assign(this, { win, file, form, platform, send, log, Menu, screen, appName, remember });
     const areas = screen ? [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map(d => d.workArea) : [];
     this.state = initialState(remember ? readState(file) : null, areas, form);
@@ -136,6 +138,8 @@ class WindowControl {
     this._saveT = null;
     this.pending = false;
     this.game = null;                           // what the page said of its menu items
+    this.displays = form === 'desktop' && !wayland ? screen : null;  // Wayland does not let apps move their windows
+    this.nextDisplay = null;
   }
 
   get mode() { return this.win.isFullScreen() ? 'fullscreen' : 'windowed'; }
@@ -164,6 +168,18 @@ class WindowControl {
     win.on('maximize', () => this._saveSoon());
     win.on('unmaximize', () => this._saveSoon());
     win.on('close', () => this.save());
+    if (this.displays) {
+      const events = ['display-added', 'display-removed', 'display-metrics-changed'];
+      const changed = () => {
+        if (win.isDestroyed()) return;
+        this.setMenu();
+        if (!this.pending && !win.isMinimized() && !this.displays.getAllDisplays().some(d => overlap(win.getBounds(), d.workArea) >= 64 * 64)) {
+          this.moveTo(this.displays.getPrimaryDisplay().id);
+        }
+      };
+      for (const event of events) this.displays.on(event, changed);
+      win.once('closed', () => { for (const event of events) this.displays.off(event, changed); });
+    }
     if (this.state.mode === 'fullscreen') this.setMode('fullscreen', 'restore');
   }
 
@@ -180,7 +196,7 @@ class WindowControl {
     if (this.platform === 'darwin') {
       this.pending = true;
       clearTimeout(this._pendT);
-      this._pendT = setTimeout(() => { this.pending = false; }, 3000);   // in case the event never comes
+      this._pendT = setTimeout(() => { this.pending = false; this.nextDisplay = this.wanted = null; }, 3000);   // in case the event never comes
     }
     this.win.setFullScreen(mode === 'fullscreen');
   }
@@ -188,16 +204,75 @@ class WindowControl {
   /* The page's first view of the mode (sent after app.hello: a remembered full screen is not visible to it). */
   hello() { if (this.form === 'desktop') this.send('window.changed', { mode: this.mode }); }
 
-  /* The menu bar is made once. After that its items change where they are: a new menu would close one that is open. */
+  /* A native menu keeps display names and identifiers off the page. Check the list again on a click:
+     a TV might have been disconnected while the menu was open or while full screen was animating. */
+  displayMenu() {
+    const screens = this.displays?.getAllDisplays() ?? [];
+    if (screens.length < 2) return null;
+    const current = this.displays.getDisplayMatching(this.win.getBounds());
+    return { label: 'Display', submenu: screens.map(({ id, label }, i) => ({
+      id: 'display-' + id, label: label ? `${i + 1} · ${this.platform === 'darwin' ? label : label.replaceAll('&', '&&')}` : `Display ${i + 1}`,
+      type: 'radio', checked: current.id === id, click: () => this.moveTo(id),
+    })) };
+  }
+
+  moveTo(id) {
+    const { win } = this;
+    if (win.isDestroyed() || this.pending || !this.displays) return;
+    const display = this.displays.getAllDisplays().find(d => d.id === id);
+    if (!display) return;
+    const current = this.displays.getDisplayMatching(win.getBounds());
+    if (id === current.id && overlap(win.getBounds(), display.workArea) >= 64 * 64) return;
+    if (win.isFullScreen()) {
+      this.nextDisplay = id;
+      this.setMode('windowed', 'display');
+      return;
+    }
+    const area = display.workArea, maximized = win.isMaximized();
+    const width = Math.min(area.width, this.windowed.width), height = Math.min(area.height, this.windowed.height);
+    const x = area.x + Math.round((area.width - width) / 2), y = area.y + Math.round((area.height - height) / 2);
+    if (maximized) win.unmaximize();
+    win.setBounds({ x, y, width, height });
+    this._noteBounds();
+    if (maximized) win.maximize();
+  }
+
+  _markDisplay() {
+    if (!this.displays || !this.menu) return;
+    const current = this.displays.getDisplayMatching(this.win.getBounds());
+    const item = this.menu.getMenuItemById('display-' + current.id);
+    if (item && !item.checked) item.checked = true;
+  }
+
+  /* Rebuild only when the available screens change. Ordinary game and window changes update items
+     in place so a menu that is open stays open. */
   setMenu() {
     if (!this.Menu) return;
-    if (this.platform !== 'darwin') return this.Menu.setApplicationMenu(null);
-    const template = macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }));
-    if (!this.menu) return this.Menu.setApplicationMenu(this.menu = this.Menu.buildFromTemplate(template));
+    const mac = this.platform === 'darwin', display = this.displayMenu();
+    const key = JSON.stringify(display?.submenu.map(i => [i.id, i.label]) ?? []);
+    if (!mac && !display) {
+      if (key !== this.menuKey) this.Menu.setApplicationMenu(null);
+      this.menu = null; this.menuKey = key;
+      return;
+    }
+    const template = mac ? macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id })) : [{ label: 'View', submenu: [] }];
+    if (display) template[mac ? 2 : 0].submenu.push(display);
+    if (mac && this.updateItem) template[0].submenu.splice(1, 0, this.updateItem);
+    if (!this.menu || key !== this.menuKey) {
+      this.menuKey = key;
+      return this.Menu.setApplicationMenu(this.menu = this.Menu.buildFromTemplate(template));
+    }
     for (const want of template.flatMap(m => m.submenu)) {
       const item = want.id && this.menu.getMenuItemById(want.id);
       if (item) for (const k of ['label', 'enabled', 'visible', 'checked']) if (k in want && item[k] !== want[k]) item[k] = want[k];
     }
+    this._markDisplay();
+  }
+
+  setUpdateItem(options) {
+    if (!this.updateItem) this.menu = null;
+    this.updateItem = { id: 'app-update', ...options };
+    this.setMenu();
   }
 
   /* menubar.state from the page; null when a new page is on its way. */
@@ -216,7 +291,14 @@ class WindowControl {
 
   _changed() {
     this.pending = false;
+    clearTimeout(this._pendT);
     const mode = this.mode;
+    if (mode === 'windowed' && this.nextDisplay !== null) {
+      const target = this.nextDisplay;
+      this.nextDisplay = null;
+      this.moveTo(target);
+      this.wanted ??= 'fullscreen';
+    }
     this.log('window: now', mode);
     this.setMenu();
     if (this.form === 'desktop') this.send('window.changed', { mode });   // a handheld has no window capability (3.6.7)
@@ -227,7 +309,9 @@ class WindowControl {
 
   _noteBounds() {
     const { win } = this;
-    if (win.isDestroyed() || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return;
+    if (win.isDestroyed() || win.isMinimized()) return;
+    this._markDisplay();
+    if (win.isFullScreen() || win.isMaximized()) return;
     this.windowed = win.getBounds();
     this._saveSoon();
   }

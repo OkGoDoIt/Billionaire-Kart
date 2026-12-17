@@ -25,3 +25,18 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/direct/debug/a
 ```
 
 Emulators, debug switches, logs, signing, and releasing: [docs/native-apps.md](../../docs/native-apps.md).
+
+## Google Play Games achievements
+
+From the root of the repository on a Mac, build the artwork from the game's models and pack it for Play Console.
+The first command draws the same badges used by Game Center. It writes only to the Android build directory.
+
+```sh
+node tools/with-slot.mjs node apps/apple/scripts/achievement-art.mjs --sheet --out apps/android/app/build/badges
+node apps/android/scripts/playgames.mjs --icons apps/android/app/build/badges
+```
+
+Open `apps/android/app/build/badges/achievements-sheet.jpg` to review the badges in circles.
+In `apps/android/app/build/playgames/`, `achievements.zip` contains the [Play Games import](https://developer.android.com/games/pgs/integrate-achievements)
+with each achievement mapped to its 512-pixel PNG. The separate `leaderboards.txt` lists the boards in track order.
+Omit `--icons` for a text-only export. Neither command contacts Play Console. The owner handles store approval and publication.

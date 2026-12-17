@@ -203,6 +203,12 @@ public sealed class SamePersonTests(TestApp app)
             Assert.False(Testing.Is(app_.RootElement, Chrome, "Google LLC"));
         }
 
+        using var renderer = JsonDocument.Parse("""{"tz":"Etc/Unknown","gpu":"ANGLE SwiftShader"}""");
+        Assert.True(Testing.Is(renderer.RootElement, Chrome, "Internet Archive"));
+        Assert.False(Testing.Is(renderer.RootElement, Chrome, "Another network"));
+        using var ordinary = JsonDocument.Parse("{}");
+        Assert.False(Testing.Is(ordinary.RootElement, Chrome, "Internet Archive"));
+
         var admin = _admin ??= await AdminTests.SignedIn(app);
         async Task Mark(Guid who, bool on)
         {

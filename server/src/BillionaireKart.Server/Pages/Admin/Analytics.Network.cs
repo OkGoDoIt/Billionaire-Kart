@@ -70,32 +70,34 @@ public sealed partial class AnalyticsModel
 
     sealed class Counted { public string K { get; set; } = ""; public int N { get; set; } }
 
-    async Task LoadNetwork(Networks networks)
+    async Task LoadNetwork()
     {
-        Net = await networks.GetAsync();
-        NetPeople = Net.People.Where(p => p.Last >= Slice.From).ToList();
+        Net = await Network.Load(db, Slice);
+        NetPeople = Net.People;
         var players = NetPeople.Where(p => p.Opened).ToList();
         OnMap = NetPeople.Where(p => p.Ties.Any(t => t.Real || t.Maybe)).OrderByDescending(p => p.Pull + p.Ties.Sum(t => t.Closeness) / 50).Take(NetworkView.MostOnMap).ToList();
         Spreaders = NetPeople.Where(p => p.Brought.Count > 0 || p.SentOpened > 0).OrderByDescending(p => p.Pull).Take(20).ToList();
         Connectors = NetPeople.Where(p => p.Bridge > 0).OrderByDescending(p => p.Bridge).Take(8).ToList();
         Roots = NetPeople.Where(p => p.By == null && p.Reach > 0).OrderByDescending(p => p.Reach).ToList();
-        FriendGroups = Net.Groups.Where(g => g.Plays && g.Last >= Slice.From).Take(12).ToList();
-        var fresh = players.Where(p => p.First >= Slice.From).ToList();
+        FriendGroups = Net.Groups.Where(g => g.Plays).ToList();
+        var fresh = players.Where(p => p.New).ToList();
         Generations = [.. Enumerable.Range(0, Math.Min(8, players.Count == 0 ? 0 : players.Max(p => p.Depth) + 1)).Select(d => players.Count(p => p.Depth == d))];
         CameHow = new[] { Told.Room, Told.Shared, Told.Link, Told.Couch, Told.Maybe }.Select(h => (NetworkView.How(h), fresh.Count(p => p.By != null && p.How == h))).Append(("Nobody we can see", fresh.Count(p => p.By == null))).ToList();
         var gaps = NetPeople.Where(p => p.By != null && p.How != Told.Maybe).Select(p => (p.First - p.By!.First).TotalSeconds).Order().ToList();
         PassingOn = gaps.Count > 0 ? gaps[gaps.Count / 2] : null;
 
-        Pasted = (await db.Database.SqlQuery<Counted>($"""
-            SELECT app AS "K", count(DISTINCT (share_id, coalesce(code, '')))::int AS "N" FROM link_views WHERE at >= {Slice.From} AND app IS NOT NULL GROUP BY 1
-            UNION ALL SELECT 'app:' || (props->>'via'), count(*)::int FROM analytics_events WHERE at >= {Slice.From} AND name IN ('share', 'invite') AND props->>'via' <> '' GROUP BY 1
+        Pasted = (await Slice.NetworkQuery<Counted>(db, """
+            SELECT app AS "K", count(DISTINCT (share_id, coalesce(code, '')))::int AS "N" FROM link_views l
+            WHERE l.at >= @from AND l.at < @to AND app IS NOT NULL
+              AND EXISTS (SELECT 1 FROM events e WHERE e.name IN ('share', 'invite')
+                          AND (e.props->>'id' = l.share_id OR e.props->>'code' = l.code)) GROUP BY 1
+            UNION ALL SELECT 'app:' || (props->>'via'), count(*)::int FROM events WHERE name IN ('share', 'invite') AND props->>'via' <> '' GROUP BY 1
             """).ToListAsync()).GroupBy(c => c.K.StartsWith("app:", StringComparison.Ordinal) ? SentWith(c.K[4..]) : c.K).Select(g => (g.Key, g.Sum(c => c.N))).OrderByDescending(x => x.Item2).ToList();
-        JoinedHow = (await db.Database.SqlQuery<Counted>($"""
-            SELECT coalesce(e.props->>'how', '') AS "K", count(*)::int AS "N" FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
-            WHERE NOT v.automated AND e.at >= {Slice.From} AND e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false' GROUP BY 1
+        JoinedHow = (await Slice.NetworkQuery<Counted>(db, """
+            SELECT coalesce(e.props->>'how', '') AS "K", count(*)::int AS "N" FROM events e WHERE e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false' GROUP BY 1
             """).ToListAsync()).Select(c => (c.K switch { "link" => "A link", "scan" => "Scanning the QR code", "typed" => "Typing the four letters", "near" => "A room nearby", "gamecenter" => "A Game Center invitation", "paste" => "Pasting a message", "back" => "Coming back to the room", _ => "Not recorded" }, c.N)).OrderByDescending(x => x.N).ToList();
-        int sent = (await db.Database.SqlQuery<int>($"SELECT count(DISTINCT props->>'code')::int AS \"Value\" FROM analytics_events WHERE at >= {Slice.From} AND name IN ('share', 'invite') AND coalesce(props->>'how', '') NOT IN ('cancelled', 'failed', 'preparing', 'again')").ToListAsync())[0];
-        var followed = NetPeople.Where(p => p.Followed >= Slice.From).ToList(); var came = followed.Where(p => p.First >= Slice.From && p.By != null).ToList(); var raced = came.Where(p => p.Races > 0).ToList();
+        int sent = (await Slice.NetworkQuery<int>(db, "SELECT count(DISTINCT props->>'code')::int AS \"Value\" FROM events WHERE name IN ('share', 'invite') AND coalesce(props->>'how', '') NOT IN ('cancelled', 'failed', 'preparing', 'again')").ToListAsync())[0];
+        var followed = NetPeople.Where(p => p.Followed >= Slice.From).ToList(); var came = followed.Where(p => p.New && p.By != null).ToList(); var raced = came.Where(p => p.Races > 0).ToList();
         Links = (sent, followed.Count, came.Count, raced.Count, raced.Count(p => p.Brought.Any(b => b.How != Told.Maybe)));
     }
 

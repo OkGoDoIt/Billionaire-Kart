@@ -43,17 +43,22 @@ export function take(save, text) {
 /** Once the title is up. */
 export async function startCloud(app) {
   if (!has('cloudSave')) return;
-  let told = EMPTY;
+  let told = EMPTY, revision = 0;
   const tell = () => {
     const text = shared(app.save.data);
-    if (text !== told && text.length <= MAX && notify('cloud.set', { value: text })) told = text;
+    if (text !== told && text.length <= MAX && notify('cloud.set', { value: text, ...(revision && { revision }) })) told = text;
   };
   const taken = values => {
     const won = (Array.isArray(values) ? values : []).filter(v => typeof v === 'string').map(v => take(app.save, v)).includes(true);
     if (won) app.services?.saveCheck?.();   // an achievement earned on the other device counts here too
     return won;
   };
-  on('cloud.changed', d => { if (taken([d.value])) tell(); });
+  on('cloud.changed', d => {
+    // Steam syncs a single file. A weaker copy arriving during sleep needs our better records back
+    // even when nothing changed here. The revision keeps a write already in flight from winning.
+    if (Number.isSafeInteger(d.revision) && d.revision > revision) { revision = d.revision; told = null; }
+    if (taken([d.value]) || told === null) tell();
+  });
   const r = await request('cloud.get');
   if (r.ok) taken(r.value.values);
   tell();

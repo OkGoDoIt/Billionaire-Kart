@@ -4,6 +4,7 @@ import Foundation
 /// SharePlay. Each view controller has one, made before the first page loads.
 @MainActor final class SystemFeatures {
     private let cloud: CloudSave
+    private let power: PlayPower
     let sharePlay: SharePlay
     /// What can be gone on with now, for the icon's menu or the Dock's.
     private(set) var ways: [WayIn] = [WayIn.trial]
@@ -12,6 +13,7 @@ import Foundation
 
     /// `open` takes a link as the system's own do, at any time.
     init(bridge: BridgeHost, config: ShellConfig, device: DeviceInfo, problems: ProblemLog, rooms: RoomWatch, invites: Invites, icon: URL, open: @escaping (URL) -> Void) {
+        power = PlayPower(bridge: bridge)
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let arrived = { [weak bridge] (text: String) -> Void in bridge?.send(event: "cloud.changed", data: ["value": text]) }
         #if DEBUG

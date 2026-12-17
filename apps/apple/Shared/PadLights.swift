@@ -35,6 +35,9 @@ final class PadLights {
         return RGB(r: Float(n >> 16 & 255) / 255, g: Float(n >> 8 & 255) / 255, b: Float(n & 255) / 255)
     }
 
+    #if os(macOS)
+    private let batteries = PadBatteries()
+    #endif
     private weak var bridge: BridgeHost?
     private var pads: [GCController?] = [nil, nil, nil, nil]
     private var observers: [NSObjectProtocol] = []
@@ -42,6 +45,9 @@ final class PadLights {
     static func attach(to bridge: BridgeHost) -> PadLights {
         let lights = PadLights()
         lights.bridge = bridge
+        #if os(macOS)
+        lights.batteries.onChange = { [weak lights] in lights?.sendTable() }
+        #endif
         bridge.addCaps([cap])
         bridge.onNotice("pad.light", cap: cap) { [weak lights] a in if let l = PadLights.read(a) { lights?.show(l) } }
         let nc = NotificationCenter.default
@@ -51,6 +57,9 @@ final class PadLights {
         lights.observers.append(nc.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak lights] n in
             guard let lights, let c = n.object as? GCController, let i = lights.pads.firstIndex(where: { $0 === c }) else { return }
             lights.pads[i] = nil
+            #if os(macOS)
+            lights.batteries.watch(nil, slot: i)
+            #endif
             lights.sendTable()
         })
         GCController.controllers().forEach(lights.came)
@@ -66,6 +75,9 @@ final class PadLights {
         #endif
         guard let i = pads.firstIndex(where: { $0 == nil }) else { return }
         pads[i] = c
+        #if os(macOS)
+        batteries.watch(c, slot: i)
+        #endif
         sendTable()
     }
 
@@ -76,7 +88,10 @@ final class PadLights {
         #if os(macOS)
         // "other": the page goes by the controller's own name, as it always has on a Mac
         let list: [[String: Any]] = pads.enumerated().compactMap { i, c in
-            c.map { ["slot": i, "name": $0.vendorName ?? "", "vendor": NSNull(), "product": NSNull(), "rumble": false, "family": "other"] }
+            guard let c else { return nil }
+            var entry: [String: Any] = ["slot": i, "name": c.vendorName ?? "", "vendor": NSNull(), "product": NSNull(), "rumble": false, "family": "other"]
+            if batteries.low.contains(i) { entry["lowBattery"] = true }
+            return entry
         }
         bridge?.send(event: "pads.changed", data: ["pads": list])
         #endif
@@ -93,4 +108,49 @@ final class PadLights {
                   + (c == nil ? " (no controller there)" : c?.light == nil ? " (number only)" : ""))
         #endif
     }
+}
+
+/// A controller may have no battery reading at all. Only tell the game about a low, discharging controller.
+/// Read the battery again while the controller stays connected. A change in percentage alone sends nothing.
+final class PadBatteries {
+    private var slots: [Int: () -> Bool] = [:]
+    private var timer: Timer?
+    private(set) var low = Set<Int>()
+    var onChange: (() -> Void)?
+
+    static func isLow(state: GCDeviceBattery.State, level: Float) -> Bool {
+        state == .discharging && level >= 0 && level <= 0.15
+    }
+
+    func watch(_ controller: GCController?, slot: Int) {
+        watch(slot: slot, read: controller.map { c in
+            {
+                guard let b = c.battery else { return false }
+                return PadBatteries.isLow(state: b.batteryState, level: b.batteryLevel)
+            }
+        })
+    }
+
+    /// A connection change already sends the table. Only a later change needs a fresh one.
+    func watch(slot: Int, read: (() -> Bool)?) {
+        slots[slot] = read
+        if read?() == true { low.insert(slot) } else { low.remove(slot) }
+        if slots.isEmpty {
+            timer?.invalidate()
+            timer = nil
+        } else if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.check() }
+            timer?.tolerance = 5
+        }
+    }
+
+    func check() {
+        let now = Set(slots.compactMap { $0.value() ? $0.key : nil })
+        if now != low {
+            low = now
+            onChange?()
+        }
+    }
+
+    deinit { timer?.invalidate() }
 }

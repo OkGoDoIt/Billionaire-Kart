@@ -84,6 +84,15 @@ class LinksTest {
         assertFalse(Links.isNewLaunch(restored = true, intentFlags = Links.LAUNCHED_FROM_HISTORY))
     }
 
+    @Test fun olderAndroidSendsCardPicturesToTheBrowserAndStillOpensTheInvitationInTheApp() {
+        for (path in listOf("/s/abcDEF1234", "/r/BCDF")) {
+            assertTrue(Links.isWebsite("$rel$path.jpg?from=chat"))
+            assertFalse(Links.isWebsite("$rel$path"))
+            assertFalse(Links.isWebsite("https://elsewhere.example$path.jpg"))
+            assertFalse(Links.isWebsite("$rel$path.jpg/extra"))
+        }
+    }
+
     @Test fun aGoLiveLinkIsCheckedLikeALinkFromOutside() {
         fun g(raw: String?, live: String = dev) = Links.liveLink(raw, live)
         assertEquals("$dev/?room=BCDF", g("$dev/?room=BCDF"))

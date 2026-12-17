@@ -91,7 +91,7 @@ export class RaceSession {
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;
     if (config.players.length === 1 && !config.auto) app.input.phones?.limit(1);
-    app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
+    if (!config.quiet) app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
     const n = panes.length;
@@ -120,7 +120,7 @@ export class RaceSession {
     this.view.onLayout(this.view);
     // One set of touch controls belongs to the person holding this screen, in whichever seat they joined.
     this.touch = null;
-    const touchIndex = this.touchIndex = this.race.players.length === 1 ? 0 : app.input.assign.indexOf('touch');
+    const touchIndex = this.touchIndex = config.quiet ? -1 : this.race.players.length === 1 ? 0 : app.input.assign.indexOf('touch');
     if (touchIndex >= 0 && isTouchDevice() && !config.auto) {
       const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.huds[touchIndex];
       // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
@@ -157,7 +157,7 @@ export class RaceSession {
     if (!config.staged) this.view.prewarm();   // while the wipe still covers the screen (App#_stage does it in steps)
     this.acc = 0; this.phase = config.intro === false ? 'countdown' : 'intro'; this.paused = false; this.doneT = 0; this.reported = false;
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
-    else app.audio?.event('countdownStart', def);
+    else if (!config.quiet) app.audio?.event('countdownStart', def);
   }
 
   /** Who is at the wheel of each kart, for everything that names them. names (online): slot -> { name, color, away } of
@@ -212,6 +212,7 @@ export class RaceSession {
   }
 
   _onEvent(kind, e, kart) {
+    if (this.config.quiet) return;   // The demo behind the menu has no race sounds or haptics.
     this.tally?.event(kind, e, kart);
     this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);

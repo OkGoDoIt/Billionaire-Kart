@@ -16,23 +16,22 @@ import org.json.JSONObject
  * the game. The page hears `app.gameMode` and `device.power` after its hello and at every change, and draws less for them
  * (src/platform/power.js); [RaceMode] asks for fewer frames.
  */
-class Power(private val context: Context, private val send: (String, JSONObject) -> Unit, private val changed: () -> Unit) {
+class Power(private val context: Context, send: (String, JSONObject) -> Unit, changed: () -> Unit) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val games: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(GameManager::class.java) else null
     private var watching = false
 
-    var mode = "standard"
-        private set
-    var lowPower = false
-        private set
-    var thermal = "nominal"
-        private set
-
     val hasModes get() = games != null
-    val thrifty get() = thrifty(mode, lowPower, thermal)
-    val hot get() = hot(thermal)
+    private val state = State(hasModes, send, changed)
+    val thrifty get() = state.thrifty
+    fun tell() = state.tell()
+    fun current(form: String) = state.current(form)
 
-    private val saver = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = look() }
+    private val saver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (watching) state.update(saver = read { power?.isPowerSaveMode })
+        }
+    }
     /** A PowerManager.OnThermalStatusChangedListener, which Android 8 and 9 do not know. */
     private var heat: Any? = null
 
@@ -41,37 +40,64 @@ class Power(private val context: Context, private val send: (String, JSONObject)
         watching = true
         try {
             context.registerReceiver(saver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                heat = PowerManager.OnThermalStatusChangedListener { look() }.also { power?.addThermalStatusListener(context.mainExecutor, it) }
-        } catch (e: Exception) { Log.w(TAG, "power: ${e.message}") }
+        } catch (_: RuntimeException) { Log.w(TAG, "power: no saver broadcasts") }
+        // One uncooperative sensor must not prevent the other from updating a running race.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) try {
+            heat = PowerManager.OnThermalStatusChangedListener { level ->
+                if (watching) state.update(status = level)
+            }.also { power?.addThermalStatusListener(context.mainExecutor, it) }
+        } catch (_: RuntimeException) { Log.w(TAG, "power: no thermal callbacks") }
         look(tell = false)
     }
 
     /** The panel can be opened over the game and has no event of its own: asked each time the game is back in front. */
     fun resumed() { if (watching) look() }
 
-    /** A page has said hello: it hears how things stand. */
-    fun tell() {
-        if (hasModes) send("app.gameMode", JSONObject().put("mode", mode))
-        send("device.power", JSONObject().put("thermal", thermal).put("lowPower", lowPower))
+    private fun look(tell: Boolean = true) {
+        state.update(
+            game = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) read { (games as? GameManager)?.gameMode } else null,
+            saver = read { power?.isPowerSaveMode },
+            status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) read { power?.currentThermalStatus } else null,
+            tell = tell,
+        )
     }
 
-    private fun look(tell: Boolean = true) {
-        val was = Triple(mode, lowPower, thermal)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (games as? GameManager)?.let { mode = word(it.gameMode) }
-        lowPower = power?.isPowerSaveMode == true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) thermal = power?.let { DeviceInfo.word(it.currentThermalStatus) } ?: "nominal"
-        if (was == Triple(mode, lowPower, thermal)) return
-        Log.i(TAG, "power: mode $mode, Battery Saver $lowPower, heat $thermal")
-        if (tell) tell()
-        changed()
+    private inline fun <T> read(sensor: () -> T?): T? = try { sensor() } catch (_: RuntimeException) { null }
+
+    /** Callbacks are independent. A missing reading or a change to one source must not clear another. */
+    internal class State(private val hasModes: Boolean, private val send: (String, JSONObject) -> Unit, private val changed: () -> Unit) {
+        private var mode = "standard"
+        private var lowPower = false
+        private var thermal = "nominal"
+        val thrifty get() = Power.thrifty(mode, lowPower, thermal)
+
+        private fun power() = JSONObject().put("thermal", thermal).put("lowPower", lowPower)
+        fun current(form: String) = power().put("mode", mode).put("form", form)
+
+        fun tell() {
+            if (hasModes) send("app.gameMode", JSONObject().put("mode", mode))
+            send("device.power", power())
+        }
+
+        fun update(game: Int? = null, saver: Boolean? = null, status: Int? = null, tell: Boolean = true) {
+            val was = Triple(mode, lowPower, thermal)
+            if (game != null) mode = word(game)
+            if (saver != null) lowPower = saver
+            if (status != null) thermal = DeviceInfo.word(status) ?: thermal
+            if (was == Triple(mode, lowPower, thermal)) return
+            Log.i(TAG, "power: mode $mode, Battery Saver $lowPower, heat $thermal")
+            if (tell) tell()
+            changed()
+        }
     }
 
     fun close() {
         if (!watching) return
         watching = false
         try { context.unregisterReceiver(saver) } catch (_: Exception) {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) (heat as? PowerManager.OnThermalStatusChangedListener)?.let { power?.removeThermalStatusListener(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) try {
+            (heat as? PowerManager.OnThermalStatusChangedListener)?.let { power?.removeThermalStatusListener(it) }
+        } catch (_: RuntimeException) {}
     }
 
     companion object {

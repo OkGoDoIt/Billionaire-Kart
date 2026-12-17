@@ -42,7 +42,8 @@ public sealed class AnalyticsTests(TestApp app)
         {
             var visitor = Guid.NewGuid();
             long sent = now.ToUnixTimeMilliseconds(), started = sent - minutesAgo * 60_000L;
-            var v = new { visitor, visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone", webdriver = test };
+            // Keep the six visits within one local clock hour even when the test runs near the hour.
+            var v = new { visitor, visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone", tzo = -now.Minute, webdriver = test };
             var events = new List<object> { new { n = "screen", t = started, s = 1, p = new { name = "main" } } };
             if (track != null) events.Add(new { n = "race_start", t = started + 120_000, s = 2, p = new { race = 1, track } });
             Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }, cookie: cookie))).StatusCode);
@@ -55,7 +56,7 @@ public sealed class AnalyticsTests(TestApp app)
         await Visit(25, "davos");
         await Visit(15, null);
         await Visit(10, null);
-        await Visit(5, "davos", test: true);
+        var robot = await Visit(5, "davos", test: true);
         await Visit(1441, "apple-park", browser);   // the visit began before the cutoff, the race after it
         var slice = new Slice(now.AddDays(-1), now, new Dictionary<string, string> { ["campaign"] = campaign });
         var separated = await Db(async db =>
@@ -75,6 +76,40 @@ public sealed class AnalyticsTests(TestApp app)
             Assert.Equal(1, tracks.Single(t => t.Value == "bliss-hills").PeopleRacing);
             var previous = await slice.Over(now.AddDays(-2), slice.From).Totals(db);
             Assert.Equal((1, 0), (previous.People, previous.PeopleRacing));
+            // The same people and time boundaries apply to the other reports. A race on
+            // an older visit still counts, but the visit itself and its older events do not.
+            var people = await slice.People(db, "visits", 0, 20);
+            Assert.Equal(4, people.Count);
+            Assert.Equal((3, 1, 4), (people[0].Visits, people[0].Days, people[0].Races));
+            Assert.DoesNotContain(people, p => p.VisitorId == robot);
+            var active = await slice.Active(db);
+            Assert.Equal((4d, 3d, 1d, 1.5, 1d), (active.N, active.A!.Value, active.B!.Value, active.D!.Value, active.E!.Value));
+            Assert.Equal(1, current.Returning);
+            var growth = await slice.Growth(db, TimeSpan.FromHours(1));
+            Assert.Equal(hours.Select(h => h.At), growth.Select(g => g.T!.Value));
+            Assert.Equal(4, growth.Sum(g => g.Count));
+            Assert.Equal(4, (await slice.Hours(db)).Sum(h => h.Count));
+            Assert.Equal(2, (await slice.Gaps(db)).Sum(g => g.Count));
+            Assert.Equal(4, (await slice.OnlineAndReturning(db)).Sum(g => g.Count));
+            Assert.Equal(4, (await slice.HealthTotals(db)).Count);
+            Assert.Equal(4, (await slice.Installs(db)).Count);
+            Assert.Equal(4, Assert.Single(await slice.Arrivals(db, Slice.Arrival.Channel)).Count);
+            var network = await Network.Load(db, slice);
+            Assert.Equal(4, network.People.Count);
+            Assert.Null(network.Of(robot));
+            Assert.Equal(3, network.Of(phone)!.Visits);
+            Assert.Equal(4, network.Of(web)!.Races);
+            Assert.Equal(4, (await slice.NextSteps(db, "", [])).Sum(g => g.Count));
+            Assert.Equal(6, (await slice.NextSteps(db, "", [], false)).Sum(g => g.Count));
+            // Cut a window just before a race. Neither the race nor a later visit can
+            // advance the funnel or make a track filter match in the earlier window.
+            var shortSpan = slice.Over(now.AddMinutes(-56), now.AddMinutes(-54));
+            var steps = new[] { Moment.ByKey["arrived"], Moment.ByKey["started"] };
+            Assert.Equal(1, Assert.Single(await shortSpan.FunnelSteps(db, steps, true)).Count);
+            Assert.Equal(0, Assert.Single(await shortSpan.People(db, "visits", 0, 10)).Races);
+            var narrow = new Slice(shortSpan.From, shortSpan.To, new Dictionary<string, string> { ["campaign"] = campaign, ["track"] = "davos" });
+            Assert.Equal(0, (await narrow.Totals(db)).Visits);
+            Assert.Empty(await narrow.FunnelSteps(db, steps, true));
             await SamePerson.SeparateAsync(db, phone);
             return (await slice.Totals(db)).PeopleRacing;
         });
@@ -239,6 +274,11 @@ public sealed class AnalyticsTests(TestApp app)
         var csv = await admin.GetStringAsync("/admin/analytics?handler=export&days=1");
         Assert.Contains("race_start", csv);
         Assert.Contains(visit.ToString(), csv);
+        Assert.DoesNotContain("robot-only", csv);
+        Assert.Contains("person_id", csv);
+        var filtered = await admin.GetStringAsync("/admin/analytics?handler=export&days=1&country=SE");
+        Assert.Contains(visit.ToString(), filtered);
+        Assert.DoesNotContain(second.ToString(), filtered);
         Assert.Equal(HttpStatusCode.Redirect, (await app.Http().GetAsync("/admin/analytics")).StatusCode);
     }
 
@@ -367,7 +407,8 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(["Saw the front page 2", "Pressed Play 1", "Started a race 1", "Finished a race 1", "Won a race 1", "Finished a race, again 1"],
             Figures(await Page($"?days=7&campaign={tag}&view=journeys&step=front&step=play&step=started&step=finished&step=won&step=finished")));
         // the same step twice needs it to happen twice
-        Assert.Equal(["Arrived 4", "Finished a race 1", "Finished a race, again 0"], Figures(await Page($"?days=7&campaign={tag}&view=journeys&step=arrived&step=finished&step=finished")));
+        Assert.Equal(["Arrived 4", "Finished a race 1", "Finished a race, again 0"], Figures(await Page($"?days=7&campaign={tag}&view=journeys&per=visit&step=arrived&step=finished&step=finished")));
+        Assert.Equal("Arrived 3", Figures(await Page($"?days=7&campaign={tag}&view=journeys"))[0]);
         // over time: three people arrived, one raced, and she came back
         var overTime = await Page($"?days=7&campaign={tag}&view=journeys&step=arrived&step=started&step=returned&per=person&compare=device");
         Assert.Equal(["Arrived 3", "Started a race 1", "Came back another day 1"], Figures(overTime));

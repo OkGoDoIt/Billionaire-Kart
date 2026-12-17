@@ -36,6 +36,11 @@ try {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const check = (condition, message) => { if (!condition) throw Error(message); };
     const audio = window.engine;
+    await Promise.all(audio.loading.values());
+    check(audio.buffers.has('ui_select') && !audio.buffers.has('go') && !audio.buffers.has('crowd'), 'menu loaded race sounds');
+    audio.event('introStart', { id: 'davos' });
+    await Promise.all(audio.loading.values());
+    check(audio.buffers.has('voice:track_davos') && !audio.buffers.has('voice:track_mars-colony'), 'wrong track announcements preloaded');
     const [horn, voice] = await Promise.all([audio.load('go'), audio.load('voice:go')]);
     check(horn && voice && Math.abs(horn.duration - voice.duration) > .3, 'GO should have a spoken line and a separate start horn');
     audio.raceEvent({ type: 'go' }, {});

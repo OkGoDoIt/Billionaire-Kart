@@ -23,6 +23,7 @@ public sealed class Node
     public int Days { get; init; }
     public int Races { get; init; }
     public bool Opened { get; init; }
+    public bool New { get; init; }
     public string? City { get; init; }
     public string? Country { get; init; }
     /// <summary>Their home's or work's, not a phone carrier's: half a country can share one of those.</summary>
@@ -136,8 +137,29 @@ public sealed record FriendGroup(int Id, List<Node> Members, int Races, double M
 }
 
 /// <summary>Who told whom about the game, and who plays with whom, worked out from links, rooms, and controllers.</summary>
+public sealed partial class Slice
+{
+    // Network evidence must come from the same population as its nodes. Room stays have
+    // player IDs only, so require a participant with eligible telemetry in this range.
+    internal IQueryable<T> NetworkQuery<T>(KartDb db, string sql) =>
+#pragma warning disable EF1002 // callers pass fixed report SQL, data values travel through Params
+        db.Database.SqlQueryRaw<T>($"""
+            WITH visits AS (SELECT v.* FROM analytics_visits v WHERE {ArrivalWhere}),
+                 events AS (SELECT e.* FROM analytics_events e JOIN visits v ON v.id = e.visit_id WHERE {EventTime}),
+                 stays AS (SELECT s.* FROM room_stays s WHERE s.joined_at >= @from AND s.joined_at < @to
+                           AND s.player_id IN (SELECT player_id FROM visits)
+                           AND NOT EXISTS (SELECT 1 FROM analytics_visits test WHERE test.player_id = s.player_id
+                               AND test.automated AND s.joined_at BETWEEN test.started_at AND test.last_seen_at))
+            SELECT * FROM ({sql}) report
+            """, Params());
+#pragma warning restore EF1002
+}
+
 public sealed class Network
 {
+    static Slice AllTime() => new(DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow, new Dictionary<string, string>());
+    internal Slice Window { get; private init; } = AllTime();
+
     const int MostPeople = 20_000;
     public const int WeeksShown = 12;
     /// <summary>Which of the last twelve weeks a time is in, or -1 when it is longer ago.</summary>
@@ -166,7 +188,7 @@ public sealed class Network
         return t;
     }
 
-    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Device { get; set; } public string? Channel { get; set; } }
+    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public bool New { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Device { get; set; } public string? Channel { get; set; } }
     sealed class CameRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public string? Via { get; set; } public string? Share { get; set; } public string? Room { get; set; } }
     sealed class OwnerRow { public string Key { get; set; } = ""; public Guid Who { get; set; } public bool Sent { get; set; } }
     sealed class WeekRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public double Minutes { get; set; } }
@@ -178,14 +200,20 @@ public sealed class Network
     public static async Task<Network> Load(KartDb db)
     {
         await SamePerson.RefreshAsync(db);
-        var net = new Network();
-        var rows = await db.Database.SqlQuery<PersonRow>($"""
-            WITH v AS (SELECT x.person_id AS person, x.* FROM analytics_visits x WHERE NOT x.automated),
-                 r AS (SELECT v.person, count(*) AS n FROM analytics_events e JOIN v ON v.id = e.visit_id WHERE e.name = 'race_start' GROUP BY 1)
+        return await Load(db, AllTime());
+    }
+
+    public static async Task<Network> Load(KartDb db, Slice slice)
+    {
+        var net = new Network { Window = slice };
+        var rows = await slice.NetworkQuery<PersonRow>(db, $"""
+            WITH v AS (SELECT x.person_id AS person, x.* FROM visits x),
+                 r AS (SELECT v.person_id AS person, count(*) AS n FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id WHERE {slice.RaceWhere} GROUP BY 1)
             SELECT v.person AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors", (array_agg(v.player_id ORDER BY v.started_at DESC) FILTER (WHERE v.player_id IS NOT NULL))[1] AS "PlayerId",
                    coalesce(array_agg(DISTINCT v.player_id) FILTER (WHERE v.player_id IS NOT NULL), array[]::uuid[]) AS "Players",
-                   min(v.started_at) AS "First", max(v.last_seen_at) AS "Last", count(*)::int AS "Visits", count(DISTINCT (v.started_at AT TIME ZONE 'UTC')::date) FILTER (WHERE v.opened)::int AS "Days",
+                   min(v.started_at) AS "First", least(max(v.last_seen_at), @to) AS "Last", count(*)::int AS "Visits", count(DISTINCT date_bin(interval '24 hours', v.started_at, @from)) FILTER (WHERE v.opened)::int AS "Days",
                    coalesce(max(r.n), 0)::int AS "Races", bool_or(v.opened) AS "Opened",
+                   bool_or(v.opened AND NOT v.back) AS "New",
                    (array_agg(v.city ORDER BY coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
                    (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL AND coalesce(v.connection, '') NOT LIKE 'cellular%'))[1] AS "Provider", (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
             FROM v LEFT JOIN r ON r.person = v.person GROUP BY v.person ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
@@ -195,13 +223,13 @@ public sealed class Network
         foreach (var r in rows)
         {
             var player = r.PlayerId is Guid p ? players.GetValueOrDefault(p) : null;
-            var n = new Node { Id = r.Person, Visitor = r.Visitor, Visitors = r.Visitors, Players = r.Players, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, City = r.City, Country = r.Country, Provider = r.Provider, Device = r.Device, Channel = r.Channel };
+            var n = new Node { Id = r.Person, Visitor = r.Visitor, Visitors = r.Visitors, Players = r.Players, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, New = r.New, City = r.City, Country = r.Country, Provider = r.Provider, Device = r.Device, Channel = r.Channel };
             net.People.Add(n); net.ById[n.Id] = n;
             foreach (var v in r.Visitors.Concat(r.Players)) net._byVisitor[v] = n;
         }
         if (net.People.Count == 0) return net;
 
-        foreach (var w in await db.Database.SqlQuery<WeekRow>($"SELECT visitor_id AS \"Visitor\", started_at AS \"At\", active_seconds / 60.0::float8 AS \"Minutes\" FROM analytics_visits WHERE NOT automated AND opened AND started_at > now() - interval '84 days'").ToListAsync())
+        foreach (var w in await slice.NetworkQuery<WeekRow>(db, $"SELECT visitor_id AS \"Visitor\", started_at AS \"At\", active_seconds / 60.0::float8 AS \"Minutes\" FROM visits WHERE NOT automated AND opened AND started_at > @to - interval '84 days'").ToListAsync())
             if (net.Of(w.Visitor) is { } who && WeekOf(w.At) is >= 0 and var week) who.Weeks[week] += Math.Max(w.Minutes, 0.1);
 
         await net.Played(db);
@@ -215,11 +243,11 @@ public sealed class Network
     /// <summary>Time in rooms together, and on one screen.</summary>
     async Task Played(KartDb db)
     {
-        var pairs = await db.Database.SqlQuery<StayPair>($"""
-            SELECT a.player_id AS "A", b.player_id AS "B", a.public AS "Public", a.room AS "Room", greatest(a.joined_at, b.joined_at) AS "First", least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) AS "Last",
-                   (extract(epoch FROM least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
+        var pairs = await Window.NetworkQuery<StayPair>(db, $"""
+            SELECT a.player_id AS "A", b.player_id AS "B", a.public AS "Public", a.room AS "Room", greatest(a.joined_at, b.joined_at) AS "First", least(least(a.left_at, @to), least(b.left_at, @to)) AS "Last",
+                   (extract(epoch FROM least(least(a.left_at, @to), least(b.left_at, @to)) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
                    (SELECT count(*) FROM (SELECT unnest(a.races) INTERSECT SELECT unnest(b.races)) x)::int AS "Races"
-            FROM room_stays a JOIN room_stays b ON b.room = a.room AND a.player_id < b.player_id AND a.joined_at < coalesce(b.left_at, now()) AND b.joined_at < coalesce(a.left_at, now())
+            FROM stays a JOIN stays b ON b.room = a.room AND a.player_id < b.player_id AND a.joined_at < least(b.left_at, @to) AND b.joined_at < least(a.left_at, @to)
             """).ToListAsync();
         foreach (var two in pairs.GroupBy(p => (p.A, p.B)))
         {
@@ -232,9 +260,9 @@ public sealed class Network
             foreach (var p in two) { t.Saw(p.First); t.Saw(p.Last); if (!p.Public && WeekOf(p.First) is >= 0 and var week) t.Weeks[week] += p.Minutes; }
         }
         // a phone that was a controller, and the screen it was one for: the pairing's code, within the same hours
-        var couch = await db.Database.SqlQuery<PairRow>($"""
+        var couch = await Window.NetworkQuery<PairRow>(db, $"""
             SELECT s.visitor_id AS "A", p.visitor_id AS "B", count(DISTINCT s.visit_id)::int AS "N", min(s.at) AS "First", max(s.at) AS "Last"
-            FROM analytics_events s JOIN analytics_events p ON p.name = 'page' AND p.props->>'pad' = s.props->>'pad' AND p.at BETWEEN s.at - interval '10 minutes' AND s.at + interval '6 hours'
+            FROM events s JOIN events p ON p.name = 'page' AND p.props->>'pad' = s.props->>'pad' AND p.at BETWEEN s.at - interval '10 minutes' AND s.at + interval '6 hours'
             WHERE s.name = 'pad_join' AND s.visitor_id <> p.visitor_id GROUP BY 1, 2
             """).ToListAsync();
         foreach (var p in couch) if (Of(p.A) is { } a && Of(p.B) is { } b && a != b) { var t = TieOf(a, b); t.Couch += p.N; t.Saw(p.First); t.Saw(p.Last); _pads.Add((a, b, p.First)); }
@@ -245,23 +273,23 @@ public sealed class Network
     {
         // a code is one person's copy of the address, or one time they sent a link
         var owners = new Dictionary<string, Node>();
-        foreach (var o in await db.Database.SqlQuery<OwnerRow>($"""
-            SELECT DISTINCT ON (v.context->>'code') v.context->>'code' AS "Key", v.visitor_id AS "Who", false AS "Sent" FROM analytics_visits v WHERE NOT v.automated AND v.context->>'code' IS NOT NULL
-            UNION ALL SELECT e.props->>'code', e.visitor_id, (e.name <> 'qr' AND coalesce(e.props->>'how', '') NOT IN ('cancelled', 'failed', 'preparing', 'again')) FROM analytics_events e WHERE e.name IN ('share', 'invite', 'qr') AND e.props->>'code' IS NOT NULL
+        foreach (var o in await Window.NetworkQuery<OwnerRow>(db, $"""
+            SELECT DISTINCT ON (v.context->>'code') v.context->>'code' AS "Key", v.visitor_id AS "Who", false AS "Sent" FROM visits v WHERE NOT v.automated AND v.context->>'code' IS NOT NULL
+            UNION ALL SELECT e.props->>'code', e.visitor_id, (e.name <> 'qr' AND coalesce(e.props->>'how', '') NOT IN ('cancelled', 'failed', 'preparing', 'again')) FROM events e WHERE e.name IN ('share', 'invite', 'qr') AND e.props->>'code' IS NOT NULL
             """).ToListAsync())
             if (Of(o.Who) is { } who) { owners[o.Key] = who; if (o.Sent) who.Sent++; }
         var sharers = new Dictionary<string, Node>();
-        foreach (var o in await db.Database.SqlQuery<OwnerRow>($"""
-            SELECT s.id AS "Key", s.player_id AS "Who", false AS "Sent" FROM shares s
-            UNION ALL SELECT e.props->>'id', e.visitor_id, false FROM analytics_events e WHERE e.name = 'share' AND e.props->>'id' IS NOT NULL
+        foreach (var o in await Window.NetworkQuery<OwnerRow>(db, $"""
+            SELECT s.id AS "Key", s.player_id AS "Who", false AS "Sent" FROM shares s WHERE s.created_at >= @from AND s.created_at < @to AND s.player_id IN (SELECT player_id FROM visits)
+            UNION ALL SELECT e.props->>'id', e.visitor_id, false FROM events e WHERE e.name = 'share' AND e.props->>'id' IS NOT NULL
             """).ToListAsync())
             if (Of(o.Who) is { } who) sharers.TryAdd(o.Key, who);
-        var hosts = (await db.Database.SqlQuery<HostRow>($"""SELECT code AS "Code", player_id AS "PlayerId", joined_at AS "JoinedAt" FROM room_stays WHERE host AND NOT public""").ToListAsync()).ToLookup(h => h.Code);
+        var hosts = (await Window.NetworkQuery<HostRow>(db, $"""SELECT code AS "Code", player_id AS "PlayerId", joined_at AS "JoinedAt" FROM stays WHERE host AND NOT public""").ToListAsync()).ToLookup(h => h.Code);
 
-        var came = await db.Database.SqlQuery<CameRow>($"""
-            SELECT v.visitor_id AS "Visitor", v.started_at AS "At", v.context->>'via' AS "Via", v.context->>'share' AS "Share", v.context->>'room' AS "Room" FROM analytics_visits v
+        var came = await Window.NetworkQuery<CameRow>(db, $"""
+            SELECT v.visitor_id AS "Visitor", v.started_at AS "At", v.context->>'via' AS "Via", v.context->>'share' AS "Share", v.context->>'room' AS "Room" FROM visits v
             WHERE NOT v.automated AND (v.context->>'via' <> '' OR v.context->>'share' <> '' OR v.context->>'room' <> '')
-            UNION ALL SELECT e.visitor_id, e.at, e.props->>'code', e.props->>'share', e.props->>'room' FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id WHERE NOT v.automated AND (e.name = 'link_open' OR (e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false'))
+            UNION ALL SELECT e.visitor_id, e.at, e.props->>'code', e.props->>'share', e.props->>'room' FROM events e JOIN visits v ON v.id = e.visit_id WHERE NOT v.automated AND (e.name = 'link_open' OR (e.name = 'room_enter' AND e.props->>'by' = 'join' AND e.props->>'public' = 'false'))
             ORDER BY 2
             """).ToListAsync();
         var opened = new HashSet<(Node, string)>();
@@ -283,16 +311,16 @@ public sealed class Network
         // or they first saw it as a controller, in front of somebody's screen
         foreach (var (screen, pad, at) in _pads) if (at <= pad.First.AddDays(1)) Bring(screen, pad, Told.Couch);
 
-        foreach (var p in await db.Database.SqlQuery<PairRow>($"""
-            SELECT s.player_id AS "A", e.visitor_id AS "B", count(*)::int AS "N", min(e.at) AS "First", max(e.at) AS "Last" FROM analytics_events e JOIN shares s ON s.id = e.props->>'challenge'
-            WHERE e.name = 'race_start' GROUP BY 1, 2
+        foreach (var p in await Window.NetworkQuery<PairRow>(db, $"""
+            SELECT s.player_id AS "A", e.visitor_id AS "B", count(*)::int AS "N", min(e.at) AS "First", max(e.at) AS "Last" FROM events e JOIN shares s ON s.id = e.props->>'challenge'
+            WHERE e.name = 'race_start' AND s.created_at >= @from AND s.created_at < @to GROUP BY 1, 2
             """).ToListAsync())
             if (Of(p.A) is { } a && Of(p.B) is { } b && a != b) { var t = TieOf(a, b); t.Challenges += p.N; t.Saw(p.First); t.Saw(p.Last); }
     }
 
     void Bring(Node from, Node n, Told how)
     {
-        if (n.By != null || from.First >= n.First || Above(from, n)) return;
+        if ((!n.New && n.Opened) || n.By != null || from.First >= n.First || Above(from, n)) return;
         n.By = from; n.How = how; from.Brought.Add(n);
         if (how != Told.Maybe) TieOf(from, n).Brought = true;
     }
@@ -311,7 +339,7 @@ public sealed class Network
             for (int i = 1; i < here.Count; i++)
             {
                 var n = here[i];
-                if (n.By != null || n.Channel is not (null or "direct" or "app")) continue;
+                if ((!n.New && n.Opened) || n.By != null || n.Channel is not (null or "direct" or "app")) continue;
                 var from = here.Take(i).Where(p => p.First < n.First && n.First - (p.Last < n.First ? p.Last : p.First) <= TimeSpan.FromDays(2) && !Above(p, n)).MaxBy(p => p.Last);
                 if (from == null) continue;
                 Bring(from, n, Told.Maybe);
@@ -397,8 +425,8 @@ public sealed class Network
         var at = tied.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => x.i);
         var part = Parts(tied.Count, Ties.Where(t => Weight(t) > 0).Select(t => (at[t.A], at[t.B], Weight(t))).ToList());
         var label = tied.ToDictionary(p => p, p => part[at[p]]);
-        var nights = (await db.Database.SqlQuery<NightRow>($"""
-            SELECT player_id AS "PlayerId", extract(isodow FROM joined_at - interval '4 hours')::int AS "Day", count(DISTINCT joined_at::date)::int AS "N" FROM room_stays WHERE NOT public GROUP BY 1, 2
+        var nights = (await Window.NetworkQuery<NightRow>(db, $"""
+            SELECT player_id AS "PlayerId", extract(isodow FROM joined_at - interval '4 hours')::int AS "Day", count(DISTINCT joined_at::date)::int AS "N" FROM stays WHERE NOT public GROUP BY 1, 2
             """).ToListAsync()).ToLookup(n => n.PlayerId);
         int id = 0;
         foreach (var g in label.GroupBy(l => l.Value, l => l.Key).Where(g => g.Count() >= 3).OrderByDescending(g => g.Count()).ThenBy(g => g.Min(p => p.First)))

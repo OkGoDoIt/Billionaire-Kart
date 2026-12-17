@@ -31,6 +31,21 @@ export async function appleSystemCases({ open, ok, posts, wait, clean, stored, n
     await clean(c, 'cloud');
   }
 
+  // Steam Auto-Cloud shares a single file: even a weaker incoming copy must get the local best back.
+  {
+    const mine = save({ best: { 'davos:150': { race: 70, lap: 21 } } });
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'cloudSave'], save: { [KEY]: { v: mine, at: 10 } }, replies: { 'cloud.get': { ok: true, value: { values: [] } } } } });
+    const { page } = c;
+    await wait(page, 800);
+    const sync = (revision, race) => page.evaluate(([revision, race]) => window.__deliver({ v: 1, ev: 'cloud.changed', data: { revision, value: JSON.stringify({ best: { 'davos:150': { race } } }) } }), [revision, race]);
+    await sync(1, 80); await sync(1, 80); await sync(2, 67);
+    const changes = (await posts(page)).filter(m => m.cmd === 'cloud.set' && m.args.revision);
+    ok(changes.length === 2 && changes[0].args.revision === 1 && JSON.parse(changes[0].args.value).best['davos:150'].race === 70
+      && changes[1].args.revision === 2 && (await stored(page, KEY)).best['davos:150'].race === 67,
+      'cloud: a suspended Steam game returns the better record once per changed file, then takes the faster run');
+    await clean(c, 'cloud, Steam resume');
+  }
+
   // three devices, in every order, some away for long: all end up with the same, and it stops
   {
     const c = await open({ shell: { caps: ['store'] } });

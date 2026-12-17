@@ -1,6 +1,6 @@
 /* 3D models for pickups and items, matching the HUD icon set: ? boxes, coins,
    the data-leak droplet, subpoena scroll, tweet bird, antitrust briefcase,
-   pink-slip bomb. Small and cheap; each factory returns a Group. */
+   pink-slip bomb. The boxes and coins share one mesh per kind. */
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, lathe, plastic, glow, MAT } from './build.js';
 import { canvasTex, whenFontsArrive } from '../render/textures.js';
@@ -9,8 +9,7 @@ let cache = {};
 const once = (key, fn) => cache[key] || (cache[key] = fn());
 
 /* ---------- item box ---------- */
-export function buildItemBox() {
-  const g = new THREE.Group();
+export function buildItemBoxes(count) {
   const draw = (c, w) => {
     const gr = c.createLinearGradient(0, 0, w, w);
     gr.addColorStop(0, '#ff5fa2'); gr.addColorStop(0.35, '#ffd23c'); gr.addColorStop(0.65, '#3cf0c5'); gr.addColorStop(1, '#5a8bff');
@@ -30,12 +29,10 @@ export function buildItemBox() {
   // Opaque on purpose: a see-through cube has to be depth-sorted against every other see-through thing on the
   // track, and the glow inside it was always hidden behind the front faces. Same look, no sorting to get wrong.
   const mat = once('qmat', () => new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.1 }));
-  const cube = new THREE.Mesh(once('qgeo', () => box(1.3, 1.3, 1.3, 0.2, 4)), mat);
-  cube.castShadow = true; g.add(cube);
-  const core = new THREE.Object3D();   // kept so the renderer's pulse has something to scale
-  g.add(core);
-  g.userData = { cube, core };
-  return g;
+  const boxes = new THREE.InstancedMesh(once('qgeo', () => box(1.3, 1.3, 1.3, 0.2, 4)), mat, count);
+  boxes.castShadow = true; boxes.frustumCulled = false;
+  boxes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return boxes;
 }
 
 /* ---------- coin ---------- */

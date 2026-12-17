@@ -2,6 +2,7 @@
    Loaded by winhelp.js, which carries on without it. scripts/native-win.mjs builds it, on Windows only.
 
      getKeys()                  -> { sticky, toggle, filter }: the flags of Windows' three keyboard shortcuts, or null
+     energySaver()              -> true while Windows is saving energy, false while off, or null when unavailable
      setKeys({ sticky, … })     -> true when all of them were taken. For this sign-in only: nothing goes to the registry
      fullName(cb)               -> cb(name): the account's full name, or ''. Off the main thread: a work domain may be slow
      canShare()                 -> whether this Windows has the Share window
@@ -10,6 +11,9 @@
                                    'done', 'cancelled', or 'failed'. It may say more than one, or nothing at all
    Every handler Windows calls returns normally whatever happens: an error out of DataRequested ends the program. */
 #include <windows.h>
+#include <powrprof.h>
+#include <powersetting.h>
+#include <atomic>
 #include <lm.h>
 #define SECURITY_WIN32
 #include <security.h>
@@ -54,6 +58,34 @@ napi_value Text(napi_env env, const std::wstring& s) {
 }
 napi_value Bool(napi_env env, bool b) { napi_value v = nullptr; napi_get_boolean(env, b, &v); return v; }
 napi_value Null(napi_env env) { napi_value v = nullptr; napi_get_null(env, &v); return v; }
+
+// Windows 11's Energy Saver can be active even while plugged in. This is GUID_ENERGY_SAVER_STATUS
+// from winnt.h, also when building with an SDK old enough not to have the name yet.
+constexpr GUID SaverSetting = {0x550e8400, 0xe29b, 0x41d4, {0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0x00, 0x00}};
+std::atomic<int> saver{-1};
+HPOWERNOTIFY watching = nullptr;
+ULONG CALLBACK SaverChanged(PVOID, ULONG type, PVOID data) {
+  if (type != PBT_POWERSETTINGCHANGE || !data) return ERROR_SUCCESS;
+  auto info = static_cast<POWERBROADCAST_SETTING*>(data);
+  if (info->PowerSetting == SaverSetting && info->DataLength == sizeof(DWORD)) {
+    DWORD mode = 0;
+    memcpy(&mode, info->Data, sizeof(mode));
+    if (mode <= 2) saver = static_cast<int>(mode);   // Off, Standard, or High Savings
+  }
+  return ERROR_SUCCESS;
+}
+void StopPower(void*) {
+  if (watching) PowerSettingUnregisterNotification(watching);
+  watching = nullptr;
+}
+napi_value EnergySaver(napi_env env, napi_callback_info) {
+  const int mode = saver.load();
+  if (mode >= 0) return Bool(env, mode != 0);
+  // Windows 10 Battery Saver and until the first notification arrives.
+  SYSTEM_POWER_STATUS status{};
+  if (!GetSystemPowerStatus(&status) || status.SystemStatusFlag > 1) return Null(env);
+  return Bool(env, status.SystemStatusFlag == 1);
+}
 
 // ---- the keyboard shortcuts of Sticky Keys, Toggle Keys, and Filter Keys -----------------------------------------
 
@@ -232,7 +264,11 @@ napi_value Share(napi_env env, napi_callback_info info) {
 }
 
 napi_value Init(napi_env env, napi_value exports) {
+  static DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS callback{SaverChanged, nullptr};
+  if (PowerSettingRegisterNotification(&SaverSetting, DEVICE_NOTIFY_CALLBACK, &callback, &watching) == ERROR_SUCCESS)
+    napi_add_env_cleanup_hook(env, StopPower, nullptr);
   const struct { const char* name; napi_callback fn; } all[] = {
+    {"energySaver", EnergySaver},
     {"getKeys", GetKeys}, {"setKeys", SetKeys}, {"fullName", FullName}, {"canShare", CanShare}, {"share", Share},
   };
   for (auto& f : all) {

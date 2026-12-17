@@ -4,8 +4,8 @@
   string range = Model.RangeName;
   BarList Bars(string key, int max = 10)
   {
-    var dim = Dimension.ByKey[key]; var rows = Model.DeviceCuts[key]; int sum = Math.Max(1, rows.Sum(r => r.Visits));
-    return new BarList(rows.OrderByDescending(r => r.Visits).Take(max).Select(r => new BarRow(dim.NameOf(r.Value), r.Visits, Fmt.Count(r.Visits), Fmt.Percent(r.Visits, sum), Model.Link(add: (key, r.Value)), Quiet: r.Value.Length == 0)).ToList());
+    var dim = Dimension.ByKey[key]; var rows = Model.DeviceCuts[key]; int sum = Math.Max(1, Model.Now.People);
+    return new BarList(rows.OrderByDescending(r => r.People).Take(max).Select(r => new BarRow(dim.NameOf(r.Value), r.People, Fmt.Count(r.People), Fmt.Percent(r.People, sum), Model.Link(add: (key, r.Value)), Quiet: r.Value.Length == 0)).ToList());
   }
   void More(string key, int max = 10) { int n = Model.DeviceCuts[key].Count - max; if (n > 0) { <p class="sub more">And @n more. <a href="@Model.Link(by: key, view: "")#breakdown">See them all</a></p> } }
   string End(string k) => k switch { "crash" => "It crashed", "anr" => "It stopped answering", "memory" => "The device ran out of memory", "web_process" => "The game’s page was ended by the device", "normal" => "Normally", _ => AnalyticsModel.Title(k) };
@@ -13,13 +13,13 @@
 <div class="grid cols-2">
   <div class="card">
     <h2>Models</h2>
-    <span class="sub">Visits. Safari never names an iPhone, so those are told by their screen.</span>
+    <span class="sub">People. Safari never names an iPhone, so those are told by their screen.</span>
     <partial name="_Bars" model='Bars("model", 14)' />
     @{ More("model", 14); }
   </div>
   <div class="card">
     <h2>System versions</h2>
-    <span class="sub">Visits.</span>
+    <span class="sub">People can appear in more than one row.</span>
     <partial name="_Bars" model='Bars("os", 14)' />
     @{ More("os", 14); }
     <h3 class="in-card">Played on</h3>
@@ -29,12 +29,12 @@
 <div class="grid cols-2 section">
   <div class="card">
     <h2>Connection</h2>
-    <span class="sub">Visits. “Probably” is a phone on a phone carrier’s network, where the browser does not say.</span>
+    <span class="sub">People. “Probably” is a phone on a phone carrier’s network, where the browser does not say.</span>
     <partial name="_Bars" model='Bars("connection")' />
   </div>
   <div class="card">
     <h2>Internet providers</h2>
-    <span class="sub">Visits, by whose network each one came through.</span>
+    <span class="sub">People by network.</span>
     <partial name="_Bars" model='Bars("provider", 12)' />
     @{ More("provider", 12); }
   </div>

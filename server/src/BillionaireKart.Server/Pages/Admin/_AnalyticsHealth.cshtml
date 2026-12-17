@@ -7,7 +7,7 @@
   string Size(double? kb) => kb is double v ? (v >= 1000 ? (v / 1024).ToString("0.0") + " MB" : v.ToString("0") + " KB") : "—";
 }
 <div class="stats">
-  <partial name="_Stat" model='Model.Tile("Visits without an error", h.N > 0 ? (100 * Clean(h)!.Value).ToString("0.0") + "%" : "—", Clean(h), Clean(hb), points: true, note: "99.9% is the usual bar")' />
+  <partial name="_Stat" model='Model.Tile("People without an error", h.N > 0 ? (100 * Clean(h)!.Value).ToString("0.0") + "%" : "—", Clean(h), Clean(hb), points: true)' />
   <partial name="_Stat" model='Model.Tile("Script errors", AnalyticsModel.Num(h.B), h.B, hb.B, lowerIsBetter: true)' />
   <partial name="_Stat" model='Model.Tile("Frames a second", fr.A is double fps ? fps.ToString("0") : "—", fr.A, frb.A, note: "A typical race")' />
   <partial name="_Stat" model='Model.Tile("Races under 30 frames a second", Fmt.Rate(fr.B), fr.B, frb.B, points: true, lowerIsBetter: true)' />
@@ -104,7 +104,7 @@
     {
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Version</th><th>First seen</th><th class="num">Visits</th><th class="num">People</th><th class="num">Visits with an error</th></tr></thead>
+          <thead><tr><th>Version</th><th>First seen</th><th class="num">Visits</th><th class="num">People</th><th class="num">People with an error</th></tr></thead>
           <tbody>
           @foreach (var v in Model.Versions)
           {
@@ -126,7 +126,7 @@
     {
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Browser</th><th>System</th><th class="num">Visits</th><th class="num">People</th><th class="num">Visits with an error</th></tr></thead>
+          <thead><tr><th>Browser</th><th>System</th><th class="num">Visits</th><th class="num">People</th><th class="num">People with an error</th></tr></thead>
           <tbody>
           @foreach (var b in Model.BrowserRows)
           {
@@ -137,7 +137,7 @@
       </div>
     }
     <h3 class="in-card">Files that failed to load</h3>
-    <partial name="_Bars" model='new BarList(Model.LoadFails.Select(l => new BarRow(l.K, l.N, AnalyticsModel.Num(l.N), l.A is 1 ? "1 visit" : Fmt.Count((int)(l.A ?? 0)) + " visits")).ToList(), "Every file loaded.")' />
+    <partial name="_Bars" model='new BarList(Model.LoadFails.Select(l => new BarRow(l.K, l.N, AnalyticsModel.Num(l.N), Fmt.People((int)(l.A ?? 0)))).ToList(), "Every file loaded.")' />
   </div>
   <div class="card">
     <h2>Picture quality stepped down</h2>

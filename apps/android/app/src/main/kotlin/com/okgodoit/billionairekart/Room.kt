@@ -19,6 +19,16 @@ data class Room(
         data object Starting : News()
     }
 
+    /** A saved seat can survive the app's process, but never its deadline or a change of server. */
+    data class Seat(val code: String, val until: Long, val origin: String?) {
+        fun valid(server: String, now: Long) =
+            origin == server && CODE.matches(code) && until > now && until <= now + HOLD_MAX_MS
+
+        /** A link tapped while the game started always wins over an interrupted invitation. */
+        fun launch(server: String, now: Long, link: String?): String? =
+            link ?: if (valid(server, now)) server + "/" + back(code) else null
+    }
+
     /** What is new since [before], the most pressing first; null when it is nothing to call a player back for. */
     fun newsSince(before: Room): News? = when {
         code != before.code || public -> null
@@ -46,6 +56,8 @@ data class Room(
         /** The server's answer about the room [was]; null when it has closed. */
         fun ofNews(o: JSONObject, was: Room): Room? {
             if (o.optBoolean("gone")) return null
+            // A restart can ask us to try again without a snapshot. No guests have left or rejoined.
+            if (o.optBoolean("again") && o.optString("phase") !in PHASES) return was
             val last = o.optJSONObject("last")
             return was.copy(members = o.optInt("members", was.members), phase = (o.opt("phase") as? String)?.takeIf { it in PHASES } ?: was.phase,
                 joined = last?.text("name"), count = last?.optInt("n"))

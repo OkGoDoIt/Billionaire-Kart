@@ -7,13 +7,13 @@
      show(what), invite(connect)  open one: 'achievements', 'community', or the list of friends to invite
      unlock(name), submit(board, ms)     promises of true or false
      keyboard({ x, y, w, h })     Steam's keyboard, clear of that field (pixels of the window): true if it came up
-     on(event, fn)                'join' (connect text), 'overlay' (open or not), 'keyboard' (it was closed)
+     on(event, fn)                'join' (connect text), 'overlay' (open or not), 'keyboard' (it was closed), 'files' (a sync)
      tick(), close()
    test/steam-standin.js has the same functions, and the tests and BK_STEAM=standin use it.
 
    The library is steamworks-ffi-node 0.12.0 (MIT), which calls Valve's own steam_api library. Neither is in this repository or
-   in package.json: Valve's comes with an agreement that the owner has to accept (docs/native/steam.md). Two of Steam's
-   notices have no function in the library (joining a friend, and the keyboard being closed), so they are asked for with its
+   in package.json: Valve's comes with an agreement that the owner has to accept (docs/native/steam.md). Extra notices
+   (joining a friend, the keyboard being closed, and local file changes) are asked for with its
    own SteamPushCallback class: look at `hear` again whenever the library's version changes.
    THIS FILE HAS NOT RUN against Steam. It was written from Valve's public documentation and the library's source. */
 const path = require('node:path');
@@ -21,6 +21,7 @@ const path = require('node:path');
 const ASCENDING = 1, MILLISECONDS = 3, KEEP_BEST = 1, ONE_LINE = 0;   // Steam's own numbers for these
 const JOIN = { name: 'GameRichPresenceJoinRequested_t', id: 337, size: 264 };         // the friend (8 bytes), then 256 of text
 const KEYBOARD_CLOSED = { name: 'FloatingGamepadTextInputDismissed_t', id: 738, size: 1 };
+const FILES = { name: 'RemoteStorageLocalFileChange_t', id: 1333, size: 1 };
 
 /** The text in a fixed field, up to its first zero byte. */
 const text = bytes => { const end = bytes.indexOf(0); return bytes.subarray(0, end < 0 ? bytes.length : end).toString('utf8'); };
@@ -37,7 +38,7 @@ function connect({ appId, dir, log = () => {}, load = require }) {
     if (!sdk.init({ appId })) return null;   // Steam is not running, nobody is signed in, or the game is not theirs
   } catch (e) { log('steam: not here:', String(e && e.message || e)); return null; }
 
-  const heard = [], listeners = { join: [], overlay: [], keyboard: [] };
+  const heard = [], listeners = { join: [], overlay: [], keyboard: [], files: [] };
   const tell = (event, value) => { for (const fn of listeners[event]) fn(value); };
   const hear = ({ name, id, size }, fn) => {
     try {
@@ -47,6 +48,7 @@ function connect({ appId, dir, log = () => {}, load = require }) {
   };
   hear(JOIN, bytes => tell('join', text(bytes.subarray(8))));
   hear(KEYBOARD_CLOSED, () => tell('keyboard'));
+  hear(FILES, () => tell('files'));
   sdk.overlay.onGameOverlayActivated(e => tell('overlay', !!e.active));
 
   const boards = new Map();   // name -> its number, once Steam has answered

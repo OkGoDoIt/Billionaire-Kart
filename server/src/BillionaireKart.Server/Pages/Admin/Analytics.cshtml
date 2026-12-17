@@ -24,10 +24,10 @@
   BarList Bars(Dimension dim, List<Figures> rows, int max = 6)
   {
     bool races = dim.OfRace;
-    int sum = Math.Max(1, rows.Sum(r => races ? r.Races : r.Visits));
-    return new BarList(rows.OrderByDescending(r => races ? r.Races : r.Visits).Take(max).Select(r =>
+    int sum = Math.Max(1, races ? now.Races : now.People);
+    return new BarList(rows.OrderByDescending(r => races ? r.Races : r.People).Take(max).Select(r =>
     {
-      int n = races ? r.Races : r.Visits;
+      int n = races ? r.Races : r.People;
       return new BarRow(dim.NameOf(r.Value), n, Fmt.Count(n), Fmt.Percent(n, sum), Model.Link(add: (dim.Key, r.Value)));
     }).ToList());
   }
@@ -96,11 +96,11 @@ else
   </div>
 
   <div class="stats section">
-    <partial name="_Stat" model='Model.Tile("Visits", Fmt.Count(now.Visits), now.Visits, before.Visits, spark: Model.Spark(b => b.Visits), note: Fmt.People(now.People))' />
+    <partial name="_Stat" model='Model.Tile("People who opened the game", Fmt.Count(now.People), now.People, before.People, note: now.Visits == 1 ? "1 visit" : $"{Fmt.Count(now.Visits)} visits")' />
     <partial name="_Stat" model='Model.Tile("Races started", Fmt.Count(now.Races), now.Races, before.Races, spark: Model.Spark(b => b.Races))' />
     <partial name="_Stat" model='Model.Tile("Races finished", Fmt.Rate(now.FinishRate), now.FinishRate, before.FinishRate, points: true, spark: Model.Spark(b => b.Races > 0 ? (double)b.Finished / b.Races : 0))' />
     <partial name="_Stat" model='Model.Tile("Time per visit", Fmt.Duration(now.MedianSeconds), now.MedianSeconds, before.MedianSeconds, spark: Model.Spark(b => b.MedianSeconds))' />
-    <partial name="_Stat" model='Model.Tile("Visits by returning people", Fmt.Rate(now.BackRate), now.BackRate, before.BackRate, points: true, spark: Model.Spark(b => b.Visits > 0 ? (double)b.BackVisits / b.Visits : 0))' />
+    <partial name="_Stat" model='Model.Tile("Returning people", Fmt.Count(now.Returning), now.Returning, before.Returning, note: "Seen before this period")' />
   </div>
 
   @if (Model.Track != null)
@@ -136,13 +136,13 @@ else
     </div>
   }
 
-  @if (Model.Funnel is { Visits: > 0 })
+  @if (Model.Funnel is { People: > 0 })
   {
     var steps = Model.Steps; int worst = Model.WorstStep;
     <div class="grid cols-2 section">
       <div class="card">
         <h2>From opening the game to racing</h2>
-        <span class="sub">How many visits reach each step.</span>
+        <span class="sub">People who reached each step in order.</span>
         <div class="steps">
           @for (int i = 0; i < steps.Length; i++)
           {
@@ -152,8 +152,8 @@ else
         </div>
       </div>
       <div class="card">
-        <h2>Who is playing</h2>
-        <span class="sub">Visits. Click a row to see only those.</span>
+        <h2>Who opened the game</h2>
+        <span class="sub">People can appear in more than one row.</span>
         @foreach (var (dim, rows) in Model.Glance)
         {
           <h3 class="in-card">@(dim.Key == "device" ? "Played on" : dim.Label)</h3>
@@ -241,11 +241,11 @@ else
       <span class="sub">Script errors players ran into.</span>
       <div class="scroll plain">
         <table class="pivot">
-          <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">Visits</th><th>Last</th></tr></thead>
+          <thead><tr><th>Message</th><th>Where</th><th class="num">Times</th><th class="num">People</th><th>Last</th></tr></thead>
           <tbody>
           @foreach (var e in Model.Errors)
           {
-            <tr><td>@e.Message</td><td class="mono">@e.Where</td><td class="num">@Fmt.Count(e.Times)</td><td class="num">@Fmt.Count(e.Visits)</td><td class="nowrap">@Fmt.When(e.Last)</td></tr>
+            <tr><td>@e.Message</td><td class="mono">@e.Where</td><td class="num">@Fmt.Count(e.Times)</td><td class="num">@Fmt.Count(e.People)</td><td class="nowrap">@Fmt.When(e.Last)</td></tr>
           }
           </tbody>
         </table>
@@ -278,4 +278,4 @@ else
   </div>
 }
 
-<p class="export"><a href="/admin/analytics?handler=export&amp;days=@Model.Days">Download every event from the last @range (CSV)</a> <a class="sub" href="https://db-ip.com">IP Geolocation by DB-IP</a></p>
+<p class="export"><a href="@(Model.Link() + "&handler=export")">Download matching events from the last @range (CSV)</a> <a class="sub" href="https://db-ip.com">IP Geolocation by DB-IP</a></p>

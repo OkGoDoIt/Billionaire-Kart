@@ -3,6 +3,7 @@
 import { STORES } from './stores.js';
 import { tierOf, fmtMoney } from '../content/valuation.js';
 import { handleName } from '../content/handles.js';
+import { fmtTime } from '../core/util.js';
 import { warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -126,7 +127,6 @@ function ahead() {
 }
 
 /* ---------- live numbers ---------- */
-const time = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const ask = path => fetch(path, { signal: AbortSignal.timeout(10000) }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
 async function board() {
   const data = await ask('api/leaderboard?board=all&limit=5'), rows = (Array.isArray(data?.rows) ? data.rows : []).filter(r => Number.isFinite(r.valuation));
@@ -146,7 +146,7 @@ async function numbers() {
   if (track && racer) { likes.replaceChildren('Most raced track: ', el('b', '', track), '. Most raced mogul: ', el('b', '', racer), '.'); likes.hidden = false; }
   for (const r of s.records || []) {
     const line = document.getElementById(`track-${r.track}`)?.querySelector('.record');
-    if (line && Number.isFinite(r.seconds)) { line.replaceChildren('Record ', el('b', '', time(r.seconds)), ` by ${handleName(r.handle)}`); line.hidden = false; }
+    if (line && Number.isFinite(r.seconds)) { line.replaceChildren('Record ', el('b', '', fmtTime(r.seconds)), ` by ${handleName(r.handle)}`); line.hidden = false; }
   }
 }
 

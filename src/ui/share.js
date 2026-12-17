@@ -1,6 +1,6 @@
 /* Sharing a result. What a friend receives is one link, billionaire-kart.okgodoit.com/s/<id>, whose preview is the
    card: the race as a poster (the track behind, a huge place number, the racer's portrait, the trophy) with a
-   business-news headline from content/snark.js. The preview's title is the challenge ("Beat my 1:57.650 on Silicon
+   business-news headline from content/snark.js. The preview's title is the challenge ("Beat my 1:57.7 on Silicon
    Valley Circuit"), and opening the link races that track against that time (src/ui/challenge.js). The server side
    is server/src/BillionaireKart.Server/Web/Shares.cs. Loaded on demand from the results screens.
 
@@ -28,9 +28,6 @@ const DISPLAY = '"Luckiest Guy", "Arial Black", Impact, sans-serif', BODY = '"Fr
 
 /** Where people go to play: the game's home (src/moved.js forwards the old GitHub address there). */
 export const gameAddress = () => 'https://billionaire-kart.okgodoit.com/';
-/** A track's share link (#421): the static /t/<id>/ page carries that track's own preview card and forwards
-    straight into the race, so a pasted track link unfurls with the track's picture instead of the generic card. */
-export const trackShareUrl = id => `${gameAddress()}t/${id}/`;
 const shortAddress = () => gameAddress().replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 const loadImage = src => new Promise(res => { if (!src) return res(null); const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });

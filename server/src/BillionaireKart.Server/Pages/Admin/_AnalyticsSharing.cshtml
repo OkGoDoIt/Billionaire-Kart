@@ -3,8 +3,8 @@
 @{
   var s = Model.Shares; var sb = Model.SharesBefore; var v = Model.Invites; var vb = Model.InvitesBefore; var app = Model.Installs; string range = Model.RangeName;
   double? rate = AnalyticsModel.Part(s.B, s.N), rateBefore = AnalyticsModel.Part(sb.B, sb.N);
-  double arrived = (s.C ?? 0) + (v.B ?? 0), arrivedBefore = (sb.C ?? 0) + (vb.B ?? 0);
-  double fresh = (s.D ?? 0) + (v.C ?? 0), freshBefore = (sb.D ?? 0) + (vb.C ?? 0);
+  double arrived = s.F ?? 0, arrivedBefore = sb.F ?? 0;
+  double fresh = s.G ?? 0, freshBefore = sb.G ?? 0;
   double? spread = Model.Spread(s, v, Model.Now), spreadBefore = Model.Spread(sb, vb, Model.Before);
   void Steps((string Label, double? N)[] steps)
   {
@@ -21,7 +21,7 @@
   <partial name="_Stat" model='Model.Tile("Results shared", AnalyticsModel.Num(s.H), s.H, sb.H)' />
   <partial name="_Stat" model='Model.Tile("Players who share", Fmt.Rate(rate), rate, rateBefore, points: true, note: $"Of {AnalyticsModel.Num(s.N)} who finished a race")' />
   <partial name="_Stat" model='Model.Tile("Room links sent", AnalyticsModel.Num(v.H), v.H, vb.H)' />
-  <partial name="_Stat" model='Model.Tile("Visits from those links", AnalyticsModel.Num(arrived), arrived, arrivedBefore)' />
+  <partial name="_Stat" model='Model.Tile("People from links", AnalyticsModel.Num(arrived), arrived, arrivedBefore)' />
   <partial name="_Stat" model='Model.Tile("New people from links", AnalyticsModel.Num(fresh), fresh, freshBefore)' />
   <partial name="_Stat" model='Model.Tile("New players per player", spread is double k ? k.ToString("0.00") : "—", spread, spreadBefore, note: "Above 1, the game grows by itself")' />
 </div>
@@ -30,12 +30,12 @@
   <div class="card">
     <h2>A shared result, from tap to new player</h2>
     <span class="sub">People, in the last @range.</span>
-    @{ Steps([("Finished a race", s.N), ("Tapped Share", s.A), ("Sent or copied it", s.B), ("Visits that opened one", s.C), ("New people among them", s.D), ("Who then raced", s.E)]); }
+    @{ Steps([("Finished a race", s.N), ("Tapped Share", s.A), ("Sent or copied it", s.B), ("People who opened one", s.C), ("New people among them", s.D), ("Who then raced", s.E)]); }
   </div>
   <div class="card">
     <h2>A room link, from tap to new player</h2>
     <span class="sub">People, in the last @range.</span>
-    @{ Steps([("Were in a private room", v.N), ("Sent its link", v.A), ("Visits that opened one", v.B), ("New people among them", v.C), ("Who got into a room", v.D), ("Who raced", v.E)]); }
+    @{ Steps([("Were in a private room", v.N), ("Sent its link", v.A), ("People who opened one", v.B), ("New people among them", v.C), ("Who got into a room", v.D), ("Who raced", v.E)]); }
   </div>
 </div>
 
@@ -46,7 +46,7 @@
   {
     <div class="scroll plain">
       <table class="pivot">
-        <thead><tr><th>Shared</th><th>What it says</th><th>Made</th><th class="num">Visits it brought</th><th class="num">New people</th><th class="num">Who raced</th></tr></thead>
+        <thead><tr><th>Shared</th><th>What it says</th><th>Made</th><th class="num">People it brought</th><th class="num">New people</th><th class="num">Who raced</th></tr></thead>
         <tbody>
         @foreach (var t in Model.TopShares)
         {
@@ -71,7 +71,7 @@
   </div>
   <div class="card">
     <h2>Getting the app</h2>
-    <span class="sub">@Fmt.Rate(AnalyticsModel.Part(app.A, app.N)) of visits were in the installed game.</span>
+    <span class="sub">@Fmt.Rate(AnalyticsModel.Part(app.A, app.N)) of people used the installed game.</span>
     @{ Steps([("Opened Get the App", app.B), ("Accepted the prompt", app.C), ("Installs reported", app.D)]); }
     <p class="sub more">An iPhone adds the game from Safari’s own Share menu and reports nothing, so installs there show up only as visits in the installed game.</p>
   </div>

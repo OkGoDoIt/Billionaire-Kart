@@ -11,7 +11,7 @@ import { Particles, rgbOf } from './particles.js';
 import { loadTexture } from './textures.js';
 import { releaseCanvases } from './canvasmem.js';
 import { pace } from './uploads.js';
-import { buildItemBox, itemModel, coinGeometry, coinMaterial } from '../models/items.js';
+import { buildItemBoxes, itemModel, coinGeometry, coinMaterial } from '../models/items.js';
 import { OBSTACLE_MODELS } from '../models/props.js';
 import { buildKart } from '../models/kart.js';
 import { RACER_BY_ID } from '../content/racers.js';
@@ -43,7 +43,22 @@ function targetRing() {
   return ring;
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _e = new THREE.Euler();
-const _coinBounds = new THREE.Sphere();
+const _pickup = new THREE.Sphere();
+
+/** Both kinds spin about their centers. Cull before making the rotation and instance matrix.
+    Include the tiny offset of a geometry's bounding sphere from the pivot for every orientation. */
+function pickupRadius(mesh) {
+  const g = mesh.geometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  return g.boundingSphere.radius + g.boundingSphere.center.length();
+}
+function finishBatch(mesh, count) {
+  mesh.count = count;
+  if (!count) return;
+  mesh.instanceMatrix.clearUpdateRanges();
+  mesh.instanceMatrix.addUpdateRange(0, count * 16);
+  mesh.instanceMatrix.needsUpdate = true;
+}
 
 export class RaceView {
   constructor(gfx, race, def, { players = race.players, onEvent = null, tv = false, trialBest = null, who } = {}) {
@@ -68,22 +83,19 @@ export class RaceView {
 
     building('karts');
     // pickups
-    this.boxes = race.items.boxes.map(b => { const m = buildItemBox(); m.position.set(b.x, b.y, b.z); m.rotation.set(0.5, Math.random() * 6, 0.3); this.root.add(m); return { b, m, pop: 1 }; });
+    this.boxes = race.items.boxes.map(b => ({ b, x: 0.5, y: Math.random() * 6, pop: 1, scale: 1, height: b.y }));
     const batchRaceMeshes = players.length > 1 || def.look?.batchRaceMeshes;
-    // All boxes share a finish, so each camera can draw its visible boxes together.
-    if (batchRaceMeshes && this.boxes.length) {
-      const cube = this.boxes[0].m.userData.cube;
-      this.boxMesh = new THREE.InstancedMesh(cube.geometry, cube.material, this.boxes.length);
-      this.boxMesh.frustumCulled = false; this.boxMesh.castShadow = cube.castShadow;
-      this.boxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (this.boxes.length) {
+      this.boxMesh = buildItemBoxes(this.boxes.length);
+      this.boxRadius = pickupRadius(this.boxMesh);
       this.root.add(this.boxMesh);
-      for (const { m } of this.boxes) m.removeFromParent();
     }
     const coins = race.items.coins;
     if (coins.length) {
       this.coinMesh = new THREE.InstancedMesh(coinGeometry(), coinMaterial(), coins.length);
       this.coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.coinMesh.castShadow = true; this.coinMesh.frustumCulled = false; this.root.add(this.coinMesh);
+      this.coinRadius = pickupRadius(this.coinMesh);
       this.coinScale = new Float32Array(coins.length).fill(1);
     }
     if (this.boxMesh || this.coinMesh) this.pickupFrustum = new THREE.Frustum();
@@ -147,10 +159,8 @@ export class RaceView {
     const pass = this.warming = {};
     const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
     if (gone()) return;
-    await this.gfx.sendTextures(this.root, gone);
-    if (gone()) return;
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
-    await this.gfx.warmScene(gone);
+    await this.gfx.warmScene(this.root, gone);
     if (!gone()) this._finishWarm();
   }
 
@@ -239,17 +249,7 @@ export class RaceView {
       this.pickupFrustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
     }
     if (this.coinMesh) this._coins(cam.position, lightFrustum);
-    // an item box close enough to fill the lens (the finish shot rides ahead of the kart, over the box rows) is left out of this view
-    const cp0 = cam.position;
-    for (const o of this.boxes) if (o.b.active) o.m.visible = (o.m.position.x - cp0.x) ** 2 + (o.m.position.y - cp0.y) ** 2 + (o.m.position.z - cp0.z) ** 2 > 12;
-    if (this.boxMesh) {
-      let n = 0;
-      for (const { m } of this.boxes) if (m.visible) {
-        m.updateMatrixWorld();
-        if (this.pickupFrustum.intersectsObject(m.userData.cube) || lightFrustum?.intersectsObject(m.userData.cube)) this.boxMesh.setMatrixAt(n++, m.matrix);
-      }
-      this.boxMesh.count = n; this.boxMesh.instanceMatrix.needsUpdate = true;
-    }
+    if (this.boxMesh) this._boxes(cam.position, lightFrustum);
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
     const pane = v.drawRect || v.rect;
@@ -258,25 +258,32 @@ export class RaceView {
       kv.prepareTag(v.camera, this.gfx.width * pane[2], this.gfx.height * pane[3]);
     }
   }
-  /** Pack the coins used by this pane and its shadow pass. Close coins would fill the lens during the finish shot. */
+  /** Pack only the pickups used by this pane or its shadow pass. Skip ones filling the lens on a finish shot. */
+  _pickupVisible(radius, lightFrustum) {
+    _pickup.set(_p, radius);
+    return this.pickupFrustum.intersectsSphere(_pickup) || lightFrustum?.intersectsSphere(_pickup);
+  }
+  _boxes(lens, lightFrustum) {
+    let n = 0;
+    for (const { b, x, y, scale, height } of this.boxes) {
+      if (!b.active || _p.set(b.x, height, b.z).distanceToSquared(lens) <= 12 || !this._pickupVisible(scale * this.boxRadius, lightFrustum)) continue;
+      _q.setFromEuler(_e.set(x, y, 0.3));
+      this.boxMesh.setMatrixAt(n++, _m.compose(_p, _q, _s.setScalar(scale)));
+    }
+    finishBatch(this.boxMesh, n);
+  }
   _coins(lens, lightFrustum) {
-    const coins = this.race.items.coins, mesh = this.coinMesh, bounds = mesh.geometry.boundingSphere;
+    const coins = this.race.items.coins;
     let n = 0;
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i], sc = this.coinScale[i] * 0.95;
       if (sc === 0 || _p.set(c.x, c.y, c.z).distanceToSquared(lens) < 9) continue;
       _p.y += Math.sin(this.time * 3 + i) * 0.08;
-      _e.set(0, this.time * 3.2 + i * 0.6, 0); _q.setFromEuler(_e); _s.set(sc, sc, sc);
-      _m.compose(_p, _q, _s);
-      _coinBounds.copy(bounds).applyMatrix4(_m);
-      if (this.pickupFrustum.intersectsSphere(_coinBounds) || lightFrustum?.intersectsSphere(_coinBounds)) mesh.setMatrixAt(n++, _m);
+      if (!this._pickupVisible(sc * this.coinRadius, lightFrustum)) continue;
+      _q.setFromEuler(_e.set(0, this.time * 3.2 + i * 0.6, 0));
+      this.coinMesh.setMatrixAt(n++, _m.compose(_p, _q, _s.setScalar(sc)));
     }
-    mesh.count = n;
-    if (n) {
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, n * 16);
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    finishBatch(this.coinMesh, n);
   }
   /** The five lights on the start gantry: red in step with the count, green on go. */
   _startLights(n) {
@@ -464,13 +471,11 @@ export class RaceView {
 
     // item boxes spin, bob, and pop back in
     for (const o of this.boxes) {
-      o.m.visible = o.b.active;
       if (!o.b.active) continue;
       o.pop = Math.min(1, o.pop + dt * 3.5);
-      const s = 1.15 * (o.pop < 1 ? 0.2 + 0.8 * (1 - Math.pow(1 - o.pop, 3)) * (1 + Math.sin(o.pop * 9) * 0.12 * (1 - o.pop)) : 1);
-      o.m.scale.setScalar(s); o.m.rotation.y += dt * 1.6; o.m.rotation.x += dt * 0.9;
-      o.m.position.y = o.b.y + Math.sin(this.time * 2.4 + o.b.id) * 0.14;
-      o.m.userData.core.scale.setScalar(1 + Math.sin(this.time * 6 + o.b.id) * 0.2);
+      o.scale = 1.15 * (o.pop < 1 ? 0.2 + 0.8 * (1 - Math.pow(1 - o.pop, 3)) * (1 + Math.sin(o.pop * 9) * 0.12 * (1 - o.pop)) : 1);
+      o.y += dt * 1.6; o.x += dt * 0.9;
+      o.height = o.b.y + Math.sin(this.time * 2.4 + o.b.id) * 0.14;
     }
     // coins
     if (this.coinMesh) {

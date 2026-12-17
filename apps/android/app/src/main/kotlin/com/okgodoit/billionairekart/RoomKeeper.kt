@@ -49,14 +49,16 @@ class RoomKeeper(private val context: Context) {
         private set
     var away = false
         private set
-    /** Somebody came in while the player was away. */
-    private var missed = false
+    /** Captured on a cold launch only, before back() clears the state used by the service. */
+    fun interrupted(): Room.Seat? = prefs.getString("code", null)?.let {
+        Room.Seat(it, prefs.getLong("until", 0), prefs.getString("origin", null))
+    }
 
     /** `room.state`. */
     fun state(now: Room?) {
         val before = room
         room = now?.takeIf { !it.public }
-        if (room == null) { if (away || before != null) forget(); return }
+        if (room == null) { if (away || before != null) quiet(context); return }
         if (away) { if (before != null) tell(before, room!!) else save(room!!) }
     }
 
@@ -64,12 +66,14 @@ class RoomKeeper(private val context: Context) {
     fun leave(origin: String): Boolean {
         val r = room ?: return false
         away = true
-        missed = false
-        prefs.edit().putString("origin", origin).putLong("until", System.currentTimeMillis() + r.holdMs).apply()
+        prefs.edit().putString("origin", origin).putLong("until", System.currentTimeMillis() + r.holdMs).remove("missed").apply()
         save(r)
         return try {
             RoomService.wanted = true
             context.startForegroundService(Intent(context, RoomService::class.java))
+            // A process killed with its foreground service receives no timeout callback. Arrange the
+            // handover now, while the process is alive. Back cancels the job on a short visit away.
+            if (r.holdMs > RoomService.MAX_MS) RoomJob.next(context, after = RoomService.MAX_MS)
             Log.i(TAG, "room: kept open while away")
             true
         } catch (e: Exception) { // Android says no to a service now and then (ForegroundServiceStartNotAllowedException)
@@ -84,17 +88,10 @@ class RoomKeeper(private val context: Context) {
 
     /** The game is back in front. True: somebody came in meanwhile. */
     fun back(): Boolean {
-        val heard = missed || prefs.getBoolean("missed", false)
+        val heard = prefs.getBoolean("missed", false) && kept(context) != null
         away = false
         quiet(context)
-        prefs.edit().remove("missed").apply()
         return heard
-    }
-
-    /** The player left the room, or it closed. */
-    private fun forget() {
-        quiet(context)
-        prefs.edit().clear().apply()
     }
 
     private fun save(r: Room) = save(prefs, r)
@@ -102,7 +99,7 @@ class RoomKeeper(private val context: Context) {
     private fun tell(before: Room, now: Room) {
         save(now)
         val news = now.newsSince(before) ?: return showOpen(context, now).let {}
-        if (news is Room.News.Joined) missed = true
+        if (news is Room.News.Joined) prefs.edit().putBoolean("missed", true).apply()
         say(context, news, now)
     }
 
@@ -134,11 +131,13 @@ class RoomKeeper(private val context: Context) {
         fun kept(context: Context): Room? {
             val p = context.getSharedPreferences("room", Context.MODE_PRIVATE)
             val code = p.getString("code", null) ?: return null
-            if (System.currentTimeMillis() > p.getLong("until", 0)) return null
+            if (!Room.CODE.matches(code) || System.currentTimeMillis() >= p.getLong("until", 0)) return null
             return Room(code, false, p.getInt("members", 1), p.getString("phase", null) ?: "lobby", p.getString("joined", null), p.getInt("count", -1).takeIf { it >= 0 }, p.getLong("holdMs", 0))
         }
 
         fun quiet(context: Context) {
+            // Also invalidate any answer already on its way from RoomJob, and forget the last guest.
+            context.getSharedPreferences("room", Context.MODE_PRIVATE).edit().clear().apply()
             RoomService.stop(context)
             context.getSystemService(JobScheduler::class.java)?.cancel(RoomJob.ID)
             NotificationManagerCompat.from(context).run { cancel(OPEN_ID); cancel(NEWS_ID) }
@@ -229,7 +228,6 @@ class RoomService : Service() {
         Log.i("BKRoom", "room: the page may stop now; the server is asked from here on")
         main.removeCallbacks(over)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) // the notice stays, and is the way back
-        RoomJob.next(this)
         stopSelf()
     }
 
@@ -239,7 +237,7 @@ class RoomService : Service() {
     override fun onDestroy() { up = false; main.removeCallbacks(over); super.onDestroy() }
 
     companion object {
-        private const val MAX_MS = 170_000L
+        const val MAX_MS = 170_000L
         private var up = false
         var wanted = false
 
@@ -254,17 +252,23 @@ class RoomService : Service() {
 /** Asks the server about the room once, and comes again in a minute, until the seat is given up. */
 class RoomJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var stopped = false
+    private var active: JobParameters? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         val before = RoomKeeper.kept(this) ?: return false
-        val origin = getSharedPreferences("room", MODE_PRIVATE).getString("origin", null) ?: return false
+        val prefs = getSharedPreferences("room", MODE_PRIVATE)
+        val origin = prefs.getString("origin", null) ?: return false
+        val until = prefs.getLong("until", 0)
+        active = params
         thread(name = "room-news", isDaemon = true) {
             val answer = try { ask(origin, before) } catch (e: Exception) { Log.i("BKRoom", "room: no answer: ${e.message}"); before }
             main.post {
-                if (stopped) return@post
+                if (active !== params) return@post
+                active = null
                 jobFinished(params, false)
-                if (RoomKeeper.kept(this)?.code != before.code) return@post // the player is back, or has left it
+                if (until != prefs.getLong("until", 0)) return@post // back, or away a second time
+                val current = RoomKeeper.kept(this) ?: return@post
+                if (current != before) return@post next(this) // a newer update already arrived from the page
                 if (answer == null) return@post RoomKeeper.quiet(this).also { Log.i("BKRoom", "room: closed") }
                 if (answer != before) RoomKeeper.heard(this, before, answer)
                 next(this)
@@ -273,7 +277,7 @@ class RoomJob : JobService() {
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean { stopped = true; return true }
+    override fun onStopJob(params: JobParameters): Boolean { active = null; return true }
 
     /** The room as it is now, or null when it is gone. */
     private fun ask(origin: String, r: Room): Room? {
@@ -300,11 +304,12 @@ class RoomJob : JobService() {
         private const val EVERY_MS = 60_000L
         private val TOKEN = Regex("[A-Za-z0-9_.-]{1,400}")
 
-        fun next(context: Context) {
+        fun next(context: Context, after: Long = 0) {
             RoomKeeper.kept(context) ?: return
             val job = JobInfo.Builder(ID, ComponentName(context, RoomJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setMinimumLatency(EVERY_MS).setOverrideDeadline(EVERY_MS * 2).build()
-            context.getSystemService(JobScheduler::class.java)?.schedule(job)
+                .setMinimumLatency(after + EVERY_MS).setOverrideDeadline(after + EVERY_MS * 2).build()
+            try { context.getSystemService(JobScheduler::class.java)?.schedule(job) }
+            catch (_: IllegalStateException) { Log.i("BKRoom", "room: cannot schedule news right now") }
         }
 
         private fun java.io.InputStream.readNBytesOrAll(max: Int): ByteArray {

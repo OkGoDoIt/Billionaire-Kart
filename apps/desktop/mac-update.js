@@ -27,19 +27,18 @@ function menuItem(state, racing) {
 }
 
 function attach(kit, update, changed) {
-  const { Menu, MenuItem, autoUpdater, dialog } = require('electron');
-  const menu = Menu.getApplicationMenu()?.items[0]?.submenu;
+  const { autoUpdater, dialog } = require('electron');
   const say = (message, detail = '') => dialog.showMessageBox(kit.win, { type: 'info', message, detail, buttons: ['OK'] }).catch(() => {});
-  const item = menu && new MenuItem({ ...menuItem('idle'), click: async () => {
+  const click = async () => {
     if (update.state === 'ready') { kit.log('app update: restarting for it'); return autoUpdater.quitAndInstall(); }
     const r = await update.look();
     if (r === 'current') say(`Billionaire Kart ${kit.app.getVersion()} is the newest version.`);
     else if (r === 'failed') say('Couldn’t check for updates.', 'Check your connection and try again.');
     else if (r === 'fetching') say(`Billionaire Kart ${update.found.version} is on its way.`, 'It installs when you quit.');
-  } });
-  if (item) menu.insert(1, item);   // under About
+  };
   let racing = false;   // also while a race is paused: the menu bar hears whether there is one to leave
-  const show = () => { if (item) Object.assign(item, menuItem(update.state, racing)); };
+  const show = () => kit.windowControl.setUpdateItem({ ...menuItem(update.state, racing), click });
+  show();
   changed(show);
   kit.on('menubar.state', a => { racing = a.items?.leave === true; show(); });
   kit.on('app.ready', () => offerToMove(kit, dialog));

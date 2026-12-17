@@ -25,10 +25,10 @@ On the first integrated run at `47b8e41e`, Windows setup covered the desktop and
 
 The download installed and kept its save on ARM, but replacing the running copy stopped with Setup code 5. Windows Restart Manager also found the system's x64 translation service using the executable files. The installer now [checks Electron data files](https://jrsoftware.org/inno-setup/documentation/topic_setup_closeapplicationsfilter.htm) when finding the running game. The check uses the real updater arguments and verifies that the running copy exits, the installer removes an obsolete resource, and progress survives.
 
-All 147 desktop unit tests passed locally, including the new menu check. Repeat the Windows run to check the native call and replacement of both running copies.
+All 147 desktop unit tests passed locally, including the new menu check. The [Windows rerun](https://github.com/OkGoDoIt/Billionaire-Kart/actions/runs/49977902135) passed. Both x64 and ARM reached the native Share window and returned a cancellation. The installed copies upgraded over a running game, replaced old resources, and retained a saved race count. The x64 download on Windows 11 ARM passed that same check.
+
+The [Linux and Mac run](https://github.com/OkGoDoIt/Billionaire-Kart/actions/runs/49977205894) passed Ubuntu installation, the unpacked folder, the Steam runtime in desktop and gaming modes, and the universal Mac package. These were isolated test builds. Repeat from Apps with `only=desktop` or `only=windows` when changing packaging.
 
 ## Remaining checks
 
-Run the existing **Apps** workflow by hand on this revision. Choose `windows` for Windows x64, Windows 11 ARM, and the installed copy. Choose `desktop` for Ubuntu x64 and the universal Mac package. The Windows pictures and logs are in the Windows check artifacts. These checks are separate from releasing.
-
-Real Steam, Steam Deck hardware and sound, Windows sharing and installer retention, and updates between two signed Mac downloads still need their respective systems. No store submission, release, or production server access was part of these checks.
+A real Steam account, a Steam Deck with sound and Steam Input, delivery to a Windows share target, and updates between two signed Mac downloads still need their respective systems. The workflow did not publish a download or submit anything to a store.

@@ -26,6 +26,11 @@ The second group combines [couch play](platform-couch.md), [Game Center](platfor
 
 The Windows checks map the site to localhost and reject any external address before opening links. Use the manual Apps workflow only. Windows and Linux packages from the checks are for testing. The store descriptions and the new Game Center pictures and words still need owner approval.
 
-- The manual Windows x64 job passed its helper, package, graphics and installer checks. The installed test runs against localhost. Check the ARM jobs independently.
+- Windows x64 and ARM passed their helper, package, graphics, sharing, and installer checks after the [ARM fixes](platform-desktop.md). The installed test runs against localhost.
 - The service worker test passed after removing duplicate startup entries. The cold offline menu drew and all tracks loaded without the network.
 - Each of the thirteen unpublished Game Center boards now has its own track key. None of their scores, ranges, or localizations changed. The two activities and thirteen challenges have local artwork and copy. They have not been submitted.
+
+### Combined checks
+
+- The signed Apple archives at 0e5c253c both use race 074efe70bc9db3. The integrated Mac target passed 56 tests. The live build before this change is TestFlight 1780 from 44966760 with race 096146514c5162. Verify that the server accepts that race before the next game deploy.
+- The race suite includes the phone seat and score assertions in a two-player cup. Controller menus passed 3,428 Chromium and 1,584 WebKit layouts. Keyboard scrolling and version transitions passed. The title challenge, early startup links, and socket interruption use the fixtures in the first group.

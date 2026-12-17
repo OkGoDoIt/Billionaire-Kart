@@ -15,7 +15,7 @@ See the [first integration](platform-release.md), the [Android audit](android-fo
 | Linux and Steam Deck | Power-saver profile and the operating system's hot and critical thresholds where the system exposes them. |
 | Browser | Frame timing still drives automatic quality. Low charge, a 30 Hz cap, and a busy CPU do not establish a heat warning. |
 
-The page asks for current readings when it returns to the foreground. A startup or resume reply must not overwrite a more recent change. Existing diagnostics have their own opt-out. The new controls require no analytics, permission, or network request.
+The page asks for current readings when it returns to the foreground and when a native app wakes without a change in page visibility. The desktop downloads report the new readings together so a change from heat to power saving during sleep keeps the lower resolution. A startup or resume reply must not overwrite a more recent change. Existing diagnostics have their own opt-out. The new controls require no analytics, permission, or network request.
 
 ## A controller and no keyboard
 

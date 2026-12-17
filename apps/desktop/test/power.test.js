@@ -38,7 +38,11 @@ test('macOS sends only the active mode and known heat levels without asking abou
   assert.equal(kit.sent.length, n);
   heat = 'serious'; kit.powerMonitor.emit('thermal-state-change', { state: heat });
   assert.equal(current().thermal, heat);
-  mode = true; change(); await settle();
+  const beforeWake = kit.sent.length;
+  heat = 'nominal'; mode = true;
+  kit.powerMonitor.emit('resume'); await settle();
+  assert.deepEqual(kit.sent.slice(beforeWake), [['device.power', { thermal: 'nominal', lowPower: true }]]);
+  heat = 'serious'; change(); await settle();
   assert.deepEqual(current(), { thermal: 'serious', lowPower: true });
   heat = 'nominal'; mode = false; kit.powerMonitor.emit('resume'); await settle();
   assert.deepEqual(current(), { thermal: 'nominal', lowPower: false });
@@ -78,8 +82,10 @@ test('Linux uses the active power profile and system hot and critical trips, ign
   await settle();
   assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'serious', lowPower: true });
   detected = false;
+  const beforeWake = kit.sent.length;
   kit.powerMonitor.emit('resume');
   await settle();
+  assert.equal(kit.sent.length, beforeWake + 1);
   assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'nominal', lowPower: false });
   detected = true;
   kit.powerMonitor.emit('resume');

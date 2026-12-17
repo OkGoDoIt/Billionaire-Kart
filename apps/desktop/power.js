@@ -65,31 +65,39 @@ function attach(kit, { mac = () => run('/usr/bin/pmset', ['-g']).then(macSaver),
     // so Automatic can recover. Leave a machine that never reported a signal alone.
     if (value == null && key === 'lowPower' && state.lowPower) value = false;
     if (value == null && key === 'thermal' && ['serious', 'critical'].includes(state.thermal)) value = 'nominal';
-    if (!stopped && value != null && value !== state[key]) { state[key] = value; tell(); }
+    if (stopped || value == null || value === state[key]) return false;
+    state[key] = value;
+    return true;
   };
   const thermal = value => update('thermal', ['nominal', 'fair', 'serious', 'critical'].includes(value) ? value : null);
+  // Wake can replace one reason for reducing quality with another. Publish the pair together.
+  const report = (temperature, saver) => {
+    const changed = thermal(temperature);
+    if (update('lowPower', saver) || changed) tell();
+  };
   const refresh = async () => {
     if (stopped) return;
     if (busy) { again = true; return; }
     busy = true;
     try {
       if (os === 'macos') {
-        thermal(powerMonitor.getCurrentThermalState());
-        update('lowPower', await mac());
-      } else if (os === 'windows') update('lowPower', helper.energySaver());
-      else {
+        const saver = await mac();
+        report(powerMonitor.getCurrentThermalState(), saver);
+      } else if (os === 'windows') {
+        if (update('lowPower', helper.energySaver())) tell();
+      } else {
         if (!heat || Date.now() >= rescanAt) {
           rescanAt = Date.now() + 60000;
           heat = await sensors();
         }
-        thermal(await heat());
-        update('lowPower', await linux());
+        const [temperature, saver] = await Promise.all([heat(), linux()]);
+        report(temperature, saver);
       }
     } catch { /* no signal this time */ }
     finally { busy = false; if (again) { again = false; refresh(); } }
   };
   if (os === 'macos') {
-    powerMonitor.on('thermal-state-change', ({ state }) => thermal(state));
+    powerMonitor.on('thermal-state-change', ({ state }) => { if (thermal(state)) tell(); });
     try { subscription = systemPreferences.subscribeLocalNotification('NSProcessInfoPowerStateDidChangeNotification', refresh); } catch { /* polling still works */ }
   }
   powerMonitor.on('resume', () => { rescanAt = 0; refresh(); });

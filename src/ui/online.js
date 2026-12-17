@@ -701,7 +701,7 @@ export class Online {
       const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
       const card = A.trackCard = h('div', { class: 'track-card' }, cupLine && h('div', { class: 'cup-line' }, cupLine), h('h1', {}, def.name), h('p', {}, def.tagline || ''));
       A.ui.appendChild(card);
-      setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
+      if (session.phase !== 'intro') setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
       if (!session.race.players.length) this.setBanner(room.watching ? `Live · ${def.name}` : WATCHING);

@@ -99,7 +99,7 @@ public sealed record SettingDef(
 
         new("TrackPickSeconds", "Timers", "Track pick time", "How long everyone has to pick a track.", SettingKind.Number, "20", 0, 300, Unit: "seconds"),
         new("ResultsSeconds", "Timers", "Results time", "How long the results stay up before the next race.", SettingKind.Number, "25", 0, 300, Unit: "seconds"),
-        new("RaceStartLeadSeconds", "Timers", "Loading time before a race", "Time between announcing a race and its countdown, so every device can load the track.", SettingKind.Number, "6", 0, 60, Unit: "seconds"),
+        new("RaceStartLeadSeconds", "Timers", "Time before the countdown", "Time for the track vote result, loading, and the opening flyover.", SettingKind.Number, "12", 0, 60, Unit: "seconds"),
         new("FinishGraceSeconds", "Timers", "Time after the first finish", "The race ends this long after the first person crosses the line.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
         new("RaceMaxSeconds", "Timers", "Longest race", "A race ends this long after its start, whoever has finished.", SettingKind.Number, "480", 1, 3600, Unit: "seconds"),
         new("ShutdownDrainSeconds", "Timers", "Wait for races before an update", "When the server restarts for an update, races in progress get this long to finish first.", SettingKind.Number, "25", 0, MaxShutdownDrainSeconds, Unit: "seconds"),

@@ -12,7 +12,7 @@
      6 i8   steer -127..127          15 u8     0
      7 u8   throttle 0..255                                                              numbers little-endian */
 export const FRAME = 16;
-export const FLAG = { drift: 1, rear: 2, /** tricks are up to the kart: this phone is not being flicked */ autoTrick: 4, /** the page went out of sight */ dark: 8 };
+export const FLAG = { drift: 1, rear: 2, /** tricks are up to the kart: this phone is not being flicked */ autoTrick: 4, /** the page went out of sight */ dark: 8, /** which thumb the driving guide should show */ gasLeft: 16 };
 /** Names of presses, by their number on the wire. 0 is a press that came too late to count. */
 export const PRESSES = ['', 'item', 'itemBack', 'pause', 'up', 'down', 'left', 'right', 'confirm', 'back', 'trickLeft', 'trick', 'trickRight', 'reset'];
 const KEPT = 4, STALE_MS = 1000;

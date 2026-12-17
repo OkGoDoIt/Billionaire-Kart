@@ -22,7 +22,7 @@ export class DrivingGuide {
     let device = assigned === 'any' ? i.lastDevice : assigned;
     let family = '';
     // a phone as a controller has the touch controls
-    if (device.startsWith('phone')) return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
+    const phone = device.startsWith('phone');
     if (device.startsWith('pad')) {
       const pad = gamepads()[+device.slice(3)];
       if (pad?.connected) family = padFamily(pad.id, pad.index);
@@ -40,7 +40,12 @@ export class DrivingGuide {
       if (!pad || assigned !== 'any') return null;
       family = padFamily(pad.id, pad.index);
     }
-    if (device === 'touch') return { profile: 'touch', touch: true, gas: 'Hold right', steer: i.tilt.enabled ? 'Tilt' : 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: `Flick your ${handheldWord()}` };
+    if (phone || device === 'touch') {
+      const gasLeft = phone ? i.phones?.gasLeft(device) : this.save.settings.gasLeft, steer = gasLeft ? 'right' : 'left';
+      return { profile: 'touch', touch: true, gas: gasLeft ? 'Hold left' : 'Hold right',
+        steer: !phone && i.tilt.enabled ? 'Tilt' : `Slide ${steer} thumb`, item: `Tap ${steer}`,
+        drift: 'Steer sharply', trick: phone ? 'Flick your phone' : `Flick your ${handheldWord()}` };
+    }
     if (family) {
       const name = action => describePadBind(i.padBinds, action, family);
       return { profile: assigned === 'any' ? family : device + family, gas: name('accelerate'), steer: i.padSteer === 'dpad' ? 'D-pad' : 'Left stick', item: name('item'), drift: name('drift') };

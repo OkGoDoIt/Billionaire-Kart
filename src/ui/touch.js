@@ -1,5 +1,5 @@
-/* Touch controls for phones and tablets, with nothing to aim at: the left half of
-   the screen steers and the right half is the pedal.
+/* Touch controls for phones and tablets, with nothing to aim at: by default
+   the left half steers and the right half is the pedal.
      Left thumb:  slide to steer; a quick tap uses the item.
      Right thumb: hold to accelerate; pull down to brake and reverse; flick up to use the item.
      Drifting:    hold the steering hard over and the kart hops into a drift;
@@ -19,20 +19,21 @@ const TAP_MS = 230, TAP_MOVE = 12;      // a tap is shorter and stiller than thi
 /* When the finger touched and lifted, from the events themselves: a busy frame that delays the handlers
    must not stretch a quick tap past TAP_MS (#374). Falls back to the handler's clock where a browser stamps nothing. */
 const stamp = e => e.timeStamp > 0 ? e.timeStamp : performance.now();
-const BRAKE_PULL = 26;                  // px the right thumb must drop to brake
+const BRAKE_PULL = 26;                  // px the pedal thumb must drop to brake
 const FLICK_UP = 44, FLICK_MS = 260;    // px upward within this long fires the item
 const FLICK_AGAIN = 0.4;                // seconds before the same thumb can flick a second item
 const GAS_GRACE = 0.22;                 // seconds the throttle holds after the thumb lifts, so re-gripping does not stall the kart
 const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 
-/** How far the left thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
+/** How far the steering thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
 export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
 
 export class TouchControls {
-  constructor(parent, input, kart, { onPause, autoGo = false, flickReady = () => false, haptics = null, icon = null, keepLabel = false } = {}) {
+  constructor(parent, input, kart, { onPause, autoGo = false, gasLeft = false, flickReady = () => false, haptics = null, icon = null, keepLabel = false, practice = null } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);
     this.input = input; this.kart = kart; this.autoGo = autoGo; this.flickReady = flickReady; this.icon = icon; const t = this.t = input.touch;
     t.active = true; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0;
+    this.practice = practice;
     this.raw = 0; this.pedal = false; this.braking = false; this.gasT = 0; this.itemT = 0; this.trickT = 0; this.flickSeq = input.motion.seq;
     this.vd = 0; this.vdT = 0; this.hardT = 0; this.lowT = 0; this.needCentre = false;
     const root = this.root = el('div', 'tc');
@@ -42,24 +43,31 @@ export class TouchControls {
       <button class="tc-pause" aria-label="Pause">II</button>`;
     parent.appendChild(root);
     const q = s => root.querySelector(s);
-    const $ = this.$ = { left: q('.tc-left'), right: q('.tc-right'), stick: q('.tc-stick'), knob: q('.tc-knob'), tap: q('.tc-tap'), tapImg: q('.tc-tap img'), pedal: q('.tc-pedal'), foot: q('.tc-foot'), footLabel: q('.tc-foot span'), up: q('.tc-up'), upImg: q('.tc-up img'), pause: q('.tc-pause') };
+    const $ = this.$ = { steerZone: q('.tc-left'), pedalZone: q('.tc-right'), stick: q('.tc-stick'), knob: q('.tc-knob'), tap: q('.tc-tap'), tapImg: q('.tc-tap img'), pedal: q('.tc-pedal'), foot: q('.tc-foot'), footLabel: q('.tc-foot span'), up: q('.tc-up'), upImg: q('.tc-up img'), pause: q('.tc-pause') };
     this.lastItem = undefined;
 
-    // ---- left thumb: steering, and tap for the item
-    const R = parent.classList.contains('hud')
+    // ---- steering, and tap for the item
+    const R = practice ? () => Math.min(thumbTravel(), parent.clientWidth * 0.115) : parent.classList.contains('hud')
       ? () => Math.max(46, Math.min(parent.clientWidth, parent.clientHeight) * 0.15)
       : thumbTravel;
     let sid = null, ox = 0, sx = 0, sy = 0, st0 = 0, smax = 0;
     this.tapWatch = null;   // { at, moved }: a touch that may still turn out to be a tap
-    const placeStick = (x, y) => { const r = $.left.getBoundingClientRect(); $.stick.style.left = clamp(x - r.left, R() + 8, r.width - 8) + 'px'; $.stick.style.top = clamp(y - r.top, 40, r.height - 30) + 'px'; };
-    $.left.addEventListener('pointerdown', e => {
+    // The phone controller reserves space above the artwork for the item. Input always uses the actual touch.
+    const placeY = (control, y) => { control.style.top = keepLabel ? `max(var(--min-y, 0px), ${y}px)` : y + 'px'; };
+    const placeStick = (x, y) => {
+      if (practice) return;
+      const r = $.steerZone.getBoundingClientRect(), edge = R() + 8;
+      $.stick.style.setProperty('--thumb-x', clamp(x - r.left, this.gasLeft ? 8 : edge, r.width - (this.gasLeft ? edge : 8)) + 'px');
+      placeY($.stick, clamp(y - r.top, 40, r.height - 30));
+    };
+    $.steerZone.addEventListener('pointerdown', e => {
       if (sid != null) return; this.input.lastDevice = 'touch';
       sid = e.pointerId; ox = sx = e.clientX; sy = e.clientY; st0 = stamp(e); smax = 0;
       this.tapWatch = { at: performance.now(), moved: false };
-      try { $.left.setPointerCapture(sid); } catch { /* pointer already gone */ }
-      placeStick(e.clientX, e.clientY); $.left.classList.add('on'); e.preventDefault();
+      try { $.steerZone.setPointerCapture(sid); } catch { /* pointer already gone */ }
+      placeStick(e.clientX, e.clientY); $.steerZone.classList.add('on'); e.preventDefault();
     });
-    $.left.addEventListener('pointermove', e => {
+    $.steerZone.addEventListener('pointermove', e => {
       if (e.pointerId !== sid) return;
       smax = Math.max(smax, Math.hypot(e.clientX - sx, e.clientY - sy));
       if (this.tapWatch && smax >= TAP_MOVE) this.tapWatch.moved = true;
@@ -71,49 +79,75 @@ export class TouchControls {
     });
     const endSteer = e => {
       if (e.pointerId !== sid) return; sid = null; this.raw = 0; this.tapWatch = null;
-      $.knob.style.transform = 'translate(-50%, -50%)'; $.left.classList.remove('on');
-      if (e.type === 'pointercancel') this._rest();   // the system took the touch (its shade pulled down from the top edge, say): nobody is holding the stick there
-      if (e.type === 'pointerup' && stamp(e) - st0 < TAP_MS && smax < TAP_MOVE) this.useItem();
+      $.knob.style.transform = 'translate(-50%, -50%)'; $.steerZone.classList.remove('on');
+      if (keepLabel || e.type === 'pointercancel') this.rest($.stick);
+      if (e.type === 'pointerup' && stamp(e) - st0 < TAP_MS && smax < TAP_MOVE) this.useItem($.steerZone);
     };
-    $.left.addEventListener('pointerup', endSteer); $.left.addEventListener('pointercancel', endSteer);
+    $.steerZone.addEventListener('pointerup', endSteer); $.steerZone.addEventListener('pointercancel', endSteer);
 
-    // ---- right thumb: the pedal
+    // ---- the pedal
+    // Measure every pull from touchdown, even after a long flick and return.
     let pid = null, py = 0, hist = [], flickAt = -1e9;
     // keepLabel: never lower than where the stylesheet rests it, which leaves room for the word under it
-    const placePedal = (x, y) => { const r = $.right.getBoundingClientRect(), s = $.pedal.style; s.left = clamp(x - r.left, 50, r.width - 50) + 'px'; if (keepLabel) s.top = ''; s.top = clamp(y - r.top, 60, keepLabel ? $.pedal.offsetTop : r.height - 50) + 'px'; };
+    const placePedal = (x, y) => {
+      if (practice) return;
+      const r = $.pedalZone.getBoundingClientRect(), s = $.pedal.style;
+      s.setProperty('--thumb-x', clamp(x - r.left, 50, r.width - 50) + 'px');
+      if (keepLabel) s.top = '';
+      placeY($.pedal, clamp(y - r.top, 60, keepLabel ? $.pedal.offsetTop : r.height - 50));
+    };
     const setBrake = on => { if (on === this.braking) return; this.braking = on; $.pedal.classList.toggle('braking', on); $.footLabel.textContent = on ? 'BRAKE' : 'GO'; if (on) buzz(30); };
-    $.right.addEventListener('pointerdown', e => {
+    $.pedalZone.addEventListener('pointerdown', e => {
       if (pid != null) return; this.input.lastDevice = 'touch';
       pid = e.pointerId; py = e.clientY; hist = [{ t: stamp(e), y: py }]; flickAt = -1e9;
-      try { $.right.setPointerCapture(pid); } catch { /* pointer already gone */ }
-      this.pedal = true; setBrake(false); placePedal(e.clientX, e.clientY); $.right.classList.add('on'); buzz(8); e.preventDefault();
+      try { $.pedalZone.setPointerCapture(pid); } catch { /* pointer already gone */ }
+      this.pedal = true; setBrake(false); placePedal(e.clientX, e.clientY); $.pedalZone.classList.add('on'); buzz(8); e.preventDefault();
     });
-    $.right.addEventListener('pointermove', e => {
+    $.pedalZone.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
       const dy = e.clientY - py, now = stamp(e);
       setBrake(dy > BRAKE_PULL);
-      $.foot.style.transform = `translate(-50%, calc(-50% + ${clamp(dy, -FLICK_UP, BRAKE_PULL * 1.6)}px))`;
+      const travel = practice ? clamp(dy, -16, 16) : clamp(dy, -FLICK_UP, BRAKE_PULL * 1.6);
+      $.foot.style.transform = `translate(-50%, calc(-50% + ${travel}px))`;
       // a flick is judged from recent upward motion that started at or above the touch point, so letting off the brake never fires the item
       if (dy > BRAKE_PULL * 0.6) hist = [];
       else { hist = hist.filter(s => now - s.t < FLICK_MS); hist.push({ t: now, y: e.clientY }); }
-      if (now - flickAt > FLICK_AGAIN * 1000 && hist.length && hist[0].y - e.clientY >= FLICK_UP) { flickAt = now; hist = []; this.useItem(); $.pedal.classList.add('flick'); setTimeout(() => $.pedal.classList.remove('flick'), 220); }
-      if (dy < -FLICK_UP * 1.5) py = e.clientY + FLICK_UP * 1.5;   // the pedal follows a thumb that drifts up the screen, so braking stays one short pull away
+      if (now - flickAt > FLICK_AGAIN * 1000 && hist.length && hist[0].y - e.clientY >= FLICK_UP) { flickAt = now; hist = []; this.useItem($.pedalZone); $.pedal.classList.add('flick'); setTimeout(() => $.pedal.classList.remove('flick'), 220); }
     });
     const endPedal = e => {
       if (e.pointerId !== pid) return; pid = null; this.pedal = false; setBrake(false);
-      $.foot.style.transform = 'translate(-50%, -50%)'; $.right.classList.remove('on');
-      if (e.type === 'pointercancel') this._rest();
+      $.foot.style.transform = 'translate(-50%, -50%)'; $.pedalZone.classList.remove('on');
+      if (keepLabel || e.type === 'pointercancel') this.rest($.pedal);
     };
-    $.right.addEventListener('pointerup', endPedal); $.right.addEventListener('pointercancel', endPedal);
+    $.pedalZone.addEventListener('pointerup', endPedal); $.pedalZone.addEventListener('pointercancel', endPedal);
     // hidden while a thumb was down, the controls may never hear it lift: the next touch is a new one
-    this._forget = () => { sid = pid = null; $.left.classList.remove('on'); $.right.classList.remove('on'); };
+    this._forget = () => {
+      sid = pid = null; $.steerZone.classList.remove('on'); $.pedalZone.classList.remove('on');
+      setBrake(false); $.knob.style.transform = $.foot.style.transform = '';
+    };
 
-    $.pause.addEventListener('click', () => onPause?.());
+    if (practice) $.pause.remove();
+    else $.pause.addEventListener('click', () => onPause?.());
     root.addEventListener('contextmenu', e => e.preventDefault());
+    this.gasLeft = false;
+    this.setGasLeft(gasLeft);
     this.sync(0);
   }
 
-  useItem() { this.itemT = 0.09; if (this.kart.item) this.buzz(12); }
+  /** Changing sides while paused releases the old touches. Steering direction stays the same. */
+  setGasLeft(left) {
+    if (this.gasLeft === left) return;
+    this._let(); this.rest();
+    this.gasLeft = left;
+    this.$.steerZone.className = left ? 'tc-zone tc-right' : 'tc-zone tc-left';
+    this.$.pedalZone.className = left ? 'tc-zone tc-left' : 'tc-zone tc-right';
+  }
+
+  useItem(zone) {
+    if (this.practice) this.practice(zone);
+    else this.itemT = 0.09;
+    if (this.practice || this.kart.item) this.buzz(12);
+  }
 
   /** Once per frame: turn thumbs into driving input, and reflect the kart's state in the controls. */
   sync(dt = 0) {
@@ -132,7 +166,7 @@ export class TouchControls {
     t.trick = this.trickT > 0; this.trickT -= dt;
 
     // steering, with the drift folded in: hard over hops into a drift, back to the middle lets it go
-    // a left touch that may still be a tap for the item holds the wheel straight, so the tap does not jerk the kart
+    // a steering touch that may still be a tap for the item holds the wheel straight, so the tap does not jerk the kart
     const w = this.tapWatch, thumb = w && !w.moved && performance.now() - w.at < TAP_MS ? 0 : this.raw;
     const raw = tilt.enabled && Math.abs(tilt.value) > Math.abs(thumb) ? tilt.value : thumb, mag = Math.abs(raw);
     if (mag < 0.5) this.needCentre = false;
@@ -164,13 +198,17 @@ export class TouchControls {
     $.stick.dataset.tier = k.drifting ? k.driftTier : '';
     this.root.classList.toggle('drifting', !!k.drifting);
   }
-  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { this._let(); this._rest(); } }
+  setVisible(v) { this.root.classList.toggle('hidden', !v); if (!v) { this._let(); this.rest(); } }
   /** The game is on another screen (Play on TV): no controls on it until it comes back to this one. */
   setAway(away) { this.root.classList.toggle('away', !!away); if (away) this._let(); }
   /** Put the stick and the pedal back where the stylesheet rests them. */
-  _rest() { for (const e of [this.$.stick, this.$.pedal]) e.style.left = e.style.top = ''; }
+  rest(control) {
+    for (const e of control ? [control] : [this.$.stick, this.$.pedal]) {
+      e.style.removeProperty('--thumb-x'); e.style.top = '';
+    }
+  }
   /** Let go of everything the thumbs were holding. */
-  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.braking = false; this.gasT = 0; this.vd = 0; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
+  _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
   dispose() { this.setVisible(false); this.root.remove(); }
 }
 /** Online, someone watching a race has no kart to drive: the pause button alone, where a racer has it. */

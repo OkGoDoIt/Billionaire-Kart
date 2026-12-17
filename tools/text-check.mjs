@@ -173,6 +173,7 @@ async function fillWithLongest() {
     join: () => { A.canPair = () => false; menu('join', { n: 4 })(); for (const d of ['kb1', 'kb2', 'pad0']) M.handle('confirm', d); },
     'join-phones': () => { A.canPair = () => true; A.openPhones = () => new Promise(() => {}); menu('join', { n: 4 })(); M.screen.joinKey('kb1', 'KeyW'); M.screen.joinKey('kb2', 'ArrowUp'); M.handle('confirm', 'pad0'); },
     racers: menu('racers', { player: 0 }), 'racers-p4': menu('racers', { player: 3 }, { players: 4, racers: RACERS.slice(3, 6).map(r => r.id) }),
+    gasPedal: menu('gasPedal'),
     options: withPad(menu('options')), keyboard: menu('keyboard'), pad: menu('pad'), howto: M.layer.classList.contains('tv') ? menu('howto') : withPad(menu('howto')), 'howto-pad': () => { withPad(menu('howto'))(); [...M.screen.el.querySelectorAll('.howto-head .chip')].at(-1)?.click(); }, items: menu('items'), records: menu('records'),
     'records-trial': () => { menu('records')(); M.screen.el.querySelectorAll('.record-modes .chip')[1].click(); },
     // inside an app: a link that brings progress, and one that cannot be followed
@@ -249,6 +250,7 @@ async function fillWithLongest() {
     title: ['A friend’s challenge', 'Beat 9:48.9', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
     players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
     tracks: [...tracksIn(TRACKS), ['9:48.9', TRACKS.length]], join: ['Keyboard P1', 'Keyboard P2', 'Controller 1', 'Press a button to join'], 'join-phones': ['P1', 'P2', 'P3', 'P4', tv ? '=Open' : 'Press a button to join', '=Start'], racers: [...grid, `Choose ${names[0]}`], 'racers-p4': [...grid, 'Player 4'],
+    gasPedal: ['Gas pedal', '=Left', '=Right', 'Slide left or right', 'Flick up to use an item', 'Pull down to brake', '=Done'],
     options: ['Music', 'Sound effects', 'Graphics', 'Controller', 'Camera shake', 'Steering assist'], keyboard: [...Object.values(KEY_ACTIONS), ['Right Shift', 7], ['Num Multiply', 7], '=Solo', 'Player 1', 'Player 2', 'Restore this layout', '=Done'],
     pad: [...PAD_ACTIONS.map(a => a.label), ['Right stick click', PAD_ACTIONS.length], 'Left stick', 'Stick + D-pad', 'Reset to defaults', '=Done'], howto: ['Controls', tv ? 'Left or Right' : 'Steer', 'Go faster', '=Done', ...(tv ? [] : ['Controller buttons']), 'See the items'],
     'howto-pad': ['Right stick click or right trigger', 'Right stick click or left trigger', 'Rescue', '=Done'], items: Object.values(ITEMS).map(i => i.name), records: [...tracksIn(TRACKS), ['9:48.9', TRACKS.length * 4]], 'records-trial': [...tracksIn(TRACKS), ['9:48.9', TRACKS.length * 5], 'Class unknown'],
@@ -341,7 +343,7 @@ function measure(wants) {
   const ui = [...document.querySelectorAll('#ui, .install-overlay')].at(-1);
   // words that end in an ellipsis by themselves; any other is a name somebody cut short
   const OWN = /(Reconnecting|Connecting|Updating the game|Loading the track|Buttons|Keys|Delete|Press a button|One moment)…$/;
-  const SKIP = '.logo, .scroll-fade, .hud-ink, .hud-warm, .hud-banner, .hud-wrong, .hud-coin-pop, .tc-zone, kbd + kbd:empty, [hidden]';
+  const SKIP = '.logo, .scroll-fade, .hud-ink, .hud-warm, .hud-banner, .hud-wrong, .hud-coin-pop, .tc-zone > :not(.pedal-guide), kbd + kbd:empty, [hidden]';
   const name = e => (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : e.tagName.toLowerCase());
   const where = e => (name(e.parentElement) + ' ' + name(e)).trim();
   const walk = document.createTreeWalker(ui, NodeFilter.SHOW_TEXT), seen = [];
@@ -424,7 +426,7 @@ async function screens() {
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 120000 });
     const known = await page.evaluate(fillWithLongest);
     const list = known.screens.filter(n => (only ? only.some(o => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1)))) : true)
-      && !(place.name !== 'touch' && /^install/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
+      && !(place.name !== 'touch' && /^(install|gasPedal)/.test(n)) && !(n === 'quit' && !place.shell?.caps.includes('quit')) && !(place.name === 'tv' && /flick|keyboard/.test(n)));
     for (const { w, h, safe } of sizes) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 20000 });   // the turn has reached the game before a screen opens

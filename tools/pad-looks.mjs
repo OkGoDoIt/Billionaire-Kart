@@ -3,6 +3,7 @@
    too small to read, and no button too small to press. The phone's screens are measured in Safari's engine as well, which
    most phones have. tools/pad-check.mjs runs it; with --shots it also takes the
    pictures. The states are handed to the real pages directly, so it needs no race and no second device. */
+import { ITEMS } from '../src/race/items.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -33,6 +34,8 @@ function audit(tv) {
   if (root.scrollHeight > root.clientHeight + 2 && root.matches('.menu-screen')) r.push(`screen scrolls ${root.scrollHeight}/${root.clientHeight}`);
   const pool = [...texts.map(e => [e, ink(e)]), ...[...root.querySelectorAll('.tc-foot,.tc-knob,.pad-item,.pad-face,.pad-card,.pad-said,.tc-tap,.tc-up,.pad-pause,.pad-ok,.pad-keys button,.btn,.back,.pj-seat,.pj-code,.racer-tile')].filter(vis).map(e => [e, box(e)])].filter(([e]) => covered ? covered.contains(e) : true);
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) { const [a, p] = pool[i], [c, q] = pool[j]; if (a.contains(c) || c.contains(a) || (a.closest('.logo') && c.closest('.logo')) || [a, c].some(e => e.closest('.tc-tap')) && [a, c].some(e => e.matches('.pad-item'))) continue;   // (TAP is a tag on the item)
+    // On small phones only the temporary item text may cover the racer's card.
+    if ((a.closest('.pad-info') && c.closest('.pad-card')) || (c.closest('.pad-info') && a.closest('.pad-card'))) continue;
     const ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (ox > 3 && oy > Math.max(3, Math.min(p.height, q.height) * 0.18)) r.push(`overlap ${nm(a)} / ${nm(c)} ${Math.round(ox)}x${Math.round(oy)}`); }
   // the two controls themselves: the drawn track and the ring of Go keep clear of the card and of each other
   const box2 = (e, sel) => { const a = root.querySelector(sel); if (!a) return null; const q = box(a), b = getComputedStyle(a, '::before'); return { left: q.left + parseFloat(b.left), top: q.top + parseFloat(b.top), right: q.left + parseFloat(b.left) + parseFloat(b.width), bottom: q.top + parseFloat(b.top) + parseFloat(b.height) }; };
@@ -48,7 +51,7 @@ function audit(tv) {
 
 /** The phone's screens: name -> what the other screen says ({ link, why, game }). */
 const VIEWS = (seat, names, racers) => {
-  const g = (o = {}) => ({ p: seat + 1, lead: seat === 0, racer: SEATS[names][seat], phase: 'race', rank: 2, ready: true, ...o });
+  const g = (o = {}) => ({ p: seat + 1, lead: seat === 0, racer: SEATS[names][seat], phase: 'race', rank: 2, ready: true, desc: ITEMS[o.item]?.desc, ...o });
   const menu = o => g({ phase: 'menu', next: true, chosen: true, taken: {}, ...o }), other = seat ? 0 : 1, lead = seat === 0;
   return {
     connecting: { link: 'joining' },
@@ -59,6 +62,8 @@ const VIEWS = (seat, names, racers) => {
     late: { game: menu({ chosen: false, out: true, lead: false, only: SEATS.long.filter(id => id !== SEATS[names][seat]), taken: { [SEATS[names][other]]: other + 1 } }) },
     others: { game: menu({ out: true }) }, nav: { game: menu({ lead: true, nav: true }) },
     count: { game: g({ frozen: true, count: 3 }) }, race: { game: g(), steer: -0.55, go: true }, roll: { game: g({ roll: true }), steer: 0.35, go: true }, item: { game: g({ item: 'tweet', img: 'red', say: 'Viral Tweet' }), steer: 0.35, go: true }, three: { game: g({ item: 'boost3', img: 'boost', say: 'Triple Round', uses: 3 }), steer: 0, go: true }, longest: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), steer: 0.95, go: true },
+    effect: { game: g({ item: 'antitrust', img: 'blue', say: 'Antitrust Suit' }), go: true },
+    gasLeft: { game: g({ item: 'bailout', img: 'bailout', say: 'Government Bailout', rank: 8 }), gasLeft: true, steer: -0.95, go: true },
     drift: { game: g({ drift: 1 }), steer: 0.95, go: true }, brake: { game: g(), go: true, brake: true },
     paused: { game: g({ paused: true }) }, leave: { game: g({ paused: true }), leaving: true }, lost: { link: 'lost', game: g(), wait: 560 },
     done: { game: g({ phase: 'done', next: true, rank: lead ? 1 : 2, acts: lead ? ['Race again', 'Change track'] : undefined }) },
@@ -100,7 +105,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
         if (seat && ['connecting', 'code', 'no_code', 'ended', 'full', 'tries', 'left', 'replaced'].includes(name)) continue;
         await page.evaluate(async ([v, store, name]) => {
           const pad = BKPad, roster = window.__racers.map(([id, n, c]) => [id, store?.[id] || n, c]);
-          pad.name = v.called || ''; pad.state.link = v.link || 'on'; pad.state.game = {};
+          pad.setGasLeft(!!v.gasLeft); pad.name = v.called || ''; pad.state.link = v.link || 'on'; pad.state.game = {};
           pad._set({ link: 'ended', why: name === 'full' ? 'tries' : 'full' });   // from a clean page each time
           pad._set({ link: v.link || 'on', why: v.why || null, screen: true, roster, rolls: ['boost', 'red', 'star'], code: 'KMRT', store: !!store });
           if (v.game) pad._game(v.game);
@@ -108,8 +113,13 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
           if (v.leaving) [...document.querySelectorAll('.pad .btn')].at(-1).click();
           if (v.wait) await new Promise(r => setTimeout(r, v.wait));
           const c = pad.controls;
-          if (c) {   // thumbs at rest where the design draws them
-            c.root.querySelector('.tc-left').classList.toggle('on', v.steer != null); c.root.querySelector('.tc-right').classList.toggle('on', !!v.go);
+          if (c) {
+            // A higher portrait grip used to cover the description with FLICK UP and the steering knob with TAP.
+            if (v.gasLeft && innerHeight > innerWidth) {
+              for (const [i, zone] of [c.$.pedalZone, c.$.steerZone].entries()) zone.dispatchEvent(new PointerEvent('pointerdown',
+                { pointerId: i + 1, clientX: innerWidth * (i ? 0.79 : 0.21), clientY: innerHeight * 0.76 }));
+            }
+            c.$.steerZone.classList.toggle('on', v.steer != null); c.$.pedalZone.classList.toggle('on', !!v.go);
             const R = Math.max(46, Math.min(innerWidth, innerHeight) * 0.15); c.root.querySelector('.tc-knob').style.transform = `translate(calc(-50% + ${(v.steer || 0) * R}px), -50%)`;
             c.root.querySelector('.tc-pedal').classList.toggle('braking', !!v.brake); c.root.querySelector('.tc-foot span').textContent = v.brake ? 'BRAKE' : 'GO';
           }

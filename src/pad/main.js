@@ -19,9 +19,10 @@ const keepName = name => {
     localStorage.setItem(KEY, JSON.stringify(d));
   } catch { /* for this visit */ }
 };
-const called = P.mode === 'bundled' ? '' : saved().online?.name;
+const data = P.mode === 'bundled' ? {} : saved(), called = data.online?.name;
 
 const pad = showPad({
+  gasLeft: data.settings?.gasLeft === true,
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
   onCode: code => { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + '#' + code); },
   home: () => {
@@ -61,6 +62,7 @@ const begin = async () => {
     await import('../moved.js');
     const { Save } = await import('../core/save.js');
     appSave = new Save();
+    phone.setGasLeft(appSave.settings.gasLeft);
     tally.savedChoice(appSave.settings.statistics);
     if (edited) appSave.roomName = phone.name;
     else if (appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));

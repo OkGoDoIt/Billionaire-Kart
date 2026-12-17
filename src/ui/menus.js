@@ -5,7 +5,7 @@ import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { CUPS, cupTracks } from '../content/cups.js';
 import { CLASSES } from '../race/kart.js';
 import { Input, DEVICE_LABEL, PAD_ACTIONS, buttonName, describePadBind, defaultPadBindings, applyPadBind, padFamily, rescueKey, gamepads } from '../core/input.js';
-import { handheldWord } from './touch.js';
+import { handheldWord, TouchControls } from './touch.js';
 import { ITEMS } from '../race/items.js';
 import { itemIcon } from './hud.js';
 import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } from './install.js';
@@ -933,7 +933,8 @@ export class Menus {
           P.has('externalDisplay') && tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
         group('wheel', 'Driving', keyRow, padRow, vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff),
-          touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff)),
+          touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
+          touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
         group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
           // Only where there is something to delete, and not from a race's pause menu.
           hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
@@ -1184,6 +1185,38 @@ export class Menus {
     };
   }
 
+  s_gasPedal() {
+    const A = this.app, S = A.save.settings;
+    const head = this.header('Gas pedal', 'Choose a side, then try the controls below.');
+    const stage = h('div', { class: 'pedal-demo' });
+    // Practice with the race gestures, isolated from any kart behind the pause menu.
+    const demo = new TouchControls(stage, { touch: {}, motion: { seq: 0 }, tilt: {} }, {}, {
+      gasLeft: S.gasLeft, haptics: A.haptics,
+      practice(zone) {
+        const label = zone.querySelector('h2');
+        label.textContent = 'Item used';
+        clearTimeout(label.timer);
+        label.timer = setTimeout(() => { label.textContent = label.dataset.title; }, 750);
+      },
+    });
+    const guide = (title, ...lines) => h('div', { class: 'pedal-guide' }, h('h2', { 'data-title': title, 'aria-live': 'polite' }, title), lines.map(line => h('p', {}, line)));
+    demo.$.steerZone.append(guide('Steer', 'Slide left or right', 'Tap to use an item'));
+    demo.$.pedalZone.append(guide(S.autoGo ? 'Auto gas' : 'Hold to go', 'Flick up to use an item', 'Pull down to brake'));
+    const choose = left => {
+      if (left === S.gasLeft) return;
+      A.save.set('gasLeft', left);
+      A.session?.touch?.setGasLeft(left);
+      demo.setGasLeft(left); draw(); A.audio?.ui('move');
+    };
+    const sides = [true, false].map(left => h('button', { class: 'chip', 'data-f': true, 'data-default': left === S.gasLeft,
+      onclick: () => choose(left) }, left ? 'Left' : 'Right'));
+    const draw = () => sides.forEach((button, i) => selected(button, S.gasLeft === (i === 0)));
+    draw();
+    const choices = h('div', { class: 'chips', role: 'group', 'aria-label': 'Gas pedal side' }, sides);
+    head.append(this.btn('Done', () => this.back(), { cls: 'go small', back: true }));
+    return { el: h('div', {}, head, h('div', { class: 'pedal-picker' }, choices, stage)), onClose: () => demo.dispose() };
+  }
+
   /* ---------- how to play ---------- */
   s_howto() {
     // only the controls this player has: touch where there is a touch screen, keys where there is a keyboard, a controller
@@ -1226,11 +1259,13 @@ export class Menus {
     const content = h('div');
     const show = () => {
       if (kind === 'touch') {
-        // the gestures this player's settings actually use: automatic accelerate leaves the right thumb only braking and items;
+        // the gestures this player's settings actually use: automatic accelerate leaves the pedal thumb only braking and items;
         // tilt steering and flick to trick appear only when they are on (otherwise ramps trick by themselves)
         const S = this.app.save.settings, whole = [S.tilt && 'Tilt to steer', this.app.flickChosen() && 'Flick off a ramp to trick'].filter(Boolean);
+        const steer = ['Slide to steer', 'Tap to use an item'];
+        const pedal = [!S.autoGo && 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'].filter(Boolean);
         content.replaceChildren(h('div', { class: 'pad-diagram' },
-          half('Left thumb', 'Slide to steer', 'Tap to use an item'), half('Right thumb', ...[!S.autoGo && 'Hold to accelerate', 'Pull down to brake', 'Flick up to use an item'].filter(Boolean)),
+          half('Left thumb', ...(S.gasLeft ? pedal : steer)), half('Right thumb', ...(S.gasLeft ? steer : pedal)),
           whole.length > 0 && h('div', { class: 'pd-whole' }, h('b', {}, `Whole ${handheldWord()}`), whole.map(line => h('span', {}, line)))));
       }
       else {

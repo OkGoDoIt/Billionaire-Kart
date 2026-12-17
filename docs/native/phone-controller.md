@@ -65,9 +65,13 @@ sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB,
 - While somebody at a phone has pressed something in the last ten minutes, the screen stays on.
 
 **What the phone shows:** the player's color all over, the racer's card from the Join screen (number, place, portrait, and
-name) in the middle, the race screen's item slot by the steering thumb with the item's name, and the game's two touch
-controls. The item never covers the card. It is all in `card()` and `slot()` in `page.js` and the sections of the same names in
+name) in the middle, the race screen's item slot by the steering thumb with the item's name and description, and the game's two touch
+controls. On small screens the description can temporarily overlap the portrait to stay readable above the thumbs. It is all in `card()` and `slot()` in `page.js` and the sections of the same names in
 `pad.css`. The thumb's travel is the game's own (`thumbTravel()` in `touch.js`), and the track is drawn to match.
+
+The phone uses its own **Options → Driving → Gas pedal** setting. Left moves steering to the right and keeps
+the item over the steering thumb. The phone sends its choice in the driving frame so its pane on the shared
+screen teaches the right gestures. An older phone defaults to gas on the right.
 
 ## When something drops
 

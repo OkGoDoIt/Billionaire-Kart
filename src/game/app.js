@@ -228,7 +228,10 @@ export class App {
     const want = S.quality === 'auto' ? (this.autoQuality || detectQuality()) : S.quality;
     if (!initial && want !== this.gfx.qualityName) this.gfx.applyQuality(want);
     this.input.setPadBindings(S.padBinds, S.padSteer);
-    if (this.session?.touch) this.session.touch.autoGo = S.autoGo;
+    if (this.session?.touch) {
+      this.session.touch.autoGo = S.autoGo;
+      this.session.touch.setGasLeft(S.gasLeft);
+    }
     if (!S.tilt) this.input.disableTilt(); else if (!initial && !this.input.tilt.enabled) this.input.enableTilt().then(ok => { if (!ok) { S.tilt = false; this.save.write(); this._redrawOptions(); } });
     // flick to trick: turning it on in Options is a tap, so iOS can ask right there
     if (!S.flickTrick) this.input.disableMotion();

@@ -124,22 +124,22 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 `/admin/analytics` shows one **slice** of the data: a span of time (24 hours to a year), narrowed by whatever has been clicked. Everything on it is for that slice, beside the same span before it.
 
 - **People who raced** counts distinct people who started a matching race in the span, including unfinished races and races on visits that began earlier. The comparison, chart, and breakdown count each person once per span, time bucket, or row. A person can appear in several hours and still count once for the day.
-- **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The funnel still counts each visit. The live count includes each person with the game open once.
+- **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The overview funnel counts each person once and follows ordered steps across matching game visits. People and Journeys also include front-page arrivals. Journeys can explicitly count visits instead. Paths follow each person’s first qualifying visit, including visits without a recorded next step.
 - Clicking a track card, a bar, or a table row narrows the whole page to that value; the chips under the heading show what it is narrowed to, and their ✕ widens it again. Narrowed to one track, the page adds where its races were given up and where players placed.
 - **Break it down** cuts the slice by any dimension (track, racer, mode, engine class, CPU skill, controls, device, browser, how the visitor arrived, the linking site, new or returning, and more), with the same columns for each; a heading sorts by it.
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
-- The 24-hour view compares the last 24 hours with the preceding 24. Longer ranges use UTC days. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
+- All ranges roll up to the request time, including a full 365 days for the year. Each comparison covers the immediately preceding range of equal length. Visit counts and durations belong to the period in which a visit started. Races belong to the period in which they started. Events use their own timestamps. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
 
 The page has eleven sections, each looking at the same slice (the address's `view`):
 
 | Section | Answers |
 |---|---|
 | Overview | How many played, what stands out, the tracks, and the cut-by-anything table. |
-| People | Everyone behind the slice's visits, with what they have done since they first came. Each opens that person's page. |
+| People | People and their activity in the slice. Each opens a separate history page. |
 | Journeys | A funnel of any steps, in order, by visit or by person over time, compared by any kind of visit; who stopped at each step; and where visits go next, one step at a time. |
 | Network | Who told whom, who plays with whom, friend groups, and who spreads the game. See below. |
 | Arriving | How people arrive, who sent them, where in the world they are, how far a first visit gets, and whether loading time costs players. |
-| Coming back | People in a day, a week, and a month; who is new, still playing, or back; the share of new people who play again on day 1, 3, 7, 14, and 30; how often and when people play. |
+| Coming back | New and returning people, repeat visits, time per person, and returns on days that fit within the selected range. |
 | Sharing | A shared result's and a room link's way from the tap to a new player who races; new players per player; installs. |
 | Fun and balance | Racing again by the place taken, the very first race, wins by engine class and CPU skill, and how each track, racer, item, and way of driving plays. |
 | Online | Rooms, people in a race, who races whom, and whether racing online brings people back. |
@@ -171,11 +171,11 @@ A phone carrier's addresses can be placed cities away (a phone in one state can 
 
 What cannot be known: a browser and an app on one iPhone share nothing until the player goes online as the same player in both or the admin combines them, and neither do two browsers on one computer. When the games are in the stores, Google Play can pass a code from the website to the app (its install referrer); Apple has nothing like it.
 
-New queries about people count `v.person_id`, never `visitor_id`. The overview refreshes these links on every load. Other analytics sections reuse them for up to 20 seconds. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
+New queries about people count `v.person_id`, never `visitor_id`. Every Analytics tab and CSV download refreshes the links. Automatic matches keep test installations separate from real ones. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
 
 ### Testing is left out
 
-`automated` marks visits that are our own testing. They are stored and shown nowhere. `Analytics/Testing.cs` decides: a driven or headless browser, a simulator, a development build of an app, the browser pane in the Claude desktop app, and an app on GitHub's machines. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back. The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
+`automated` marks visits that are our own testing. They are stored for review and excluded from reports and CSV downloads. `Analytics/Testing.cs` decides: a driven or headless browser, a simulator, a development build of an app, the browser pane in the Claude desktop app, an app on GitHub's machines, and the Internet Archive renderer with SwiftShader and an unknown time zone. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back. The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
 
 A real browser that an agent drives on somebody's computer says nothing about it, and neither does a finished app run by hand on a test machine: mark those on their page.
 
@@ -186,7 +186,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 - **One for each sending**: a tap on Share or on a room's Share link makes a new code, and `share` and `invite` say which. So each message somebody sent can be followed to everyone who opened it.
 - **One for each device**: from the first press on, the address bar (and the address a phone's own Share menu takes) carries the device's standing code, so a copied address can be traced too. It is not the visitor id, which is never shown to anyone, because that id is the proof for deleting someone's data.
 
-`Analytics/Network.cs` puts it together, at most a minute old. Somebody was **brought** by the owner of the code in the link they came by on their first day; failing that, by whoever shared the result, whoever ran the room they joined, or whoever's screen their phone was a controller for. **Word of mouth, probably** is a guess and is marked as one everywhere: someone who came with no link, from the same city and provider as one of at most three others who play there, within two days of that person's visit.
+`Analytics/Network.cs` builds a fresh graph for the selected range and filters. Individual history pages cache the full graph for up to a minute. Somebody was **brought** by the owner of the code in the link they came by on their first day; failing that, by whoever shared the result, whoever ran the room they joined, or whoever's screen their phone was a controller for. **Word of mouth, probably** is a guess and is marked as one everywhere: someone who came with no link, from the same city and provider as one of at most three others who play there, within two days of that person's visit.
 
 **Closeness** goes from 0 to 100 and adds up days together, races, time in friends' rooms, playing on one screen, and links opened (`Tie.Parts` has what each counts for); it fades by half for every 90 days without anything new. People who only met in a public room have no tie, as the game put them there. **Friend groups** are found by the Louvain method, so two groups with one friend in common stay two. **Pull** orders the people who spread the game most.
 
@@ -194,7 +194,7 @@ Every link the game hands out carries a short code, `?i=` and ten letters and di
 
 ### Names
 
-The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists everyone named, whenever they last played. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
+The admin can give anyone a name of its own (**Name this person**, on their page), for friends it wants to recognize. It shows with a star on every admin page in place of the player name, and the People section lists named people seen in the selected range. It is kept in `known_people`, and nothing the game or the website reads has it. It belongs to the person, so it follows them to another browser with the same player, and it goes when their data is deleted.
 
 A name someone types in a friends' room is kept with that stay (`room_stays.name`, the last one when they change it). The one they use most stands in for their player name across the admin, in quotes, and their page lists them all with how often and when. The order is: the admin's own name, the typed one, the player name. Only the admin's pages read these; they go when the player's data is deleted.
 
@@ -204,16 +204,15 @@ What can be a shape is one (`Pages/Admin/Viz.cs`, `_Twins.cshtml`): twelve weeks
 
 ### Funnels
 
-The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL that recognizes the event. To add one, add a line. Steps are taken in order and other things may happen between them. By visit, every step has to happen in the same visit; by person, any time after the step before, counted from their first visit in the span. "Came back another day" follows people by its nature.
+The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL that recognizes the event. To add one, add a line. Steps are taken in order and other things may happen between them. By visit, every step has to happen in the same visit; by person, after the preceding step and before the window ends, counted from their first visit in the span. "Came back another day" follows people by its nature.
 
 How the figures are defined:
 
 - **New** is a person's first visit, unless the save already had races. **Came back** is a visit a day or more after an earlier one began.
 - **Day N** (Coming back) is the 24 hours beginning N days after a person's first visit began; only people far enough along to have had that day are counted.
-- **Still playing** and **back after a break** compare a week (or, for a span of a week or less, a day) with the one before it.
+- **Returning people** were already known on their first matching visit. **Visited more than once** counts anyone with multiple matching game visits, even if they first arrived in this period. The trend counts people once per hour, day, or week.
 - **New players per player** is the new people who arrived by a link the game made (a shared result or a room link) and raced, for each person who played. Above 1, the game grows by itself.
 - **Raced again** counts single races on this device followed by another race in the same visit; a cup or an online room carries on by itself.
-- The comparison figures under some tiles (70% of first visits reaching a race, 10 to 15% back on day 1, a day's share of the month at 8 to 20%, 99.9% of visits without an error) are what web-game portals and mobile-game reports publish; they are a yardstick, not a target. Their sources are in the pull request that added them.
 
 A section's queries are in `Analytics/Reports.cs`; each returns rows of one shape (`Cut`) and says what its letters hold.
 
@@ -223,7 +222,7 @@ This design was chosen from three mockups (an answer-first brief, a filter-and-s
 
 ## Asking your own questions
 
-The admin page's **Download every event (CSV)** link gives every event in the range with its visit's columns. For anything else, ask Postgres. `analytics_num(jsonb)` reads a detail as a number and gives NULL for anything that is not one.
+The admin page's **Download matching events** link gives events in the range for matching non-test visits, with the visit columns and consolidated `person_id`. For anything else, ask Postgres. `analytics_num(jsonb)` reads a detail as a number and gives NULL for anything that is not one.
 
 ```sql
 -- Races started per track per day

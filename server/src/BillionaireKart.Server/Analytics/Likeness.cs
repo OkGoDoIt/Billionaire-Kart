@@ -49,10 +49,10 @@ public sealed partial record Likeness(Node A, Node B, int Score, IReadOnlyList<s
 
     static async Task<List<Visited>> Read(KartDb db, Network net)
     {
-        var rows = await db.Database.SqlQuery<Row>($"""
+        var rows = await net.Window.NetworkQuery<Row>(db, """
             SELECT visitor_id AS "Visitor", started_at AS "At", last_seen_at AS "Last", active_seconds AS "Active", country AS "Country", city AS "City", provider AS "Provider", model AS "Model", system AS "System", browser AS "Browser", standalone AS "Standalone",
                    context->>'screen' AS "Screen", context->>'dpr' AS "Dpr", context->>'gpu' AS "Gpu", context->>'tz' AS "Tz", context->>'lang' AS "Lang", nullif(context->>'via', '') AS "Via", context->'hw'->>'model' AS "Hw", context->>'cores' AS "Cores", device AS "Kind", context->>'view' AS "View", connection AS "Connection"
-            FROM analytics_visits WHERE NOT automated AND last_seen_at > now() - interval '90 days' ORDER BY started_at DESC LIMIT 20000
+            FROM visits ORDER BY started_at DESC LIMIT 20000
             """).ToListAsync();
         return rows.GroupBy(r => r.Visitor).Where(g => net.Of(g.Key) != null).Select(g =>
         {

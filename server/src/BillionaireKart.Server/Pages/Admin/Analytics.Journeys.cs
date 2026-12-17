@@ -42,7 +42,7 @@ public sealed partial class AnalyticsModel
     /// <summary>What was taken for testing and is not plainly a driven browser: here to check that nobody real is among it.</summary>
     public List<LeftOut> Tests { get; private set; } = [];
 
-    /// <summary>Everyone the admin has named, whenever they were last here.</summary>
+    /// <summary>Named people seen in this slice.</summary>
     public List<Node> Known { get; private set; } = [];
     public string Order { get; private set; } = "last";
     public int PageNumber { get; private set; } = 1;
@@ -56,14 +56,14 @@ public sealed partial class AnalyticsModel
         Order = Request.Query["order"].ToString() is { } o && Slice.PeopleOrders.ContainsKey(o) ? o : "last";
         PageNumber = int.TryParse(Request.Query["p"], out int n) ? Math.Clamp(n, 1, 10000) : 1;
         if (int.TryParse(Request.Query["stopped"], out int s) && s >= 0 && s < FunnelSteps.Count - 1) Stopped = s;
-        Net = await networks.GetAsync();   // first: it settles who is whom
+        Net = await Network.Load(db, Slice);
         PeopleRows = await Slice.People(db, Order, (PageNumber - 1) * PeoplePerPage, PeoplePerPage, Stopped is int at ? (FunnelSteps, ByPerson, at) : null);
         var ids = PeopleRows.Select(p => p.PlayerId).OfType<Guid>().ToList();
         PlayersById = await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         Book = await NameBook.Load(db);
         if (Stopped == null && PageNumber == 1) Alike = await Likeness.Best(db, Net, 6);
-        if (Stopped == null && PageNumber == 1)
-            Tests = (await db.AnalyticsVisits.FromSqlInterpolated($"SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE automated AND last_seen_at >= {Slice.From} AND context->>'webdriver' IS NULL AND user_agent !~* 'headless|bot|crawl|spider|playwright' ORDER BY person_id, last_seen_at DESC").AsNoTracking().ToListAsync())
+        if (Stopped == null && PageNumber == 1 && Filters.Count == 0)
+            Tests = (await db.AnalyticsVisits.FromSqlInterpolated($"SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE automated AND started_at >= {Slice.From} AND started_at < {Slice.To} AND context->>'webdriver' IS NULL AND user_agent !~* 'headless|bot|crawl|spider|playwright' ORDER BY person_id, last_seen_at DESC").AsNoTracking().ToListAsync())
                 .OrderByDescending(v => v.LastSeenAt).Take(40).Select(v => new LeftOut(v.VisitorId, $"{v.Model ?? Dimension.ByKey["device"].NameOf(v.Device ?? "")}, {(v.UserAgent?.Contains("Claude/") == true ? "the browser in Claude" : Dimension.ByKey["browser"].NameOf(v.Browser ?? ""))}", v.City, v.LastSeenAt)).ToList();
         Known = Net.People.Where(p => p.Shown.Mine).OrderByDescending(p => p.Last).ToList();
     }
@@ -95,8 +95,8 @@ public sealed partial class AnalyticsModel
     void ReadSteps()
     {
         FunnelSteps = Request.Query["step"].Where(s => s != null && Moment.ByKey.ContainsKey(s)).Select(s => Moment.ByKey[s!]).Take(MostSteps).ToList();
-        ByPerson = Request.Query["per"] == "person";
-        if (FunnelSteps.Count < 2) { FunnelSteps = Moment.Ready[0].Steps.Split(',').Select(s => Moment.ByKey[s]).ToList(); ByPerson = Moment.Ready[0].People; }
+        ByPerson = Request.Query["per"] != "visit";
+        if (FunnelSteps.Count < 2) { FunnelSteps = Moment.Ready[0].Steps.Split(',').Select(s => Moment.ByKey[s]).ToList(); }
         if (FunnelSteps.Any(m => m.Key == Moment.Returned)) ByPerson = true;   // another day is another visit
         Compare = Comparable.FirstOrDefault(d => d.Key == Request.Query["compare"] && !Filters.ContainsKey(d.Key));
     }
@@ -115,7 +115,7 @@ public sealed partial class AnalyticsModel
         PathStart = Request.Query["start"].ToString() is { Length: > 0 } s && PathPart().IsMatch(s) ? s : "";
         Path = Request.Query["path"].Where(p => p != null && PathPart().IsMatch(p)).Select(p => p!).Take(12).ToList();
         if (PathStart.Length > 0 && (Path.Count == 0 || Path[0] != PathStart)) Path = [PathStart];
-        Next = await Slice.NextSteps(db, PathStart, Path);
+        Next = await Slice.NextSteps(db, PathStart, Path, ByPerson);
     }
 
     /// <summary>The widest loss between two steps, for marking it.</summary>
@@ -125,7 +125,12 @@ public sealed partial class AnalyticsModel
     {
         var q = new List<KeyValuePair<string, string?>> { new("days", Days.ToString(CultureInfo.InvariantCulture)), new("view", view) };
         foreach (var (k, v) in Filters.OrderBy(f => f.Key)) q.Add(new(k, v));
-        if (steps != null) { foreach (var s in steps) q.Add(new("step", s)); if (people ?? ByPerson) q.Add(new("per", "person")); }
+        if (view == "journeys") steps ??= FunnelSteps.Select(m => m.Key);
+        if (steps != null)
+        {
+            foreach (var s in steps) q.Add(new("step", s));
+            q.Add(new("per", (people ?? ByPerson) ? "person" : "visit"));
+        }
         if (view == "journeys" && Compare != null) q.Add(new("compare", Compare.Key));
         if (start is { Length: > 0 }) q.Add(new("start", start));
         foreach (var p in path ?? []) q.Add(new("path", p));
@@ -135,7 +140,7 @@ public sealed partial class AnalyticsModel
 
     public static string PathName(string key) => key switch
     {
-        "" => "Left", "front" => "The front page", "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
+        "" => "No further step recorded", "front" => "The front page", "race" => "A race", "end:quit" => "Quit the race", "end:restart" => "Restarted the race", "room" => "Got into a room", "share" => "Tapped Share",
         "invite" => "Sent a room link", "installed" => "Installed the game", _ when key.StartsWith("screen:", StringComparison.Ordinal) => Capital(Story.ScreenName(key[7..])), _ => Title(key),
     };
     static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
@@ -243,7 +248,7 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     /// <summary>Every browser and app of the person behind this one (or this online player), and the player they were last.</summary>
     async Task<(Guid? Player, List<Guid> Visitors)> WhoIs(Guid? id, Guid? player)
     {
-        await SamePerson.CatchUpAsync(db);
+        await SamePerson.RefreshAsync(db);
         var person = await db.AnalyticsVisits.Where(x => id != null ? x.VisitorId == id : x.PlayerId == player && player != null).OrderByDescending(x => x.StartedAt).Select(x => (Guid?)x.PersonId).FirstOrDefaultAsync();
         if (person == null) return (player, []);
         var pid = await db.AnalyticsVisits.Where(x => x.PersonId == person && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync();
@@ -265,17 +270,19 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         var (pid, visitors) = await WhoIs(id, player);
         Visits = await db.AnalyticsVisits.AsNoTracking().Where(x => visitors.Contains(x.VisitorId)).OrderByDescending(x => x.StartedAt).Take(1000).ToListAsync();
         if (Visits.Count == 0) return NotFound();
+        // A test-only profile remains accessible for review and undo.
+        if (Visits.Any(v => !v.Automated)) Visits.RemoveAll(v => v.Automated);
         Visitor = id ?? Visits[0].VisitorId;
         Browsers = visitors.Count;
         if (pid is Guid online) Player = await db.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == online);
         var played = Visits.Select(v => v.PlayerId).OfType<Guid>().Distinct().ToList();
         OtherPlayers = await db.Players.AsNoTracking().Where(x => played.Contains(x.Id) && x.Id != pid).OrderByDescending(x => x.LastSeenAt).ToListAsync();
 
-        var ids = visitors.ToArray();
+        var ids = Visits.Select(v => v.Id).ToArray();
         Races = await db.Database.SqlQuery<RaceRow>($"""
             SELECT r.visit_id AS "VisitId", r.at AS "At", r.track AS "Track", r.mode AS "Mode", r.online AS "Online", r.cc AS "Cc", r.level AS "Level", r.racer AS "Racer", r.controls AS "Controls",
                    r.outcome AS "Outcome", r.place AS "Place", r.seconds AS "Seconds", r.fps AS "Fps"
-            FROM analytics_races r WHERE r.visitor_id = ANY({ids}) ORDER BY r.at DESC LIMIT {MostRaces}
+            FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.at DESC LIMIT {MostRaces}
             """).ToListAsync();
         Races.Reverse();   // oldest first
         Tracks = Races.Where(r => !string.IsNullOrEmpty(r.Track)).GroupBy(r => r.Track!).Select(g => new TrackRow(g.Key, g.Count(), g.Count(r => r.Outcome == "finished"), g.Count(r => r.Placed && r.Place == 1),

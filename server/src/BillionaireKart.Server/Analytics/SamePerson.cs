@@ -16,7 +16,7 @@ public enum SameBy { Admin, Player, Browser, Account }
 /// </summary>
 public static class SamePerson
 {
-    sealed class Row { public Guid Visitor { get; set; } public DateTimeOffset First { get; set; } public Guid[] Persons { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid[] Browsers { get; set; } = []; public string[] Accounts { get; set; } = []; }
+    sealed class Row { public bool Testing { get; set; } public Guid Visitor { get; set; } public DateTimeOffset First { get; set; } public Guid[] Persons { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid[] Browsers { get; set; } = []; public string[] Accounts { get; set; } = []; }
 
     static readonly SemaphoreSlim Gate = new(1, 1);
     static readonly TimeSpan Keep = TimeSpan.FromSeconds(20);
@@ -32,7 +32,7 @@ public static class SamePerson
         try
         {
             var rows = await db.Database.SqlQuery<Row>($"""
-                SELECT visitor_id AS "Visitor", min(started_at) AS "First", array_agg(DISTINCT person_id) AS "Persons",
+                SELECT visitor_id AS "Visitor", bool_and(automated) AS "Testing", min(started_at) AS "First", array_agg(DISTINCT person_id) AS "Persons",
                        coalesce(array_agg(DISTINCT player_id) FILTER (WHERE player_id IS NOT NULL), array[]::uuid[]) AS "Players", coalesce(array_agg(DISTINCT browser_id) FILTER (WHERE browser_id IS NOT NULL), array[]::uuid[]) AS "Browsers",
                        coalesce(array_agg(DISTINCT context->'hw'->>'account') FILTER (WHERE length(context->'hw'->>'account') BETWEEN 16 AND 64), array[]::text[]) AS "Accounts"
                 FROM analytics_visits GROUP BY 1
@@ -44,12 +44,18 @@ public static class SamePerson
             if (wrong.Count > 0)
             {
                 var visitors = wrong.Select(r => r.Visitor).ToArray(); var persons = wrong.Select(r => person[r.Visitor]).ToArray();
-                var touched = wrong.SelectMany(r => r.Persons).Concat(persons).Distinct().ToArray();
                 await using var tx = await db.Database.BeginTransactionAsync();
                 await db.Database.ExecuteSqlAsync($"UPDATE analytics_visits v SET person_id = n.person FROM unnest({visitors}, {persons}) AS n(visitor, person) WHERE v.visitor_id = n.visitor AND v.person_id <> n.person");
-                await db.Database.ExecuteSqlAsync($"UPDATE analytics_visits v SET back = analytics_known(v.context, v.person_id, v.visitor_id, v.started_at) WHERE v.person_id = ANY({touched}) AND v.back <> analytics_known(v.context, v.person_id, v.visitor_id, v.started_at)");
                 await tx.CommitAsync();
             }
+            // Late arrivals and toggling testing can change the first real visit even
+            // when an identity stayed the same. One ordered pass also settles timestamp ties.
+            await db.Database.ExecuteSqlAsync($"""
+                WITH ordered AS (
+                    SELECT id, analytics_back(context) OR row_number() OVER (PARTITION BY person_id ORDER BY started_at, id) > 1 AS known
+                    FROM analytics_visits WHERE opened AND NOT automated)
+                UPDATE analytics_visits v SET back = o.known FROM ordered o WHERE v.id = o.id AND v.back <> o.known
+                """);
             _at = DateTimeOffset.UtcNow;
         }
         finally { Gate.Release(); }
@@ -71,7 +77,9 @@ public static class SamePerson
         foreach (var l in links.Where(l => l.Same && root.ContainsKey(l.A) && root.ContainsKey(l.B))) Join(l.A, l.B);
         void JoinAll<T>(Func<Row, T[]> what) where T : notnull
         {
-            foreach (var same in rows.SelectMany(r => what(r).Select(k => (k, r))).GroupBy(x => x.k, x => x.r))
+            // A test install must not connect two real visitors through its player and browser.
+            // Keep test-only groups together for the admin’s review and undo.
+            foreach (var same in rows.SelectMany(r => what(r).Select(k => (k, r))).GroupBy(x => (x.r.Testing, x.k), x => x.r))
                 if (same.OrderBy(r => r.First).ThenBy(r => r.Visitor).ToList() is { Count: > 1 } them) foreach (var r in them.Skip(1)) Join(them[0].Visitor, r.Visitor);
         }
         JoinAll(r => r.Players); JoinAll(r => r.Browsers); JoinAll(r => r.Accounts);

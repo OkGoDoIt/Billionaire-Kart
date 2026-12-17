@@ -8,7 +8,7 @@
   string Told() => b.By == a ? $"{a.Name} {(b.How == BillionaireKart.Server.Analytics.Told.Maybe ? "probably told" : "brought")} {b.Name}" : a.By == b ? $"{b.Name} {(a.How == BillionaireKart.Server.Analytics.Told.Maybe ? "probably told" : "brought")} {a.Name}" : "";
 }
 <script type="module" src="/admin/network.js" asp-append-version="true"></script>
-<p><a href="/admin/analytics?view=network">Network</a></p>
+<p><a href="/admin/analytics?view=network">Network</a> · Full history</p>
 <div class="page-head"><div><h1>@a.Name and @b.Name</h1><p>@(t is { Real: true } ? $"{t.Word}: {t.Why}." : Model.Path is { } p ? $"They have never met. {Fmt.Count(p.Count - 2)} {(p.Count == 3 ? "person stands" : "people stand")} between them." : "Nothing connects them.")</p></div></div>
 @{ var (from, to) = (new[] { (a.First > b.First ? a.First : b.First), t is { Real: true } ? t.First : DateTimeOffset.MaxValue }.Min(), DateTimeOffset.UtcNow); }
 <div class="grid cols-2">

@@ -11,7 +11,7 @@
     <ul>
     @foreach (var k in Model.Known)
     {
-      <li><a href="@k.Url"><b>@k.Name</b><span class="sub">@k.Shown.Also</span></a>@Viz.Weeks(k.Weeks)<span class="sub">@(k.Last > DateTimeOffset.UtcNow.AddMinutes(-2) ? "Playing now" : "Last seen " + Fmt.When(k.Last))</span></li>
+      <li><a href="@k.Url"><b>@k.Name</b><span class="sub">@k.Shown.Also</span></a><span class="sub">@(k.Last > DateTimeOffset.UtcNow.AddMinutes(-2) ? "Playing now" : "Last seen " + Fmt.When(k.Last))</span></li>
     }
     </ul>
   </div>
@@ -38,11 +38,11 @@
   @if (Model.Stopped is int at)
   {
     <div class="card-head"><h2>@Fmt.People(Model.PeopleTotal) who stopped after “@Model.StepName(at)”</h2><a href="@Model.JourneyLink(steps: Model.FunnelSteps.Select(m => m.Key))">Back to the funnel</a></div>
-    <span class="sub">They never got to “@Model.StepName(at + 1)”. The figures are for everything they have done.</span>
+    <span class="sub">@(Model.ByPerson ? "They didn’t reach" : "At least one visit ended before") “@Model.StepName(at + 1)” in the last @Model.RangeName.</span>
   }
   else
   {
-    <div class="card-head"><h2>@Fmt.People(Model.PeopleTotal)</h2><span class="sub">Open one to see everything about them, or tick two or more who are the same person.</span></div>
+    <div class="card-head"><h2>@Fmt.People(Model.PeopleTotal)</h2><span class="sub">Includes front-page visits. Select matching entries to combine them.</span></div>
   }
   @if (Model.PeopleRows.Count == 0) { <p class="empty">Nobody in the last @Model.RangeName.</p> }
   else
@@ -50,7 +50,7 @@
     <form method="post" asp-page-handler="Combine" asp-all-route-data="Model.Here" class="combine">
     <div class="scroll plain">
       <table class="pivot people">
-        <thead><tr><th class="tick"><span class="visually-hidden">Combine</span></th><th>Who</th><th>Last 12 weeks</th>@{ Head("Last seen", "last", false); Head("First came", "first", false); }<th>First arrived by</th>@{ Head("Days", "days"); Head("Time", "time"); Head("Races", "races"); Head("Wins", "wins", false); Head("Average place", "place", false); }<th>Plays on</th></tr></thead>
+        <thead><tr><th class="tick"><span class="visually-hidden">Combine</span></th><th>Who</th>@{ Head("Visits", "visits"); Head("Last seen", "last", false); Head("First seen", "first", false); }<th>First arrived by</th>@{ Head("Days", "days"); Head("Time", "time"); Head("Races", "races"); Head("Wins", "wins", false); Head("Average place", "place", false); }<th>Plays on</th></tr></thead>
         <tbody>
         @foreach (var p in Model.PeopleRows)
         {
@@ -58,7 +58,7 @@
           <tr>
             <td class="tick"><label><input type="checkbox" name="who" value="@p.VisitorId" aria-label="Tick @shown.Name"></label></td>
             <td class="name"><a href="@Who.Link(p.VisitorId)"><span>@(p.Country is { Length: 2 } cc ? Countries.Flag(cc) : "🌐")</span><span>@shown.Text@if (shown.Also != null) { <small class="sub"> @shown.Also</small> }@if (player == null) { <small class="mono sub"> @Who.Code(p.VisitorId)</small> }</span></a></td>
-            <td>@(Model.Net.Of(p.VisitorId) is { } node ? Viz.Weeks(node.Weeks) : null)</td>
+            <td class="num">@Fmt.Count(p.Visits)</td>
             <td class="nowrap">@Fmt.When(p.Last)</td>
             <td class="nowrap">@Fmt.When(p.First)</td>
             <td>@(p.Source ?? (p.Channel is null or "direct" ? "Directly" : Dimension.Channel(p.Channel)))</td>

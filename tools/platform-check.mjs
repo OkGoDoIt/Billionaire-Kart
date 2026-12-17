@@ -208,8 +208,11 @@ const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTak
 const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
 
 /* ---------- the name in a friends' room: the keyboard, a redraw while typing, and what is remembered ---------- */
+/* An iPhone's browser has no full screen. One that has it takes it at the first tap, and then keeps its size. */
+const noFullScreen = () => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });
+
 async function nameCases() {
-  const c = await open({ phone: true });
+  const c = await open({ phone: true, init: noFullScreen });
   const { page } = c;
   const room = members => page.evaluate(async n => {
     const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
@@ -225,10 +228,12 @@ async function nameCases() {
     for (const [k, v] of [['scale', 1], ['height', seen], ['pageTop', scrolled]]) if (v == null) delete visualViewport[k]; else Object.defineProperty(visualViewport, k, { value: v, configurable: true });
     for (const e of ['resize', 'scroll']) visualViewport.dispatchEvent(new Event(e));
   }, [seen, scrolled]);
+  // the screen slides in: on a slow runner it can still be on its way
+  const still = async () => { let a = await look(); for (let i = 0; i < 20; i++) { await wait(page, 150); const b = await look(); if (JSON.stringify(a) === JSON.stringify(b)) break; a = b; } return a; };
   await toMain(page);
   for (const [w, h, seen] of [[402, 714, 368], [375, 553, 240], [844, 390, 72], [1112, 834, 420]]) {
     await page.setViewportSize({ width: w, height: h }); await room(1); await wait(page, 300);
-    const before = await look();
+    const before = await still();
     await page.locator('.ol-name-btn').tap(); await keyboard(seen, 90); await wait(page, 300);
     await page.keyboard.type('Rog'); await room(3); await wait(page, 200); await page.keyboard.type('er'); await wait(page, 600);
     const on = await look(), whole = on.row[1] - on.row[0] + 16 <= seen ? on.row : on.field;
@@ -245,7 +250,7 @@ async function nameCases() {
 
 /* ---------- what was tapped is what is chosen, and stays so: the track pick and the rules ---------- */
 async function pickCases() {
-  const c = await open({ phone: true });
+  const c = await open({ phone: true, init: noFullScreen });
   const { page } = c;
   // as in Safari: a tap does not give a button the focus
   await page.evaluate(() => addEventListener('mousedown', e => e.preventDefault(), true));
@@ -640,11 +645,11 @@ async function deviceCases() {
       O.route(room); await new Promise(r => setTimeout(r, 600));
       const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText; lobby.querySelector('.ol-name-btn')?.click(); const field = lobby.querySelector('input.ol-name-in')?.value;
       O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
-      const results = document.querySelector('.menu-layer').innerText;
+      const results = document.querySelector('.menu-layer').innerText, tag = O.nameOf('m2', room);   // asked here: a public room forgets typed names
       O.leaveRoom(); O.leaving = false; const open = { ...room, code: 'PQRS', public: true };
       O.route(open); await new Promise(r => setTimeout(r, 600));
       const layer = document.querySelector('.menu-layer');
-      return { seen, field, results, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
+      return { seen, field, results, tag, names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
     }, you);
     ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
       'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));

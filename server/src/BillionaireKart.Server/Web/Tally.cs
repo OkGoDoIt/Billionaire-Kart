@@ -125,7 +125,9 @@ public static partial class TallyApi
         visit.UtmMedium = Text(v, "utm_medium", 80) ?? visit.UtmMedium;
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
         visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
-        visit.Context = Json(v, MaxContextChars);
+        // A recovered trail deliberately omits link data. Do not remove the existing visit’s attribution.
+        if (visit.Context == "{}" || events.Count == 0 || events.Any(e => e.Name is not ("crash" or "vanished")))
+            visit.Context = Json(v, MaxContextChars);
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);
         visit.Provider ??= provider?.Name;

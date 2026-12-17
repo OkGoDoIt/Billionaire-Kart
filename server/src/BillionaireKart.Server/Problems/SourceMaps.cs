@@ -37,7 +37,7 @@ public sealed partial class SourceMaps(IConfiguration config, ILogger<SourceMaps
     [GeneratedRegex(@"^v/[0-9a-f]+/")]
     private static partial Regex Kept();
 
-    public bool Has(string sha) => _dir != null && File.Exists(ReleaseFile(sha));
+    public bool Has(string sha) => _dir != null && Sha().IsMatch(sha) && File.Exists(ReleaseFile(sha));
     string ReleaseFile(string sha) => Path.Combine(_dir!, "releases", sha + ".json");
     string BlobFile(string hash) => Path.Combine(_dir!, "files", hash[..2], hash + ".gz");
 

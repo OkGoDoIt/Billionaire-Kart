@@ -119,8 +119,7 @@ public sealed class ProblemTests(TestApp app)
             await maps.KeepAsync("111aaaa", root.FullName, default);
             Map("src", "AAEA"); Map("maps/store/src", "AAGA");
             await maps.KeepAsync("222bbbb", root.FullName, default);
-            var stack = Intake.Clean("at drive (bkapp://game/src/app.js?room=BCDF:1:5)");
-            Assert.DoesNotContain("BCDF", stack);
+            var stack = "bkapp://game/src/app.js:1:5";
             int Line(string sha, string? edition) => Assert.Single(maps.Parse(stack, sha, edition)).Line;
             Assert.Equal((1, 2, 3, 4), (Line("111aaaa", null), Line("111aaaa", "store"), Line("222bbbb", null), Line("222bbbb", "store")));
         }

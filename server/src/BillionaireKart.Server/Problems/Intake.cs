@@ -22,16 +22,12 @@ public sealed record Origin(string? App, string? AppVersion, string? Edition, st
 /// <summary>
 /// Turns what the game and the apps report into problems (docs/problems.md): decides which events say that something is
 /// wrong, reads the stack back into the repository's files, and puts each with the others of its kind by a signature that
-/// stays the same from one version to the next. Never in the way of the statistics: a fault here is logged and no more.
+/// stays the same from one version to the next. A failed store leaves the batch unacknowledged for a retry.
 /// </summary>
 public sealed partial class Intake(SourceMaps maps, SettingsService settings, ILogger<Intake> log)
 {
     sealed record Facts(ProblemKind Kind, string Title, string? Place, string Signature, string? Message, string? Stack, string? Sure, bool InRace);
 
-    [GeneratedRegex("""(?<at>[a-z][\w+.-]*://[^\s?#)'"]*)[?#][^\s)'":]*""", RegexOptions.IgnoreCase)]
-    private static partial Regex AddressTail();
-    [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+(?!:\d)")]
-    private static partial Regex Mail();
     [GeneratedRegex(@"[a-z][\w+.-]*://[^\s)]+", RegexOptions.IgnoreCase)]
     private static partial Regex Address();
     [GeneratedRegex(@"\b(?:0x)?[0-9a-f]{8,}\b|\d+", RegexOptions.IgnoreCase)]
@@ -41,10 +37,6 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
 
     [GeneratedRegex(@"^\w*(Error|Exception): ")]
     private static partial Regex ErrorName();
-
-    /// <summary>What an address can carry (a room's code, a link's code) and mail addresses never reach the database: the page
-    /// takes them out, and this does it again for the apps and for older pages.</summary>
-    public static string Clean(string text) => Mail().Replace(AddressTail().Replace(text, "${at}"), "…@…");
 
     /// <summary>The problems among a visit's events. A report that is here already is left alone.</summary>
     public async Task TakeAsync(KartDb db, AnalyticsVisit visit, JsonElement context, IEnumerable<(int Seq, DateTimeOffset At, string Name, string Props)> events, CancellationToken ct)
@@ -79,7 +71,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
         if (p.ValueKind != JsonValueKind.Object) return false;
         var build = new[] { Text(p, "build"), Text(p, "ran"), from.Build }
             .FirstOrDefault(value => value is { Length: >= 7 and <= 64 } && value.All(char.IsAsciiHexDigitLower));
-        if (Text(p, "app_version") is { Length: <= 40 } version) from = from with { AppVersion = version };
+        string? appVersion = Text(p, "app_version") is { Length: <= 40 } version ? version : from.AppVersion;
         if (Read(name, p, from, build) is not { } f) return false;
         uid ??= Text(p, "uid") is { Length: <= 64 } u ? u : null;
         var now = DateTimeOffset.UtcNow;
@@ -95,7 +87,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
         int stored = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO problem_reports (problem_id, visit_id, seq, uid, at, received_at, build, sure, track, online, in_race, message, stack, props, app, app_version, edition, device, model, system, browser, automated)
             SELECT {problem}, {visit}, {seq}, {uid}, {at}, {now}, {build}, {f.Sure}, {track}, {flag("online") && name != "load_fail"}, {f.InRace}, {Cut(f.Message, 600)}, {f.Stack}, {raw}::jsonb,
-                   {from.App}, {from.AppVersion}, {from.Edition}, {from.Device}, {from.Model}, {from.System}, {from.Browser}, {from.Automated}
+                   {from.App}, {appVersion}, {from.Edition}, {from.Device}, {from.Model}, {from.System}, {from.Browser}, {from.Automated}
             WHERE NOT EXISTS (SELECT 1 FROM problem_reports WHERE visit_id = {visit} AND seq = {seq})
             ON CONFLICT (uid) DO UPDATE SET visit_id = excluded.visit_id, seq = excluded.seq, props = excluded.props,
                 problem_id = excluded.problem_id, build = coalesce(excluded.build, problem_reports.build), sure = excluded.sure,

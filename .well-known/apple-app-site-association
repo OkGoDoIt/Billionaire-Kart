@@ -7,6 +7,7 @@
           { "/": "/api/*", "exclude": true },
           { "/": "/admin*", "exclude": true },
           { "/": "/s/*.jpg", "exclude": true },
+          { "/": "/r/*.jpg", "exclude": true },
           { "/": "/assets/*", "exclude": true },
           { "/": "/src/*", "exclude": true },
           { "/": "/vendor/*", "exclude": true },
@@ -14,6 +15,9 @@
           { "/": "/", "?": { "c": "?*" } },
           { "/": "/play", "?": { "room": "?*" } },
           { "/": "/play", "?": { "c": "?*" } },
+          { "/": "/play", "?": { "go": "?*" } },
+          { "/": "/r/*" },
+          { "/": "/pad/" },
           { "/": "/s/*" },
           { "/": "/t/*" }
         ]

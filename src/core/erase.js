@@ -3,6 +3,7 @@
    settings live on the device and stay. Playing online again afterwards makes a new player. */
 import { eraseVisitor, hasVisitor } from './tally.js';
 import { api, playerToken, forgetPlayer } from './server.js';
+import { has, notify } from '../platform/bridge.js';
 
 /** Whether the server may hold anything of this player's. */
 export const hasOnlineData = () => hasVisitor() || !!playerToken();
@@ -15,6 +16,7 @@ export async function deleteOnlineData(app) {
     if (!res.ok) throw new Error('delete ' + res.status);
   });
   forgetPlayer();
+  if (has('cloudSave')) notify('cloud.forget');   // what says that this player's devices are one person's, on all of them
   if (app.online) app.online.me = null;
   app.save.roomName = null;   // the name typed for friends' rooms
 }

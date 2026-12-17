@@ -26,6 +26,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public CupState? Cup { get; private set; }
     public LastResults? Last { get; private set; }
     public bool Closed { get; private set; }
+    /// <summary>How many times somebody has taken a seat, and who did last (Web/RoomNews.cs).</summary>
+    public int Came { get; private set; }
+    public Guid? Latest { get; private set; }
 
     long _emptySince = now;
     int _raceCount;
@@ -145,6 +148,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             Spectating = Phase == Phase.Race && Race != null && !Race.Slots.Any(sl => sl.Member == player.Id),
         };
         Members.Add(m);
+        (Came, Latest) = (Came + 1, m.Id);
         manager.MemberOf[player.Id] = this;
         Host ??= player.Id;
         m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
@@ -772,6 +776,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         Closed = true;
         manager.Rooms.TryRemove(new KeyValuePair<string, Room>(Code, this));
+        manager.Changed?.Invoke(this);
     }
 
     // ---------- sending ----------
@@ -786,6 +791,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         var json = RoomJson();
         foreach (var m in Members) m.Conn?.SendText(json);
+        manager.Changed?.Invoke(this);
     }
 
     string RoomJson() => JsonSerializer.Serialize(new { t = "room", room = View() }, RoomView.Json);

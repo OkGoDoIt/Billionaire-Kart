@@ -996,12 +996,15 @@ async function awayCases() {
 }
 
 const SKIP = Symbol('skip');
+const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
+const cloud = async () => (await import('./platform-cases/apple-system.mjs')).appleSystemCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
+  if (ONLY === 'cloud') { await cloud(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -2379,6 +2382,7 @@ try {
   }
   await nameCases();
   await pickCases();
+  await cloud();
   await servicesCases();
   await menubarCases();
   await awayCases();

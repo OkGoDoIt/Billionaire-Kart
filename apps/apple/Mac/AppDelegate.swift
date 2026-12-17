@@ -34,6 +34,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// The Dock icon's menu: the same ways in as the iPhone's icon has, and what can be gone on with first.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu(), ways = game.system?.ways ?? [WayIn.trial]
+        for way in ways.filter({ $0.id != "trial" }) + [WayIn.friends, WayIn.quick] + ways.filter({ $0.id == "trial" }) {
+            let item = NSMenuItem(title: way.line, action: #selector(enter(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = way.url
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func enter(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { WaysIn.open(url) }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }

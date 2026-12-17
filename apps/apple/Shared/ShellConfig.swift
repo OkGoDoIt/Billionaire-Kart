@@ -34,6 +34,8 @@ struct ShellConfig {
     /// Debug: a stand-in signed-in Game Center player; unlocks, scores, and screens are logged, never sent.
     var fakeGameCenter = false
     #endif
+    /// Debug: a folder on the Mac in place of iCloud, for two copies of the app to share a save through.
+    var fakeCloud: String?
     var isDebug = false
 
     var allowedOrigins: [String] {
@@ -69,6 +71,7 @@ struct ShellConfig {
             }
         }
         c.selfTest = arg("-BKSelfTest")
+        if let f = arg("-BKFakeCloud"), f.hasPrefix("/") { c.fakeCloud = f }
         c.scriptPath = arg("-BKScript")
         if let f = arg("-BKFakeHaptics") { c.logHaptics = ["YES", "yes", "1", "true"].contains(f) }
         if let f = arg("-BKFakePad"), ["xb", "ps", "nin", "other"].contains(f) { c.pretendPad = f }

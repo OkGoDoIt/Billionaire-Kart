@@ -69,6 +69,13 @@ final class SaveStore {
 
     func get(_ key: String) -> Entry? { entries[key] }
 
+    /// The online player's token, which the page keeps under a key of its own (`{"token":"…"}`); nil for none.
+    var playerToken: String? {
+        guard let text = entries[SaveStore.mainKey + ":player"]?.v, let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              let t = o["token"] as? String, !t.isEmpty, t.utf8.count <= 1000 else { return nil }
+        return t
+    }
+
     /// Compare-and-set write (3.6.1). A key the shell does not hold is written whatever `base` says: there is nothing
     /// newer on this side to protect, and refusing would leave the page unable to ever mirror that key.
     @discardableResult

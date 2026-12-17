@@ -8,7 +8,7 @@ Trust GitHub and the live site over this page.
 
 ## Do first
 
-1. **Test what went live quickly.** #500 went live at Roger's word before the long game check had finished on it. Run `npm test` on `main`, or at least `platform-check`, `version-check`, `home-check`, `sw-check`, and `net-check`, and fix what they show.
+1. Done: the full `platform-check` ran on the live version (506 passes). It found one real fault, the title music starting late in the apps, fixed in the pull request "Apps: the music comes with the title again", which is merged. Still worth a run: the rest of `npm test`, above all `version-check`, `home-check`, `sw-check`, and `net-check`.
 2. **TestFlight** for iPhone, iPad, and Mac from the live commit: `node apps/apple/scripts/testflight.mjs`. Commit the line it adds to `apps/store-versions.json`.
 3. Ask Roger to race on **Datacenter Dash online on his iPhone**. Only that shows whether the crash is gone.
 

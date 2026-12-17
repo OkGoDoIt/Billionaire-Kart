@@ -139,7 +139,7 @@ room = {
   until: serverMs | null,          // when the current phase's timer runs out, if it has one
   rules: { mode: "single"|"cup", cup: id|null, cc: 50|100|150|200, level: "easy"|"normal"|"hard",
            cpus: bool, pick: "vote"|"host" },
-  members: [{ id, handle, name: string|null, racer: id|null, ready: bool, connected: bool, spectating: bool,
+  members: [{ id, handle, name: string|null, racer: id|null, screen: id|null, showing: bool, ready: bool, connected: bool, spectating: bool,
               valuation: int|null, track: id|null, away: bool }],
   race: null | { n, trackId, seed, laps, startAt,
                  slots: [{ slot, racer, member: playerId|null, level: str|null, owner: playerId }],
@@ -164,6 +164,8 @@ room = {
 - → `{t:"rules", rules}` host only, lobby phase, private rooms only.
 - → `{t:"start"}` host only: lobby → track (or straight to race when the host picks and has picked).
 - → `{t:"track", id}` my pick. `id` may be `"random"`. In a public room it must be one of `offer` or `"random"`.
+- → `{t:"screen", id}` in a private lobby or results. Use `"own"` for an independent view, your member ID to offer a split, or another member’s ID to join their offered display. The room reports `screen` as null, self, or the chosen member. A display holds four members including its owner. A refused choice returns `err` with code `screen`. Leaving or disconnecting releases the display. This never changes slot ownership.
+- → `{t:"loaded", showing:true}` when the shared cameras are up. The room marks the screen owner as `showing` for this race. The guests can now hide their local view.
 - → `{t:"ready"}` in results: I am ready for the next race.
 - → `{t:"away", on}` in a race where I have a kart: my pause menu opened (`true`) or closed (`false`). The race never stops for it: the device keeps stepping and its kart drives itself while the menu is up. The others see `members[].away` and mark that kart's name tag. It clears when the race ends or the device drops.
 

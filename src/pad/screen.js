@@ -40,7 +40,8 @@ export class Phones {
   constructor(app) {
     this.app = app; this.seats = [null, null, null, null]; this.pills = new Map(); this.count = 0; this.gone = new Set();
     this.code = null; this.link = 'off'; this.onChange = null; this.clock = 0; this.solo = false;
-    this.relay = new RelayLink({ hello: () => ({ t: 'screen', key: this._key(), seats: this.seats.flatMap(s => s ? [s.i] : []) }), onText: m => this._heard(m),
+    this.capacity = 4;
+    this.relay = new RelayLink({ hello: () => ({ t: 'screen', key: this._key(), limit: this.capacity, seats: this.seats.flatMap(s => s ? [s.i] : []) }), onText: m => this._heard(m),
       onBytes: b => this._frame(b), onLink: up => { if (!up && this.link === 'on') { this._quiet(this.seats); this._set('lost'); } } });
     onWake(() => this.relay.wake());
   }
@@ -50,6 +51,11 @@ export class Phones {
   _set(link) { this.link = link; this.onChange?.(this); }
 
   open() { if (this.link === 'off') { this.app.input.phones = this; this._set('opening'); this.relay.open(); } return this; }
+  limit(n) {
+    if (n === this.capacity) return;
+    this.capacity = n;
+    if (this.link === 'on') this.relay.text({ t: 'open', on: true, limit: n });
+  }
   /** Let every phone go: the code stops working. */
   close() { this.relay.text({ t: 'end' }); this._off(); }
   _off() {
@@ -88,6 +94,8 @@ export class Phones {
     else if (m.t === 'err' && m.code !== 'busy') this._off();   // busy: the server is restarting, or full; the link asks again
   }
   _joined(i, on) {
+    // A physical controller could have claimed the last place while the phone was connecting.
+    if (!this.seats[i] && this.ids().length >= this.capacity) { this.relay.text({ t: 'drop', seat: i }); return; }
     const known = this.seats[i], s = this.seats[i] ||= new Seat(i);
     s.shown = ''; s.silent = on ? Math.min(s.silent, QUIET) : Math.max(s.silent, QUIET + 0.01);
     // the racers it can choose from, with the names this copy of the game gives them, and the pictures the item slot rolls through.
@@ -98,7 +106,7 @@ export class Phones {
     this.gone.delete(s.device);
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
     s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart
-    if (at >= 0) s.chosen = true;
+    if (at >= 0 || f.devices?.[0] === 'any' || A.menus.screen?.spec.name === 'pair') s.chosen = true;
     A._padFound(s.device);   // a player whose controller is gone gets this phone
   }
   _quiet(seats) { for (const s of seats) if (s) s.silent = Math.max(s.silent, QUIET + 0.01); }
@@ -109,7 +117,12 @@ export class Phones {
     this.seats[s.i] = null;
     if (!left) return;
     this.gone.add(s.device);
-    if (!mine || (solo && A.input.lastDevice !== s.device)) return;
+    if (!mine) return;
+    if (solo) {
+      if (A.input.lastDevice === s.device) A.input.lastDevice = 'kb';
+      if (this.pausedBy === s.device && r.paused) A.resume();
+      return;
+    }
     // nobody is left to drive: the race is over. Otherwise it goes on, and does not stay paused by the one who left
     const others = !solo && A.input.assign.some(d => d !== s.device && (!isPhone(d) || this.seat(d)));
     if (!others) A.quitToMenu(); else if (this.pausedBy === s.device && r.paused) A.resume();
@@ -120,7 +133,7 @@ export class Phones {
     s.now = f;
     if (f.flags & FLAG.dark) this._quiet([s]); else s.silent = 0;
     for (const p of f.presses) if (s.presses.length < 8) s.presses.push(p);
-    if (f.throttle || f.presses.length || Math.abs(f.steer) > 0.3) this.app.input.lastDevice = s.device;
+    if (this._active(s) && (f.throttle || f.presses.length || Math.abs(f.steer) > 0.3)) this.app.input.lastDevice = s.device;
   }
   /** A choice made on a phone. The screen has the last word: one that no longer fits is passed over, and the phone is
       shown what is true. */
@@ -155,7 +168,7 @@ export class Phones {
     if (!f.racers?.length || f.mode === 'timetrial') return;
     const here = this.seats.filter(Boolean);
     let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any' }));
-    if (list.length === 1 && list[0].device === 'any' && here.length > 1) list[0].device = /^(phone|pad)/.test(A.input.lastDevice) ? A.input.lastDevice : here[0].device;
+    if (list[0].device === 'any') this.limit(1);
     if (list[0].device !== 'any') {
       const stay = list.filter(p => !isPhone(p.device) || this.seat(p.device));
       for (const s of here) if (stay.length < 4 && !stay.some(p => p.device === s.device)) stay.push({ racer: s.racer, device: s.device });
@@ -170,6 +183,7 @@ export class Phones {
     for (const s of this.seats) {
       if (!s) continue;
       s.silent += Math.min(dt, 0.1);   // a frame this screen was slow to draw is not the phone's silence
+      if (!this._active(s)) { s.presses.length = 0; continue; }
       for (const p of s.presses.splice(0)) {
         if (DRIVING[p]) { s.pulses.push(p); continue; }
         if (p === 'pause') this.pausedBy = s.device;
@@ -180,12 +194,12 @@ export class Phones {
     this._race();
     if ((this.since = (this.since || 0) + dt) >= PICTURE) { this.since = 0; for (const s of this.seats) if (s) this._show(s); }
   }
-  /** Add one phone's driving to a player's input (no device: solo play, any phone). out.away: nobody is at the phone that
+  /** Add one phone's driving to a player's input (no device: solo play, the first phone). out.away: nobody is at the phone that
       was driving, so the stand-in drives. */
   read(device, out) {
     const mine = device || (isPhone(this.app.input.lastDevice) ? this.app.input.lastDevice : null), s = mine && this.seat(mine);
     if (mine) out.away = !s || s.silent > AWAY;
-    for (const q of device ? [s] : this.seats) {
+    for (const q of [device ? s : this.seats.find(Boolean)]) {
       if (!q?.now || q.silent > QUIET) continue;
       const f = q.now, press = q.t > 0 ? q.press : '';
       if (Math.abs(f.steer) > Math.abs(out.steer)) out.steer = f.steer;
@@ -204,11 +218,15 @@ export class Phones {
   }
 
   /* ---------- the race ---------- */
+  _active(s) {
+    const A = this.app;
+    return !A.session || A.attract || A.input.assign[0] !== 'any' || this.seats.find(Boolean) === s;
+  }
   /** 1 for Player 1, and so on; 0 for a phone that is not playing. */
   _player(device) {
     const A = this.app, list = A.session && !A.attract ? A.input.assign : A.flow.devices || [];
-    // solo play has one player, whatever they hold: of several phones, the one they used last
-    if (list[0] === 'any') return isPhone(A.input.lastDevice) && A.input.lastDevice !== device && this.seat(A.input.lastDevice) ? 0 : 1;
+    // In solo modes a second phone left over from split screen must never steer the same kart.
+    if (list[0] === 'any') return this.seats.find(Boolean)?.device === device ? 1 : 0;
     return list.indexOf(device) + 1;
   }
   _race() {
@@ -280,7 +298,7 @@ export class Phones {
     else s.place = 0;
     g.out = !!r && !k;                       // a race is on, without this phone
     g.next = !!name;                         // the screen waits for somebody's choice
-    g.chosen = s.chosen; g.fixed = !!A.gp;   // within a cup everybody keeps their racer
+    g.chosen = s.chosen; g.fixed = !!A.gp || !!r?.net || !!name?.startsWith('online') || g.out;   // within a cup everybody keeps their racer
     g.taken = this.taken(s.device);
     if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = !!name && name !== 'join'; }
     g.start = name === 'join';

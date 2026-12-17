@@ -229,7 +229,7 @@ export class App {
     if (session) {
       for (const cam of session.view.cams) cam.shakeScale = S.shake === false ? 0 : 1;
       for (const kart of session.race.players) {
-        const touch = !!session.touch && kart.playerIndex === 0;
+        const touch = !!session.touch && kart.playerIndex === session.touchIndex;
         kart.autoTrick = touch ? !this.flickReady() : S.autoTrick;
         kart.assist.steer = session.config.mode !== 'timetrial' && (touch || S.smartSteer) ? 1 : 0;
       }
@@ -305,9 +305,8 @@ export class App {
 
   /** Enter or leave full screen. Must be called from a user gesture. */
   fullscreen(on) { P.fullscreen.set(on); }   // the browser's Fullscreen API, or the app's window where it has one
-  /** Can phones be controllers now? They reach this screen through the game's server. (A phone is no screen to gather
-      around, unless its game plays on a TV.) */
-  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
+  /** Any screen can host phones. Pairing uses the server but is independent of the online race version. */
+  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
@@ -473,7 +472,7 @@ export class App {
     });
   }
   async goOnline(opts) {
-    if (this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
+    if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
@@ -486,6 +485,12 @@ export class App {
       if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
       say('Updating the game…');
       lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
+    if (opts?.controller) {
+      // Reuse the code keypad and camera without entering a room or opening a race connection.
+      await this.online.css;
+      if (this.menus.screen?.spec.name === 'phoneOptions') this.menus.open('onlineJoin', { controller: true });
+      return;
     }
     this.online.enter(opts);
   }

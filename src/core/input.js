@@ -273,10 +273,12 @@ export class Input {
     for (let p = 0; p < this.assign.length; p++) {
       const dev = this.assign[p], out = this.states[p];
       out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; out.item = false; out.itemBack = false; out.rear = false; out.trick = false; out.trickDir = 0; out.away = false;
-      if (dev === 'any') {
-        this._kb('kb', dt, out);
-        for (let i = 0; i < 4; i++) this._pad(i, out);
-        this.phones?.read(null, out);
+      if (dev === 'any' || dev === 'touch') {
+        if (dev === 'any') {
+          this._kb('kb', dt, out);
+          for (let i = 0; i < 4; i++) this._pad(i, out);
+          this.phones?.read(null, out);
+        }
         const t = this.touch;
         if (t.active) {
           if (Math.abs(t.steer) > Math.abs(out.steer)) out.steer = t.steer;

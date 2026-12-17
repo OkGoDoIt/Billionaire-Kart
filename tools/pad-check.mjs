@@ -171,12 +171,12 @@ try {
   /* ---------- pairing ---------- */
   const wrong = code === 'BBBB' ? 'CCCC' : 'BBBB';
   await E.go(wrong);
-  ok(await E.ended('no_code') && await E.sees(/No race has that code/i), 'a wrong code is refused');
+  ok(await E.ended('no_code') && await E.sees(/No controller has that code/i), 'a wrong code is refused');
   await Promise.all([A, B, C, D].map(p => p.go(code)));
   ok((await Promise.all([A, B, C, D].map(p => p.link('on')))).every(Boolean), 'four phones join at the same moment');
   ok(await until(tv, () => BK.app.flow.devices.length === 4 && new Set(BK.app.flow.racers).size === 4 && document.querySelector('.pj.full')), 'and have a seat each, with a racer each');
   await E.evaluate(c => BKPad.join(c), code);
-  ok(await E.ended('full') && await E.sees(/All four seats are taken/i), 'a fifth phone is told the seats are taken');
+  ok(await E.ended('full') && await E.sees(/No controller spots left/i), 'a fifth phone is told the seats are taken');
   const weigh = files.filter(([p]) => !/portraits/.test(p)), weight = weigh.reduce((n, [, b]) => n + b.length, 0), zipped = weigh.reduce((n, [p, b]) => n + (/\.(js|css|html)$|\/$/.test(p) ? gzipSync(b).length : b.length), 0);
   ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 170 * 1024, `the phone's page is ${weigh.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
   ok(await A.evaluate(() => window.__awake > 0) && await E.evaluate(() => window.__posts.some(m => m.cmd === 'screen.keepAwake' && m.args.on)), 'a phone keeps its screen on, in a browser and in the app');

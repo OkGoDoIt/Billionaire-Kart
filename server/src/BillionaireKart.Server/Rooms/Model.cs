@@ -81,6 +81,9 @@ public sealed class Member
     public string? Racer { get; set; }
     /// <summary>A typed name, private rooms only. The room shows it; the admin's pages read it from the stay (RoomLog). Never logged.</summary>
     public string? Name { get; set; }
+    // Null: own view. Self: offering split screen. Other member: viewing my own kart there.
+    public Guid? Screen { get; set; }
+    public bool Showing { get; set; }
     public bool Ready { get; set; }
     public Connection? Conn { get; set; }
     public bool Connected => Conn != null;

@@ -45,7 +45,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _coinBounds = new THREE.Sphere();
 
 export class RaceView {
-  constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null } = {}) {
+  constructor(gfx, race, def, { players = race.players, onEvent = null, tv = false, trialBest = null } = {}) {
     this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
     const scene = gfx.scene, track = race.track;
     gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
@@ -58,13 +58,13 @@ export class RaceView {
     this.owned = [];                         // see own()
     this.anim = [];                          // per-frame callbacks from scenery
     track.clearColliders();
-    if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: race.players.length > 2 ? 0.5 : race.players.length === 2 ? 0.75 : 1 });
+    if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: players.length > 2 ? 0.5 : players.length === 2 ? 0.75 : 1 });
 
-    if (race.players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
+    if (players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
 
     // pickups
     this.boxes = race.items.boxes.map(b => { const m = buildItemBox(); m.position.set(b.x, b.y, b.z); m.rotation.set(0.5, Math.random() * 6, 0.3); this.root.add(m); return { b, m, pop: 1 }; });
-    const batchRaceMeshes = race.players.length > 1 || def.look?.batchRaceMeshes;
+    const batchRaceMeshes = players.length > 1 || def.look?.batchRaceMeshes;
     // All boxes share a finish, so each camera can draw its visible boxes together.
     if (batchRaceMeshes && this.boxes.length) {
       const cube = this.boxes[0].m.userData.cube;
@@ -99,13 +99,13 @@ export class RaceView {
     // Rivals share the batched rig so a full grid still fits the draw budget (#361).
     this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this }));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
-    const many = race.players.length > 2;
+    const many = players.length > 2;
     gfx.contactOnly = many;   // and it stays so if the quality is changed in Options mid-race
     gfx.setShadows(gfx.q.shadow > 0);
     this._shadowsOn = gfx.shadowsOn;
     for (const v of this.karts) v.blob.visible = !this._shadowsOn;
     this.viewOf = new Map(this.karts.map(v => [v.kart, v]));
-    this.cams = race.players.map((k, i) => new ChaseCam(k, track, i));
+    this.cams = players.map((k, i) => new ChaseCam(k, track, i));
     this.intro = null; this.time = 0; this.flash = 0;
     this.layout();
     // a resize while paused has no update() to catch it, so listen for it as well

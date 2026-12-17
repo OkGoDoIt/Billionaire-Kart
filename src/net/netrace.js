@@ -488,7 +488,11 @@ export class NetRace {
   }
 
   /** The delay, in steps, that a kart's puppet is shown at. */
-  delayOf(k) { const L = this.lag.get(this.heard[k.slot]); return L ? L.d : this.delay; }
+  delayOf(k) {
+    // A guest is steering from this picture. Use the existing extrapolator instead of the full spectator buffer.
+    const delay = this.lag.get(this.heard[k.slot])?.d ?? this.delay;
+    return this.shared?.has(k) ? Math.min(2, delay) : delay;
+  }
 
   /* ---------- puppets ---------- */
 

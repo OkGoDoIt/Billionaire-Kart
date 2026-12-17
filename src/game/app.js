@@ -413,7 +413,7 @@ export class App {
     const title = this.menus.screen;
     setTimeout(() => {
       const go = this.titlePasses; this.titled = true;
-      if (this.menus.screen === title) title.pass?.(go);
+      if (title && this.menus.screen === title) title.pass?.(go);   // no screen: a link or a test went straight into a race
     }, TITLE_MS);
   }
   _attract(grid) {

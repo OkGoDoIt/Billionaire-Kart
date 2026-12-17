@@ -783,7 +783,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     /**
-     * A link to the website's front page goes on to the browser. The front page and a room link (`/?room=`) share the
+     * A link to the website's front page or a card image goes to the browser. The front page and a room link (`/?room=`) share the
      * path that the manifest's filter matches, and before Android 15 no filter can tell them apart. Named, because the
      * system would hand the link straight back to this app. False when it is no such link, or there is no browser (a TV).
      */

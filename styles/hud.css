@@ -325,3 +325,26 @@
 /* the board has everyone's time, yours included: the clock in the corner would say it twice */
 .hud-board .hud-time { display: none; }
 @media (prefers-reduced-motion: reduce) { .wa-card, .wa-board { transition: opacity 0.2s; } .wa-bar i { transition: none; } }
+
+/* Once text hits its minimum size in a shared pane, reserve enough of the
+   upper-left corner for the item description. Keep the kart's lane clear. */
+@container (600px <= width < 800px) and (min-height: 340px) {
+  .hud:not(.hud-touch) .hud-item { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
+  .hud:not(.hud-touch) .hud-item-info {
+    left: calc(var(--edge) + var(--safe-l) + var(--hub-tl) + var(--u) * 15.5);
+    min-width: 118px; padding-inline: 5px;
+    max-width: max(118px, var(--card-r) - var(--edge) - var(--safe-l) - var(--u) * 15.5);
+  }
+  .hud:not(.hud-touch) .hud-item-info span { line-height: 1.12; }
+  .hud:not(.hud-touch) .hud-item-info b { font-size: max(14px, var(--u) * 3.5); max-width: none; }
+  .hud:not(.hud-touch) .hud-talk { top: max(170px, min(48%, 24% + var(--u) * 26)); }
+  .hud:not(.hud-touch) .hud-talk div > span { font-size: max(14px, var(--u) * 3.3); }
+  .hud:not(.hud-touch) .hud-talk b { font-size: calc(max(14px, var(--u) * 2.7) * var(--fit, 1)); }
+  .hud:not(.hud-touch) .hud-speed span { font-size: max(14px, var(--u) * 3.4); }
+}
+@container (min-width: 600px) and (340px <= height < 510px) {
+  .hud:not(.hud-touch) .hud-feed-row { line-height: 1.08; padding: .15em .4em; }
+  .hud:not(.hud-touch):has(.hud-feed-row) .hud-banner { top: max(var(--banner-y, 22%), var(--below-heading, 0px), 28%); }
+  .hud:not(.hud-touch):has(.hud-feed-row + .hud-feed-row) .hud-banner { top: max(var(--below-heading, 0px), 37.5%); }
+  .hud:not(.hud-touch):has(.hud-feed-row) .hud-wrong { top: 51%; }
+}

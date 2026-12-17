@@ -1,12 +1,15 @@
 /* What only Android's app says to the page (docs/native/amendments-android.md): power and heat, the frame rate a race
    cannot reach, a phone that is unfolded, and the Back gesture on its way. Run by tools/platform-check.mjs (--only android). */
 export async function androidCases({ open, ok, posts, wait, toMain, clean, racing }) {
-  const deliver = (page, ev, data) => page.evaluate(([ev, data]) => window.__deliver({ v: 1, ev, data }), [ev, data]);
+  const deliver = (page, ev, data) => page.evaluate(([ev, data]) => new Promise(resolve => {
+    window.__deliver({ v: 1, ev, data }); setTimeout(resolve, 0);   // the stand-in delivers on the next turn
+  }), [ev, data]);
   const thrifty = page => page.evaluate(() => !!BK.gfx.thrifty);
-  const caps = ['store', 'live', 'links', 'power', 'gameMode', 'frameRate', 'backPreview'];
-  const c = await open({ phone: true, shell: { platform: 'android', os: 'android', caps, replies: { 'device.now': { ok: true, value: { mode: 'battery', thermal: 'nominal', lowPower: false, form: 'phone' } } } } });
+  const caps = ['store', 'live', 'links', 'power', 'gameMode', 'frameRate', 'backPreview', 'system.soundOutput', 'system.bluetooth', 'shortcuts.pin'];
+  const route = ctx => ctx.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  const c = await open({ phone: true, route, shell: { platform: 'android', os: 'android', caps, replies: { 'system.open': { ok: true, value: {} }, 'shortcut.pin': { ok: true, value: { result: 'asked' } }, 'device.now': { ok: true, value: { mode: 'battery', thermal: 'nominal', lowPower: false, form: 'phone' } } } } });
   const { page } = c;
-  await wait(page, 600);
+  await page.waitForFunction(() => BK.gfx.thrifty, null, { timeout: 15000 });
   ok(await thrifty(page), 'Battery mode, chosen before the game was up, draws less from the start');
   await deliver(page, 'app.gameMode', { mode: 'standard' }); ok(!await thrifty(page), 'back to Standard: everything is drawn again');
   await deliver(page, 'device.power', { thermal: 'serious', lowPower: false }); ok(await thrifty(page), 'too hot draws less');
@@ -28,6 +31,21 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   ok(before === 'phone' && await word() === 'tablet', 'unfolded: a tablet from here on, in the words too');
   await deliver(page, 'screen.form', { form: 'tv' }); ok(await word() === 'tablet', 'and never anything but those two');
   await page.evaluate(() => BK.app.menus.back());
+
+  // Real taps: controller setup must be reachable even with no controller and no server.
+  await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1, cc: 100 }; BK.app.menus.open('players'); });
+  await page.getByRole('button', { name: 'Connect a controller' }).tap();
+  await page.evaluate(() => BK.app.menus.open('options'));
+  await page.getByRole('button', { name: /^Sound output/ }).tap();
+  await page.evaluate(() => BK.app.menus.open('tracks'));
+  await page.locator('.card.track').filter({ hasText: 'International Waters' }).hover();
+  ok(await page.locator('.screen-tracks .foot button').evaluateAll(list => list.every(b => b.scrollWidth <= b.clientWidth + 1)), 'a long track name fits beside Add to Home Screen');
+  await page.getByRole('button', { name: 'Add to Home Screen' }).click();
+  await page.locator('.card.track').filter({ hasText: 'Crypto Cove' }).tap();
+  await page.getByRole('button', { name: 'Add to Home Screen' }).waitFor();
+  const actions = (await posts(page)).filter(m => m.cmd === 'system.open' || m.cmd === 'shortcut.pin');
+  ok(actions.length === 3 && actions[0].args.what === 'bluetooth' && actions[1].args.what === 'soundOutput' &&
+    actions[2].args.track === 'crypto-cove' && actions[2].args.name === 'Crypto Cove', 'Android opens the right system screens and pins the tapped track without starting a race');
 
   // a fast screen that the game cannot keep up with: one wish for an even 60
   await page.evaluate(() => { const A = BK.app; A.motionNeedsTap = false; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.menus.reset('main'); A.startSingle('davos'); });

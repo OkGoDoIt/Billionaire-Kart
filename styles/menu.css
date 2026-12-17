@@ -124,6 +124,9 @@
   overflow-wrap: normal;
 }
 .cards.tracks.many .card.focus { transform: none; }
+/* Share names the whole track even beside Android's home screen action. */
+.screen-tracks .foot:has(.btn + .btn) { width: min(100%, calc(var(--u) * 70)); }
+.screen-tracks .foot:has(.btn + .btn) .btn { min-height: 44px; justify-content: center; white-space: normal; text-wrap: balance; }
 .card { font: inherit; color: #fff; text-align: left; background: rgba(18,20,43,0.9); border: calc(var(--u) * 0.45) solid #fff; border-radius: calc(var(--u) * 2.6); padding: calc(var(--u) * 2.2) calc(var(--u) * 2.6); cursor: pointer; box-shadow: 0 calc(var(--u) * 0.9) 0 rgba(0,0,0,0.4); transition: transform 0.1s; position: relative; }
 .card:disabled { cursor: default; background: rgba(18,20,43,0.94); border-color: rgba(255,255,255,0.3); box-shadow: none; } .card:disabled > * { opacity: 0.35; }
 .card h2 { font-size: calc(var(--u) * 3.6); -webkit-text-stroke: 0.12em var(--ink); }

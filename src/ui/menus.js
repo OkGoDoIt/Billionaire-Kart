@@ -22,6 +22,7 @@ import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
 import { joinScreen, pairScreen } from './join.js';
+import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './phone-rows.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -430,14 +431,16 @@ export class Menus {
     const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
-    const pair = h('div', { class: 'pj-with' }, this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 }), { cls: 'small' }));
+    // Bluetooth pairing has to be reachable even offline, before a second player can be selected.
+    const phone = this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 }), { cls: 'small' }), connect = connectButton(this);
+    const pair = h('div', { class: 'pj-with' }, phone, connect);
     const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), pair);
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
       // one player only when nobody else has anything to hold: no controllers, and no keyboard
       const touchOnly = !A.canPair() && !A.input.pads().length && !hasKeyboard();
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
-      pair.hidden = !A.canPair(); head.classList.toggle('pj-head', A.canPair());
+      phone.hidden = !A.canPair(); pair.hidden = phone.hidden && !connect; head.classList.toggle('pj-head', !pair.hidden);
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
     };
@@ -580,17 +583,23 @@ export class Menus {
   }
 
   /* ---------- single track ---------- */
-  s_tracks() {
+  s_tracks({ pin = false } = {}) {
     const A = this.app, flow = A.flow, cc = flow.cc || A.save.data.last.cc;
     // one screenful: at eight tracks or fewer the grid below is the plain two
     // rows of four; past eight it takes the 'many' layout (styles/menu.css),
     // which fits a growing roster on the same screen instead of growing a
     // third row off the bottom; the line under the title describes the track in focus
-    const head = this.header(flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
+    const head = this.header(pin ? 'Add to Home Screen' : flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
     let focused = TRACKS.find(t => t.id === A.save.data.last.track) || TRACKS[0];
+    const choose = async t => {
+      if (!pin) { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); return; }
+      const screen = this.screen, asked = await pinTrack(t);
+      if (screen !== this.screen) return;
+      if (asked) this.back(); else sub.textContent = 'Try again';
+    };
     const cards = TRACKS.map(t => {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
-      const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); } },
+      const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => choose(t) },
         h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
       card.addEventListener('menufocus', () => { focused = t; sub.textContent = t.tagline || '\u00a0'; nameShare(); });
       return card;
@@ -602,7 +611,7 @@ export class Menus {
       const code = newCode(), url = coded(trackShareUrl(t.id), code), told = how => track('share', { how, mode: 'track', track: t.id, code: code || undefined, via: how === 'shared' ? P.sharedWith : undefined });
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
-        if (how === 'shared' || how === 'cancelled') return told(how);
+        if (how === 'shared' || how === 'cancelled' || how === 'copied') return told(how);
         label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
@@ -616,7 +625,8 @@ export class Menus {
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
+    const foot = pin ? [] : [P.form !== 'tv' && P.edition !== 'store' && shareTrack, homeScreenButton(this)].filter(Boolean);   // a track's link opens the website's game, so the App Store's edition offers none
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), foot.length > 0 && h('div', { class: 'foot' }, foot)) };
   }
 
   /* ---------- pause ---------- */
@@ -838,6 +848,7 @@ export class Menus {
       : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
+      soundOutputRow(A),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,
       P.fullscreen.supported && fullScreenRow(),

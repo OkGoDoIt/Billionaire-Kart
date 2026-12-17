@@ -10,8 +10,9 @@ export function soundOutputRow(app) {
   return h('button', { class: 'opt', 'data-f': true, onclick: () => { app.audio?.ui('select'); request('system.open', { what: 'soundOutput' }); } }, h('span', {}, 'Sound output'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Choose…')));
 }
 
-/** The Join screen: pair a controller. */
+/** Player count: pair a controller before choosing the number of players. */
 export const connectButton = menus => P.has('system.bluetooth') && menus.btn('Connect a controller', () => request('system.open', { what: 'bluetooth' }), { cls: 'small' });
 
-/** The track list: the track with the ring, on the home screen. Android asks the player itself. */
-export const homeScreenButton = (menus, track) => P.has('shortcuts.pin') && menus.btn('Add to Home Screen', () => { const t = track(); request('shortcut.pin', { track: t.id, name: t.name }); }, { cls: 'small' });
+// A tap on a track normally starts the race. Reuse the picker so touch players can choose any track to pin.
+export const homeScreenButton = menus => P.has('shortcuts.pin') && menus.btn('Add to Home Screen', () => menus.open('tracks', { pin: true }), { cls: 'small' });
+export const pinTrack = async ({ id, name }) => (await request('shortcut.pin', { track: id, name })).ok;

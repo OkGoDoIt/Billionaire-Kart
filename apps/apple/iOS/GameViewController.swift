@@ -30,7 +30,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         versions: versions, folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         send: { [weak self] in self?.bridge.send(event: "device.changed", data: $0) })
     /// What went wrong outside the page, until it has reached the server.
-    private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin,
+    private lazy var problems = ProblemLog(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], server: config.liveOrigin, save: store.get(SaveStore.mainKey)?.v,
                                            facts: { [unowned self] in DeviceInfo.facts(os: self.os, form: self.form, version: self.shellVersion, build: self.versions.running.sha) })
     private var diagnostics: Diagnostics?
     private lazy var links = LinkRouter(liveOrigin: config.liveOrigin)

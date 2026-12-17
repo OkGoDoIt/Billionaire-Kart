@@ -23,7 +23,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     private lazy var loader = LoadController(config: config, bridge: bridge, versions: versions)
     /// What the game runs on, for its play statistics.
     /// What went wrong outside the page, until it has reached the server.
-    private lazy var problems = ProblemLog(folder: support, server: config.liveOrigin,
+    private lazy var problems = ProblemLog(folder: support, server: config.liveOrigin, save: store.get(SaveStore.mainKey)?.v,
                                            facts: { [unowned self] in DeviceInfo.facts(os: "macos", form: "desktop", version: self.shellVersion, build: self.versions.running.sha) })
     private var diagnostics: Diagnostics?
     private lazy var device = DeviceInfo(versions: versions, folder: support) { [weak self] in self?.bridge.send(event: "device.changed", data: $0) }

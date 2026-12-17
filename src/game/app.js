@@ -446,7 +446,7 @@ export class App {
   /* ---------- title and attract race ---------- */
   /** grid: the racers on it, or any eight. */
   toTitle(grid, track, prepare) {
-    const up = this._stage(() => this._attractRace(grid, track), prepare);
+    const up = this._attract(grid, track, prepare);
     this.menus.reset('title'); this.audio?.music?.('menu');
     return up;
   }
@@ -462,8 +462,11 @@ export class App {
       if (title && this.menus.screen === title) title.pass?.(go);   // no screen: a link or a test went straight into a race
     }, TITLE_MS);
   }
-  _attract(grid) {
-    return this._stage(() => this._attractRace(grid));
+  _attract(grid, track, prepare) {
+    // Release the old grid now. A demo that finishes loading later must not clear controllers
+    // assigned while the menu was already up.
+    this.input.assign = [];
+    return this._stage(() => this._attractRace(grid, track), prepare);
   }
   _attractRace(grid, first) {
     const ready = TRACKS.filter(t => trackReady(t.id)), id = first || ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived

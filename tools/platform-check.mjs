@@ -750,7 +750,7 @@ async function onlineAlways() {
     };
     const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
     const { page } = c;
-    await page.setViewportSize({ width: size[0], height: size[1] });
+    await page.setViewportSize({ width: size[0], height: size[1] }); await wait(page, 150);   // the new size has settled before the menu comes up
     const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
     await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
     const first = await look();
@@ -1422,7 +1422,8 @@ try {
     const c = await open({ shell: {} });
     const { page } = c;
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=bcdf', source: 'scheme' } }));
-    await wait(page, 400);
+    // the page listens once the title's race is ready, and the link is kept until then
+    await page.waitForFunction(() => /join room BCDF/.test(document.querySelector('.press')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'title' && /join room BCDF/.test(document.querySelector('.press').textContent) && !BK.app.online),
       'room link on the title: the title says it will join room BCDF and waits for the tap');
     await page.keyboard.press('Enter');

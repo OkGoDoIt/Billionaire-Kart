@@ -79,6 +79,7 @@ public static partial class TallyApi
                 if (name == null || !NamePattern().IsMatch(name)) continue;
                 if (Number(e, "s") is not double seq || seq < 0 || seq > int.MaxValue) continue;
                 var props = e.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Object ? Json(p, MaxPropsChars) : "{}";
+                if (Problems.Intake.Reported.Contains(name)) props = Problems.ReportData.Clean(name, props);
                 events.Add(((int)seq, At(Number(e, "t")), name, props));
             }
         }
@@ -163,7 +164,7 @@ public static partial class TallyApi
             var seqs = events.Select(e => e.Seq).ToArray();
             var ats = events.Select(e => e.At).ToArray();
             var names = events.Select(e => e.Name).ToArray();
-            var props = events.Select(e => e.Props).ToArray();
+            var props = events.Select(e => Problems.Intake.Reported.Contains(e.Name) ? Problems.ReportData.Summary(e.Name, e.Props) : e.Props).ToArray();
             int stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
                 SELECT {visitId}, {visitorId}, t.seq, t.at, t.name, t.props::jsonb

@@ -152,20 +152,20 @@ window.BKBoot = (() => {
     if (over) return; clearInterval(watch);
     if (kept) { let way = ''; try { sessionStorage.setItem('bk-moved-to', 'failed:' + kept); way = location.search; } catch {} location.replace('/play' + way); return; }
     root.classList.add('failed');
-    if (!told && !window.BKShell) note(reason, detail);   // (an app notices by itself, and reports it)
-    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: String(detail).slice(0, 200) } }); }
+    if (!told && !window.BKShell) note(reason);   // (an app notices by itself, and reports it)
+    if (!told) { told = true; tell({ cmd: 'app.bootFailed', args: { reason: reason === 'silence' ? 'silence' : 'module', detail: /^(?:Type|Range|Reference|Syntax)?Error$/.test(detail) ? detail : '' } }); }
   }
   /* A start that failed is reported from here, because the code that reports everything else (src/core/tally.js) may be what
      did not load. It is also kept, so that the next start that works can say how often the button was pressed first. */
-  function note(reason, detail) {
+  function note(reason) {
     try {
       const key = 'billionaire-kart-tally:boot', was = JSON.parse(localStorage.getItem(key)) || { id: Math.random().toString(36).slice(2, 12) + Date.now().toString(36), again: 0 };
-      const text = String(detail || '').replace(/[?#][^\s):]*/g, '').slice(0, 300), at = Date.now();
-      Object.assign(was, { reason: reason || 'script', detail: text, at });
+      const at = Date.now();
+      Object.assign(was, { reason: reason || 'script', at });
       localStorage.setItem(key, JSON.stringify(was));
       root.querySelector('.boot-fail button').addEventListener('click', () => { was.again++; try { localStorage.setItem(key, JSON.stringify(was)); } catch {} });
       if (/^(billionaire-kart\.okgodoit\.com|(localhost|127\.0\.0\.1):52\d\d)$/.test(location.host)) fetch('/api/problem', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ sent: at, list: [{ id: was.id, n: 'boot_fail', t: at, p: { reason: was.reason, message: text, again: was.again || undefined, step: lit, online: navigator.onLine, on: 'start' } }] }) }).catch(() => {});
+        body: JSON.stringify({ sent: at, list: [{ id: was.id, n: 'boot_fail', t: at, p: { reason: was.reason, again: was.again || undefined, step: lit, online: navigator.onLine, on: 'start' } }] }) }).catch(() => {});
     } catch {}
   }
   return {

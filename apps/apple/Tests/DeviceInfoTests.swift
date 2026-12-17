@@ -86,6 +86,14 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual(d.pending.count, ProblemLog.most)
     }
 
+    func testNativeFallbackDescribesTheRunThatEndedWithoutLinkOrVisitorData() {
+        let report = ProblemLog.summary(#"{"doing":"building","step":"karts","track":"datacenter-dash","online":true,"v":{"build":"123aaaa","room":"BCDF","visitor":"private"}}"#)
+        XCTAssertEqual(report["doing"] as? String, "building")
+        XCTAssertEqual(report["build"] as? String, "123aaaa")
+        XCTAssertEqual(report["step"] as? String, "karts")
+        XCTAssertEqual(report.count, 5)
+    }
+
     func testAStackFromMetricKitIsReadFromTheThreadThatFailed() {
         let json = #"{"callStackPerThread":true,"callStacks":[{"threadAttributed":false,"callStackRootFrames":[{"binaryName":"idle","offsetIntoBinaryTextSegment":1}]},{"threadAttributed":true,"callStackRootFrames":[{"binaryName":"libsystem_kernel.dylib","offsetIntoBinaryTextSegment":40,"subFrames":[{"binaryName":"BillionaireKart","offsetIntoBinaryTextSegment":123}]}]}]}"#
         XCTAssertEqual(Diagnostics.lines(Data(json.utf8)), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])

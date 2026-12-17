@@ -21,7 +21,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         for p in payloads {
             for c in p.crashDiagnostics ?? [] {
                 let stack = Diagnostics.lines(c.callStackTree.jsonRepresentation())
-                let words = [c.terminationReason, Diagnostics.name(type: c.exceptionType?.intValue, signal: c.signal?.intValue), c.virtualMemoryRegionInfo.map { String($0.prefix(120)) }]
+                let words = [Diagnostics.name(type: c.exceptionType?.intValue, signal: c.signal?.intValue)]
                 add("app_crash", at: p.timeStampEnd, message: words.compactMap { $0 }.joined(separator: ", "), stack: stack, meta: c.metaData)
             }
             for h in p.hangDiagnostics ?? [] {
@@ -79,7 +79,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         d["top"] = (own.isEmpty ? stack : own).prefix(3).joined(separator: " < ")
         d["app_build"] = build   // the build that crashed, which an update may have replaced since
         d["app_system"] = system
-        let id = "\(kind)-\(ProblemLog.ms(at))-\(abs(stack.joined().utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) }) % 100_000)"   // the same report handed over twice is one
+        let id = "\(kind)-\(ProblemLog.ms(at))-\(stack.joined().utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) }.magnitude % 100_000)"   // the same report handed over twice is one
         let all = d
         DispatchQueue.main.async { self.log.note(kind, all, at: at, id: id) }
     }

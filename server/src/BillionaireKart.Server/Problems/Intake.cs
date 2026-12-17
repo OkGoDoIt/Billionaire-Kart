@@ -61,7 +61,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
                 if (room <= 0) return;
                 if (await StoreAsync(db, from, visit.Id, e.Seq, null, e.At, e.Name, e.Props, ct)) room--;
             }
-            catch (Exception error) when (error is not OperationCanceledException) { log.LogWarning(error, "A problem report could not be taken in ({Name})", e.Name); }
+            catch (JsonException error) { log.LogWarning(error, "Malformed problem report ({Name})", e.Name); }
         }
     }
 
@@ -69,15 +69,17 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
     public Task<bool> TakeAsync(KartDb db, Origin from, string? uid, DateTimeOffset at, string name, string props, CancellationToken ct) =>
         Reported.Contains(name) ? StoreAsync(db, from, null, null, uid, at, name, props, ct) : Task.FromResult(false);
 
-    static readonly HashSet<string> Reported = ["crash", "vanished", "error", "load_fail", "boot_fail", "gl_lost", "gl_gone", "shader_fail", "race_late", "freeze", "online_lost", "online_refused", "app_problem"];
+    internal static readonly HashSet<string> Reported = ["crash", "vanished", "error", "load_fail", "boot_fail", "gl_lost", "gl_gone", "shader_fail", "race_late", "freeze", "online_lost", "online_refused", "app_problem"];
 
     async Task<bool> StoreAsync(KartDb db, Origin from, Guid? visit, int? seq, string? uid, DateTimeOffset at, string name, string raw, CancellationToken ct)
     {
-        raw = Clean(raw);
+        raw = visit == null ? ReportData.Clean(name, raw) : raw;
         using var doc = JsonDocument.Parse(raw);
         var p = doc.RootElement;
         if (p.ValueKind != JsonValueKind.Object) return false;
-        var build = Text(p, "build") is { Length: >= 7 and <= 64 } own ? own : from.Build;
+        var build = new[] { Text(p, "build"), Text(p, "ran"), from.Build }
+            .FirstOrDefault(value => value is { Length: >= 7 and <= 64 } && value.All(char.IsAsciiHexDigitLower));
+        if (Text(p, "app_version") is { Length: <= 40 } version) from = from with { AppVersion = version };
         if (Read(name, p, from, build) is not { } f) return false;
         uid ??= Text(p, "uid") is { Length: <= 64 } u ? u : null;
         var now = DateTimeOffset.UtcNow;
@@ -95,7 +97,11 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
             SELECT {problem}, {visit}, {seq}, {uid}, {at}, {now}, {build}, {f.Sure}, {track}, {flag("online") && name != "load_fail"}, {f.InRace}, {Cut(f.Message, 600)}, {f.Stack}, {raw}::jsonb,
                    {from.App}, {from.AppVersion}, {from.Edition}, {from.Device}, {from.Model}, {from.System}, {from.Browser}, {from.Automated}
             WHERE NOT EXISTS (SELECT 1 FROM problem_reports WHERE visit_id = {visit} AND seq = {seq})
-            ON CONFLICT (uid) DO UPDATE SET visit_id = coalesce(problem_reports.visit_id, excluded.visit_id), seq = coalesce(problem_reports.seq, excluded.seq), props = excluded.props
+            ON CONFLICT (uid) DO UPDATE SET visit_id = excluded.visit_id, seq = excluded.seq, props = excluded.props,
+                problem_id = excluded.problem_id, build = coalesce(excluded.build, problem_reports.build), sure = excluded.sure,
+                track = excluded.track, online = excluded.online, in_race = excluded.in_race,
+                message = excluded.message, stack = excluded.stack, automated = excluded.automated
+            WHERE problem_reports.visit_id IS NULL AND excluded.visit_id IS NOT NULL
             """, ct);
         if (stored > 0 && !from.Automated && build != null) await ReopenAsync(db, problem, build, now, ct);
         return stored > 0;

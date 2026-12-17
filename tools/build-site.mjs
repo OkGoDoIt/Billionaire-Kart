@@ -121,7 +121,7 @@ async function raceFiles() {
 }
 
 /** Read for an edition and never copied to the site. */
-const SOURCES = [...FILES, ...DIRS, ...(EDITION ? ['editions'] : [])];
+const SOURCES = [...FILES, ...DIRS, ...(EDITION || STAMP && !APP ? ['editions'] : [])];
 let from = ROOT, scratch = null;
 if (STAMP || EDITION) {
   scratch = await mkdtemp(join(tmpdir(), 'bk-stamp-'));
@@ -157,7 +157,8 @@ async function assemble(edition) {
   for (const f of await list()) {
     if (!/\.(js|css)$/.test(f)) continue;
     const path = join(OUT, f), code = await readFile(path, 'utf8'), css = f.endsWith('.css');
-    const out = await compact(code, { loader: css ? 'css' : 'js', ...((!edition || MAPS) && { sourcemap: 'external', sourcefile: basename(f) }) });
+    const define = sha && (f === 'src/core/tally.js' || f === 'sw.js') ? { __BK_BUILD__: JSON.stringify(sha) } : {};
+    const out = await compact(code, { define, loader: css ? 'css' : 'js', ...((!edition || MAPS) && { sourcemap: 'external', sourcefile: basename(f) }) });
     const link = `sourceMappingURL=${basename(f)}.map`;
     await writeFile(path, edition ? out.code : out.code + (css ? `/*# ${link} */` : `//# ${link}`) + '\n');
     if (!edition) await writeFile(path + '.map', out.map);
@@ -234,7 +235,7 @@ try {
   }
   if (sha && !APP && !EDITION && existsSync(join(from, 'editions/store/edition.json'))) {
     const spare = await mkdtemp(join(tmpdir(), 'bk-store-'));
-    try { execFileSync(process.execPath, [fileURLToPath(import.meta.url), join(spare, 'site'), '--edition', 'store', '--maps', join(OUT, 'maps/store'), ...(STAMP ? ['--stamp'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] }); }
+    try { execFileSync(process.execPath, [fileURLToPath(import.meta.url), join(spare, 'site'), '--edition', 'store', '--maps', join(OUT, 'maps/store'), ...(STAMP ? ['--stamp'] : ['--commit', sha, '--time', String(at)])], { stdio: ['ignore', 'ignore', 'inherit'] }); }
     finally { await rm(spare, { recursive: true, force: true }); }
   }
   if (APP) for (const p of await list()) if (NOT_IN_APP(p)) await rm(join(OUT, p));

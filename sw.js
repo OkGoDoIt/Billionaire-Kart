@@ -12,8 +12,8 @@ const inScope = address => address.startsWith(scope);
 let faults = 0;
 const fault = (message, error, where) => {
   if (faults++ >= 3 || /fetch|Load failed|NetworkError|network|aborted|Quota/i.test(message)) return;
-  const clean = text => String(text || '').replace(/[?#][^\s):]*/g, '');
-  fetch(new URL('/api/problem', scope), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: Date.now(), list: [{ id: crypto.randomUUID(), n: 'error', t: Date.now(), p: { message: clean(message).slice(0, 300), where, stack: clean(error?.stack).slice(0, 2500), on: 'worker' } }] }) }).catch(() => {});
+  const type = /^(?:Type|Range|Reference|Syntax)?Error$/.test(error?.name) ? error.name : 'Error';
+  fetch(new URL('/api/problem', scope), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: Date.now(), list: [{ id: crypto.randomUUID(), n: 'error', t: Date.now(), p: { message: type, where, build: typeof __BK_BUILD__ === 'string' ? __BK_BUILD__ : undefined, on: 'worker' } }] }) }).catch(() => {});
 };
 self.addEventListener('error', e => fault(String(e.message), e.error, `sw.js:${e.lineno}:${e.colno}`));
 self.addEventListener('unhandledrejection', e => fault(String(e.reason?.message ?? e.reason), e.reason, 'promise'));

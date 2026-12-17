@@ -37,6 +37,8 @@ try {
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   execFileSync('dotnet', ['build', project, '-v', 'q', '-nologo'], { stdio: 'inherit' });
   execFileSync(process.execPath, [join(ROOT, 'tools/build-site.mjs'), site, '--stamp'], { stdio: 'inherit' });
+  assert(readFileSync(join(site, 'src/core/tally.js'), 'utf8').includes(sha), 'the app reports its own commit');
+  assert(JSON.parse(readFileSync(join(site, 'maps/store/src/core/tally.js.map'), 'utf8')).mappings);
   console.log('Race', readFileSync(join(site, 'race.txt'), 'utf8').trim());
   execFileSync('createdb', [data]); database = true;
   const log = openSync(join(temp, 'server.log'), 'w');
@@ -52,7 +54,7 @@ try {
   assert.equal((await fetch(base + '/ops/problems')).status, 404);
   assert.equal((await fetch(base + '/ops/problems', { headers: { 'X-BK-Command': 'problems', 'X-Forwarded-For': '127.0.0.1' } })).status, 404);
   const summary = async () => (await fetch(base + '/ops/problems?tests=true', { headers: { 'X-BK-Command': 'problems' } })).json();
-  const reports = () => JSON.parse(execFileSync('psql', ['-d', data, '-XAtqc', "SELECT coalesce(json_agg(json_build_object('kind', p.kind, 'props', r.props, 'stack', r.stack)), '[]') FROM problem_reports r JOIN problems p ON p.id = r.problem_id"], { encoding: 'utf8' }));
+  const reports = () => JSON.parse(execFileSync('psql', ['-d', data, '-XAtqc', "SELECT coalesce(json_agg(json_build_object('kind', p.kind, 'props', r.props, 'stack', r.stack, 'build', r.build)), '[]') FROM problem_reports r JOIN problems p ON p.id = r.problem_id"], { encoding: 'utf8' }));
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
     .catch(() => chromium.launch({ args: ['--enable-unsafe-swiftshader'] }));
   const context = await browser.newContext({ viewport: { width: 874, height: 402 }, serviceWorkers: 'block' });
@@ -86,7 +88,8 @@ try {
     const s = await summary();
     return ['Error', 'Online', 'Picture'].every(kind => s.problems.some(p => p.kind === kind));
   });
-  assert(!JSON.stringify(reports()).includes('BCDF'), 'no room code in a report');
+  assert(!/BCDF|Synthetic failure/.test(JSON.stringify(reports())), 'no error values or room codes in reports');
+  assert(reports().every(r => r.build === sha), 'report build is the commit of the script that ran');
   await page.waitForFunction(() => BK.app.online.conn.ready && !BK.gfx.renderer.getContext().isContextLost());
   await page.evaluate(() => BK.app.online.conn.send({ t: 'leave' }));
   await page.close();
@@ -154,6 +157,13 @@ try {
   await admin.goto(detail);
   await admin.getByRole('button', { name: 'Open again' }).click();
   assert((await summary()).problems.some(p => p.id === id));
+  await admin.getByRole('link', { name: 'Limits' }).click();
+  const threshold = admin.locator('#v-ProblemNewPeople');
+  await threshold.fill('10');
+  await admin.locator('#ProblemNewPeople button').click();
+  await admin.reload();
+  assert.equal(await threshold.inputValue(), '10');
+  assert.equal(cmd('--tests').status, 0, 'saved limit controls the alert');
   assert.deepEqual(errors, []);
   console.log('PASS admin pages at three widths and status changes across reload');
   console.log('problem-check: ok');

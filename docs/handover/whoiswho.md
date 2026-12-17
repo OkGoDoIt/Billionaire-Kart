@@ -14,4 +14,6 @@ Local proofs covered 16 wide letters, other scripts, emoji, markup, both edges, 
 
 Shared screen integration, 20378217. Three and four panes passed host names, guest masks, live renames, board colors, and two feed rows above a hit. The first 286 screen checks caught seven spectator faults. A card covered times and a name reached an arrow. Moved the card clear of the board and kept the icons with their names. All 44 affected cases then passed unchanged.
 
+The full HUD check passed on the combined branch at 155855ea. All 34 shapes passed, including phone cutouts, split screens, live resizing, and the extra minimap. Every item kept its description. These were local browser tests. A physical iPhone still needs to finish an online race.
+
 Preserve every supported build before deploying. Both src/game/session.js and src/ui/online.js change the race fingerprint. No release from this branch.

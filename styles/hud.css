@@ -110,18 +110,18 @@
 .hud.hud-touch .hud-speed { top: calc(var(--edge) + var(--safe-t) + calc(var(--u) * 28.5)); }
 
 /* banners (countdown, final lap, finish): brief, upper-centre */
-.hud-banner { position: absolute; left: calc(50% + var(--hub-tl)); top: 22%; transform: translate(-50%, -50%) scale(0.6); font-size: calc(var(--u) * 11); width: max-content; max-width: calc(100cqw - var(--card-r) * 2 - var(--u)); line-height: 1.02; text-wrap: balance; opacity: 0; color: #fff; text-align: center; filter: drop-shadow(0 calc(var(--u) * 0.9) 0 rgba(0,0,0,0.35)); }
+.hud-banner { position: absolute; left: calc(50% + var(--hub-tl)); top: max(var(--banner-y, 22%), var(--below-heading, 0px)); transform: translate(-50%, -50%) scale(0.6); font-size: calc(var(--u) * 11); width: max-content; max-width: calc(100cqw - var(--card-r) * 2 - var(--u)); line-height: 1.02; text-wrap: balance; opacity: 0; color: #fff; text-align: center; filter: drop-shadow(0 calc(var(--u) * 0.9) 0 rgba(0,0,0,0.35)); }
 .hud-banner.show { animation: hud-banner 0.28s cubic-bezier(.2,1.6,.4,1) forwards; }
 /* the countdown sits under the start gantry's sign, not on it: the track name stays readable through 3, 2, 1 */
-.hud-banner.count { font-size: calc(var(--u) * 24); top: 37.5%; color: var(--gold); }
-.hud-banner.go { font-size: calc(var(--u) * 26); top: 37.5%; color: var(--mint); }
-.hud-banner.count.cap { font-size: calc(var(--u) * 13); top: 22%; }   /* split screen: seconds left to finish once another player has (race.capT) */
+.hud-banner.count { font-size: calc(var(--u) * 24); --banner-y: 37.5%; color: var(--gold); }
+.hud-banner.go { font-size: calc(var(--u) * 26); --banner-y: 37.5%; color: var(--mint); }
+.hud-banner.count.cap { font-size: calc(var(--u) * 13); --banner-y: 22%; }   /* split screen: seconds left to finish once another player has (race.capT) */
 .hud-banner.final { color: var(--hot); }
-.hud-banner.finish { color: var(--gold); font-size: calc(var(--u) * 17); top: 30%; }
+.hud-banner.finish { color: var(--gold); font-size: calc(var(--u) * 17); --banner-y: 30%; }
 .hud-banner.good { color: var(--mint); }
-.hud-banner.small { font-size: calc(var(--u) * 6.5); top: 19.5%; }
+.hud-banner.small { font-size: calc(var(--u) * 6.5); --banner-y: 19.5%; }
 .hud-banner.bad { color: var(--hot); }
-.hud-banner.bad.small { font-size: calc(var(--u) * 7); top: 24%; }   /* the longest of these take two lines */
+.hud-banner.bad.small { font-size: calc(var(--u) * 7); --banner-y: 24%; }   /* the longest of these take two lines */
 /* banners leave with a quick swell and fade instead of blinking out */
 .hud-banner.out { animation: hud-banner-out 0.18s ease-in forwards; }
 /* the countdown and GO! slam in from big; the final lap throbs hot for a couple of seconds; a win shines gold */

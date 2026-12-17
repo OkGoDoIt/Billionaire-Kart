@@ -194,6 +194,16 @@ export class Hud {
     if (this._bReplay && now - this._bReplay.at < 100 && prio > this._bReplay.prio) this._bNext = this._bReplay;
     this._bReplay = queue ? { text, cls, ms, prio, at: now } : null;
     const b = this.$.banner; b.className = 'hud-banner ' + cls; b.textContent = text;
+    // A shared screen stacks its name or controls above the feed. Keep the whole callout below
+    // that stack, including when a long name wraps or a second hit arrives during the callout.
+    const heading = this.$.feed.closest('.ol-screen-heading');
+    if (heading && !this._bannerSize) {
+      this._bannerSize = new ResizeObserver(() => {
+        b.style.setProperty('--below-heading', (heading.offsetTop + heading.offsetHeight + b.offsetHeight * 0.65) + 'px');
+      });
+      this._bannerSize.observe(heading);
+      this._bannerSize.observe(b);
+    }
     void b.offsetWidth; b.classList.add('show'); clearTimeout(this._bt);
     this._bPrio = prio; this._bUntil = now + ms;
     this._bt = setTimeout(() => {
@@ -372,7 +382,7 @@ export class Hud {
     for (const k in v) this.root.style.setProperty('--hub-' + k, Math.round(v[k] || 0) + 'px');
   }
   setVisible(v) { this.root.classList.toggle('hidden', !v); }
-  dispose() { this.root.remove(); clearTimeout(this._bt); this._bNext = null; clearTimeout(this._wt); clearTimeout(this._kt); clearTimeout(this._ct); clearTimeout(this._warmT); }
+  dispose() { this._bannerSize?.disconnect(); this.root.remove(); clearTimeout(this._bt); this._bNext = null; clearTimeout(this._wt); clearTimeout(this._kt); clearTimeout(this._ct); clearTimeout(this._warmT); }
 }
 
 /* The field for three or four players: one map of every kart, each player ringed in their color, and the race clock.

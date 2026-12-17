@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Race with Friends, and back to a room -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF1F5BFF" android:pathData="M24,2A22,22 0 1 1 24,46A22,22 0 1 1 24,2Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M18,14A5,5 0 1 1 18,24A5,5 0 1 1 18,14Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M9,34Q9,26 18,26Q27,26 27,34Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M31,16A4,4 0 1 1 31,24A4,4 0 1 1 31,16Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M29.5,34Q29.5,29 27,26.6Q28.8,25.8 31,25.8Q39,25.8 39,34Z" />
+</vector>

@@ -71,6 +71,16 @@ class SiteAssets(private val assets: AssetManager, private val versions: GameVer
         return WebResourceResponse(mime.first, mime.second, 200, "OK", headers, ByteArrayInputStream(bytes))
     }
 
+    /** One file of the running version, for the app itself; null when it is not there. */
+    fun file(path: String): ByteArray? = try {
+        if (cfg.gameFrom != null) null
+        else when (val at = versions.running.found?.get(path)) {
+            is java.io.File -> at.readBytes()
+            is String -> asset("site/$at")
+            else -> asset("site/$path")
+        }
+    } catch (e: java.io.IOException) { null }
+
     private fun asset(path: String) = assets.open(path, AssetManager.ACCESS_STREAMING).use(InputStream::readBytes)
 
     private fun status(code: Int, reason: String) =

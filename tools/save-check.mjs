@@ -23,7 +23,7 @@ function shapeProblem(d) {
   const S = d.settings, L = d.last;
   if (!isObj(S)) return 'settings';
   for (const k of ['music', 'sfx']) if (!(Number.isFinite(S[k]) && S[k] >= 0 && S[k] <= 1)) return 'settings.' + k;
-  for (const k of ['shake', 'autoGo', 'tilt', 'autoTrick', 'flickTrick', 'motionAsked', 'smartSteer', 'hudMap']) if (typeof S[k] !== 'boolean') return 'settings.' + k;
+  for (const k of ['shake', 'autoGo', 'tilt', 'autoTrick', 'flickTrick', 'motionAsked', 'smartSteer', 'hudMap', 'nearby']) if (typeof S[k] !== 'boolean') return 'settings.' + k;
   if (!['auto', 'low', 'medium', 'high', 'ultra'].includes(S.quality)) return 'settings.quality';
   if (!['both', 'stick', 'dpad'].includes(S.padSteer)) return 'settings.padSteer';
   if (S.padBinds !== null && !isObj(S.padBinds)) return 'settings.padBinds';
@@ -110,8 +110,17 @@ const ADDED = { rumble: true };   // Options: Vibration (W5)
 const GONE = 'pausePortrait';      // Options: Pause in portrait. A phone held upright races on now; the new setting stands where it stood
 const OLD_NOW = x => {
   const d = OLD(x), at = Object.keys(d.settings).indexOf(GONE), e = Object.entries(d.settings);
-  return { ...d, settings: Object.fromEntries([...e.slice(0, at), ...Object.entries(ADDED), ...e.slice(at + 1)]) };
+  const settings = [...e.slice(0, at), ...Object.entries(ADDED), ...e.slice(at + 1)];
+  settings.splice(settings.findIndex(([k]) => k === 'hudMap') + 1, 0, ['nearby', true]);
+  return { ...d, settings: Object.fromEntries(settings) };
 };
+
+store.clear();
+const host = new Save();
+host.set('nearby', false);
+writeAll(host);
+ok(new Save().settings.nearby === false, 'Invited only survives a race, a settings change, and a reload');
+store.clear();
 
 /* ---------- old saves load exactly as before ---------- */
 // Every shape above, and the healthy save below, gives the game the same data the old cleaner gave it; only a save that

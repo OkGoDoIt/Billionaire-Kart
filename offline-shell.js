@@ -128,6 +128,7 @@ const SHELL = [
   'src/ui/install.js',
   'src/ui/join.js',
   'src/ui/menus.js',
+  'src/ui/phone-rows.js',
   'src/ui/share.js',
   'src/ui/symbols.js',
   'src/ui/touch.js',

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two fixed entries of the menu under the icon; Shortcuts.kt adds what can be gone on with. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="friends" android:enabled="true" android:icon="@drawable/ic_shortcut_friends"
+        android:shortcutShortLabel="@string/shortcut_friends" android:shortcutLongLabel="@string/shortcut_friends">
+        <intent android:action="android.intent.action.VIEW" android:data="bkart://open/?go=friends"
+            android:targetPackage="com.okgodoit.billionairekart" android:targetClass="com.okgodoit.billionairekart.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="quick" android:enabled="true" android:icon="@drawable/ic_shortcut_quick"
+        android:shortcutShortLabel="@string/shortcut_quick" android:shortcutLongLabel="@string/shortcut_quick">
+        <intent android:action="android.intent.action.VIEW" android:data="bkart://open/?go=quick"
+            android:targetPackage="com.okgodoit.billionairekart" android:targetClass="com.okgodoit.billionairekart.MainActivity" />
+    </shortcut>
+</shortcuts>

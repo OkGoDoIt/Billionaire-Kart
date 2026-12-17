@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -45,6 +46,24 @@ class ProblemLogTest {
         assertEquals("an end that was told is not told again", emptyList<String>(), kinds(c))
         c.onCommand("problems.sharing", JSONObject().put("on", false))
         c.note("app_hang")
+        assertEquals(emptyList<String>(), kinds(start()))
+        assertNull(start().lastTrail)
+    }
+
+    @Test fun anEarlierRunWithoutSystemExitRecordsIsInTheFirstSnapshotUnlessOptedOut() {
+        start().state("active")
+        val log = start()
+        log.lookBack(null, recorded = false)
+        assertEquals(listOf("page_ended"), kinds(log))
+        log.onCommand("problems.sharing", JSONObject().put("on", false))
+        val off = start()
+        assertFalse(off.sharing)
+        off.lookBack(null, recorded = false)
+        off.onCommand("problems.trail", JSONObject().put("text", "private"))
+        off.pageEnded(JSONObject())
+        off.crashing(IllegalStateException("private"))
+        off.send()
+        assertTrue(posts.isEmpty())
         assertEquals(emptyList<String>(), kinds(start()))
         assertNull(start().lastTrail)
     }

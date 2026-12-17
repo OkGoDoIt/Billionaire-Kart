@@ -1152,10 +1152,10 @@ export class Online {
     };
     const el = h('div', {}, M.header('Rules'),
       h('div', { class: 'ol-rules' },
-        h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox),
+        h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox,
+          h('h3', { class: 'sub-h' }, 'Who can join'), h('div', { class: 'chips ol-pick' }, nearChips.map(([, b]) => b))),
         h('div', {}, h('h3', { class: 'sub-h' }, 'Engine class'), h('div', { class: 'cards ol-cc' }, ccCards.map(([, b]) => b)),
-          h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox),
-          h('h3', { class: 'sub-h' }, 'Who can join'), h('div', { class: 'chips ol-pick' }, nearChips.map(([, b]) => b)))));
+          h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox))));
     mark();
     modeChips[R().mode === 'cup' ? 1 : 0][1].dataset.default = '';
     return { el, onRoom: r => { if (r.host !== this.you) M.back(); else mark(); } };

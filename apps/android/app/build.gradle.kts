@@ -11,6 +11,7 @@ val debugOriginPattern = Regex("^http://localhost:\\d{2,5}$")
 
 // Whether the app may update its own copy of the game (docs/native/offline-updates.md): -PbkGameUpdates=false for a build
 // that only ever runs the one it came with.
+// Only the direct flavor asks: the one for Google Play never may.
 val bkGameUpdates = providers.gradleProperty("bkGameUpdates").orNull != "false"
 
 // Debug-only overrides, read from Gradle properties: -PbkLiveUrl=http://localhost:5210
@@ -36,7 +37,7 @@ val versionCodeValue = bkVersionCode.toIntOrNull()?.takeIf { it in 1..2_100_000_
 
 // Play takes the release bundle (bundleRelease). Without the signing key Gradle would still write app-release.aab, and
 // Play would refuse it at upload; the build fails instead, unless -PbkAllowUnsigned=true says an unsigned bundle is
-// wanted. assembleRelease needs no key: its APK is then named app-release-unsigned.apk, and the Apps workflow builds it
+// wanted. assembleDirectRelease needs no key: its APK is then named app-direct-release-unsigned.apk, and the Apps workflow builds it
 // to run R8 and lint.
 val bkAllowUnsigned = providers.gradleProperty("bkAllowUnsigned").orNull == "true"
 
@@ -54,7 +55,23 @@ android {
         buildConfigField("String", "LIVE_ORIGIN", quoted(releaseLiveOrigin))
         buildConfigField("boolean", "GAME_UPDATES", bkGameUpdates.toString())
         buildConfigField("String", "START_PATH", quoted(""))
-        buildConfigField("String", "STORE", quoted("play"))
+    }
+
+    // Two ways to a player, with one app id, so on a device one takes the other's place, and they share the save.
+    //   direct  the download from the website: the game as the website has it, which keeps itself up to date
+    //   play    Google Play: the edition in editions/store (docs/native/app-store-edition.md), changed only by the store
+    flavorDimensions += "channel"
+    productFlavors {
+        create("direct") {
+            dimension = "channel"
+            isDefault = true
+            buildConfigField("String", "STORE", quoted("direct"))
+        }
+        create("play") {
+            dimension = "channel"
+            buildConfigField("String", "STORE", quoted("play"))
+            buildConfigField("boolean", "GAME_UPDATES", "false")
+        }
     }
 
     buildFeatures { buildConfig = true }
@@ -106,7 +123,7 @@ dependencies {
 }
 
 /* The bundled copy of the game: `tools/build-site.mjs <dir> --stamp --app` copies the committed HEAD (never the working
-   tree) into build/generated/site-assets/site with version.txt and bundle.json, and never copies assets/bliss.jpg. That
+   tree) into build/generated/<task>/site with version.txt and bundle.json, and never copies assets/bliss.jpg. That
    folder becomes an assets source folder, served at https://appassets.androidplatform.net by SiteAssets. Nothing
    generated is committed. The copy depends only on HEAD, so the task is up to date while HEAD is unchanged. */
 abstract class BuildSiteTask : DefaultTask() {
@@ -114,17 +131,28 @@ abstract class BuildSiteTask : DefaultTask() {
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @get:Internal abstract val repoRoot: DirectoryProperty
     @get:Input abstract val head: Property<String>
+    /** An edition of the game (editions/), or "" for the game itself. */
+    @get:Input abstract val edition: Property<String>
+    /** The copy goes to players: an edition has to pass its quick check, as the App Store's does. */
+    @get:Input abstract val checked: Property<Boolean>
 
     @TaskAction
     fun run() {
         val root = repoRoot.get().asFile
         val site = File(outputDir.get().asFile, "site")
+        val path = listOfNotNull(System.getenv("PATH"), "/opt/homebrew/bin", "/usr/local/bin").joinToString(":")
         execOps.exec {
             workingDir(root)
             // Android Studio's PATH may not include Homebrew's node: its folders come last, so a node already on
             // PATH (the one CI selects, or a version manager's) is the one that runs.
-            environment("PATH", listOfNotNull(System.getenv("PATH"), "/opt/homebrew/bin", "/usr/local/bin").joinToString(":"))
-            commandLine("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp", "--app")
+            environment("PATH", path)
+            val kind = if (edition.get().isEmpty()) listOf("--app") else listOf("--edition", edition.get())
+            commandLine(listOf("node", File(root, "tools/build-site.mjs").path, site.path, "--stamp") + kind)
+        }
+        if (edition.get().isNotEmpty() && checked.get()) execOps.exec {
+            workingDir(root)
+            environment("PATH", path)
+            commandLine("node", File(root, "tools/edition-check.mjs").path, edition.get(), "--quick", "--built", site.path)
         }
         check(!File(site, "assets/bliss.jpg").exists()) { "assets/bliss.jpg must never ship" }
         check(File(site, "version.txt").readText().trim() == head.get()) { "stamped copy does not match HEAD" }
@@ -149,22 +177,28 @@ val checkReleaseSigning = tasks.register<CheckReleaseSigningTask>("checkReleaseS
     signed.set(android.signingConfigs.findByName("release") != null)
     allowUnsigned.set(bkAllowUnsigned)
 }
-// signReleaseBundle writes outputs/bundle/release/app-release.aab, so a refused build leaves no file there.
-tasks.matching { it.name == "signReleaseBundle" }.configureEach { dependsOn(checkReleaseSigning) }
+// signPlayReleaseBundle writes outputs/bundle/playRelease/app-play-release.aab, so a refused build leaves no file there.
+tasks.matching { it.name == "signPlayReleaseBundle" || it.name == "signDirectReleaseBundle" }.configureEach { dependsOn(checkReleaseSigning) }
 
 val repoRootDir = rootProject.layout.projectDirectory.dir("../..")
 val gitHead = providers.exec {
     commandLine("git", "-C", repoRootDir.asFile.path, "rev-parse", "HEAD")
 }.standardOutput.asText.map { it.trim() }
 
-val buildSite = tasks.register<BuildSiteTask>("buildSite") {
+fun buildSite(name: String, editionName: String, release: Boolean) = tasks.register<BuildSiteTask>(name) {
     repoRoot.set(repoRootDir)
     head.set(gitHead)
-    outputDir.set(layout.buildDirectory.dir("generated/site-assets"))
+    edition.set(editionName)
+    checked.set(release)
+    outputDir.set(layout.buildDirectory.dir("generated/$name"))
 }
+val buildSite = buildSite("buildSite", "", false)
+val buildStoreSite = buildSite("buildStoreSite", "store", false)
+val buildCheckedStoreSite = buildSite("buildCheckedStoreSite", "store", true)
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(buildSite, BuildSiteTask::outputDir)
+        val site = if (variant.flavorName != "play") buildSite else if (variant.buildType == "release") buildCheckedStoreSite else buildStoreSite
+        variant.sources.assets?.addGeneratedSourceDirectory(site, BuildSiteTask::outputDir)
     }
 }

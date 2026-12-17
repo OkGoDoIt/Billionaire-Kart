@@ -9,7 +9,7 @@
    that allows (cqh) on a TV, a laptop, a Steam Deck, or a tablet. A seat is an inline container: its name is sized by the
    seat's own width (cqw), never past it. */
 .pj { align-self: stretch; flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, calc(var(--u) * 42)); align-content: center; justify-content: center; gap: calc(var(--u) * 2.2); }
-.pj-code[hidden], .pj-with[hidden], .pj-head p[hidden] { display: none; }
+.pj-code[hidden], .pj-with[hidden], .pj-with .btn[hidden], .pj-head p[hidden] { display: none; }
 .pj-code:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.2); }
 .panel.pj-code { padding: calc(var(--u) * 1.4); }
 .pj-qr { width: min(calc(var(--u) * 29), calc(100cqh - var(--u) * 10.4)); aspect-ratio: 1; border-radius: calc(var(--u) * 1.2); overflow: hidden; background: #fff; }
@@ -52,7 +52,7 @@
 }
 
 /* The screen hosting the race, and the phone that will drive it. */
-.pj-with { display: flex; justify-content: center; margin-top: calc(var(--u) * 4.6); }
+.pj-with { display: flex; justify-content: center; gap: calc(var(--u) * 2); margin-top: calc(var(--u) * 4.6); }
 .pj-with .btn.small { min-height: 44px; padding-inline: 1.5em; white-space: normal; }
 .pj-controller { grid-column: 1 / -1; grid-row: 4; align-self: center; justify-self: center; min-height: 44px; padding: 0 1em; border: 0; background: none; cursor: pointer; color: #fff; font: 600 max(14px, var(--u) * 1.9) var(--body); text-decoration: underline; text-underline-offset: 0.2em; text-shadow: 0 1px 3px var(--ink); }
 .pj-options .btn.big { font-size: calc(var(--u) * 3.4); white-space: normal; }

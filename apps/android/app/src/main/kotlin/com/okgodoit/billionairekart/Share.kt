@@ -3,14 +3,17 @@ package com.okgodoit.billionairekart
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.service.chooser.ChooserAction
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,10 +25,12 @@ import java.util.concurrent.Executors
 
 /**
  * `share.open` and `media.saveImage` (contract 3.6.5) on Android phones and tablets.
- * - Share: the system share sheet (`ACTION_SEND` in `Intent.createChooser`) with the picture as a FileProvider
- *   `content://` URI (authority `<package>.files`, `xml/file_paths.xml`: only `cacheDir/share/`) and the text and link
- *   as `EXTRA_TEXT`. The chooser's IntentSender callback says a target was picked ('shared', and `via` which one); the
- *   sheet closing without one is 'cancelled'.
+ * - Share: the system share sheet (`ACTION_SEND` in `Intent.createChooser`). With a link, the words and the link are what
+ *   is sent, because that is what a friend can tap: the sheet shows them with the title and a small picture, and has a
+ *   Copy link button first (Android 14). A picture that comes with a link goes to the apps that take only pictures.
+ *   Without a link the picture itself is sent, with the words as its caption. Pictures are FileProvider `content://` URIs
+ *   (authority `<package>.files`, `xml/file_paths.xml`: only `cacheDir/share/`). The chooser's IntentSender callback says
+ *   a target was picked ('shared', and `via` which one); the sheet closing without one is 'cancelled'.
  * - Save picture: MediaStore insert into `Pictures/Billionaire Kart` (API 29+, no storage permission), pending until
  *   the bytes are written. Below API 29 the capability is not announced.
  * One at a time; the caller already holds side effects to the foreground and one per 2 s (3.4).
@@ -59,6 +64,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
         override fun onReceive(context: Context, intent: Intent) {
             if (pending == null) return
             chosen = true
+            if (intent.action == ACTION_COPY) return copy(intent.getStringExtra(Intent.EXTRA_TEXT) ?: return)
             val via = intentChosen(intent)
             if (debug) Log.i(TAG, "share target: $via")
             finish(Outcome("shared", via = via))
@@ -66,15 +72,23 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
     }
 
     init {
-        ContextCompat.registerReceiver(activity, receiver, IntentFilter(ACTION_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(activity, receiver, IntentFilter(ACTION_CHOSEN).apply { addAction(ACTION_COPY) }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     val busy get() = pending != null
 
-    /** `share.open {title?, text?, url?, image?}`. */
+    /** Copy link, in the sheet. Android says itself that something was copied. */
+    private fun copy(link: String) {
+        activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(null, link))
+        finish(Outcome("copied"))
+    }
+
+    /** `share.open {title?, text?, url?, image?, thumb?}`. [thumb]: a small picture for the sheet, when there is no image. */
     fun open(args: JSONObject, done: (Outcome) -> Unit) {
         val title = (args.opt("title") as? String)?.take(TEXT_MAX)?.ifBlank { null }
-        val text = shareText(args.opt("text") as? String, args.opt("url") as? String)
+        val link = shareLink(args.opt("url") as? String)
+        val text = shareText(args.opt("text") as? String, link)
+        val thumb = (args.opt("thumb") as? JSONObject)?.let(::decodeImage)
         val image = when (val im = args.opt("image")) {
             null, JSONObject.NULL -> null
             is JSONObject -> decodeImage(im) ?: return done(Outcome(code = "invalid", message = "bad image"))
@@ -86,7 +100,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
         chosen = false
         io.execute {
             val uri = try {
-                image?.let { im ->
+                (image ?: if (link != null) thumb ?: icon() else null)?.let { im ->
                     val dir = File(activity.cacheDir, "share")
                     dir.mkdirs()
                     dir.listFiles()?.forEach { it.delete() } // only the latest picture is kept
@@ -101,23 +115,27 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
             }
             main.post {
                 if (closed) return@post
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = image?.mime ?: "text/plain"
+                fun send(mime: String, picture: Boolean) = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
                     if (text != null) putExtra(Intent.EXTRA_TEXT, text)
                     if (title != null) putExtra(Intent.EXTRA_TITLE, title)
                     if (uri != null) {
-                        putExtra(Intent.EXTRA_STREAM, uri)
+                        if (picture) putExtra(Intent.EXTRA_STREAM, uri)
                         clipData = ClipData.newRawUri(null, uri) // lets the sheet show the picture
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
+                val send = if (image != null && link == null) send(image.mime, true) else send("text/plain", false)
                 val callback = PendingIntent.getBroadcast(
                     activity, 0, Intent(ACTION_CHOSEN).setPackage(activity.packageName),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 )
                 try {
-                    sheet.launch(Intent.createChooser(send, null, callback.intentSender))
-                    Log.i(TAG, "share sheet open (${if (uri != null) "picture, " else ""}${if (text != null) "text" else "no text"})")
+                    val chooser = Intent.createChooser(send, null, callback.intentSender)
+                    if (image != null && link != null) chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(send(image.mime, true)))
+                    if (link != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) chooser.putExtra(Intent.EXTRA_CHOOSER_CUSTOM_ACTIONS, arrayOf(copyAction(link)))
+                    sheet.launch(chooser)
+                    Log.i(TAG, "share sheet open (${if (link != null) "link, " else ""}${if (image != null) "picture, " else ""}${if (text != null) "text" else "no text"})")
                 } catch (e: Exception) {
                     Log.w(TAG, "share sheet failed: ${e.message}")
                     finish(Outcome(code = "failed", message = "no share sheet"))
@@ -125,6 +143,16 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
             }
         }
     }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun copyAction(link: String) = ChooserAction.Builder(Icon.createWithResource(activity, R.drawable.ic_link), activity.getString(R.string.share_copy),
+        PendingIntent.getBroadcast(activity, 1, Intent(ACTION_COPY).setPackage(activity.packageName).putExtra(Intent.EXTRA_TEXT, link),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
+
+    /** The game's own icon, for a link that brings no picture. */
+    private fun icon(): Image? = try {
+        Image("image/png", activity.resources.openRawResource(R.drawable.ic_launcher_art).use { it.readBytes() }, "billionaire-kart.png")
+    } catch (e: Exception) { null }
 
     /** `media.saveImage {mime, base64, name}` into Pictures/Billionaire Kart. */
     fun saveImage(args: JSONObject, done: (Outcome) -> Unit) {
@@ -186,6 +214,7 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
         private const val TAG = "BKShare"
         const val ALBUM = "Pictures/Billionaire Kart"
         private const val ACTION_CHOSEN = "com.okgodoit.billionairekart.SHARE_CHOSEN"
+        private const val ACTION_COPY = "com.okgodoit.billionairekart.SHARE_COPY"
         private const val CALLBACK_GRACE_MS = 400L
         const val TEXT_MAX = 2000
         /** A share card is a few hundred K; the message itself is held to 4 MB (3.2). */
@@ -216,10 +245,13 @@ class Share(private val activity: ComponentActivity, private val debug: Boolean)
             return (base.ifEmpty { "billionaire-kart" }) + "." + ext
         }
 
+        /** The link, if it is one that may be shared. */
+        fun shareLink(url: String?): String? = url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://localhost:") }?.take(TEXT_MAX)
+
         /** The words and the link for apps that take text: "<text>\n<url>", either alone, or null. */
         fun shareText(text: String?, url: String?): String? {
             val t = text?.trim()?.take(TEXT_MAX)?.ifEmpty { null }
-            val u = url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://localhost:") }?.take(TEXT_MAX)
+            val u = shareLink(url)
             return when {
                 t != null && u != null -> if (t.contains(u)) t else "$t\n$u"
                 else -> t ?: u

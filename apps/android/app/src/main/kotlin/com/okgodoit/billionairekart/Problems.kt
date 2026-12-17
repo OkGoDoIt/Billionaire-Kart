@@ -24,8 +24,10 @@ object Problems {
             after = { ms, fn -> Runnable(fn).let { r -> main.postDelayed(r, ms); { main.removeCallbacks(r) } } },
             post = { text, done -> send(cfg.liveOrigin + "/api/problem", text) { status -> main.post { done(status) } } },
             facts = { facts(versions, form) }, log = { Log.i(TAG, "problem: $it") })
-        log.onChange = onChange
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) exits(context, log, main) else log.lookBack(null, recorded = false)
+        // lookBack can add a report synchronously. The bridge does not exist yet and its first snapshot
+        // already takes those reports. Only later changes need to refresh it.
+        log.onChange = onChange
         log.state("active")
         log.giveTime()
         if (watched == null) {

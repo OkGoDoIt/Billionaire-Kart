@@ -143,6 +143,54 @@ try {
   assert.match(check.stdout, /\/admin\/problem\?id=/);
   console.log('PASS local command and alert status');
 
+  // A lost context during the title demo must not put the whole course back on the GPU in one task.
+  // Interrupt the first recovery as well, between mesh uploads. Count actual buffer transfers by task.
+  const title = await context.newPage(), faults = [];
+  title.on('pageerror', e => faults.push(e.message));
+  title.on('console', m => { if (m.type() === 'error') faults.push(m.text()); });
+  await title.setViewportSize({ width: 402, height: 874 });
+  await title.addInitScript(() => {
+    sessionStorage.setItem('bk-next-track', 'capitol-hill');
+    const stats = window.uploads = [[]], gl = WebGL2RenderingContext.prototype, send = gl.bufferData;
+    let bytes = 0;
+    gl.bufferData = function (...args) {
+      const n = args[1]?.byteLength;
+      if (n && !bytes) {
+        const pass = stats.at(-1);
+        setTimeout(() => {
+          pass.push(bytes); bytes = 0;
+          if (stats.length === 2 && window.BK?.gfx.restoring && pass.at(-1) > 1024 * 1024) window.lose();
+        });
+      }
+      if (n) bytes += n;
+      return send.apply(this, args);
+    };
+    window.lose = () => {
+      const gfx = BK.gfx, ext = gfx.renderer.getContext().getExtension('WEBGL_lose_context');
+      gfx.canvas.addEventListener('webglcontextlost', () => {
+        stats.push([]);
+        setTimeout(() => ext.restoreContext(), 250);
+      }, { once: true });
+      ext.loseContext();
+    };
+  });
+  await title.goto(base + '/play?q=medium');
+  await title.waitForFunction(() => window.BK?.app.attract && !document.getElementById('boot'));
+  assert.equal(await title.evaluate(() => BK.session.def.id), 'capitol-hill');
+  await title.evaluate(() => window.lose());
+  await title.waitForFunction(() => uploads.length === 3 && !BK.gfx.contextLost && !BK.gfx.restoring && BK.gfx.renderer.info.render.calls > 20);
+  await title.keyboard.press('Enter');
+  await title.waitForFunction(() => BK.app.menus.screen.spec.name === 'main');
+  const [initial, interrupted, restored] = await title.evaluate(() => uploads);
+  for (const pass of [initial, restored]) {
+    const total = pass.reduce((a, b) => a + b, 0);
+    assert(total > 20 * 1024 * 1024 && Math.max(...pass) < total / 2, 'Capitol Hill uploaded in separate tasks');
+  }
+  assert(interrupted.length && interrupted.length < restored.length, 'a second loss canceled the first recovery');
+  assert.deepEqual(faults, []);
+  await title.close();
+  console.log('PASS Capitol Hill title, interrupted recovery, and main menu');
+
   const admin = await context.newPage(), errors = [];
   admin.on('pageerror', e => errors.push(e.message));
   admin.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

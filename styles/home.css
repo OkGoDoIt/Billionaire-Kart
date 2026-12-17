@@ -13,7 +13,7 @@ html { scroll-behavior: smooth; }
 .btn:focus-visible, .racer:focus-visible, .film button:focus-visible { outline: 5px solid var(--gold); outline-offset: 3px; border-radius: 18px; }
 .btn.go { background: linear-gradient(180deg, #7dffc9, #2ee6a6); } .btn.gold { background: linear-gradient(180deg, #ffe680, #ffd23c); } .btn.sky { background: linear-gradient(180deg, #9bdcff, #45b9ff); }
 .btn.big { font-size: clamp(29px, 3vw, 38px); padding: 17px 42px 13px; }
-.ways { display: flex; flex-wrap: wrap; gap: 16px; } .also { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 14px; font-weight: 600; font-size: 17px; } .also a { padding: 10px 0; } .also[hidden] { display: none; }
+.ways { display: flex; flex-wrap: wrap; gap: 16px; } .also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; margin-top: 14px; font-weight: 600; font-size: 17px; } .also a { padding: 10px 0; } .also[hidden] { display: none; }
 
 /* the little bar that keeps Play in reach */
 .bar { position: fixed; z-index: 20; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(8px + var(--safe-t)) calc(var(--gap) + var(--safe-r)) 10px calc(var(--gap) + var(--safe-l)); background: #0b1026; border-bottom: 4px solid var(--ink); transform: translateY(-110%); visibility: hidden; transition: transform 0.25s, visibility 0.25s; }

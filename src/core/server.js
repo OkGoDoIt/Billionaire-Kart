@@ -94,6 +94,8 @@ const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join
     a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
     Apple's Games app began (?c=) is a room to open. { go, room, party, how, track, cc } or null. */
 export function goLink(q) {
+  // Game Center's fallback URL on devices without activity support has no board or party for a Time Trial.
+  if (!q.get('go') && q.get('a') === 'bk.activity.trial') return { go: 'trial', cc: 150 };
   const party = readParty(q.get('c'))?.party, go = q.get('go') || (party && 'create'), room = roomIn(q), track = q.get('track') || '', cc = +q.get('cc'), how = howIn(q);
   if (!PLACES.includes(go)) return null;
   return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),

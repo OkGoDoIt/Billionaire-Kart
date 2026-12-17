@@ -182,6 +182,16 @@ try {
     await ctx.close();
   }
 
+  for (const [size, what] of [[[390, 844], 'phone'], [[820, 1180], 'tablet'], [[1440, 900], 'computer']]) {   // before Steam: the download for Linux
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', serviceWorkers: 'block' }), page = await ctx.newPage();
+    await page.route('**/src/site/stores.js', async r => r.fulfill({ contentType: 'text/javascript', body: (await readFile(join(REPO, 'src/site/stores.js'), 'utf8')).replace(/(id: 'linux'.*)/, l => l.replace(/url: null/g, "url: 'https://example.com/linux'")) }));
+    await page.goto(base + '/'); await page.waitForSelector('.store');
+    const at = await page.evaluate(() => ({ first: document.querySelector('.hero .store').innerText, also: document.querySelector('.hero .also').innerText, wide: document.documentElement.scrollWidth - innerWidth }));
+    ok(/Download for Linux/i.test(at.first) && /Steam Deck and other Linux/.test(at.also) && at.wide <= 0, `on Linux, on a ${what}'s width, the download comes first, and the folder for a Steam Deck beside it`);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `linux-download-${what}.jpg`), type: 'jpeg', quality: 80 });
+    await ctx.close();
+  }
+
   /* ---------- straight on to the game ---------- */
   const inGame = page => page.waitForFunction(() => location.pathname === '/play' && !!window.BK?.app?.menus?.screen, null, { timeout: 90000 }).then(() => true, () => false);
   api = { '/healthz': { ok: true, protocol: 1, minProtocol: 1 }, ...EMPTY };

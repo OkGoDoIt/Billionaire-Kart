@@ -316,6 +316,7 @@ test('one file that cannot be had ends the whole download before it is reported'
 });
 
 test('a slow file is waited for as long as it keeps coming, and a silent one is not', async t => {
+  const later = setTimeout, disk = () => new Promise(r => later(r, 2));   // the files are written in real time
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const d = device(t, ONE); d.site = TWO;
   // src/new.js comes one letter at a time, 20 s apart; with `stall`, nothing after the first
@@ -325,9 +326,25 @@ test('a slow file is waited for as long as it keeps coming, and a silent one is 
     v.fetch = async (url, o) => (url.includes('src/new.js') ? { status: 200, body: letters(o.signal, stall) } : plain(url, o));
     fs.rmSync(path.join(d.home, 'game'), { recursive: true, force: true });
     let answer = null; v.update({ online: true }).then(a => { answer = a; });
-    for (let i = 0; i < 60 && !answer; i++) { await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); t.mock.timers.tick(5000); await new Promise(r => setImmediate(r)); }
+    for (let i = 0; i < 60 && !answer; i++) { await disk(); t.mock.timers.tick(5000); await disk(); }
     assert.equal(answer, stall ? 'failed' : 'ready');
   }
+});
+
+test('a file that a virus scanner holds for a moment does not end an update', async t => {
+  const busy = () => Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+  const { renameSync } = fs, { rename } = fs.promises, held = new Map();
+  // every file is held twice, the list of files and the state too
+  const twice = to => { const n = held.get(to) || 0; held.set(to, n + 1); if (n < 2) throw busy(); };
+  t.after(() => { fs.renameSync = renameSync; fs.promises.rename = rename; });
+  const d = device(t, ONE); d.site = TWO;
+  const v = d.boot();
+  fs.renameSync = (from, to) => { twice(to); renameSync(from, to); };
+  fs.promises.rename = async (from, to) => { twice(to); return rename(from, to); };
+  assert.equal(await v.update(), 'ready');
+  assert.ok(held.size >= 5 && [...held.values()].every(n => n >= 3), 'each was held');
+  assert.equal(d.read(d.boot()), 'two');
+  assert.deepEqual(fs.readdirSync(path.join(d.home, 'game', 'f')).filter(f => f.endsWith('.part')), []);
 });
 
 test('a full disk is a failed update', async t => {

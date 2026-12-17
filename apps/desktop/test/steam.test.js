@@ -1,0 +1,161 @@
+'use strict';
+/* Steam in the game, against the stand-in (steam-standin.js): what is offered, joining, saves, and a game without Steam. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { attach, start, saveFolder, partition, words, _reset } = require('../steam.js');
+const { connect } = require('../steam-client.js');
+const { fromArgv } = require('../links.js');
+const { standin } = require('./steam-standin.js');
+const { testKit, LIVE } = require('./kit.js');
+
+const ROOM = { code: 'BCDF', public: false, members: 2, capacity: 8, phase: 'lobby', title: "Sam's room" };
+function up(opts, more = {}) {
+  const steam = standin(opts), kit = testKit({ pkg: { steamAppId: 480 }, ...more }), opened = [], waits = [];
+  let tick = null;
+  attach(kit, { steam, open: u => opened.push(u), every: fn => { tick = fn; return 0; }, later: fn => waits.push(fn), scaleOf: () => 2 });
+  return { steam, kit, opened, waits, tick: () => tick(), told: steam.told };
+}
+
+test('without Steam nothing is offered, whatever the reason', () => {
+  const kit = testKit(); attach(kit, { steam: null });
+  assert.deepEqual([kit.caps, kit.fields, kit.sent], [[], {}, []]);
+  _reset(); assert.equal(start({ pkg: {} }), null);                                   // not Steam's package
+  _reset(); assert.equal(start({ pkg: {}, env: { BK_STEAM: 'standin' } }), null);       // an installed app takes no test switch
+  _reset(); const logs = []; assert.equal(start({ pkg: { store: 'steam', steamAppId: 480 }, dir: '/nowhere', log: (...a) => logs.push(a.join(' ')) }), null);   // no library
+  assert.match(logs.at(-1), /goes on without it/); _reset();
+});
+
+test('the driver: no Steam running is no Steam, and a library that fails is not a crash', () => {
+  const lib = init => () => ({ SteamworksSDK: { getInstance: () => ({ setLogger() {}, setSdkPath() {}, init }) } });
+  assert.equal(connect({ appId: 480, dir: '/x', load: lib(() => false) }), null);
+  assert.equal(connect({ appId: 480, dir: '/x', load: lib(() => { throw new Error('no libsteam_api'); }) }), null);
+});
+
+test('the driver asks for the two notices the library lacks, and lets go of them before Steam closes', () => {
+  const order = [], made = [];
+  class Push { constructor(_l, _c, name, id, size, fn) { Object.assign(this, { name, id, size, fn }); made.push(this); } register() { order.push('+' + this.id); } unregister() { order.push('-' + this.id); } }
+  const sdk = { setLogger() {}, setSdkPath() {}, init: () => true, getStatus: () => ({ steamId: '76561197960287930' }), friends: { getPersonaName: () => 'Sam' }, overlay: { onGameOverlayActivated() {} }, shutdown: () => order.push('shutdown') };
+  const c = connect({ appId: 480, dir: '/x', load: f => (f.endsWith('SteamPushCallback.js') ? { SteamPushCallback: Push } : { SteamworksSDK: { getInstance: () => sdk } }) });
+  const heard = []; c.on('join', t => heard.push(t)); c.on('keyboard', () => heard.push('closed'));
+  const bytes = Buffer.alloc(264, 0); bytes.write('+bkroom BCDF', 8);
+  made.find(p => p.id === 337).fn(bytes); made.find(p => p.id === 738).fn(Buffer.alloc(1));
+  c.close();
+  assert.deepEqual(heard, ['+bkroom BCDF', 'closed']); assert.deepEqual(order, ['+337', '+738', '-337', '-738', 'shutdown']);
+});
+
+test('Join Game is there while the room can be joined, and no longer', () => {
+  const { kit, told } = up();
+  assert.equal(told.presence.connect, undefined);
+  assert.ok(kit.caps.includes('rooms')); assert.deepEqual(up({}, { caps: ['rooms'] }).kit.caps.filter(c => c === 'rooms'), ['rooms']);   // or the page says nothing of its room
+  kit.page('room.state', { room: ROOM });
+  assert.deepEqual(told.presence, { connect: '+bkroom BCDF', steam_player_group: 'BCDF', steam_player_group_size: '2', steam_display: '#FriendsRoom' });
+  kit.page('room.state', { room: { ...ROOM, members: 8 } }); assert.equal(told.presence.connect, undefined);     // full
+  kit.page('room.state', { room: { ...ROOM, public: true } });                                                     // strangers: no code, no group
+  assert.deepEqual(told.presence, { steam_display: '#Online' });
+  kit.page('room.state', { room: ROOM }); kit.page('room.state', { room: null });
+  assert.deepEqual(told.presence, { steam_display: '#Menus' });
+  const old = up(); old.kit.page('app.state', { screen: 'onlineRoom', mode: 'online', room: { joinable: true, code: 'BCDF' } });   // a game from before room.state
+  assert.equal(old.told.presence.connect, '+bkroom BCDF');
+});
+
+test('a friend who joins: from a closed game, in the menus, and never with anything but a room', () => {
+  assert.equal(fromArgv(['/app', '--ozone-platform=x11', '+bkroom', 'BCDF'], LIVE), LIVE + '/?room=BCDF');
+  assert.equal(fromArgv(['/app', '+bkroom BCDF'], LIVE), LIVE + '/?room=BCDF');
+  assert.deepEqual(up({ launch: '+bkroom BCDF' }).kit.links, [[LIVE + '/?room=BCDF', 'steam']]);
+  const { steam, kit } = up();
+  steam.say('join', '+bkroom XZWV');
+  for (const bad of ['', '+bkroom ABCD', '+bkroom bcdf', '+bkroom BCDFG', '+connect BCDF', 'https://evil.example/', '+bkroom BCDF'.padStart(400, 'x'), null]) { steam.say('join', bad); assert.equal(fromArgv(['/app', ...String(bad).split(' ')], LIVE), null, String(bad)); }
+  assert.deepEqual(kit.links, [[LIVE + '/?room=XZWV', 'steam']]);
+});
+
+test('invitations only where Steam can show its list, which may come up late', () => {
+  const { steam, kit, told, waits } = up();
+  assert.ok(kit.caps.includes('invite')); assert.deepEqual(kit.fields.invites, []);
+  kit.page('room.state', { room: ROOM });
+  assert.equal(kit.page('invite.open', { kind: 'steam' }).said.fail, 'unavailable');
+  steam.overlayOn = true; waits.shift()();
+  assert.deepEqual(kit.sent.at(-1), ['invites.changed', { invites: [{ kind: 'steam', label: 'Invite Steam friends' }] }]);
+  assert.deepEqual(kit.page('invite.open', { kind: 'steam' }).said.ok, { result: 'cancelled' }); assert.deepEqual(told.invited, ['+bkroom BCDF']);
+  kit.page('room.state', { room: null }); assert.equal(kit.page('invite.open', { kind: 'steam' }).said.fail, 'unavailable');
+  const never = up(); let n = 0; while (never.waits.length) { never.waits.shift()(); n++; } assert.ok(n < 100);   // it gives up
+});
+
+test('achievements, times, the name, the pause, and the end', async () => {
+  const { steam, kit, told, opened, tick } = up({ name: 'Sam the Magnificent One' });
+  assert.equal(kit.fields.suggestedName, undefined);
+  assert.ok(!kit.caps.includes('suggestedName') && !kit.sent.some(([event]) => event === 'identity.changed'));
+  assert.ok(!JSON.stringify(kit.fields).includes(steam.name));
+  assert.deepEqual(kit.page('services.status').said.ok, { kind: 'steam', signedIn: true, alias: 'Sam the Magnificent One' });
+  kit.page('achievement.unlock', { id: 'first_race' }, false); kit.page('achievement.unlock', { id: '../x' }, false);
+  kit.page('leaderboard.submit', { board: 'tt150_silicon-valley', value: 91234 }, false); kit.page('leaderboard.submit', { board: 'tt150_davos', value: 1.5 }, false);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([told.unlocked, told.scores], [['ACH_FIRST_RACE'], [['TT150_SILICON_VALLEY', 91234]]]);
+  kit.page('services.show', { view: 'achievements' }); assert.match(opened[0], /my\/stats\/480\/achievements$/);
+  steam.overlayOn = true; kit.page('services.show', { view: 'achievements' }); assert.deepEqual([told.shown, opened.length], [['achievements'], 1]);
+  steam.say('overlay', true); steam.say('overlay', false);
+  assert.deepEqual(kit.sent.slice(-2), [['app.pause', { reason: 'overlay' }], ['app.resume', { reason: 'overlay' }]]);
+  tick(); kit.quit[0](); assert.deepEqual([told.ticks, told.closed], [1, true]);
+});
+
+test('the keyboard: clear of the field, in the pixels of the window, and answered when it is closed', () => {
+  const { steam, kit, told } = up({}, { win: {} });
+  const first = kit.page('ui.textInput', { title: 'Your name', rect: { x: 10, y: 20.4, w: 100, h: 30 } });
+  assert.deepEqual(told.keyboards, [{ x: 20, y: 41, w: 200, h: 60 }]); assert.equal(first.said, undefined);
+  steam.say('keyboard'); assert.deepEqual(first.said, { ok: {} });
+  assert.equal(up({ keyboard: false }).kit.page('ui.textInput', { rect: {} }).said.fail, 'unavailable');
+});
+
+test('every state has words, and they are in the file for Steamworks', () => {
+  const vdf = fs.readFileSync(path.join(__dirname, '..', 'steam', 'rich-presence.vdf'), 'utf8');
+  const tokens = new Set([...vdf.matchAll(/^\s*"#(\w+)"\s+"[^"]+"/gm)].map(m => m[1])), used = new Set();
+  for (const room of [null, { public: true }, { public: false }]) for (const screen of ['title', 'race']) for (const mode of [undefined, 'grandprix', 'quick', 'timetrial', 'online']) used.add(words({ screen, mode }, room));
+  assert.deepEqual([...used].sort(), [...tokens].sort());
+  assert.deepEqual([words({ screen: 'race', mode: 'grandprix' }, null), words({ screen: 'race', mode: 'online' }, { public: false }), words({ screen: 'tracks', mode: 'timetrial' }, null)], ['GrandPrix', 'FriendsRace', 'Menus']);
+});
+
+test('a save for each player: the first takes over what was there, the second starts anew, and without Steam the only player keeps theirs', () => {
+  const base = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bk-steam-')), 'save'), A = '76561197960287930', B = '76561197960287931';
+  const as = id => { _reset(); const env = { BK_STEAM: 'standin' }; const s = start({ dev: true, env, pkg: {} }); s.id = id; return saveFolder(base, { dev: true, env, pkg: { store: 'steam' } }); };
+  fs.mkdirSync(base, { recursive: true }); fs.writeFileSync(path.join(base, 'billionaire-kart-v2.json'), '{"at":1,"v":"x"}');
+  _reset(); assert.equal(saveFolder(base, { pkg: {} }), base);                       // every other package: as it was
+  fs.writeFileSync(path.join(base, 'billionaire-kart-v2~player.json'), '{"at":1,"v":"local-only"}');
+  const a = as(A); assert.equal(a, path.join(base, A)); assert.ok(fs.existsSync(path.join(a, 'billionaire-kart-v2.json')));
+  _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), a);   // Steam did not come up
+  const b = as(B); assert.equal(b, path.join(base, B)); assert.ok(!fs.existsSync(path.join(b, 'billionaire-kart-v2.json')));
+  assert.ok(!fs.existsSync(path.join(a, 'billionaire-kart-v2~player.json')));
+  assert.equal(partition(base), null); assert.notEqual(partition(a), partition(b));
+  assert.ok(partition(a).startsWith('persist:') && !partition(a).includes(A));
+  fs.mkdirSync(b);   // as the save store does
+  assert.equal(as(A), a);
+  _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), base);   // two players: nobody's
+  _reset(); fs.rmSync(path.dirname(base), { recursive: true, force: true });
+});
+
+test('Steam Cloud shares records only, with no player token, name, or device settings in either direction', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-records-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const saveDir = path.join(base, standin().id), file = path.join(saveDir, 'records.json');
+  const { kit } = up({}, { saveDir });
+  assert.ok(kit.caps.includes('cloudSave'));
+  assert.deepEqual(kit.page('cloud.get').said.ok.values, []);
+  const data = { trophies: {}, best: {}, stats: { races: 7 } };
+  const value = JSON.stringify({ ...data, online: { name: 'Private' }, player: 'local-only', settings: { sound: 0 } });
+  kit.page('cloud.set', { value });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), data);
+  kit.page('cloud.set', { value: '{}' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), data);
+  fs.writeFileSync(file, value);
+  assert.deepEqual(kit.page('cloud.get').said.ok.values.map(s => JSON.parse(s)), [data]);
+  assert.ok(!up({}, { saveDir: base }).kit.caps.includes('cloudSave'));
+});
+
+test('the lists for Steamworks name what the app sends', async () => {
+  const { achievements, boards } = await import('../steam/lists.mjs'), { kit, told } = up();
+  assert.ok(achievements.length > 30 && boards.length > 12); for (const l of [achievements, boards]) assert.equal(new Set(l.map(x => x.api)).size, l.length);
+  kit.page('achievement.unlock', { id: 'board_meeting' }, false); kit.page('leaderboard.submit', { board: 'tt150_apple-park', value: 60000 }, false);
+  await new Promise(r => setImmediate(r));
+  assert.ok(achievements.some(a => a.api === told.unlocked[0])); assert.ok(boards.some(b => b.api === told.scores[0][0])); assert.doesNotMatch(boards.map(b => b.api).join(), /APPLE|WEWORK/);
+});

@@ -32,6 +32,8 @@ const CASES = [
   { name: 'iphone-notch', w: 852, h: 393, touch: true, safe: [0, 59, 21, 59] }, { name: 'iphone-max-notch', w: 932, h: 430, touch: true, safe: [0, 59, 21, 59] },
   { name: 'desktop-21x9', w: 2560, h: 1080 },
   { name: 'two-players', w: 1280, h: 720, racers: 2 }, { name: 'three-players', w: 1280, h: 720, racers: 3 }, { name: 'four-players', w: 1280, h: 720, racers: 4 },
+  // a Steam Deck, where nothing may be too small to read (TINY)
+  { name: 'deck', w: 1280, h: 800, deck: true }, { name: 'deck-two-players', w: 1280, h: 800, racers: 2, deck: true }, { name: 'deck-three-players', w: 1280, h: 800, racers: 3, deck: true }, { name: 'deck-four-players', w: 1280, h: 800, racers: 4, deck: true },
   { name: 'four-players-4x3', w: 1024, h: 768, racers: 4 },
   // the split follows the screen's shape (src/render/splitlayout.js): side by side, columns, rows
   { name: 'two-players-wide', w: 2000, h: 800, racers: 2 }, { name: 'two-players-upright', w: 820, h: 1180, racers: 2 },
@@ -114,6 +116,19 @@ const shared = (faults, tag) => {
   });
 };
 
+/* Runs in the page (window.bkTiny). On a Steam Deck's screen no capital letter or digit may be under TINY pixels tall, the
+   smallest that Valve's review lets pass. Measured from the font itself. `note` gathers the smallest of each kind. */
+const TINY = 9;
+const tiny = (root, faults, tag, TINY) => {
+  const ctx = (window.__ruler ||= document.createElement('canvas').getContext('2d')), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const e = n.parentElement; if (!/[A-Za-z0-9]/.test(n.textContent) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const cs = getComputedStyle(e); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const tall = ctx.measureText('H').actualBoundingBoxAscent;
+    if (tall < TINY - 0.05) faults.add(`${tag}: too small to read: ${tall.toFixed(1)}px capitals, "${n.textContent.trim().slice(0, 24)}" (.${String(e.closest('[class]')?.className).split(' ')[0]})`);
+  }
+};
+
 /* Runs in the page. Returns the list of faults for the race that is on screen. */
 const stress = async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -171,7 +186,7 @@ const stress = async () => {
   });
   // a speed at its longest, held there: the karts are still on the grid, and one digit hides what three would run into
   huds.forEach(h => { h.$.speedN.textContent = '188'; h.$.speedN = document.createElement('b'); });
-  const settle = async tag => { await wait(650); huds.forEach((h, i) => scan(h.root, `${tag}, player ${i + 1}`, faults)); window.bkShared(faults, tag); };
+  const settle = async tag => { await wait(650); huds.forEach((h, i) => { scan(h.root, `${tag}, player ${i + 1}`, faults); if (window.__BK_DECK__) window.bkTiny(h.root, faults, `${tag}, player ${i + 1}`); }); window.bkShared(faults, tag); };
   // what you hold, with its description showing, and nothing in the feed
   for (const item of [nameItem, descItem]) for (const b of [['SLIPSTREAM!', 'good small'], ['FINAL LAP!', 'final'], ['ROCKET START!', 'good']]) {
     huds.forEach(h => { h._infoId = null; h.lastItem = undefined; h.$.feed.replaceChildren(); }); load(item, false, b); await settle(`${item.name} + ${b[0]}`);
@@ -232,7 +247,7 @@ for (const c of CASES) {
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 40000 });
   await page.exposeFunction('bkShot', tag => page.screenshot({ path: join(out, `${c.name}-${tag}.jpg`), type: 'jpeg', quality: 85 }).then(() => null));
   if (c.name === 'phone' || c.name === 'desktop-16x9') await page.evaluate(() => { window.__BK_DESC_HOLD__ = true; });   // issue #132: the 7 s hold test runs on Roger's shape + desktop
-  await page.evaluate(`window.bkShared = ${shared.toString()}`);
+  await page.evaluate(`window.bkShared = ${shared.toString()}; window.bkTiny = (root, faults, tag) => (${tiny.toString()})(root, faults, tag, ${TINY}); window.__BK_DECK__ = ${!!c.deck}`);
   const res = await page.evaluate(`(${stress.toString()})()`).catch(e => ({ panes: 0, faults: ['could not run: ' + e.message] }));
   // resized live: the split lays itself out again, and the shared map and clock follow it
   for (const [w, h] of c.resize || []) {

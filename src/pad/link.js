@@ -63,9 +63,9 @@ export class RelayLink {
   close() { this.closed = true; clearTimeout(this._retry); if (this.ws) this._lost(this.ws); }
 }
 
-/** Runs `fn` whenever a page that was away may be back: unlocked, returned to, shown again, or back online. */
-export function onWake(fn) {
+/** Runs `fn` whenever a page that was away may be back: unlocked, returned to, shown again, or back online. Until `signal` aborts. */
+export function onWake(fn, signal) {
   const seen = () => { if (!document.hidden) fn(); };
-  document.addEventListener('visibilitychange', seen);
-  for (const ev of ['pageshow', 'focus', 'online']) addEventListener(ev, seen);
+  document.addEventListener('visibilitychange', seen, { signal });
+  for (const ev of ['pageshow', 'focus', 'online']) addEventListener(ev, seen, { signal });
 }

@@ -40,4 +40,13 @@ function checkPicture({ url, mime, total, name, origins, last = 0, now = Date.no
   return { ok: true, name: stem + ext };
 }
 
-module.exports = { downloadPath, safeName, checkPicture, MAX_BYTES, GAP_MS };
+/* A picture the page hands over in a message ({ mime, base64, name }: share.open) -> { name, data }, or null. */
+function pictureOf(image) {
+  const ext = PICTURE[String(image?.mime || '').toLowerCase()];
+  if (!ext || typeof image.base64 !== 'string') return null;
+  const data = Buffer.from(image.base64, 'base64'), file = safeName(image.name), stem = file.slice(0, file.length - path.extname(file).length) || 'picture';
+  const real = ext === '.png' ? data.subarray(0, 4).toString('latin1') === '\x89PNG' : data[0] === 0xff && data[1] === 0xd8;
+  return real ? { name: stem + ext, data } : null;
+}
+
+module.exports = { downloadPath, safeName, checkPicture, pictureOf, MAX_BYTES, GAP_MS };

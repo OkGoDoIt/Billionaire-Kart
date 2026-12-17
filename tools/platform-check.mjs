@@ -70,17 +70,18 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|w4b] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from './browser.mjs';
+import gamecenterCases from './platform-cases/gamecenter.mjs';
 import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs); --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only rooms: playing together (tools/platform-cases/rooms.mjs); --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back; --only couch: playing on one screen
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -275,7 +276,15 @@ async function nameCases() {
     await page.keyboard.press('Enter'); await keyboard(null, null); await room(1); await wait(page, 300);
     const after = await look();
     ok(after.shown === 'Roger' && !after.typing && after.top === before.top && String(after.row) === String(before.row) && String(after.stage) === String(before.stage), `${w}×${h}: and everything is back where it was: ` + JSON.stringify([before, after]));
-    if (w === 402) { await page.reload(); await toMain(page); await room(1); await wait(page, 200); ok((await look()).shown === 'Roger', 'the name is there after a reload'); }
+    if (w === 402) {
+      // Reload now re-enters the last room. Wait for the join request before simulating its lobby reply.
+      await page.reload();
+      await page.waitForFunction(() => window.BK?.app?.online?.back && BK.app.online.pendingJoin === 'BCDF' && BK.app.menus.screen?.spec.name === 'online');
+      const restored = await page.evaluate(() => BK.app.save.roomName === 'Roger');
+      await room(1); await still();
+      const screen = await page.evaluate(() => BK.app.menus.screen.spec.name);
+      ok(restored && (await look()).shown === 'Roger', `the name is there after a reload (saved: ${restored}, screen: ${screen})`);
+    }
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
   }
   await clean(c, 'the name in a room');
@@ -478,22 +487,24 @@ async function servicesCases() {
     let st = await states();
     ok(st.some(s => s.screen === 'racers' && s.mode === 'timetrial') && st.some(s => s.screen === 'race' && s.mode === 'timetrial') && st.some(s => s.screen === 'results' && s.mode === 'timetrial'),
       'W6 app.state: racer select, the race, and the results say timetrial');
-    // the same rule refuses: under the floor, another class, not a new best
+    // the same rule refuses: under the floor, another class, no completed time
+    // Use a separate racer for the board cases. A finish still counts even when the time is not eligible.
     const refused = await page.evaluate(async () => {
       const S = BK.app.services, m = await import('/src/content/achievements.js'), n0 = window.__posts.length;
       m.TRIAL_FLOOR_MS['apple-park'] = 68000;
       const sess = cc => ({ config: { trackId: 'apple-park', cc, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } });
-      S.raceDone(sess(150), [], { time: 40.2 });            // under the floor
-      S.raceDone(sess(100), [], { time: 100 });             // another class
-      S.raceDone(sess(150), [], null);                      // not a new best
-      S.raceDone({ config: { trackId: '_lab', cc: 150, mode: 'timetrial' }, ach: sess(150).ach }, [], { time: 300 });   // a track with no floor
+      const line = time => [{ isPlayer: true, racer: { id: 'bezos' }, time }];
+      S.raceDone(sess(150), line(40.2));            // under the floor
+      S.raceDone(sess(100), line(100));             // another class
+      S.raceDone(sess(150), []);                     // no completed time
+      S.raceDone({ config: { trackId: '_lab', cc: 150, mode: 'timetrial' }, ach: sess(150).ach }, line(300));   // a track with no floor
       return window.__posts.slice(n0).filter(p => p.cmd === 'leaderboard.submit').length;
     });
-    ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a new best, or on a track with no floor');
+    ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a completed time, or on a track with no floor');
     // signed out, the app hears of it too: it keeps the time for the player
     const out = await page.evaluate(() => {
       const S = BK.app.services, n0 = window.__posts.length; S.signedIn = false;
-      S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [], { time: 100 });
+      S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [{ isPlayer: true, racer: { id: 'bezos' }, time: 100 }]);
       S.signedIn = true; return window.__posts.splice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
     });
     ok(out === '100000', 'W6 Time Trial board, signed out: the time is handed to the app all the same: ' + out);
@@ -540,11 +551,12 @@ async function servicesCases() {
     d = await page.evaluate(() => BK.app.save.data);
     const res = await page.evaluate(() => BK.app.menus.screen?.spec.params?.results?.map(r => `${r.racer.id}:${r.rank}${r.estimated ? '?' : ''}`).join(' '));
     ok(achKeys(d).includes('board_meeting') && achKeys(d).includes('long_term_thinking'), 'W6 split screen (player 2 last of four): board_meeting and long_term_thinking: ' + res);
+    ok(d.stats['racer:bezos'] === 4, 'W6 three ineligible times and one signed-out finish count locally, the empty result does not');
     ok(d.stats['racer:elon'] === 2 && d.stats['racer:zuck'] === 1 && d.stats['racer:sam'] === 1, 'W6 racers finished with, per racer, as numeric stats: ' + extraKeys(d).filter(k => k.startsWith('racer:')).map(k => k + '=' + d.stats[k]).join(' '));
     list = await posts(page);
     const u = list.filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id);
     ok(sameSet(u, achKeys(d)) && new Set(u).size === u.length, 'W6 every recorded unlock is sent once, and only those: ' + u.length);
-    ok(list.filter(m => m.cmd === 'leaderboard.submit').length === 1, 'W6 nothing but the Time Trial best submits to a board');
+    ok(list.filter(m => m.cmd === 'leaderboard.submit').length === 1, 'W6 nothing but the Time Trial submits to a board');
     ok(list.filter(m => /^(achievement|leaderboard)\./.test(m.cmd)).every(m => !('id' in m) && m.v === 1), 'W6 unlock, progress, and submit are notices');
     // a challenge beaten on the results screen
     await page.evaluate(async () => {
@@ -1027,11 +1039,16 @@ const SKIP = Symbol('skip');
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
 const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
 const cloud = async () => (await import('./platform-cases/apple-system.mjs')).appleSystemCases(TOOLS);
+const couch = async () => (await import('./platform-cases/couch.mjs')).couchCases(TOOLS);
 const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
+  if (!ONLY || ONLY === 'mac') { await (await import('./platform-cases/mac.mjs')).macCases({ open, wait, clean, ok, toMain, racing }); if (ONLY) throw SKIP; }
+  if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
+  if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'w4b') { await systemControlCases(); throw SKIP; }
   if (ONLY === 'title') { await titleCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
@@ -1039,6 +1056,8 @@ try {
   if (ONLY === 'cloud') { await cloud(); throw SKIP; }
   if (ONLY === 'android') { await android(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
+  if (ONLY === 'couch') { await couch(); throw SKIP; }
+  if (ONLY === 'gamecenter') { await gamecenterCases(TOOLS); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -1817,7 +1836,8 @@ try {
     }
   }
   // 19. app-only rows and buttons (W4b): Quit, Full screen, Vibration, Play on TV, Share, Save picture, a TV, the cursor
-  {
+  await systemControlCases();
+  async function systemControlCases() {
     // what an iPhone app offers (no quit, no window), and an Android TV app (no share, no haptics)
     const PHONE = ['store', 'live', 'links', 'openExternal', 'share', 'saveImage', 'haptics', 'externalDisplay', 'orientation', 'orientation.lock', 'padRumble'];
     const TV = ['store', 'live', 'links', 'insets', 'padRumble'];
@@ -1864,6 +1884,22 @@ try {
       }
     };
 
+    // Both the native family and the browser’s USB identity give a Switch controller its printed labels.
+    for (const app of [true, false]) {
+      const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
+      const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await wait(c.page, 100); }
+      const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
+      ok(names === 'BAYX', `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
+      if (!app) {
+        const fallback = await c.page.evaluate(async () => {
+          const { padFamily, buttonName } = await import('/src/core/input.js');
+          return [0, 1, 2, 3].map(n => buttonName(n, padFamily('Unknown Controller', 0))).join('');
+        });
+        ok(fallback === 'ABXY', 'a browser keeps Xbox-style labels for an unknown controller');
+      }
+      await clean(c, 'Switch pad names');
+    }
     // a browser: no Quit, Full screen as before, no Vibration without a controller that rumbles, one Share and no Save picture
     {
       const c = await open({ init: pads, initArg: 0 });
@@ -1885,8 +1921,10 @@ try {
       const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
       ok(h0.chips === '' && h0.buttons === 'Done,See the items' && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
+      // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
       await results(page);
-      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: results have one Share button (no Save picture)');
+      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: one Share button without clipboard or photo access');
       await clean(c, 'W4b browser');
     }
     // a browser phone: the phone's own vibration does not bring the row (a browser player sees it only for a controller)
@@ -2228,15 +2266,6 @@ try {
         'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
       await clean(c, 'Play on TV touch');
     }
-    // a Switch pad the app names 'nin': the printed names; the same pad in a browser keeps the Xbox-style ones
-    for (const app of [true, false]) {
-      const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
-      const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
-      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await wait(c.page, 100); }
-      const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
-      ok(names === (app ? 'BAYX' : 'ABXY'), `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
-      await clean(c, 'Switch pad names');
-    }
     // menu haptics for a touch player, and the share sheet's anchor
     {
       const c = await open({ phone: true, shell: { form: 'phone', caps: ['store', 'live', 'links', 'haptics', 'share'], replies: { 'share.open': { ok: true, value: { result: 'shared' } } } } });
@@ -2389,10 +2418,12 @@ try {
   await pickCases();
   await rooms();
   await cloud();
+  await couch();
   await android();
   await servicesCases();
   await menubarCases();
   await awayCases();
+  await gamecenterCases(TOOLS);
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

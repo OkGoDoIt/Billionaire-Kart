@@ -1,3 +1,5 @@
 node_modules/
 out/
 game/
+native/win/build/
+steam_sdk/

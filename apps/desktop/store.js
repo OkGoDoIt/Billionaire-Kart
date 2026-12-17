@@ -139,4 +139,4 @@ class SaveStore {
   }
 }
 
-module.exports = { SaveStore, saveDir, KEY_RE, MAX_KEYS, MAX_TOTAL, fileOf };
+module.exports = { SaveStore, saveDir, retry, RETRY_MS, BUSY, KEY_RE, MAX_KEYS, MAX_TOTAL, fileOf };

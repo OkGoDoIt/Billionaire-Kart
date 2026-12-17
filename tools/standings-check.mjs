@@ -16,6 +16,7 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false });
 const { App } = await import('../src/game/app.js');
+const { keptCup } = await import('../src/game/resume.js');
 const { Save, trialKey } = await import('../src/core/save.js');
 globalThis.document = { body: { classList: { remove() {}, toggle() {} } } };
 
@@ -53,7 +54,7 @@ assert.deepEqual(cupOrder({ elon: 0, zuck: 0, bezos: 0 }, {}), ['bezos', 'elon',
 /* ---------- a whole cup through the app ---------- */
 const fakeApp = () => {
   const a = Object.create(App.prototype);
-  Object.assign(a, { save: new Save(), menus: { reset() {}, close() {} }, audio: null, transition() {}, _lockLandscape() {}, _raceFinish() {}, flow: {} });
+  Object.assign(a, { input: {}, save: new Save(), menus: { reset() {}, close() {} }, audio: null, transition() {}, _lockLandscape() {}, _raceFinish() {}, flow: {} });
   return a;
 };
 const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, rank, time: 60 + rank, bestLap: 20 + rank, points: GP_POINTS[rank - 1] || 0, isPlayer: false, playerIndex: -1, estimated: false, stats: { coins: 1, hitsGiven: 0, hitsTaken: 0 }, ...extra });
@@ -62,14 +63,19 @@ const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, ra
   const app = fakeApp(), cup = CUP_BY_ID.seed, tracks = cupTracks(cup);
   const [H, A, ...O] = RACERS.slice(0, 8);
   const P2 = O[5];
-  app.flow = { racers: [H.id, P2.id] };
+  app.flow = { racers: [H.id, P2.id], devices: ['kb', 'phone0'] };
+  app.input.phones = { nameOf: device => device === 'phone0' ? 'Turbo Pixel' : '' };
   const field = [A, ...O.filter(r => r !== P2)].map(r => r.id).concat(app.flow.racers);   // rivals first, as startCup builds it
-  app.gp = { cup, tracks, index: 0, grid: [], totals: Object.fromEntries(field.map(id => [id, 0])), places: Object.fromEntries(field.map(id => [id, []])), order: null, cc: 150, level: 'normal' };
+  app.gp = { cup, tracks, index: 0, grid: field.slice(0, 6), totals: Object.fromEntries(field.map(id => [id, 0])), places: Object.fromEntries(field.map(id => [id, []])), order: null, cc: 150, level: 'normal' };
   for (let r = 0; r < tracks.length; r++) {
     const free = [1, 2, 3, 4, 5, 6, 7, 8].filter(p => p !== tie.h[r] && p !== tie.a[r]);
     const rows = [result(H, tie.h[r], { isPlayer: true, playerIndex: 0 }), result(A, tie.a[r]), ...free.map((p, j) => { const o = O[(j + 2 * r) % 6]; return result(o, p, o === P2 ? { isPlayer: true, playerIndex: 1 } : {}); })].sort((x, y) => x.rank - y.rank);
     app.gp.index = r;
     App.prototype._finishRace.call(app, { config: { trackId: tracks[r], cc: 150, mode: 'race' }, huds: [], touch: null, race: { players: [] } }, rows);
+    const resume = keptCup();
+    assert.equal(resume.next, r + 1, 'the saved cup advances only after the result');
+    assert.deepEqual(resume.names, ['', 'Turbo Pixel'], 'the phone name stays with the second kart');
+    assert.deepEqual(resume.totals, app.gp.totals);
   }
   assert.equal(app.gp.totals[H.id], 40); assert.equal(app.gp.totals[A.id], 40);
   assert.deepEqual(app.gp.places[H.id], tie.h);
@@ -78,6 +84,7 @@ const result = (racer, rank, extra = {}) => ({ kart: { lapTimes: [] }, racer, ra
   assert.equal(standings[1].racer, A);
   assert.ok(standings.every((s, i) => i === 0 || s.points <= standings[i - 1].points));
   App.prototype.gpNext.call(app);
+  assert.equal(keptCup(), null, 'a completed cup cannot be resumed again');
   assert.equal(app.save.trophy(cup.id, 150).rank, 1, 'the trophy records the countback champion');
   assert.equal(app.save.data.stats.races, tracks.length, 'each race counts once with two players');
   assert.equal(app.save.data.stats.wins, 1, 'a race any local player won counts once as a win');

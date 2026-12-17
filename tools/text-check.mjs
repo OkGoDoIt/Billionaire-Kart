@@ -110,7 +110,7 @@ function fakeShell(cfg) {
    each screen. A value that only one racer or track has today is given to all, so whoever is in a slot fills it. */
 async function fillWithLongest() {
   const load = p => import(p), A = BK.app, M = A.menus;
-  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js'].map(load));
+  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }, { tagArt }, { nameHtml }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js', '/src/render/kartview.js', '/src/ui/symbols.js'].map(load));
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
   // nothing that moves or fades is measured half way, and the race behind the menus stands still
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
@@ -237,7 +237,7 @@ async function fillWithLongest() {
     'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
     'room-1': [...roomOf(1), 'Type their code', 'Change rules', '=Start', '=Host'], 'room-4': [...roomOf(4), 'Change rules', '=Start', '=Host', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Waiting for the host to start.', '=Host', 'Reconnecting'],
     'room-race': [...roomOf(8), 'Race in progress. You are in the next one.'],
-    'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8)],
+    'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8).map(([t, n]) => [t, n * 2])],
     'public-8': [...people(8, true), ...racersIn(8), 'Change racer', 'Reconnecting'], 'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Everyone picks', 'Host picks', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...trackNames.map(t => [t, 3]), ...engines, ...levels],
     'track-pick': [...tracksIn(TRACKS), 'Random', '14:48'], 'track-note': [...tracksIn(TRACKS), 'Random', '14:48', typed[0], 'is reconnecting'], 'track-vote': [...trackNames, 'Random', '14:48'],
     'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
@@ -262,10 +262,10 @@ async function fillWithLongest() {
   const watch = finished => () => {   // online, after the line: always one player to a screen
     const s = race(1), karts = s.race.karts;
     inRoom(room(8));
-    const rows = karts.map((kart, i) => ({ kart, name: typed[(i + 1) % 3] || O.nameOf('m2'), color: '#ff4d6d', me: i === 7, finished, rank: i + 1, lap: 3, laps: 3, prog: 0.6, time }));
+    const rows = karts.map((kart, i) => ({ kart, who: { person: true, symbol: 'person', first: typed[(i + 1) % 3] || O.nameOf('m2'), second: RACERS[i].name, color: '#ff4d6d' }, me: i === 7, finished, rank: i + 1, lap: 3, laps: 3, prog: 0.6, time }));
     const h = s.huds[0]; h.root.classList.add('hud-after');
     new WatchPanel(h, { onStep() {}, onPick() {} }).render({ target: rows[2], rows, board: true, switchable: true, until: 88 });
-    for (const r of rows.slice(0, 2)) h.feed(`<b>${r.name}</b> finished 8th`, 1e6);
+    for (const r of rows.slice(0, 2)) h.feed(`<b>${nameHtml(r.who)}</b> finished 8th`, 1e6);
     s.touch?.root.classList.add('done');
   };
   for (const n of [1, 2, 3, 4]) {
@@ -276,6 +276,15 @@ async function fillWithLongest() {
       wants['race-' + n] = [['got you with ' + item, n], [bark, n], ['=th', n], [names[0], n * 2 + (field.find(([t]) => t === names[0])?.[1] || 0)], ...field.filter(([t]) => t !== names[0])];
     };
   }
+  // online: a friend who got you, under the longest name one can type, and a stranger, whose preset name is the small one
+  for (const [key, first, second] of [['race-friend', typed[0], names[0]], ['race-stranger', names[0], person]]) {
+    screens[key] = () => {
+      const h = race(1).huds[0], who = { symbol: 'person', first, second }; said(h); h.$.feed.replaceChildren();
+      for (const row of [`<b>${nameHtml(who)}</b> got you with ${item}`, `You stole ${item} from <b>${nameHtml(who)}</b>`]) h.feed(row, 1e6);
+      h._talkUntil = 0; h.talk(RACERS[0], bark, 1e6, who);
+    };
+    wants[key] = [[first, 3], [second, 1], ['got you with ' + item, 1], bark];
+  }
   screens['race-watch'] = watch(false); screens['race-watch-done'] = watch(true);
   // seven others on the board (the wide names go round from the second), the third of them on the card, the first two in the feed, and you
   wants['race-watch'] = [[typed[0], 3], [typed[1], 4], [person, 3], '=You', 'Watching', [' finished 8th', 2], 'Results in 1:28', '=th', ['3/3', 9]];
@@ -285,8 +294,8 @@ async function fillWithLongest() {
   // what the screens draw on canvases: the tags over the karts (every racer's, then every person's) and the shared picture
   window.__canvases = async () => {
     window.__textLog.length = 0;
-    const s = race(1), kv = s.view.karts.find(k => !k.kart.isPlayer);
-    for (const name of [...typed.filter(Boolean), ...HANDLE_TITLES.map(t => `${t} ${numbers}`)]) for (const away of [false, true]) O.drawTag(kv, name, '#ff4d6d', away);
+    race(1);
+    for (const name of [...typed.filter(Boolean), '雪のきつね🦊', 'الصقر', '🏎️'.repeat(16), ...HANDLE_TITLES.map(t => `${t} ${numbers}`)]) for (const symbol of ['person', 'kb', null]) for (const [first, second] of [[name, names[0]], [names[0], name]]) tagArt({ person: true, symbol, first, second, color: '#ff4d6d' });
     const tags = window.__textLog.splice(0).filter(r => r.ch <= 160 && r.text.trim().length > 2).map(r => ({ ...r, where: 'name tag' }));
     for (const t of trackNames) for (const racer of RACERS.slice(0, 3)) for (const o of [{ mode: 'race' }, { mode: 'race', estimated: true }, { mode: 'cup', cup, points: 60 }])
       await share.drawCard({ racer, rank: 8, fieldSize: 8, track: { id: trackId, name: t }, time, cc: 200, ...o });
@@ -406,7 +415,7 @@ async function screens() {
         if (opt.shots || faults.length) await page.screenshot({ path: join(outdir, `${name}-${tag.replace(/ /g, '-')}.jpg`), type: 'jpeg', quality: 80 });
       }
     }
-    if (place.name === 'computer' && !only) {
+    if (place.name === 'computer' && (!only || list.includes('race-friend'))) {
       const drawn = (await page.evaluate(() => window.__canvases())).filter(r => r.squash < 0.995 || r.off > 0 || r.offY > 0);
       for (const where of new Set(drawn.map(r => r.where))) {
         const list = drawn.filter(r => r.where === where).sort((a, b) => a.squash - b.squash || b.off + b.offY - a.off - a.offY), r = list[0]; bad++;

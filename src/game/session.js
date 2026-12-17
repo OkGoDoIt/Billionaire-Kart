@@ -6,7 +6,9 @@ import { RaceView } from '../render/raceview.js';
 import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
+import { whoIs } from './who.js';
 import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
+import { nameHtml } from '../ui/symbols.js';
 import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
@@ -42,6 +44,7 @@ export class RaceSession {
    * Online: config.net = { conn, room, me, NetRace } (NetRace is the class from src/net/netrace.js, which the
    * caller loads with import(), so the offline game never fetches it). Track, field, grid, laps, and seed then
    * come from room.race; the local players are the slots whose member is `me` (none: spectate on the TV camera).
+   * config.names and config.open say who drives which kart there (setPeople).
    */
   constructor(app, config) {
     this.app = app; this.config = config;
@@ -68,7 +71,8 @@ export class RaceSession {
     } else
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
-    this.view = new RaceView(app.gfx, this.race, def, { onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
+    this.setPeople(config.names, config.open);
+    this.view = new RaceView(app.gfx, this.race, def, { who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;
@@ -76,11 +80,11 @@ export class RaceSession {
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
     const n = this.race.players.length;
-    this.huds = this.race.players.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest }));
+    this.huds = this.race.players.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest, who: k => this.who(k) }));
     this.hudOf = new Map(this.race.players.map((k, i) => [k, this.huds[i]]));
     // three or four players share one field map and race clock, as in Mario Kart: on the board in the empty cell
     // when the grid leaves one (three on a two-by-two), otherwise small where the panes meet
-    this.board = n >= 3 ? new FieldBoard(app.ui, this.race) : null;
+    this.board = n >= 3 ? new FieldBoard(app.ui, this.race, k => this.who(k)) : null;
     // the split follows the window's shape, so the HUDs and the board move whenever it is laid out again
     this.view.onLayout = view => {
       const W = view.gfx.width, H = view.gfx.height;
@@ -133,6 +137,18 @@ export class RaceSession {
     else app.audio?.event('countdownStart', def);
   }
 
+  /** Who is at the wheel of each kart, for everything that names them. names (online): slot -> { name, color, away } of
+      every person in the race; open: a race with strangers. Called again when somebody goes, comes back, or changes their name. */
+  setPeople(names = null, open = false) {
+    this.names = names; this.open = open;
+    const race = { karts: this.race.karts, players: this.config.players, names, open };
+    this.whos = new Map(race.karts.map(k => [k, whoIs(k, race)]));
+    for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
+  }
+  who(k) { return this.whos.get(k); }
+  /** Whose racer talks: a computer driver's, and a friend's, under the friend's name. Not a stranger's, and not someone's on this screen. */
+  _talks(k) { return !k.isPlayer && (!k.human || (!!this.names && !this.open)); }
+
   /** Online: the session's settings come from the room. */
   _onlineConfig(config) {
     const { room, me } = config.net, rr = room.race, S = this.app.save?.settings || {};
@@ -151,21 +167,22 @@ export class RaceSession {
 
   skipIntro() { if (this.phase === 'intro') { this.view.intro.done = true; } }
 
-  _rivalLine(hud, racer, special, lines, ms) {
+  _rivalLine(hud, kart, special, lines, ms) {
+    const racer = kart.racer, who = this.who(kart);
     const heard = hud.heardLines || (hud.heardLines = new Set());
     if (special && !heard.has(special)) {
-      if (hud.talk(racer, special, ms)) heard.add(special);
-    } else hud.talk(racer, lines[Math.floor(Math.random() * lines.length)], ms);
+      if (hud.talk(racer, special, ms, who)) heard.add(special);
+    } else hud.talk(racer, lines[Math.floor(Math.random() * lines.length)], ms, who);
   }
 
   /** Split screen, first count: each player hears from the rival nearest them on the grid, a different rival for each
       player where the field allows, so every pane gets its own line from someone actually beside them. */
   _gridLines() {
-    const rivals = this.race.karts.filter(k => !k.isPlayer && !k.human), taken = new Set();   // online, other people's karts are not rivals with lines
+    const rivals = this.race.karts.filter(k => this._talks(k)), taken = new Set();
     for (const [k, hud] of this.hudOf) {
       const near = rivals.filter(r => !taken.has(r)).sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))[0];
       if (!near) continue;
-      taken.add(near); hud.talk(near.racer, near.racer.quote, 3200);
+      taken.add(near); hud.talk(near.racer, near.racer.quote, 3200, this.who(near));
     }
   }
 
@@ -174,14 +191,14 @@ export class RaceSession {
     this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);
     if (this.app.haptics?.native) { if (kind !== 'kart') this.app.haptics.race(e); else if (this.hudOf.has(kart)) this.app.haptics.kart(kart.playerIndex, e, kart); }   // the app's own feel for this moment (src/platform/haptics.js)
-    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
+    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)], named = k => `<b>${nameHtml(this.who(k))}</b>`;
     if (kind === 'kart') {
       const hud = this.hudOf.get(kart);
       if (hud) {
         hud.onKartEvent(e);
         // a track can have something to say as each lap starts (the reservoir at Datacenter Dash, for one)
         // overtaken: the one who just went by has a word, now and then
-        if (e.type === 'rankDown' && this.race.time > 6 && !kart.finished && Math.random() < 0.45) { const passer = this.race.order[kart.rank - 2]; if (passer && !passer.isPlayer && !passer.human) this._rivalLine(hud, passer.racer, RIVAL_PASS[passer.racer.id]?.[kart.racer.id], passer.racer.barks.pass, 2600); }
+        if (e.type === 'rankDown' && this.race.time > 6 && !kart.finished && Math.random() < 0.45) { const passer = this.race.order[kart.rank - 2]; if (passer && this._talks(passer)) this._rivalLine(hud, passer, RIVAL_PASS[passer.racer.id]?.[kart.racer.id], passer.racer.barks.pass, 2600); }
         if (e.type === 'lap' && e.data > 1 && e.data <= this.race.laps && this.def.lapNotes?.[e.data - 2]) hud.feed(this.def.lapNotes[e.data - 2], 4200);
         const p = kart.playerIndex;
         const guide = !this.autopilots && this.guides[p];
@@ -208,16 +225,16 @@ export class RaceSession {
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
         // on the first count, whoever starts on pole says their piece
-        if (!this._poleSpoke) { this._poleSpoke = true; const pole = this.race.order[0] || this.race.karts[0]; if (this.huds.length > 1) this._gridLines(); else if (pole && !pole.isPlayer && !pole.human) for (const h of this.huds) h.talk(pole.racer, pole.racer.quote, 3200); }
+        if (!this._poleSpoke) { this._poleSpoke = true; const pole = this.race.order[0] || this.race.karts[0]; if (this.huds.length > 1) this._gridLines(); else if (pole && this._talks(pole)) for (const h of this.huds) h.talk(pole.racer, pole.racer.quote, 3200, this.who(pole)); }
       }
       else if (e.type === 'go') for (const h of this.huds) h.countdown(0);
       else if (e.type === 'kartHit') {
         const { by, victim, with: w } = e.data, name = ITEMS[w]?.name || (w === 'star' ? 'Hype Cycle' : w === 'squash' ? 'a full-size kart' : w);
         const hv = this.hudOf.get(victim), hb = by && this.hudOf.get(by);
         // the one who got hit sees it shouted across the screen, then hears about it from whoever did it
-        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(`<b>${by.racer.name}</b> got you with ${name}`); if (!by.isPlayer && !by.human) hv.talk(by.racer, pick(by.racer.barks.taunt)); } }
-        if (hb && by !== victim) { this._hitStop(0.05); hb.feed(`You got <b>${victim.racer.name}</b> with ${name}`); if (!victim.isPlayer && !victim.human) this._rivalLine(hb, victim.racer, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
-      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(`You stole ${ITEMS[e.data.id].name} from <b>${e.data.from.racer.name}</b>`); }
+        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(`${named(by)} got you with ${name}`); if (this._talks(by)) hv.talk(by.racer, pick(by.racer.barks.taunt), 3000, this.who(by)); } }
+        if (hb && by !== victim) { this._hitStop(0.05); hb.feed(`You got ${named(victim)} with ${name}`); if (this._talks(victim)) this._rivalLine(hb, victim, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
+      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(`You stole ${ITEMS[e.data.id].name} from ${named(e.data.from)}`); }
       // the suit has arrived over the leader: their feed says so, in terms — the hover is the warning window
       else if (e.type === 'blueArrive') {
         const target = e.data.target, h = this.hudOf.get(target);

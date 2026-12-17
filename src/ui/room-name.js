@@ -5,6 +5,7 @@ import { h } from './menus.js';
 import P from '../platform/platform.js';
 import { primaryInput } from '../platform/device.js';
 import { keepInView } from './typing.js';
+import { controllerName } from './controller-name.js';
 import { roomNameOf } from '../platform/rooms.js';
 import { request } from '../platform/bridge.js';
 
@@ -13,7 +14,7 @@ const tidy = text => text.replace(/\s+/g, ' ').trim();
 
 /** `row`: the player's row; `send(name)` tells the room. Gives { el, btn, draw(preset name), done() }. */
 export function roomName(M, { row, save, send }) {
-  let preset = '', typing = false, pressed = false, timer = null, view = null;
+  let preset = '', typing = false, pressed = false, timer = null, view = null, keyboard = null;
   const shown = h('span', { class: 'ol-name', onclick: () => start() });
   /* Safari offers the player's contact card, home address and all, to any field that a word in or around it makes look like
      part of one ("name", the City in Charter City), whatever autocomplete says. A search field is never part of one. */
@@ -60,6 +61,7 @@ export function roomName(M, { row, save, send }) {
     field.focus({ preventScroll: true }); field.select(); fit(); offer();
   };
   const done = () => {
+    keyboard?.close(); keyboard = null;
     if (!typing) return;
     typing = false;
     field.list?.remove(); field.removeAttribute('list');
@@ -81,14 +83,26 @@ export function roomName(M, { row, save, send }) {
 
   /* An app's own keyboard: over the whole screen, and it hands the name back (Apple TV), or over the field and typing into
      it (a Steam Deck), and then only for a controller: anyone else there has keys or a touchscreen. */
+  const byPad = () => {
+    if (!btn.isConnected || keyboard) return;
+    keyboard = controllerName(M, roomNameOf(save), MAX, value => {
+      keyboard = null;
+      if (value !== undefined) { field.value = value; tell(); draw(preset); }
+      if (btn.isConnected) M.focus(btn, false);
+    });
+  };
   const open = async () => {
-    const over = P.form !== 'tv', own = P.has('textInput') && (!over || (M.keyClick && primaryInput() === 'pad'));
+    const over = P.form !== 'tv', pad = M.keyClick && primaryInput() === 'pad';
+    const own = P.has('textInput') && (!over || pad);
+    if (pad && over && !own) return byPad();
     if (!own || over) start();
     if (!own) return;
     const r = (over ? field : row).getBoundingClientRect();
     const answer = await P.textInput({ title: 'Your name', value: over ? field.value : roomNameOf(save), maxLength: MAX, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
-    if (answer.ok && typeof answer.value.value === 'string') { field.value = answer.value.value; field.value = field.value.slice(0, MAX); tell(); draw(preset); }
+    if (!btn.isConnected || (over && !typing)) return;
+    if (answer.ok && typeof answer.value?.value === 'string') { field.value = answer.value.value; field.value = field.value.slice(0, MAX); tell(); draw(preset); }
     done();
+    if (over && pad && !answer.ok && ['unsupported', 'unavailable'].includes(answer.error?.code)) byPad();
   };
-  return { el: shown, btn, draw, done };
+  return { el: shown, btn, draw, done: () => { sizes.disconnect(); done(); } };
 }

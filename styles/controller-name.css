@@ -1,0 +1,20 @@
+/* Controller-only name entry uses the keys from Join a room. Fit a complete keyboard above the safe areas. */
+dialog.panel.name-pad {
+  --key: min(calc((100vw - var(--safe-l) - var(--safe-r)) / 12.65), calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 9.5), 66px);
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) - 8px);
+  color: white; margin: auto; padding: calc(var(--key) * .42); border-radius: calc(var(--key) * .4);
+  max-width: calc(100% - var(--safe-l) - var(--safe-r) - 8px); pointer-events: auto;
+}
+.name-pad::backdrop { background: rgba(7, 9, 25, .76); }
+.menu-screen .name-pad h2 { text-align: center; font-size: calc(var(--key) * .57); }
+.name-pad .name-line {
+  display: flex; align-items: center; border-radius: calc(var(--key) * .2); margin: calc(var(--key) * .2) 0 calc(var(--key) * .36);
+  height: var(--key); background: var(--ink); padding: 0 calc(var(--key) * .26); font: 800 calc(var(--key) * .46) var(--body);
+}
+.name-pad output { white-space: pre; }
+.name-pad output::after { content: ''; display: inline-block; height: 1em; width: .08em; margin-left: .06em; background: var(--gold); vertical-align: middle; }
+.name-pad .key-count { margin-left: auto; font-size: .75em; opacity: .8; }
+.name-keys { display: grid; grid-template-columns: repeat(10, var(--key)); gap: calc(var(--key) * .12); }
+.name-keys .ol-key { width: 100%; height: var(--key); font: 700 calc(var(--key) * .49) var(--body); padding: 0; }
+.name-keys .ol-key:nth-last-child(-n+5) { background: var(--gold); font-size: calc(var(--key) * .42); }
+.name-keys .ol-key.finish { background: linear-gradient(180deg, #7dffc9, #2ee6a6); }

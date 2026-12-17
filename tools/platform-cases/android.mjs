@@ -12,11 +12,17 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   await page.waitForFunction(() => BK.gfx.thrifty, null, { timeout: 15000 });
   ok(await thrifty(page), 'Battery mode, chosen before the game was up, draws less from the start');
   await deliver(page, 'app.gameMode', { mode: 'standard' }); ok(!await thrifty(page), 'back to Standard: everything is drawn again');
+  await page.evaluate(() => BK.gfx.applyQuality('medium'));
+  await deliver(page, 'app.gameMode', { mode: 'performance' });
+  ok(await page.evaluate(() => !BK.gfx.thrifty && !BK.gfx.bloom.enabled), 'Performance keeps resolution and skips bloom');
+  await page.evaluate(() => BK.gfx.applyQuality('high'));
+  ok(await page.evaluate(() => !BK.gfx.bloom.enabled), 'Performance survives a quality rebuild');
   await deliver(page, 'device.power', { thermal: 'serious', lowPower: false }); ok(await thrifty(page), 'too hot draws less');
   await page.evaluate(() => BK.app.save.set('quality', 'high')); await wait(page, 1200);
-  ok(!await thrifty(page), 'a Graphics setting of the player’s own stays as it is');
+  ok(!await thrifty(page) && await page.evaluate(() => BK.gfx.bloom.enabled), 'a Graphics setting of the player’s own stays as it is');
   await page.evaluate(() => BK.app.save.set('quality', 'auto'));
   await deliver(page, 'device.power', { thermal: 'nominal', lowPower: false });
+  await deliver(page, 'app.gameMode', { mode: 'standard' });
 
   await toMain(page);
   const look = () => page.evaluate(() => { const e = BK.app.menus.screen.el; return { x: e.style.translate, s: e.style.scale }; });
@@ -54,5 +60,9 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'screen.frameRate'), null, { timeout: 40000 }).catch(() => {});
   const asked = (await posts(page)).filter(m => m.cmd === 'screen.frameRate');
   ok(asked.length === 1 && asked[0].args.hz === 60, 'a race that keeps missing the screen’s rate asks for 60, once');
+  await deliver(page, 'app.gameMode', { mode: 'performance' });
+  await deliver(page, 'app.gameMode', { mode: 'performance' });
+  ok((await posts(page)).filter(m => m.cmd === 'screen.frameRate').map(m => m.args.hz).join() === '60,0',
+    'switching to Performance retries the fast display once');
   await clean(c, 'an Android app');
 }

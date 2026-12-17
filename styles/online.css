@@ -2,6 +2,8 @@
    Everything here is layout over the menu's own pieces (.panel, .card, .chip, .btn, .join-slot,
    .res-table): the same tokens, borders, and shadows, arranged for rooms, picks, and results. */
 
+@import url("./controller-name.css");
+
 /* ---------- shared ---------- */
 [class*="screen-online"] [hidden] { display: none !important; }
 .ol-line { font-weight: 600; font-size: calc(var(--u) * 2); text-align: center; opacity: 0.92; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }

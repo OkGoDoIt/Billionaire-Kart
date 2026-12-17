@@ -143,7 +143,7 @@ if (shell) {
     doubled = new Set((Array.isArray(d.hide) ? d.hide : []).filter(v => typeof v === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/i.test(v)).map(v => v.toLowerCase()));
     nativePads = (Array.isArray(d.pads) ? d.pads : []).filter(p => p && Number.isInteger(p.slot) && p.slot >= 0 && p.slot < PADS).slice(0, PADS).map(p => ({
       slot: p.slot, name: typeof p.name === 'string' ? p.name.slice(0, 120) : '', vendor: hex4(p.vendor), product: hex4(p.product),
-      rumble: p.rumble === true, family: FAMILIES.includes(p.family) ? p.family : 'other',
+      lowBattery: p.lowBattery === true, rumble: p.rumble === true, family: FAMILIES.includes(p.family) ? p.family : 'other',
     }));
     mapCache.clear();
   });

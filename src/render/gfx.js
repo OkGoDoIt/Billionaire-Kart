@@ -242,12 +242,12 @@ export class Gfx {
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
     /* A change of tier changes how many samples the buffers have and whether bloom runs. The passes stay: building
        them again threw their seven shaders away and compiled them again. */
-    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom && !this.thrifty; return; }
+    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom && !this.thrifty && !this.performanceMode; return; }
     const composer = this.composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.6, 1.25);
-    this.bloom.enabled = q.bloom && !this.thrifty; composer.addPass(this.bloom);
+    this.bloom.enabled = q.bloom && !this.thrifty && !this.performanceMode; composer.addPass(this.bloom);
     this.grade = new GradePass(); composer.addPass(this.grade);
     this.output = new OutputPass(); composer.addPass(this.output);
   }
@@ -292,12 +292,13 @@ export class Gfx {
     this.width = 0; this.renderWidth = 0; this.resize();
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
-  /** Draw less, for a phone that is hot or saves its battery (src/platform/power.js): six tenths of the pixels, and no bloom.
-      The tier stays the one it is, so nothing is built again and it can be switched in the middle of a race. */
-  thrift(on) {
-    if (on === !!this.thrifty) return;
-    this.thrifty = on; this.bloom.enabled = this.q.bloom && this.built.bloom && !on;
-    this.resizePending = true;
+  /** Under heat or battery pressure, draw six tenths of the pixels without bloom. Performance mode
+      keeps full resolution and spends the bloom budget on frames. Neither needs a new composer. */
+  thrift(on, performanceMode = false) {
+    if (on === !!this.thrifty && performanceMode === !!this.performanceMode) return;
+    if (on !== !!this.thrifty) this.resizePending = true;
+    this.thrifty = on; this.performanceMode = performanceMode;
+    this.bloom.enabled = this.q.bloom && this.built.bloom && !on && !performanceMode;
   }
   /** How the frames come: the average gap and the screen's own, in ms. */
   get pace() { return { frame: this._ft, beat: this._vsync }; }

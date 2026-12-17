@@ -152,8 +152,9 @@ jobs:
           retention-days: 7
 
   # JVM unit tests and a debug APK. The Gradle build assembles the bundled game itself (task buildSite runs
-  # tools/build-site.mjs --stamp). The release variant is built too, so R8 minification and lintVitalRelease run on
-  # every change; with no keystore configured it is unsigned and not uploaded. No emulator.
+  # tools/build-site.mjs --stamp). The releases of both flavors are built too, so R8 minification and lintVital run on
+  # every change, and the edition for Google Play passes its quick check; with no keystore configured they are unsigned
+  # and not uploaded. No emulator.
   android:
     name: Android
     runs-on: ubuntu-latest
@@ -187,13 +188,13 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Unit tests, debug APK, and release build
-        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+        run: ./gradlew --no-daemon --console=plain :app:testDirectDebugUnitTest :app:assembleDirectDebug :app:assembleDirectRelease :app:assemblePlayRelease
 
       - name: Upload the APK (debug)
         uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
-          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/android/app/build/outputs/apk/direct/debug/app-direct-debug.apk
           retention-days: 7
 
       - name: Upload the test reports

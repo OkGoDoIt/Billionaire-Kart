@@ -225,12 +225,12 @@ export class Gfx {
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
     /* A change of tier changes how many samples the buffers have and whether bloom runs. The passes stay: building
        them again threw their seven shaders away and compiled them again. */
-    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom; return; }
+    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom && !this.thrifty; return; }
     const composer = this.composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.6, 1.25);
-    this.bloom.enabled = q.bloom; composer.addPass(this.bloom);
+    this.bloom.enabled = q.bloom && !this.thrifty; composer.addPass(this.bloom);
     this.grade = new GradePass(); composer.addPass(this.grade);
     this.output = new OutputPass(); composer.addPass(this.output);
   }
@@ -275,6 +275,15 @@ export class Gfx {
     this.width = 0; this.renderWidth = 0; this.resize();
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
+  /** Draw less, for a phone that is hot or saves its battery (src/platform/power.js): six tenths of the pixels, and no bloom.
+      The tier stays the one it is, so nothing is built again and it can be switched in the middle of a race. */
+  thrift(on) {
+    if (on === !!this.thrifty) return;
+    this.thrifty = on; this.bloom.enabled = this.q.bloom && this.built.bloom && !on;
+    this.resizePending = true;
+  }
+  /** How the frames come: the average gap and the screen's own, in ms. */
+  get pace() { return { frame: this._ft, beat: this._vsync }; }
   /** Finish a tier change that was made live. For when the screen is covered: a race is about to be built. */
   settle() { if (this.built !== this.q) this.applyQuality(this.qualityName); }
 
@@ -283,7 +292,7 @@ export class Gfx {
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
     const fit = q => Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
     // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
-    const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr);
+    const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr) * (this.thrifty ? 0.77 : 1);
     const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;
     if (windowChanged) {
       this.width = w; this.height = h; this.pixelRatio = pr;

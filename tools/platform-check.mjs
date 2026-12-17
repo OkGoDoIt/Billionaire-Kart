@@ -996,12 +996,14 @@ async function awayCases() {
 }
 
 const SKIP = Symbol('skip');
+const android = async () => (await import('./platform-cases/android.mjs')).androidCases({ open, ok, posts, wait, toMain, clean, racing });
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
+  if (ONLY === 'android') { await android(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -2379,6 +2381,7 @@ try {
   }
   await nameCases();
   await pickCases();
+  await android();
   await servicesCases();
   await menubarCases();
   await awayCases();

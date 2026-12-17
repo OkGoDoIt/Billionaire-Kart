@@ -38,6 +38,8 @@ data class ShellConfig(
     val startPath: String,
     val debug: Boolean,
     val minWebViewMajor: Int,
+    /** Start the web engine ahead of the first WebView; debug builds can go without, to compare. */
+    val earlyEngine: Boolean = true,
 ) {
     /** Exact origins the bridge and the navigation lock accept (3.4). */
     val allowedOrigins: Set<String> = setOf(Origins.BUNDLED) // the only place a page of the game ever comes from
@@ -62,8 +64,9 @@ data class ShellConfig(
                 intent.getStringExtra("bkStartPath")?.let { if (it.isEmpty() || it.startsWith("/")) startPath = it }
                 if (intent.hasExtra("bkMinWebView")) minWebView = intent.getIntExtra("bkMinWebView", MIN_WEBVIEW_MAJOR)
             }
+            val early = intent?.getBooleanExtra("bkEarlyEngine", true) ?: true
             if (!Origins.isDebugLive(live)) live = Origins.RELEASE_LIVE
-            return ShellConfig(live, gameFrom, updates && gameFrom == null, startPath, true, minWebView)
+            return ShellConfig(live, gameFrom, updates && gameFrom == null, startPath, true, minWebView, early)
         }
     }
 }

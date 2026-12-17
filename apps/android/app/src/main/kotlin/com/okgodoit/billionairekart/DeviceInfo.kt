@@ -137,7 +137,7 @@ class DeviceInfo(private val context: Context, private val versions: GameVersion
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
     private fun lastExit(): Map<String, Any>? {
         val e = activities().getHistoricalProcessExitReasons(context.packageName, 0, 16).firstOrNull { it.processName == context.packageName } ?: return null
-        return exit(e.reason, e.importance)?.let { mapOf("reason" to it, "at" to e.timestamp) }
+        return exit(e.reason, e.importance, e.description)?.let { mapOf("reason" to it, "at" to e.timestamp) }
     }
 
     /**
@@ -213,14 +213,19 @@ class DeviceInfo(private val context: Context, private val versions: GameVersion
          * Why the process before this one ended; null when Android's reason says nothing about the game. An app that nobody
          * is looking at is closed for its memory all the time, so that is a normal end.
          */
-        fun exit(reason: Int, importance: Int): String? = when (reason) {
+        fun exit(reason: Int, importance: Int, description: String? = null): String? = when (reason) {
             ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash"
             ApplicationExitInfo.REASON_ANR -> "anr"
             ApplicationExitInfo.REASON_LOW_MEMORY ->
                 if (importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) "memory" else "normal"
             ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED,
             ApplicationExitInfo.REASON_PERMISSION_CHANGE, ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "normal"
+            // Android 17 ends an app that passes a memory limit: by this name from its second quarterly release on, before
+            // that only in words. (Too new for the SDK this is built with.)
+            REASON_MEMORY_LIMITER -> "memory"
+            ApplicationExitInfo.REASON_OTHER -> if (description?.contains("MemoryLimiter") == true) "memory" else null
             else -> null
         }
+        private const val REASON_MEMORY_LIMITER = 17
     }
 }

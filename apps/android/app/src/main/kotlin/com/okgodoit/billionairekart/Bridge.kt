@@ -30,8 +30,10 @@ class Bridge(
     private val host: Host,
 ) {
     interface Host {
-        /** The fields of `BKShell` other than v, mode, post and listen, as of now. */
+        /** The fields of `BKShell` other than v, mode, post, listen, and save, as of now. */
         fun snapshot(): JSONObject
+        /** `BKShell.save` as JSON text: it is the big one, and the store has it ready. */
+        fun save(): String
         /** A notice (id == null) or a request from the main frame of [origin]. Return true when handled. */
         fun onCommand(cmd: String, args: JSONObject, id: Long?, origin: String): Boolean
     }
@@ -70,7 +72,7 @@ class Bridge(
         if (!supported || detached) return
         main.removeCallbacks(reinstall)
         script?.remove()
-        script = WebViewCompat.addDocumentStartJavaScript(webView, buildScript(host.snapshot()), allowedOrigins)
+        script = WebViewCompat.addDocumentStartJavaScript(webView, buildScript(host.snapshot(), host.save()), allowedOrigins)
     }
 
     /** Re-installs the script one second from now (after store writes; coalesces bursts). */
@@ -185,7 +187,7 @@ class Bridge(
     }
 
     /** The document-start script. Its first lines return unless this is the top frame of an allowed origin. */
-    private fun buildScript(snapshot: JSONObject): String {
+    private fun buildScript(snapshot: JSONObject, save: String): String {
         val allowed = org.json.JSONArray(allowedOrigins.toList()).toString()
         return """
 (function () {
@@ -204,7 +206,9 @@ class Bridge(
     v: 1, platform: s.platform, os: s.os, form: s.form, store: s.store,
     shellVersion: s.shellVersion, shellBuild: s.shellBuild, caps: s.caps, units: s.units || null,
     mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
-    bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: s.save, insets: s.insets, problems: s.problems || [], trail: s.trail || null,
+    bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: $save, insets: s.insets,
+    problems: s.problems || [], trail: s.trail || null,
+    otherAudio: s.otherAudio === true, suggestedName: s.suggestedName || null,
     post: function (m) { nat.postMessage(String(m)); },
     listen: function (f) { fn = f; while (q.length) give(q.shift()); }
   };

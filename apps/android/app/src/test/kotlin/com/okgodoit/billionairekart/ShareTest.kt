@@ -50,6 +50,11 @@ class ShareTest {
         for (r in listOf("shared", "cancelled", "saved")) assertEquals("{\"result\":\"$r\"}", Share.Outcome(r).value().toString())
     }
 
+    @Test fun onlyAWebLinkIsALink() {
+        assertEquals("https://x.example/r/BCDF", Share.shareLink(" https://x.example/r/BCDF "))
+        for (bad in listOf(null, "", "javascript:alert(1)", "http://x.example/", "bkart://open/")) assertNull(Share.shareLink(bad))
+    }
+
     @Test fun theTextCarriesTheLink() {
         assertEquals("Join my room: BCDF\nhttps://x.example/?room=BCDF", Share.shareText("Join my room: BCDF", "https://x.example/?room=BCDF"))
         assertEquals("https://x.example/s/abc", Share.shareText(null, "https://x.example/s/abc"))

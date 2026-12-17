@@ -176,7 +176,7 @@
       ["'WEWORK MEMORIAL'", "'WEWERE MEMORIAL'"]
     ],
     "src/ui/online.js": [
-      ["'Google Play'", "'the App Store'"]
+      ["'Google Play'", "''"]
     ],
     "src/models/props-mars-colony.js": [
       ["  face.add('face', box(len, s * 0.2, 1.0, 0.3, 2), { r: [0, 0, -Math.PI / 4] });\n  face.add('face', box(len * 0.98, s * 0.09, 1.1, 0.2, 2), { r: [0, 0, Math.PI / 4] });\n  rim.add('rim', box(len + 0.8, s * 0.2 + 0.8, 0.8, 0.3, 1), { p: [0, 0, -0.45], r: [0, 0, -Math.PI / 4] });\n  rim.add('rim', box(len * 0.98 + 0.8, s * 0.09 + 0.8, 0.8, 0.2, 1), { p: [0, 0, -0.45], r: [0, 0, Math.PI / 4] });\n", "  const flat = [Math.PI / 2, 0, 0], ring = { r: [0, 0, 0.38], s: [1, 0.3, 1] };\n  face.add('face', cyl(s * 0.3, s * 0.3, 1.0, 36), { r: flat });\n  face.add('face', torus(len * 0.4, s * 0.06, 8, 44), { ...ring, p: [0, 0, 1.5] });\n  rim.add('rim', cyl(s * 0.3 + 0.5, s * 0.3 + 0.5, 0.8, 36), { p: [0, 0, -0.45], r: flat });\n  rim.add('rim', torus(len * 0.4, s * 0.06 + 0.6, 8, 44), { ...ring, p: [0, 0, 0.3] });\n"]

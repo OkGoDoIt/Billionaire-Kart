@@ -74,7 +74,7 @@
 .btn.c4 { background: linear-gradient(180deg, #8dffd6, #2ee6a6); }
 .btn[hidden], .opt[hidden] { display: none; }
 /* a cup to go on with: first on the menu, as wide as the menu, with the cup's emblem */
-.main-nav .btn.cup-on { position: relative; flex-direction: column; justify-content: center; gap: 0; padding-left: calc(var(--u) * 9.4); }   /* (styles/online.css has buttons with an icon in a row) */
+.main-nav .btn.big.cup-on { position: relative; flex-direction: column; justify-content: center; gap: 0; padding-left: calc(var(--u) * 9.4); }   /* (styles/online.css has buttons with an icon in a row) */
 .cup-on .btn-ico { position: absolute; left: calc(var(--u) * 1.9); top: 50%; transform: translateY(-50%); } .cup-on .btn-ico img { display: block; width: calc(var(--u) * 6.2); height: calc(var(--u) * 6.2); object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 0.35) 0 rgba(0,0,0,0.3)); }
 @media (orientation: landscape) {
   .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; width: calc(var(--u) * 74); }   /* down the first column, then the second: Down from Grand Prix is still Quick Race */

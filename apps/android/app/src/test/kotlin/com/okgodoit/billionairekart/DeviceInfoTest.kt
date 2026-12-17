@@ -38,6 +38,7 @@ class DeviceInfoTest {
         assertEquals(listOf("normal", "normal", "normal", "normal"), all(cached, ApplicationExitInfo.REASON_LOW_MEMORY, ApplicationExitInfo.REASON_USER_REQUESTED,
             ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_PACKAGE_UPDATED))
         assertEquals(listOf(null, null, null), all(front, ApplicationExitInfo.REASON_UNKNOWN, ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_OTHER))
+        assertEquals("memory", DeviceInfo.exit(17, front)); assertEquals("memory", DeviceInfo.exit(ApplicationExitInfo.REASON_OTHER, front, "[MemoryLimiter:AnonSwap] 2 GB"))
     }
 
     @Test fun changesGoToAPageThatAskedOnceASecondAndTheLastStateGetsThrough() {

@@ -41,6 +41,9 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
             if (value == "race") { if (versions.stop()) checkAt = 0 } else if (value != null) check()
         }
 
+    /** Nothing a restart would interrupt, including a race whose pause menu is showing. */
+    val onMenu get() = phase == Phase.READY && (lastScreen == "title" || lastScreen == "main")
+
     private var watch: (() -> Unit)? = null
     private var nextCheck: (() -> Unit)? = null
     /** No check for a newer version before this time. */
@@ -156,7 +159,6 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
             versions.loading(versions.running)
             expect()
         }
-        val onMenu = phase == Phase.READY && (lastScreen == "title" || lastScreen == "main")
         if (awayMs >= LONG_AWAY_MS && onMenu && versions.pick().sha != versions.running.sha) return start("back after a while")
         check()
     }

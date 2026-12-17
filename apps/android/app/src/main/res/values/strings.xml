@@ -13,4 +13,37 @@
     <string name="stopped_button">Try again</string>
     <!-- DRAFT: replaces the button when the device has no store and no browser to open. -->
     <string name="update_no_store">Update %1$s in this device’s app store.</string>
+
+    <!-- DRAFT for the owner, all below. The menu under the app's icon: the game's own button words. -->
+    <string name="shortcut_friends">Race with Friends</string>
+    <string name="shortcut_quick">Quick Race</string>
+    <string name="shortcut_room">Back to room</string>
+    <!-- %1$s is the room as the game calls it: Sam’s room -->
+    <string name="shortcut_room_long">Back to %1$s</string>
+    <string name="shortcut_cup">Continue cup</string>
+    <!-- Continue Unicorn Cup, race 3 of 4 -->
+    <string name="shortcut_cup_long">Continue %1$s, race %2$d of %3$d</string>
+    <string name="shortcut_trial">Time Trial: %1$s</string>
+    <string name="shortcut_trial_best">Time Trial: %1$s, %2$s</string>
+
+    <!-- Notices about a friends' room while the player is in another app. %1$s is the room's four letters. -->
+    <string name="room_channel_open">Open room</string>
+    <string name="room_channel_news">Friends joining</string>
+    <string name="room_open">Room %1$s is open</string>
+    <string name="room_waiting">Waiting for friends</string>
+    <plurals name="room_here">
+        <item quantity="one">%1$d player here</item>
+        <item quantity="other">%1$d players here</item>
+    </plurals>
+    <string name="room_joined">%1$s joined your room</string>
+    <string name="room_joined_friend">A friend joined your room</string>
+    <string name="room_starting">The race is starting</string>
+
+    <!-- A button in Android's own share sheet. -->
+    <string name="share_copy">Copy link</string>
+
+    <!-- The download from the website: a newer app is there. -->
+    <string name="app_new_heading">New version</string>
+    <string name="app_new_line">Billionaire Kart %1$s is ready.</string>
+    <string name="app_new_later">Later</string>
 </resources>

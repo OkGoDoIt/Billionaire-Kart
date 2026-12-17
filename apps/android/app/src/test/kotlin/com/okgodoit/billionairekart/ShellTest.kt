@@ -129,6 +129,20 @@ class ShellTest {
         }
     }
 
+    @Test fun onlyAnIdleMenuCanRestartForAnUpdate() {
+        val s = Shell(versions(), "", Fake())
+        s.onNetwork(false); s.start(); s.lastScreen = "title"
+        assertFalse(s.onMenu)
+        s.onMessage("app.ready"); assertTrue(s.onMenu)
+        for (screen in listOf("race", "pause", "online", "onlinePause", "results", "options")) {
+            s.lastScreen = screen; s.onBackground()
+            assertFalse(screen, s.onMenu)
+            s.onForeground(1000); assertFalse(screen, s.onMenu)
+        }
+        s.lastScreen = "main"; assertTrue(s.onMenu)
+        s.onRendererGone(); assertFalse(s.onMenu)
+    }
+
     @Test fun aNewerVersionLoadsOnAMenuAfterALongTimeAwayAndWhenAsked() {
         val f = Fake(); val v = versions(fresh = false); val s = Shell(v, "", f)
         s.onNetwork(false); s.start(); s.onMessage("app.ready"); s.lastScreen = "main"

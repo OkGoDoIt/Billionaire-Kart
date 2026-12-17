@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.media.AudioManager
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
@@ -29,6 +30,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -49,6 +51,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -66,10 +69,15 @@ import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /**
  * The one screen: a full-screen WebView that runs the game from the device (docs/native/offline-updates.md), with the bridge (section 3), the native save, Back, immersive mode, lifecycle events,
@@ -89,7 +97,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var share: Share
     private lateinit var device: DeviceInfo
     private lateinit var problems: ProblemLog
+    private lateinit var power: Power
+    private lateinit var race: RaceMode
+    private lateinit var sound: Sound
+    private lateinit var rooms: RoomKeeper
+    private lateinit var shortcuts: Shortcuts
+    private lateinit var edition: Distribution
     private lateinit var cameraAsk: ActivityResultLauncher<String>
+    private lateinit var noticesAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
     /** Reload, on its screen while the load controller is stopped after repeated crashes (amendment 4). */
     private var reload: View? = null
@@ -111,9 +126,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var stoppedAt = 0L
     private var foreground = false
-    /** The page has been sent app.pause {inactive} (onPause, or the window lost focus to the shade or a dialog) and
-        not yet the matching app.resume: each pair is sent once, whichever of the two causes comes first. */
+    /** The page has been sent app.pause {inactive} and not yet the matching app.resume: each pair is sent once, however
+        many of [PauseWhy] come and go in between. */
     private var inactivePaused = false
+    private val pauseWhy = mutableSetOf<PauseWhy>()
+    /** The player does not see the game (onPause, or the shade or a dialog has the window's focus), or must not hear it
+        (a call, headphones pulled out). */
+    private enum class PauseWhy { WINDOW, SOUND }
     /** Between onStart and onStop (the activity can be seen). */
     private var started = false
     private val lastSideEffect = HashMap<String, Long>()
@@ -125,11 +144,22 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
     private var pendingCamera: PermissionRequest? = null
     private var racing = false
+    private var networkRace = false
+    /** What the page last asked of `screen.orientation`: a phone that is unfolded and closed again gets it back. */
+    private var wantedLock = "any"
+    /** A friend came into the room while the player was away, and a notice could have said so: ask once they are back. */
+    private var askForNotices = false
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             bridge.event("app.back")
         }
+        // Android 14 and later: the finger is still on its way, and the page shows where it leads
+        override fun handleOnBackStarted(backEvent: BackEventCompat) = preview("start", backEvent)
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) = preview("move", backEvent)
+        override fun handleOnBackCancelled() { bridge.event("app.backPreview", JSONObject().put("state", "cancel")) }
+        private fun preview(state: String, e: BackEventCompat) = bridge.event("app.backPreview", JSONObject().put("state", state)
+            .put("p", Math.round(e.progress * 1000) / 1000.0).put("edge", if (e.swipeEdge == BackEventCompat.EDGE_RIGHT) "right" else "left"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,7 +168,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         super.onCreate(savedInstanceState)
         cfg = ShellConfig.from(intent)
         cameraAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> cameraAnswered(granted) }
+        noticesAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Log.i(TAG, "notices ${if (it) "allowed" else "not allowed"}") }
         enableEdgeToEdge()
+        volumeControlStream = AudioManager.STREAM_MUSIC
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -165,35 +197,115 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             return
         }
 
+        // what needs no web engine; the rest waits for it and for the disk, side by side ([begin])
+        haptics = Haptics(this, BuildConfig.DEBUG)
+        pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
+        pads.start()
+        share = Share(this, BuildConfig.DEBUG)
+        rooms = RoomKeeper(applicationContext)
+        power = Power(applicationContext, send = { ev, data -> if (webView != null) bridge.event(ev, data) }, changed = { race.apply() })
+        race = RaceMode(this, power) { webView }
+        power.start()
+        sound = Sound(applicationContext, onOther = ::otherMusic, onPause = { if (it) pauseInactive(PauseWhy.SOUND) else resumeInactive(PauseWhy.SOUND) })
+        // a TV's game mode: no picture processing between the kart and the eye, for as long as the game is up
+        if (form == "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setPreferMinimalPostProcessing(true)
+
+        var waiting = 2
+        val ready = { if (--waiting == 0 && !destroyed) begin(savedInstanceState) }
+        saveWriter.execute {
+            val shippedList = try { assets.open("site/bundle.json").use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
+            val saves = SaveStore(File(filesDir, "save"), saveWriter)
+            val copies = GameVersions(shippedList, File(noBackupFilesDir, "game"), cfg.liveOrigin, cfg.updates,
+                post = { fn -> main.post { if (!destroyed) fn() } }, log = { Log.i(TAG, it) })
+            main.post { store = saves; versions = copies; ready() }
+        }
+        startEngine(ready)
+    }
+
+    /**
+     * Starts the web engine without holding up the main thread more than it must. Nothing else of android.webkit may be
+     * used before [done]. If it cannot be started this way, or says nothing for long, the first WebView starts it, as it
+     * always did.
+     */
+    private fun startEngine(done: () -> Unit) {
+        var told = false
+        val once = { if (!told) { told = true; done() } }
+        if (!cfg.earlyEngine) { main.post(once); return }
+        try {
+            val config = WebViewStartUpConfig.Builder { task -> thread(name = "webview-start") { task.run() } }.build()
+            WebViewCompat.startUpWebView(applicationContext, config, object : WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> {
+                override fun onResult(result: WebViewStartUpResult) = once()
+                override fun onError(error: WebViewStartupException) { Log.w(TAG, "web engine: ${error.message}"); once() }
+            })
+            main.postDelayed({ once() }, ENGINE_WAIT_MS)
+        } catch (e: Exception) {
+            Log.w(TAG, "web engine: ${e.message}")
+            main.post(once)
+        }
+    }
+
+    /** The engine and the files are there: the first page. */
+    private fun begin(saved: Bundle?) {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        store = SaveStore(File(filesDir, "save"), saveWriter)
-        val shippedList = try { assets.open("site/bundle.json").use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
-        versions = GameVersions(shippedList, File(noBackupFilesDir, "game"), cfg.liveOrigin, cfg.updates,
-            post = { fn -> main.post { if (!destroyed) fn() } }, log = { Log.i(TAG, it) })
         site = SiteAssets(assets, versions, cfg)
         bundledBuild = versions.shipped.sha
         serviceWorkerClient()
         shell = Shell(versions, cfg.startPath, effects)
         networkUp = watchNetwork()
         shell.onNetwork(connected)
-        haptics = Haptics(this, BuildConfig.DEBUG)
-        pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
-        pads.start()
-        share = Share(this, BuildConfig.DEBUG)
         device = DeviceInfo(applicationContext, versions) { state -> if (webView != null) bridge.event("device.changed", state) }
+        shortcuts = Shortcuts(applicationContext, site::file)
+        edition = Distribution(this, object : DistributionHost {
+            override val racing get() = shell.lastScreen == "race"
+            override val onTitle get() = foreground && shell.onMenu
+            override val metered get() = versions.metered
+            override val origin get() = cfg.liveOrigin
+            override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
+            override fun offer(line: String, yes: () -> Unit, no: () -> Unit) = showOffer(line, yes, no)
+            override fun open(link: String) { if (webView == null) launchUrl = link else deliverLink(Links.Link(link, "store")) }
+            override fun post(fn: () -> Unit) { main.post { if (!destroyed) fn() } }
+        })
         // A link opens once. The activity rebuilt after process death or a configuration change, or relaunched from
         // Recents, gets the original VIEW intent back: that link was already handled (or is long gone).
-        if (Links.isNewLaunch(savedInstanceState != null, intent.flags)) {
+        if (Links.isNewLaunch(saved != null, intent.flags)) {
             takeLink(intent, warm = false)
         } else if (intent.action == Intent.ACTION_VIEW) {
-            Log.i(TAG, "link: not reopened (${if (savedInstanceState != null) "restored" else "from Recents"})")
+            Log.i(TAG, "link: not reopened (${if (saved != null) "restored" else "from Recents"})")
             consumeLink()
         }
         problems = Problems.start(applicationContext, cfg, versions, form, saveWriter, main) { bridge.installScriptSoon() }
+        // Android closed the game while its player was away, sending the invitation: back into the same room
+        val room = saved?.getString(ROOM)
+        if (room != null && launchUrl == null && System.currentTimeMillis() < saved.getLong(ROOM_UNTIL)) {
+            Log.i(TAG, "link: back to the room")
+            launchUrl = roomLink(room)
+        }
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
+        if (started) watchScreenshots(true) // onStart usually ran before the engine finished
+        else { // left again within the blink of the start
+            problems.state("background")
+            webView?.onPause()
+            stoppedAt = SystemClock.elapsedRealtime()
+            shell.onBackground()
+        }
         shell.start()
+    }
+
+    private fun roomLink(code: String) = cfg.liveOrigin + "/" + Room.back(code)
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::rooms.isInitialized) return
+        rooms.room?.let { outState.putString(ROOM, it.code); outState.putLong(ROOM_UNTIL, System.currentTimeMillis() + it.holdMs) }
+    }
+
+    /** Somebody else's music started or stopped while the game is up. */
+    private fun otherMusic(on: Boolean) {
+        if (webView == null) return // the first page's snapshot has it
+        bridge.event("audio.otherPlaying", JSONObject().put("on", on))
+        bridge.installScriptSoon()
     }
 
     // ---- WebView ----------------------------------------------------------------------------------------------------
@@ -226,6 +338,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         wv.webViewClient = Client()
         wv.webChromeClient = Chrome()
+        Hang.watch(wv, counts = { foreground && shell.phase == Shell.Phase.READY }) { Log.e(TAG, "the page does not answer: starting it again") }
         wv.setNetworkAvailable(networkUp)
         wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (racing) gestureExclusion() }
         root.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -262,12 +375,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             device.pageStarted()
             haptics.stop("new page")
             pads.stopAll("new page")
+            pads.lightsOff()
+            race.stop()
             back.isEnabled = false
             keepSplash = false
             committed = true
             denyCamera("new page")
             screenDefaults()
-            Log.i(TAG, "page committed: $url")
+            Log.i(TAG, "page committed: $currentOrigin")
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -299,6 +414,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             back.isEnabled = false
             // a link still waiting for the dead page's hello rides in the next page's snapshot instead
             bridge.queuedLink()?.let { launchUrl = it; Log.i(TAG, "link: for the next page (renderer gone before hello)") }
+            if (launchUrl == null) rooms.room?.let { launchUrl = roomLink(it.code); Log.i(TAG, "link: the next page goes back to the room") }
+            if (!started) rooms.pageGone()
             bridge.detach()
             root.removeView(view)
             view.destroy()
@@ -310,6 +427,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
             denyCamera("renderer gone")
             screenDefaults()
+            race.stop()
+            race.newView()
             if (!started) {
                 // In the background (the system takes a hidden renderer back under memory pressure): the new, empty
                 // WebView stays paused like the old one was, and the reload waits until the player comes back.
@@ -393,8 +512,20 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         // Controllers come and go while a page is open, and caps are read once per page: the page rumbles a pad
         // through the app only when pads.changed says it can, so announcing this with no pad connected changes nothing.
         caps.put("padRumble")
+        if (pads.hasLights) caps.put("padLights")
+        caps.put("rooms").put("audioMix").put("power").put("frameRate")
+        if (power.hasModes) caps.put("gameMode")
+        if (form != "tv") caps.put("shortcuts")
+        if (form != "tv" && shortcuts.canPin) caps.put("shortcuts.pin")
+        if (suggestedName != null) caps.put("suggestedName")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && form != "tv") caps.put("backPreview")
+        for (what in pickers.offered) caps.put("system.$what")
+        for (c in edition.caps) caps.put(c)
         return caps
     }
+
+    private val suggestedName: String? by lazy { PlayerName.suggested(this) }
+    private val pickers by lazy { Pickers(this, form) }
 
     /** The player cookie an earlier build of the app, which loaded the site, was given. */
     private val oldPlayer: String? by lazy {
@@ -415,16 +546,28 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         .put("bundledBuild", bundledBuild)
         .put("kept", versions.visiting != null)
         .put("launchUrl", launchUrl ?: JSONObject.NULL)
-        .put("save", store.snapshotJson())
         .put("insets", insetsCss)
         .put("problems", problems.pending())
         .put("trail", problems.lastTrail ?: JSONObject.NULL)
+        .put("otherAudio", sound.other)
+        .put("suggestedName", suggestedName ?: JSONObject.NULL)
+
+    override fun save(): String = store.snapshotJson()
 
     override fun onCommand(cmd: String, args: JSONObject, id: Long?, origin: String): Boolean {
         when (cmd) {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
                 shell.onMessage(cmd, args.optString("reason") + " " + args.optString("detail"))
+                if (cmd == "app.ready") {
+                    // A call or the shade may have arrived before there was a page to pause.
+                    if (pauseWhy.isNotEmpty()) {
+                        inactivePaused = true
+                        if (started) problems.state("inactive")
+                        bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+                    }
+                    if (shell.onMenu) edition.screen()
+                }
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
@@ -434,10 +577,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (cmd == "app.hello") {
                     bridge.event("screen.insets", insetsCss)
                     bridge.event("pads.changed", pads.table())
+                    power.tell()
                 }
             }
             "app.state" -> {
                 shell.lastScreen = args.optString("screen").ifEmpty { null }
+                // over the network: other players, or phones that steer a race on the TV
+                networkRace = args.opt("mode") == "online" || form == "tv"
+                if (started) race.screen(shell.lastScreen, networkRace)
+                if (shell.lastScreen != null) edition.screen()
                 if (scriptStale && shell.lastScreen != "race") {
                     scriptStale = false
                     Log.i(TAG, "snapshot refresh after the race")
@@ -447,6 +595,27 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "problems.taken", "problems.trail", "problems.sharing" -> problems.onCommand(cmd, args)
             "app.setBackHandling" -> back.isEnabled = args.optBoolean("on", false)
             "screen.orientation" -> orientation(args.opt("lock") as? String ?: return true)
+            "screen.frameRate" -> race.cap((args.opt("hz") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return true)
+            "room.state" -> rooms.state(Room.of(args.optJSONObject("room")))
+            "shortcuts.state" -> if (form != "tv") shortcuts.set(args)
+            "shortcut.pin" -> {
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                if (form == "tv" || !sideEffectAllowed(cmd)) return false
+                if (shortcuts.pin(args.optString("track"), args.optString("name"))) bridge.reply(reply, id, JSONObject().put("result", "asked"))
+                else bridge.error(reply, id, "failed", "not pinned")
+            }
+            "system.open" -> {
+                val reply = bridge.current ?: return true
+                if (id == null) return true
+                if (!sideEffectAllowed(cmd)) bridge.error(reply, id, "denied", "not now")
+                else if (pickers.open(args.optString("what"))) bridge.reply(reply, id, JSONObject())
+                else bridge.error(reply, id, "unsupported", "system.open")
+            }
+            "pad.light" -> {
+                val slot = (args.opt("slot") as? Number)?.toInt()?.takeIf { it in 0..7 } ?: return true
+                pads.light(slot, (args.opt("player") as? Number)?.toInt()?.takeIf { it in 1..4 }, PadLights.color(args.opt("color")))
+            }
             "screen.chrome" -> chrome(args.opt("racing") as? Boolean ?: return true)
             "screen.keepAwake" -> keepAwake(args.opt("on") as? Boolean ?: return true)
             "share.open", "media.saveImage" -> {
@@ -493,6 +662,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (args.length() > 0) bridge.error(reply, id, "invalid", cmd)
                 else device.answer(ViewCompat.getDisplay(root)?.let { d -> d.supportedModes.maxOfOrNull { it.refreshRate } }) { if (webView != null) bridge.reply(reply, id, it) }
             }
+            "device.now" -> {
+                val reply = bridge.current ?: return true
+                if (id != null) bridge.reply(reply, id, JSONObject().put("mode", power.mode).put("thermal", power.thermal).put("lowPower", power.lowPower).put("form", form))
+            }
             "update.get" -> {
                 if (!versions.enabled) return false
                 val reply = bridge.current ?: return true
@@ -509,7 +682,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                         told = now
                         bridge.event("update.progress", JSONObject().put("done", done).put("total", total))
                     }
-                }) { result -> if (webView != null) bridge.reply(reply, id, JSONObject().put("result", result)) }
+                }) { result ->
+                    if (webView != null) bridge.reply(reply, id, JSONObject().put("result", result))
+                    if (result == "store") edition.needed() // only a newer app can go online
+                }
             }
             "update.use" -> {
                 val link = if (args.has("url")) Links.liveLink(args.opt("url") as? String, cfg.liveOrigin) else null
@@ -528,7 +704,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                     else -> bridge.error(reply, id, "denied", "not now")
                 }
             }
-            else -> return false
+            else -> {
+                val reply = bridge.current ?: return false
+                return edition.command(cmd, args) { value -> if (id != null && webView != null) bridge.reply(reply, id, value) }
+            }
         }
         return true
     }
@@ -584,7 +763,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             Log.i(TAG, "link: ignored ${intent.data?.scheme}://${intent.data?.host} link")
             return
         }
-        Log.i(TAG, "link: ${link.url.take(200)} (${link.source}, ${if (warm) "warm" else "cold"})")
+        Log.i(TAG, "link: received (${link.source}, ${if (warm) "warm" else "cold"})")
         if (!warm || webView == null) {
             launchUrl = link.url
             return
@@ -674,6 +853,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      * across a black screen.
      */
     private fun orientation(lock: String) {
+        wantedLock = lock
         if (form != "phone") return
         val want = if (lock == "landscape" && !isInMultiWindowMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -792,34 +972,47 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onStart() {
         super.onStart()
         started = true
+        if (::sound.isInitialized) sound.start() // before the page hears that it is back, and makes a sound itself
         if (webView != null) watchScreenshots(true)
+        if (::rooms.isInitialized) askForNotices = rooms.shouldAsk(rooms.back())
         val wv = webView ?: return
         wv.onResume()
+        wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
         if (stoppedAt > 0) {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
+            if (PauseWhy.SOUND in pauseWhy) bridge.event("app.pause", JSONObject().put("reason", "inactive")) // back, but in the middle of a call
             shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop, or of a page that ended meanwhile
+            race.screen(shell.lastScreen, networkRace)
+            stoppedAt = 0
         }
     }
 
     override fun onResume() {
         super.onResume()
         foreground = true
+        if (::power.isInitialized) power.resumed()
+        if (::shell.isInitialized && shell.onMenu) edition.screen()
+        if (askForNotices) {
+            askForNotices = false
+            noticesAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         // back from a pause; with the shade or a dialog still over the window, the resume waits for its focus
-        if (hasWindowFocus()) resumeInactive()
+        if (hasWindowFocus()) resumeInactive(PauseWhy.WINDOW)
     }
 
     override fun onPause() {
         foreground = false
-        pauseInactive()
+        pauseInactive(PauseWhy.WINDOW)
         super.onPause()
     }
 
     /**
      * app.pause {inactive}: the player is not looking at the game. onPause covers leaving the app; on Android 10+ the
      * notification shade, a system dialog, or another app's window taking focus beside ours only takes the window's
-     * focus, so that counts too (the page pauses a local race on every reason).
+     * focus, so that counts too (the page pauses a local race on every reason). [Sound] has reasons of its own.
      */
-    private fun pauseInactive() {
+    private fun pauseInactive(why: PauseWhy) {
+        pauseWhy += why
         if (webView == null || inactivePaused) return
         inactivePaused = true
         problems.state("inactive")
@@ -828,7 +1021,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
     }
 
-    private fun resumeInactive() {
+    private fun resumeInactive(why: PauseWhy) {
+        pauseWhy -= why
+        if (pauseWhy.isNotEmpty()) return
         if (webView == null || !inactivePaused) return
         inactivePaused = false
         problems.state("active")
@@ -844,7 +1039,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             stoppedAt = SystemClock.elapsedRealtime()
             problems.state("background")
             shell.onBackground()
+            race.stop()
+            // hidden pages are the first to go when memory is short: not this one, while friends are on their way
+            if (!isFinishing && !isChangingConfigurations && rooms.leave(cfg.liveOrigin)) it.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            // A paused race, a cup, and a room all need this process to be here when the player returns.
+            if (shell.onMenu && rooms.room == null) edition.left()
         }
+        if (::sound.isInitialized) sound.stop()
         super.onStop()
     }
 
@@ -863,6 +1064,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         webView?.let { bridge.detach(); root.removeView(it); it.destroy() }
         webView = null
         if (::pads.isInitialized) pads.close()
+        if (::power.isInitialized) power.close()
+        if (::race.isInitialized) race.stop()
+        if (::edition.isInitialized) edition.close()
+        if (isFinishing && ::rooms.isInitialized) RoomKeeper.quiet(applicationContext)
         if (::haptics.isInitialized) haptics.stop("closing")
         saveWriter.shutdown() // queued save files still get written
         main.removeCallbacksAndMessages(null)
@@ -881,15 +1086,26 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (BuildConfig.DEBUG && event.action == KeyEvent.ACTION_DOWN) {
             Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} source 0x${Integer.toHexString(event.source)} flags 0x${Integer.toHexString(event.flags)}")
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && ::sound.isInitialized) sound.touched()
         if (event.keyCode == KeyEvent.KEYCODE_BACK && (event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
         val wv = webView
         if (isPad(event) && wv != null) {
             val button = reload
+            if (offer != null) return when (event.keyCode) { // either of two buttons: the D-pad moves between them
+                KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(asSelect(event))
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> super.dispatchKeyEvent(event)
+                else -> true
+            }
             if (button == null) wv.dispatchKeyEvent(event)
             else if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) button.dispatchKeyEvent(asSelect(event))
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && ::sound.isInitialized) sound.touched()
+        return super.dispatchTouchEvent(event)
     }
 
     /** The same press as a remote's select key, which the system's own buttons know. */
@@ -915,18 +1131,38 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         main.removeCallbacks(focusGone)
         if (hasFocus) {
             immersive()
-            if (foreground) resumeInactive()
+            if (foreground) resumeInactive(PauseWhy.WINDOW)
         } else if (foreground) {
             main.postDelayed(focusGone, FOCUS_GONE_MS)
         }
     }
 
     /** The focus goes for a moment while the screen turns, which must not pause a race: only a loss that lasts counts. */
-    private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive() }
+    private val focusGone = Runnable { if (foreground && !hasWindowFocus()) pauseInactive(PauseWhy.WINDOW) }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         immersive()
+        refold()
+    }
+
+    /**
+     * A folding phone is a phone when it is closed and a tablet when it is open, so the game's rules change with it: what
+     * it calls itself, the room for thumbs, and whether a race may be held sideways. Only those two ever swap.
+     */
+    private fun refold() {
+        val now = detectForm()
+        if (now == form || setOf(now, form) != setOf("phone", "tablet")) return
+        Log.i(TAG, "form: $form is now a $now")
+        form = now
+        if (now == "phone") orientation(wantedLock)
+        else if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (webView == null) return
+        if (racing) gestureExclusion()
+        ViewCompat.requestApplyInsets(root)
+        race.apply() // the inner screen has rates of its own
+        bridge.event("screen.form", JSONObject().put("form", form))
+        refreshScriptSoon()
     }
 
     /**
@@ -1000,8 +1236,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      * that was steering when the game died does nothing. The empty WebView below is hidden, so it cannot take the focus.
      */
     private fun showStopped(on: Boolean) {
-        reload?.let { root.removeView(it.parent as View) }
+        reload?.let { root.removeView(it.tag as View) }
         reload = null
+        offer?.let { root.removeView(it.tag as View) }
+        offer = null
         webView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
         if (on) {
             keepSplash = false // the crashes may have come before any page
@@ -1009,10 +1247,21 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         } else webView?.requestFocus()
     }
 
+    private var offer: View? = null
+
+    /** A newer app is there: at the title, never over anything else, with a way to leave it for later. */
+    private fun showOffer(line: String, yes: () -> Unit, no: () -> Unit) {
+        if (offer != null || reload != null) return
+        fun close() { offer?.let { root.removeView(it.tag as View) }; offer = null; webView?.visibility = View.VISIBLE; webView?.requestFocus() }
+        val text = TextView(this).apply { this.text = line; setTextColor(0xCCFFFFFF.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, dp(12f), 0, 0) }
+        webView?.visibility = View.INVISIBLE
+        offer = messageScreen(R.string.app_new_heading, text, R.string.update_button, R.string.app_new_later to { close(); no() }) { close(); yes() }
+    }
+
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
     /** One of the app's own screens over the night background: a heading, at most one line, and one button (returned). */
-    private fun messageScreen(heading: Int, line: TextView?, label: Int, press: (View) -> Unit): View {
+    private fun messageScreen(heading: Int, line: TextView?, label: Int, other: Pair<Int, () -> Unit>? = null, press: (View) -> Unit): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1027,7 +1276,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             ViewCompat.setAccessibilityHeading(this, true)
         })
         line?.let { col.addView(it) }
-        val button = Button(this).apply {
+        fun button(label: Int, press: (View) -> Unit) = Button(this).apply {
             setText(label)
             isAllCaps = false
             textSize = 20f
@@ -1039,10 +1288,13 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             setOnClickListener(press)
             // A remote or a keyboard finds it focused. With a controller connected it shows the ring in touch mode too;
             // on touch alone there is no ring to explain.
-            isFocusedByDefault = true
             isFocusableInTouchMode = ::pads.isInitialized && pads.connected
         }
-        col.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val button = button(label, press).apply { isFocusedByDefault = true; tag = col } // the tag: what to take away again
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row.addView(button)
+        other?.let { (text, act) -> row.addView(button(text) { act() }) }
+        col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(28f - RING) })
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         button.requestFocus()
@@ -1106,6 +1358,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         /** dp the button goes down while pressed. */
         private const val PRESS = 3f
         private const val SIDE_EFFECT_GAP_MS = 2_000L
+        private const val ROOM = "bk.room"
+        private const val ROOM_UNTIL = "bk.roomUntil"
+        private const val ENGINE_WAIT_MS = 6_000L
         private const val FOCUS_GONE_MS = 400L
         private const val WEBVIEW_PACKAGE = "com.google.android.webview"
     }

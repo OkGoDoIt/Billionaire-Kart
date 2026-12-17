@@ -996,6 +996,7 @@ const SKIP = Symbol('skip');
 const TOOLS = { open, ok, posts, sets, wait, toMain, clean, stored, native, save, racing, KEY };
 const rooms = async () => (await import('./platform-cases/rooms.mjs')).roomsCases(TOOLS);
 const cloud = async () => (await import('./platform-cases/apple-system.mjs')).appleSystemCases(TOOLS);
+const android = async () => (await import('./platform-cases/android.mjs')).androidCases(TOOLS);
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
@@ -1004,6 +1005,7 @@ try {
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
   if (ONLY === 'rooms') { await rooms(); throw SKIP; }
   if (ONLY === 'cloud') { await cloud(); throw SKIP; }
+  if (ONLY === 'android') { await android(); throw SKIP; }
   if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
@@ -2379,6 +2381,7 @@ try {
   await pickCases();
   await rooms();
   await cloud();
+  await android();
   await servicesCases();
   await menubarCases();
   await awayCases();

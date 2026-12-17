@@ -33,9 +33,11 @@ public static class Trail
         string? Some(params string?[] parts) => string.Join(", ", parts.Where(x => !string.IsNullOrEmpty(x))) is { Length: > 0 } all ? all : null;
         return name switch
         {
-            "screen" => ($"Screen: {T("name")}", null),
+            "screen" => ("Opened " + Story.ScreenName(T("name") ?? "a menu"), null),
+            "qr" => ("Showed the room’s QR code", null),
+            "restart" => ("Opened the game after an unexpected stop", null),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
-            "race" => (B("online") ? "An online race was asked for" : "A race was asked for", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") is { } h ? h + " people" : null)),
+            "race" => (B("online") ? "Started loading an online race" : "Started loading a race", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") switch { "1" => "1 person", { } h => h + " people", _ => null })),
             "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + (T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }), Some(track)),
             "built" => (B("tv") ? "The race behind the title was ready" : "The race was built", Some(track)),
             "race_start" => ("The race was set up", Some(track, T("racers"), T("quality"))),

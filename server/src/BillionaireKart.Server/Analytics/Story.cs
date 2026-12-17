@@ -86,7 +86,10 @@ public static class Story
     public static string ScreenName(string name) => name switch
     {
         "title" => "the title screen", "main" => "the main menu", "players" => "the players screen", "racers" => "the racers", "setup" => "the race setup", "cups" => "the cups", "tracks" => "the tracks",
-        "options" => "Options", "howto" => "How to Play", "items" => "the items guide", "records" => "Records", "online" => "online play", "onlineRoom" => "an online room", "pause" => "the pause menu",
+        "options" => "Options", "howto" => "How to Play", "items" => "the items guide", "records" => "Records", "online" => "online play", "onlineRoom" => "an online room",
+        "onlineRacers" => "the online racer selection", "onlineTrack" => "the online track selection", "onlineRules" => "the room rules",
+        "onlineBoard" => "the online leaderboard", "onlineJoin" => "the room code screen", "onlineName" => "the online name picker",
+        "onlinePause" => "the online pause menu", "onlinePublic" => "the public lobby", "onlineResults" => "the online results", "pause" => "the pause menu",
         "results" => "the results", "cupResults" => "the cup’s results", _ => string.Concat(name.SelectMany((c, i) => char.IsUpper(c) && i > 0 ? new[] { ' ', char.ToLowerInvariant(c) } : [c])),
     };
 

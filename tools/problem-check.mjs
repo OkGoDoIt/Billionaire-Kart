@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { takeSlot } from './slot.mjs';
+import { readManifest } from '../apps/desktop/versions.js';
 
 await takeSlot('problem check');
 const { values: { shots } } = parseArgs({ options: { shots: { type: 'string' } } });
@@ -37,6 +38,8 @@ try {
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   execFileSync('dotnet', ['build', project, '-v', 'q', '-nologo'], { stdio: 'inherit' });
   execFileSync(process.execPath, [join(ROOT, 'tools/build-site.mjs'), site, '--stamp'], { stdio: 'inherit' });
+  const bundle = readManifest(readFileSync(join(site, 'bundle.json'), 'utf8'));
+  assert(bundle?.sha === sha && bundle.files.size > 400 && !bundle.files.has('sw.js'), 'the desktop app accepts the stamped release');
   assert(readFileSync(join(site, 'src/core/tally.js'), 'utf8').includes(sha), 'the app reports its own commit');
   assert(JSON.parse(readFileSync(join(site, 'maps/store/src/core/tally.js.map'), 'utf8')).mappings);
   console.log('Race', readFileSync(join(site, 'race.txt'), 'utf8').trim());
@@ -133,6 +136,12 @@ try {
   await admin.locator('#token').fill(token);
   await admin.getByRole('button', { name: 'Sign in' }).click();
   await admin.waitForURL('**/admin/problems*');
+  const checkNav = async active => {
+    const link = admin.locator('header nav a[href="/admin/problems"]');
+    assert.equal((await link.innerText()).replace(/\s+/g, ''), active ? 'Problems!' : 'Problems');
+  };
+  await admin.goto(base + '/admin/problems');
+  await checkNav(false);
   const id = (await summary()).problems.find(p => p.kind === 'Crash').id;
   const detail = base + '/admin/problem?id=' + id + '&tests=true';
   // The reports above are entirely synthetic. No screenshots of live records.
@@ -143,6 +152,16 @@ try {
     for (const name of ['problems', 'detail']) {
       if (name === 'detail') await admin.locator('a.problem[href*="id=' + id + '&"]').click();
       await admin.locator(name === 'detail' ? '#report' : '.problems').waitFor();
+      if (name === 'problems') await checkNav(true);
+      if (width === 390) {
+        const scrolls = await admin.locator('.scroll.plain').last().evaluate(el => {
+          el.scrollLeft = el.scrollWidth;
+          const right = el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+          el.scrollLeft = 0;
+          return right;
+        });
+        assert(scrolls, name + ' table scrolls to the last column');
+      }
       assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ' overflows at width ' + width);
       if (shots) {
         mkdirSync(shots, { recursive: true });

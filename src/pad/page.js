@@ -211,6 +211,8 @@ const begin = async () => {
   globalThis.BKTallyPage = 'pad';
   const tally = await import('../core/tally.js');
   if (P.mode === 'bundled') {
+    // Save.reconcile needs the same merge as the main page, even with empty web storage.
+    await import('../moved.js');
     const { Save } = await import('../core/save.js');
     tally.savedChoice(new Save().settings.statistics);
     tally.askApp();

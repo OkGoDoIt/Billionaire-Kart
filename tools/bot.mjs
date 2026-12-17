@@ -214,6 +214,11 @@ try {
     const said = await page.waitForFunction("BK.session.guides[0].active === 'turn'", null, { timeout: 15000 }).then(() => true, () => false);
     if (!said || !(await reminder())) fails.push('upright phone: no reminder to turn it');
     if (await screen() || await page.evaluate('BK.session.paused')) fails.push('upright phone: the race stopped');
+    const homes = await page.evaluate(() => ['.tc-knob', '.tc-foot'].map(sel => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.top > innerHeight / 2 && r.bottom <= innerHeight;
+    }));
+    if (!homes.every(Boolean)) fails.push('upright phone: a control stayed at its landscape thumb position');
     await shot('10c-upright');
     if (!(await page.waitForFunction("BK.session.guides[0].active !== 'turn'", null, { timeout: 15000 }).then(() => true, () => false))) fails.push('upright phone: the reminder does not go away');
     await resize(vw); await page.evaluate('BK.app.rescue(0)'); await page.waitForTimeout(2500);   // nobody steered meanwhile: off whatever it ran into

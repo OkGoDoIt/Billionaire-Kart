@@ -129,6 +129,11 @@ export class TouchControls {
     if (practice) $.pause.remove();
     else $.pause.addEventListener('click', () => onPause?.());
     root.addEventListener('contextmenu', e => e.preventDefault());
+    // The last thumb positions are pixels in the old orientation. Restore
+    // the artwork on rotation without releasing a held pedal or steering.
+    this.orientation = matchMedia('(orientation: portrait)');
+    this.onRotate = () => this.rest();
+    this.orientation.addEventListener('change', this.onRotate);
     this.gasLeft = false;
     this.setGasLeft(gasLeft);
     this.sync(0);
@@ -209,7 +214,10 @@ export class TouchControls {
   }
   /** Let go of everything the thumbs were holding. */
   _let() { const t = this.t; this.raw = 0; this.tapWatch = null; this.pedal = false; this.gasT = this.itemT = this.trickT = 0; this.vd = this.hardT = 0; this.needCentre = false; t.steer = 0; t.drift = false; t.item = false; t.trick = false; t.brake = 0; t.throttle = 0; this._forget(); }
-  dispose() { this.setVisible(false); this.root.remove(); }
+  dispose() {
+    this.orientation.removeEventListener('change', this.onRotate);
+    this.setVisible(false); this.root.remove();
+  }
 }
 /** Online, someone watching a race has no kart to drive: the pause button alone, where a racer has it. */
 export class PauseButton {

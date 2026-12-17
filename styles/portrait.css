@@ -1,4 +1,4 @@
-/* Menus on a screen that is taller than it is wide. Everything here is inside one media query, so landscape is untouched. */
+/* Menus and race HUD on a screen that is taller than it is wide. */
 @media (orientation: portrait) {
   /* the short side is 56.25u, as in landscape; a phone is about 56u by 122u */
   .menu-layer { --u: min(1.78vw, var(--vh)); }
@@ -227,4 +227,53 @@
   .volume .opt-ctl button { width: 36px; }
   .opt-group { gap: 3px; }
   .panel.results .foot { gap: var(--u); padding-top: var(--u); }
+}
+
+/* In one upright pane the widescreen lanes make type tiny. Keep the permanent
+   readouts around the edges and let temporary messages wrap onto their own rows. */
+@media (orientation: portrait) {
+  .hud.hud-solo:not(.hud-after) {
+    --u: clamp(3px, min(.9vw, .76 * var(--vh)), 6px);
+    --edge: max(10px, var(--u) * 3);
+    display: grid;
+    grid-template-columns: calc(18 * var(--u)) minmax(0, 1fr) calc(24 * var(--u));
+    grid-template-rows: calc(18 * var(--u)) minmax(calc(31 * var(--u)), auto);
+    align-content: start; align-items: start; column-gap: calc(var(--u) * 2.5);
+    padding: var(--edge);
+  }
+  .hud.hud-solo:not(.hud-after) > :is(.hud-item,.hud-item-info.show,.hud-rank,.hud-bl,.hud-talk.show,.hud-feed,.hud-wrong.show,.ol-screen-heading) {
+    position: relative; inset: auto;
+  }
+  .hud.hud-solo:not(.hud-after) .hud-rank { grid-area: 1 / 1; font-size: calc(var(--u) * 13); padding-top: .1em; }
+  .hud.hud-solo:not(.hud-after) .hud-rank span { font-size: .44em; }
+  .hud.hud-solo:not(.hud-after) .hud-bl { grid-area: 1 / 2; justify-self: center; margin-top: var(--u); gap: calc(var(--u) * 1.5); }
+  .hud.hud-solo:not(.hud-after) .hud-pill { font-size: calc(var(--u) * 5.6); background: #0b0d20d6; }
+  .hud.hud-solo:not(.hud-after) .hud-item { grid-area: 2 / 1; }
+  .hud.hud-solo:not(.hud-after) .hud-item-info { grid-area: 2 / 2; max-width: 100%; background: #0b0d20e8; padding: calc(1.7 * var(--u)) calc(2.3 * var(--u)); }
+  .hud.hud-solo:not(.hud-after) .hud-item-info b { max-width: none; font-size: max(16px, 4.5 * var(--u)); }
+  .hud.hud-solo:not(.hud-after) .hud-item-info span { font-size: max(14px, 4 * var(--u)); line-height: 1.16; }
+  .hud.hud-solo:not(.hud-after) .hud-map { top: calc(var(--edge) + 16 * var(--u)); width: calc(var(--u) * 25); height: calc(var(--u) * 25); }
+  .hud.hud-solo:not(.hud-after) .hud-speed { top: calc(var(--edge) + 42 * var(--u)); font-size: calc(var(--u) * 7); }
+  .hud.hud-solo:not(.hud-after) .hud-speed span { font-size: max(12px, 3.4 * var(--u)); }
+  .hud.hud-solo:not(.hud-after) > :is(.hud-feed,.ol-screen-heading) { grid-area: 3 / 1 / 4 / -1; transform: none; }
+  .hud.hud-solo:not(.hud-after) .hud-feed-row { font-size: max(13px, 3.4 * var(--u)); max-width: 100%; }
+  .hud.hud-solo:not(.hud-after) .hud-talk { grid-area: 4 / 1 / 5 / -1; max-width: 88%; margin-top: 6px; }
+  .hud.hud-solo:not(.hud-after) .hud-talk b { font-size: calc(max(12px, 3.2 * var(--u)) * var(--fit, 1)); }
+  .hud.hud-solo:not(.hud-after) .hud-talk div > span { font-size: max(14px, 4 * var(--u)); }
+  /* A rival can speak in the empty item's space, clear of the start lights. */
+  .hud.hud-solo:not(.hud-after):has(.hud-talk.show) .hud-item:not(.has,.rolling) { visibility: hidden; }
+  .hud.hud-solo:not(.hud-after):not(:has(.hud-item.has,.hud-item.rolling)) .hud-talk { grid-area: 2 / 1 / 3 / 3; max-width: 100%; margin-top: 0; }
+  .hud.hud-solo:not(.hud-after) .hud-banner { grid-area: 5 / 1 / 6 / -1; position: relative; max-width: 100%; top: 50%; left: 50%; margin-top: 6px; }
+  .hud.hud-solo:not(.hud-after) .hud-banner:is(.count,.go) { grid-area: auto; position: absolute; top: var(--banner-y); margin: 0; }
+  .hud.hud-solo:not(.hud-after) .hud-wrong { grid-area: 6 / 1 / 7 / -1; justify-self: center; transform: none; margin-top: 8px; }
+  .hud.hud-solo:not(.hud-after) .hint-card { font-size: max(13px, 3.5 * var(--u)); max-width: 85%; }
+  .hud.hud-solo:not(.hud-after).hud-trial .trial-clock { grid-area: 1 / 1 / 2 / 3; position: relative; inset: auto; justify-items: start; }
+  .hud.hud-solo:not(.hud-after).hud-trial .hud-bl { justify-self: end; }
+  .hud.hud-solo:not(.hud-after).hud-trial { grid-template-rows: auto minmax(calc(31 * var(--u)), auto); row-gap: 5px; }
+  :is(#ui, .hud-solo) > .tc:not(.tc-watch) { --b: min(1.55vw, .87 * var(--vh), 10px); }
+  :is(#ui, .hud-solo) > .tc:not(.tc-watch,.done) .tc-pause { right: calc(var(--safe-r) + max(10px, 3vw)); top: calc(var(--safe-t) + max(10px, 3vw)); --hu: clamp(4px, 1vw, 7px); }
+  :is(#ui, .hud-solo) > .tc .tc-pedal { --inset: calc(11 * var(--b) + var(--safe-edge)); top: 79%; }
+  :is(#ui, .hud-solo) > .tc .tc-stick { top: 79%; }
+  :is(#ui, .hud-solo) > .tc :is(.tc-stick,.tc-pedal) { opacity: .7; }
+  :is(#ui, .hud-solo) > .tc .on :is(.tc-stick,.tc-pedal) { opacity: 1; }
 }

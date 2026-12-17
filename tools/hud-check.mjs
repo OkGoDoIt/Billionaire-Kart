@@ -7,7 +7,7 @@
    With three or four players it also checks the shared field map and clock (issue #375): exactly one map and one clock
    on screen (the board in a spare cell, or the hub where the panes meet; Thiel's own minimap aside), and no pane's
    position, coins and lap, item, or speed under the hub, including after the window is resized live to another layout.
-   Usage: node tools/hud-check.mjs [--out dir] [--only name] [--split: split-screen cases only]      exits 1 on any fault; saves two screenshots per case */
+   Usage: node tools/hud-check.mjs [--out dir] [--only name,...] [--split: split-screen cases only]      exits 1 on any fault; saves two screenshots per case */
 import http from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -23,6 +23,17 @@ for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = 
 const out = opt.out || '/tmp/bk-hud-check'; await mkdir(out, { recursive: true });
 
 const CASES = [
+  // Upright race, including a standalone iPhone, Safari with its toolbars, and larger or squarer screens.
+  { name: 'phone-portrait', w: 393, h: 852, touch: true, dpr: 3, safe: [59, 0, 34, 0] },
+  { name: 'pwa-portrait', standalone: true, w: 402, h: 812, touch: true, dpr: 3, safe: [0, 0, 34, 0] },
+  { name: 'browser-portrait', w: 390, h: 664, touch: true },
+  { name: 'small-portrait', w: 320, h: 568, touch: true },
+  { name: 'fold-portrait', w: 540, h: 720, touch: true, dpr: 1.5 },
+  { name: 'tablet-portrait', w: 820, h: 1180, touch: true, safe: [24, 0, 20, 0] },
+  { name: 'window-portrait', w: 480, h: 800 },
+  { name: 'tablet-small', w: 744, h: 650, touch: true, safe: [24, 0, 20, 0] },
+  { name: 'phone-short', w: 568, h: 320, touch: true },
+  { name: 'phone-browser', w: 844, h: 320, touch: true, safe: [0, 47, 21, 47] },
   { name: 'desktop-16x9', w: 1280, h: 720 }, { name: 'desktop-1080p', w: 1920, h: 1080 }, { name: 'desktop-16x10', w: 1440, h: 900 },
   { name: 'desktop-4x3', w: 1024, h: 768 }, { name: 'desktop-5x4', w: 1280, h: 1024 },
   { name: 'phone', w: 844, h: 390, touch: true }, { name: 'phone-wide', w: 932, h: 430, touch: true }, { name: 'phone-16x9', w: 667, h: 375, touch: true },
@@ -51,7 +62,7 @@ const CASES = [
   // Thiel keeps his own minimap (his special draws rivals' items on it), and it makes way for the hub like the rest of his corner
   { name: 'four-players-thiel', w: 1280, h: 720, racers: 4, r: ['larrysergey', 'elon', 'thiel', 'zuck'] },
   { name: 'four-players-thiel-tall', w: 500, h: 900, racers: 4, r: ['larrysergey', 'elon', 'thiel', 'zuck'] },
-].filter(c => (!opt.only || c.name === opt.only) && (!opt.split || c.racers > 1));
+].filter(c => (!opt.only || opt.only.split(',').includes(c.name)) && (!opt.split || c.racers > 1));
 
 /* ---------- issue #132 guard: a held item's description must always show ----------
    Roger hit a name-only item card on his phone (Mars Colony, holding a Subpoena): the description had been
@@ -168,7 +179,7 @@ const stress = async () => {
       if (hit) faults.add(`${tag}: text over text: ${label(a.e)} and ${label(b.e)}`);
     }
     const live = sel => { const e = (sel.startsWith('.tc') ? document : root).querySelector(sel); return e && e.offsetParent && shown(e, null) && e.getBoundingClientRect().width > 2 ? e : null; };
-    const blocks = [...BLOCKS, ...(root.classList.contains('hud-touch') ? TOUCH : [])].map(s => [s, live(s)]).filter(b => b[1]);
+    const blocks = [...BLOCKS, ...(root.classList.contains('hud-solo') ? ['.hud-speed'] : []), ...(root.classList.contains('hud-touch') ? TOUCH : [])].map(s => [s, live(s)]).filter(b => b[1]);
     for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) {
       const p = blocks[i][1].getBoundingClientRect(), q = blocks[j][1].getBoundingClientRect();
       const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
@@ -212,6 +223,10 @@ const stress = async () => {
       if (h.$.itemName.textContent !== item.name) faults.add(`item-desc: ${tag}: name reads "${h.$.itemName.textContent}", not "${item.name}"`);
       if (span.textContent !== (item.desc || '')) faults.add(`item-desc: ${tag}: description text wrong for ${item.id}`);
       if (!(span.offsetHeight > 0) || cs.opacity !== '1' || cs.visibility !== 'visible' || cs.display === 'none') faults.add(`item-desc: ${tag}: description not rendered for ${item.id}`);
+      if (h.root.classList.contains('hud-solo') && h.root.classList.contains('hud-touch')) {
+        const min = matchMedia('(orientation: portrait)').matches ? 14 : 13;
+        if (parseFloat(cs.fontSize) < min) faults.add(`item-desc: ${tag}: ${cs.fontSize} below ${min}px`);
+      }
       if (span.scrollHeight > span.clientHeight + 1) faults.add(`item-desc: ${tag}: description clipped for ${item.id}`);
     };
     for (const item of items) checkDesc(item, 'held');
@@ -239,12 +254,24 @@ const stress = async () => {
 const RACERS4 = ['larrysergey', 'elon', 'sam', 'zuck'];
 let total = 0;
 for (const c of CASES) {
-  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.touch ? 2 : 1, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });   // km/h: the longer unit
+  const ctx = await browser.newContext({ viewport: { width: c.w, height: c.h }, hasTouch: !!c.touch, isMobile: !!c.touch, deviceScaleFactor: c.dpr ?? (c.touch ? 2 : 1), timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });   // km/h: the longer unit
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  if (c.standalone) await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
   await page.goto(`${base}?track=bliss-hills&intro=0&seed=3&r=${(c.r || RACERS4.slice(0, c.racers || 1)).join(',')}`, { waitUntil: 'load' });
   if (c.safe) { const [t, r, b, l] = c.safe; await page.addStyleTag({ content: `:root { --safe-t: ${t}px; --safe-r: ${r}px; --safe-b: ${b}px; --safe-l: ${l}px; }` }); }
   await page.waitForFunction('window.BK && BK.race', null, { timeout: 40000 });
+  if (c.standalone) {
+    // iOS adds a scroll-edge effect if there is no fixed, opaque top edge.
+    const clear = await page.evaluate(() => {
+      const edge = document.querySelector('#status-edge'), pills = document.querySelector('.hud-bl');
+      if (!edge || !pills) return false;
+      const style = getComputedStyle(edge), rect = edge.getBoundingClientRect();
+      return style.position === 'fixed' && style.backgroundColor.startsWith('rgb(') && rect.width === innerWidth
+        && rect.top === 0 && rect.height > 0 && rect.bottom <= pills.getBoundingClientRect().top;
+    });
+    if (!clear) errors.push('Home Screen status bar has no solid edge clear of the lap counter');
+  }
   await page.exposeFunction('bkShot', tag => page.screenshot({ path: join(out, `${c.name}-${tag}.jpg`), type: 'jpeg', quality: 85 }).then(() => null));
   if (c.name === 'phone' || c.name === 'desktop-16x9') await page.evaluate(() => { window.__BK_DESC_HOLD__ = true; });   // issue #132: the 7 s hold test runs on Roger's shape + desktop
   await page.evaluate(`window.bkShared = ${shared.toString()}; window.bkTiny = (root, faults, tag) => (${tiny.toString()})(root, faults, tag, ${TINY}); window.__BK_DECK__ = ${!!c.deck}`);

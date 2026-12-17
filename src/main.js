@@ -22,6 +22,12 @@ import { goLink, roomIn, hasServer, keptAt, keepAddress } from './core/server.js
 import { goTo } from './platform/go.js';
 import { startPaste } from './platform/paste.js';
 
+// A solid, fixed edge tells iOS Home Screen apps where the status bar ends.
+// Keep it outside #stage, whose layout containment would anchor it to the game.
+if (navigator.standalone && !P.native) {
+  document.body.appendChild(document.createElement('div')).id = 'status-edge';
+}
+
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
 function loadTimes() {

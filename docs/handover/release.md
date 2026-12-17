@@ -19,3 +19,11 @@
 - Database migrations, server startup, and the full game checks run locally. Check active rooms immediately before merging. No online tests against production.
 
 The first full npm test finished successfully on the Mac. The release branch also passed the store edition, including controller opt-out with empty web storage, and the version change tests. The standalone phone check exposed a timing problem in its item test. The check now waits for a legal use after a spin and watches the item-use counter. Build 1645 from 48528b25 is valid in both internal TestFlight groups. #504 merged as e102e863. Check its deployment before merging the game.
+
+## Release checks
+
+The site reports e102e863, the registry change. Both /healthz and the files it serves confirm that it keeps 0e6d1272d19cb9 alongside the two earlier race versions. The combined game at 155855ea produces 1c511d25c70005.
+
+- All 72 server tests passed. The local problem check built with no warnings. A script error, disconnect, and lost graphics context arrived within 456 ms. After the browser renderer died during Datacenter Dash, the next launch reported the prior visit within 241 ms and a new visit within 657 ms. The admin and alert command passed, with pictures kept private.
+- The local network bot completed a friends’ race on Datacenter Dash and a public race. Reconnection, spectators, and returning to the hub after a server restart passed. The mobile bot completed a full race. The spectator layout recheck covered 44 screens. The shared-screen proof used separate driving clients and verified the visible controls after rotating the phone, renaming a player, and losing the larger display.
+- Physical iPhone memory, smoke, personal audio playback, and camera checks are still open. The first live release with reports is the candidate for both 1.0.0 store builds. Do not submit or release it from the build script.

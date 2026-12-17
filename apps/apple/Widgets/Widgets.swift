@@ -11,6 +11,7 @@ import WidgetKit
             FriendsControl()
             QuickRaceControl()
             TimeTrialControl()
+            ContinueCupControl()
         }
     }
 }
@@ -39,5 +40,14 @@ import WidgetKit
             ControlWidgetButton(action: TimeTrialIntent()) { Label("Time Trial", systemImage: WayIn.trial.symbol) }
         }
         .displayName("Time Trial")
+    }
+}
+
+@available(iOS 18.0, *) struct ContinueCupControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.okgodoit.billionairekart.cup") {
+            ControlWidgetButton(action: ContinueCupIntent()) { Label("Continue Cup", systemImage: "trophy") }
+        }
+        .displayName("Continue Cup")
     }
 }

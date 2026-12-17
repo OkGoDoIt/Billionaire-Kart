@@ -14,6 +14,28 @@ struct RaceWithFriendsIntent: AppIntent {
     }
 }
 
+struct JoinRoomIntent: AppIntent {
+    static let title: LocalizedStringResource = "Join a Room"
+    static let description = IntentDescription("Shows nearby rooms and lets you enter a room code.")
+    static let openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        WaysIn.open(WaysIn.go("join"))
+        return .result()
+    }
+}
+
+struct FindRaceIntent: AppIntent {
+    static let title: LocalizedStringResource = "Find a Race"
+    static let description = IntentDescription("Looks for a public race online.")
+    static let openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        WaysIn.open(WaysIn.go("find"))
+        return .result()
+    }
+}
+
 struct QuickRaceIntent: AppIntent {
     static let title: LocalizedStringResource = "Quick Race"
     static let description = IntentDescription("Starts a race against the billionaires.")

@@ -37,3 +37,4 @@ Unfinished. The last commit, `abcce199`, is what was on disk when its agent stop
 ## Continuation, December 16
 
 - Synced main through #501 and recreated the EF migration after #498. The report view now counts the shared person ID and uses the visit’s current testing status. The EF build succeeded. Native tests and the local server checks are next.
+- Moved disconnect detection outside the race fingerprint, honored a saved opt-out before reporting a bundled app’s prior launch, and delayed acknowledgment to the app until the server accepts the batch. Added tests for release mapping, erasure, and a real local browser losing its renderer during a build. The unit and process checks still need to run.

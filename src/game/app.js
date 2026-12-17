@@ -15,9 +15,9 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js';
+import { track, context, whenLeaving, share, savedChoice } from '../core/tally.js';
 import { step } from '../core/flight.js';
-import { watchPicture } from './troubles.js';
+import { watchPicture, watchOnline } from './troubles.js';
 import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -39,7 +39,7 @@ export class App {
   constructor(canvas, ui, { quality = null } = {}) {
     this.ui = ui; this.save = new Save();
     // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
-    if (mayChoose && this.save.settings.statistics === false) share(false);
+    savedChoice(this.save.settings.statistics);
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
@@ -390,6 +390,7 @@ export class App {
   async _stage(build) {
     const had = this.session || this.showroom;
     this._clearScene();
+    if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};
     if (had) { await this.freed; await breath(50); }
     if (this.staging !== turn) return null;
@@ -554,7 +555,7 @@ export class App {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine;
-    step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players.length });   // the trail: from here the next race is being made
+    step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(async () => {
       const session = await this._stage(() => {

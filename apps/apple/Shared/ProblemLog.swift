@@ -34,7 +34,7 @@ final class ProblemLog {
     /// The system's last word that memory is short.
     private var warnedAt: Date?
 
-    init(folder: URL, server: String, facts: @escaping () -> [String: Any]) {
+    init(folder: URL, server: String, save: String? = nil, facts: @escaping () -> [String: Any]) {
         file = folder.appendingPathComponent("problems.json")
         run = folder.appendingPathComponent("run.json")
         trailFile = folder.appendingPathComponent("trail.txt")
@@ -46,6 +46,12 @@ final class ProblemLog {
             pending = saved["list"] as? [[String: Any]] ?? []
         }
         if let left = try? String(contentsOf: trailFile, encoding: .utf8), !left.isEmpty { lastTrail = left }
+        // First upgrade from a version without the log: the save may already opt out. Check that before
+        // the first launch can report anything, even if the game never loads.
+        if let save, let object = (try? JSONSerialization.jsonObject(with: Data(save.utf8))) as? [String: Any],
+           let settings = object["settings"] as? [String: Any], settings["statistics"] as? Bool == false {
+            share(false)
+        }
         lookBack()
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in

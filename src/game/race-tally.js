@@ -64,7 +64,10 @@ export class RaceTally {
   }
 
   /** One drawn frame of racing, for the frame rate. */
-  frame(dt) { if (!this.frames++) step('racing', { track: this.base.track, online: this.base.online || undefined }); this.clock += dt; if (dt > 0.034) this.slow++; }
+  frame(dt) {
+    if (!this.frames++) setTimeout(() => { if (!this.over) step('racing', { track: this.base.track, online: this.base.online || undefined }); });
+    this.clock += dt; if (dt > 0.034) this.slow++;
+  }
   paused() { this.pauses++; }
 
   /** The race is over for this screen: 'finished', 'quit' (left for the menus), or 'restart'. Only the first call counts. */

@@ -3,7 +3,7 @@
    a page can have, for the trail. */
 import * as THREE from 'three';
 import { track, missingFile } from '../core/tally.js';
-import { measureWith } from '../core/flight.js';
+import { measureWith, step } from '../core/flight.js';
 
 const GONE_MS = 10000;   // a drawing surface that has not come back by then is not coming
 
@@ -25,5 +25,26 @@ export function watchPicture(app, canvas) {
   measureWith(() => {
     const { memory, programs } = renderer.info, heap = performance.memory?.usedJSHeapSize;   // (the heap: Chrome and its relatives only)
     return { geometries: memory.geometries, textures: memory.textures, shaders: programs?.length, heap: heap ? Math.round(heap / 1048576) : undefined };
+  });
+}
+
+
+const watched = new WeakSet();
+/** Observe the existing connection and staging events. No change to the wire or to the code that decides a race. */
+export function watchOnline(online) {
+  const { room, conn, you } = online;
+  const race = room.race;
+  step('race', { track: race.trackId, online: true, humans: race.slots.filter(s => s.member).length, tv: !race.slots.some(s => s.member === you) || undefined });
+  if (!conn || watched.has(conn)) return;
+  watched.add(conn);
+  let lost = 0;
+  conn.on('close', () => {
+    if (online.conn !== conn || online.bye || online.updating || !online.inRace() || document.hidden) return;
+    lost = Date.now();
+    track('online_lost', { racing: true, state: online.room?.phase });
+  });
+  conn.on('welcome', () => {
+    if (lost && online.conn === conn) track('online_back', { after: Math.round((Date.now() - lost) / 1000), racing: online.inRace() });
+    lost = 0;
   });
 }

@@ -21,11 +21,11 @@ let keep = null, id = null, visit = null, trail = null, wrote = 0, release = nul
 const read = key => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
 
 /** What a step may say: a few plain facts, never a name, a code, or an address. */
-const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'screen', 'message'];
+const KEEP = ['name', 'from', 'track', 'mode', 'online', 'cc', 'players', 'racers', 'field', 'humans', 'at', 'outcome', 'lap', 'quality', 'to', 'after', 'ok', 'was', 'racing', 'in_room', 'thermal', 'lowPower', 'network', 'ms', 'again', 'kept', 'cup', 'state', 'tv', 'reason', 'code_no', 'screen'];
 function plain(step, details) {
   if (!details || typeof details !== 'object') return undefined;
   const out = {};
-  for (const k of KEEP) { const v = details[k]; if ((k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
+  for (const k of KEEP) { const v = details[k]; if ((k === 'to' && step !== 'quality_drop') || (k === 'name' && step !== 'screen' && step !== 'page') || v === undefined || v === null || v === '') continue; out[k] = Array.isArray(v) ? v.slice(0, 4).map(x => String(x).slice(0, 24)).join(',') : typeof v === 'string' ? v.slice(0, 120) : typeof v === 'object' ? undefined : v; }
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -37,8 +37,15 @@ const PHASE = {
 };
 
 function write() {
-  if (!trail) return;
-  try { trail.at = wrote = Date.now(); trail.v = visit(); const text = JSON.stringify(trail); keep?.(text); localStorage.setItem(id, text); } catch { /* full or private: this visit goes without */ }
+  if (!trail || wrote === -1) return;
+  try {
+    trail.at = wrote = Date.now();
+    // The existing visit has its own attribution. Never copy link data, room codes, or referrals into a crash report.
+    const { room, ref, code, via, share, utm_source, utm_medium, utm_campaign, ...facts } = visit();
+    trail.v = facts;
+    const text = JSON.stringify(trail);
+    keep?.(text); localStorage.setItem(id, text);
+  } catch { /* full or private: this visit goes without */ }
 }
 
 /** Something began. Written at once: what comes next may be the last thing this page does. */
@@ -53,7 +60,8 @@ export function step(name, details) {
     trail.steps.push([Date.now(), name, p]);
     if (trail.steps.length > MAX_STEPS) trail.steps.splice(0, trail.steps.length - MAX_STEPS);
     if (name === 'build' || name === 'built' || name === 'race' || name === 'gl_lost') size();
-    write();
+    if (name === 'lap' || name === 'race_end' || name === 'online_lost' || name === 'quality_drop') setTimeout(write);
+    else write();
   } catch { /* never the game's problem */ }
 }
 /** The numbers of memory that can be had (src/game/app.js says how): read at the steps that cost the most, and kept at their highest. */
@@ -79,7 +87,7 @@ export function beat() { if (trail && !trail.hid && Date.now() - wrote >= BEAT_M
 export function hidden(yes) { if (!trail || !!trail.hid === yes) return; if (!yes) cameBack = Date.now(); trail.hid = yes ? Date.now() : undefined; write(); }
 /** An orderly end: closed, reloaded, or on to another page. */
 export function end() {
-  disarm(); release?.(); release = null;
+  disarm(); release?.(); release = null; wrote = -1;
   if (id) keep?.('');
   try { if (id) localStorage.removeItem(id); } catch { /* no storage */ }
 }
@@ -91,11 +99,11 @@ export function open(about, copy = keep) {
   if (id && id !== TRAIL + name) end();
   id = TRAIL + name;
   trail = { v: null, began: Date.now(), at: 0, doing: trail?.doing || 'starting', steps: trail?.steps || [], most: {}, track: trail?.track };
-  hold(name); write();
+  wrote = 0; hold(name); write();
   try { sessionStorage.setItem(TAB, name); } catch { /* no storage */ }
 }
 /** A page the browser had put away is shown again: its trail was taken away when it left. */
-export function again() { if (trail) { trail.hid = undefined; hold(visit().visit); write(); } }
+export function again() { if (trail) { wrote = 0; trail.hid = undefined; hold(visit().visit); write(); } }
 export function stop() { end(); id = trail = visit = null; }
 
 /* While a page lives it holds a lock by its visit's name, and the browser lets go of it however the page ends: so another
@@ -131,7 +139,7 @@ export function look(kept = null) {
  */
 export async function ended(app, died, missing = () => {}) {
   if (!before?.keys.length && !before?.kept) return [];
-  const alive = await living(app), out = [], t0 = Date.now();
+  const alive = await living(app), out = [], used = new Set(), t0 = Date.now();
   const { kept } = before, own = kept && TRAIL + kept.v.visit;
   for (const key of new Set([...before.keys, ...(own ? [own] : [])])) {
     let t = read(key);
@@ -142,7 +150,8 @@ export async function ended(app, died, missing = () => {}) {
     try { localStorage.removeItem(key); } catch { /* no storage */ }
     // the app's word on this page: the first end it saw after the trail's last sign of life (its clock is the same one)
     const near = d => d.at == null || d.at >= t.at - 2000;   // (no time: how the whole run before this one ended)
-    const word = died?.find(d => !d.away && near(d));
+    const word = died?.find(d => !d.away && !used.has(d.id) && near(d));
+    if (word) used.add(word.id);
     const tab = before.tab === t.v.visit, gap = t0 - t.at;
     if (t.hid && !word) continue;
     if (!word && globalThis.document?.wasDiscarded) continue;   // the browser put the tab away itself
@@ -152,7 +161,7 @@ export async function ended(app, died, missing = () => {}) {
     const { at, sure: _, away, id: _id, kind, ...shell } = word || {};
     out.push({
       v: t.v, at: end, name: sure === 'possible' ? 'vanished' : 'crash', taken: word?.id,
-      props: { sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
+      props: { uid: word?.id, sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
     });
   }
   return out;

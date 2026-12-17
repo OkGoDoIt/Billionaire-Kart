@@ -58,6 +58,12 @@ final class DeviceInfoTests: XCTestCase {
 
     /// What went wrong waits on disk until a page takes it, says how the run before ended, and keeps to the player's switch.
     func testProblemsWaitForAPage() {
+        let upgrade = ProblemLog(folder: folder, server: "http://127.0.0.1:9", save: #"{"settings":{"statistics":false}}"#, facts: { [:] })
+        upgrade.note("start_failed")
+        XCTAssertFalse(upgrade.sharing)
+        XCTAssertTrue(upgrade.pending.isEmpty)
+        upgrade.share(true)
+        upgrade.state("ended")
         func log() -> ProblemLog { ProblemLog(folder: folder, server: "http://127.0.0.1:9", facts: { [:] }) }
         func kinds(_ l: ProblemLog) -> [String] { l.pending.map { "\($0["kind"]!)\($0["away"] as? Bool == true ? " away" : "")" } }
         let a = log()

@@ -17,7 +17,6 @@ import { HANDLE_TITLES, handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
-import { step } from '../core/flight.js';
 import { roomName } from './room-name.js';
 import { coded, codeIn, newCode } from '../core/links.js';
 import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
@@ -156,8 +155,7 @@ export class Online {
       const me = await openSession(CONNECT_MS);
       if (attempt !== this.attempt) return;
       this.me = me;
-    } catch (e) {
-      if (/^session \d/.test(e?.message)) track('online_refused', { message: e.message });   // it answered, and said no
+    } catch {
       this.unreachable(attempt);
       return;
     }
@@ -183,11 +181,9 @@ export class Online {
     // silent in a race without having closed (Conn.alive)
     conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill('Reconnecting…'); });
     conn.on('found', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill(null); });
-    conn.on('close', m => {
+    conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
-      if (!this.bye) {
-        this.droppedAt = Date.now(); track('online_lost', { racing: this.inRace(), code_no: m?.why, state: this.room?.phase }); this._reconnecting(conn); return;
-      }
+      if (!this.bye) { this._reconnecting(conn); return; }
       this.byeClosed = true; this.setPill(UPDATING, true);
       // cut off mid-race: the race is over; lobbies, track picks, and results wait for the server to come back
       if (this.room?.phase === 'race' && this.inRace()) this.roomClosed(UPDATED);
@@ -229,8 +225,6 @@ export class Online {
     lastMove.arrived(conn.opts.race);
     try { if (sessionStorage.getItem(CLOSED_BY_UPDATE)) { sessionStorage.removeItem(CLOSED_BY_UPDATE); this.notice = UPDATED; } } catch { /* no storage */ }
     const first = this.state !== 'ready', updated = this.byeClosed;
-    if (!first && this.droppedAt) track('online_back', { after: Math.round((Date.now() - this.droppedAt) / 1000), racing: this.inRace() });
-    this.droppedAt = 0;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
     if (first) this.refreshHub();
@@ -587,8 +581,6 @@ export class Online {
     const A = this.app, id = this.room?.race?.trackId;
     // nearly always in long before this; the server gives everyone time to load
     while (id && !trackReady(id) && this.room?.race?.trackId === id) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
-    const race = this.room?.race;
-    step('race', { track: id, online: true, humans: race?.slots?.filter(s => s.member).length, tv: !race?.slots?.some(s => s.member === this.you) || undefined });   // the trail (src/core/flight.js): from here the race is being made
     A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
     this.clearRace();
     return A.transition(async () => {
@@ -808,7 +800,7 @@ export class Online {
       if (closed || !scanning) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s; video.srcObject = s; video.play().catch(() => {});
       worker = new Worker(new URL('./qr-worker.js', import.meta.url));
-      worker.onmessage = e => read(e.data); worker.onerror = e => track('error', { message: e.message, where: `qr-worker.js:${e.lineno}`, on: 'worker' });
+      worker.onmessage = e => read(e.data);
       timer = setInterval(grab, 150);
     };
     const scanBtn = M.btn('Scan a QR code', () => setScan(!scanning), { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });

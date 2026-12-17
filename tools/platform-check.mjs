@@ -2077,12 +2077,13 @@ try {
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: the TV detached, no Play on TV');
       // The picture and headline belong to the link preview, never to separate items in the share sheet.
       const uploads = [];
+      await page.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
       await page.route('**/api/session', r => r.fulfill({ json: { id: 'me' } }));
       await page.route('**/api/shares', r => {
         uploads.push(r.request().postDataBuffer());
         return r.fulfill({ status: 201, json: {} });
       });
-      await page.evaluate(() => { BK.app.onlineState = 'ok'; });
+      await page.evaluate(() => BK.app.checkOnline());
       await results(page);
       ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Save picture,Change track,Main menu', 'W4b phone app: results have Share and Save picture');
       const say = {};
@@ -2115,7 +2116,7 @@ try {
       await tap(page, 1); await tap(page, 1);
       const [fallback, retry] = (await posts(page)).filter(m => m.cmd === 'share.open').slice(-2).map(m => m.args);
       ok(fallback.image?.mime === 'image/jpeg' && !fallback.url && !fallback.text && retry.url && !retry.image && !retry.text,
-        'W4b phone app: a failed upload shares just the poster, then a retry shares just the link');
+        `W4b phone app: a failed upload shares just the poster, then a retry shares just the link: ${Object.keys(fallback)} then ${Object.keys(retry)}`);
       await clean(c, 'W4b phone app');
     }
     // an Android tablet app with no vibrator (no 'haptics'): navigator.vibrate is there, but no Vibration row without a

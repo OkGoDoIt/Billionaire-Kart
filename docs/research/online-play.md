@@ -8,6 +8,8 @@ Cycle the illustration and tip together every eight seconds. Keep them still in 
 
 The first question is whether another person is here. Show active players, distinguish people in this room from people already racing, and say when nobody else is online. An unknown count stays unknown. [Disney Speedstorm](https://disneyspeedstorm.com/news/disney-speedstorm-community-pit-stop-ranked-multiplayer-update) specifically distinguishes computer opponents. Some [Stumble Guys reviewers](https://apps.apple.com/us/app/stumble-guys/id1541153375?see-all=reviews) describe frustration over whether their opponents are people. These are individual reports, not a survey.
 
+Before a rival arrives, show a typical wait from the last half hour of Find a Race searches. Use the median for first matches and round it for display. Require three or more matches and more matches than unanswered searches. Invitations and rematches do not count. With sparse history, show that no estimate is available. With no other players online, explain how the countdown starts and keep the invitation within reach.
+
 The clock names the next event, the track vote. It appears when two human drivers are present. The server gives fast arrivals and other eligible players at the menu a little more time to join. The deadline stays put as more people arrive. The [protocol](../online-protocol.md#lobby-and-picks) describes the timing and what happens after a disconnect. These timings are starting values for this game.
 
 Changing a name or racer keeps the seat. Show the same clock in both pickers. Hide the buttons for the last three seconds, and bring everyone to the vote together.

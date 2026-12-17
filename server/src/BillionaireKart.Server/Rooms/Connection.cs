@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Channels;
 
 namespace BillionaireKart.Server.Rooms;
@@ -70,15 +71,16 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, str
     public void SendText(string json) => Enqueue(Frame.Text(json));
     public void SendBinary(ReadOnlyMemory<byte> data) => Enqueue(Frame.Binary(data));
 
-    (int Online, int Waiting, int Racing)? _presence;
+    (int Online, int Waiting, int Racing, int Available, int? WaitSeconds, int WaitSamples)? _presence;
     long _presenceAt;
-    public void SendPresence(int online, int waiting, int racing, long now)
+    public void SendPresence(int online, int waiting, int racing, int available, int? waitSeconds, int waitSamples, long now)
     {
         // Refresh even an unchanged count so a client can hide stale numbers if the connection goes quiet.
-        if (_presence == (online, waiting, racing) && now - _presenceAt < 5000) return;
-        _presence = (online, waiting, racing);
+        var counts = (online, waiting, racing, available, waitSeconds, waitSamples);
+        if (_presence == counts && now - _presenceAt < 5000) return;
+        _presence = counts;
         _presenceAt = now;
-        SendText($$"""{"t":"presence","online":{{online}},"waiting":{{waiting}},"racing":{{racing}}}""");
+        SendText(JsonSerializer.Serialize(new { t = "presence", online, waiting, racing, available, waitSeconds, waitSamples }));
     }
 
     void Enqueue(Frame f)

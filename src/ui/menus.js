@@ -90,7 +90,7 @@ const icons = {
   wheel: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM3 10q9-3 18 0M3 13q7 0 7 8m4 0q0-8 7-8M12 12v1',
   info: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM12 7v.2M11 11h1v6m-1 0h2',
 };
-const icon = id => h('span', { class: 'menu-icon', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>` });
+export const icon = id => h('span', { class: 'menu-icon', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>` });
 export const sectionTitle = (id, label) => h('h3', { class: 'section-title' }, icon(id), label);
 export function selected(button, on) {
   button.classList.toggle('sel', on);

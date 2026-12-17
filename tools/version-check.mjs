@@ -87,8 +87,13 @@ try {
     return page;
   };
   const screen = (p, name, ms = 60000) => p.waitForFunction(n => window.BK?.app?.menus?.screen?.spec.name === n, name, { timeout: ms }).then(() => true, () => false);
+  const enterTitle = async p => {
+    // The title can appear before main.js finishes reading the room link.
+    await p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'), null, { timeout: 60000 });
+    p.loads = 0; await p.keyboard.press('Enter');
+  };
   const title = async (p, url = '') => { await p.goto(BASE + (url ? '' : 'play') + url);   // a link opens the game at /, as links always have; without one the game is at /play
-    await screen(p, 'title'); await p.waitForTimeout(700); p.loads = 0; await p.keyboard.press('Enter'); };
+    await enterTitle(p); };
   const version = p => p.evaluate(async () => (await import(new URL('src/core/version.js', location.href).href)).raceVersion());
   const inRoom = (p, code, name) => p.waitForFunction(([c, n]) => { const o = window.BK?.app?.online; return o?.conn?.ready && !o.updating && o.room?.code === c && o.mine()?.connected && BK.app.menus.screen?.spec.name === n; }, [code, name], { timeout: 60000 }).then(() => true, () => false);
   const words = p => p.evaluate(() => document.querySelector('.menu-layer')?.innerText.replace(/\s+/g, ' ').trim());
@@ -278,7 +283,7 @@ try {
     }, [BASE.slice(0, -1), shell]);
     await page.context().grantPermissions(['local-network-access'], { origin: APP }).catch(() => {});   // Chrome asks before a page of a public address talks to this machine
     page.on('console', m => { if (m.type() === 'error') console.log(`     ${name}: ${m.text()}`); });
-    await page.goto(APP + '/'); await screen(page, 'title'); await page.waitForTimeout(700); page.loads = 0; await page.keyboard.press('Enter'); await screen(page, 'main');
+    await page.goto(APP + '/'); await enterTitle(page); await screen(page, 'main');
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 20000 });
     await press(page, 'Online');
     return page;
@@ -395,7 +400,7 @@ try {
   code = await friendsRoom(shop);
   await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   await pal.evaluate(c => BK.app.online.join(c), code);
-  await moved(pal, K.race, folder); await inRoom(pal, code, 'onlineRoom');
+  await moved(pal, K.race, folder); await pick(pal); await inRoom(pal, code, 'onlineRoom');
   await pal.evaluate(() => { BK.app.online.leaveRoom(); BK.app.online.show('online'); });
   await pal.waitForTimeout(300); await pal.keyboard.press('Escape');
   ok(await pal.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'main' && !document.getElementById('boot'), null, { timeout: 60000 }).then(() => true, () => false) && await version(pal) === N.race && await pal.evaluate(() => !location.search), 'K30: leaving Online on the kept version leads to the main menu of the current game');

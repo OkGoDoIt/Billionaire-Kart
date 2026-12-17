@@ -18,6 +18,74 @@ public sealed class WatchingTests(TestApp app)
         Assert.Equal(code, (await g.Next("err")).Str("code"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Losing_the_other_driver_during_the_flyover_returns_everyone_to_the_room(bool isPublic)
+    {
+        await app.UseSettings(new() { ["RaceStartLeadSeconds"] = "30", ["TrackPickSeconds"] = "30" });
+        try
+        {
+            await using var a = await app.NewGamer();
+            await using var b = await app.NewGamer();
+            await using var view = await app.NewGamer();
+            await a.Send(new { t = isPublic ? "find" : "create" });
+            var code = (await a.Room(_ => true)).Str("code")!;
+            await b.Send(new { t = "join", code });
+            if (isPublic)
+            {
+                await a.Room(r => r.Str("phase") == "track");
+                foreach (var g in new[] { a, b }) await g.Send(new { t = "track", id = "random" });
+            }
+            else
+            {
+                await a.Send(new { t = "rules", rules = new { mode = "cup", cup = "seed" } });
+                await a.Send(new { t = "racer", id = "elon" });
+                await b.Send(new { t = "racer", id = "sam" });
+                await a.Room(r => r.Arr("members").Count(m => !m.IsNull("racer")) == 2);
+                await a.Send(new { t = "start" });
+            }
+            await a.Room(r => r.Str("phase") == "race");
+            await view.Send(new { t = "watch", code });
+            await view.Room(Watching);
+
+            // A hidden page is still a driver. Someone arriving now only watches until the next race.
+            await a.Send(new { t = "ping", c = 1, drive = false });
+            await a.Send(new { t = "away", on = true });
+            Assert.Equal("race", (await view.Room(r => r.MemberOf(a.Id).GetProperty("away").GetBoolean())).Str("phase"));
+            await using var late = await app.NewGamer();
+            await late.Send(new { t = "join", code });
+            Assert.True((await late.Room(_ => true)).MemberOf(late.Id).GetProperty("spectating").GetBoolean());
+            await late.Send(new { t = "ev", e = new { k = "hit" } });
+            await late.Send(new { t = "ping", c = 2 });
+            await late.Next("pong");
+            await b.Send(new { t = "ev", e = new { k = "hit" } });
+            Assert.Equal(b.Id.ToString(), (await view.Next("ev")).Str("from"));
+
+            if (isPublic)
+            {
+                await late.Send(new { t = "leave" });
+                await a.Room(r => r.Arr("members").Count() == 3);
+                await a.Room(r => r.Arr("members").Count() == 2);
+                b.Abort();
+            }
+            else await b.Send(new { t = "leave" });
+
+            var lobby = await a.Room(r => r.Str("phase") == "lobby");
+            Assert.True(lobby.IsNull("race") && lobby.IsNull("until") && lobby.IsNull("cupState") && lobby.IsNull("last"));
+            Assert.All(lobby.Arr("members"), m =>
+            {
+                Assert.True(m.IsNull("track"));
+                Assert.False(m.GetProperty("spectating").GetBoolean());
+                Assert.False(m.GetProperty("away").GetBoolean());
+            });
+            Assert.True(Watching(await view.Room(r => r.Str("phase") == "lobby")));
+            Assert.Empty(Rooms.Rooms[code].Find(a.Id)!.Raced);
+            if (!isPublic) Assert.False((await late.Room(r => r.Str("phase") == "lobby")).MemberOf(late.Id).GetProperty("spectating").GetBoolean());
+        }
+        finally { await app.UseSettings(); }
+    }
+
     [Fact]
     public async Task A_public_viewer_follows_full_races_without_owning_a_kart_or_affecting_results()
     {
@@ -142,6 +210,38 @@ public sealed class WatchingTests(TestApp app)
             await b.Send(new { t = "ev", e = new { k = "hit" } });
             await back.Next("ev");
             Assert.True(await c.Quiet(f => f.Text?.Contains("\"t\":\"ev\"") == true, 0.1));
+        }
+        finally { await app.UseSettings(); }
+    }
+
+    [Fact]
+    public async Task A_viewer_can_take_a_reclaimable_seat_while_the_member_list_still_looks_full()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "2", ["SeatHoldSeconds"] = "1", ["FriendsSeatHoldMinutes"] = "20" });
+        try
+        {
+            await using var a = await app.NewGamer();
+            await using var b = await app.NewGamer();
+            await using var view = await app.NewGamer();
+            await a.Send(new { t = "create" });
+            var code = (await a.Room(_ => true)).Str("code")!;
+            await b.Send(new { t = "join", code });
+            await a.Room(r => r.GetProperty("full").GetBoolean());
+            await view.Send(new { t = "watch", code });
+            Assert.True((await view.Room(Watching)).GetProperty("full").GetBoolean());
+            b.Abort();
+            var dropped = await view.Room(r => !r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+            Assert.True(dropped.GetProperty("full").GetBoolean());
+            await Refused(view, new { t = "join", code }, "full");
+
+            var open = await view.Room(r => !r.GetProperty("full").GetBoolean());
+            Assert.True(Watching(open));
+            Assert.Equal(open.Int("capacity"), open.Arr("members").Count());
+            Assert.True(await view.Quiet(f => f.Text?.Contains("\"t\":\"room\"") == true, 0.3));
+            await view.Send(new { t = "join", code });
+            var seated = await view.Room(r => !Watching(r));
+            Assert.True(seated.GetProperty("full").GetBoolean());
+            Assert.Equal(new[] { a.Id, view.Id }, seated.Arr("members").Select(m => m.GetProperty("id").GetGuid()));
         }
         finally { await app.UseSettings(); }
     }

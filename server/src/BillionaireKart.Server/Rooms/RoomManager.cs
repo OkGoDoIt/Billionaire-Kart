@@ -35,6 +35,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     public ConcurrentDictionary<Guid, Connection> Connections { get; } = new();
 
     readonly SemaphoreSlim _findGate = new(1, 1);
+    internal RivalWaitHistory RivalWaits { get; } = new();
 
     public int ConnectedCount => Connections.Values.Count(c => c.Watching == null);
 
@@ -43,7 +44,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     internal long PublicWaitMs(Room room, long now)
     {
         var settings = Settings.Current;
-        int free = Connections.Values.Count(c => c.Watching == null && c.IsActive(now) && !MemberOf.ContainsKey(c.PlayerId) && room.CanSeat(c));
+        int free = Connections.Values.Count(c => c.Watching == null && c.IsActive(now) && !MemberOf.ContainsKey(c.PlayerId) && CanFind(c) && room.CanSeat(c));
         int seats = Math.Max(0, room.Capacity - room.Members.Count);
         bool fastPair = room.Members.Count(m => now - m.JoinedAt <= 10_000 && room.Present(m) && m.Conn!.IsActive(now)) >= 2;
         return PairWaitMs(settings.PublicWaitSeconds, Math.Min(free, seats), fastPair);
@@ -237,7 +238,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                     // their seat is in a room whose version this copy of the game can never have
                     if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
                 });
-            if (!back && !(Version.Runs(conn.Version) && (conn.Moves != Moves.Current || IsCurrent(conn))))
+            if (!back && !CanFind(conn))
             {
                 SendOld(conn, conn.Moves == Moves.Any ? seatRuns ?? await HeadedForAsync(conn, Str(msg, "to")) : Version.Current);
                 conn.Close(WebSocketCloseStatus.NormalClosure, "old");
@@ -285,7 +286,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         }
         // the site was updated since this device connected, or it is on a version kept for a store build and opens a room
         // of its own: it moves on before it takes a new seat
-        if (t is "create" or "join" or "find" && (!Version.Runs(conn.Version) || (conn.Moves != Moves.None && !IsCurrent(conn) && (t == "create" || conn.Moves == Moves.Current))))
+        if (t is "create" or "join" or "find" && (!CanFind(conn) || (t == "create" && conn.Moves == Moves.Any && !IsCurrent(conn))))
         {
             SendOld(conn, conn.Moves == Moves.Any && t != "create" ? await HeadedForAsync(conn, t == "find" ? t : Str(msg, "code")) : Version.Current);
             return;
@@ -354,6 +355,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         msg.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
     bool IsCurrent(Connection c) => Version.Current is not { } now || now == c.Version;
+    bool CanFind(Connection c) => Version.Runs(c.Version) && (c.Moves != Moves.Current || IsCurrent(c));
 
     /// <summary>Tells a device that it needs another race version, and where it is when that is not the site itself.</summary>
     public void SendOld(Connection c, string? race) => c.SendText(race != null && race != Version.Current && Version.Kept.ContainsKey(race)
@@ -522,13 +524,13 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 await LeaveCurrentAsync(conn.PlayerId, now);
             }
             string? err = "full";
-            if (await ChooseAsync(conn) is { } best) await WithRoom(best, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+            if (await ChooseAsync(conn) is { } best) await WithRoom(best, r => { err = r.Join(conn.Player, conn, now, finding: true); return Task.CompletedTask; });
             if (err != null)
             {
                 var room = NewRoom(true, now);
                 if (room == null) { conn.SendText("""{"t":"err","code":"full"}"""); return; }
                 Log.LogInformation("Public room {Room} opened", room.Code);
-                await WithRoom(room, r => { err = r.Join(conn.Player, conn, now); return Task.CompletedTask; });
+                await WithRoom(room, r => { err = r.Join(conn.Player, conn, now, finding: true); return Task.CompletedTask; });
             }
         }
         finally { _findGate.Release(); }
@@ -556,15 +558,20 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
     // never the seats held for reconnects or the karts a device drives. Only public rooms contribute a phase.
     async Task TellPresenceAsync(long now)
     {
-        int online = 0, waiting = 0, racing = 0;
-        List<(Connection Recipient, bool InLobby)> looking = [];
-        foreach (var c in Connections.Values)
+        int online = 0, waiting = 0, racing = 0, searching = 0;
+        var active = Connections.Values.Where(c => c.Watching == null && c.IsActive(now))
+            .Select(c => (Player: c, Room: MemberOf.GetValueOrDefault(c.PlayerId))).ToArray();
+        var free = active.Where(x => x.Room == null && CanFind(x.Player)).Select(x => x.Player).ToArray();
+        List<(Connection Recipient, bool InLobby, int Available, bool Searching)> looking = [];
+        foreach (var (c, room) in active)
         {
-            if (c.Watching != null || !c.IsActive(now)) continue;
-            if (!MemberOf.TryGetValue(c.PlayerId, out var room))
+            if (room == null)
             {
                 online++;
-                looking.Add((c, false));
+                // Two store builds must agree. A web client can load either version.
+                int available = !CanFind(c) ? 0 : Version.Current == null || c.Moves == Moves.Any
+                    ? free.Length - 1 : free.Count(other => other != c && (other.Moves == Moves.Any || other.Version == c.Version));
+                looking.Add((c, false, available, false));
                 continue;
             }
             await WithRoom(room, r =>
@@ -575,13 +582,20 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 {
                     if (r.Phase is Phase.Lobby or Phase.Track) waiting++;
                     if (r.Phase == Phase.Race) racing++;
-                    if (r.Phase == Phase.Lobby) looking.Add((c, true));
+                    if (r.Phase == Phase.Lobby)
+                    {
+                        if (r.MeasuringWait) searching++;
+                        int available = r.Members.Count >= r.Capacity ? 0 : free.Count(r.CanSeat);
+                        looking.Add((c, true, available, r.MeasuringWait));
+                    }
                 }
                 return Task.CompletedTask;
             });
         }
-        foreach (var (c, inLobby) in looking)
-            c.SendPresence(online - 1, waiting - (inLobby ? 1 : 0), racing, now);
+        var recent = RivalWaits.Read(now);
+        foreach (var (c, inLobby, available, ownSearch) in looking)
+            c.SendPresence(online - 1, waiting - (inLobby ? 1 : 0), racing, available,
+                recent.Estimate(searching - (ownSearch ? 1 : 0)), recent.Samples, now);
     }
 
     long _nextPresence;
@@ -599,6 +613,37 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             _nextPresence = now + 1000;
             try { await TellPresenceAsync(now); }
             catch (Exception e) { Log.LogError(e, "Player count failed"); }
+        }
+    }
+}
+
+/// <summary>Recent first rival waits, with no room or player identifiers. Discarded on restart.</summary>
+internal sealed class RivalWaitHistory
+{
+    const long WindowMs = 30 * 60_000;
+    readonly Lock _gate = new();
+    readonly List<(long At, long? WaitMs)> _outcomes = [];
+
+    internal void Record(long now, long? waitMs)
+    {
+        lock (_gate) _outcomes.Add((now, waitMs));
+    }
+
+    internal readonly record struct Summary(int Samples, int Unmatched, int MedianSeconds)
+    {
+        // A handful of fast matches can give the wrong impression if most people never found a rival.
+        internal int? Estimate(int otherSearches) => Samples >= 3 && Samples > Unmatched + otherSearches ? MedianSeconds : null;
+    }
+
+    internal Summary Read(long now)
+    {
+        lock (_gate)
+        {
+            _outcomes.RemoveAll(x => now - x.At >= WindowMs);
+            var waits = _outcomes.Where(x => x.WaitMs.HasValue).Select(x => x.WaitMs!.Value).Order().ToArray();
+            int n = waits.Length;
+            int median = n == 0 ? 0 : Math.Max(1, (int)Math.Round((waits[(n - 1) / 2] + waits[n / 2]) / 2000.0, MidpointRounding.AwayFromZero));
+            return new(n, _outcomes.Count - n, median);
         }
     }
 }

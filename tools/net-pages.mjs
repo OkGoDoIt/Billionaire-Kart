@@ -67,7 +67,7 @@ const until = (p, fn, arg, ms = 60000) => p.waitForFunction(fn, arg, { timeout: 
 /** From nothing to Online, as a player does it: the title, the main menu, Online. Both karts drive themselves (?netauto=1). */
 async function online(p) {
   await p.goto(new URL('/play?netauto=1', BASE).href, { waitUntil: 'load' });
-  await until(p, () => window.BK?.app?.menus?.screen?.spec.name === 'title'); await p.waitForTimeout(500);
+  await until(p, () => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'));
   await p.keyboard.press('Enter');
   await until(p, () => BK.app.menus.screen?.spec.name === 'main'); await p.waitForTimeout(300);
   await p.evaluate(() => { BK.app.goOnline(); });   // what the Online button does, on any port

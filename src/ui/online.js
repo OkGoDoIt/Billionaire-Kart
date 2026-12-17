@@ -5,7 +5,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
-import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST, sectionTitle, engineCard, selected } from './menus.js';
+import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST, icon, sectionTitle, engineCard, selected } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
@@ -76,11 +76,22 @@ function qrSvg(encode, code, i) {
 const clockText = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // The counts exclude this player. People in another room aren't necessarily available to race.
-function activity(p) {
+// Keep historical matching time distinct from the live deadline for voting.
+function typicalWait(p) {
+  if (!p?.online || !Number.isFinite(p.waitSeconds) || !(p.waitSamples >= 3)) return '';
+  const s = p.waitSeconds;
+  const time = s < 5 ? 'under 5 sec' : s < 58 ? `about ${Math.round(s / 5) * 5} sec` : `about ${Math.round(s / 60)} min`;
+  return `Typical wait · ${time}`;
+}
+
+function activity(p, inLobby = false) {
   if (!p) return '';
   if (!p.online) return 'You’re the only player online.';
-  const others = p.online === 1 ? '1 other player online' : `${p.online} others online`;
-  return [others, p.waiting && `${p.waiting} waiting for a public race`, p.racing && `${p.racing} racing in public`].filter(Boolean).join(' · ');
+  const counts = [`${p.online + 1} online`];
+  if (p.available) counts.push(`${p.available} at the menu`);
+  if (p.waiting) counts.push(`${p.waiting} in public lobbies`);
+  if (p.racing) counts.push(`${p.racing} racing in public`);
+  return (inLobby ? counts.slice(0, 2) : counts).join(' · ');
 }
 
 const RACE_TIPS = [
@@ -680,23 +691,29 @@ export class Online {
   /* ---------- the race ---------- */
 
   async startRace() {
-    const A = this.app, id = this.room?.race?.trackId;
+    const A = this.app, { code, race } = this.room || {}, id = race?.trackId;
+    const current = () => this.room?.code === code && this.room?.phase === 'race' && this.room.race?.n === race?.n;
     // nearly always in long before this; the server gives everyone time to load
-    while (id && !trackReady(id) && this.room?.race?.trackId === id) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
+    while (id && current() && !trackReady(id)) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
+    if (!id || !current()) return;   // The second driver may have left during loading.
     A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
     this.clearRace();
     return A.transition(async () => {
       let room;
       const session = await A._stage(() => {
         room = this.room;
-        if (room?.phase !== 'race' || !room.race) { this.show('online'); return null; }
+        if (!current()) {
+          A._wake(false); A._lockLandscape(false);
+          if (room) this.route(room); else this.show('online');
+          return null;
+        }
         // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
         if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return null; }
         const made = new RaceSession(A, { staged: true, net: { conn: this.conn, room, me: room.watching ? '' : this.you, NetRace: this.NetRace }, auto: this.auto, names: this.peopleIn(room), open: room.public });
         if (this.laps) made.race.laps = this.laps;
         return made;
       });
-      if (!session) return;
+      if (!session || !current()) return;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];
       const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
       const card = A.trackCard = h('div', { class: 'track-card' }, cupLine && h('div', { class: 'cup-line' }, cupLine), h('h1', {}, def.name), h('p', {}, def.tagline || ''));
@@ -790,7 +807,14 @@ export class Online {
       if (M.screen?.el.contains(body) || !M.screen) M.focus(first || M.screen?.el.querySelector('.back'), false);
     };
     const head = M.header('Online', NBSP), line = head.querySelector('p');
-    const onPresence = () => { line.textContent = activity(this.presence); line.hidden = !line.textContent; };
+    const onPresence = () => {
+      line.textContent = activity(this.presence); line.hidden = !line.textContent;
+      const find = body.querySelector('.ol-modes .c1 .btn-sub');
+      if (find) {
+        const wait = typicalWait(this.presence);
+        find.textContent = wait ? `Public race for two or more. ${wait}.` : 'Public race. At least two players. Your valuation is on the line.';
+      }
+    };
     const el = h('div', {}, head, body);
     draw(); onPresence();
     return { el, refresh: draw, onPresence, onClose: () => near?.close(), onBack: () => { this.exit(); } };
@@ -844,7 +868,7 @@ export class Online {
     const update = r => {
       list.update(r);
       list.el.classList.toggle('many', r.members.length > 4);
-      const voting = r.phase === 'track', full = r.members.length >= (r.capacity || 8);
+      const voting = r.phase === 'track', full = r.full ?? r.members.length >= (r.capacity || 8);
       const alone = r.members.filter(m => m.connected).length < 2;
       tip.el.hidden = voting || r.members.length >= 2;
       title.textContent = voting ? 'Racers are voting' : alone ? 'Waiting for racers' : 'On the starting grid';
@@ -1270,17 +1294,19 @@ export class Online {
       h('h3', {}, 'Invite a friend'), h('div', { class: 'ol-code' }, room.code), P.form !== 'tv' && share));
     const status = h('p', { class: 'ol-activity' }), title = h('h2'), detail = h('p');
     const count = h('span', { class: 'ol-count', role: 'timer', 'aria-label': 'Time until the track vote' });
+    const waitLabel = h('span'), wait = h('p', { class: 'ol-estimate' }, icon('clock'), waitLabel);
     const banner = h('div', { class: 'panel ol-match' }, status,
-      h('div', { class: 'ol-deadline' }, title, count), detail);
+      h('div', { class: 'ol-deadline' }, title, count), wait, detail);
     const tip = this.raceTip();
     const lobby = h('div', { class: 'ol-lobby' }, h('div', { class: 'ol-search' }, banner, invite), list.el, tip.el);
     const el = h('div', {}, head, lobby, big);
     const tick = () => {
       const r = this.room;
-      const time = r?.phase === 'lobby' && r.until != null ? (!this.bye && this.conn?.ready ? clockText(r.until - this.now()) : '–:––') : '';
+      const timed = r?.phase === 'lobby' && r.until != null;
+      const time = timed && !lobby.classList.contains('full') ? (!this.bye && this.conn?.ready ? clockText(r.until - this.now()) : '–:––') : '';
       if (count.textContent !== time) count.textContent = time;
       // Don't invite opening a picker with only a couple of seconds left. Keep its space until the vote.
-      const closing = !!time && r.until - this.now() <= 3000;
+      const closing = lobby.classList.contains('full') || (timed && r.until - this.now() <= 3000);
       const actions = list.el.querySelector('.mine .ol-acts');
       if (actions && actions.classList.contains('closing') !== closing) {
         if (closing && actions.contains(M.focusEl)) M.focus(null, false);
@@ -1293,8 +1319,13 @@ export class Online {
     };
     const onPresence = () => {
       // A room can update just before the next head count. Never show "only you" above two names.
-      const here = this.room?.members.filter(m => m.connected).length || 0;
-      status.textContent = here > 1 ? `${here} players here` : activity(this.presence) || 'Looking for players…';
+      const r = this.room, p = this.presence;
+      if (!r) return;
+      const here = r.members.filter(m => m.connected).length;
+      const total = p && p.online + 1 >= here ? ` · ${p.online + 1} online` : '';
+      status.textContent = here > 1 ? `${here} of ${r.capacity || 8} here${total}` : activity(p, true) || 'Looking for players…';
+      wait.hidden = r.phase !== 'lobby' || r.until != null || !p?.online;
+      if (!wait.hidden) waitLabel.textContent = typicalWait(p) || 'No wait estimate yet';
     };
     const update = r => {
       list.update(r);
@@ -1302,13 +1333,18 @@ export class Online {
       const many = r.members.length > 4;
       list.el.classList.toggle('many', many);
       lobby.classList.toggle('crowded', r.members.length > 2);
-      invite.hidden = racing || r.members.length >= (r.capacity || 8);
+      const spaces = Math.max(0, (r.capacity || 8) - r.members.length);
+      const full = !racing && !spaces && r.members.every(m => m.connected);
+      lobby.classList.toggle('full', full);
+      invite.hidden = racing || !spaces;
       tip.el.hidden = racing || r.members.length > 2;
       if (invite.hidden && !big.hidden) setBig(false);
       if (invite.hidden && invite.contains(M.focusEl)) M.focus(list.el.querySelector('.mine .btn:enabled'), false);
       status.hidden = racing;
-      title.textContent = racing ? 'Race in progress' : timed ? 'Track vote in' : 'Waiting for a rival';
-      detail.textContent = racing ? 'You’re in the next race.' : timed ? 'More players can join before the vote.' : 'The countdown to the track vote starts when a second player joins.';
+      title.textContent = racing ? 'Race in progress' : full ? 'Grid full' : timed ? 'Track vote in' : 'Waiting for a rival';
+      detail.textContent = racing ? 'You’re in the next race.' : full ? 'Track voting opens now.' :
+        !timed ? 'The vote countdown starts when a second player joins.' :
+        spaces ? `${spaces} ${spaces === 1 ? 'seat open' : 'seats open'} until the vote.` : 'Holding seats for returning players.';
       onPresence(); tick();
     };
     title.setAttribute('role', 'status');
@@ -1503,7 +1539,7 @@ export class Online {
     const update = r => {
       display.update(r);
       if (r.watching) {
-        next.hidden = r.members.length >= (r.capacity || 8);
+        next.hidden = r.full ?? r.members.length >= (r.capacity || 8);
         next.toggleAttribute('data-default', !next.hidden);
         leave.toggleAttribute('data-default', next.hidden);
         if (next.hidden && M.focusEl === next) M.focus(leave, false);

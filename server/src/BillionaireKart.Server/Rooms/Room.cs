@@ -30,8 +30,11 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     /// <summary>How many times somebody has taken a seat, and who did last (Web/RoomNews.cs).</summary>
     public int Came { get; private set; }
     public Guid? Latest { get; private set; }
+    /// <summary>One sample per new public room, from its first Find a Race until its first rival arrives.</summary>
+    internal bool MeasuringWait { get; private set; }
 
     long _emptySince = now;
+    bool _lastFull;
     int _raceCount;
     /// <summary>The race version the current race began on (null: the site named none then). It holds until the race ends.</summary>
     string? _raceVersion;
@@ -149,7 +152,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 
     /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
     /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
-    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null)
+    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null, bool finding = false)
     {
         if (Closed) return "no_room";
         if (conn != null && !CanSeat(conn)) return "version";
@@ -178,6 +181,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         };
         Members.Add(m);
         (Came, Latest) = (Came + 1, m.Id);
+        if (!finding) MeasuringWait = false;   // an invitation says nothing about matchmaking speed
+        else if (Came == 1) MeasuringWait = IsPublic && Present(m) && conn!.IsActive(now);
         manager.MemberOf[player.Id] = this;
         Host ??= player.Id;
         m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
@@ -258,9 +263,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     /// socket cannot start a public vote or hold up a friends' room.</summary>
     bool UpdateMembers(long now)
     {
-        if (manager.Draining) return false;
+        bool changed = CancelUnstartedRace(now);
+        if (manager.Draining) return changed;
         if (Phase == Phase.Race) return !IsPublic && PassHost(now);
-        bool changed = false;
         foreach (var m in Members)
         {
             bool idle = m.Conn is { } c && !c.IsActive(now);
@@ -272,6 +277,12 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         if (Phase == Phase.Results) return changed;
 
         int here = Members.Count(Present);
+        if (MeasuringWait && (here != 1 || Came != 1))
+        {
+            // Losing the first player counts as an unmatched search. A reconnect or rematch can't add a sample.
+            MeasuringWait = false;
+            manager.RivalWaits.Record(now, here >= 2 ? now - Members[0].JoinedAt : null);
+        }
         if (here < 2)
         {
             if (Phase == Phase.Lobby && Until == null) return changed;
@@ -298,6 +309,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         ReleaseScreen(m);
         Members.Remove(m);
+        if (Race is { } race && now < race.StartAt) m.Raced.Remove(race.N);
         manager.Stays.Left(m.Stay, Host == m.Id, [.. m.Raced]);
         manager.MemberOf.TryRemove(new KeyValuePair<Guid, Room>(m.Id, this));
         if (Members.Count == 0)
@@ -618,6 +630,27 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         Broadcast();
     }
 
+    // Loading and the flyover already have a grid, but the race hasn't started. Only drivers on that
+    // grid can keep it alive. A pause or hidden tab is fine, and after the countdown starts a CPU can take over.
+    bool CancelUnstartedRace(long now)
+    {
+        if (Race is not { } race || now >= race.StartAt) return false;
+        if (race.Slots.Count(s => s.Member is Guid id && Find(id) is { } m && Present(m) && m.Conn!.IsActive(now)) >= 2) return false;
+
+        Race = null;
+        _raceVersion = null;
+        if (Cup is { Index: > 0 }) { Cup.Index--; Cup.Ended = true; }   // keep only completed rounds
+        else Cup = null;
+        foreach (var m in Members)
+        {
+            m.Raced.Remove(race.N);
+            m.Spectating = m.Away = m.Showing = false;
+        }
+        BackToLobby();
+        TellStale(now);
+        return true;
+    }
+
     bool Silent(Member m, long now) =>
         Phase == Phase.Race && Race != null && now - Math.Max(m.Conn?.DroveAt ?? m.LastFrameAt, Race.StartAt) > Ms(S.OwnerSilenceSeconds);
 
@@ -689,7 +722,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public void RelayEvent(Guid id, JsonElement e)
     {
         var m = Find(id);
-        if (m == null || Phase != Phase.Race) return;
+        if (m == null || m.Spectating || Race == null || !Race.Slots.Any(s => s.Member == id)) return;
         var json = $$"""{"t":"ev","e":{{e.GetRawText()}},"from":"{{id}}"}""";
         foreach (var x in Members)
             if (x != m) x.Conn?.SendText(json);
@@ -906,7 +939,8 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             if (now - _emptySince > Ms(60 * (IsPublic ? Math.Min(s.RoomIdleMinutes, PublicIdleMinutes) : s.RoomIdleMinutes))) Close();
             return;
         }
-        if (ReassignOwners(now)) Broadcast();
+        // A private seat can be reclaimed before its disconnected member disappears from the list.
+        if (ReassignOwners(now) || _lastFull != IsFull(now)) Broadcast(now);
         await CheckPhaseDoneAsync(now);
     }
 
@@ -925,16 +959,18 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
 
     public void SendRoom(Member m) => m.Conn?.SendText(RoomJson());
 
-    public void Broadcast()
+    public void Broadcast(long? at = null)
     {
-        var json = RoomJson();
+        at ??= Clock.Now;
+        _lastFull = IsFull(at.Value);
+        var json = RoomJson(at: at);
         foreach (var m in Members) m.Conn?.SendText(json);
         if (_watchers.Count != 0)
         {
             string? view = null;
             foreach (var c in _watchers.ToArray())
             {
-                if ((!IsPublic || Members.Count != 0) && CanWatch(c)) c.SendText(view ??= RoomJson(watching: true));
+                if ((!IsPublic || Members.Count != 0) && CanWatch(c)) c.SendText(view ??= RoomJson(watching: true, at: at));
                 else
                 {
                     StopWatching(c);
@@ -945,7 +981,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         manager.Changed?.Invoke(this);
     }
 
-    string RoomJson(bool watching = false) => JsonSerializer.Serialize(new { t = "room", room = View(watching) }, RoomView.Json);
+    string RoomJson(bool watching = false, long? at = null) => JsonSerializer.Serialize(new { t = "room", room = View(watching, at) }, RoomView.Json);
 
-    public object View(bool watching = false) => RoomView.Build(this, S, watching);
+    public object View(bool watching = false, long? at = null) => RoomView.Build(this, S, watching, at);
 }

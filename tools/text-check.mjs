@@ -149,6 +149,11 @@ async function fillWithLongest() {
   const room = (n, o = {}) => ({ code: 'WMWM', host: 'm0', public: false, phase: 'lobby', until: 888000, rules: { mode: 'single', cup: null, cc: 200, level: 'normal', cpus: true, pick: 'vote' },
     members: Array.from({ length: n }, (_, i) => ({ id: 'm' + i, handle, name: o.public ? null : typed[i % 3], racer: RACERS[i].id, connected: i !== 2, track: TRACKS[i % 4].id, valuation: money })), ...o });
   const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; A.save.roomName = typed[0]; O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle, name: m.name }); };
+  const publicGrid = n => {
+    const r = room(n, { public: true, until: 18000 });
+    for (const m of r.members) m.connected = true;
+    return r;
+  };
   const online = (screen, r, params, presence = null) => () => {
     noRace(); inRoom(r()); O.presence = presence;
     if (O.room?.watching) { O.conn = { ...conn, you: 'viewer' }; O.me.id = 'viewer'; }
@@ -198,7 +203,11 @@ async function fillWithLongest() {
     'room-waiting': online('onlineRoom', () => { const r = room(8); r.members[5].racer = null; return r; }),
     'room-standings': () => { O.standingsSeen = null; online('onlineRoom', () => room(8, { rules: cupRules, cupState, last: lastRace(8) }))(); },
     'public-1': online('onlinePublic', () => room(1, { public: true, until: null }), {}, { online: 0, waiting: 0, racing: 0 }),
+    'public-estimate': online('onlinePublic', () => room(1, { public: true, until: null }), {}, { online: 12, available: 3, waitSamples: 5, waitSeconds: 25 }),
     'public-2': online('onlinePublic', () => room(2, { public: true, until: 18000 })),
+    'public-6': online('onlinePublic', () => publicGrid(6)),
+    'public-7': online('onlinePublic', () => publicGrid(7)),
+    'public-full': online('onlinePublic', () => publicGrid(8)),
     'public-name': online('onlineName', () => room(2, { public: true, until: 18000 })),
     'public-racers': online('onlineRacers', () => room(2, { public: true, until: 18000 })),
     'public-8': online('onlinePublic', () => room(8, { public: true })),
@@ -264,6 +273,9 @@ async function fillWithLongest() {
     'room-race': [...roomOf(8), 'You’re racing next'],
     'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8).map(([t, n]) => [t, n * 2])],
     'public-1': [...publicRoom(1), 'Waiting for a rival', 'only player online'],
+    'public-estimate': [...publicRoom(1), '13 online', 'Typical wait', '25 sec'],
+    'public-6': [...publicRoom(6), '2 seats open'], 'public-7': [...publicRoom(7), '1 seat open'],
+    'public-full': [...people(8, true), ...racersIn(8), 'Grid full'],
     'public-name': [...HANDLE_TITLES, '0:18'], 'public-racers': [...grid, '0:18'],
     'public-2': [...publicRoom(2), 'Track vote in', '0:18'], 'public-8': [...publicRoom(8), 'Reconnecting'],
     watch: ['Watch live', 'Watch friends', 'Find a race', '88 players'], 'watch-empty': ['No public races live', 'Watch friends', 'Find a race'],

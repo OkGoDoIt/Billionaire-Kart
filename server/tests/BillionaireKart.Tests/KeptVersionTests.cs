@@ -32,6 +32,23 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
     Task<Gamer> Store(string race = Kept) => New(race, "none");
     /// <summary>A browser, or an app that can load any version.</summary>
     Task<Gamer> Mover(string race = Now) => New(race, "any");
+
+    [Fact]
+    public async Task Only_compatible_unseated_players_are_available_to_form_a_pair()
+    {
+        var a = await Store();
+        var b = await Store(Older);
+        var web = await Mover();
+        Assert.Equal(1, (await a.Next("presence", p => p.Int("online") == 2)).Int("available"));
+        Assert.Equal(2, (await web.Next("presence", p => p.Int("online") == 2)).Int("available"));
+        await a.Send(new { t = "find" });
+        await a.Room(_ => true);
+        Assert.Equal(1, (await b.Next("presence", p => p.Int("waiting") == 1)).Int("available"));
+        await web.Send(new { t = "create" });
+        await web.Room(_ => true);
+        await a.Next("presence", p => p.Int("online") == 2 && p.Int("available") == 0);
+    }
+
     /// <summary>The same player on another copy of the game, as after a move.</summary>
     async Task<Gamer> Back(Gamer g, string race) { g.Abort(); return await New(race, g.Move, g.Cookie); }
 
@@ -406,6 +423,7 @@ public sealed class KeptVersionTests(TestApp app) : IAsyncLifetime
         Assert.Equal(room, await Find(rival));
         await a.Room(r => r.Str("phase") == "race");
         a.KeepAlive();
+        await Task.Delay(200);   // leave after startAt, once one remaining driver can carry on
         await rival.Send(new { t = "leave" });
         await a.Room(r => r.Arr("members").Count() == 1);
         var store = await Store();

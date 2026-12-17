@@ -1,5 +1,7 @@
 # The native apps: 1.0.0, and the platform features after it
 
+**Release update, December 16.** The active platform branches below shipped in #505, #507, and #508. Start with [current status](STATUS.md) for TestFlight 1901 and the remaining device and store work. The original plan and branch notes below are historical. Keep Apple TV paused.
+
 Written 16 December 2026 by the coordinating session, from the code, the commits, and each agent's own reports, after the session that led this work stopped. "Proven" is what an agent reported, unless it says otherwise. Every branch is pushed as it was at 3:51 PM Pacific.
 
 ## 1. The road to the App Store

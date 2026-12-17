@@ -1,6 +1,6 @@
 /* Required startup files, including static module imports. tools/sw-check.mjs
-   checks the complete graph on a cold offline launch. Not here: src/platform/links.js
-   and menubar.js, which only the apps load, from the device. */
+   checks the complete graph on a cold offline launch. Not here: src/platform/links.js,
+   menubar.js, and shortcuts.js, which only the apps load, from the device. */
 const SHELL = [
   'assets/fonts/fredoka-latin.woff2',
   'assets/fonts/luckiestguy-latin.woff2',
@@ -26,6 +26,7 @@ const SHELL = [
   'src/core/save.js',
   'src/core/server.js',
   'src/core/tally.js', 'src/core/flight.js', 'src/core/fault.js', 'src/core/links.js',
+  'src/core/party-code.js',
   'src/core/units.js',
   'src/core/util.js',
   'src/game/afterfinish.js',
@@ -77,6 +78,7 @@ const SHELL = [
   'src/platform/achievements.js',
   'src/platform/bridge.js',
   'src/platform/device.js',
+  'src/platform/go.js',
   'src/platform/haptics.js',
   'src/platform/platform.js',
   'src/platform/services.js',

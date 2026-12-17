@@ -15,6 +15,8 @@ public static class RoomView
         host = r.Host,
         phase = Wire.Name(r.Phase),
         until = r.Until,
+        capacity = s.MaxMembersPerRoom,
+        holdMs = r.HoldMs,
         rules = new
         {
             mode = Wire.Name(r.Rules.Mode),

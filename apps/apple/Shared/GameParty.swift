@@ -37,8 +37,10 @@ enum GameParty {
             guard let partyCode, !partyCode.isEmpty else { return URL(string: site + "?go=friends") }
             // the address that Apple itself gives to a device without activities. The page reads the room in a number of ours;
             // for one of Apple's codes it asks the server, and the first to arrive opens the room
-            return partyCode.range(of: #"^[A-Z0-9]{2,6}-[A-Z0-9]{2,6}\z"#, options: .regularExpression) != nil
-                ? URL(string: site + "?a=\(activity)&c=\(partyCode)") : nil
+            let halves = partyCode.split(separator: "-", omittingEmptySubsequences: false)
+            guard halves.count == 2, (2...6).contains(halves[0].count), halves[0].count == halves[1].count,
+                  halves.allSatisfy({ $0.allSatisfy { "0123456789CFGHJMPQRVWX".contains($0) } }) else { return nil }
+            return URL(string: site + "?a=\(activity)&c=\(partyCode)")
         case GameCenterIds.trialActivity:
             guard let board = GameCenterIds.boardIds.first(where: { $0.value == properties["board"] })?.key,
                   let track = board.split(separator: "_", maxSplits: 1).last else { return URL(string: site + "?go=trial") }
@@ -85,7 +87,8 @@ final class GameActivities: NSObject, GKLocalPlayerListener {
     private let open: (URL) -> Void
     /// What App Store Connect has was read.
     private let loaded: () -> Void
-    private var listening = false, loading = false
+    private var listening = false
+    private var loadID: UUID?
     private var friends: GKGameActivityDefinition?
     /// The challenges that exist, by their ids.
     private(set) var challenges = Set<String>()
@@ -109,6 +112,7 @@ final class GameActivities: NSObject, GKLocalPlayerListener {
     }
 
     func signedOut() {
+        loadID = nil
         seat?.activity.end()
         seat = nil
         friends = nil
@@ -117,14 +121,15 @@ final class GameActivities: NSObject, GKLocalPlayerListener {
 
     /// Reads the definitions, until it has worked once (there may be no connection at launch).
     func load() {
-        guard !loading, friends == nil || challenges.isEmpty else { return }
-        loading = true
+        guard loadID == nil, friends == nil || !Set(GameCenterIds.challengeIds.values).isSubset(of: challenges) else { return }
+        let id = UUID()
+        loadID = id
         let player = GKLocalPlayer.local.gamePlayerID
         GKGameActivityDefinition.loadGameActivityDefinitions(IDs: [GameCenterIds.friendsActivity]) { [weak self] list, error in
             GKChallengeDefinition.loadChallengeDefinitions { challenges, challengeError in
                 DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.loading = false
+                    guard let self, self.loadID == id else { return }
+                    self.loadID = nil
                     guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == player else { return }
                     self.friends = list?.first { $0.identifier == GameCenterIds.friendsActivity } ?? self.friends
                     if let challenges { self.challenges = Set(challenges.map(\.identifier)) }

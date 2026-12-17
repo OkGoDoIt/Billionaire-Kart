@@ -7,7 +7,7 @@ import { h } from './menus.js';
 export function trialBoards(M, track, cc) {
   const S = M.app.services, board = S?.boardOf(track.id, cc);
   return board ? h('div', { class: 'trial-boards' }, M.btn('Leaderboard', () => S.show('leaderboard', board), { cls: 'small' }),
-    S.canChallenge && M.btn('Challenge friends', () => S.challenge(board), { cls: 'small' })) : null;
+    S.canChallenge(board) && M.btn('Challenge friends', () => S.challenge(board), { cls: 'small' })) : null;
 }
 
 /** Records, the Time Trial table: one more cell for a track, and one for the heading (no track). The whole row opens the

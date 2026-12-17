@@ -6,11 +6,13 @@ is in `src/platform/services.js` and `src/ui/boards.js`, with cases in `tools/pl
 1. **`leaderboard.submit`** is sent for **every** finished 150cc Time Trial, not only for a new best, and whether or not anybody is signed in. A
    challenge counts the tries, and the board keeps the best. The rules about which times are honest are unchanged: finished in this page load, by a player and not
    the autopilot, not estimated, and not under the track's floor. An app whose service does not keep the best by itself must do so.
-2. **`services.status`** and **`services.changed`** may carry `challenges: true` when friends can be challenged now.
+2. **`services.status`** and **`services.changed`** carry `challenges: true` when friends can be challenged now. Where available, `challengeBoards` limits the button to the listed boards.
 3. **Capability `services.challenges`**, request `services.challenge {board}`: the system's own screen to challenge friends on that board. Answered at once.
 4. **`services.show {view: 'leaderboard', board}`** opens among friends.
 5. **`BKShell`** passes on every field of the app's `shellFields`, so a new one needs no change in `BridgeHost.swift`.
 6. **One listener each** (Apple apps): `RoomWatch` takes `room.state` and tells everyone who asks, and `Invites` holds the ways to invite and the suggested name.
+
+7. **`services.forget`** is a notice sent after a successful online deletion when the app advertises that capability. It clears local retries and their player association. Results already on Apple’s boards remain with Game Center.
 
 ## A room as a Game Center activity
 
@@ -24,8 +26,7 @@ is in `src/platform/services.js` and `src/ui/boards.js`, with cases in `tools/pl
 - **Who invited whom** needs no Game Center id. The inviter's `invite {room, via: 'gamecenter'}` and the friend's `room_enter {room, how: 'gamecenter'}`
   (from `a=` in the link) name the same room, each with our own player id. A Game Center id would add nothing, because Apple does not say who sent an
   invitation.
-- **No Game Center id leaves the device.** `gamePlayerID` is compared, and kept in `scores.json`, only to tell that another player signed in. The page gets the
-  nickname, as a suggestion that the player sees and can change. Neither is logged.
+- **Game Center identity stays local.** The app keeps `gamePlayerID` in `unsent-times.json` to detect player changes. It never passes an account id or nickname to the game page, the game server, or the log. A player may choose a room name in the game.
 - The activity begins with the first invitation, not with the room: Apple hears of a room only when the player invites somebody.
 - The listener is registered **after** sign-in. Apple's engineers say that activities wait for that, and that registering earlier does not work
   ([forum, 813396](https://developer.apple.com/forums/thread/813396)). The plan said the opposite.
@@ -33,8 +34,8 @@ is in `src/platform/services.js` and `src/ui/boards.js`, with cases in `tools/pl
 
 ## Other choices
 
-- Times set while signed out wait in `Application Support/scores.json`, the best for each board, for the player who used the app last. Not in user
-  defaults, which would need an entry in the privacy manifest.
+- A signed-out or failed best time waits in `Application Support/unsent-times.json` for the last signed-in player, or the first player on a new installation. A different player signing in clears the old times. Sign-in and returning to the foreground retry delivery. A late reply cannot remove a better time or affect a new player.
+- Challenge boards receive each eligible attempt while signed in. Other boards receive improvements only. A `/play?a=bk.activity.trial` fallback link opens the 150cc Time Trial flow when the system cannot supply a track.
 - On iOS and macOS 26 and later, boards open in Apple's overlay through `GKAccessPoint`. Before that, `GKGameCenterViewController` does it as before.
 - The shape of `BillionaireKart.gamekit` was checked by having Xcode 27's own models (`GameCenterResourcesCoreModels.framework`) decode it and write it back
   unchanged.

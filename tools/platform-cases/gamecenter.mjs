@@ -49,7 +49,7 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
   }
   // signed out: the time still goes to the app, which keeps it; there is nothing to open
   {
-    const c = await open({ shell: { caps: CAPS, replies: status({ signedIn: false }) } });
+    const c = await open({ shell: { mode: 'bundled', caps: [...CAPS, 'services.forget'], replies: status({ signedIn: false }) } });
     await toMain(c.page);
     const s = await sent(c.page), r = await result(c.page);
     ok(s.out.best.length === 1 && !r.had.length && !r.buttons, 'signed out: a time is still handed over, and no button leads nowhere');
@@ -57,6 +57,28 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, alias: 'Tester', challenges: false } }));
     await wait(c.page, 200);
     ok((await result(c.page)).had.join() === 'Leaderboard', 'signed in later, without challenges: the board alone');
+    await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { signedIn: true, challenges: true, challengeBoards: ['tt150_davos'] } }));
+    await wait(c.page, 100);
+    const available = await c.page.evaluate(() => ['tt150_davos', 'tt150_apple-park'].map(id => BK.app.services.canChallenge(id)));
+    ok(available[0] && !available[1], 'only tracks with a configured challenge offer one');
+    const links = await c.page.evaluate(async () => {
+      const { parseGameLink } = await import('/src/platform/links.js');
+      return ['a=bk.activity.trial&c=', 'go=trial&track=apple-park&cc=150', 'a=bk.activity.friends&c=000-443']
+        .map(query => parseGameLink(location.origin + '/play?' + query));
+    });
+    ok(links[0]?.go === 'trial' && links[0].cc === 150 && links[1]?.track === 'apple-park' && links[2]?.room === 'BCDF',
+      'the fallback link opens a 150cc trial, a challenge names the track, and a party still opens its room');
+    const erase = await c.page.evaluate(async () => {
+      const { deleteOnlineData } = await import('/src/core/erase.js');
+      const totals = [], count = () => window.__posts.filter(m => m.cmd === 'services.forget').length;
+      for (const status of [503, 204]) {
+        window.fetch = async () => new Response(null, { status });
+        try { await deleteOnlineData(BK.app); } catch (error) { if (status !== 503) throw error; }
+        totals.push(count());
+      }
+      return totals;
+    });
+    ok(erase[0] === 0 && erase[1] === 1, 'a failed deletion leaves queued times alone and a successful deletion forgets them');
     await clean(c, 'boards signed out');
   }
   // a browser has none of it

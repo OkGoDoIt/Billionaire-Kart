@@ -35,8 +35,9 @@ export class Services {
     this.told = new Map();          // id -> the last progress percent the app heard
     this.raceCache = null;          // the app.state object for the race on screen (handed over every frame)
     if (!this.native || !has('services')) return;
-    on('services.changed', d => this._status(d));
-    request('services.status', {}).then(r => { if (r.ok) this._status(r.value); });
+    let changed = false;
+    on('services.changed', d => { changed = true; this._status(d); });
+    request('services.status', {}).then(r => { if (!changed && r.ok) this._status(r.value); });
   }
 
   /* ---------- the game service ---------- */
@@ -48,6 +49,7 @@ export class Services {
     if (typeof d.kind === 'string') this.kind = d.kind;
     this.alias = typeof d.alias === 'string' ? d.alias : null;
     this.challenges = d.challenges === true;
+    this.challengeBoards = Array.isArray(d.challengeBoards) ? new Set(d.challengeBoards) : null;
     const was = this.signedIn;
     this.signedIn = d.signedIn === true;
     // signed out: whoever signs in next (another player, perhaps) hears of everything again
@@ -65,9 +67,9 @@ export class Services {
   /** The board of a track at a class ('tt150_<track>'), when its times can be seen now; else null. */
   boardOf(trackId, cc = LEADERBOARD_CC) { return this._can('services.leaderboards') && cc === LEADERBOARD_CC && Number.isFinite(TRIAL_FLOOR_MS[trackId]) ? boardId(trackId) : null; }
   /** Can friends be challenged to beat a time on a board? */
-  get canChallenge() { return this.challenges && this._can('services.challenges'); }
+  canChallenge(board) { return this.challenges && this._can('services.challenges') && (!this.challengeBoards || this.challengeBoards.has(board)); }
   /** Open the service's own screen to challenge friends on a board. True if it opened. */
-  async challenge(board) { return this.canChallenge && (await request('services.challenge', { board: String(board) })).ok; }
+  async challenge(board) { return this.canChallenge(board) && (await request('services.challenge', { board: String(board) })).ok; }
 
   /* ---------- the save ---------- */
 

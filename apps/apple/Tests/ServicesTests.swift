@@ -77,6 +77,9 @@ final class ServicesTests: XCTestCase {
         XCTAssertFalse(l.shouldSubmit("tt150_davos", 9_400))
         l.forgetScore("tt150_davos", 9_400)
         XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
+        l.clearScores()
+        XCTAssertTrue(l.shouldSubmit("tt150_davos", 9_400))
+        XCTAssertFalse(l.shouldUnlock("first_race"))
         l.reset()
         XCTAssertTrue(l.shouldUnlock("first_race"))
     }
@@ -96,6 +99,10 @@ final class ServicesTests: XCTestCase {
         u.add("tt150_davos", 9_300)
         u.signedIn("A"); XCTAssertEqual(u.scores.count, 1)
         u.signedIn("B"); XCTAssertEqual(u.scores, [:])         // somebody else's phone now
+        u.add("tt150_davos", 9_100)
+        u.forget()
+        u.write(file)
+        XCTAssertEqual(UnsentScores.read(file), UnsentScores())
     }
 
     /// Every room code must make a code that Apple takes, and lead back to its room on the other phone.
@@ -120,7 +127,9 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(link("bk.activity.friends", "000-443"), "?a=bk.activity.friends&c=000-443")
         XCTAssertEqual(link("bk.activity.friends", "2MP4-9CMF"), "?a=bk.activity.friends&c=2MP4-9CMF")   // begun in the Games app
         XCTAssertEqual(link("bk.activity.friends"), "?go=friends")
-        XCTAssertNil(link("bk.activity.friends", "x&go=menu"))
+        for bad in ["x&go=menu", "00-444", "BC-DF", "000443", "٠٠٠-٤٤٣", "2222222-3333333"] {
+            XCTAssertNil(link("bk.activity.friends", bad), bad)
+        }
         XCTAssertEqual(link("bk.activity.trial", nil, ["board": "bk.tt150_cupertino"]), "?go=trial&track=apple-park&cc=150")
         XCTAssertEqual(link("bk.activity.trial", nil, ["board": "bk.tt150_nowhere"]), "?go=trial")
         XCTAssertNil(link("bk.activity.other", "000-443"))

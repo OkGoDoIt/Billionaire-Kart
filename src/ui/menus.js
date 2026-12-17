@@ -430,7 +430,7 @@ export class Menus {
     const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
-    const pair = h('div', { class: 'pj-with' }, this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 })));
+    const pair = h('div', { class: 'pj-with' }, this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 }), { cls: 'small' }));
     const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), pair);
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {

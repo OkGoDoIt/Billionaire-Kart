@@ -338,7 +338,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .panel.ol-screens { display: flex; flex-direction: column; width: min(100%, calc(var(--u) * 55)); gap: calc(var(--u) * 1.4); }
 .ol-screens .btn.big { white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--u) * 3.3); }
 .ol-screen-btn[hidden] { display: none; }
-.menu-head .ol-screen-btn { margin-left: auto; }
+.menu-head .ol-screen-btn { flex: none; margin-left: auto; }
 .ol-screen-btn .btn-label { max-width: calc(var(--u) * 22); white-space: normal; overflow-wrap: anywhere; }
 @media (orientation: portrait) {
   .screen-onlineRoom .menu-head { flex-wrap: wrap; }

@@ -120,12 +120,12 @@ export class Phones {
     if (!mine) return;
     if (solo) {
       if (A.input.lastDevice === s.device) A.input.lastDevice = 'kb';
-      if (this.pausedBy === s.device && r.paused) A.resume();
+      if (this.pausedBy === s.device && (r.paused || r.menuOpen)) A.resume();
       return;
     }
     // nobody is left to drive: the race is over. Otherwise it goes on, and does not stay paused by the one who left
-    const others = !solo && A.input.assign.some(d => d !== s.device && (!isPhone(d) || this.seat(d)));
-    if (!others) A.quitToMenu(); else if (this.pausedBy === s.device && r.paused) A.resume();
+    const others = A.input.assign.some(d => d !== s.device && (!isPhone(d) || this.seat(d)));
+    if (!others) A.quitToMenu(); else if (this.pausedBy === s.device && (r.paused || r.menuOpen)) A.resume();
   }
   _frame(b) {
     const s = this.seats[b[1]], f = s?.rx.take(b);
@@ -168,12 +168,10 @@ export class Phones {
     if (!f.racers?.length || f.mode === 'timetrial') return;
     const here = this.seats.filter(Boolean);
     let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any' }));
-    if (list[0].device === 'any') this.limit(1);
-    if (list[0].device !== 'any') {
-      const stay = list.filter(p => !isPhone(p.device) || this.seat(p.device));
-      for (const s of here) if (stay.length < 4 && !stay.some(p => p.device === s.device)) stay.push({ racer: s.racer, device: s.device });
-      if (stay.length) list = stay;
-    }
+    if (list[0].device === 'any') return;
+    const stay = list.filter(p => !isPhone(p.device) || this.seat(p.device));
+    for (const s of here) if (stay.length < 4 && !stay.some(p => p.device === s.device)) stay.push({ racer: s.racer, device: s.device });
+    if (stay.length) list = stay;
     delete f.joined; f.racers = list.map(p => p.racer); f.devices = list.length > 1 ? list.map(p => p.device) : ['any']; f.players = list.length;
   }
 
@@ -264,7 +262,7 @@ export class Phones {
   _acts() {
     const screen = this.app.menus.screen, name = screen?.spec.name;
     if (!['join', 'results', 'cupResults'].includes(name)) return [];
-    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .btn')].filter(b => !b.disabled && !b.classList.contains('share') && b.textContent !== 'Change racer').slice(0, 2);
+    return [...screen.el.querySelectorAll('.foot .btn, .pj-foot .go')].filter(b => !b.disabled && !b.classList.contains('share') && b.textContent !== 'Change racer').slice(0, 2);
   }
   /** The phone that leads: Player 1's, or the first one there when Player 1's phone is gone or nobody plays yet. */
   _leads(s) {

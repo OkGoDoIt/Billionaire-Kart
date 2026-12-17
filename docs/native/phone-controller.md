@@ -8,7 +8,7 @@ An iPhone or Android phone can drive a kart on the website, Mac, Windows, Steam 
 |---|---|---|
 | Use my phone instead of a gamepad | On the main menu choose **Pair a phone as a controller**. On a phone or tablet look under **Phone controllers**. | Scan with the system camera to open the small web controller. Or open **Phone controllers** in the app or the web game on the phone, choose **Use this phone as a controller**, and scan or type the four letters. The phone works the menus and drives Player 1 in any mode, including Time Trial and public matchmaking. Nobody joins the race as an extra player. |
 | Race together locally | Choose Grand Prix or Quick Race and the player count. On the join screen, scan once per phone, press a controller button or driving key, or choose **Play by touch** on the screen itself. | Each person gets a separate kart. Start uses the actual players present, up to four including the person using touch. |
-| Join friends online | Follow the room link, scan the room QR, or enter its code in **Join a room**. | You get your own seat and race on your device. The host stays in control of their own kart. |
+| Join friends online | Follow the room link, scan the room QR, or enter its code in **Join with a code**. | You get your own seat and race on your device. The host stays in control of their own kart. |
 | Drive my room kart on a nearby screen | Anyone in a friends’ room can choose **Screen · This device** and offer **Split screen here**. Choose their named screen in your own screen menu. | Your device still drives your kart. Your view appears alongside theirs when the race loads. Up to four people can share each display. Others can offer a different display or play separately. |
 
 ### Changing your mind

@@ -330,7 +330,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   const { step: at } = await flightOf(); at('racing', { track: 'davos' });
   held.clear(); tab.clear(); clock += 3600000;
   const late = await visit({ died: true, locks }); await settle(); await settle();
-  ok(late.page.sent[0]?.e[0].n === 'vanished' && late.page.sent[0].e[0].p.sure === 'possible', 'a page that is just gone is not called a crash');
+  ok(late.page.sent[0]?.e.some(e => e.n === 'vanished' && e.p.sure === 'possible'), 'a page that is just gone is not called a crash');
   // put away first: systems end those all the time
   late.page.hidden = true; late.page.listeners.visibilitychange(); await settle(); held.clear(); clock += 60000;
   const after = await visit({ died: true, locks }); await after.page.pass(15);
@@ -363,10 +363,10 @@ const before = new Map(store);   // the checks after these two go on with the br
   P.lastTrail = JSON.stringify({ v: { visit: crypto.randomUUID(), visitor: crypto.randomUUID(), build: 'abc1234' }, at: clock, began: clock - 5000, doing: 'building', step: 'karts', steps: [] });
   const restarted = await visit({ brokenStorage: true, respond: n => n ? 204 : 503 });
   restarted.savedChoice(true); await settle(); await settle();
-  restarted.track('boot'); await restarted.page.pass(5);
+  await restarted.page.pass(5);
   ok(!ids.length && restarted.page.sent[0].e.at(-1).p.uid === 'synthetic', 'a failed POST does not acknowledge an app report, even with the earlier trail matched');
   await restarted.page.pass(30);
-  ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'boot')), 'the app sees one acknowledgment after retry, and the restart reaches the server');
+  ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'restart')), 'the app sees one acknowledgment after retry, and the restart reaches the server before boot finishes');
 }
 
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');

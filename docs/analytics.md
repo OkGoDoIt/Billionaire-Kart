@@ -1,6 +1,6 @@
 # Analytics
 
-The game keeps its own analytics: no outside service, no cookies of its own, nothing loaded from anywhere else. The game records what happens and posts it to the game's server, which stores it in Postgres. The admin's **Analytics** page (`/admin/analytics`) reads it, and everything is kept as sent so new questions can be asked of old data.
+The game keeps its own analytics: no outside service, no cookies of its own, nothing loaded from anywhere else. The game records what happens and posts it to the game's server, which stores it in Postgres. The admin's **Analytics** page (`/admin/analytics`) reads it, and keeps the details of each event. [Problem reports](problems.md) keep the full stack and trail separately.
 
 It is best effort on purpose. The game never waits on it and never fails because of it; an event that cannot be sent is kept in the browser and sent on a later visit; a batch that arrives twice is stored once.
 
@@ -8,7 +8,7 @@ It is best effort on purpose. The game never waits on it and never fails because
 
 | Piece | Where | What it does |
 |---|---|---|
-| The tracker | `src/core/tally.js` | `track(name, details)` queues an event; `context({...})` adds to what is known about the visit. Sends a batch every 10 seconds while there is something to send, once a minute otherwise (so the server knows the game is still open), and when the page is hidden. |
+| The tracker | `src/core/tally.js` | `track(name, details)` queues an event; `context({...})` adds to what is known about the visit. Sends boot and problem events promptly, otherwise a batch every 10 seconds while there is something to send, once a minute otherwise (so the server knows the game is still open), and when the page is hidden. |
 | The race's part | `src/game/race-tally.js` | Turns one race into `race_start`, `lap`, and `race_end`. |
 | The endpoint | `server/.../Web/Tally.cs` | `POST /api/tally`. Checks sizes and names, places each event in time, stores it. |
 | The tables | `analytics_visits`, `analytics_events` | One row per visit (a page load), one row per event. |

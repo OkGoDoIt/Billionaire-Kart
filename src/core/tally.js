@@ -296,6 +296,8 @@ async function findEnded() {
   const list = await flight.ended(app, app ? died.filter(d => d.kind === 'page_ended') : null, late).catch(() => []);
   if (!on || ctx !== current) return;
   report(list);
+  // A replacement page can die a second time before its first frame. Count its visit even without a completed boot.
+  if (list.some(c => c.name === 'crash')) track('restart');
   for (const { id, kind, at, ...p } of died) {
     if (taken.includes(id)) continue;
     // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
@@ -417,7 +419,7 @@ export function track(name, props, at = now()) {
     flight.step(name, props);
     queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
-    if (most || name === 'boot') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
+    if (most || name === 'boot' || name === 'restart') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
   } catch { /* never the game's problem */ }
 }
 

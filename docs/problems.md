@@ -1,0 +1,33 @@
+# Problem reports
+
+Open **Problems** in the admin to see what started going wrong, how often, who was affected, and what the game was doing when it happened. The default view covers seven days of players. Choose **Test devices** to inspect a local run, a simulator, or a person marked as testing. A report follows that person's testing status and is removed with its visit.
+
+A row groups reports with the same symptom and location. Open it for the last 50 examples, including a timeline, hardware, the release, and links to the source when a mapping exists. Put an issue aside to keep it out of the open list. Mark a fix in a specific release, or in the next one. A player reporting it on a release at or after that point opens it again. A repeat from an older build does not.
+
+## Checking on a release
+
+Run `node tools/problems.mjs` beside the service, or forward its loopback port over SSH and use `--port` with the local port. The service accepts the summary request on loopback only. The command lists grouped problems and admin links, and omits the individual reports. Choose `--days 1`, `--all`, or `--tests` as needed.
+
+For a scheduled check use `node tools/problems.mjs --check`. It exits 0 for no alert, 1 for an alert, or 2 if the check itself failed. The public health endpoint adds a cached status word only. These checks use the **Problems** limits in admin settings. By default a new or recurring problem affecting one person is flagged for 24 hours. After 20 visits in one day, fewer than 99% crash-free visits or more than 5% disappearing pages also raise an alert.
+
+## What the game records
+
+A visit keeps a short trail on the device. It records the last 30 steps and relative timings, the build stage and track, whether the race was online, and available counts of geometry, textures, shaders, and script memory. It leaves out names, room codes, and link details. The report sends up to 24 steps following an unexpected end, or eight with an error. Exceptions identify the class and the location of game code. Web scripts carry the commit that actually ran, even after another release goes live. The server archives compressed line and column mappings by commit for the normal and store editions.
+
+A page ending normally removes its trail. The next launch checks for abandoned trails and uses browser locks to avoid reporting another open tab. A native process failure is **certain** when the app observed it. A rapid return in the same tab, an app ending in use, or losing the page during a race build is **likely**. Other visible pages that disappear are **possible** and counted separately. A hidden page can end normally while its device reclaims memory. A missing trail alone never proves a crash.
+
+The first boot event and reports go out after a quarter second, ahead of the usual ten-second batch. The server uses the old visit and a reserved event number for a recovered trail. The next launch sends its own batch as well. A failed start may also reach the separate problem endpoint directly. No game action waits for a report.
+
+## From the apps
+
+The native shell records unexpected exits, restarts, failed loads, operating system memory and hang signals where available, and a copy of the last trail. Apple diagnostics can arrive later and concern the app process. They cannot identify the cause of every WebKit termination. Android can report historical process exits on systems that provide them. Desktop records renderer and child process failures.
+
+The app keeps a report until the game acknowledges delivery. If the page never comes up, the app can send a report directly with the same random report ID. A fuller report joins that record to the visit when it becomes available. A standalone report has no player identity. Storage and network failure can still prevent delivery.
+
+The store edition checks **Share play statistics** before sending reports. Switching it off erases pending records and the trail. Reports are kept for up to 365 days by default, with at most 40 per visit. The ordinary [analytics](analytics.md) retain event counts and brief summaries without the full stack or trail. A visit's deletion removes its reports.
+
+## Local verification
+
+- `node tools/tally-check.mjs` covers the clock, retries, opt-out, hidden tabs, and crashes with and without native storage.
+- `dotnet test server` covers report intake, release mapping, grouping, deletion, and reopen behavior. The native test suites exercise the app queues.
+- `node tools/problem-check.mjs --shots screenshots/pr-problems` builds committed HEAD and starts its own local service, PostgreSQL database, and headless browser. It checks an online race, script failure, WebGL loss, network loss, a renderer crash during loading, the next launch, the command, and the admin on three screen sizes. All data is synthetic. Keep the pictures local.

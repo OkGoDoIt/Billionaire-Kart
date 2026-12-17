@@ -138,6 +138,7 @@ final class ProblemLog {
             waiting?.cancel()
         }
         save()
+        if !on { disk.sync {} }   // persist the switch before a subsequent launch can read the last run
         onChange()
     }
 

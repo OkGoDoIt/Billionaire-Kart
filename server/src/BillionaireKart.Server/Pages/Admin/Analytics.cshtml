@@ -36,7 +36,7 @@
   <div>
     <h1>Analytics</h1>
     <p>
-      @if (Model.PlayingNow > 0) { <span class="chip live">@Model.PlayingNow playing now</span> }
+      @if (Model.PlayingNow > 0) { <span class="chip live">@Model.PlayingNow in the game now</span> }
       The last @range, beside the @range before.
     </p>
   </div>
@@ -77,8 +77,8 @@ else
   <div class="grid cols-hero">
     <div class="card">
       @if (Model.Track is { } heroTrack && Names.IsTrack(heroTrack)) { <img class="hero-art" src="/assets/tracks/@(heroTrack).webp" alt=""> }
-      <div class="hero-figure">@Fmt.Count(now.People)</div>
-      <p class="hero-line">@(now.People == 1 ? "person" : "people") played@(Model.Track is { } onTrack ? " " + Names.Track(onTrack) : "") in the last @range @{ Delta(now.People, before.People); }</p>
+      <div class="hero-figure">@Fmt.Count(now.PeopleRacing)</div>
+      <p class="hero-line">@(now.PeopleRacing == 1 ? "person" : "people") raced@(Model.Track is { } onTrack ? " on " + Names.Track(onTrack) : "") in the last @range @{ Delta(now.PeopleRacing, before.PeopleRacing); }</p>
       @if (Model.Findings.Count > 0)
       {
         <ul class="findings">
@@ -90,13 +90,13 @@ else
       }
     </div>
     <div class="card">
-      <div class="card-head"><h2>People each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
-      <bk-trend height="250"><script type="application/json">@Html.Raw(Model.TrendJson(b => b.People, "People"))</script></bk-trend>
+      <div class="card-head"><h2>People racing each @(Model.Days == 1 ? "hour" : Model.Days == 365 ? "week" : "day")</h2><span class="sub">UTC</span></div>
+      <bk-trend height="250"><script type="application/json">@Html.Raw(Model.TrendJson(b => b.PeopleRacing, "People racing"))</script></bk-trend>
     </div>
   </div>
 
   <div class="stats section">
-    <partial name="_Stat" model='Model.Tile("Visits", Fmt.Count(now.Visits), now.Visits, before.Visits, spark: Model.Spark(b => b.Visits))' />
+    <partial name="_Stat" model='Model.Tile("Visits", Fmt.Count(now.Visits), now.Visits, before.Visits, spark: Model.Spark(b => b.Visits), note: Fmt.People(now.People))' />
     <partial name="_Stat" model='Model.Tile("Races started", Fmt.Count(now.Races), now.Races, before.Races, spark: Model.Spark(b => b.Races))' />
     <partial name="_Stat" model='Model.Tile("Races finished", Fmt.Rate(now.FinishRate), now.FinishRate, before.FinishRate, points: true, spark: Model.Spark(b => b.Races > 0 ? (double)b.Finished / b.Races : 0))' />
     <partial name="_Stat" model='Model.Tile("Time per visit", Fmt.Duration(now.MedianSeconds), now.MedianSeconds, before.MedianSeconds, spark: Model.Spark(b => b.MedianSeconds))' />
@@ -136,7 +136,7 @@ else
     </div>
   }
 
-  @if (Model.Funnel != null)
+  @if (Model.Funnel is { Visits: > 0 })
   {
     var steps = Model.Steps; int worst = Model.WorstStep;
     <div class="grid cols-2 section">
@@ -204,7 +204,7 @@ else
           <thead><tr>
             <th>@Model.By.Label</th>
             <th class="@(order == "races" ? "on" : "")"><a href="@Model.Link(sort: "")#breakdown">Races started</a></th>
-            <th class="num @(order == "people" ? "on" : "")"><a href="@Model.Link(sort: "people")#breakdown">People</a></th>
+            <th class="num @(order == "people" ? "on" : "")"><a href="@Model.Link(sort: "people")#breakdown">People who raced</a></th>
             <th class="num @(order == "visits" ? "on" : "")"><a href="@Model.Link(sort: "visits")#breakdown">Visits</a></th>
             <th class="num @(order == "finished" ? "on" : "")"><a href="@Model.Link(sort: "finished")#breakdown">Finished</a></th>
             <th class="num @(order == "quit" ? "on" : "")"><a href="@Model.Link(sort: "quit")#breakdown">Quit</a></th>
@@ -218,7 +218,7 @@ else
             <tr>
               <td class="name"><a href="@Model.Link(add: (Model.By.Key, r.Value))">@{ Picture(Model.By, r.Value, Model.By.Key == "track" ? "thumb" : "face"); }@Model.By.NameOf(r.Value)</a></td>
               <td class="barcell"><div class="inline"><span><span class="fill" style="width:@Fmt.Width(r.Races, top)"></span></span><span class="num">@Fmt.Count(r.Races)</span></div></td>
-              <td class="num">@Fmt.Count(r.People)</td>
+              <td class="num">@Fmt.Count(r.PeopleRacing)</td>
               <td class="num">@Fmt.Count(r.Visits)</td>
               <td class="num">@Fmt.Rate(r.FinishRate)</td>
               <td class="num @(Model.Watch(r) ? "watch" : "")">@Fmt.Rate(r.QuitRate)</td>

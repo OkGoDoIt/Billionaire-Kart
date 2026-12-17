@@ -31,6 +31,57 @@ public sealed class AnalyticsTests(TestApp app)
     }
 
     [Fact]
+    public async Task The_overview_counts_people_who_raced_across_automatic_and_manual_links()
+    {
+        await app.UseSettings();
+        var http = app.Http();
+        var now = DateTimeOffset.UtcNow;
+        var campaign = Guid.NewGuid().ToString("N");
+        string browser = $"bk_browser={Guid.NewGuid():N}";
+        async Task<Guid> Visit(int minutesAgo, string? track, string? cookie = null, bool test = false)
+        {
+            var visitor = Guid.NewGuid();
+            long sent = now.ToUnixTimeMilliseconds(), started = sent - minutesAgo * 60_000L;
+            var v = new { visitor, visit = Guid.NewGuid(), started, utm_campaign = campaign, device = "phone", webdriver = test };
+            var events = new List<object> { new { n = "screen", t = started, s = 1, p = new { name = "main" } } };
+            if (track != null) events.Add(new { n = "race_start", t = started + 120_000, s = 2, p = new { race = 1, track } });
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Batch(new { v, sent, e = events }, cookie: cookie))).StatusCode);
+            return visitor;
+        }
+
+        var web = await Visit(55, "davos", browser);
+        await Visit(45, "davos", browser);
+        var phone = await Visit(35, "bliss-hills");
+        await Visit(25, "davos");
+        await Visit(15, null);
+        await Visit(10, null);
+        await Visit(5, "davos", test: true);
+        await Visit(1441, "apple-park", browser);   // the visit began before the cutoff, the race after it
+        var slice = new Slice(now.AddDays(-1), now, new Dictionary<string, string> { ["campaign"] = campaign });
+        var separated = await Db(async db =>
+        {
+            await SamePerson.RefreshAsync(db);
+            Assert.Equal(3, (await slice.Totals(db)).PeopleRacing);
+            await SamePerson.CombineAsync(db, [web, phone]);
+            var current = await slice.Totals(db);
+            Assert.Equal((6, 4, 5, 2), (current.Visits, current.People, current.Races, current.PeopleRacing));
+            var hours = await slice.Series(db, TimeSpan.FromHours(1));
+            Assert.Equal(24, hours.Count);
+            Assert.Equal((0, 1), (hours[0].Visits, hours[0].PeopleRacing));
+            Assert.Equal((6, 2), (hours[^1].Visits, hours[^1].PeopleRacing));
+            Assert.Equal(2, Assert.Single(await slice.By(db, Dimension.ByKey["device"])).PeopleRacing);
+            var tracks = await slice.By(db, Dimension.ByKey["track"]);
+            Assert.Equal(2, tracks.Single(t => t.Value == "davos").PeopleRacing);
+            Assert.Equal(1, tracks.Single(t => t.Value == "bliss-hills").PeopleRacing);
+            var previous = await slice.Over(now.AddDays(-2), slice.From).Totals(db);
+            Assert.Equal((1, 0), (previous.People, previous.PeopleRacing));
+            await SamePerson.SeparateAsync(db, phone);
+            return (await slice.Totals(db)).PeopleRacing;
+        });
+        Assert.Equal(3, separated);
+    }
+
+    [Fact]
     public async Task A_batch_is_stored_once_and_placed_in_time_and_the_admin_reads_it()
     {
         await app.UseSettings();
@@ -324,8 +375,8 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Contains("2 people who stopped after “Arrived”", await Page($"?days=7&campaign={tag}&view=people&step=arrived&step=started&per=person&stopped=0"));
         // where visits go: one of the two that saw the front page went on to the main menu
         Assert.Contains("The main menu", await Page($"?days=7&campaign={tag}&view=journeys&path=front"));
-        // the figures about playing leave out whoever only read the front page
-        Assert.Contains("<div class=\"hero-figure\">2</div>", await Page($"?days=7&campaign={tag}"));
+        // only Ann raced, though Cat opened the game too
+        Assert.Contains("<div class=\"hero-figure\">1</div>", await Page($"?days=7&campaign={tag}"));
         var devices = await Page($"?days=7&campaign={tag}&view=devices");
         foreach (var shown in new[] { "Samsung Galaxy S25 Ultra", "Mobile data", "Telstra Pty Ltd", "It crashed", "Android 16" }) Assert.Contains(shown, devices);
 

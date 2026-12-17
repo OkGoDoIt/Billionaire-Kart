@@ -71,6 +71,22 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await clean(c, 'early name and invites');
   }
 
+  // The game's service alias is never a room suggestion, even if a shell also offers it as one.
+  {
+    const c = await open({ shell: { caps: ['store', 'services', 'suggestedName'], more: { suggestedName: 'Rocket Pilot' },
+      replies: { 'services.status': { ok: true, value: { kind: 'gamecenter', signedIn: true, alias: 'Rocket Pilot' } } } } });
+    const { page } = c;
+    await toMain(page); await online(page);
+    await page.evaluate(() => { BK.app.online.create(); BK.app.online.join('BCDF'); });
+    ok((await sent(page)).every(m => !m.name), 'the signed-in alias stays off both create and join');
+    await route(page); await deliver(page, 'identity.changed', { suggestedName: 'Rocket Pilot' });
+    await page.locator('.ol-name-btn').click(); const box = page.locator('input.ol-name-in');
+    ok(await box.inputValue() === '', 'the service alias is absent from the room name field');
+    await box.fill('Rocket Pilot'); await page.keyboard.press('Enter');
+    ok((await sent(page)).some(m => m.t === 'name' && m.name === 'Rocket Pilot'), 'a player can explicitly type the name they want');
+    await clean(c, 'service alias');
+  }
+
   // ?go= in an app, warm and cold
   {
     const c = await open({ shell: {} });
@@ -109,7 +125,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   }
   // the same in a browser's address
   for (const [query, want] of [['?go=trial&track=davos&cc=200', 'racers:davos:200'], ['?go=howto', 'howto::'], ['?c=000-443', 'title::?room=BCDF']]) {
-    const c = await open({ query, first: ['title', 'racers', 'howto'] }); await wait(c.page, 300);
+    const c = await open({ query, first: ['title', 'racers', 'howto'] });
+    // The title menu exists before the staged race finishes loading and main.js consumes the address.
+    await c.page.waitForFunction(() => !document.getElementById('boot'));
     const s = await at(c.page), got = `${s.screen}:${s.flow?.track || ''}:${s.screen === 'title' ? await c.page.evaluate(() => location.search) : s.flow?.cc || ''}`;
     ok(got === want, `${query} in a browser: ${got}`);
     await clean(c, query);
@@ -117,6 +135,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   // pasting, a room that cannot be joined, and rooms nearby
   {
     const c = await open({}), { page } = c;
+    await page.waitForFunction(() => !document.getElementById('boot'));
     await toMain(page); await online(page);
     const paste = text => page.evaluate(text => { const d = new DataTransfer(); d.setData('text/plain', text); (document.activeElement || document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
     const err = code => page.evaluate(code => BK.app.online._err(code), code);
@@ -138,6 +157,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const boxes = () => page.evaluate(() => [...document.querySelectorAll('.ol-box')].map(b => b.textContent).join('') + '|' + document.querySelector('.ol-err').textContent);
     ok(await boxes() === 'QKKN|' && (await sent(page)).some(m => m.t === 'join' && m.code === 'QKKN'), 'pasted on the Join screen: it fills the boxes and joins');
     await err('no_room'); ok(await boxes() === 'QKKN|No room has that code.', 'a wrong code there says so beside the boxes');
+    await page.evaluate(() => BK.app.menus.open('onlineJoin', { controller: true }));
+    await paste('QKKN');
+    ok(await boxes() === '|' && !(await sent(page)).some(m => m.t === 'join'), 'a room pasted on the controller keypad cannot pair a phone');
     // rooms nearby
     await page.evaluate(() => BK.app.online.show('online')); await wait(page, 200);
     ok((await sent(page)).filter(m => m.t === 'near').at(-1)?.look === true, 'nearby: the Online screen looks');

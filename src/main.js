@@ -20,6 +20,7 @@ import P from './platform/platform.js';
 import { notify } from './platform/bridge.js';
 import { goLink, roomIn, hasServer, keptAt, keepAddress } from './core/server.js';
 import { goTo } from './platform/go.js';
+import { startPaste } from './platform/paste.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -155,7 +156,7 @@ if (q.get('view') === 'kart') {
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
   markAddress();
-  import('./platform/paste.js').then(m => m.startPaste(app)).catch(() => {});   // a friend's message, pasted, opens their room
+  startPaste(app);   // a friend's message, pasted, opens their room
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   if (P.has('padLights')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
   if (P.has('cloudSave')) import('./platform/cloud.js').then(m => m.startCloud(app)).catch(() => {});   // one save on all of a player's devices

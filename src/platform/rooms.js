@@ -2,6 +2,7 @@
    (invite.open), and the name it suggests for the player. The messages are in docs/native/amendments-rooms.md.
    Loaded with online play (src/ui/online.js). In a browser there is nobody to tell, no such button, and no suggestion. */
 import { shell, has, notify, request, on } from './bridge.js';
+import P from './platform.js';
 
 /* ---------- what the app is told ---------- */
 const PHASE = { lobby: 'lobby', track: 'track', race: 'racing', results: 'results' };
@@ -56,6 +57,13 @@ const onName = new Set();
 if (has('suggestedName')) on('identity.changed', d => { const name = tidy(d.suggestedName); if (name === suggested) return; suggested = name; for (const fn of [...onName]) fn(); });
 /** The player's name in a friends' room: what they typed, or the app's suggestion until they have typed or cleared one.
     '' is the preset name. */
-export const roomNameOf = save => save.roomName || (save.nameTouched ? '' : suggested);
+export function roomNameOf(save) {
+  const typed = save.roomName;
+  if (typed || save.nameTouched) return typed;
+  // A signed-in Game Center alias belongs to the device. Only the player's own choice can use it online.
+  const account = P.services?.status();
+  if (account?.kind === 'gamecenter' && suggested === tidy(account.alias)) return '';
+  return suggested;
+}
 /** Run fn when the app suggests another name. Returns what stops it. */
 export function onSuggestedName(fn) { onName.add(fn); return () => onName.delete(fn); }

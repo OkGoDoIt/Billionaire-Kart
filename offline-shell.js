@@ -80,6 +80,7 @@ const SHELL = [
   'src/platform/device.js',
   'src/platform/go.js',
   'src/platform/haptics.js',
+  'src/platform/paste.js',
   'src/platform/platform.js',
   'src/platform/services.js',
   'src/platform/store.js',

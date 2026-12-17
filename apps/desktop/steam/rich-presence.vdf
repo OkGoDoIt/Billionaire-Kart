@@ -1,0 +1,14 @@
+"lang"
+{
+	"Language"	"english"
+	"Tokens"
+	{
+		"#Menus"	"In the menus"
+		"#GrandPrix"	"Racing a Grand Prix"
+		"#QuickRace"	"In a Quick Race"
+		"#TimeTrial"	"Racing the clock in Time Trial"
+		"#FriendsRoom"	"In a room with friends"
+		"#FriendsRace"	"Racing with friends"
+		"#Online"	"Racing online"
+	}
+}

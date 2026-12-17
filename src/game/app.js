@@ -161,6 +161,7 @@ export class App {
       const began = performance.now();
       this.inputs = this.input.poll(dt);
       if (this.staging) { /* the next scene is being made (_stage): nothing is drawn until it is whole */ }
+      else if (this.quiet?.holds()) this.gfx.still();   // behind another window (src/platform/quiet.js)
       else if (this.session) {
         if (P.native && !this.attract && !this.menus.visible) { P.state(this.services.raceState()); P.backHandling(true); }   // a race on screen (the app only hears of changes)
         this.session.frame(dt);

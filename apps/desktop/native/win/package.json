@@ -1,0 +1,9 @@
+{
+  "name": "bkwin",
+  "description": "What builds the Windows helper (scripts/native-win.mjs). Nothing here is in the app.",
+  "private": true,
+  "gypfile": false,
+  "devDependencies": {
+    "node-gyp": "12.4.0"
+  }
+}

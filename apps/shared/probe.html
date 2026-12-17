@@ -158,6 +158,8 @@ const COMMANDS = [
   ['Get a kept version', 'updates.kept', 'R', 'update.get', async () => { const { kept: [race] = [] } = await (await fetch(shell.liveOrigin + '/healthz')).json(); return race ? { race, at: `/v/${race}/` } : {}; }],
   ['Load the version that is ready', 'updates', 'N', 'update.use', {}],
   ['What this device is', 'deviceInfo', 'R', 'device.info', {}],
+  ['Details for support', 'details', 'R', 'app.details', {}],
+  ['The picture is gone (loads the page again)', 'graphicsLost', 'N', 'app.graphicsLost', {}],
   ['Open example.com', 'openExternal', 'R', 'app.openExternal', { url: 'https://example.com/' }],
   ['Share a link', 'share', 'R', 'share.open', () => ({ title: 'Bridge probe', text: 'Bridge probe', url: (shell?.liveOrigin || location.origin) + '/' })],
   ['Share a picture', 'share', 'R', 'share.open', async () => ({ text: 'Bridge probe', image: await jpeg() })],

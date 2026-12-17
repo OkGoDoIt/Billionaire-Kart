@@ -104,11 +104,12 @@ class LoadController {
     this.crashes = [...this.crashes.filter(x => t - x < CRASH_WINDOW_MS), t];
     if (!this.shippedTried && this.crashes.length <= CRASH_MAX) return this.start('renderer ' + reason);
     if (!this.shippedTried) { this.shippedTried = true; return this.start('the page keeps crashing', true); }
-    this._clear(); this.state = 'stopped';
     this._problem('stopped', 'the page kept ending');
     this.log('load: the page keeps crashing; not reloading');
-    this.onStopped();   // the window is empty now: the player is told, and can reload or quit
+    this.stop();
   }
+  /** Nothing loads any more until the player says so, or comes back to the window. It is empty now: the player is told, and can try again or quit. */
+  stop() { this._clear(); this.state = 'stopped'; this.onStopped(); }
 
   /* ---------- newer versions ---------- */
 

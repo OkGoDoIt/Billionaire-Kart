@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { retry, RETRY_MS, BUSY } = require('./store');
 
 const CONTRACT = 1;                     // the newest bridge contract this app speaks
 const MAX = { manifest: 2 << 20, files: 5000, file: 20 << 20, total: 300 << 20 };
@@ -275,7 +276,7 @@ class GameVersions {
       try {
         const data = await this._get(`${folder}${p}?v=${hash.slice(0, 12)}`, size, signal);
         if (data.length !== size || createHash('sha256').update(data).digest('hex') !== hash) throw new Error(`${p} is not the file that was promised`);
-        this._write(path.join('f', hash), data);
+        await this._keep(hash, data);
         return;
       } catch (e) {
         if (signal.aborted || n >= FILE_TRIES || e.code === 'ENOSPC') throw e;
@@ -298,11 +299,23 @@ class GameVersions {
     } finally { clearTimeout(timer); }
   }
 
+  /** A downloaded file, written whole or not at all, and not on the thread that handles the window: there may be hundreds. */
+  async _keep(hash, data) {
+    const to = path.join(this.dir, 'f', hash), part = `${to}.part`;
+    try {
+      await fs.promises.writeFile(part, data, { flush: true });
+      for (let n = 0; ; n++) {
+        try { return await fs.promises.rename(part, to); } catch (e) { if (n >= RETRY_MS.length || !BUSY.has(e.code)) throw e; }
+        await new Promise(r => setTimeout(r, RETRY_MS[n]));
+      }
+    } catch (e) { await fs.promises.rm(part, { force: true }).catch(() => {}); throw e; }
+  }
   /** Written whole or not at all. */
   _write(name, data) {
     const to = path.join(this.dir, name), part = `${to}.part`;
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    try { fs.writeFileSync(part, data, { flush: true }); fs.renameSync(part, to); } catch (e) { try { fs.rmSync(part, { force: true }); } catch { /* best effort */ } throw e; }
+    // Windows: a virus scanner often holds a file for a moment right after a write
+    try { fs.writeFileSync(part, data, { flush: true }); retry(() => fs.renameSync(part, to), code => BUSY.has(code)); } catch (e) { try { fs.rmSync(part, { force: true }); } catch { /* best effort */ } throw e; }
   }
   _save() {
     try { this._write('state.json', JSON.stringify({ v: 1, shipped: this.shipped.sha, ...this.state })); } catch (e) { this.log('versions: state not written:', String(e)); }

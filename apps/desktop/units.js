@@ -1,7 +1,7 @@
 'use strict';
 /* The measurement system the player chose in their computer's settings ('metric', 'ussystem', or 'uksystem'), for
    BKShell.units. Null when they chose none and it only follows their region; the game then goes by the time zone. */
-const { execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 
 /** macOS, Language & Region: the keys exist only once the player has picked a system. */
@@ -25,15 +25,19 @@ function linuxUnits(env) {
   return region ? { US: 'ussystem', GB: 'uksystem' }[region] || 'metric' : null;
 }
 
-/** pref reads one macOS user default as text. Never throws: no answer is no choice. */
-function chosenUnits(pref, platform = process.platform, env = process.env) {
+const WAIT_MS = 800;   // the window is up by then; a virus scanner that holds the tool longer costs the player only this choice
+
+/** pref reads one macOS user default as text. Never fails: no answer is no choice. Only Windows has to wait for it, for
+    another program, and the window does not wait with it. */
+async function chosenUnits(pref, { platform = process.platform, env = process.env, run = execFile } = {}) {
   try {
     if (platform === 'darwin') return macUnits(pref);
-    if (platform === 'win32') {
-      const reg = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
-      return windowsUnits(execFileSync(reg, ['query', 'HKCU\\Control Panel\\International'], { encoding: 'utf8', timeout: 2000, windowsHide: true }));
-    }
-    return linuxUnits(env);
+    if (platform !== 'win32') return linuxUnits(env);
+    const reg = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
+    return windowsUnits(await new Promise(done => {
+      setTimeout(done, WAIT_MS, '');
+      run(reg, ['query', 'HKCU\\Control Panel\\International'], { encoding: 'utf8', timeout: WAIT_MS, windowsHide: true }, (e, out) => done(e ? '' : out));
+    }));
   } catch { return null; }
 }
 

@@ -70,6 +70,7 @@ const app = new App(document.getElementById('game'), document.getElementById('ui
 const gfx = app.gfx;
 gfx.beat(cadence);
 window.BK = { app, gfx, THREE, RACERS };
+if (P.has('graphicsLost')) import('./platform/graphics.js').then(m => m.watchGraphics(gfx.canvas)).catch(() => {});   // an app that can load the game again
 if (q.get('debug') === 'audio') {
   const tag = Object.assign(document.createElement('div'), { style: 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:99;font:600 12px system-ui;color:#fff;background:#000a;padding:2px 8px;border-radius:8px;pointer-events:none' });
   document.body.appendChild(tag);
@@ -157,6 +158,7 @@ if (q.get('view') === 'kart') {
   keepAddress(go?.room);
   markAddress();
   startPaste(app);   // a friend's message, pasted, opens their room
+  if (P.has('window')) import('./platform/quiet.js').then(m => { app.quiet = new m.Quiet(app); }).catch(() => {});   // an app on a computer: no drawing behind other windows
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   if (P.has('padLights')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
   if (P.has('cloudSave')) import('./platform/cloud.js').then(m => m.startCloud(app)).catch(() => {});   // one save on all of a player's devices

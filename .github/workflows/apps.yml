@@ -4,36 +4,9 @@
 # Packages are unsigned and uploaded as short-lived artifacts so a run can be downloaded and tried.
 name: Apps
 
+# Only by hand (Roger's rule, 16 December 2026): build the iPhone, iPad, Mac, and Android apps on your own machine. Start
+# this for Windows and Linux, which nobody here has, and before a release.
 on:
-  # A pull request from a package branch and a push to main or the integration branch are different refs, so a
-  # change is never built twice. src/platform/ is the web half of the bridge and index.html holds its boot seams.
-  pull_request:
-    paths:
-      - 'apps/**'
-      - 'src/platform/**'
-      - 'index.html'
-      - 'tools/build-site.mjs'
-      # the Game Center configuration is generated from the achievements, the track list, and each track's name
-      # (src/tracks/); gamekit.mjs imports them through src/track/
-      - 'src/content/achievements.js'
-      - 'src/content/tracks.js'
-      - 'src/tracks/**'
-      - 'src/track/**'
-      - '.github/workflows/apps.yml'
-  push:
-    branches: [main, 'claude/native-apps']
-    paths:
-      - 'apps/**'
-      - 'src/platform/**'
-      - 'index.html'
-      - 'tools/build-site.mjs'
-      # the Game Center configuration is generated from the achievements, the track list, and each track's name
-      # (src/tracks/); gamekit.mjs imports them through src/track/
-      - 'src/content/achievements.js'
-      - 'src/content/tracks.js'
-      - 'src/tracks/**'
-      - 'src/track/**'
-      - '.github/workflows/apps.yml'
   workflow_dispatch:
 
 permissions:

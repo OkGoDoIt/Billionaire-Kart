@@ -33,7 +33,7 @@ export function webSocketTransport(url, protocols) {
     };
     ws.onopen = () => t.onopen?.();
     ws.onmessage = ev => t.onmessage?.(ev.data);
-    ws.onclose = () => t.onclose?.();
+    ws.onclose = ev => t.onclose?.(ev.reason);
     ws.onerror = () => {};   // onclose follows
     return t;
   };
@@ -119,7 +119,7 @@ export class Conn {
     const t = this.t = this.opts.transport();
     t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
-    t.onclose = () => this._closed(t);
+    t.onclose = why => this._closed(t, why);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so
     // reconnecting carries on instead of waiting on it forever
     this.cancels.push(this.schedule(() => {
@@ -167,10 +167,12 @@ export class Conn {
     this.cancels.push(this.schedule(() => { if (!this.ready) return; this.ping(); this._pingLoop(); }, every));
   }
 
-  _closed(t) {
+  _closed(t, why) {
     if (t !== this.t) return;
     const was = this.ready;
     this.ready = false;
+    // the same player has come in on another page or device: to come back by itself would throw that one out, and so on for ever
+    if (why === 'replaced' && !this.closed) { this.close(); this.emit('replaced', {}); return; }
     for (const c of this.cancels) c(); this.cancels = [];
     if (was) this.emit('close', {});
     if (this.closed || this.opts.reconnect === false) return;

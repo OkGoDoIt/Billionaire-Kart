@@ -125,7 +125,7 @@ public sealed class TestApp : IAsyncLifetime
 
     /// <summary>A new guest: POST /api/session, then a WebSocket that has said hello. <paramref name="factory"/> picks
     /// another app than the shared one (a test that shuts its own server down).</summary>
-    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null, string? race = null, string? move = null)
+    public async Task<Gamer> NewGamer(string? cookie = null, WebApplicationFactory<Program>? factory = null, string? race = null, string? move = null, string? from = null)
     {
         var http = Http(factory: factory);
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/session");
@@ -135,12 +135,12 @@ public sealed class TestApp : IAsyncLifetime
         var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
         var setCookie = res.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("bk_player="));
         cookie = setCookie.Split(';')[0];
-        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie) { Race = race, Move = move };
+        var g = new Gamer(Guid.Parse(body.GetProperty("id").GetString()!), cookie) { Race = race, Move = move, From = from };
         await g.ConnectAsync(this, factory);
         return g;
     }
 
-    public async Task<WebSocket> OpenSocket(string cookie, string origin = Origin, WebApplicationFactory<Program>? factory = null)
+    public async Task<WebSocket> OpenSocket(string cookie, string origin = Origin, WebApplicationFactory<Program>? factory = null, string? from = null)
     {
         var server = (factory ?? Factory).Server;
         var client = server.CreateWebSocketClient();
@@ -148,6 +148,7 @@ public sealed class TestApp : IAsyncLifetime
         {
             r.Headers["Origin"] = origin;
             r.Headers["Cookie"] = cookie;
+            if (from != null) r.Headers["X-Forwarded-For"] = from;   // what nginx adds
         };
         return await client.ConnectAsync(new Uri(server.BaseAddress, "/ws"), CancellationToken.None);
     }
@@ -165,6 +166,8 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
     public string? Race { get; init; }
     /// <summary>Which other versions it says it can load (null: a page that does not say).</summary>
     public string? Move { get; init; }
+    /// <summary>The network address it connects from.</summary>
+    public string? From { get; set; }
     public WebSocket Ws { get; private set; } = null!;
     public WebSocketCloseStatus? CloseStatus { get; private set; }
     public JsonElement LastRoom { get; private set; }
@@ -175,7 +178,7 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
 
     public async Task ConnectAsync(TestApp app, WebApplicationFactory<Program>? factory = null)
     {
-        Ws = await app.OpenSocket(Cookie, factory: factory);
+        Ws = await app.OpenSocket(Cookie, factory: factory, from: From);
         _ = Task.Run(ReceiveLoop);
         if (Race == null) await Send(new { t = "hello", proto = 1, build = "test" });
         else if (Move == null) await Send(new { t = "hello", proto = 1, build = "test", race = Race });

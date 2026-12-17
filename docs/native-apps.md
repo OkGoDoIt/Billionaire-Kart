@@ -85,6 +85,7 @@ For a real device, open the generated project in Xcode and Run. Signing is autom
 | `-BKOtherAudio YES` | Behaves as if the player's own music were playing, which the Simulator never reports |
 | `-BKFakeGameCenter YES` | Adds a pretend signed-in player; unlocks and times are logged, never sent |
 | `-BKShowTVScreen YES` | Shows the phone's "Playing on the TV" screen with no display attached |
+| `-BKFakeCloud <folder>` | A folder on the Mac in place of iCloud: two simulators, or a simulator and the Mac app, share a save |
 | `-BKSelfTest <name>` | Runs one scripted check: `foreign-origin`, `motion-tap`, or `reload-tap` |
 
 To test Play on TV, give the Simulator an external display:
@@ -139,11 +140,14 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 
 # JVM unit tests and a debug APK that uses a local server
-node ../../tools/with-slot.mjs ./gradlew :app:testDebugUnitTest :app:assembleDebug -PbkLiveUrl=http://localhost:5210
+node ../../tools/with-slot.mjs ./gradlew :app:testDirectDebugUnitTest :app:assembleDirectDebug -PbkLiveUrl=http://localhost:5210
 
-# Release APK: minified and linted, and unsigned unless a key is set
-node ../../tools/with-slot.mjs ./gradlew :app:assembleRelease
+# Release APK of the website's download: minified and linted, and unsigned unless a key is set
+node ../../tools/with-slot.mjs ./gradlew :app:assembleDirectRelease
 ```
+
+There are two flavors with one app id: `direct`, the download from the website, and `play`, for Google Play, with the store edition of the game.
+`:app:assemblePlayDebug` builds the second one to look at. [amendments-android.md](native/amendments-android.md) says how they differ.
 
 Run it in the same shell. The emulators are `BK_Native_Phone`, `BK_Native_Tablet`, and `BK_Native_TV`. Add `-no-window` to the emulator for a headless run.
 
@@ -151,10 +155,10 @@ Run it in the same shell. The emulators are `BK_Native_Phone`, `BK_Native_Tablet
 $ANDROID_HOME/emulator/emulator -avd BK_Native_Phone -gpu host -no-snapshot -no-boot-anim -port 5560 &
 ADB="$ANDROID_HOME/platform-tools/adb"; export ANDROID_SERIAL=emulator-5560
 "$ADB" wait-for-device
-"$ADB" install -r app/build/outputs/apk/debug/app-debug.apk
+"$ADB" install -r app/build/outputs/apk/direct/debug/app-direct-debug.apk
 "$ADB" reverse tcp:5210 tcp:5210        # the emulator's localhost:5210 is now the Mac's
 "$ADB" shell am start -n com.okgodoit.billionairekart/.MainActivity
-"$ADB" logcat -s BKShell BKBridge BKPads BKHaptics BKShare
+"$ADB" logcat -s BKShell BKBridge BKPads BKHaptics BKShare BKRoom BKServices
 ```
 
 Use `adb reverse`, not `10.0.2.2`: the app and the game accept only `localhost` as a local server.
@@ -166,6 +170,8 @@ Use `adb reverse`, not `10.0.2.2`: the app and the game accept only `localhost` 
 | `-PbkGameUpdates=false` | `--ez bkGameUpdates false` | Does not look for a newer version of the game. The property works in release builds too |
 | `-PbkStartPath=/apps/shared/probe.html` | `--es bkStartPath /apps/shared/probe.html` | Opens that page in place of the game |
 | (none) | `--ei bkMinWebView 999` | Shows the "Update needed" screen |
+| (none) | `--ez bkEarlyEngine false` | Starts the web engine with the first WebView, as before, to compare the launch |
+| (none) | `--ez bkFakePlayGames true` | `play` flavor: a pretend game service that logs what it is told |
 
 The extras change a debug APK without a rebuild. Force-stop the app first, so that it starts fresh.
 
@@ -293,7 +299,7 @@ Then record the addition in the amendments.
 
 Other changes that reach the apps:
 
-- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and commit what it writes. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
+- **A new track or achievement:** run `node apps/apple/scripts/gamekit.mjs` and, for a track, `node apps/apple/scripts/tracks.mjs` (the names that Siri knows), and commit what they write. Every iOS build and CI fail until the files match. A new track, or a change to kart physics, also needs `TRIAL_FLOOR_MS` in `src/content/achievements.js` measured again with `node tools/sim.mjs --trial`.
 - **The number of tracks:** each app keeps at most 256 save keys, and a ghost takes one per track and engine class, which is enough for 63 tracks. The limit is in all four save stores: `SaveStore.swift`, `SaveStore.kt`, `store.js`, and the Apple TV app's `SaveStore.m`.
 - **New data in the save:** follow "Rules for data in the save" in the [amendments](native/amendments.md), so that an older bundled copy cannot lose it.
 
@@ -337,6 +343,7 @@ Done in code:
 - [x] Privacy manifest, permission texts, associated domain, and Game Center entitlement
 - [x] 32 achievements and 13 leaderboards, generated into `apps/apple/iOS/BillionaireKart.gamekit`
 - [x] The app link file, `.well-known/apple-app-site-association`, published with the site
+- [x] iCloud (key-value store), Group Activities, and a widget extension, `com.okgodoit.billionairekart.widgets` ([native/amendments-apple-system.md](native/amendments-apple-system.md))
 
 To do:
 
@@ -392,15 +399,33 @@ Done in code:
 
 - [x] One app for all three, with the TV launcher entry and banner
 - [x] The version code is the number of commits, so build from a full clone. `BK_VERSION_CODE` or `-PbkVersionCode` overrides it.
-- [x] `:app:bundleRelease` stops when there is no signing key
+- [x] `:app:bundlePlayRelease` stops when there is no signing key, or when the store edition fails its quick check
+- [x] The store edition of the game, as a flavor of its own
 
 To do:
 
 - [ ] Owner: open a Play Console account. A new personal account must run a closed test with 12 testers for 14 days first.
 - [ ] Owner: create an upload key and keep it out of the repository. Set `bkKeystore`, `bkKeystorePassword`, `bkKeyAlias`, and `bkKeyPassword` in `~/.gradle/gradle.properties`, or the variables `BK_KEYSTORE`, `BK_KEYSTORE_PASSWORD`, `BK_KEY_ALIAS`, and `BK_KEY_PASSWORD`.
-- [ ] Build with `./gradlew :app:bundleRelease`. The file is `apps/android/app/build/outputs/bundle/release/app-release.aab`.
+- [ ] Build with `./gradlew :app:bundlePlayRelease`. The file is `apps/android/app/build/outputs/bundle/playRelease/app-play-release.aab`.
 - [x] The website's bare address goes on to the browser, although the link filter has to claim it (a room link has the same path). `MainActivity.toWebsite`
-- [ ] Once the release key exists, add `.well-known/assetlinks.json` with the SHA-256 fingerprint of the key Play signs with. The form is in architecture 5.6. Never publish the debug key's fingerprint. Until then, links to the site do not open the app by themselves.
+- [ ] Once a release key exists, put its SHA-256 fingerprint in `apps/android/signing.json` (`play`: the key Play signs with, from Play Console, App integrity), run `node apps/android/scripts/assetlinks.mjs`, and commit `.well-known/assetlinks.json`. Never a debug key's fingerprint. Until then, links to the site do not open the app by themselves.
+- [ ] With every build that goes to review: add it to `apps/store-versions.json`, as for the iPhone, because this flavor does not update its game.
+
+- [ ] After that, for achievements and leaderboards: turn on Play Games Services in the console, run `node apps/android/scripts/playgames.mjs`, and import
+  the zip it writes (Achievements, Import achievements). Add the 13 leaderboards by hand from its list: a time, Smaller is better. Every achievement
+  wants a 512-pixel picture. The console then gives the ids, and the code for them goes into `apps/android/app/src/play/`.
+
+### Android download from the website
+
+- [ ] Owner: approve a release key (below), and where the file is kept. The app expects `/download/android.json` on the site.
+- [ ] Make the key once, outside the repository, and keep a copy of it somewhere safe: without it no later version can replace the app.
+  `keytool -genkeypair -keystore ~/keys/billionaire-kart.jks -alias direct -keyalg RSA -keysize 4096 -validity 10000`
+- [ ] Set `bkKeystore`, `bkKeystorePassword`, `bkKeyAlias`, and `bkKeyPassword` in `~/.gradle/gradle.properties`.
+- [ ] Put the fingerprint (`keytool -list -v -keystore … -alias direct`, the SHA256 line) in `apps/android/signing.json` as `direct`, run
+  `node apps/android/scripts/assetlinks.mjs`, and commit both files.
+- [ ] For each release: `./gradlew :app:assembleDirectRelease`, then `node apps/android/scripts/release.mjs`. It checks the key and writes the app and
+  `android.json`. Both go to `/download/` on the site.
+- [ ] Owner: Google asks who makes an app, also for downloads outside its store: register the package and the key as a verified developer, with ID.
 
 ### Desktop downloads
 
@@ -441,6 +466,13 @@ Never released. Install it from Xcode on the owner's own Apple TV.
 - Leaving Messages in the share sheet, then sharing again
 - The screen turning back to portrait after a reload during a race
 - Memory pressure on older devices, battery, and Game Mode
+
+**The system around the app (iPhone and iPad)**
+
+- The room calling back: open a friends' room, share the link, stay in Messages for five minutes, and let a friend come in. Does the Dynamic Island or the Lock Screen say so within seconds?
+- One save: two devices with one Apple Account, records on both, one of them offline for a while
+- SharePlay on a FaceTime call: the game's sound beside the voices, and the offer on the other phone. Two iPhones held together with a room open
+- Siri, the Action button, and the buttons in Control Center, with the app closed and open
 
 **Play on TV (AirPlay or HDMI)**
 

@@ -203,7 +203,10 @@ export class Gfx {
     this.resizeHooks = new Set();   // called after the canvas changes size (the race lays its split screen out again)
     this._stillDrawn = 0; this._stillAt = 0;   // see still()
     this.restoreHooks = new Set();  // called when the browser hands back a graphics context it took away; see _restored()
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => this._restored());
+    this.contextLost = false;
+    this.restoring = null;
+    canvas.addEventListener('webglcontextlost', () => { this.contextLost = true; this.restoring = null; });
+    canvas.addEventListener('webglcontextrestored', () => this._restored());
     this.time = 0; this.scale = 1; this._ft = 16; this._work = 0; this._scaleCooldown = 2; this._vsync = 16.7; this._raisedAgo = 99; this._bounces = 0;
     this._beat = 0; this._early = 0;   // see beat()
     this._jitter = 0; this._fullFt = 0; this._fullAt = 0;   // how steady the frames are, and the frame time when the picture was last whole
@@ -225,12 +228,12 @@ export class Gfx {
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: q.msaa, depthBuffer: true });
     /* A change of tier changes how many samples the buffers have and whether bloom runs. The passes stay: building
        them again threw their seven shaders away and compiled them again. */
-    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom; return; }
+    if (this.composer) { this.composer.reset(rt); this.bloom.enabled = q.bloom && !this.thrifty; return; }
     const composer = this.composer = new EffectComposer(r, rt);
     composer.setPixelRatio(1);   // the render targets use the canvas's physical pixels
     this.viewsPass = new ViewsPass(this); composer.addPass(this.viewsPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.6, 1.25);
-    this.bloom.enabled = q.bloom; composer.addPass(this.bloom);
+    this.bloom.enabled = q.bloom && !this.thrifty; composer.addPass(this.bloom);
     this.grade = new GradePass(); composer.addPass(this.grade);
     this.output = new OutputPass(); composer.addPass(this.output);
   }
@@ -275,6 +278,15 @@ export class Gfx {
     this.width = 0; this.renderWidth = 0; this.resize();
     this.scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   }
+  /** Draw less, for a phone that is hot or saves its battery (src/platform/power.js): six tenths of the pixels, and no bloom.
+      The tier stays the one it is, so nothing is built again and it can be switched in the middle of a race. */
+  thrift(on) {
+    if (on === !!this.thrifty) return;
+    this.thrifty = on; this.bloom.enabled = this.q.bloom && this.built.bloom && !on;
+    this.resizePending = true;
+  }
+  /** How the frames come: the average gap and the screen's own, in ms. */
+  get pace() { return { frame: this._ft, beat: this._vsync }; }
   /** Finish a tier change that was made live. For when the screen is covered: a race is about to be built. */
   settle() { if (this.built !== this.q) this.applyQuality(this.qualityName); }
 
@@ -283,7 +295,7 @@ export class Gfx {
     const w = Math.max(2, this.stage.clientWidth), h = Math.max(2, this.stage.clientHeight);
     const fit = q => Math.min(window.devicePixelRatio || 1, q.maxPixelRatio, Math.max(1, Math.sqrt(q.pixels / (w * h))));
     // the canvas is sized for the tier it was last set up for; a tier lowered live since then only shrinks what is drawn into it
-    const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr);
+    const pr = fit(this.built), shrink = Math.min(1, fit(this.q) / pr) * (this.thrifty ? 0.77 : 1);
     const windowChanged = w !== this.width || h !== this.height || pr !== this.pixelRatio;
     if (windowChanged) {
       this.width = w; this.height = h; this.pixelRatio = pr;
@@ -343,10 +355,18 @@ export class Gfx {
      baked from the sky. Without this the rest of the race ran under a black sky with no reflections. The hooks
      go first (a track bakes its sky again, the race draws everything once so no shader is left to compile as it
      comes into view), then the reflections, which are baked from that sky. */
-  _restored() {
+  async _restored() {
     this._stillDrawn = 0;
-    for (const hook of this.restoreHooks) hook();
-    if (this.sky) this._bakeEnvironment();
+    this.contextLost = false;
+    // A normal draw would upload every visible texture before the next batch gets a chance to run.
+    // Keep the game and the network ticking. A second loss cancels this pass, even if its work finishes later.
+    const pass = this.restoring = {};
+    try {
+      await Promise.all([...this.restoreHooks].map(hook => hook()));
+      if (this.restoring === pass && this.sky) this._bakeEnvironment();
+    } finally {
+      if (this.restoring === pass) { this.restoring = null; this._stillDrawn = 0; }
+    }
   }
 
   /** Reflections follow the sky: bake them again, and free the last bake (the whole render target: freeing only its texture leaves it on the card). */
@@ -395,6 +415,7 @@ export class Gfx {
    * scene takes on later (it still compiles against the whole scene's lights and fog).
    */
   prewarm(only = null) {
+    if (this.contextLost) return;
     const camera = this.views[0]?.camera; if (!camera) return;
     const r = this.renderer, rt = this.composer.readBuffer, undo = [], WARM = 31, layers = camera.layers.mask;
     this.scene.traverse(o => {
@@ -458,6 +479,7 @@ export class Gfx {
   }
 
   render(dt, frameTime = dt) {
+    if (this.contextLost || this.restoring) return;
     this._stillDrawn = 0;
     if (this.fitStage() || this.resizePending) {
       this.resizePending = false;

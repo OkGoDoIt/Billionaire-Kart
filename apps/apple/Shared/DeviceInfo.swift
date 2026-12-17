@@ -16,7 +16,8 @@ import CoreTelephony
 ///
 /// Nothing here runs before a page first asks, so a player who turned statistics off costs nothing; the two exceptions
 /// are the clock at the first load and a web process that ended. Every field is optional: what cannot be known is left
-/// out, never guessed. No permission, no identifier, no name of the device or the carrier, and nothing on Apple's list
+/// out, never guessed. No permission, no identifier of the device or of its owner (`account` is a random value of our own,
+/// CloudPerson.swift), no name of the device or the carrier, and nothing on Apple's list
 /// of APIs that need a reason (PrivacyInfo.xcprivacy): the start of the process is its entry in the process table.
 @objc(BKDeviceInfo) final class DeviceInfo: NSObject {
     /// The network's first answer normally takes milliseconds; the page's answer never waits longer for it.
@@ -39,6 +40,9 @@ import CoreTelephony
     /// Made on a mobile network only: where there is no modem, asking for it can hang for seconds at a time.
     private var radio: CTTelephonyNetworkInfo?
     #endif
+    private var account: String?
+    /// What says which devices are one person's: asked on the main thread, with every answer.
+    var askAccount: (() -> String?)?
     #if DEBUG
     private var offline = false
     #endif
@@ -89,8 +93,9 @@ import CoreTelephony
                                 "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped"]
         if let hz = screen?.maximumFramesPerSecond, hz > 0 { v["refreshHz"] = hz }
         if let checked = versions.checked { v["update"] = checked }
-        let loadedAt = self.loadedAt
+        let loadedAt = self.loadedAt, account = askAccount?()
         queue.async { [self] in
+            self.account = account
             v["model"] = DeviceInfo.model()
             v["launchMs"] = DeviceInfo.launchMs(from: DeviceInfo.processStart(), to: loadedAt)
             v["lastExit"] = lastExit
@@ -113,11 +118,21 @@ import CoreTelephony
         }
     }
 
+    /// `account` arrived, changed, or is gone.
+    func accountChanged(_ id: String?) {
+        queue.async {
+            self.account = id
+            self.changes.saw(self.state())
+        }
+    }
+
     /// What can change while the game runs, as it is now. Without a network there is nothing to say of its kind.
     private func state() -> [String: Any] {
         let p = ProcessInfo.processInfo
         var s: [String: Any] = ["lowPower": p.isLowPowerModeEnabled]
         s["thermal"] = DeviceInfo.word(for: p.thermalState)
+        // The page merges updates with the previous answer. An explicit null clears its old value.
+        s["account"] = account ?? NSNull()
         guard networkKnown, let path = network?.currentPath else { return s }
         var up = path.status == .satisfied
         #if DEBUG

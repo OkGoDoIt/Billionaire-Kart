@@ -83,7 +83,18 @@ try {
   await page.evaluate(() => {
     setTimeout(() => { throw Error('Synthetic failure at ' + location.origin + '/play?room=BCDF'); });
     BK.app.online.conn.t.close();
-    const ext = BK.gfx.renderer.getContext().getExtension('WEBGL_lose_context');
+    const gfx = BK.gfx, upload = gfx.sendTextures.bind(gfx), draw = gfx.composer.render.bind(gfx.composer);
+    const check = window.__recovery = { uploads: 0, interruptedDraws: 0, frames: 0 };
+    gfx.sendTextures = async (...args) => {
+      check.uploads++;
+      await upload(...args);
+    };
+    gfx.composer.render = (...args) => {
+      if (gfx.contextLost || gfx.restoring) check.interruptedDraws++;
+      else if (check.uploads) check.frames++;
+      return draw(...args);
+    };
+    const ext = gfx.renderer.getContext().getExtension('WEBGL_lose_context');
     ext.loseContext();
     setTimeout(() => ext.restoreContext(), 1200);
   });
@@ -93,7 +104,10 @@ try {
   });
   assert(!/BCDF|Synthetic failure/.test(JSON.stringify(reports())), 'no error values or room codes in reports');
   assert(reports().every(r => r.build === sha), 'report build is the commit of the script that ran');
-  await page.waitForFunction(() => BK.app.online.conn.ready && !BK.gfx.renderer.getContext().isContextLost());
+  await page.waitForFunction(() => BK.app.online.conn.ready && window.__recovery.frames >= 2);
+  const recovery = await page.evaluate(() => window.__recovery);
+  assert.equal(recovery.uploads, 1, 'recovery used the batched race upload once');
+  assert.equal(recovery.interruptedDraws, 0, 'no full-scene draw while the graphics context is missing or being restored');
   await page.evaluate(() => BK.app.online.conn.send({ t: 'leave' }));
   await page.close();
 

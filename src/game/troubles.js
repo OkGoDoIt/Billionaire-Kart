@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { track, missingFile } from '../core/tally.js';
 import { measureWith, step } from '../core/flight.js';
 
-const GONE_MS = 10000;   // a drawing surface that has not come back by then is not coming
+const GONE_MS = 10000;   // report a long interruption even if the picture eventually returns
 
 export function watchPicture(app, canvas) {
   const { renderer } = app.gfx, racing = () => ({ racing: !!app.session && !app.attract, track: app.attract ? undefined : app.session?.config.trackId, quality: app.gfx.qualityName });

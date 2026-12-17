@@ -17,8 +17,10 @@ import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
 import { roomName } from './room-name.js';
+import { Nearby } from './nearby.js';
+import { tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
 import { coded, codeIn, newCode } from '../core/links.js';
-import { api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
+import { roomOf, howIn, api, openSession, socket, siteOrigin, goQuery, freshFiles, lastMove, canMove, keptAt, homeAt, keepAddress, fetchKept, stayHere } from '../core/server.js';
 import { raceVersion } from '../core/version.js';
 import P from '../platform/platform.js';
 
@@ -42,13 +44,13 @@ const STORE_NAME = { appstore: 'the App Store', play: 'Google Play' };
 const UPDATING = 'The race server is updating. Back in a moment.', UPDATED = 'That room closed for an update.';
 const WATCHING = 'Race in progress. You are in the next one.';
 const JOIN_ERRORS = { no_room: 'No room has that code.', full: 'That room is full.', version: 'That room is on a different version of the game.' };
+/* The same for someone who followed a link, pressed a room nearby, or pasted: they typed no code to look at again. */
+const NO_ROOM = { no_room: 'That room has closed', full: 'That room is full', version: 'That room is on a different version of the game' };
 
-/** The room code in a scanned QR code or a pasted link ("https://…/?room=BCDF"), or a bare code; null if neither. */
+/** The room code in a scanned QR code or a link ("https://…/r/BCDF"), or a bare code; null if neither. */
 function roomFromText(text) {
-  let code = String(text || '').trim();
-  try { code = new URL(code).searchParams.get('room') || ''; } catch { /* not a link: maybe the code itself */ }
-  code = code.toUpperCase();
-  return ROOM_RE.test(code) ? code : null;
+  const code = String(text || '').trim().toUpperCase();
+  return ROOM_RE.test(code) ? code : roomOf(text) || null;
 }
 /** A controller QR is a /pad/ link, never a room invitation. Only take its code, never navigate to a scanned URL. */
 function controllerFromText(text) {
@@ -59,8 +61,8 @@ function controllerFromText(text) {
 }
 /** The objects in a list from the server, or none if it is not a list. */
 const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
-/** A room's address: what Share sends and what the QR code holds. */
-const roomUrl = code => siteOrigin() + (P.mode === 'bundled' || keptAt ? '/' : new URL('./', location.href).pathname) + '?room=' + code;
+/** A room's address: what Share sends and what the QR code holds. Its preview is the invitation (server: Web/Invites.cs). */
+const roomUrl = code => `${siteOrigin()}/r/${code}`;
 /** The QR code for a room's address as SVG: dark modules on white, with the quiet zone the readers need. */
 function qrSvg(encode, code, i) {
   const { data, size } = encode(coded(roomUrl(code), i), { ecc: 'M', border: 2 });
@@ -85,7 +87,7 @@ export class Online {
     this.conn = null; this.Conn = null; this.NetRace = null;
     this.me = null;            // { id, handle, rating: { valuation, races } } from /api/session
     this.room = null;          // the latest room, or null when not in one
-    this.state = 'idle';       // idle | connecting | ready | failed | updating | stuck (the update did not work) | store (only a new app can help)
+    this.state = 'idle';       // idle | connecting | ready | failed | elsewhere | updating | stuck (the update did not work) | store (only a new app can help)
     this.updating = false; this.progress = null; this.pendingGo = null;
     this.move = null;          // while updating in a room, until the page goes: { race, at, stop }, the move that _stay can still call off
     this.notice = null;        // one line for the hub ("That room has closed.")
@@ -101,14 +103,17 @@ export class Online {
       setTimeout(resolve, CONNECT_MS);   // a stalled stylesheet must not hold the screen back for good
       document.head.appendChild(link);
     });
-    for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineScreens', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
+    for (const name of ['online', 'onlineName', 'onlineJoin', 'onlineNoRoom', 'onlineRoom', 'onlinePublic', 'onlineRacers', 'onlineRules', 'onlineScreens', 'onlineTrack', 'onlineResults', 'onlineBoard', 'onlinePause'])
       this.menus['s_' + name] = params => this['s_' + name](params || {});
     this.pill = null; this.banner = null; this.note = null;
+    this.near = new Nearby(this);   // friends' rooms on this network
     this.gone = new Map();     // members who dropped or left this room: id -> 'left', 'dropped', or the timer that will say so
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.inRace()) this.app.session.net.rest(); });
     // a computer going to sleep does not hide its page: without a word, everyone would see its karts stand still first
     P.on('pause', d => { if (d?.reason === 'suspend' && this.inRace()) this.app.session.net.rest(true); });
     P.on('resume', () => { if (this.inRace()) this.app.session.net.wake(); });
+    // the name an app suggests can come late (its game service signs in): to the room, if it is still the player's name there
+    onSuggestedName(() => { if (!this.room || this.room.public || this.app.save.nameTouched) return; this._sendName(); this.menus.screen?.onRoom?.(this.room); });
     // back from another app, such as the one the invitation was sent in: the wait for the server starts again
     const back = () => { if (!document.hidden && this.state === 'ready' && this.conn && !this.conn.ready && !this.bye && !this.updating) this._reconnecting(this.conn); };
     P.on('resume', back); document.addEventListener('visibilitychange', back);
@@ -130,13 +135,16 @@ export class Online {
   now() { return this.conn ? this.conn.now() : performance.now(); }
 
   /** From the main menu (or a ?room= link): the hub, connecting first. */
-  async enter({ room: code = null, go = null } = {}) {
-    if (code && !keptAt) { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(history.state, '', u); }
+  async enter({ room: code = null, go = null, party = null, back = false, how = null } = {}) {
+    how ||= howIn(new URLSearchParams(location.search)) || 'link';
+    if ((code || party) && !keptAt) { const u = new URL(location.href); for (const k of ['room', 'a']) u.searchParams.delete(k); history.replaceState(history.state, '', u); }
     await this.css;
     this.notice = null;
     this.pendingJoin = code ? roomFromText(code) : null;
-    this.joinedBy = code ? { how: go ? 'back' : 'link' } : null;   // how they came to the room, for the tally
-    this.pendingGo = !code && (go === 'find' || go === 'create') ? go : null;   // what the website's link said, or what was asked for before an update
+    this.joinedBy = code ? { how: go || back ? 'back' : how } : party ? { how } : null;   // how they came to the room, for the tally
+    this.pendingGo = !code && ['find', 'create', 'join'].includes(go) ? go : null;   // what the website's link said, or what was asked for before an update
+    this.back = back;          // back to a room after the game was started again: it may have closed meanwhile
+    this.party = party;        // Apple's Games app began it: every friend who comes with it gets the same room
     this.orFind = !!code && go === 'find';   // back to a race with strangers: if it has gone meanwhile, any other will do
     this.show('online');
     if (!this.conn) this.connect();
@@ -146,7 +154,7 @@ export class Online {
   _carryOn() {
     const { pendingJoin: code, pendingGo: go } = this;
     this.pendingJoin = this.pendingGo = null;
-    if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create();
+    if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create(); else if (go === 'join') this.menus.open('onlineJoin');
     return !!(code || go);
   }
 
@@ -180,6 +188,7 @@ export class Online {
     const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
+    conn.on('near', m => { if (conn === this.conn) this.near.heard(m.rooms); });
     conn.on('err', m => { if (conn === this.conn) this._err(m.code); });
     // the server is restarting for an update (docs/online-protocol.md, "Server updates"): say so calmly and keep the
     // screen; the room's countdowns stop showing (this.bye), since nothing moves on until the server is back
@@ -194,6 +203,7 @@ export class Online {
       // cut off mid-race: the race is over; lobbies, track picks, and results wait for the server to come back
       if (this.room?.phase === 'race' && this.inRace()) this.roomClosed(UPDATED);
     });
+    conn.on('replaced', () => { if (conn === this.conn) this.unreachable(this.attempt, 'elsewhere'); });
     conn.on('old', m => { if (conn === this.conn) this._old(m.race || 'protocol', /^\/v\/[0-9a-f]+\/$/.test(m.at) ? m.at : null); });
   }
 
@@ -209,15 +219,15 @@ export class Online {
   }
 
   /** The way in failed, or the connection has been gone too long: close it and show the hub's can't-reach screen
-      (Try again, Back), from wherever online the player is. A stale attempt (the player left, or tried again) is ignored. */
-  unreachable(attempt = this.attempt) {
+      (Try again, Back), from wherever online the player is. The same when this player has come in somewhere else ('elsewhere'). A stale attempt (the player left, or tried again) is ignored. */
+  unreachable(attempt = this.attempt, state = 'failed') {
     if (attempt !== this.attempt) return;
-    track('online_connect', { ok: false, was: this.state, in_room: !!this.room, racing: this.inRace() });
+    track('online_connect', { ok: false, was: this.state, why: state === 'failed' ? undefined : state, in_room: !!this.room, racing: this.inRace() });
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
     if (this.room) this.leaveRoom();
     this.bye = this.byeClosed = false;
-    this.conn?.close(); this.conn = null; this.state = 'failed';
+    this.conn?.close(); this.conn = null; this.state = state;
     this.setPill(null); this.setBanner(null);
     if (racing) this.toScene(() => this.show('online'));
     else if (onScreen && this.menus.screen.spec.name !== 'online') this.show('online');
@@ -233,6 +243,7 @@ export class Online {
     const first = this.state !== 'ready', updated = this.byeClosed;
     if (first) track('online_connect', { ok: true, ms: Math.round(performance.now() - (this.connectAt || performance.now())) });
     this.state = 'ready'; this.bye = this.byeClosed = false;
+    this.near.connected();
     if (first) this.refreshHub();
     // back after an update: the new server has no rooms, so ours has gone
     if (updated && this.room) this.roomClosed(UPDATED);
@@ -260,13 +271,27 @@ export class Online {
       const t = this.chosen.track, me = this.mine(); this.chosen = { track: null, rules: null };
       if (t && me?.track === t.id && t.code === this.room.code && performance.now() - t.at < STANDS_MS) { me.track = t.was; if (s?.spec.name === 'onlineTrack') s.onRoom(this.room); }
     }
+    if (this.joining && this.back && ['no_room', 'full'].includes(code)) { this.back = false; this.roomClosed(); return; }
     if (this.room && this.joining === this.room.code && JOIN_ERRORS[code]) { this.roomClosed(code === 'no_room' ? CLOSED : JOIN_ERRORS[code]); return; }   // (_rejoin)
     if (this.joining && this.orFind && JOIN_ERRORS[code]) { this.orFind = false; this.find(); return; }
     if (this.joining && JOIN_ERRORS[code]) {
-      const msg = JOIN_ERRORS[code], c = this.joining; this.joining = null;
-      if (s?.spec.name === 'onlineJoin') s.onError(msg); else this.show('onlineJoin', { code: c, error: msg });
-    } else if (code === 'no_room' && this.room) this.roomClosed();
+      const c = this.joining; this.joining = this.joinedBy = null;
+      if (s?.spec.name === 'onlineJoin') s.onError(JOIN_ERRORS[code]); else this.noRoom(code, c);
+    } else if (code === 'full' && this.party && !this.room) this.noRoom(code, null);   // the party's room
+    else if (code === 'no_room' && this.room) this.roomClosed();
     else if (code === 'full' && !this.room) { this.notice = 'Every room is taken right now. Try again soon.'; if (s?.spec.name === 'online') this.refreshHub(); }
+  }
+
+  /** A room that cannot be joined: what is wrong, and the ways on. Over our own room, if we are in one. */
+  noRoom(why, code) { if (this.room) this.menus.open('onlineNoRoom', { why, code }); else this.show('onlineNoRoom', { why, code }); }
+  s_onlineNoRoom({ why, code }) {
+    const M = this.menus, own = !!this.room;
+    const el = h('div', {}, M.header(own ? 'Race with Friends' : 'Online'), h('div', { class: 'ol-hub' }, h('div', { class: 'ol-state' }, h('h2', {}, NO_ROOM[why] || NO_ROOM.no_room),
+      why === 'version' && h('p', { class: 'ol-line' }, 'Get the latest version on both devices, then try again.'),
+      h('div', { class: 'foot' }, why !== 'no_room' && M.btn('Try again', () => { if (code) this.join(code); else this.create(); }, { def: true, cls: 'go' }),
+        !own && M.btn('Open your own room', () => { this.party = null; this.create(); }, { def: why === 'no_room', cls: why === 'no_room' ? 'go' : '' }),
+        M.btn('Back', () => M.back(), { back: true, def: own && why === 'no_room' })))));
+    return { el };
   }
 
   /** The server says that another race version is needed here, `race` (docs/online-protocol.md, "One version per race"):
@@ -321,7 +346,7 @@ export class Online {
       this.move = null;   // from here on the page goes
       lastMove.set(at ? 'kept:' + race : race);
       try { if ((closed || this.notice === UPDATED) && !go && !room) sessionStorage.setItem(CLOSED_BY_UPDATE, '1'); } catch { /* no storage */ }
-      return { go, room };
+      return { go, room, party: this.party };
     };
     if (P.mode === 'bundled') {
       let drawn = 0;
@@ -418,14 +443,17 @@ export class Online {
 
   /* ---------- rooms ---------- */
 
-  create() { this.leaving = false; this.joining = null; this.asked = 'create'; this.conn?.send({ t: 'create' }); }
+  create() { this.leaving = false; this.joining = null; this.asked = 'create'; this.conn?.send({ t: 'create', name: roomNameOf(this.app.save) || undefined, party: this.party || undefined }); }
   find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find', stay: stayHere.get() || undefined }); }
-  join(code) { this.leaving = false; this.joining = code; this.asked = null; this.conn?.send({ t: 'join', code }); }
+  join(code) { this.leaving = false; this.joining = code; this.asked = null; this.conn?.send({ t: 'join', code, name: roomNameOf(this.app.save) || undefined }); }
+  /** The name my friends see: sent along with create and join, and again when it is not what the room shows. */
+  _sendName() { this.conn?.send({ t: 'name', name: roomNameOf(this.app.save) }); }
   leaveRoom() {
     if (this.room && this.updating && this.move?.at) this._stay();
     if (this.room && this.conn) this.conn.send({ t: 'leave' });
     this.room = null; this.leaving = true; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
     this.asking = false; this.chosen = { track: null, rules: null }; this.forgetOthers();
+    tellRoom(this, null);   // inside an app
     clearTimeout(this.lostTimer); keepAddress(null);
   }
   /** The room went away under us: back to the hub with one line saying so. */
@@ -458,23 +486,25 @@ export class Online {
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
     this.standBy(room);
-    const prev = this.room; this.room = room; this.asked = null; this.orFind = false;
+    const prev = this.room; this.room = room; this.asked = null; this.orFind = this.back = false;
     if (prev?.code !== room.code) keepAddress(room.code);
     this.app.services?.refreshState();   // inside an app: the room it is told about (app.state)
-    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', ...(this.joining && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
+    if (prev?.code !== room.code) track('room_enter', { room: room.code, host: room.host === this.you, public: !!room.public, by: this.joining ? 'join' : room.public ? 'find' : 'create', ...((this.joining || this.party) && this.joinedBy), members: room.members.length, phase: room.phase, mode: room.rules?.mode });
     this.joining = this.joinedBy = null;
     clearTimeout(this.lostTimer);
     for (const m of room.members) {
       if (!m.name && this.gone.get(m.id) === 'left') continue;   // just back in: the name they typed follows in a moment
       this.names.set(m.id, { handle: m.handle, name: room.public ? null : m.name || null });
     }
+    tellRoom(this, room, roomUrl(room.code));   // inside an app
+    this.near.tell();
     this.others(prev, room);
     // a cup still under way: any earlier cup's "Done" no longer applies, so the same cup run again shows its own standings (#394)
     const cs = room.cupState;
     if (cs && Array.isArray(cs.tracks) && !cs.ended && cs.index < cs.tracks.length - 1) this.standingsSeen = null;
     const me = this.mine(room);
     // a friends' room: the name this player typed last time goes with them, once per room
-    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = this.app.save.roomName; if (n && me.name !== n) this.conn.send({ t: 'name', name: n }); }
+    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = roomNameOf(this.app.save); if (n && me.name !== n) this._sendName(); }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
@@ -656,9 +686,12 @@ export class Online {
   /** Hub: who you are, and the ways in. */
   s_online() {
     const M = this.menus, body = h('div', { class: 'ol-hub' });
+    let near = null;
     const draw = () => {
       if (this.state === 'failed') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, UNREACHABLE), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
+      } else if (this.state === 'elsewhere') {
+        body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'You’re playing on another device'), h('div', { class: 'foot' }, M.btn('Play here', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
       } else if (this.state === 'stuck') {
         body.replaceChildren(h('div', { class: 'ol-state' }, h('h2', {}, 'Couldn’t update the game'), h('p', { class: 'ol-line' }, CHECK_CONNECTION), h('div', { class: 'foot' }, M.btn('Try again', () => this.connect(), { cls: 'go', def: true }), M.btn('Back', () => M.back(), { back: true }))));
       } else if (this.state === 'store') {
@@ -682,8 +715,9 @@ export class Online {
               h('span', { class: 'ol-bar', role: 'img', 'aria-label': t.next ? `Progress to ${t.next.name}` : 'Top tier' }, h('i', { style: `--p:${Math.round(t.progress * 100)}%` }))),
             M.btn('Change name', () => M.open('onlineName'), { cls: 'small' })),
           this.notice && h('p', { class: 'ol-line ol-notice' }, this.notice),
+          (near ||= this.near.list()).el,
           h('div', { class: 'ol-modes' },
-            M.btn('Race with Friends', () => this.create(), { cls: 'big c4', def: true, sub: P.form === 'tv' ? 'A private room. Share the code.' : 'A private room. Send them the link.' }),
+            M.btn('Race with Friends', () => { this.party = null; this.create(); }, { cls: 'big c4', def: true, sub: P.form === 'tv' ? 'A private room. Share the code.' : 'A private room. Send them the link.' }),
             M.btn('Find a Race', () => this.find(), { cls: 'big c1', sub: 'Strangers, CPUs, and your valuation on the line.' })),
           h('div', { class: 'row' }, M.btn('Join with a code', () => M.open('onlineJoin'), { cls: 'small' }), M.btn('Rich List', () => M.open('onlineBoard'), { cls: 'small' }))].filter(Boolean));
       }
@@ -692,7 +726,7 @@ export class Online {
     };
     const el = h('div', {}, M.header('Online'), body);
     draw();
-    return { el, refresh: draw, onBack: () => { this.exit(); } };
+    return { el, refresh: draw, onClose: () => near?.close(), onBack: () => { this.exit(); } };
   }
 
   /** Change name: one of the 200 titles; the number never changes. */
@@ -776,8 +810,12 @@ export class Online {
         else say(controller ? 'That isn’t a controller code.' : 'That isn’t a room code.');
         return;
       }
-      if (!controller) this.joinedBy = { how: 'scan', code: codeIn(found) };
-      setScan(false); text = c; stale = false; draw(); this.app.audio?.ui('select');
+      take(c, { how: 'scan', code: codeIn(found) });
+    };
+    /* a whole code at once: scanned, or pasted (src/platform/paste.js) */
+    const take = (c, by) => {
+      if (!controller) this.joinedBy = by;
+      setScan(false); text = c; stale = false; say(''); draw(); this.app.audio?.ui('select');
       submit(c);
     };
     const startCam = async () => {
@@ -814,10 +852,11 @@ export class Online {
     };
     addEventListener('keydown', onKey, true);
     draw();
-    const el = h('div', {}, M.header(controller ? 'Controller code' : 'Join a room', controller ? 'Drive on the other screen.' : 'Race on this device.'), h('div', { class: 'ol-join' }, boxRow, err, keyGrid, finder, scanBtn));
+    const near = controller ? null : this.near.list();
+    const el = h('div', {}, M.header(controller ? 'Controller code' : 'Join a room', controller ? 'Drive on the other screen.' : 'Race on this device.'), h('div', { class: 'ol-join' }, near?.el, boxRow, err, keyGrid, finder, scanBtn));
     return {
-      el,
-      onClose: () => { closed = true; stopCam(); removeEventListener('keydown', onKey, true); },
+      el, take,
+      onClose: () => { closed = true; stopCam(); near?.close(); removeEventListener('keydown', onKey, true); },
       onError: msg => { if (scanning) setScan(false); say(msg); stale = true; draw(); },
     };
   }
@@ -933,14 +972,16 @@ export class Online {
     const share = M.btn('Share link', async () => {
       const i = newCode(), url = coded(roomUrl(code), i);   // each tap's link has a code of its own: who opened which
       if (P.has('share')) {   // inside an app: its own share sheet
-        const how = await P.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url, anchor: share });
-        track('invite', { room: code, code: i || undefined, how: how === 'shared' ? 'shared' : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
-        if (how !== 'shared' && how !== 'cancelled') { label.textContent = 'Try again'; clearTimeout(share.t); share.t = setTimeout(() => { label.textContent = 'Share link'; }, 2000); }
+        // no words beside the link: its card says who invites and the code, and so does the address where no card is shown
+        const r = this.room || room, thumb = await api(`/r/${code}.jpg`, { signal: AbortSignal.timeout(3000) }).then(x => (x.ok ? x.blob() : null)).catch(() => null);
+        const how = await P.share({ title: `${this.nameOf(r.host, r)} wants to race you`, url, thumb, anchor: share });
+        track('invite', { room: code, code: i || undefined, how: ['shared', 'copied'].includes(how) ? how : 'cancelled', via: how === 'shared' ? P.sharedWith : undefined, members: room.members.length });
+        if (how === 'copied') say('Link copied'); else if (how !== 'shared' && how !== 'cancelled') say('Try again');
         return;
       }
       if (navigator.share) {
         let how = 'shared';
-        try { await navigator.share({ title: 'Billionaire Kart', text: `Join my Billionaire Kart room: ${code}`, url }); } catch { how = 'cancelled'; }
+        try { await navigator.share({ url }); } catch { how = 'cancelled'; }
         track('invite', { room: code, code: i || undefined, how, members: room.members.length });
         return;
       }
@@ -949,8 +990,23 @@ export class Online {
         const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch { /* nothing more to try */ } ta.remove();
       }
-      label.textContent = 'Link copied'; clearTimeout(share.t); share.t = setTimeout(() => { label.textContent = 'Share link'; }, 2000);
-    }, { cls: 'small' }), label = share.querySelector('.btn-label');
+      say('Link copied');
+    }, { cls: 'small' }), say = (text, b = share, word = 'Share link') => { const l = b.querySelector('.btn-label'); l.textContent = text; clearTimeout(b.t); b.t = setTimeout(() => { l.textContent = word; }, 2000); };
+    /* inside an app: its own ways to invite (Game Center friends, SharePlay, Steam), one button for each */
+    const ways = h('div', { style: 'display:contents' }), drawWays = () => {
+      const had = ways.contains(M.focusEl);
+      ways.replaceChildren(...invites().map(({ kind, label }) => {
+        const b = M.btn(label, async () => {
+          const how = await openInvite(kind, b);
+          track('invite', { room: code, how: how === 'sent' ? 'shared' : how === 'menu' ? 'menu' : 'cancelled', via: kind, members: this.room?.members.length });
+          if (how === 'failed') say('Try again', b, label);
+        }, { cls: 'small' });
+        return b;
+      }));
+      if (had) M.focus(ways.querySelector('[data-f]') || share, false);
+    };
+    drawWays();
+    const offWays = onInvites(drawWays);
     const list = this.memberList({ changeRacer: true }), members = list.el;
     /* the code as a QR code, for a friend in the same room to scan from the join screen (or their camera app);
        a tap shows it big, for scanning from across the table */
@@ -968,7 +1024,7 @@ export class Online {
     // on a TV there is nothing to share from: the code and a larger QR code, for the phones in the room
     const tv = P.form === 'tv';
     const grid = h('div', { class: 'ol-room' },
-      h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share)),
+      h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share, ways)),
       instead, members);
     const rules = h('span', { class: 'ol-line' });
     const display = this.screenButton();
@@ -1019,7 +1075,7 @@ export class Online {
       grid,
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
     update(room);
-    return { el, onRoom: update, onClose: list.done, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
+    return { el, onRoom: update, onClose: () => { offWays(); list.done(); }, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
   }
 
   /** Public race, waiting in the lobby: who is here, with their valuations, and the countdown. */
@@ -1077,6 +1133,7 @@ export class Online {
     const cpuChips = [[true, 'On'], [false, 'Off']].map(([v, label]) => [v, chip(label, () => send({ cpus: v }))]);
     const lvChips = LEVELS.map(([id, label]) => [id, chip(label, () => send({ level: id }))]);
     const pickChips = [['vote', 'Everyone picks', 'The roulette decides.'], ['host', 'Host picks', null]].map(([id, label, sub]) => [id, chip(label, () => send({ pick: id }), sub)]);
+    const nearChips = [[true, 'Nearby and invited', 'Your room shows to people on the same network.'], [false, 'Invited only', null]].map(([v, label, sub]) => [v, chip(label, () => { this.near.shows = v; mark(); }, sub)]);
     const cupsBox = h('div', { class: 'ol-cups' }, cupCards.map(([, b]) => b));
     const lvBox = h('div', { class: 'chips lv' }, lvChips.map(([, b]) => b));
     const pickBox = h('div', {}, h('h3', { class: 'sub-h' }, 'Track choice'), h('div', { class: 'chips ol-pick' }, pickChips.map(([, b]) => b)));
@@ -1088,12 +1145,14 @@ export class Online {
       for (const [v, b] of cpuChips) b.classList.toggle('sel', r.cpus === v);
       for (const [id, b] of lvChips) b.classList.toggle('sel', r.level === id);
       for (const [id, b] of pickChips) b.classList.toggle('sel', r.pick === id);
+      for (const [v, b] of nearChips) b.classList.toggle('sel', this.near.shows === v);
       cupsBox.hidden = r.mode !== 'cup'; pickBox.hidden = r.mode === 'cup'; lvBox.hidden = !r.cpus;
       if (M.focusEl && M.focusEl.offsetParent === null) M.focus(modeChips[r.mode === 'cup' ? 1 : 0][1], false);
     };
     const el = h('div', {}, M.header('Rules'),
       h('div', { class: 'ol-rules' },
-        h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox),
+        h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox,
+          h('h3', { class: 'sub-h' }, 'Who can join'), h('div', { class: 'chips ol-pick' }, nearChips.map(([, b]) => b))),
         h('div', {}, h('h3', { class: 'sub-h' }, 'Engine class'), h('div', { class: 'cards ol-cc' }, ccCards.map(([, b]) => b)),
           h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox))));
     mark();

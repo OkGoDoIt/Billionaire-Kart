@@ -22,7 +22,7 @@
       try {
         var main = localStorage.getItem(KEY), all = {}, i, k;
         if (main) {
-          for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k === KEY || k.indexOf(KEY + ':') === 0) all[k] = localStorage.getItem(k); }
+          for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k === KEY || k.indexOf(KEY + ':ghost:') === 0) all[k] = localStorage.getItem(k); }
           var packed = pack(all);
           // time-trial ghosts are large: when everything will not fit in an address, the progress goes without them
           if (packed.length > 48000) { var only = {}; only[KEY] = main; packed = pack(only); }
@@ -51,7 +51,7 @@
     var came = unpack(location.hash.slice(MARK.length));
     if (!isObj(came)) throw new Error('not a save');
     for (key in came) {
-      if (!own(came, key) || (key !== KEY && key.indexOf(KEY + ':') !== 0)) continue;
+      if (!own(came, key) || (key !== KEY && key.indexOf(KEY + ':ghost:') !== 0)) continue;
       var theirs = came[key];
       if (typeof theirs !== 'string' || !isObj(JSON.parse(theirs))) throw new Error('a damaged entry');
       var mine = localStorage.getItem(key), a = null;

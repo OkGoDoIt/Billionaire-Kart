@@ -105,8 +105,8 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 | `qr` | A room's QR code is drawn | `room`, `code` |
 | `install_open`, `install_prompt`, `installed` | The get-the-app sheet opens; the browser's own prompt is answered; the game is installed | `kind`, `room`, `has_app`; `outcome` |
 | `online_connect` | Going online works or fails | `ok`, `ms`, or `was`, `in_room`, `racing` |
-| `room_enter` | The player is in a room | `room` (its code), `host`, `public`, `by` (`create`, `join`, `find`), `how` (joining: `link`, `scan`, `typed`, `back`) and the scanned `code`, `members`, `phase`, `mode` |
-| `invite` | The room's Share link button is tapped | `room`, `code`, `via`, `how` (`shared`, `copied`, `cancelled`), `members` |
+| `room_enter` | The player is in a room | `room` (its code), `host`, `public`, `by` (`create`, `join`, `find`), `how` (joining: `link`, `scan`, `typed`, `near`, `paste`, `gamecenter`, `back`) and the scanned `code`, `members`, `phase`, `mode` |
+| `invite` | The room's Share link button is tapped, or an app's own invite button | `room`, `code`, `via` (for an app's button `gamecenter`, `shareplay`, or `steam`), `how` (`shared`, `copied`, `cancelled`, and `menu`: the system's own screen was shown, and nobody knows what was done there), `members` |
 | `gl_lost`, `gl_back` | The device takes the drawing surface away (a phone short of memory); it comes back | `racing`, `track`, `quality` |
 | `load_fail` | A picture, sound, or script did not load (10 a visit at most) | `tag`, `src`, `online` |
 | `quality_drop` | Automatic quality steps down | `from`, `to`, `track`, `attract` |

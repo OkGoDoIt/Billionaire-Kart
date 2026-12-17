@@ -84,6 +84,9 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
     private val slots = PadSlots()
     private val limit = RateLimit()
     private var started = false
+    /** A [PadLights], which needs Android 12. */
+    private val lights: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PadLights() else null
+    val hasLights get() = lights != null
 
     fun start() {
         if (started || input == null) return
@@ -96,6 +99,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
     fun close() {
         if (!started) return
         stopAll("closing")
+        lightsOff()
         input?.unregisterInputDeviceListener(this)
         started = false
         slots.clear()
@@ -143,6 +147,17 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
         if (taken.isNotEmpty()) log { "stop all ($why)" }
     }
 
+    /** `pad.light {slot, player, color}`: [player] 1 to 4 or null, [color] an opaque color or null. */
+    fun light(slot: Int, player: Int?, color: Int?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val d = slots.deviceAt(slot)?.let { input?.getInputDevice(it) } ?: return
+        try { (lights as PadLights).set(d, player, color) } catch (e: Exception) { log { "light slot $slot: ${e.message}" } }
+        log { "light slot $slot (${d.name}) player $player color ${color?.let { "#%06x".format(it and 0xffffff) }}" }
+    }
+
+    /** A new page starts with the lights as the controllers have them. */
+    fun lightsOff() { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (lights as PadLights).close() }
+
     override fun onInputDeviceAdded(deviceId: Int) {
         val d = input?.getInputDevice(deviceId)
         if (!isPad(d)) return
@@ -153,6 +168,7 @@ class Pads(context: Context, private val debugLog: Boolean, private val changed:
 
     override fun onInputDeviceRemoved(deviceId: Int) {
         val slot = slots.remove(deviceId)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (lights as PadLights).forget(deviceId)
         if (slot < 0) return
         log { "controller gone from slot $slot" } // its motors went with it; nothing left to stop
         changed(table())

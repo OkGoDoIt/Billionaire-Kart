@@ -22,6 +22,8 @@ final class ProblemLog {
     private let facts: () -> [String: Any]
     private let disk = DispatchQueue(label: "com.okgodoit.billionairekart.problems")
     private(set) var sharing = true
+    /// Stop any delayed device lookup when the player switches off statistics.
+    var onSharingOff: (() -> Void)?
     /// The oldest first: { id, kind, at?, … }, plain JSON.
     private(set) var pending: [[String: Any]] = []
     /// The page's trail as it is now, and the one of a page that did not end as it should, which is for the next page.
@@ -132,6 +134,7 @@ final class ProblemLog {
         guard on != sharing else { return }
         sharing = on
         if !on {
+            onSharingOff?()
             pending = []
             keep(trail: "")
             disk.async { [run] in try? FileManager.default.removeItem(at: run) }

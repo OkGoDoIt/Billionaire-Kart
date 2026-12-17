@@ -54,6 +54,14 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-modes .btn-sub { text-align: left; text-wrap: balance; }
 .ol-hub .row .btn { flex: 1; }
 
+/* ---------- rooms nearby (src/ui/nearby.js): a member's row that is one button ---------- */
+.ol-near { align-self: stretch; }
+.ol-near .sub-h { margin: 0 0 calc(var(--u) * 0.6) !important; }
+.ol-near-rows { display: grid; gap: calc(var(--u) * 1); }
+.ol-near-row { --pc: #fff; width: 100%; font-family: var(--body); color: #fff; text-align: left; cursor: pointer; }
+.ol-near-row.focus { outline: calc(var(--u) * 0.55) solid var(--gold); outline-offset: calc(var(--u) * 0.3); z-index: 2; }
+.ol-near-go { flex: none; font-family: var(--display); font-size: calc(var(--u) * 1.9); line-height: 1; color: var(--ink); background: linear-gradient(180deg, #7dffc9, #2ee6a6); border: calc(var(--u) * 0.35) solid var(--ink); border-radius: calc(var(--u) * 1.6); padding: calc(var(--u) * 1) calc(var(--u) * 2.2) calc(var(--u) * 0.7); }
+
 /* ---------- pick your title ---------- */
 .panel.ol-names { flex: 1 1 auto; min-height: 0; width: min(100%, calc(var(--u) * 116)); overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 2) calc(var(--u) * 2.2); }
 .ol-names .chip { font-size: calc(var(--u) * 1.9); padding: calc(var(--u) * 0.75) calc(var(--u) * 2); box-shadow: 0 calc(var(--u) * 0.45) 0 rgba(0,0,0,0.4); }
@@ -77,8 +85,15 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-join .btn.ol-scan-btn { align-self: stretch; min-width: 0; margin-top: calc(var(--u) * 0.8); font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 1.2) calc(var(--u) * 2) calc(var(--u) * 0.9); }
 /* on a wide screen the scan button is a tall tile beside the keys (or the camera), so nothing goes below them */
 @media (orientation: landscape) {
-  .ol-join { display: grid; grid-template-columns: auto auto; grid-template-areas: "boxes boxes" "err err" "keys scan"; justify-items: center; column-gap: calc(var(--u) * 1.6); }
-  .ol-join > .ol-boxes { grid-area: boxes; } .ol-join > .ol-err { grid-area: err; } .ol-join > .ol-keys, .ol-join > .ol-scan { grid-area: keys; }
+  .ol-join { display: grid; grid-template-columns: auto auto; grid-template-areas: "near near" "boxes boxes" "err err" "keys scan"; justify-items: center; column-gap: calc(var(--u) * 1.6); }
+  /* A host and nearby friends share a row. Keep the keypad and scan button in view even on a phone's side. */
+  .ol-hub:has(.ol-near:not([hidden])) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .ol-hub:has(.ol-near:not([hidden])) .ol-id { flex-wrap: wrap; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6); }
+  .ol-hub:has(.ol-near:not([hidden])) .ol-id .btn { flex: 1 0 100%; }
+  .ol-hub .ol-near { grid-column: 2; grid-row: 1; align-self: center; }
+  .ol-hub .ol-notice, .ol-hub .ol-modes, .ol-hub .row { grid-column: 1 / -1; }
+  .ol-join:has(.ol-near:not([hidden])) { width: min(100%, calc(var(--u) * 86)); grid-template-columns: minmax(0, 1fr) calc(var(--u) * 20) calc(var(--u) * 18); grid-template-areas: "near boxes boxes" "err err err" "keys keys scan"; }
+  .ol-join > .ol-near { grid-area: near; justify-self: stretch; } .ol-join > .ol-boxes { grid-area: boxes; } .ol-join > .ol-err { grid-area: err; } .ol-join > .ol-keys, .ol-join > .ol-scan { grid-area: keys; }
   .ol-join .btn.ol-scan-btn { grid-area: scan; flex-direction: column; justify-content: center; gap: calc(var(--u) * 0.8); width: calc(var(--u) * 17); margin-top: 0; white-space: normal; line-height: 1.1; text-align: center; }
   .ol-join .btn.ol-scan-btn .btn-ico svg { width: 2em; height: 2em; margin: 0; }
 }

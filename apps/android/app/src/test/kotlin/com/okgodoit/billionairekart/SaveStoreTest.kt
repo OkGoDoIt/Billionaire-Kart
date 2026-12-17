@@ -75,9 +75,13 @@ class SaveStoreTest {
         assertEquals(SaveStore.Entry(value, 1234), again.get(main))
         assertEquals(SaveStore.Entry("{\"time\":61.2}", 99), again.get(ghost))
         assertTrue(File(tmp.root, "billionaire-kart-v2~ghost~silicon-valley~150.json").exists())
-        val snap = again.snapshotJson()
+        again.set(ghost, "{\"time\":60.1}", 100, 99) // one entry is made again, the other is the one from before
+        again.snapshotJson(); again.set(ghost, "{\"time\":59.9}", 101, 100)
+        val snap = org.json.JSONObject(again.snapshotJson())
+        assertEquals("{\"time\":59.9}", snap.getJSONObject(ghost).getString("v"))
         assertEquals(value, snap.getJSONObject(main).getString("v"))
         assertEquals(1234L, snap.getJSONObject(main).getLong("at"))
+        assertEquals(SaveStore.Entry(value, 1234), SaveStore.peek(tmp.root, main))
     }
 
     @Test fun unreadableFileCountsAsAbsent() {

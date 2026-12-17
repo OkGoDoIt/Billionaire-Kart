@@ -6,6 +6,8 @@
        files.downloads        Save picture puts the result in Downloads, with no dialog
        game-center            achievements and the Time Trial boards
        associated-domains     a room or result link on the game's site opens the app
+       group-session          SharePlay: a friends' room on a FaceTime call
+       ubiquity-kvstore       one save with the iPhone and iPad app, through iCloud
      Not here: the camera (a room code is typed on a Mac), and USB or Bluetooth. The sandbox lets every app that uses WebKit
      talk to the system's controller service, which knows Xbox, PlayStation, Nintendo, and MFi controllers; USB access would
      only add pads the system itself does not know. Debug.entitlements is this file and one line more. -->
@@ -19,6 +21,10 @@
 	<true/>
 	<key>com.apple.developer.game-center</key>
 	<true/>
+	<key>com.apple.developer.group-session</key>
+	<true/>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.okgodoit.billionairekart</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:billionaire-kart.okgodoit.com</string>

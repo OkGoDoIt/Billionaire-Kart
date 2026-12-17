@@ -26,6 +26,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     public CupState? Cup { get; private set; }
     public LastResults? Last { get; private set; }
     public bool Closed { get; private set; }
+    /// <summary>How many times somebody has taken a seat, and who did last (Web/RoomNews.cs).</summary>
+    public int Came { get; private set; }
+    public Guid? Latest { get; private set; }
 
     long _emptySince = now;
     int _raceCount;
@@ -117,8 +120,34 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         }
     }
 
-    /// <summary>Adds a player, or re-binds their connection if they already have a seat. Returns an error code or null.</summary>
-    public string? Join(PlayerInfo player, Connection? conn, long now)
+    /// <summary>The party code from Apple's Games app that this room was opened with, and who opened it (docs/online-protocol.md, "Parties").</summary>
+    public string? Party { get; init; }
+    public Guid? PartyBy { get; init; }
+
+    bool NoSeat => Members.Count >= S.MaxMembersPerRoom;
+    /// <summary>No seat for anyone new, not even that of somebody who has been away too long.</summary>
+    public bool IsFull(long now) => NoSeat && !Members.Any(m => AwayTooLong(m, now));
+
+    /// <summary>How long a member's seat is kept for them after their connection closes.</summary>
+    public long HoldMs => Ms(IsPublic ? S.SeatHoldSeconds : S.FriendsSeatHoldMinutes * 60);
+
+    /// <summary>The network that this friends' room shows itself on (Nearby.cs), as its host said. Another host says it again.</summary>
+    public string? NearNetwork { get; private set; }
+    Guid? _nearBy;
+
+    public void ShowNear(Guid id, string? network)
+    {
+        if (!IsPublic && Host == id) (NearNetwork, _nearBy) = (network, id);
+    }
+
+    /// <summary>The host of a room that shows itself nearby. One who is out of the game only to invite somebody is still
+    /// there; one who has been gone for longer is not, and neither is the room.</summary>
+    public Member? NearHost(long now) =>
+        Host is { } h && h == _nearBy && Find(h) is { } m && !AwayTooLong(m, now) ? m : null;
+
+    /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
+    /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
+    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null)
     {
         if (Closed) return "no_room";
         if (conn != null && !CanSeat(conn)) return "version";
@@ -130,7 +159,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             else Broadcast();
             return null;
         }
-        if (Members.Count >= S.MaxMembersPerRoom)
+        if (NoSeat)
         {
             // a friend who is here comes before the one who has been away the longest
             var gone = Members.Where(x => AwayTooLong(x, now)).MinBy(x => x.DisconnectedAt);
@@ -145,9 +174,11 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
             Spectating = Phase == Phase.Race && Race != null && !Race.Slots.Any(sl => sl.Member == player.Id),
         };
         Members.Add(m);
+        (Came, Latest) = (Came + 1, m.Id);
         manager.MemberOf[player.Id] = this;
         Host ??= player.Id;
         m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
+        if (!IsPublic && CleanName(name) is { } typed) { m.Name = typed; manager.Stays.Named(m.Stay, typed); }
 
         if (IsPublic && Phase == Phase.Lobby && !_secondArrived && Members.Count >= 2)
         {
@@ -772,6 +803,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         Closed = true;
         manager.Rooms.TryRemove(new KeyValuePair<string, Room>(Code, this));
+        manager.Changed?.Invoke(this);
     }
 
     // ---------- sending ----------
@@ -786,6 +818,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     {
         var json = RoomJson();
         foreach (var m in Members) m.Conn?.SendText(json);
+        manager.Changed?.Invoke(this);
     }
 
     string RoomJson() => JsonSerializer.Serialize(new { t = "room", room = View() }, RoomView.Json);

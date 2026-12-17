@@ -14,18 +14,20 @@ const caps = new Set(shell && Array.isArray(shell.caps) ? shell.caps.filter(c =>
 export const has = cap => caps.has(cap);
 
 /* Size limits in characters of the serialised message (3.2): most 64 KB, a save write 2.5 MB, a picture 4 MB. */
-const LIMIT = { 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
+// A cloud copy has up to 200,000 characters before its JSON is quoted inside the notice.
+const LIMIT = { 'cloud.set': 2 * 200000 + 4096, 'store.set': 2.5 * 1024 * 1024, 'share.open': 4 * 1024 * 1024, 'media.saveImage': 4 * 1024 * 1024 };
 const MAX = 64 * 1024;
-/* Requests that wait for the player (a dashboard, a question) get a minute; the rest ten seconds. A share gets ten minutes:
+/* Requests that wait for the player (a dashboard, a question) get a minute; the rest ten seconds. A share or an invitation gets ten minutes:
    the message is written while its sheet is up. */
-const SLOW = { 'share.open': 600000, 'media.saveImage': 60000, 'services.show': 60000, 'ui.textInput': 60000 };
+const SLOW = { 'share.open': 600000, 'invite.open': 600000, 'media.saveImage': 60000, 'services.show': 60000, 'ui.textInput': 60000 };
 
 let nextId = 0;
 const pending = new Map();          // id -> { resolve, timer }
 const handlers = new Map();         // event name -> Set of functions
-/* Links the app sends while the game is still booting, before anything listens for them (src/platform/links.js
-   starts once the title is up): kept, and handed in order to the first listener (contract amendment 10). */
-const kept = new Map([['link.open', []]]);
+/* Events that come before anything listens for them, kept and handed in order to the first listener: links while the game is
+   still booting (src/platform/links.js starts once the title is up; contract amendment 10), and the name and the ways to
+   invite of a game service that signs in before the player goes online (src/platform/rooms.js). */
+const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []]]);
 const KEPT_MAX = 32;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

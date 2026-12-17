@@ -413,7 +413,11 @@ try {
   ok(K2.race === N.race, 'two commits with the same race code have one race version');
   const shop2 = await storeApp('store app 2', N);
   await ready(shop2); await shop2.evaluate(c => BK.app.online.join(c), code);
-  ok(await shop2.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineJoin' && /That room is on a different version of the game\./.test(document.querySelector('.menu-layer').innerText), null, { timeout: 20000 }).then(() => true, () => false), `K12: two store builds that cannot meet: "${await words(shop2)}"`);
+  // This is an invitation, not a code typed into the keypad. A mismatch leaves the visitor outside the room.
+  ok(await screen(shop2, 'onlineNoRoom', 20000) && await shop2.evaluate(() =>
+    !BK.app.online.room && BK.app.menus.screen.spec.params.why === 'version' &&
+    [...document.querySelectorAll('.ol-state button')].some(b => b.textContent.includes('Try again'))),
+    `K12: two store builds that cannot meet: "${await words(shop2)}"`);
   await shop2.waitForTimeout(800); await shot(shop2, 'another-version');
   await shop2.keyboard.press('Escape');
   ok(await screen(shop2, 'online', 5000), 'and Back leads to the hub');

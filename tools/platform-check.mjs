@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms|w4b] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -1038,6 +1038,7 @@ try {
   if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'w4b') { await systemControlCases(); throw SKIP; }
   if (ONLY === 'title') { await titleCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
@@ -1825,7 +1826,8 @@ try {
     }
   }
   // 19. app-only rows and buttons (W4b): Quit, Full screen, Vibration, Play on TV, Share, Save picture, a TV, the cursor
-  {
+  await systemControlCases();
+  async function systemControlCases() {
     // what an iPhone app offers (no quit, no window), and an Android TV app (no share, no haptics)
     const PHONE = ['store', 'live', 'links', 'openExternal', 'share', 'saveImage', 'haptics', 'externalDisplay', 'orientation', 'orientation.lock', 'padRumble'];
     const TV = ['store', 'live', 'links', 'insets', 'padRumble'];
@@ -1872,6 +1874,22 @@ try {
       }
     };
 
+    // Both the native family and the browser’s USB identity give a Switch controller its printed labels.
+    for (const app of [true, false]) {
+      const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
+      const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await wait(c.page, 100); }
+      const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
+      ok(names === 'BAYX', `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
+      if (!app) {
+        const fallback = await c.page.evaluate(async () => {
+          const { padFamily, buttonName } = await import('/src/core/input.js');
+          return [0, 1, 2, 3].map(n => buttonName(n, padFamily('Unknown Controller', 0))).join('');
+        });
+        ok(fallback === 'ABXY', 'a browser keeps Xbox-style labels for an unknown controller');
+      }
+      await clean(c, 'Switch pad names');
+    }
     // a browser: no Quit, Full screen as before, no Vibration without a controller that rumbles, one Share and no Save picture
     {
       const c = await open({ init: pads, initArg: 0 });
@@ -1893,8 +1911,10 @@ try {
       const h2 = await how(), keys = await page.evaluate(() => /Accelerate\s*↑\s*W/.test(document.querySelector('.howto .panel').innerText));
       ok(h0.chips === '' && h0.buttons === 'Done,See the items' && h1.chips === 'Keyboard,Controller' && h1.buttons === 'Done,Controller buttons,See the items' && h2.chips === '' && h2.buttons === h0.buttons && keys,
         'How to play: the controller\'s tab and button come with it and go with it, back to the keys: ' + JSON.stringify([h0, h1, h2]));
+      // Browsers without image clipboard support still share. The couch cases also copy a real PNG where supported.
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
       await results(page);
-      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: results have one Share button (no Save picture)');
+      ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Change track,Main menu', 'W4b browser: one Share button without clipboard or photo access');
       await clean(c, 'W4b browser');
     }
     // a browser phone: the phone's own vibration does not bring the row (a browser player sees it only for a controller)
@@ -2235,15 +2255,6 @@ try {
       ok(away.overlay === 'none' && !away.hudTouch && !/thumb|Hold right|Tap left/.test(awayHint) && back.overlay !== 'none' && back.hudTouch,
         'Play on TV: no touch controls or touch hints while the game is on the TV, and they come back with it: ' + JSON.stringify({ away, awayHint, back }));
       await clean(c, 'Play on TV touch');
-    }
-    // a Switch pad the app names 'nin': the printed names; the same pad in a browser keeps the Xbox-style ones
-    for (const app of [true, false]) {
-      const c = await open(app ? { shell: { form: 'phone', caps: ['store', 'live', 'links', 'padRumble'] } } : {});
-      const id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
-      if (app) { await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Pro Controller', vendor: '057e', product: '2009', rumble: true, family: 'nin' }] } })); await wait(c.page, 100); }
-      const names = await c.page.evaluate(async id => { const { padFamily, buttonName } = await import('/src/core/input.js'); const f = padFamily(id, 0); return [0, 1, 2, 3].map(n => buttonName(n, f)).join(''); }, id);
-      ok(names === (app ? 'BAYX' : 'ABXY'), `${app ? 'an app' : 'a browser'}: a Switch pad's face buttons read ${names}`);
-      await clean(c, 'Switch pad names');
     }
     // menu haptics for a touch player, and the share sheet's anchor
     {

@@ -41,6 +41,11 @@ export class Haptics {
   /** The app plays named effects on this device. */
   get native() { return has('haptics'); }
 
+  /** Start the phone's engine under the wipe. The first countdown tick should only have to play. */
+  prepare() {
+    if (has('haptics.prepare') && rumbleOn(this.app) && this._touchPlayer() >= 0) notify('haptic.prepare', {});
+  }
+
   /** Send one effect, when the app plays them, Vibration is on, and the rate allows. */
   play(fx, k, hard) {
     if (!has('haptics') || !rumbleOn(this.app) || !hapticSlot(now())) return false;

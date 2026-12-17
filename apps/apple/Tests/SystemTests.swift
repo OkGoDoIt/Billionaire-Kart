@@ -1,4 +1,5 @@
 import XCTest
+import GameController
 
 /// iCloud by hand: every device sees the same keys, and each hears of what another one wrote when it is told to.
 private final class Cloud {
@@ -259,5 +260,57 @@ final class RoomCallTests: XCTestCase {
         XCTAssertEqual(store.playerToken, "abc")
         store.set(key: "billionaire-kart-v2:player", value: #"{"token":""}"#, at: 2, base: 1)
         XCTAssertNil(store.playerToken)
+    }
+}
+
+final class PlayPowerTests: XCTestCase {
+    func testPowerIsAvailableBeforeStatisticsAndAfterReload() throws {
+        let b = BridgeHost(isAllowedOrigin: { _ in true }), notices = NotificationCenter()
+        var now = PlayPower.State(lowPower: true, thermal: .fair)
+        let watch = PlayPower(bridge: b, notices: notices) { now }
+        func query() throws -> BridgeHost.Args {
+            var text: String?
+            b.handle(#"{"v":1,"id":4,"cmd":"device.now","args":{}}"#, origin: "bkapp://game") { text = $0 }
+            let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: Data((text ?? "").utf8)) as? BridgeHost.Args)
+            return try XCTUnwrap(reply["value"] as? BridgeHost.Args)
+        }
+        XCTAssertEqual(b.caps, ["power"])
+        let first = try query()
+        XCTAssertEqual(Set(first.keys), ["thermal", "lowPower"])
+        XCTAssertEqual(first.bool("lowPower"), true)
+        XCTAssertEqual(first["thermal"] as? String, "fair")
+        now = .init(lowPower: false, thermal: .serious)
+        notices.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        XCTAssertEqual(watch.last, now)
+        b.pageChanged()
+        now = .init(lowPower: true, thermal: .nominal)
+        XCTAssertEqual(try query()["thermal"] as? String, "nominal")
+        now = .init(lowPower: false, thermal: .nominal)
+        notices.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        XCTAssertEqual(watch.last, now)
+    }
+}
+
+final class PadBatteryTests: XCTestCase {
+    func testOnlyARealDischargingReadingCanWarnAndItClearsOnChargeOrDisconnect() {
+        XCTAssertFalse(PadBatteries.isLow(state: .charging, level: 0.05))
+        XCTAssertFalse(PadBatteries.isLow(state: .full, level: 0))
+        XCTAssertFalse(PadBatteries.isLow(state: .unknown, level: 0))
+        for level: Float in [-1, .nan, 0.16, 1] { XCTAssertFalse(PadBatteries.isLow(state: .discharging, level: level)) }
+        let watch = PadBatteries()
+        var level: Float = 0.2, charging = false, changes = [Set<Int>]()
+        watch.onChange = { [weak watch] in changes.append(watch?.low ?? []) }
+        watch.watch(slot: 3) { PadBatteries.isLow(state: charging ? .charging : .discharging, level: level) }
+        watch.watch(slot: 1) { PadBatteries.isLow(state: .discharging, level: 0) }
+        XCTAssertEqual(watch.low, [1])
+        level = 0.15; watch.check()
+        level = 0.10; watch.check()
+        charging = true; watch.check()
+        XCTAssertEqual(changes, [[1, 3], [1]])
+        watch.watch(nil, slot: 1)
+        watch.watch(slot: 1) { false }
+        watch.check()
+        XCTAssertTrue(watch.low.isEmpty)
+        XCTAssertEqual(changes.count, 2)
     }
 }

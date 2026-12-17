@@ -28,10 +28,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
         ])
         menu("Game", [
+            game("cup", "Continue Cup"),
             game("gp", "Grand Prix", "1"), game("quick", "Quick Race", "2"), game("trial", "Time Trial", "3"), game("online", "Online", "4"),
             .separator(),
             game("pause", "Pause"), game("restart", "Restart Race"), game("leave", "Leave Race"),
             .separator(),
+            game("playTogether", "Play Together"), game("addFriends", "Add Friends"),
             game("records", "Records"), game("achievements", "Achievements"), game("leaderboards", "Leaderboards"),
         ])
         menu("View", [
@@ -51,7 +53,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             .separator(),
             game("support", "Support"), game("privacy", "Privacy Policy"), game("website", "Billionaire Kart Website"),
         ])
-        items["website"]?.isHidden = true   // until a page names it: the App Store's edition never does
+        for id in ["website", "cup", "addFriends", "playTogether"] { items[id]?.isHidden = true }   // until the page names them
         update(nil)
     }
 

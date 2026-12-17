@@ -60,7 +60,9 @@ export class Services {
   /** Open the service's own screen: 'dashboard', 'achievements', or 'leaderboard' (with a board id). True if it opened. */
   async show(view = 'dashboard', board) {
     if (!this.native || !has('services')) return false;
-    const args = { view: ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' };
+    const friends = view === 'playTogether' || view === 'addFriends';
+    if (friends && !this._can('services.friends')) return false;
+    const args = { view: friends || ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' };
     if (args.view === 'leaderboard' && board) args.board = String(board);
     return (await request('services.show', args)).ok;
   }

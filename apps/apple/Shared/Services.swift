@@ -162,7 +162,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         let s = Services(bridge: bridge, host: host, fake: fake, rooms: rooms, invites: invites, open: open)
         bridge.addCaps(caps)
         if #available(iOS 26.0, macOS 26.0, *) {
-            bridge.addCaps(["services.challenges"])
+            bridge.addCaps(["services.challenges", "services.friends"])
             bridge.onRequest("services.challenge", cap: "services.challenges", sideEffect: true, gap: 0) { [weak s] a, reply in s?.challenge(a, reply: reply) }
         }
         bridge.onRequest("services.status", cap: "services") { [weak s] _, reply in
@@ -451,7 +451,8 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
 
     private func show(_ a: [String: Any], reply: @escaping BridgeHost.Reply) {
         let view = a.string("view", max: 20) ?? "dashboard"
-        guard ["dashboard", "achievements", "leaderboard"].contains(view) else { return reply(.failure(.invalid("view"))) }
+        let friends = view == "playTogether" || view == "addFriends"
+        guard friends || ["dashboard", "achievements", "leaderboard"].contains(view) else { return reply(.failure(.invalid("view"))) }
         var lid: String?
         if view == "leaderboard", let b = a.string("board", max: 100) {
             guard let id = ServiceIds.leaderboard(b) else { return reply(.failure(.invalid("board"))) }
@@ -467,8 +468,16 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
         #endif
         BKLog.say("services: \(what)")
+        if friends {
+            guard #available(iOS 26.0, macOS 26.0, *), view == "addFriends" || activity?.canInvite == true else {
+                return reply(.failure(BridgeHost.Failure(code: "unavailable", message: view)))
+            }
+            if view == "addFriends" { accessPoint().triggerForFriending(handler: nil) }
+            else { accessPoint().triggerForPlayTogether(handler: nil) }
+            return reply(.success([:]))
+        }
         // A board opens among friends. The overlay's own handler is not waited for: it is known not to come.
-        if #available(iOS 26.0, macOS 26.0, *) {
+        if #available(iOS 18.0, macOS 15.0, *) {
             let point = accessPoint()
             switch view {
             case "achievements": point.trigger(state: .achievements) {}

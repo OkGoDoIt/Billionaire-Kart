@@ -11,9 +11,10 @@ import UIKit
         var key = ""
     }
     private static let game: [[Item]] = [
-        [Item(id: "gp", title: "Grand Prix", key: "1"), Item(id: "quick", title: "Quick Race", key: "2"), Item(id: "trial", title: "Time Trial", key: "3"), Item(id: "online", title: "Online", key: "4")],
+        [Item(id: "cup", title: "Continue Cup"), Item(id: "gp", title: "Grand Prix", key: "1"), Item(id: "quick", title: "Quick Race", key: "2"), Item(id: "trial", title: "Time Trial", key: "3"), Item(id: "online", title: "Online", key: "4")],
         [Item(id: "pause", title: "Pause"), Item(id: "restart", title: "Restart Race"), Item(id: "leave", title: "Leave Race")],
-        [Item(id: "records", title: "Records"), Item(id: "achievements", title: "Achievements"), Item(id: "leaderboards", title: "Leaderboards")],
+        [Item(id: "playTogether", title: "Play Together"), Item(id: "addFriends", title: "Add Friends"),
+         Item(id: "records", title: "Records"), Item(id: "achievements", title: "Achievements"), Item(id: "leaderboards", title: "Leaderboards")],
     ]
     private static let help: [[Item]] = [
         [Item(id: "howto", title: "How to Play")],
@@ -72,7 +73,8 @@ import UIKit
     func validate(_ command: UICommand, busy: Bool) {
         guard let id = command.propertyList as? String else { return }
         let on = can.bool(id)
-        command.attributes = on == true && !busy ? [] : said != nil && on == nil || id == "website" && on == nil ? [.disabled, .hidden] : .disabled
+        let hidden = on == nil && (said != nil || ["website", "cup", "addFriends", "playTogether"].contains(id))
+        command.attributes = hidden ? [.disabled, .hidden] : on == true && !busy ? [] : .disabled
         if id == "pause" { command.title = said?.bool("paused") == true ? "Resume" : "Pause" }
         if id == "sound" { command.state = said?.bool("sound") == false ? .off : .on }
     }

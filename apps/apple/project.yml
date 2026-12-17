@@ -186,6 +186,7 @@ targets:
       - path: Shared/LoadController.swift
       - path: Shared/GameVersions.swift
       - path: Shared/DeviceInfo.swift
+      - path: Shared/PlayPower.swift
       - path: Shared/ProblemLog.swift
       - path: Shared/Diagnostics.swift
       - path: Shared/ExternalDisplay.swift

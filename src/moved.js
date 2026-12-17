@@ -51,7 +51,7 @@
     var came = unpack(location.hash.slice(MARK.length));
     if (!isObj(came)) throw new Error('not a save');
     for (key in came) {
-      if (!own(came, key) || (key !== KEY && key.indexOf(KEY + ':') !== 0)) continue;
+      if (!own(came, key) || (key !== KEY && key.indexOf(KEY + ':ghost:') !== 0)) continue;
       var theirs = came[key];
       if (typeof theirs !== 'string' || !isObj(JSON.parse(theirs))) throw new Error('a damaged entry');
       var mine = localStorage.getItem(key), a = null;

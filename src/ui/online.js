@@ -855,7 +855,7 @@ export class Online {
     const near = controller ? null : this.near.list();
     const el = h('div', {}, M.header(controller ? 'Controller code' : 'Join a room', controller ? 'Drive on the other screen.' : 'Race on this device.'), h('div', { class: 'ol-join' }, near?.el, boxRow, err, keyGrid, finder, scanBtn));
     return {
-      el, take: controller ? () => {} : take,
+      el, take,
       onClose: () => { closed = true; stopCam(); near?.close(); removeEventListener('keydown', onKey, true); },
       onError: msg => { if (scanning) setScan(false); say(msg); stale = true; draw(); },
     };

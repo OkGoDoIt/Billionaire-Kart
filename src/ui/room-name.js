@@ -5,7 +5,7 @@ import { h } from './menus.js';
 import P from '../platform/platform.js';
 import { primaryInput } from '../platform/device.js';
 import { keepInView } from './typing.js';
-import { roomNameOf, onSuggestedName } from '../platform/rooms.js';
+import { roomNameOf } from '../platform/rooms.js';
 
 const MAX = 16, SEND_MS = 400;
 const tidy = text => text.replace(/\s+/g, ' ').trim();

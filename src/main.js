@@ -20,6 +20,7 @@ import P from './platform/platform.js';
 import { notify } from './platform/bridge.js';
 import { goLink, roomIn, hasServer, keptAt, keepAddress } from './core/server.js';
 import { goTo } from './platform/go.js';
+import { startPaste } from './platform/paste.js';
 
 const boot = window.BKBoot || { step() {}, done() {}, fail() {} };
 /** How the page's own loading went, for the tally: first byte, page ready, and how much came over the network. */
@@ -155,7 +156,7 @@ if (q.get('view') === 'kart') {
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
   markAddress();
-  import('./platform/paste.js').then(m => m.startPaste(app)).catch(() => {});   // a friend's message, pasted, opens their room
+  startPaste(app);   // a friend's message, pasted, opens their room
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
   // inside an app: the link it was opened with, and every one after (a browser reads its own address, as always)
   if (P.native) import('./platform/links.js').then(m => m.startLinks(app)).catch(() => {});

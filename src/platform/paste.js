@@ -21,8 +21,9 @@ const typing = e => !!e?.closest?.('input, textarea, [contenteditable]');
 export function startPaste(app) {
   const take = text => {
     const M = app.menus, room = roomInText(text), own = app.online?.room;
-    if (!room || !M.visible || app.wipe?.active || (app.session && !app.attract)) return false;
-    if (M.screen?.take) { M.screen.take(room, { how: 'paste' }); return true; }      // the Join screen
+    // A menu is ready during its checker wipe. A race closes it before the scene swap.
+    if (!room || !M.visible || (app.session && !app.attract) || M.screen.spec.params?.controller) return false;
+    if (M.screen.take) { M.screen.take(room, { how: 'paste' }); return true; }      // the Join screen
     if (own && (own.code === room || own.public || own.members.length > 1)) return false;   // with others already
     app.titleOffers();
     if (M.screen?.spec.name === 'title') M.reset('main');

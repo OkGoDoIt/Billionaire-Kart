@@ -101,7 +101,7 @@ public sealed class AnalyticsTests(TestApp app)
                 new { n = "quality_drop", t = sent - 12_000, s = 10, p = new { from = "high", to = "medium", track = "davos" } },
                 new { n = "gl_lost", t = sent - 11_000, s = 11, p = new { racing = true } },
                 new { n = "load_fail", t = sent - 10_000, s = 12, p = new { tag = "img", src = "/assets/tracks/davos.webp" } },
-                new { n = "error", t = sent - 9_000, s = 13, p = new { message = "Something {0} went wrong", where = "hud.js:1:1" } },
+                new { n = "error", t = sent - 9_000, s = 13, p = new { message = "TypeError: Something {0} went wrong", where = "hud.js:1:1" } },
                 new { n = "install_open", t = sent - 8_000, s = 14, p = new { kind = "ios" } },
                 new { n = "away", t = sent - 7_000, s = 15, p = new { screen = "results" } },
             },
@@ -170,7 +170,9 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Contains("India", arriving);
         Assert.Contains("Google", arriving);
         Assert.Contains("Viral Tweet", await admin.GetStringAsync("/admin/analytics?days=1&view=racing"));
-        Assert.Contains("Something {0} went wrong", await admin.GetStringAsync("/admin/analytics?days=1&view=health"));
+        var health = await admin.GetStringAsync("/admin/analytics?days=1&view=health");
+        Assert.Contains("TypeError", health);
+        Assert.DoesNotContain("Something {0} went wrong", health);
         var phones = await admin.GetStringAsync("/admin/analytics?days=1&track=davos&device=phone");
         Assert.Contains("Where races were given up", phones);
         Assert.Contains("Stop filtering by Device", phones);
@@ -294,7 +296,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(("iOS 27.1", "Telstra Pty Ltd"), (first.System, first.Provider));
         // two days later she is back, and quits a race
         await Send(new { visitor = ann, visit = Guid.NewGuid(), started = now - day, nth = 2, landing = "home", utm_campaign = tag, device = "phone", platform = "ios", tzo = 60, net_type = "wifi" }, now,
-            [Ev("boot", now - day + 900, 1, new { ms = 700 }), Ev("race_start", now - day + 9000, 2, Race(1, "bliss-hills")), Ev("race_end", now - day + 30_000, 3, new { race = 1, track = "bliss-hills", mode = "race", outcome = "quit", progress = 0.4 }), Ev("error", now - day + 31_000, 4, new { message = "{0} broke", where = "hud.js:1:1" })], iPhone, gamer.Cookie);
+            [Ev("boot", now - day + 900, 1, new { ms = 700 }), Ev("race_start", now - day + 9000, 2, Race(1, "bliss-hills")), Ev("race_end", now - day + 30_000, 3, new { race = 1, track = "bliss-hills", mode = "race", outcome = "quit", progress = 0.4 }), Ev("error", now - day + 31_000, 4, new { message = "RangeError: {0} broke", where = "hud.js:1:1" })], iPhone, gamer.Cookie);
         // Bob never gets past the front page; Cat comes by Ann's shared result, on an app that knows its phone, and only looks around
         await Send(new { visitor = bob, visit = Guid.NewGuid(), started = now - day, landing = "home", utm_campaign = tag, site = true }, now, [Ev("page", now - day + 50, 1, new { name = "front" }), Ev("away", now - day + 4000, 2, new { screen = "front", part = "racers" })]);
         await Send(new { visitor = cat, visit = Guid.NewGuid(), started = now - day, landing = "challenge", share = "ann" + tag, utm_campaign = tag, browser = "app", app = "android", app_version = "1.0", device = "phone", hw = new { model = "SM-S938B", osVersion = "16", network = "cellular", launchMs = 640, lastExit = new { reason = "crash", at = now - day } } }, now,
@@ -331,8 +333,9 @@ public sealed class AnalyticsTests(TestApp app)
         foreach (var link in new[] { $"/person?id={ann}", $"/person?player={gamer.Id}" })
         {
             var html = await Page(link);
+            Assert.DoesNotContain("{0} broke", html);
             var player = await Db(db => db.Players.AsNoTracking().SingleAsync(p => p.Id == gamer.Id));
-            foreach (var shown in new[] { BillionaireKart.Server.Pages.Admin.Fmt.Handle(player.HandleTitle, player.HandleNumber), "newsletter", "First visit", "Pressed Play", "Finished 1st at Davos Circuit", "Quit Bliss Hills 40% of the way round", "{0} broke", "Who came through them", "1 person directly" }) Assert.Contains(shown, html);
+            foreach (var shown in new[] { BillionaireKart.Server.Pages.Admin.Fmt.Handle(player.HandleTitle, player.HandleNumber), "newsletter", "First visit", "Pressed Play", "Finished 1st at Davos Circuit", "Quit Bliss Hills 40% of the way round", "RangeError", "Who came through them", "1 person directly" }) Assert.Contains(shown, html);
         }
         var catPage = await Page($"/person?id={cat}");
         Assert.Contains("Brought by", catPage);

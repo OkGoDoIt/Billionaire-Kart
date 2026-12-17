@@ -106,6 +106,39 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public void A_report_and_its_summary_keep_only_known_steps_and_failure_details()
+    {
+        var sample = new
+        {
+            message = "TypeError: Example Handle",
+            stack = "Error: Example Handle\nbkapp://game/src/ui/hud.js:1:3\nhttps://example.invalid/BCDF",
+            app = new { by = "web_process", thermal = "fair", reason = "Example Handle", code = new { nested = "BCDF" } },
+            mem = new { heap = 120, secret = 99 },
+            steps = new object[]
+            {
+                new object[] { -2, "screen", new { name = "onlineRoom", room = "BCDF", text = "Example Handle" } },
+                new object[] { -1, "race", new { track = "datacenter-dash", online = true, racers = "Example Handle", name = "BCDF", mode = new { extra = "BCDF" } } },
+                new object[] { 0, "build", new { at = "karts", track = "https://example.invalid/BCDF" }, "Example Handle" },
+                new object[] { 0, "Example Handle", new { track = "BCDF" } },
+            },
+        };
+        var error = ReportData.Clean("error", JsonSerializer.Serialize(sample));
+        Assert.Contains("TypeError", error);
+        Assert.Contains("src/ui/hud.js:1:3", error);
+        Assert.Contains("web_process", error);
+        var steps = Trail.Read(error);
+        Assert.Equal(3, steps.Count);
+        Assert.Contains("online room", steps[0].Text);
+        Assert.Contains("Datacenter Dash", steps[1].More);
+        Assert.Contains("karts", steps[2].Text);
+        var native = ReportData.Clean("app_problem", """{"kind":"app_crash","message":"EXC_BAD_ACCESS Example Handle","stack":"Example Handle\nBillionaireKart +123","top":"BCDF"}""");
+        Assert.Contains("BillionaireKart", native);
+        Assert.Contains("EXC_BAD_ACCESS", ReportData.Clean("app_problem", """{"message":"EXC_BAD_ACCESS SIGSEGV"}"""));
+        foreach (var data in new[] { error, native, ReportData.Summary("error", error), ReportData.Summary("app_problem", native) })
+            foreach (var forbidden in new[] { "BCDF", "Example Handle", "https://", "secret", "nested" }) Assert.DoesNotContain(forbidden, data);
+    }
+
+    [Fact]
     public async Task The_same_file_in_two_releases_and_the_store_maps_back_to_each_own_source()
     {
         var root = Directory.CreateTempSubdirectory("bk-map-");

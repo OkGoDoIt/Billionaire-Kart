@@ -39,7 +39,7 @@ public static class ProblemApi
                 var raw = p.GetRawText();
                 if (raw.Length > MaxProps || raw.Contains("\\u0000", StringComparison.OrdinalIgnoreCase)) continue;
                 var at = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(sent > 0 && Number(r, "t") is { } t ? Math.Clamp(sent - t, 0, TimeSpan.FromDays(30).TotalMilliseconds) : 0);
-                try { await intake.TakeAsync(db, from, Text(r, "id", 64), at, name, raw, ctx.RequestAborted); }
+                try { await intake.TakeAsync(db, from, ReportData.Id(Text(r, "id", 64)), at, name, raw, ctx.RequestAborted); }
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "A problem report could not be taken in ({Name})", name); return Results.StatusCode(503); }
             }
             return Results.NoContent();

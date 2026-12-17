@@ -176,10 +176,11 @@ export class RaceSession {
 
   /** Online: the session's settings come from the room. */
   _onlineConfig(config) {
-    const { room, me } = config.net, rr = room.race, S = this.app.save?.settings || {};
+    const { room, me, conn } = config.net, rr = room.race, S = this.app.save?.settings || {};
     const mine = rr.slots.filter(s => s.member === me).sort((a, b) => a.slot - b.slot);
     Object.assign(config, {
-      trackId: rr.trackId, cc: room.rules?.cc || 150, laps: rr.laps, seed: rr.seed, level: room.rules?.level || 'normal', mode: 'race', intro: false,
+      trackId: rr.trackId, cc: room.rules?.cc || 150, laps: rr.laps, seed: rr.seed, level: room.rules?.level || 'normal', mode: 'race',
+      intro: conn.now() < rr.startAt,
       players: config.players?.length === mine.length ? config.players : mine.map(s => ({ racerId: s.racer, device: 'any', autoTrick: !!S.autoTrick || !!this.app.input?.touch?.active, smartSteer: !!S.smartSteer })),
       tv: !mine.length,
     });
@@ -274,14 +275,27 @@ export class RaceSession {
     }
   }
 
+  _startCountdown() {
+    this.phase = 'countdown';
+    for (const c of this.view.cams) c.snap();
+    for (const h of this.huds) {
+      h.setVisible(true);
+      if (this.huds.length > 1) h.root.classList.add('hud-enter');
+    }
+    this.board?.setVisible(true);
+    this.board?.root.classList.add('hud-enter');
+    this.touch?.setVisible(!this.menuOpen);
+    this.app.onCountdown?.();
+    this.app.audio?.event('countdownStart', this.def);
+  }
+
   frame(dt) {
     if (this.net) return this._frameOnline(dt);
     const frameTime = dt;
     const { race, view, app } = this;
     if (this.paused) { this.carry = null; app.gfx.still(); return; }
     if (this.phase === 'intro') {
-      // in split screen the countdown waits for the screen to finish dividing, and the HUDs fade in as it lands
-      if (view.intro.done && !view.splitting) { this.phase = 'countdown'; for (const c of view.cams) c.snap(); for (const h of this.huds) { h.setVisible(true); if (this.huds.length > 1) h.root.classList.add('hud-enter'); } this.board?.setVisible(true); this.board?.root.classList.add('hud-enter'); this.touch?.setVisible(true); app.onCountdown?.(); app.audio?.event('countdownStart', this.def); }
+      if (view.intro.done && !view.splitting) this._startCountdown();
     } else {
       const inputs = this._withCarry(this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt)));
       let stepped = false;
@@ -312,10 +326,17 @@ export class RaceSession {
       this.after?.frame(dt);
       if (race.state === 'done') { this.doneT += dt; if (!this.reported && this.doneT > 1.2) { this.reported = true; const results = race.results(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); } }
     }
-    view.update(dt, this.acc / STEP);
+    this._render(dt, frameTime, this.acc / STEP);
+  }
+
+  _render(dt, frameTime, alpha) {
+    const { app, view, race } = this;
+    view.update(dt, alpha);
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
-    app.gfx.render(dt, frameTime);
+    if (!this._controlsOnly()) app.gfx.render(dt, frameTime);
+    // Turning a controller still changes the viewport. Do the resize work normally run by render.
+    else if (app.gfx.fitStage()) app.gfx.resize();
   }
 
   /** A TV's remote is one thumb on one button at a time, so with no controller connected the kart accelerates by itself,
@@ -365,7 +386,7 @@ export class RaceSession {
 
   _controlsOnly() {
     const { net, sharedScreen, race } = this;
-    if (!sharedScreen) return false;
+    if (!sharedScreen || this.phase === 'intro') return false;
     const host = net.room.members.find(m => m.id === sharedScreen);
     const available = net.conn.ready && host?.connected && host.showing && !host.away && host.screen === sharedScreen &&
       net.room.members.some(m => m.id === net.me && m.screen === sharedScreen);
@@ -397,6 +418,12 @@ export class RaceSession {
       this.net.conn.send({ t: 'loaded', showing: true }); this.sentScreen = true;
     }
     const { race, view, app, net } = this;
+    if (this.phase === 'intro') {
+      // The room owns the countdown. Even after a stall, run the first due step on this frame.
+      view.syncIntro((net.startAt - net.conn.now()) / 1000);
+      if (!view.intro.done || view.splitting) return this._render(dt, dt, 0);
+      this._startCountdown();
+    }
     const polled = this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
     // with the pause menu up, a stand-in drives each of this screen's karts until the player resumes (a finished kart cruises as usual)
@@ -422,12 +449,7 @@ export class RaceSession {
     for (const h of this.huds) h.update(dt);
     this.after?.frame(dt);
     if (!this.reported && net.phase === 'results' && net.room.last) { this.reported = true; const results = this.onlineResults(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); }
-    view.update(dt, net.stepFraction());
-    app.afterUpdate?.(this);
-    app.audio?.frame(dt, race, view);
-    if (!this._controlsOnly()) app.gfx.render(dt, dt);
-    // Turning a controller still changes the viewport. Do the resize work normally run by render.
-    else if (app.gfx.fitStage()) app.gfx.resize();
+    this._render(dt, dt, net.stepFraction());
   }
 
   /** The server's results (room.last), shaped like race.results() plus slot, member, and the valuation before and after.

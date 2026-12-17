@@ -34,6 +34,7 @@ const HIT_SEV = { zap: 0.45, spin: 0.6, squash: 0.7, tumble: 1 };
 const BOOST_PUNCH = { mushroom: 0.85, pad: 0.7, start: 0.9, trick: 0.5, draft: 0.45 };
 /** Seconds the screen takes to divide into panes after the flyover. */
 const SPLIT_IN = 0.7;
+const MAX_INTRO_SPEED = 2;   // online, even a slow load leaves the shots readable
 /** Every model buildItemModel makes (the last is its stand-in for an item with no model of its own). */
 const ITEM_MODELS = ['leak', 'subpoena', 'tweet', 'antitrust', 'pinkslip', 'star', 'other'];
 /** The antitrust suit's target ring, flat on the road under its victim. */
@@ -308,6 +309,21 @@ export class RaceView {
     this.relayout();
   }
 
+  /** Fit the flyover into the time left after loading, leaving room for the panes to slide in.
+      A late screen joins partway through instead of flashing through every shot. */
+  syncIntro(left) {
+    const intro = this.intro, remaining = left - (this.cams.length > 1 ? SPLIT_IN : 0);
+    if (remaining <= 0) intro.done = true;
+    if (!intro.done) {
+      this.introDuration ??= Math.max(remaining, intro.total / MAX_INTRO_SPEED);
+      intro.t = Math.max(intro.t, intro.total * (1 - remaining / this.introDuration));
+    }
+    if (left <= 0 && this.splitting) {
+      this.relayout();
+      this._splitIn(SPLIT_IN);
+    }
+  }
+
   /** Time trial: show a translucent replay of the best run. ghost: { racer, step, time, d: [x,y,z,yaw,...] } (src/core/ghost.js) */
   setGhost(ghost) {
     if (!ghost?.d?.length) return;
@@ -497,7 +513,7 @@ export class RaceView {
     // cameras
     if (this._grade && (!this.intro || this.intro.done)) { Object.assign(gfx.post, this._grade); this._grade = null; }   // intro skipped mid-shot
     if (this.intro && !this.intro.done) {
-      const q = this.intro.update(dt); this.views[0].focus.copy(q);
+      const q = this.intro.update(this.introDuration ? 0 : dt); this.views[0].focus.copy(q);
       // a shot may ask for its own color grade (the Bliss Hills opening is shown ungraded); everything after it gets the usual one back
       const want = this.intro.done ? null : this.intro.shot?.grade;
       if (want) {

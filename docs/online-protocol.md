@@ -200,7 +200,7 @@ A cup never enters **track**: `start` goes straight to its first race and result
 
 ### Race
 
-- `race.startAt` is `RaceStartLeadSeconds` (6 s) after the `room` message that announces it, so clients can load the track. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards. ← the latest snapshot of every kart that has one, unchanged, as binary frames. At the start of a race there are none.
+- `race.startAt` is `RaceStartLeadSeconds` (12 s by default) after the `room` message that announces it. After the vote result and loading, each screen fits the track flyover and any split into the remaining time. Skipping goes to the grid on that screen only. A client joining at or after `startAt` goes straight to the countdown or race. → `{t:"loaded"}` when ready; the server does not wait for it, a late client fast-forwards. ← the latest snapshot of every kart that has one, unchanged, as binary frames. At the start of a race there are none.
 - Slot order is grid order. Humans start at the back, as offline.
 - **Ownership.** A human's kart is owned by that human. CPU karts are owned by the host (in a public room, the member connected longest). When an owner stops driving for 2 s (`OwnerSilenceSeconds`), says that it has stopped, or disconnects, the server gives its karts to the CPU owner and sends `room`. The new owner adopts each kart from its puppet state and drives it with an AI driver. When the human drives again, the server gives the kart back (and the CPU karts, to a host), and the client adopts it from its puppet state. Clients learn ownership only from `race.slots[].owner`.
 - **What counts as driving.** A snapshot of a kart that the sender owns at that moment, or a `ping` with `drive: true`. Nothing else does: not a snapshot of a kart that someone else drives by now, which is the sender's old copy, and a clock ping least of all: a hidden page goes on pinging. `drive: false` in a `ping` says that the device has stopped, and someone stands in at once. `drive` in `hello` says whether the device was driving until a moment ago (it sent a snapshot in the last 2 s): after a short drop it gets its karts back on connecting, and any other connection gets none until it asks. With nobody else there to drive, the karts stay with their owner and wait.
@@ -280,7 +280,7 @@ The winner's valuation never falls and last place's never rises (when at least 3
 | AppSeenDays (how long an opened installed game counts as installed) | 30 |
 | ValuationBaseDollars / ValuationDoublingPoints | 1000000 / 2.5 |
 | CpuMu easy / normal / hard, CpuSigma | 18 / 22 / 26, 1.5 |
-| RaceStartLeadSeconds | 6 |
+| RaceStartLeadSeconds | 12 |
 | ShutdownDrainSeconds (how long a shutdown waits for races to finish; at most 25, under systemd's `TimeoutStopSec=30`) | 25 |
 | TrackMinRaceSeconds (per track; a rated finish faster than this is not rated) | none |
 | Tracks, Cups, Racers (the ids the server may pick from) | the shipping lists |

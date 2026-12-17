@@ -30,10 +30,11 @@ export class Nearby {
   async tell() {
     const { room, you } = this.online, key = room && !room.public && room.host === you ? room.code : null;
     if (!key) { this.said = null; return; }
-    if (this.said === key) return;
-    this.said = key;
+    if (this.said?.key === key) return;
+    // A late device.info reply must not undo Invited only, even if the room's code is the same.
+    const request = this.said = { key };
     const show = this.shows && !(await onMobile());
-    if (this.said === key && this.online.room?.code === key) this.online.conn?.send({ t: 'near', show });
+    if (this.said === request && this.online.room?.code === key) this.online.conn?.send({ t: 'near', show });
   }
   /** Connected, or connected again: the server starts from nothing. */
   connected() { this.said = null; this.looking = false; if (this.lists.size) this._look(); this.tell(); }

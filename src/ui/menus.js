@@ -924,7 +924,7 @@ export class Menus {
     const pageRow = (label, page) => P.has('openExternal') && P.form !== 'handheld'
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
       : (P.form === 'tv' || P.form === 'handheld') && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
-    const group = (id, name, ...rows) => h('section', { class: 'opt-group' }, sectionTitle(id, name), rows);
+    const group = (id, name, ...rows) => h('section', { class: 'opt-group opt-' + id }, sectionTitle(id, name), rows);
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
       h('div', { class: 'opt-column' },
         group('sound', 'Audio', stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), soundOutputRow(A) ?? outputRow(A, offs)),

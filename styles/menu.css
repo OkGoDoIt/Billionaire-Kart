@@ -349,6 +349,40 @@
   .opt-group { display: flex; flex-direction: column; }
 }
 
+/* The apps can have another five rows for privacy, support and the player's data.
+   Give those a column on a wide phone and pair the links on an upright one. */
+@media (orientation: landscape) and (min-width: 541px) and (max-height: 540px) {
+  .screen-options:has(.opt-info .opt:nth-of-type(3)) {
+    --settings-width: 100%;
+    .panel.options { grid-template-columns: 1.06fr 1fr 1fr; align-items: start; gap: var(--space); }
+    .opt-column:last-child { display: contents; }
+    .opt { font-size: clamp(13px, 1.7vw, 16px); min-height: clamp(37px, 11dvh, 46px); padding-inline: .58em; text-align: left; }
+    .volume { padding-right: .25em; }
+    .opt-ctl { gap: .24em; }
+    .opt-ctl button { width: clamp(34px, 9.8dvh, 42px); }
+    .opt-info .opt:not([aria-pressed]) .opt-ctl::after { display: none; }
+  }
+}
+@media (orientation: portrait) {
+  .screen-options:has(.opt-info .opt:not([hidden])) {
+    --space: clamp(4px, (100dvh - var(--safe-t) - var(--safe-b) - 540px) / 26, 14px);
+    padding-block: calc(var(--safe-t) + 1.6 * var(--u)) calc(var(--safe-b) + 1.6 * var(--u));
+    .menu-head { margin-bottom: var(--space); }
+    .opt { min-height: clamp(40px, 5.4dvh, max(44px, var(--u) * 6)); text-align: left; }
+    .opt-group { gap: clamp(3px, var(--space) * .6, 7px); }
+    .opt-info { flex-flow: row wrap; }
+    .opt-info > :is(.section-title,[aria-pressed],.opt:only-of-type) { flex: 1 0 100%; }
+    .opt-info .opt:not([aria-pressed],:only-of-type) { flex: 1 0 45%; font-size: max(13px, var(--u) * 1.9); padding-inline: .65em; }
+    .opt-info .opt:not([aria-pressed]) .opt-ctl::after { display: none; }
+  }
+}
+@media (orientation: portrait) and (max-height: 670px) {
+  .screen-options:has(.opt-info .opt:nth-of-type(3)) {
+    .opt { min-height: 38px; }
+    .opt-group .section-title { margin-bottom: 0; font-size: 16px; }
+    .opt-group { gap: 2px; }
+  }
+}
 /* controller panel: the live press readout, then one row per action */
 .panel.pad { width: min(100%, calc(var(--u) * 88)); display: flex; flex-direction: column; gap: calc(var(--u) * 0.95); padding-top: calc(var(--u) * 2.6); padding-bottom: calc(var(--u) * 2.6); }
 /* The controller and bindings share the available height. A portrait phone
@@ -709,7 +743,7 @@ button.opt, button.pad-row { font-family: inherit; color: inherit; border: 0; te
 .split-preview:has(:nth-child(3)) { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .split-preview i { border-radius: .16em; background: var(--pc); box-shadow: inset 0 .11em #ffffff4d; }
 .split-preview :only-child { background: var(--hot); }
-.pcount .pcount-n { color: white; line-height: .85; padding-top: .1em; }
+.pcount .pcount-n { color: white; font-size: calc(var(--u) * 11.5); line-height: 1.1; }
 .card.pcount:disabled > * { opacity: .58; }
 .pcount .pcount-l { color: var(--muted); }
 .screen-players .cards.four { margin-block: auto; }

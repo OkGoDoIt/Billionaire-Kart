@@ -116,7 +116,9 @@
   .pd-half { min-height: calc(var(--u) * 15); }
   .ctl { min-width: 0; width: 100%; }
   .ctl th, .ctl td { white-space: normal; padding-right: calc(var(--u) * 1.4); }
-  .screen-howto .foot .btn { padding: calc(var(--u) * 1.6) calc(var(--u) * 3) calc(var(--u) * 1.2); }
+  .screen-howto .foot { width: 100%; max-width: calc(var(--u) * 64); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .screen-howto .foot:has(.btn:nth-child(2):not([hidden])) .go { grid-column: 1 / -1; }
+  .screen-howto .foot .btn { min-width: 0; font-size: calc(var(--u) * 2.35); padding: .65em .25em .45em; text-wrap: balance; }
 
   /* items: the one in focus explained on top, every item under it */
   .item-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; gap: calc(var(--u) * 2.4); }

@@ -34,8 +34,8 @@ export const codeFrom = text => { const c = String(text || '').split('#').pop().
 
 export class PadPhone {
   /** input, haptics: the running game's own, when this is opened inside our app (src/pad/app.js). */
-  constructor({ onChange = () => {}, input = null, haptics = null, name = '' }) {
-    this.onChange = onChange; this.name = name;
+  constructor({ onChange = () => {}, input = null, haptics = null, gasLeft = false, name = '' }) {
+    this.onChange = onChange; this.name = name; this.gasLeft = gasLeft;
     this.state = { link: 'ended', why: null, screen: false, code: null, game: {}, roster: [], rolls: [] };
     // the game's own input layer, so a keyboard or a controller on the phone drives too, and flicks are the game's
     this.input = input || new Input();
@@ -118,9 +118,15 @@ export class PadPhone {
   }
 
   /* ---------- controls ---------- */
+  setGasLeft(left) {
+    this.gasLeft = left;
+    this.controls?.setGasLeft(left);
+    this.controls?.root.parentElement.classList.toggle('gas-left', left);
+  }
   drive(root) {
     this.controls?.dispose();
-    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, flickReady: () => this.input.motion.enabled && this.input.motion.available });
+    root?.classList.toggle('gas-left', this.gasLeft);
+    this.controls = root && new TouchControls(root, this.input, this.kart, { haptics: this.haptics, keepLabel: true, gasLeft: this.gasLeft, flickReady: () => this.input.motion.enabled && this.input.motion.available });
   }
   say(m) { this.link.text({ t: 'say', m }); }
   /** One press, delivered once. */
@@ -147,7 +153,7 @@ export class PadPhone {
     }
     this.was = { item: s.item, trick: s.trick, throttle: s.throttle };
     if (!on) return;
-    const flags = (s.drift ? FLAG.drift : 0) | (s.rear ? FLAG.rear : 0) | (this.kart.autoTrick ? FLAG.autoTrick : 0) | (dark || document.hidden ? FLAG.dark : 0);
+    const flags = (s.drift ? FLAG.drift : 0) | (s.rear ? FLAG.rear : 0) | (this.kart.autoTrick ? FLAG.autoTrick : 0) | (dark || document.hidden ? FLAG.dark : 0) | (this.gasLeft ? FLAG.gasLeft : 0);
     const f = this.sender.frame({ steer: s.steer, throttle: s.throttle, brake: s.brake, flags }, now), since = now - this.sentAt;
     if (!((f.news || this.follow) && !this.link.stalled && since >= RATE_MS) && since < KEEP_MS && !dark) return;
     if (this.link.bytes(f.bytes)) { this.follow = f.news ? FOLLOW : Math.max(0, this.follow - 1); f.did(); this.sentAt = now; this.onSent?.(f.bytes, now); }

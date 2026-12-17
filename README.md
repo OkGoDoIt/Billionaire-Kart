@@ -58,7 +58,7 @@ Every racer drives a kart of their own: a steel wedge, a rocket with a parcel st
 
 In **Options → Keyboard**, choose Solo, Player 1, or Player 2. Select a key to replace it, or use + to add an alternate. Each layout has its own reset. Esc cancels a change.
 
-On a phone there are no buttons to find: the left half of the screen steers and the right half is the pedal. Menus work with the phone upright or on its side; races are played on its side. Automatic accelerate and tilt steering are in Options on phones.
+On a phone, the left half steers and the right half is the pedal by default. Choose **Options → Driving → Gas pedal → Left** to swap sides. After flicking up to use an item, slide back to where you started to keep accelerating. Pull farther down to brake. Automatic accelerate and tilt steering are also in Driving. Menus work with the phone upright or on its side. Races are played on its side.
 
 **Going faster**
 

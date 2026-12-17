@@ -228,13 +228,14 @@ try {
   const me = A, mine = byPlayer.indexOf(A), uses = () => tv.evaluate(i => { const k = BK.race.players[i]; return k.item ? k.itemUses : 0; }, mine);
   await me.steer(null);
   await tv.evaluate(i => { const k = BK.race.players[i]; k.rouletteT = 0; k.item = 'boost3'; k.itemUses = 3; }, mine);
-  ok(await until(me, () => BKPad.state.game.img === 'boost' && document.querySelector('.tc.has-item') && document.querySelector('.pad-said').textContent === 'Triple Round' && document.querySelector('.pad-uses').textContent === '×3'), 'the item in hand shows on its phone, with its name and how many');
+  ok(await until(me, () => BKPad.state.game.img === 'boost' && document.querySelector('.tc.has-item') && document.querySelector('.pad-said').textContent === 'Triple Round' && document.querySelector('.pad-effect')?.textContent === BKPad.state.game.desc && !!BKPad.state.game.desc && document.querySelector('.pad-uses').textContent === '×3'), 'the item in hand shows on its phone, with its name, effect, and how many');
   await me.evaluate(() => { window.__felt.length = 0; }); me.net.ms = 20; me.net.loss = 0.3;
   await me.tap(); await sleep(900);
   const after1 = await uses(); await me.tap(); await sleep(900); const after2 = await uses();
   me.net.ms = 0; me.net.loss = 0;
   ok(after1 === 2 && after2 === 1, `two taps on a bad network use two of three boosts (${after1}, ${after2} left)`);
-  for (const y of [240, 222, 204, 186]) { await me.up(y); await sleep(16); } await me.up(250);
+  for (const y of [240, 222, 204, 186, 100, 250, 270]) { await me.up(y); await sleep(16); }
+  ok(await until(me, () => BKPad.input.touch.throttle === 1 && !BKPad.input.touch.brake), 'returning a little below the original gas position after a long flick keeps driving');
   ok(await until(tv, i => !BK.race.players[i].item, mine, 2000), 'and a flick up of the other thumb the last');
   ok(await until(me, () => window.__felt.some(ms => ms > 20)) , `the boost is felt on that phone (${(await me.evaluate(() => window.__felt)).join(', ')} ms)`);
   await tv.screenshot({ path: join(out, 'four-phones.png') }); await A.screenshot({ path: join(out, 'phone-chromium.png') }); await C.screenshot({ path: join(out, 'phone-webkit.png') });

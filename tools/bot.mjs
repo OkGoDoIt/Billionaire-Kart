@@ -195,6 +195,13 @@ try {
     await flick('boost', 70, 'a flick up on the right side');
     await page.waitForTimeout(500);   // the pedal accepts another flick after 400 ms, without lifting the thumb
     await flick('leak', 140, 'a second flick up on the same touch');
+    // Even a long flick cannot move the brake up under the returning thumb.
+    for (const drop of [0, 20, 50, 0]) {
+      await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 + drop);
+      await page.waitForTimeout(100);
+      const { throttle, brake } = await page.evaluate(T);
+      if (brake !== +(drop === 50) || throttle !== +(drop !== 50)) fails.push(`touch: wrong pedal after returning from a flick at +${drop}px`);
+    }
     // the grace latch: a quick lift of the pedal thumb must not cut the throttle, and re-gripping keeps it
     await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 130); await page.waitForTimeout(100);
     await touch('.tc-right', 'pointerup', 1, vw.width * 0.8, vw.height * 0.6 - 130); await page.waitForTimeout(120);
@@ -223,7 +230,36 @@ try {
   // pause and resume
   if (mobile) await page.locator('.tc-pause').tap(); else await key('Escape');
   await page.waitForTimeout(400); await expect('pause', 'pause'); await shot('12-pause');
+  if (mobile) {
+    // Changing sides during a pause must release the old fingers. The preview must not drive the race.
+    await page.getByRole('button', { name: 'Options', exact: true }).tap();
+    const pedal = page.getByRole('button', { name: /Gas pedal/ });
+    // Selection saves immediately. Both ways out must keep it.
+    for (const [side, exit] of [['Left', 'Back'], ['Right', 'Done']]) {
+      await pedal.tap();
+      await page.getByRole('button', { name: side, exact: true }).tap();
+      await page.locator('.screen-gasPedal').getByRole('button', { name: exit, exact: true }).tap();
+      await pedal.waitFor();
+      if (!(await pedal.innerText()).includes(side) || await page.evaluate(() => BK.app.save.settings.gasLeft) !== (side === 'Left'))
+        fails.push(`touch: ${exit} did not keep the ${side} gas pedal`);
+    }
+    await pedal.tap();
+    await page.getByRole('button', { name: 'Left', exact: true }).tap();
+    await page.locator('.pedal-demo .tc-right .tc-knob').tap();
+    if (await page.evaluate('BK.session.touch.itemT || BK.session.touch.pedal')) fails.push('touch: practice affected the paused race');
+    await page.getByRole('button', { name: 'Done', exact: true }).tap();
+    await page.locator('.screen-options .back').tap();
+    await page.locator('.screen-pause').waitFor();
+  }
   await tapOrKey('.panel.narrow .btn', 'Enter'); await page.waitForTimeout(300);
+  if (mobile) {
+    const cdp = await ctx.newCDPSession(page);
+    for (const dx of [0, 40]) await cdp.send('Input.dispatchTouchEvent', { type: dx ? 'touchMove' : 'touchStart',
+      touchPoints: [{ id: 1, x: 150, y: 250 }, { id: 2, x: 640 + dx, y: 250 }] });
+    await page.waitForFunction('BK.app.input.touch.throttle && BK.app.input.touch.steer > 0.3', null, { timeout: 2000 })
+      .catch(() => fails.push('touch: left gas and right steering did not work together after resume'));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+  }
   if (await screen()) fails.push('pause menu did not close on Resume');
   // let an AI driver finish a shortened race for us
   await page.evaluate(`(async () => { const { AIDriver } = await import('./src/race/ai.js'); const { makeRng } = await import('./src/core/util.js'); const s = BK.session; s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); })()`);

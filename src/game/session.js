@@ -126,7 +126,7 @@ export class RaceSession {
       // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
       // so its button stays above the pedal when switching between controls and the race.
       const controls = n > 1 || this.sharedScreen ? hud.root : app.ui;
-      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
+      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, gasLeft: S.gasLeft, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
       driver.autoTrick = !app.flickReady?.();
       if (config.mode !== 'timetrial') driver.assist = { steer: 1 };
       this.view.cams[touchIndex].pullBack = 1.24;

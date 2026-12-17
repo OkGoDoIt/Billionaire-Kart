@@ -27,9 +27,9 @@ const SETTLE_MS = 500;
     onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
     names: that game's own words, { racer(id), item(id) }, used in place of the screen's: the App Store's edition has its own.
     input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
-export function showPad({ el, code = null, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
+export function showPad({ el, code = null, gasLeft = false, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
 let view = '', ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
-const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, name });
+const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, gasLeft, name });
 const racerOf = id => names?.racer(id) || phone.state.roster.find(x => x[0] === id);
 const me = () => { const g = phone.state.game, r = racerOf(g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
 /* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones; inside our app the portraits are its own. */
@@ -186,9 +186,14 @@ function update() {
   const came = g.item && !(box.dataset.key || '').startsWith(g.item);   // a new item lands; one fewer of the same does not
   box.dataset.key = key; box.className = 'pad-item ' + (g.count ? 'counting' : g.item ? 'has' : g.roll ? 'rolling' : 'empty'); box.classList.toggle('golden', !!g.gold);
   box.classList.remove('pop'); if (came || g.count) { void box.offsetWidth; box.classList.add('pop'); }
-  for (const e of el.querySelectorAll('.pad-uses, .pad-count, .pad-said')) e.remove();
+  for (const e of el.querySelectorAll('.pad-uses, .pad-count, .pad-info')) e.remove();
   if (g.count) box.append(h('b', 'pad-count pad-out', String(g.count)));
-  if (g.item) { img.src = art(g.img); el.append(h('div', 'pad-said pad-out', names?.item(g.item) || g.say)); if (g.uses) box.append(h('b', 'pad-uses pad-out', `×${g.uses}`)); }
+  if (g.item && !g.count) {
+    const item = names?.item(g.item), desc = item?.desc || g.desc;
+    img.src = art(g.img);
+    el.append(h('div', 'pad-info', h('div', 'pad-said pad-out', item?.name || g.say), desc && h('p', 'pad-effect', desc)));
+    if (g.uses) box.append(h('b', 'pad-uses pad-out', `×${g.uses}`));
+  }
   clearInterval(rolling);
   if (box.classList.contains('rolling')) { const turn = () => { if (!box.isConnected) return clearInterval(rolling); const all = phone.state.rolls; img.src = art(all[(at0 = (at0 + 1 + Math.floor(Math.random() * 3)) % all.length)]); }; turn(); rolling = setInterval(turn, 70); }
 }
@@ -196,7 +201,7 @@ let rolling = 0, at0 = 0;
 const art = name => picture(`assets/items/${name}.webp`);
 
 /* ---------- start ---------- */
-const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); if (view) draw(); };
+const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); phone.controls?.rest(); if (view) draw(); };
 addEventListener('resize', size); size();
 const still = e => e.preventDefault();
 document.addEventListener('contextmenu', still);

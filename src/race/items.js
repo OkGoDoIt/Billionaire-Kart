@@ -9,7 +9,7 @@ import { TUNE } from './kart.js';
    use: shouted across your screen when you use it. hit: shouted across the screen of whoever it lands on. */
 export const ITEMS = {
   boost:     { id: 'boost',     name: 'Series A',           img: 'boost',     use: 'FUNDED!', desc: 'Somebody else’s money. Burn it for a burst of speed.' },
-  boost3:    { id: 'boost3',    name: 'Triple Round',       img: 'boost',     uses: 3, base: 'boost', use: 'FUNDED!', desc: 'Three rounds of somebody else’s money. Burn rate is a lifestyle.' },
+  boost3:    { id: 'boost3',    name: 'Triple Round',       img: 'boost',     uses: 3, base: 'boost', use: 'FUNDED!', desc: 'Three bursts of speed. Burn rate is a lifestyle.' },
   golden:    { id: 'golden',    name: 'Series F',           img: 'golden',    use: 'UNLIMITED RUNWAY!', desc: 'Unlimited boosts for a few seconds. Keep tapping. There is no plan.' },
   leak:      { id: 'leak',      name: 'Data Leak',          img: 'banana',    shield: true, hit: 'YOUR DATA LEAKED!', desc: 'Oops. Drop it behind you and whoever drives through it spins out. Blame an intern.' },
   subpoena:  { id: 'subpoena',  name: 'Subpoena',           img: 'green',     shield: true, hit: 'YOU’VE BEEN SERVED!', desc: 'Fires straight ahead and bounces off walls until it serves somebody.' },

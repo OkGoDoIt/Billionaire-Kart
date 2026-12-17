@@ -15,7 +15,8 @@
 
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
-import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
+import { hasServer, api, playerToken, lastMove } from './server.js';
+import { gameFile, scriptFault } from './fault.js';
 import * as flight from './flight.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
@@ -169,6 +170,8 @@ function start() {
   const code = (known && /^\w{10}$/.test(me.code || '') && me.code) || makeCode();
   store(KEY, { visitor, first, visits, code });
   const page = describe();
+  // The copy that is running, even if another version went live before the first request.
+  if (typeof __BK_BUILD__ === 'string') page.build = __BK_BUILD__;
   if (page.via === code) page.via = undefined;   // their own address, bookmarked or opened again
   if (hand) {
     // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
@@ -192,9 +195,6 @@ function start() {
   findEnded().catch(() => {});
   askBrowser();
   if (up) askApp();
-  // which build this is: the live site and an app's copy both name their commit
-  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {}).then(() => { versioned = true; });
-  else versioned = true;
   if (listening) return;   // turned off and on again: the page is already watched
   listening = true;
   setInterval(tick, TICK_MS);
@@ -223,9 +223,9 @@ function start() {
   P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
   addEventListener('error', e => {
     if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error
-    fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
+    fault(e.message, e.error, e);
   }, true);
-  addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
+  addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason));
   // the player deleted their online data in another tab: this one has nothing left to say for that visitor either
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
 }
@@ -266,21 +266,18 @@ function missing(el) {
 }
 /** The same for what the game's loaders ask for themselves (src/game/app.js). */
 export function missingFile(src, tag) {
-  const file = clean(String(src)).replace(location.origin, '').slice(0, 160);
-  if (first('load_fail', file)) track('load_fail', { tag, src: /^(data|blob):/.test(file) ? file.slice(0, 5) : file, online: navigator.onLine });
+  const file = gameFile(src);
+  if (file && first('load_fail', file)) track('load_fail', { tag, src: file, online: navigator.onLine });
 }
 
-function fault(message, error, where) {
-  message = clean(String(message ?? 'unknown')).slice(0, 300); where = clean(where);
-  if (first('error', message + where)) track('error', { message, where, stack: typeof error?.stack === 'string' ? clean(error.stack).slice(0, 2500) : undefined, on: SITE ? globalThis.BKTallyPage : undefined });
+function fault(message, error, event) {
+  const report = scriptFault(message, error, event);
+  if (first('error', report.message + report.where)) track('error', { ...report, on: SITE ? globalThis.BKTallyPage : undefined });
 }
 /** A loop that fails the same way says so twice, not ten times. */
 function first(kind, what) { const key = kind + what, n = (seen.get(key) || 0) + 1; seen.set(key, n); return n <= 2; }
-/** Text without what an address can carry (a room's code, a link's code) and without what somebody typed. */
-export const clean = text => String(text ?? '').replace(/([a-z][\w+.-]*:\/\/[^\s?#)'"]*)[?#][^\s)'":]*/gi, '$1').replace(/"(?:[^"\\]|\\.)*"?(\.{3})? is not valid JSON/g, '"…" is not valid JSON').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+(?!:\d)/g, '…@…');
 
 /* ---------- what ended before this page began ---------- */
-let versioned = false;   // which version this is has been found out, or cannot be
 /** The page before this one, and what the app saw of it: reported before anything else is, because this page may not
     live long either. */
 async function findEnded() {
@@ -299,17 +296,19 @@ async function findEnded() {
   const list = await flight.ended(app, app ? died.filter(d => d.kind === 'page_ended') : null, late).catch(() => []);
   if (!on || ctx !== current) return;
   report(list);
+  // A replacement page can die a second time before its first frame. Count its visit even without a completed boot.
+  if (list.some(c => c.name === 'crash')) track('restart');
   for (const { id, kind, at, ...p } of died) {
     if (taken.includes(id)) continue;
     // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
     if (kind !== 'page_ended') track('app_problem', { kind, ...p, uid: id }, at);
-    else if (!p.away) track('crash', { sure: p.sure || 'certain', by: p.by, doing: at ? 'starting' : undefined, app: p, uid: id }, at);   // (at: it was this run of the app, whose page had just begun)
+    else if (!p.away) track('crash', { sure: p.sure || 'certain', by: p.by, doing: p.doing || (at ? 'starting' : undefined), step: p.step, track: p.track, online: p.online, build: p.build, app_version: p.app_version, mem: p.mem, most: p.most, app: p, uid: id }, at);   // (at: it was this run of the app, whose page had just begun)
     else track('page_ended', { by: p.by, away: true, uid: id }, at);
     taken.push(id);
   }
   if (taken.length) { save(); P.problems = []; P.lastTrail = null; }
   const boot = load(BOOT);
-  if (boot) { store(BOOT, null); track('boot_fail', { reason: short(boot.reason, 40), message: clean(boot.detail).slice(0, 300), again: boot.again || undefined, uid: short(boot.id, 40), on: 'start' }, boot.at); }
+  if (boot) { store(BOOT, null); track('boot_fail', { reason: short(boot.reason, 40), again: boot.again || undefined, uid: short(boot.id, 40), on: 'start' }, boot.at); }
 }
 
 /** Seconds the game has been on screen this visit. */
@@ -394,11 +393,10 @@ async function flush() {
   sending = false;
   if (again || (hurry && now() >= waitUntil)) setTimeout(flush, 400);
 }
-/** Something that should not wait for the next batch: sent in a moment, with whatever else happens in it, once it is known
-    which version this is (a second and a half at most). */
-function soon(tries = 6) {
+/** Gather events for a quarter second instead of waiting for the ordinary ten-second batch. */
+function soon() {
   hurry = true;
-  clearTimeout(hurryTimer); hurryTimer = setTimeout(() => { if (!versioned && tries) return soon(tries - 1); if (now() >= waitUntil) flush(); }, 250);
+  if (!hurryTimer) hurryTimer = setTimeout(() => { hurryTimer = 0; if (now() >= waitUntil) flush(); }, 250);
 }
 /** Details as they may be sent, within `max` characters: the trail goes first, then the stack. */
 function fit(props, max) {
@@ -421,7 +419,7 @@ export function track(name, props, at = now()) {
     flight.step(name, props);
     queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
-    if (most || name === 'boot') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
+    if (most || name === 'boot' || name === 'restart') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
   } catch { /* never the game's problem */ }
 }
 

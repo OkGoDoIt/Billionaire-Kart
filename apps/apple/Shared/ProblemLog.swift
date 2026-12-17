@@ -65,6 +65,7 @@ final class ProblemLog {
 
     /// How the app stands, written down at each change: the next launch reads what the last one was.
     func state(_ state: String) {
+        guard sharing else { return }
         let data = try? JSONSerialization.data(withJSONObject: ["state": state, "at": ProblemLog.ms(Date())])
         disk.sync { try? data?.write(to: run, options: .atomic) }
     }
@@ -87,6 +88,9 @@ final class ProblemLog {
         p["kind"] = kind
         p["id"] = id
         if let at { p["at"] = ProblemLog.ms(at) }
+        if kind == "page_ended", let lastTrail {
+            for (key, value) in ProblemLog.summary(lastTrail) { p[key] = value }
+        }
         pending.append(p)
         if pending.count > ProblemLog.most { pending.removeFirst(pending.count - ProblemLog.most) }
         BKLog.say("problem: \(kind) \(details["message"] as? String ?? details["by"] as? String ?? "")")
@@ -130,8 +134,11 @@ final class ProblemLog {
         if !on {
             pending = []
             keep(trail: "")
+            disk.async { [run] in try? FileManager.default.removeItem(at: run) }
+            waiting?.cancel()
         }
         save()
+        if !on { disk.sync {} }   // persist the switch before a subsequent launch can read the last run
         onChange()
     }
 
@@ -151,35 +158,45 @@ final class ProblemLog {
         DispatchQueue.main.asyncAfter(deadline: .now() + ProblemLog.patience, execute: w)
     }
 
-    /// Now: no page is coming any more.
+    /// Remember the stage even if WebKit never comes back. Omit visitor IDs and link information.
+    static func summary(_ text: String) -> [String: Any] {
+        guard let t = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else { return [:] }
+        var d: [String: Any] = [:]
+        for key in ["doing", "track", "step", "online", "mem", "most"] { d[key] = t[key] }
+        d["build"] = (t["v"] as? [String: Any])?["build"]
+        return d
+    }
+
+    /// A large stack must never block or lose other reports. Send one at a time, dropping it from disk only on success.
     func send() {
-        guard sharing, !sending, !pending.isEmpty, let address else { return }
-        let list = pending, now = ProblemLog.ms(Date())
-        let events: [[String: Any]] = list.map { p in
-            var d = p
-            d["id"] = nil
-            let ended = p["kind"] as? String == "page_ended"
-            if ended {
-                d["sure"] = p["sure"] ?? "certain"
-                d["doing"] = "starting"   // no page has come up since to tell of more
-                d["kind"] = nil
-            }
-            return ["id": p["id"] ?? "", "n": ended ? "crash" : "app_problem", "t": p["at"] ?? now, "p": d]
-        }.filter { ($0["p"] as? [String: Any])?["away"] as? Bool != true }
+        guard sharing, !sending, let address else { return }
+        taken(pending.filter { $0["away"] as? Bool == true }.compactMap { $0["id"] as? String })
+        guard var d = pending.first(where: { $0["kind"] as? String != "exits" }), let id = d.removeValue(forKey: "id") as? String else { return }
+        let now = ProblemLog.ms(Date()), ended = d["kind"] as? String == "page_ended"
+        if ended {
+            d["sure"] = d["sure"] ?? "certain"
+            d["doing"] = d["doing"] ?? "starting"
+            d["kind"] = nil
+        }
+        let event: [String: Any] = ["id": id, "n": ended ? "crash" : "app_problem", "t": d["at"] ?? now, "p": d]
         var request = URLRequest(url: address)
         request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.httpShouldHandleCookies = false
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["sent": now, "app": facts(), "list": events])
-        let ids = list.compactMap { $0["id"] as? String }
-        guard !events.isEmpty else { return taken(ids) }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["sent": now, "app": facts(), "list": [event]]) else { return }
+        request.httpBody = body
         sending = true
         URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.sending = false
-                BKLog.say("problem: sent \(events.count) without a page (\(status))")
-                if (200..<300).contains(status) || status == 400 || status == 413 { self.taken(ids) }   // else they stay for the next launch
+                BKLog.say("problem: sent without a page (\(status))")
+                if (200..<300).contains(status) {
+                    self.taken([id])
+                    self.send()
+                }
             }
         }.resume()
     }

@@ -26,18 +26,21 @@ public sealed class ReleaseWatch(IConfiguration config, IHostEnvironment env, IS
         {
             try
             {
-                if (Named(_root) is { } sha && sha != _current)
+                // Pin the directory before reading its stamp and maps. A deploy can swap the link mid-scan.
+                var target = new DirectoryInfo(_root).ResolveLinkTarget(true) as DirectoryInfo;
+                string folder = target?.FullName ?? _root;
+                if (Named(folder) is { } sha && sha != _current)
                 {
                     using (var scope = scopes.CreateScope())
                     {
                         var now = DateTimeOffset.UtcNow;
                         await scope.ServiceProvider.GetRequiredService<KartDb>().Database.ExecuteSqlAsync($"INSERT INTO site_releases (sha, seen_at) VALUES ({sha}, {now}) ON CONFLICT (sha) DO NOTHING", stop);
                     }
+                    await maps.KeepAsync(sha, folder, stop);
                     _current = sha;
-                    await maps.KeepAsync(sha, _root, stop);
                 }
                 // the versions that are still on the host from before this was here, each in its folder beside the live one
-                if (first && new DirectoryInfo(_root).ResolveLinkTarget(true) is DirectoryInfo { Parent: { Name: "releases" } parent })
+                if (first && target is { Parent: { Name: "releases" } parent })
                     foreach (var dir in parent.EnumerateDirectories()) if (Named(dir.FullName) is { } old) await maps.KeepAsync(old, dir.FullName, stop);
                 first = false;
                 if (DateTimeOffset.UtcNow - pruned > TimeSpan.FromDays(1)) { pruned = DateTimeOffset.UtcNow; maps.Prune(pruned.AddDays(-settings.Current.ProblemKeepDays)); }

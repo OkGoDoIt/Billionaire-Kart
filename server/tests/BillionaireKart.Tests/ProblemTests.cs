@@ -63,6 +63,49 @@ public sealed class ProblemTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_fallback_and_a_full_trail_are_one_report_from_the_original_build()
+    {
+        await app.UseSettings();
+        using var scope = app.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KartDb>();
+        var http = app.Http();
+        http.DefaultRequestHeaders.Add("User-Agent", "Test device");
+        string id = Guid.NewGuid().ToString();
+        var fallback = new
+        {
+            app = new { os = "macos", build = "aaaa111", version = "1.0" },
+            list = new[] { new { id, n = "crash", p = new { by = "web_process", doing = "starting", sure = "certain" } } }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/problem", fallback)).StatusCode);
+        var visit = Guid.NewGuid();
+        var batch = new
+        {
+            v = new { visit, visitor = Guid.NewGuid(), app = "macos", build = "bbbb222" },
+            e = new object[]
+            {
+                new { s = 1, n = "crash", p = new { uid = id, by = "web_process", doing = "building", online = true, track = "datacenter-dash", sure = "certain", build = "aaaa111", app = new { room = "BCDF" } } },
+                new { s = 2, n = "error", p = new { where = "src/ui/game.js?room=BCDF", message = "Failed at https://example.com/BCDF", stack = "bkapp://game/src/ui/game.js:4:5\nat /Users/BCDF/file.js:6:3", steps = new object[] { new object[] { -1, "race" } } } },
+            }
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/tally", batch)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/problem", fallback)).StatusCode);
+        var crash = await db.ProblemReports.SingleAsync(x => x.Uid == id);
+        Assert.Equal(visit, crash.VisitId);
+        Assert.True(crash.InRace && crash.Online);
+        Assert.Equal("aaaa111", crash.Build);
+        Assert.DoesNotContain("BCDF", crash.Props);
+        var error = await db.ProblemReports.SingleAsync(x => x.VisitId == visit && x.Seq == 2);
+        Assert.DoesNotContain("BCDF", error.Props);
+        Assert.Contains("src/ui/game.js:4", error.Stack);
+        foreach (var e in await db.AnalyticsEvents.Where(x => x.VisitId == visit).ToListAsync())
+        {
+            Assert.DoesNotContain("BCDF", e.Props);
+            Assert.DoesNotContain("steps", e.Props);
+            Assert.DoesNotContain("stack", e.Props);
+        }
+    }
+
+    [Fact]
     public async Task The_same_file_in_two_releases_and_the_store_maps_back_to_each_own_source()
     {
         var root = Directory.CreateTempSubdirectory("bk-map-");
@@ -76,8 +119,7 @@ public sealed class ProblemTests(TestApp app)
             await maps.KeepAsync("111aaaa", root.FullName, default);
             Map("src", "AAEA"); Map("maps/store/src", "AAGA");
             await maps.KeepAsync("222bbbb", root.FullName, default);
-            var stack = Intake.Clean("at drive (bkapp://game/src/app.js?room=BCDF:1:5)");
-            Assert.DoesNotContain("BCDF", stack);
+            var stack = "bkapp://game/src/app.js:1:5";
             int Line(string sha, string? edition) => Assert.Single(maps.Parse(stack, sha, edition)).Line;
             Assert.Equal((1, 2, 3, 4), (Line("111aaaa", null), Line("111aaaa", "store"), Line("222bbbb", null), Line("222bbbb", "store")));
         }

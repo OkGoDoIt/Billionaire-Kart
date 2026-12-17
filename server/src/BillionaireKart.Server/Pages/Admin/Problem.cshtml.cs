@@ -33,6 +33,7 @@ public sealed class ProblemModel(ProblemBook book, KartDb db, ILogger<ProblemMod
 
     public async Task<IActionResult> OnPostAsync(long id, ProblemStatus status, string? fixedIn, bool tests = false)
     {
+        if (!ModelState.IsValid || !Enum.IsDefined(status)) return BadRequest();
         await book.MarkAsync(id, status, fixedIn, HttpContext.RequestAborted);
         log.LogInformation("Admin marked problem {Id} as {Status}", id, status);
         TempData["Notice"] = status switch
@@ -45,6 +46,6 @@ public sealed class ProblemModel(ProblemBook book, KartDb db, ILogger<ProblemMod
     public string Who(ReportRow r) => Names.Of(r.PlayerId is Guid p ? Players.GetValueOrDefault(p) : null, r.Person, r.City, r.Country).Text;
     /// <summary>A line of the code as it was in that version, on GitHub.</summary>
     public static string? Source(string line, string? build) =>
-        build is { Length: >= 7 } && !line.Contains("(column ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.Match(line, @"^([\w./-]+\.(?:js|html)):(\d+)") is { Success: true } m
+        build is { Length: >= 7 and <= 64 } && build.All(char.IsAsciiHexDigitLower) && !line.Contains("..", StringComparison.Ordinal) && !line.Contains("(column ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.Match(line, @"^([\w./-]+\.(?:js|html)):(\d+)") is { Success: true } m
             ? $"https://github.com/OkGoDoIt/Billionaire-Kart/blob/{build}/{m.Groups[1].Value}#L{m.Groups[2].Value}" : null;
 }

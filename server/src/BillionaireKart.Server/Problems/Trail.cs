@@ -36,7 +36,7 @@ public static class Trail
             "screen" => ($"Screen: {T("name")}", null),
             "boot" => ("The title was up", T("ms") is { } ms ? $"{ms} ms after the page began" : null),
             "race" => (B("online") ? "An online race was asked for" : "A race was asked for", Some(track, T("cc") is { } cc ? cc + "cc" : null, T("humans") is { } h ? h + " people" : null)),
-            "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }, Some(track)),
+            "build" => ((B("tv") ? "Building the race behind the title: " : "Building the race: ") + (T("at") switch { "track" => "the track", "scenery" => "the scenery", "karts" => "the pickups and karts", "shaders" => "drawing everything once", var x => x }), Some(track)),
             "built" => (B("tv") ? "The race behind the title was ready" : "The race was built", Some(track)),
             "race_start" => ("The race was set up", Some(track, T("racers"), T("quality"))),
             "racing" => ("Racing", Some(track)),
@@ -72,8 +72,8 @@ public static class Trail
         if (p.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.Object)
             f.Add(("The app says", string.Join(", ", new[] { T(app, "by") switch { "web_process" => "the page’s process ended", "render_process" => "the page’s process ended", "app" => "the whole app ended", var x => x }, T(app, "reason"), T(app, "code") is { } c ? "code " + c : null,
                 T(app, "left_mb") is { } mb ? mb + " MB of memory left" : null, T(app, "warned") is { } w ? $"memory warning {w} s before" : null, T(app, "thermal") is { } heat && heat != "nominal" ? "heat " + heat : null }.Where(x => !string.IsNullOrEmpty(x)))));
-        if (T(p, "lived") is { } lived) f.Add(("The page had been open", Pages.Admin.Fmt.Duration(double.Parse(lived, CultureInfo.InvariantCulture))));
-        if (T(p, "gap") is { } gap) f.Add(("Opened again after", Pages.Admin.Fmt.Duration(double.Parse(gap, CultureInfo.InvariantCulture))));
+        if (double.TryParse(T(p, "lived"), CultureInfo.InvariantCulture, out var lived) && lived is >= 0 and < 1e9) f.Add(("The page had been open", Pages.Admin.Fmt.Duration(lived)));
+        if (double.TryParse(T(p, "gap"), CultureInfo.InvariantCulture, out var gap) && gap is >= 0 and < 1e9) f.Add(("Opened again after", Pages.Admin.Fmt.Duration(gap)));
         string? Memory(string key) => p.TryGetProperty(key, out var m) && m.ValueKind == JsonValueKind.Object
             ? string.Join(", ", m.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.Number).Select(x => x.Name == "heap" ? $"{x.Value.GetRawText()} MB of script memory" : $"{x.Value.GetRawText()} {x.Name}")) : null;
         if (Memory("mem") is { Length: > 0 } at) f.Add(("Held at the last step", at));

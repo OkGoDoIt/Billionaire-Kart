@@ -79,6 +79,7 @@ public static partial class TallyApi
                 if (name == null || !NamePattern().IsMatch(name)) continue;
                 if (Number(e, "s") is not double seq || seq < 0 || seq > int.MaxValue) continue;
                 var props = e.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Object ? Json(p, MaxPropsChars) : "{}";
+                if (Problems.Intake.Reported.Contains(name)) props = Problems.ReportData.Clean(name, props);
                 events.Add(((int)seq, At(Number(e, "t")), name, props));
             }
         }
@@ -124,7 +125,9 @@ public static partial class TallyApi
         visit.UtmMedium = Text(v, "utm_medium", 80) ?? visit.UtmMedium;
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
         visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
-        visit.Context = Json(v, MaxContextChars);
+        // A recovered trail deliberately omits link data. Do not remove the existing visit’s attribution.
+        if (visit.Context == "{}" || events.Count == 0 || events.Any(e => e.Name is not ("crash" or "vanished")))
+            visit.Context = Json(v, MaxContextChars);
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);
         visit.Provider ??= provider?.Name;
@@ -163,7 +166,7 @@ public static partial class TallyApi
             var seqs = events.Select(e => e.Seq).ToArray();
             var ats = events.Select(e => e.At).ToArray();
             var names = events.Select(e => e.Name).ToArray();
-            var props = events.Select(e => e.Props).ToArray();
+            var props = events.Select(e => Problems.Intake.Reported.Contains(e.Name) ? Problems.ReportData.Summary(e.Name, e.Props) : e.Props).ToArray();
             int stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
                 SELECT {visitId}, {visitorId}, t.seq, t.at, t.name, t.props::jsonb

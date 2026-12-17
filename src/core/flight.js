@@ -161,7 +161,7 @@ export async function ended(app, died, missing = () => {}) {
     const { at, sure: _, away, id: _id, kind, ...shell } = word || {};
     out.push({
       v: t.v, at: end, name: sure === 'possible' ? 'vanished' : 'crash', taken: word?.id,
-      props: { uid: word?.id, sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
+      props: { uid: word?.id, build: t.v.build || word?.build, app_version: t.v.app_version || word?.app_version, sure, by: word?.by || (tab ? 'tab' : 'page'), doing: t.doing, step: t.step, track: t.doing === 'menu' ? undefined : t.track, online: t.online || undefined, lived: Math.round((end - t.began) / 1000), silent: Math.round((end - t.at) / 1000), gap: Math.round((t0 - end) / 1000), mem: t.mem, most: t.most, app: word ? shell : undefined, steps: told(t, end, SENT_STEPS) },
     });
   }
   return out;

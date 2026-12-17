@@ -68,7 +68,7 @@ try {
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
         '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
-      run('xcodebuild', ['-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+      run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
     }
   }
@@ -89,7 +89,7 @@ try {
   }
   // its testers go on racing online after the next change of race code only if the site keeps this version
   if (!dry && todo.length) {
-    run(process.execPath, [join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
+    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
     say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
   }
 } catch (e) {

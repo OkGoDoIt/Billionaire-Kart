@@ -1,0 +1,7 @@
+# Phone controllers and shared views
+
+Integrated both commits from the phone controller session (3df27de8 and 89d272b4). See [phone controllers](../native/phone-controller.md) for pairing and screen selection. Pairing uses the existing relay. In private rooms, the larger screen draws a view for each guest who opted in, and the guest still drives their own kart. Each camera hides just its own label. Names wrap above the feed.
+
+The separate phone session exercised room changes, a two-screen race, loss of the display, and independent touch and phone controls on a local server. The combined game also needs its own check because the reports and names use the same files. The controller page in an app signals startup, loads the shared save, and checks the saved statistics switch before sending a report. The store-edition check covers a pending failure and an empty web store.
+
+Camera scanning and performance on physical devices are still device checks. Entering the code works without camera access. The listing source has matching instructions for the owner to review before submission. No store listing changes were made remotely.

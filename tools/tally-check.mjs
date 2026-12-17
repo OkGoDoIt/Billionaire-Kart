@@ -5,6 +5,11 @@
    player is when they turn it off.
    Run: node tools/tally-check.mjs (fast, no browser). Exits non-zero on any failure. */
 
+import { registerHooks } from 'node:module';
+
+// every page has its own copy of the trail's module, as it has of the tally's
+registerHooks({ resolve: (spec, context, next) => { const page = /[?]visit=\d+$/.exec(context.parentURL || '')?.[0]; return next(spec === './flight.js' && page ? spec + page : spec, context); } });
+
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
 const settle = () => new Promise(r => setImmediate(r));
@@ -15,7 +20,9 @@ let clock = 1_800_000_000_000, n = 0;
 Date.now = () => clock;
 
 const tab = new Map();   // this tab's own storage, which outlives a page but not the tab
-async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false, search = '?utm_source=check', referrer = 'https://example.com/a', site = false, type = 'navigate', hints = null, net = null } = {}) {
+async function visit({ host = 'localhost:5210', respond = () => 204, brokenStorage = false, search = '?utm_source=check', referrer = 'https://example.com/a', site = false, type = 'navigate', hints = null, net = null, died = false, locks = undefined } = {}) {
+  const trails = () => [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally:trail:'));
+  if (!died) for (const k of trails()) store.delete(k);   // the page before this one is taken to have ended in an orderly way
   const page = { sent: [], listeners: {}, tick: null, hidden: false };
   const g = globalThis;
   g.window = g;
@@ -25,14 +32,17 @@ async function visit({ host = 'localhost:5210', respond = () => 204, brokenStora
   Object.defineProperty(g, 'performance', { configurable: true, value: { now: () => 0, getEntriesByType: () => [{ type }] } });
   g.document = { referrer, get hidden() { return page.hidden; }, addEventListener: (ev, fn) => { page.listeners[ev] = fn; } };
   g.addEventListener = (ev, fn) => { page.listeners[ev] = fn; };
-  Object.defineProperty(g, 'navigator', { configurable: true, value: { language: 'en-US', hardwareConcurrency: 8, userAgentData: hints && { getHighEntropyValues: async () => hints }, connection: net } });
+  Object.defineProperty(g, 'navigator', { configurable: true, value: { language: 'en-US', hardwareConcurrency: 8, userAgentData: hints && { getHighEntropyValues: async () => hints }, connection: net, locks } });
   g.screen = { width: 390, height: 844 }; g.innerWidth = 390; g.innerHeight = 700; g.devicePixelRatio = 3;
   g.matchMedia = () => ({ matches: true });
   const fail = () => { throw new Error('storage is closed'); };
   g.localStorage = brokenStorage ? { getItem: fail, setItem: fail, removeItem: fail, key: fail, get length() { return fail(); } }
     : { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k), key: i => [...store.keys()][i] ?? null, get length() { return store.size; } };
   g.setInterval = fn => { page.tick = fn; return 1; };
-  g.setTimeout = fn => { page.later = fn; return 1; }; g.clearTimeout = () => {};
+  let timers = new Map(), timer = 0;
+  g.setTimeout = (fn, ms = 0) => { timers.set(++timer, { fn, at: clock + ms }); return timer; }; g.clearTimeout = id => { timers.delete(id); };
+  /** The timers that are due by now, and what they start in turn. */
+  page.due = async () => { for (let i = 0; i < 40; i++) { const [id, t] = [...timers].find(([, t]) => t.at <= clock) || []; if (!id) return; timers.delete(id); t.fn(); await settle(); } };
   g.fetch = async (url, init) => {
     if (url !== '/api/tally') return { ok: false, status: 404, text: async () => '' };
     const status = respond(page.sent.length);
@@ -42,7 +52,8 @@ async function visit({ host = 'localhost:5210', respond = () => 204, brokenStora
   };
   const mod = await import(`../src/core/tally.js?visit=${++n}`);
   /** Let time pass, a tick at a time, as the page's timer would. */
-  page.pass = async seconds => { for (let s = 0; s < seconds; s += 5) { clock += 5000; page.tick?.(); await settle(); if (page.later) { const fn = page.later; page.later = null; fn(); await settle(); } } };
+  page.pass = async seconds => { for (let s = 0; s < seconds; s += 5) { clock += 5000; page.tick?.(); await settle(); await page.due(); } };
+  await settle();
   return { ...mod, page };
 }
 
@@ -108,11 +119,11 @@ let visitor;
   const three = page.sent.at(-1);
   ok(three.v.visit !== one.v.visit && three.v.visitor === one.v.visitor && three.v.nth === one.v.nth + 1 && three.v.landing === 'resume' && three.e[0].s === 1 && three.e[0].p.name === 'tracks' && three.active < 60,
     'back after forty minutes is a new visit by the same visitor, numbered from one');
-  page.listeners.error({ target: { tagName: 'IMG', src: 'https://localhost:5210/assets/tracks/davos.webp' } });
-  page.listeners.error({ target: globalThis, message: 'boom', filename: 'https://localhost:5210/src/x.js', lineno: 3, colno: 9 });
+  page.listeners.error({ target: { tagName: 'IMG', src: 'http://localhost:5210/assets/tracks/davos.webp' } });
+  page.listeners.error({ target: globalThis, message: 'boom', filename: 'http://localhost:5210/src/x.js', lineno: 3, colno: 9 });
   await page.pass(15);
-  const four = page.sent.at(-1);
-  ok(four.e.some(e => e.n === 'load_fail' && e.p.tag === 'img') && four.e.some(e => e.n === 'error' && e.p.where === 'x.js:3:9'), 'a file that would not load and a script error are told apart');
+  const four = page.sent.flatMap(b => b.e), boom = four.find(e => e.n === 'error');
+  ok(four.some(e => e.n === 'load_fail' && e.p.tag === 'img') && boom?.p.where === '/src/x.js:3:9' && boom.p.message === 'Error' && boom.p.doing === 'menu' && boom.p.steps.at(-1)[1] === 'load_fail', 'a file that would not load and a script error are told apart, each with what the game was doing');
 }
 
 // 2c. the website's front page, then the game: one visit, arriving the way the front page was arrived at
@@ -184,7 +195,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   first.track('race_end', { track: 'bliss-hills' });
   first.page.listeners.pagehide();
   await settle();
-  const kept = [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally:'));
+  const kept = [...store.keys()].filter(k => k.startsWith('billionaire-kart-tally:') && !k.includes(':trail:'));
   ok(first.page.sent.length === 0 && kept.length === 1, 'an unsent event is kept when the page closes');
   const second = await visit();
   await second.page.pass(5);
@@ -231,7 +242,7 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(!later.sharing() && later.page.sent.length === 0 && later.page.tick === null && ours() === 'billionaire-kart-tally-on', 'the next launch remembers it: nothing sent, nothing left, no timer');
   later.share(true); later.track('screen', { name: 'options' }); await later.page.pass(15);
   const again = later.page.sent[0];
-  ok(later.sharing() && again?.e.length === 1 && again.v.visitor !== first.v.visitor && again.v.nth === 1 && ours() === 'billionaire-kart-tally', 'turned on again: a new visitor, whose first visit this is');
+  ok(later.sharing() && again?.e.length === 1 && again.v.visitor !== first.v.visitor && again.v.nth === 1 && ours().replace(/,billionaire-kart-tally:trail:[^,]+$/, '') === 'billionaire-kart-tally', 'turned on again: a new visitor, whose first visit this is');
   // turned off and on while a batch is on its way: what the new visitor has to say is not mistaken for it
   later.track('a'); let arrive; const post = globalThis.fetch;
   globalThis.fetch = (...a) => new Promise(r => { arrive = () => r(post(...a)); });
@@ -286,6 +297,76 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(link === `https://game.example/play?room=BCDF&i=${sent[1]}` && codeIn(link) === sent[1] && codeIn('https://game.example/?i=%3Cb%3E') === undefined && coded('https://game.example/', null) === 'https://game.example/', 'codes go into addresses and come out again');
   const nowhere = await visit({ host: '127.0.0.1:8765' });
   ok(nowhere.newCode() === null && nowhere.ownCode() === null, 'nothing recorded, no codes');
+}
+
+// 9. a page that died: the next one says so at once, with what it was doing, and nobody is called dead who is not
+{
+  const trail = () => [...store.keys()].filter(k => k.includes(':trail:')), flightOf = () => import(`../src/core/flight.js?visit=${n}`);
+  const held = new Set(), locks = { request: (name, fn) => { held.add(name); return fn().then(() => held.delete(name)); }, query: async () => ({ held: [...held].map(name => ({ name })) }) };
+  store.clear(); tab.clear();
+  const first = await visit({ locks }), { step } = await flightOf();
+  first.track('room_enter', { room: 'BCDF', name: 'dan', members: 2 }); first.context({ build: 'abc1234' });
+  step('race', { track: 'davos', online: true }); step('build', { at: 'karts', track: 'davos' });
+  const was = JSON.parse(store.get(trail()[0]));
+  ok(was.doing === 'building' && was.step === 'karts' && was.steps.length === 3, 'each step is written down as it begins');
+
+  // another tab opens meanwhile: the first one holds its lock, so it is alive
+  const own = new Map(tab); tab.clear();
+  const other = await visit({ died: true, locks }); other.track('screen', { name: 'title' }); await other.page.pass(20);
+  ok(!other.page.sent.some(b => b.e.some(e => e.n === 'crash' || e.n === 'vanished')) && trail().length === 2, 'a game open in another tab is not taken for a dead one');
+  other.page.listeners.pagehide(); await settle();
+  ok(trail().length === 1, 'a page that closes takes its trail along');
+
+  // the first tab's page dies, and the tab loads the game again
+  held.clear(); tab.clear(); for (const [k, v] of own) tab.set(k, v); clock += 4000;
+  const next = await visit({ died: true, locks, type: 'reload' }); await settle(); await settle();
+  const b = next.page.sent[0], c = b?.e.find(e => e.n === 'crash');
+  ok(c && b.v.visit === was.v.visit && b.live === false && c.s === 1000000, 'the next start reports it before anything else, under the visit that it ended');
+  ok(c?.p.sure === 'likely' && c.p.doing === 'building' && c.p.step === 'karts' && c.p.track === 'davos' && c.p.online === true && b.v.build === 'abc1234', 'with what the game was doing, and in which version');
+  ok(!/BCDF|dan"/.test(JSON.stringify(c?.p)), 'no room code and no name goes along');
+  ok(!trail().includes('billionaire-kart-tally:trail:' + was.v.visit), 'and once only');
+
+  // gone from another tab, or much later: perhaps a crash, perhaps not, and it says so
+  const { step: at } = await flightOf(); at('racing', { track: 'davos' });
+  held.clear(); tab.clear(); clock += 3600000;
+  const late = await visit({ died: true, locks }); await settle(); await settle();
+  ok(late.page.sent[0]?.e.some(e => e.n === 'vanished' && e.p.sure === 'possible'), 'a page that is just gone is not called a crash');
+  // put away first: systems end those all the time
+  late.page.hidden = true; late.page.listeners.visibilitychange(); await settle(); held.clear(); clock += 60000;
+  const after = await visit({ died: true, locks }); await after.page.pass(15);
+  ok(!after.page.sent.some(x => x.e.some(e => e.n === 'crash' || e.n === 'vanished')), 'a page that ended off the screen is neither');
+
+  // what is wrong does not wait, a loop does not flood, and addresses lose what they carry
+  after.page.sent.length = 0;
+  for (let i = 0; i < 50; i++) after.page.listeners.unhandledrejection({ reason: Object.assign(new Error('bad https://x.test/play?room=BCDF&i=abc at 7'), { stack: 'f@http://localhost:5210/src/a.js?room=BCDF:3:9\nother@https://x.test/src/BCDF.js:8:4' }) });
+  clock += 2000; await after.page.due();
+  const errors = after.page.sent.flatMap(x => x.e).filter(e => e.n === 'error');
+  ok(errors.length === 2 && errors[0].p.stack === 'bkapp://game/src/a.js:3:9' && !JSON.stringify(errors).includes('BCDF'), 'an error arrives within two seconds, twice at most, without the room in its addresses');
+  // the page stood still
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock, getEntriesByType: () => [] } });
+  await after.page.pass(5); after.page.sent.length = 0; clock += 14000; await after.page.pass(10);
+  const froze = after.page.sent.flatMap(x => x.e).find(e => e.n === 'freeze');
+  ok(froze?.p.ms === 14000, 'a page that stood still for seconds says for how long');
+}
+
+// A bundled app may have nothing left of WebKit's storage. Its disk copy stays until a successful POST.
+{
+  const { default: P } = await import('../src/platform/platform.js');
+  P.edition = 'store'; P.mode = 'bundled'; P.liveOrigin = '';
+  const witness = { id: 'synthetic', by: 'web_process', kind: 'page_ended', at: clock };
+  P.problems = [witness];
+  const declined = await visit({ brokenStorage: true });
+  declined.savedChoice(false); await declined.page.pass(20);
+  ok(!declined.sharing() && !declined.page.sent.length && !P.problems.length, 'the saved switch wins over a new browser store and any pending app report');
+  const ids = [];
+  P.problems = [{ ...witness, at: clock }]; P.problemsTaken = ack => ids.push(...ack);
+  P.lastTrail = JSON.stringify({ v: { visit: crypto.randomUUID(), visitor: crypto.randomUUID(), build: 'abc1234' }, at: clock, began: clock - 5000, doing: 'building', step: 'karts', steps: [] });
+  const restarted = await visit({ brokenStorage: true, respond: n => n ? 204 : 503 });
+  restarted.savedChoice(true); await settle(); await settle();
+  await restarted.page.pass(5);
+  ok(!ids.length && restarted.page.sent[0].e.at(-1).p.uid === 'synthetic', 'a failed POST does not acknowledge an app report, even with the earlier trail matched');
+  await restarted.page.pass(30);
+  ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'restart')), 'the app sees one acknowledgment after retry, and the restart reaches the server before boot finishes');
 }
 
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');

@@ -174,16 +174,27 @@ try {
     if (await page.evaluate(`${T}.brake`) !== 0) fails.push('touch: sliding the right thumb back up does not release the brake');
     if (await page.evaluate(`${T}.throttle`) !== 1) fails.push('touch: the pedal does not take over again after braking');
     if (!(await page.evaluate('BK.race.players[0].item'))) fails.push('touch: letting off the brake used the item');
-    // flick up on the pedal: a fast upward swipe fires the item; two moves, because the pedal judges the flick from recent motion
-    await page.evaluate("BK.race.items.give(BK.race.players[0], 'boost')"); await page.waitForTimeout(200);
-    await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 10); await page.waitForTimeout(60);
-    await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 70); await page.waitForTimeout(400);
-    if (await page.evaluate('BK.race.players[0].item')) fails.push('touch: a flick up on the right side did not use the item');
-    // a second flick on the same touch works too (the kart is held on the pedal the whole race)
-    await page.evaluate("BK.race.items.give(BK.race.players[0], 'leak')"); await page.waitForTimeout(100);
-    await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 80); await page.waitForTimeout(60);
-    await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 140); await page.waitForTimeout(250);
-    if (await page.evaluate('BK.race.players[0].item')) fails.push('touch: a second flick up on the same touch did not use the item');
+    // flick up on the pedal: a hit or rescue can interrupt the unattended drive. The kart must be free
+    // to use the item. Count actual uses, since a pickup can refill the slot and a rival can empty it.
+    const flick = async (item, up, what) => {
+      await page.waitForFunction(() => {
+        const k = BK.race.players[0];
+        return !k.prevItem && k.hitT <= 0 && k.rescueT <= 0 && k.bulletT <= 0;
+      }, null, { timeout: 8000 });
+      const before = await page.evaluate(id => {
+        const k = BK.race.players[0];
+        BK.race.items.give(k, id);
+        return k.stats.items;
+      }, item);
+      await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - up + 60);
+      await page.waitForTimeout(60);
+      await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - up);
+      await page.waitForFunction(n => BK.race.players[0].stats.items === n + 1, before, { timeout: 2000 })
+        .catch(() => fails.push(`touch: ${what} did not use the item`));
+    };
+    await flick('boost', 70, 'a flick up on the right side');
+    await page.waitForTimeout(500);   // the pedal accepts another flick after 400 ms, without lifting the thumb
+    await flick('leak', 140, 'a second flick up on the same touch');
     // the grace latch: a quick lift of the pedal thumb must not cut the throttle, and re-gripping keeps it
     await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 - 130); await page.waitForTimeout(100);
     await touch('.tc-right', 'pointerup', 1, vw.width * 0.8, vw.height * 0.6 - 130); await page.waitForTimeout(120);

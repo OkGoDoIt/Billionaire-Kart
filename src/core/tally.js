@@ -10,9 +10,14 @@
    In the App Store's edition the player can turn it off: Share play statistics in Options (docs/analytics.md, "The App
    Store's edition"). Off means nothing is recorded, kept, or sent, and the id is forgotten.
 
+   What went wrong does not wait for the next batch: a crash of the page before this one, a script error, a lost picture,
+   and the rest of PROBLEMS go at once (docs/problems.md). What the game was doing comes from the trail in flight.js.
+
    The file and the address say "tally" because content blockers drop requests whose address says "analytics". */
 import P from '../platform/platform.js';
-import { hasServer, onLiveSite, api, playerToken, lastMove } from './server.js';
+import { hasServer, api, playerToken, lastMove } from './server.js';
+import { gameFile, scriptFault } from './fault.js';
+import * as flight from './flight.js';
 
 const ENDPOINT = '/api/tally', KEY = 'billionaire-kart-tally';
 const HAND = 'bk-visit';                      // this tab's visit, on its way from one page of the site to the next
@@ -25,7 +30,14 @@ const MAX_BATCH = 40;        // events per request
 const MAX_BYTES = 56000;     // the server's /api limit is 64 KB
 const MAX_KEPT = 400;        // events kept for one visit while they cannot be sent
 const MAX_PROPS = 3500;      // characters of one event's details
-const MAX_ERRORS = 10;       // script errors recorded per visit
+const MAX_PROBLEM = 9000;    // the same for a problem, which brings its trail along
+const CRASH_SEQ = 1000000;   // the number a crash has in the visit it ended: after everything that visit can have said
+const FREEZE_MS = 5000;      // the page stood still this long beyond its timer
+const ASLEEP_MS = 120000;    // and this long is a device that slept
+/* What is wrong, and how often one visit may say so: the server reads these as problems (Problems/Intake.cs). */
+const PROBLEMS = { crash: 5, vanished: 5, error: 10, load_fail: 10, boot_fail: 3, gl_lost: 4, gl_gone: 2, shader_fail: 4, race_late: 3, freeze: 5, online_lost: 6, online_refused: 4, app_problem: 12 };
+const WITH_TRAIL = new Set(['error', 'load_fail', 'gl_lost', 'gl_gone', 'shader_fail', 'race_late', 'freeze', 'online_lost', 'online_refused']);
+const BOOT = KEY + ':boot';  // index.html leaves a start that failed here
 const MAX_REFUSALS = 3;      // a batch the server keeps failing on is dropped after this many tries
 const AWAY_MS = 30 * 60000;  // back after this long off screen is a new visit (the usual rule for a session)
 
@@ -33,8 +45,8 @@ let on = false;              // recording at all (false: no server here, or it s
 let ctx = null;              // this visit: ids and what the device is (sent with every batch)
 let queue = [];              // this visit's unsent events
 const older = [];            // earlier visits' unsent events: [{ v, e, a, key }]
-let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, errors = 0, saveTimer = 0;
-let hiddenAt = 0, failures = 0, leaving = null;   // leaving: what the game says it was doing when it left the screen
+let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, saveTimer = 0;
+let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), leaving = null;   // leaving: what the game says it was doing when it left the screen
 
 const now = () => Date.now();
 const short = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
@@ -134,7 +146,11 @@ export function share(yes) {
 /** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
 function forget() {
   on = false; ctx = null; queue = []; older.length = 0;
-  seq = active = errors = failures = 0;
+  seq = active = 0; told = {}; seen = new Map(); flight.stop();
+  P.shareProblems(false);
+  P.problems = []; P.lastTrail = null;   // never restore these if the player immediately switches back on
+  clearTimeout(hurryTimer); hurryTimer = 0; hurry = false; waitUntil = refusals = misses = 0;
+  try { sessionStorage.removeItem(HAND); sessionStorage.removeItem('bk-tab'); } catch { /* no storage */ }
   clearTimeout(saveTimer); saveTimer = 0;
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const key = localStorage.key(i); if (key === KEY || key?.startsWith(KEY + ':')) localStorage.removeItem(key); } } catch { /* no storage */ }
 }
@@ -142,6 +158,8 @@ function forget() {
 function start() {
   if (typeof window === 'undefined' || !hasServer()) return;
   if (!sharing()) return forget();
+  P.shareProblems(true);
+  flight.look(P.lastTrail);
   const me = load(KEY) || {};
   const known = UUID.test(me.visitor || '');
   const visitor = known ? me.visitor : uuid(), first = known && Number.isFinite(me.first) ? me.first : now(), before = known && Number.isFinite(me.visits) ? me.visits : 0;
@@ -152,6 +170,8 @@ function start() {
   const code = (known && /^\w{10}$/.test(me.code || '') && me.code) || makeCode();
   store(KEY, { visitor, first, visits, code });
   const page = describe();
+  // The copy that is running, even if another version went live before the first request.
+  if (typeof __BK_BUILD__ === 'string') page.build = __BK_BUILD__;
   if (page.via === code) page.via = undefined;   // their own address, bookmarked or opened again
   if (hand) {
     // how the visit arrived was settled on its first page, unless the front page was left by a link that says more
@@ -164,17 +184,17 @@ function start() {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key || !key.startsWith(KEY + ':') || key === `${KEY}:${ctx.visit}`) continue;
+      if (!key || !key.startsWith(KEY + ':') || key.startsWith(flight.TRAIL) || key === BOOT || key === `${KEY}:${ctx.visit}`) continue;
       const job = load(key);
       if (job && UUID.test(job.v?.visit || '') && Array.isArray(job.e) && job.e.length) older.push({ v: job.v, e: job.e.slice(-MAX_KEPT), a: job.a || 0, key });
       else store(key, null);
     }
   } catch { /* no storage */ }
   on = true; lastTick = lastSend = now();
+  flight.open(() => ctx, P.keepTrail);
+  findEnded().catch(() => {});
   askBrowser();
   if (up) askApp();
-  // which build this is: the live site and an app's copy both name their commit
-  if (onLiveSite() || P.mode === 'bundled') fetch('version.txt', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(t => { const sha = t.trim(); if (/^[0-9a-f]{7,40}$/.test(sha)) context({ build: sha }); }).catch(() => {});
   if (listening) return;   // turned off and on again: the page is already watched
   listening = true;
   setInterval(tick, TICK_MS);
@@ -184,23 +204,28 @@ function start() {
     if (!hiddenAt) { hiddenAt = now(); let doing; try { doing = leaving?.(); } catch { /* goes without */ } track('away', doing); }
     save(); flush(); leaveHand();
   };
+  flight.whenLate(doing => track('race_late', doing));
   document.addEventListener('visibilitychange', () => {
+    flight.hidden(document.hidden);
     if (document.hidden) return leave();
     const gone = hiddenAt ? now() - hiddenAt : 0;
-    hiddenAt = 0; lastTick = now();
+    hiddenAt = 0; lastTick = hiddenLast = now();
     if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
   });
-  addEventListener('pagehide', leave);
+  addEventListener('pagehide', () => { leave(); flight.end(); });
+  // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
+  P.on('pause', d => { if (d.reason !== 'headphones') flight.hidden(true); });
+  P.on('resume', () => { if (!document.hidden) flight.hidden(false); });
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
-  addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
+  addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; flight.again(); const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
   navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
   if (P.has('screenshots')) P.on('screenshot', () => track('screenshot'));   // the apps can tell: a picture of the game is often on its way to a friend
   P.on('device', d => { const was = ctx?.hw; context({ hw: { ...was, ...d } }); deviceChanged(was, d); });
   addEventListener('error', e => {
     if (e.target && e.target !== window) return missing(e.target);   // a file that would not load, not a script error
-    fault(e.message, e.error, `${String(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`);
+    fault(e.message, e.error, e);
   }, true);
-  addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason, 'promise'));
+  addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason));
   // the player deleted their online data in another tab: this one has nothing left to say for that visitor either
   addEventListener('storage', e => { if (e.key === KEY && !e.newValue) forget(); });
 }
@@ -230,19 +255,60 @@ function renew() {
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
   ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
-  queue = []; seq = 0; active = 0; errors = 0; failures = 0;
+  queue = []; seq = 0; active = 0; told = {}; seen = new Map();
+  flight.open(() => ctx);
 }
 
 /** A picture, sound, or script the page asked for and did not get. */
 function missing(el) {
-  if (failures++ >= MAX_ERRORS) return;
   const src = String(el.src || el.href || el.currentSrc || '');
-  if (src) track('load_fail', { tag: String(el.tagName || '').toLowerCase(), src: src.replace(location.origin, '').slice(0, 160), online: navigator.onLine });
+  if (src) missingFile(src, String(el.tagName || '').toLowerCase());
+}
+/** The same for what the game's loaders ask for themselves (src/game/app.js). */
+export function missingFile(src, tag) {
+  const file = gameFile(src);
+  if (file && first('load_fail', file)) track('load_fail', { tag, src: file, online: navigator.onLine });
 }
 
-function fault(message, error, where) {
-  if (errors++ >= MAX_ERRORS) return;
-  track('error', { message: String(message ?? 'unknown').slice(0, 300), where, stack: typeof error?.stack === 'string' ? error.stack.slice(0, 900) : undefined });
+function fault(message, error, event) {
+  const report = scriptFault(message, error, event);
+  if (first('error', report.message + report.where)) track('error', { ...report, on: SITE ? globalThis.BKTallyPage : undefined });
+}
+/** A loop that fails the same way says so twice, not ten times. */
+function first(kind, what) { const key = kind + what, n = (seen.get(key) || 0) + 1; seen.set(key, n); return n <= 2; }
+
+/* ---------- what ended before this page began ---------- */
+/** The page before this one, and what the app saw of it: reported before anything else is, because this page may not
+    live long either. */
+async function findEnded() {
+  const app = P.mode === 'bundled', died = P.problems, taken = [], current = ctx;
+  const late = key => setTimeout(() => { if (on && localStorage.getItem(key)) { flight.look(); flight.ended(app, null).then(report).catch(() => {}); } }, flight.RECHECK_MS);
+  const report = list => {
+    if (!on || ctx !== current) return;
+    for (const c of list) {
+      const props = fit(c.props, MAX_PROBLEM), job = { v: c.v, e: [{ n: c.name, t: c.at, s: CRASH_SEQ, p: props }], a: 0, key: `${KEY}:${c.v.visit}` };
+      const waiting = older.find(o => o.key === job.key);   // what that visit had not sent yet goes with it
+      if (waiting) { waiting.e.push(job.e[0]); store(waiting.key, { v: waiting.v, e: waiting.e, a: waiting.a }); } else { store(job.key, { v: job.v, e: job.e, a: 0 }); older.unshift(job); }
+      if (c.taken) taken.push(c.taken);
+    }
+    if (list.length) flush();
+  };
+  const list = await flight.ended(app, app ? died.filter(d => d.kind === 'page_ended') : null, late).catch(() => []);
+  if (!on || ctx !== current) return;
+  report(list);
+  // A replacement page can die a second time before its first frame. Count its visit even without a completed boot.
+  if (list.some(c => c.name === 'crash')) track('restart');
+  for (const { id, kind, at, ...p } of died) {
+    if (taken.includes(id)) continue;
+    // an end that no trail tells of: the page had not come far enough to leave one, or it was off the screen, which is no fault
+    if (kind !== 'page_ended') track('app_problem', { kind, ...p, uid: id }, at);
+    else if (!p.away) track('crash', { sure: p.sure || 'certain', by: p.by, doing: p.doing || (at ? 'starting' : undefined), step: p.step, track: p.track, online: p.online, build: p.build, app_version: p.app_version, mem: p.mem, most: p.most, app: p, uid: id }, at);   // (at: it was this run of the app, whose page had just begun)
+    else track('page_ended', { by: p.by, away: true, uid: id }, at);
+    taken.push(id);
+  }
+  if (taken.length) { save(); P.problems = []; P.lastTrail = null; }
+  const boot = load(BOOT);
+  if (boot) { store(BOOT, null); track('boot_fail', { reason: short(boot.reason, 40), again: boot.again || undefined, uid: short(boot.id, 40), on: 'start' }, boot.at); }
 }
 
 /** Seconds the game has been on screen this visit. */
@@ -254,12 +320,23 @@ function clock() {
 
 function tick() {
   try {
-    clock();
+    stood();
+    clock(); flight.beat();
     const t = now();
     if (t < waitUntil) return;
     if (older.length || (queue.length && t - lastSend >= SEND_MS) || (!document.hidden && t - lastSend >= BEAT_MS)) flush();
   } catch { /* never the game's problem */ }
 }
+
+/** Did the page stand still? The timer came far too late although the page was on the screen the whole time. A device that
+    slept is not that: its own clock stood still too, or it was away for minutes. */
+let ticked = 0, ran = 0;
+function stood() {
+  const t = now(), r = performance.now(), gap = t - ticked - TICK_MS, real = r - ran - TICK_MS;
+  if (ticked > hiddenLast && !document.hidden && gap > FREEZE_MS && real > FREEZE_MS && gap < ASLEEP_MS) track('freeze', { ms: Math.round(gap) });
+  ticked = t; ran = r;
+}
+let hiddenLast = 0;
 
 function save() {
   clearTimeout(saveTimer); saveTimer = 0;
@@ -270,12 +347,12 @@ const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 
 /** From an app's copy this is a plain cross-origin post: a header of our own would need a question first, which a page
     that is going away cannot wait for. */
-const send = body => P.mode === 'bundled' ? fetch(P.liveOrigin + ENDPOINT, { method: 'POST', body, credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'text/plain' } })
-  : api(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } });
+const send = (body, signal) => P.mode === 'bundled' ? fetch(P.liveOrigin + ENDPOINT, { method: 'POST', body, signal, credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'text/plain' } })
+  : api(ENDPOINT, { method: 'POST', body, signal, keepalive: true, headers: { 'Content-Type': 'text/plain' } });
 
 async function flush() {
   if (!on || sending) return;
-  sending = true;
+  sending = true; hurry = false;
   let again = false;
   try {
     const { visitor } = ctx;
@@ -285,8 +362,10 @@ async function flush() {
     for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
     lastSend = now();
     let status = 0;
-    try { status = (await send(body)).status; }
+    const stop = new AbortController(), timeout = setTimeout(() => stop.abort(), 15000);
+    try { status = (await send(body, stop.signal)).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
+    finally { clearTimeout(timeout); }
     if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
     const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
     // a server that keeps failing on one batch never gets to hold up the ones behind it
@@ -296,7 +375,7 @@ async function flush() {
       const last = events.length ? events[events.length - 1].s : -1;
       if (job) { job.e = job.e.filter(e => e.s > last); if (job.e.length) store(job.key, { v: job.v, e: job.e, a: job.a }); else { store(job.key, null); older.shift(); } }
       else { queue = queue.filter(e => e.s > last); save(); }
-      again = older.length > 0 || queue.length >= MAX_BATCH;
+      again = older.length > 0 || queue.length >= MAX_BATCH || (job && queue.length > 0);
     } else if (status === 403 || status === 404 || status === 405 || status === 501) {
       on = false;                       // no tally here (or this visit is not wanted): stop for the visit, keep nothing
       queue = []; save();
@@ -304,22 +383,43 @@ async function flush() {
       misses++;                         // offline, busy, or failing: back off (20 s, 40 s, … 5 min) and keep everything
       waitUntil = now() + Math.min(300000, SEND_MS * 2 ** Math.min(misses, 5));
     }
-    if (taken) misses = 0;
+    if (taken) {
+      misses = 0;
+      // The shell's disk copy is the last resort if storage failed or another page died while sending.
+      const ids = events.map(e => e.p?.uid).filter(Boolean);
+      if (ids.length) P.problemsTaken(ids);
+    }
   } catch { /* never the game's problem */ }
   sending = false;
-  if (again) setTimeout(flush, 400);
+  if (again || (hurry && now() >= waitUntil)) setTimeout(flush, 400);
+}
+/** Gather events for a quarter second instead of waiting for the ordinary ten-second batch. */
+function soon() {
+  hurry = true;
+  if (!hurryTimer) hurryTimer = setTimeout(() => { hurryTimer = 0; if (now() >= waitUntil) flush(); }, 250);
+}
+/** Details as they may be sent, within `max` characters: the trail goes first, then the stack. */
+function fit(props, max) {
+  let text = JSON.stringify(props);
+  if (text.length > max && props.steps) text = JSON.stringify({ ...props, steps: props.steps.slice(-6) });
+  if (text.length > max && typeof props.stack === 'string') text = JSON.stringify({ ...props, steps: undefined, stack: props.stack.slice(0, 1200) });
+  return text.length > max ? { cut: text.length } : JSON.parse(text);
 }
 
 /** Record that something happened. `props` is a small plain object of details; anything else about the visit is
     already known. Safe to call anywhere, any number of times: it never throws and never waits. */
-export function track(name, props) {
+export function track(name, props, at = now()) {
   if (!on) return;
   try {
-    let text = props == null ? null : JSON.stringify(props);
-    if (text && text.length > MAX_PROPS) text = JSON.stringify({ cut: text.length });
-    queue.push({ n: String(name), t: now(), s: ++seq, p: text ? JSON.parse(text) : undefined });
+    const most = PROBLEMS[name];
+    if (most) {
+      if ((told[name] = (told[name] || 0) + 1) > most) return;
+      if (WITH_TRAIL.has(name)) props = { ...flight.now(), ...props };
+    }
+    flight.step(name, props);
+    queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
-    saveSoon();
+    if (most || name === 'boot' || name === 'restart') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
   } catch { /* never the game's problem */ }
 }
 
@@ -345,4 +445,10 @@ export async function eraseVisitor(ask) {
   forget();
 }
 
-try { start(); } catch { on = false; }
+// An app can still have the player's saved switch after WebKit has emptied its localStorage.
+// Resolve it before we take *or send* a report from a prior launch, including a trail from the shell.
+export function savedChoice(enabled) {
+  if (mayChoose && enabled === false) share(false);
+  if (!on) { try { start(); } catch { on = false; } }
+}
+if (!mayChoose || P.mode !== 'bundled') savedChoice();

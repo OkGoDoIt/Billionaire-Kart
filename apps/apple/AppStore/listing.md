@@ -46,7 +46,7 @@ FIGHT DIRTY
 
 PLAY TOGETHER
 • Two to four players on one screen, with controllers
-• Use a phone as a controller on an iPad: scan the code and drive
+• Use a phone as a controller in the app or a browser
 • Race with up to seven friends online in a private room
 • Find a public race, and watch your valuation rise or collapse
 
@@ -105,8 +105,8 @@ GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
 • In a private friends' room, players can type a nickname for the others in that room to see. In public races, names are always assigned by the game.
 • The same game has another edition on the web. A room or result link shared from this app opens in the app where it is installed, and on that website where it is not. Players of both editions can race each other.
-• On an iPad, a phone can act as a controller. It scans a code and opens a small controller page in its browser.
-• The camera is used only to scan a room code, and Photos only to save a picture of a result. Both ask first.
+• To use a phone as a controller, choose Pair a phone as a controller on the game screen. Under Phone controllers in the phone app, scan or enter the code. Scanning with the phone’s camera opens the controller in a browser.
+• The camera is used only to scan room and controller codes, and Photos only to save a picture of a result. Both ask first.
 • Works with game controllers, Game Center, and AirPlay, but needs none of them.
 
 Contact: the owner's name, phone number, and email address, typed in by the owner.

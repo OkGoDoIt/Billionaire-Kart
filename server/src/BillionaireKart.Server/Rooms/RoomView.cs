@@ -30,6 +30,8 @@ public static class RoomView
             handle = new { title = m.Player.HandleTitle, number = m.Player.HandleNumber },
             name = r.IsPublic ? null : m.Name,   // a typed name is only ever seen by the people you invited
             racer = m.Racer,
+            screen = m.Screen,
+            showing = m.Showing,
             ready = m.Ready,
             connected = r.Present(m),   // someone fetching an update has the seat but cannot race yet, as after a drop
             spectating = m.Spectating,

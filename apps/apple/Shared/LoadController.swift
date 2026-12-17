@@ -43,6 +43,11 @@ final class LoadController {
     /// The page's screen changed (nil when a new document has not said yet); Game Center follows it.
     var onScreen: ((String?) -> Void)?
 
+    /// Something went wrong here, for the list that reaches the server (ProblemLog).
+    var onProblem: ((String, [String: Any]) -> Void)?
+    /// The page's process ended, off the screen or not, before anything loads again: the next page is told by then.
+    var onPageEnded: ((Bool) -> Void)?
+
     private var watch: DispatchWorkItem?
     /// The app is off the screen, and the page's process ended there.
     private var away = false, endedWhileAway = false
@@ -71,6 +76,10 @@ final class LoadController {
         #endif
     }
 
+    private func problem(_ kind: String, _ message: String) {
+        onProblem?(kind, ["message": message, "copy": versions.onKept ? "kept" : versions.running.downloaded ? "downloaded" : "shipped", "ran": String(versions.running.sha.prefix(40)), "ms": Int(Date().timeIntervalSince(startedAt) * 1000)])
+    }
+
     private var elapsed: String { "\(Int(Date().timeIntervalSince(startedAt) * 1000)) ms" }
 
     // MARK: loading
@@ -78,6 +87,7 @@ final class LoadController {
     func start(reason: String, shippedOnly: Bool = false, wanted: GameVersion? = nil) {
         let v = shippedOnly || config.startPath != nil ? versions.shipped : wanted ?? versions.pick()
         let changed = phase != .idle && v.sha != versions.running.sha
+        if phase != .idle { problem("reloaded", reason) }
         versions.loading(v)
         if away { versions.left() }
         endedWhileAway = false
@@ -114,9 +124,11 @@ final class LoadController {
         watch?.cancel()
         guard starting else { return }
         BKLog.say("load: did not start (\(why)) at \(elapsed)")
+        problem("start_failed", why)
         guard hasOther else {
             guard !told else { return }
             gaveUp = true
+            problem("stopped", why)
             onStart?()   // the splash covers whatever is there
             onStopped?(false)
             return
@@ -168,6 +180,7 @@ final class LoadController {
     }
 
     func webContentCrashed() {
+        onPageEnded?(away)
         if away {
             // the system takes memory back from apps nobody is looking at: the page loads again on return
             endedWhileAway = true
@@ -183,6 +196,7 @@ final class LoadController {
             // Even the shipped copy crashed (memory pressure): stop instead of reloading forever.
             watch?.cancel()
             phase = .stopped
+            problem("stopped", "the page kept ending")
             onStart?()   // the splash covers the dead page
             onStopped?(true)
             BKLog.say("load: stopped after crashes; next start on Reload or when the app comes back to the foreground")

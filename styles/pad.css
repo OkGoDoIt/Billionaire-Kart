@@ -119,6 +119,10 @@
 
 /* ---- pick your racer: everybody on one screen, every name whole ---- */
 .pad-pick { position: absolute; inset: 0; display: flex; flex-direction: column; gap: calc(var(--p) * 8); padding: calc(var(--p) * 10 + var(--safe-t)) calc(var(--p) * 12 + var(--safe-r)) calc(var(--p) * 8 + var(--safe-b)) calc(var(--p) * 12 + var(--safe-l)); }
+.pad-pick .pad-back { position: static; flex: none; }
+.pad-pick header { gap: calc(var(--p) * 8); }
+.pad-pick header h1 { font-size: calc(var(--p) * 25); }
+.pad.nav .pad-disconnect { width: max(48px, var(--p) * 60); padding: 0; font-size: max(13px, var(--p) * 16); text-shadow: 0 1px 2px var(--ink); }
 .pad-pick header { flex: none; display: flex; align-items: center; gap: calc(var(--p) * 14); } .pad-pick header b { font-size: calc(var(--p) * 44); } .pad-pick header h1 { font-size: calc(var(--p) * 32); } .pad .pad-pick .btn { flex: none; white-space: nowrap; width: calc(var(--p) * 350); margin-left: auto; min-height: max(48px, var(--p) * 54); font-size: calc(var(--p) * 27); }
 .pad-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--across, 8), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--p) * 8); padding: calc(var(--p) * 4); --plate: calc(var(--p) * 35); }
 .pad-grid .racer-tile { container-type: inline-size; border-width: calc(var(--p) * 3); border-radius: calc(var(--p) * 13); box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.4); } .pad-grid .racer-tile img { object-position: 50% 20%; }
@@ -127,3 +131,4 @@
 @media (orientation: landscape) and (max-width: 640px) { .pad-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (orientation: portrait) { .pad-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); --plate: calc(var(--p) * 37); } .pad-pick header { flex-wrap: wrap; } .pad .pad-pick .btn { width: 100%; font-size: calc(var(--p) * 28); min-height: max(48px, var(--p) * 66); } .pad-grid .racer-tile span { font-size: calc(var(--p) * 17); } .pad-grid .racer-tile.long:not(.word) span { font-size: calc(var(--p) * 17); } }
 
+.pad-disconnect { position: absolute; right: calc(12 * var(--p) + var(--safe-r)); top: calc(14 * var(--p) + var(--safe-t)); z-index: 5; min-width: 48px; min-height: 48px; border: 0; background: none; color: white; font: 700 max(14px, var(--p) * 18) var(--body); text-decoration: underline; }

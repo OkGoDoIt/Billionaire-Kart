@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+/* Local end-to-end check for docs/problems.md. The game, browser, server, and Postgres database are all our own.
+   node tools/problem-check.mjs [--shots DIRECTORY] */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { mkdtempSync, openSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parseArgs } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { takeSlot } from './slot.mjs';
+import { readManifest } from '../apps/desktop/versions.js';
+
+await takeSlot('problem check');
+const { values: { shots } } = parseArgs({ options: { shots: { type: 'string' } } });
+const ROOT = resolve(import.meta.dirname, '..'), project = join(ROOT, 'server/src/BillionaireKart.Server');
+const temp = mkdtempSync(join(tmpdir(), 'bk-problem-')), data = 'bk_problems_' + process.pid;
+const base = 'http://127.0.0.1:5286', site = join(temp, 'site'), token = randomUUID();
+let browser, server, database = false;
+const cleanup = () => {
+  if (server?.exitCode === null) server.kill('SIGKILL');
+  if (database) { execFileSync('dropdb', ['--force', data]); database = false; }
+};
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+async function until(label, predicate) {
+  const start = Date.now();
+  while (Date.now() - start < 60000) {
+    if (await predicate()) { console.log('PASS', label, Date.now() - start, 'ms'); return; }
+    await sleep(200);
+  }
+  throw Error('Timed out waiting for ' + label);
+}
+try {
+  assert(!await fetch(base + '/healthz').then(() => true, () => false), 'port used by someone else');
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  execFileSync('dotnet', ['build', project, '-v', 'q', '-nologo'], { stdio: 'inherit' });
+  execFileSync(process.execPath, [join(ROOT, 'tools/build-site.mjs'), site, '--stamp'], { stdio: 'inherit' });
+  const bundle = readManifest(readFileSync(join(site, 'bundle.json'), 'utf8'));
+  assert(bundle?.sha === sha && bundle.files.size > 400 && !bundle.files.has('sw.js'), 'the desktop app accepts the stamped release');
+  assert(readFileSync(join(site, 'src/core/tally.js'), 'utf8').includes(sha), 'the app reports its own commit');
+  assert(JSON.parse(readFileSync(join(site, 'maps/store/src/core/tally.js.map'), 'utf8')).mappings);
+  console.log('Race', readFileSync(join(site, 'race.txt'), 'utf8').trim());
+  execFileSync('createdb', [data]); database = true;
+  const log = openSync(join(temp, 'server.log'), 'w');
+  server = spawn('dotnet', [join(project, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', base], { cwd: project, stdio: ['ignore', log, log],
+    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: 'Host=localhost;Database=' + data, Kart__StaticRoot: site, Kart__SiteRoot: site,
+      Kart__KeyDirectory: join(temp, 'keys'), Kart__MapDirectory: join(temp, 'maps'), Kart__AdminToken: token } });
+  await until('local server', async () => {
+    if (server.exitCode != null) throw Error('Server stopped');
+    return fetch(base + '/healthz').then(r => r.ok, () => false);
+  });
+  const cmd = (...args) => spawnSync(process.execPath, [join(ROOT, 'tools/problems.mjs'), '--port', '5286', '--check', ...args], { encoding: 'utf8' });
+  assert.equal(cmd().status, 0);
+  assert.equal((await fetch(base + '/ops/problems')).status, 404);
+  assert.equal((await fetch(base + '/ops/problems', { headers: { 'X-BK-Command': 'problems', 'X-Forwarded-For': '127.0.0.1' } })).status, 404);
+  const summary = async () => (await fetch(base + '/ops/problems?tests=true', { headers: { 'X-BK-Command': 'problems' } })).json();
+  const reports = () => JSON.parse(execFileSync('psql', ['-d', data, '-XAtqc', "SELECT coalesce(json_agg(json_build_object('kind', p.kind, 'props', r.props, 'stack', r.stack, 'build', r.build)), '[]') FROM problem_reports r JOIN problems p ON p.id = r.problem_id"], { encoding: 'utf8' }));
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
+    .catch(() => chromium.launch({ args: ['--enable-unsafe-swiftshader'] }));
+  const context = await browser.newContext({ viewport: { width: 874, height: 402 }, serviceWorkers: 'block' });
+  await context.route('**/*', r => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
+  const open = async () => {
+    const page = await context.newPage();
+    page.on('pageerror', e => { if (!e.message.includes('Synthetic failure')) console.error(e.message); });
+    await page.goto(base + '/play?go=create');
+    await page.waitForFunction(() => window.BK?.app?.online?.room?.phase === 'lobby');
+    await page.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'elon' }));
+    await page.waitForFunction(() => BK.app.online.mine()?.racer);
+    return page;
+  };
+  const race = p => p.evaluate(() => {
+    const c = BK.app.online.conn;
+    c.send({ t: 'rules', rules: { cpus: true, pick: 'host' } });
+    c.send({ t: 'track', id: 'datacenter-dash' });
+    c.send({ t: 'start' });
+  });
+  const page = await open();
+  await race(page);
+  await page.waitForFunction(() => BK.app.session?.net && BK.app.session.race.time > 0, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    setTimeout(() => { throw Error('Synthetic failure at ' + location.origin + '/play?room=BCDF'); });
+    BK.app.online.conn.t.close();
+    const ext = BK.gfx.renderer.getContext().getExtension('WEBGL_lose_context');
+    ext.loseContext();
+    setTimeout(() => ext.restoreContext(), 1200);
+  });
+  await until('script failure, lost connection, and lost drawing surface', async () => {
+    const s = await summary();
+    return ['Error', 'Online', 'Picture'].every(kind => s.problems.some(p => p.kind === kind));
+  });
+  assert(!/BCDF|Synthetic failure/.test(JSON.stringify(reports())), 'no error values or room codes in reports');
+  assert(reports().every(r => r.build === sha), 'report build is the commit of the script that ran');
+  await page.waitForFunction(() => BK.app.online.conn.ready && !BK.gfx.renderer.getContext().isContextLost());
+  await page.evaluate(() => BK.app.online.conn.send({ t: 'leave' }));
+  await page.close();
+
+  // Stop the renderer during a real build. Pause JavaScript after the first trail write so faster machines
+  // cannot finish drawing the grid before Chrome receives Page.crash.
+  const doomed = await open(), cdp = await context.newCDPSession(doomed);
+  await cdp.send('Debugger.enable');
+  const paused = new Promise(resolve => cdp.once('Debugger.paused', resolve));
+  await doomed.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, text) {
+      save.call(this, key, text);
+      if (key.includes(':trail:') && JSON.parse(text).step === 'karts') debugger;
+    };
+  });
+  await race(doomed);
+  const timeout = new AbortController();
+  await Promise.race([paused, sleep(60000, null, { signal: timeout.signal }).then(() => { throw Error('No build step'); })]);
+  timeout.abort();
+  const crashed = doomed.waitForEvent('crash', { timeout: 10000 });
+  cdp.send('Page.crash').catch(() => {});
+  await crashed;
+  await doomed.close();
+  const restarted = await context.newPage();
+  await restarted.goto(base + '/play');
+  await until('the next launch reports a crash with the track and last stage of the prior visit', async () => reports().some(({ kind, props }) =>
+    kind === 'Crash' && props.track === 'datacenter-dash' && props.online && props.step === 'karts' && props.doing === 'building'));
+  await until('the restarted game sends a new visit too', async () => (await summary()).now.visits >= 3);
+  await restarted.close();
+  assert.equal(cmd().status, 0, 'tests are separate');
+  const check = cmd('--tests');
+  assert.equal(check.status, 1);
+  assert.match(check.stdout, /\/admin\/problem\?id=/);
+  console.log('PASS local command and alert status');
+
+  const admin = await context.newPage(), errors = [];
+  admin.on('pageerror', e => errors.push(e.message));
+  admin.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await admin.goto(base + '/admin/problems?tests=true');
+  await admin.locator('#token').fill(token);
+  await admin.getByRole('button', { name: 'Sign in' }).click();
+  await admin.waitForURL('**/admin/problems*');
+  const checkNav = async active => {
+    const link = admin.locator('header nav a[href="/admin/problems"]');
+    assert.equal((await link.innerText()).replace(/\s+/g, ''), active ? 'Problems!' : 'Problems');
+  };
+  await admin.goto(base + '/admin/problems');
+  await checkNav(false);
+  const id = (await summary()).problems.find(p => p.kind === 'Crash').id;
+  const detail = base + '/admin/problem?id=' + id + '&tests=true';
+  // The reports above are entirely synthetic. No screenshots of live records.
+  for (const [width, height, colorScheme] of [[390, 844, 'light'], [820, 1180, 'dark'], [1280, 900, 'light']]) {
+    await admin.setViewportSize({ width, height });
+    await admin.emulateMedia({ colorScheme });
+    await admin.goto(base + '/admin/problems?tests=true');
+    for (const name of ['problems', 'detail']) {
+      if (name === 'detail') await admin.locator('a.problem[href*="id=' + id + '&"]').click();
+      await admin.locator(name === 'detail' ? '#report' : '.problems').waitFor();
+      if (name === 'problems') await checkNav(true);
+      if (width === 390) {
+        const scrolls = await admin.locator('.scroll.plain').last().evaluate(el => {
+          el.scrollLeft = el.scrollWidth;
+          const right = el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+          el.scrollLeft = 0;
+          return right;
+        });
+        assert(scrolls, name + ' table scrolls to the last column');
+      }
+      assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ' overflows at width ' + width);
+      if (shots) {
+        mkdirSync(shots, { recursive: true });
+        await admin.screenshot({ path: join(shots, name + '-' + width + '.png'), fullPage: true });
+      }
+      await admin.evaluate(() => window.scrollBy(0, innerHeight));
+    }
+  }
+  await admin.getByRole('button', { name: 'Mark as fixed' }).click();
+  await admin.reload();
+  assert(!(await summary()).problems.some(p => p.id === id));
+  await admin.goto(detail);
+  await admin.getByRole('button', { name: 'Open again' }).click();
+  assert((await summary()).problems.some(p => p.id === id));
+  await admin.getByRole('link', { name: 'Limits' }).click();
+  const threshold = admin.locator('#v-ProblemNewPeople');
+  await threshold.fill('10');
+  await admin.locator('#ProblemNewPeople button').click();
+  await admin.reload();
+  assert.equal(await threshold.inputValue(), '10');
+  assert.equal(cmd('--tests').status, 0, 'saved limit controls the alert');
+  assert.deepEqual(errors, []);
+  console.log('PASS admin pages at three widths and status changes across reload');
+  console.log('problem-check: ok');
+} catch (e) {
+  console.error('Server log:', join(temp, 'server.log'));
+  process.exitCode = 1;
+  throw e;
+} finally {
+  await browser?.close();
+  cleanup();
+  if (!process.exitCode) rmSync(temp, { recursive: true, force: true });
+}

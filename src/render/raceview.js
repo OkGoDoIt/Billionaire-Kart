@@ -5,7 +5,7 @@ import { buildTrackMesh, trackUniforms } from '../track/trackmesh.js';
 import { simplifyScenery } from './splitgeometry.js';
 import { splitScenery } from './splitcull.js';
 import { splitLayout } from './splitlayout.js';
-import { KartView } from './kartview.js';
+import { KartView, TAG_LAYER } from './kartview.js';
 import { ChaseCam, IntroCam, TvCam } from './chasecam.js';
 import { Particles, rgbOf } from './particles.js';
 import { loadTexture } from './textures.js';
@@ -17,6 +17,7 @@ import { buildKart } from '../models/kart.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { clamp, lerp } from '../core/util.js';
 import { ghostAt } from '../core/ghost.js';
+import { step } from '../core/flight.js';
 
 const CONFETTI = [[1, 0.82, 0.24], [1, 0.3, 0.43], [0.22, 0.71, 1], [0.18, 0.9, 0.65], [0.62, 0.42, 1], [1, 1, 1]];
 /** Per-item feedback colour: the ring/burst an item use and a hit land in the item's own colour, so a
@@ -45,26 +46,30 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _coinBounds = new THREE.Sphere();
 
 export class RaceView {
-  constructor(gfx, race, def, { onEvent = null, tv = false, trialBest = null } = {}) {
+  constructor(gfx, race, def, { players = race.players, onEvent = null, tv = false, trialBest = null, who } = {}) {
     this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
     const scene = gfx.scene, track = race.track;
     gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
     this.root = new THREE.Group(); this.root.name = 'race'; scene.add(this.root);
     this.sky = gfx.setSky(def.sky || 'day', def.skyOverrides || {});
     if (def.backdrop) loadTexture(def.backdrop.img, tex => { if (gfx.sky === this.sky) this.sky.setPanorama(tex, def.backdrop); });
+    const building = at => step('build', { at, track: def.id, tv: tv || undefined });   // for the trail (src/core/flight.js): the heaviest seconds of the game
+    building('track');
     this.trackMesh = buildTrackMesh(track, def.look); this.root.add(this.trackMesh);
     if (track.water != null) this._water(track, def);
     this.fx = new Particles(this.root, gfx.q.particles);
     this.owned = [];                         // see own()
     this.anim = [];                          // per-frame callbacks from scenery
     track.clearColliders();
-    if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: race.players.length > 2 ? 0.5 : race.players.length === 2 ? 0.75 : 1 });
+    building('scenery');
+    if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: players.length > 2 ? 0.5 : players.length === 2 ? 0.75 : 1 });
 
-    if (race.players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
+    if (players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
 
+    building('karts');
     // pickups
     this.boxes = race.items.boxes.map(b => { const m = buildItemBox(); m.position.set(b.x, b.y, b.z); m.rotation.set(0.5, Math.random() * 6, 0.3); this.root.add(m); return { b, m, pop: 1 }; });
-    const batchRaceMeshes = race.players.length > 1 || def.look?.batchRaceMeshes;
+    const batchRaceMeshes = players.length > 1 || def.look?.batchRaceMeshes;
     // All boxes share a finish, so each camera can draw its visible boxes together.
     if (batchRaceMeshes && this.boxes.length) {
       const cube = this.boxes[0].m.userData.cube;
@@ -97,15 +102,17 @@ export class RaceView {
 
     // karts and cameras
     // Rivals share the batched rig so a full grid still fits the draw budget (#361).
-    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this }));
+    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this, who }));
+    // The camera hides the label on its own kart, even for a guest who is driving from another device.
+    players.forEach((kart, i) => this.karts[kart.slot].tag.layers.set(TAG_LAYER + 1 + i));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
-    const many = race.players.length > 2;
+    const many = players.length > 2;
     gfx.contactOnly = many;   // and it stays so if the quality is changed in Options mid-race
     gfx.setShadows(gfx.q.shadow > 0);
     this._shadowsOn = gfx.shadowsOn;
     for (const v of this.karts) v.blob.visible = !this._shadowsOn;
     this.viewOf = new Map(this.karts.map(v => [v.kart, v]));
-    this.cams = race.players.map((k, i) => new ChaseCam(k, track, i));
+    this.cams = players.map((k, i) => new ChaseCam(k, track, i));
     this.intro = null; this.time = 0; this.flash = 0;
     this.layout();
     // a resize while paused has no update() to catch it, so listen for it as well
@@ -120,10 +127,12 @@ export class RaceView {
       kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (uploads.js).
       Safe to call again mid-race (a lost graphics context comes back empty). */
   prewarm() {
+    step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
     this.gfx.prewarm();
     const kv = this.karts[0];
     if (kv && !kv.ghost) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
     pace(true);
+    step('built', { track: this.def.id, tv: this.tv || undefined });
   }
 
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
@@ -211,10 +220,9 @@ export class RaceView {
     // The light sees some casters behind the driver. Keep their geometry in this pane's batch.
     const sun = this.gfx.sun, shadow = (this.cull || this.pickupFrustum) && this.gfx.shadowsOn ? sun.shadow : null;
     if (shadow) shadow.updateMatrices(sun);
-    this.cull?.before(cam, shadow?.camera);
+    if (this.cull) this.cull.before(cam, shadow?.camera); else cam.updateMatrixWorld();
     const lightFrustum = shadow?.getFrustum();
     if (this.pickupFrustum) {
-      if (!this.cull) cam.updateMatrixWorld();
       this.pickupFrustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
     }
     if (this.coinMesh) this._coins(cam.position, lightFrustum);
@@ -231,9 +239,10 @@ export class RaceView {
     }
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
+    const pane = v.drawRect || v.rect;
     for (const kv of this.karts) {
       kv.rig.root.visible = kv.kart === own || (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3;
-      kv.prepareTag(v.camera);
+      kv.prepareTag(v.camera, this.gfx.width * pane[2], this.gfx.height * pane[3]);
     }
   }
   /** Pack the coins used by this pane and its shadow pass. Close coins would fill the lens during the finish shot. */

@@ -171,12 +171,12 @@ try {
   /* ---------- pairing ---------- */
   const wrong = code === 'BBBB' ? 'CCCC' : 'BBBB';
   await E.go(wrong);
-  ok(await E.ended('no_code') && await E.sees(/No race has that code/i), 'a wrong code is refused');
+  ok(await E.ended('no_code') && await E.sees(/Code not found/i), 'a wrong code is refused');
   await Promise.all([A, B, C, D].map(p => p.go(code)));
   ok((await Promise.all([A, B, C, D].map(p => p.link('on')))).every(Boolean), 'four phones join at the same moment');
   ok(await until(tv, () => BK.app.flow.devices.length === 4 && new Set(BK.app.flow.racers).size === 4 && document.querySelector('.pj.full')), 'and have a seat each, with a racer each');
   await E.evaluate(c => BKPad.join(c), code);
-  ok(await E.ended('full') && await E.sees(/All four seats are taken/i), 'a fifth phone is told the seats are taken');
+  ok(await E.ended('full') && await E.sees(/No open spots/i), 'a fifth phone is told the seats are taken');
   const weigh = files.filter(([p]) => !/portraits/.test(p)), weight = weigh.reduce((n, [, b]) => n + b.length, 0), zipped = weigh.reduce((n, [p, b]) => n + (/\.(js|css|html)$|\/$/.test(p) ? gzipSync(b).length : b.length), 0);
   ok(!files.some(([p]) => /three|\/src\/(race|render|track|tracks|models|audio|game)\//.test(p)) && zipped < 170 * 1024, `the phone's page is ${weigh.length} files, ${Math.round(weight / 1024)} KB, ${Math.round(zipped / 1024)} KB compressed, and none of the 3D game`);
   ok(await A.evaluate(() => window.__awake > 0) && await E.evaluate(() => window.__posts.some(m => m.cmd === 'screen.keepAwake' && m.args.on)), 'a phone keeps its screen on, in a browser and in the app');
@@ -272,7 +272,14 @@ try {
   ok(await E.link('on') && await until(E, () => document.querySelector('.pad.road')), 'the fifth phone joins and takes that kart over');
   await E.gas(true);
   ok(await inputIs(left, 'v.throttle === 1 && !v.away'), 'and drives it');
-  await tv.evaluate(i => BK.app.input.rumble(i, 1, 1, 400), left);
+  // A wall strike on the handoff frame can already be rumbling at full strength. Give the next hit its own pulse.
+  await E.evaluate(() => { window.__posts.length = 0; });
+  await tv.waitForFunction(i => {
+    const input = BK.app.input, phones = input.phones, seat = phones.seat(input.assign[i]);
+    if (!seat || phones.clock - seat.felt < 0.05) return false;
+    input.rumble(i, 1, 1, 400);
+    return true;
+  }, left);
   ok(await until(E, () => window.__posts.some(m => m.cmd === 'haptic.play' && m.args.fx === 'hit')), 'in the app, a hit plays the app\'s own effect');
   byPlayer[left] = E;
 
@@ -393,6 +400,24 @@ try {
   ok(await A.ended('ended') && await A.sees(/That race has ended/i) && await tv.evaluate(() => !BK.app.input.phones), 'closed on the screen, the phones are told, and the game is as it was before any');
   await E.evaluate(c => BKPad.join(c), code);
   ok(await E.ended('no_code'), 'and the code no longer works');
+
+  // Pairing from the main menu gives the phone control of the existing player before a mode is chosen.
+  await tv.evaluate(() => BK.app.quitToMenu()); await on('main');
+  await tv.locator('.pj-controller').click();
+  await tv.waitForSelector('.pj-qr svg');
+  const single = await tv.evaluate(() => BK.app.input.phones.code);
+  await E.route('**/version.txt', route => route.fulfill({ body: 'development' })); // packaged by build-site
+  await E.goto(E.net.url + 'play?q=low');
+  await until(E, () => window.BK?.app?.onlineState === 'ok' && ['main', 'title'].includes(BK.app.menus.screen?.spec.name), null, 120000);
+  await E.evaluate(() => BK.app.menus.reset('main'));
+  await E.locator('.pj-controller').click();
+  await E.locator('.pj-options .btn').first().click();
+  for (const key of single) await E.locator('.ol-key').filter({ hasText: key }).first().click();
+  await E.waitForSelector('.pad.nav');
+  ok(await on('main') && await tv.evaluate(() => BK.app.flow.players === 1 && BK.app.input.phones.ids().length === 1), 'the phone in the app operates the main menu without adding a player');
+  await E.locator('.pad-ok').click();
+  ok(await on('players'), 'the paired phone can pick a mode');
+  await tv.evaluate(() => BK.app.input.phones.close());
 } catch (e) { ok(false, e.stack || String(e)); }
 finally { await browser?.close().catch(() => {}); await safari?.close().catch(() => {}); for (const n of nets) n.close(); }
 console.log(fails ? `\npad-check: ${fails} failed (see ${out})` : `\npad-check: all good (pictures in ${out})`);

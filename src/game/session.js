@@ -6,7 +6,9 @@ import { RaceView } from '../render/raceview.js';
 import { fieldHub, hubClearance } from '../render/splitlayout.js';
 import { DrivingGuide } from '../ui/driving-guide.js';
 import { AfterFinish } from './afterfinish.js';
+import { whoIs } from './who.js';
 import { Hud, FieldBoard, itemIcon } from '../ui/hud.js';
+import { nameHtml } from '../ui/symbols.js';
 import { TouchControls, PauseButton, isTouchDevice } from '../ui/touch.js';
 import { ITEMS, HIT_LINES, isFundingBoost } from '../race/items.js';
 import { getTrack, TRACK_BY_ID } from '../content/tracks.js';
@@ -42,6 +44,7 @@ export class RaceSession {
    * Online: config.net = { conn, room, me, NetRace } (NetRace is the class from src/net/netrace.js, which the
    * caller loads with import(), so the offline game never fetches it). Track, field, grid, laps, and seed then
    * come from room.race; the local players are the slots whose member is `me` (none: spectate on the TV camera).
+   * config.names and config.open say who drives which kart there (setPeople).
    */
   constructor(app, config) {
     this.app = app; this.config = config;
@@ -68,19 +71,43 @@ export class RaceSession {
     } else
     this.race = new Race({ track, cc: config.cc || 150, laps: config.laps, seed: (config.seed ?? 1) + 17, entries, mode: config.mode, countdown: config.countdown });
     this.trialBest = config.mode === 'timetrial' ? app.save?.bestFor(config.trackId, trialKey(config.cc || 150))?.race : null;
-    this.view = new RaceView(app.gfx, this.race, def, { onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
+    // Additional cameras never grant control of a remote kart. Input, trophies, and haptics stay local.
+    const panes = [...this.race.players];
+    if (this.net && panes.length && !this.net.room.public) {
+      const { room, me, slots } = this.net;
+      const screen = room.members?.find(m => m.id === me)?.screen;
+      if (screen === me) {
+        for (const m of room.members) {
+          if (m.id === me || m.screen !== me || !m.connected) continue;
+          const slot = slots.find(s => s.member === m.id);
+          if (slot && panes.length < 4) panes.push(this.race.karts[slot.slot]);
+        }
+        this.net.shared = new Set(panes.slice(1));
+      } else if (screen && slots.some(s => s.member === screen)) this.sharedScreen = screen;
+    }
+    this.setPeople(config.names, config.open);
+    this.view = new RaceView(app.gfx, this.race, def, { players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;
+    if (config.players.length === 1 && !config.auto) app.input.phones?.limit(1);
     app.input.assign = config.players.length === 1 ? ['any'] : config.players.map(p => p.device);
     this.autopilots = config.auto ? this.race.players.map(k => new AIDriver(k, 'hard', makeRng(99))) : null;
     // HUD per player
-    const n = this.race.players.length;
-    this.huds = this.race.players.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest }));
+    const n = panes.length;
+    this.huds = panes.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest, who: k => this.who(k) }));
+    if (this.net && n > 1) {
+      for (const hud of this.huds) {
+        const tag = hud.paneName = document.createElement('span');
+        tag.className = 'ol-pane-name';
+        tag.textContent = this.who(hud.kart).first;
+        this._screenHeading(hud, tag);
+      }
+    }
     this.hudOf = new Map(this.race.players.map((k, i) => [k, this.huds[i]]));
     // three or four players share one field map and race clock, as in Mario Kart: on the board in the empty cell
     // when the grid leaves one (three on a two-by-two), otherwise small where the panes meet
-    this.board = n >= 3 ? new FieldBoard(app.ui, this.race) : null;
+    this.board = n >= 3 ? new FieldBoard(app.ui, this.race, k => this.who(k)) : null;
     // the split follows the window's shape, so the HUDs and the board move whenever it is laid out again
     this.view.onLayout = view => {
       const W = view.gfx.width, H = view.gfx.height;
@@ -91,20 +118,20 @@ export class RaceSession {
       this.huds.forEach((h, i) => { h.setRect(view.views[i].rect); h.setHub(clear[i], !!h.kart.sp?.seeItems); h.root.classList.toggle('hud-nomap', !!this.board && !h.kart.sp?.seeItems); });
     };
     this.view.onLayout(this.view);
-    // touch controls for a solo player on a touch screen
+    // One set of touch controls belongs to the person holding this screen, in whichever seat they joined.
     this.touch = null;
-    if (n === 1 && isTouchDevice() && !config.auto) {
-      const S = app.save?.settings || {};
-      // tricks are automatic on touch unless the phone is flicking them (flick to trick, src/game/app.js)
-      this.touch = new TouchControls(app.ui, app.input, this.race.players[0], { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
-      this.huds[0].root.classList.add('hud-touch'); this.race.players[0].autoTrick = !app.flickReady?.();
-      // touch play gets the steering assist by default (issue #136); the Options toggle governs the other controls
-      if (config.mode !== 'timetrial') this.race.players[0].assist = { steer: 1 };
-      // a phone screen is small and the thumbs cover its corners: sit the camera further back so there is more road in view
-      for (const c of this.view.cams) c.pullBack = 1.24;
-      // while the game is on a TV (Play on TV) nobody steers by the phone's glass: no controls drawn there, and the HUD
-      // without the room for thumbs; both come back with the game
-      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); this.huds[0].root.classList.toggle('hud-touch', !a); };
+    const touchIndex = this.touchIndex = this.race.players.length === 1 ? 0 : app.input.assign.indexOf('touch');
+    if (touchIndex >= 0 && isTouchDevice() && !config.auto) {
+      const S = app.save?.settings || {}, driver = this.race.players[touchIndex], hud = this.huds[touchIndex];
+      // Keep both touch zones inside their own pane. A guest’s view switch shares that pane
+      // so its button stays above the pedal when switching between controls and the race.
+      const controls = n > 1 || this.sharedScreen ? hud.root : app.ui;
+      this.touch = new TouchControls(controls, app.input, driver, { onPause: () => app.pause?.(), autoGo: !!S.autoGo, flickReady: () => !!app.flickReady?.(), haptics: app.haptics, icon: itemIcon });
+      driver.autoTrick = !app.flickReady?.();
+      if (config.mode !== 'timetrial') driver.assist = { steer: 1 };
+      this.view.cams[touchIndex].pullBack = 1.24;
+      // An external display has no touch controls of its own.
+      const away = () => { const a = P.display.using === 'external'; this.touch?.setAway(a); hud.root.classList.toggle('hud-touch', !a); };
       this.offDisplay = P.on('display', away); away();
     } else app.input.touch.active = false;
     // online, watching a race from a touch screen: the pause button, which is the way to Options and Leave race
@@ -114,7 +141,7 @@ export class RaceSession {
       const away = () => this.watchPause.setAway(P.display.using === 'external');
       this.offDisplay = P.on('display', away); away();
     }
-    this.guides = app.save && !config.auto ? this.huds.map(h => new DrivingGuide(h, app.input, app.save, this.touch)) : [];
+    this.guides = app.save && !config.auto ? Array.from(this.hudOf.values(), h => new DrivingGuide(h, app.input, app.save, this.huds[touchIndex] === h ? this.touch : null)) : [];
     for (const c of this.view.cams) c.shakeScale = app.shake === false ? 0 : 1;
     // time trial: race your own best run, and record this one
     this.rec = null;
@@ -132,6 +159,20 @@ export class RaceSession {
     if (this.phase === 'intro') { this.view.startIntro(); for (const h of this.huds) h.setVisible(false); this.board?.setVisible(false); this.touch?.setVisible(false); app.audio?.event('introStart', def); }
     else app.audio?.event('countdownStart', def);
   }
+
+  /** Who is at the wheel of each kart, for everything that names them. names (online): slot -> { name, color, away } of
+      every person in the race; open: a race with strangers. Called again when somebody goes, comes back, or changes their name. */
+  setPeople(names = null, open = false) {
+    this.names = names; this.open = open;
+    const race = { karts: this.race.karts, players: this.config.players, names, open, shared: !!this.net?.shared?.size };
+    this.whos = new Map(race.karts.map(k => [k, whoIs(k, race)]));
+    for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
+    for (const hud of this.huds || []) if (hud.paneName) hud.paneName.textContent = this.who(hud.kart).first;
+    if (this.screenTarget) this.screenTarget.textContent = this._targetName();
+  }
+  who(k) { return this.whos.get(k); }
+  /** Whose racer talks: a computer driver's, and a friend's, under the friend's name. Not a stranger's, and not someone's on this screen. */
+  _talks(k) { return !k.isPlayer && (!k.human || (!!this.names && !this.open)); }
 
   /** Online: the session's settings come from the room. */
   _onlineConfig(config) {
@@ -151,21 +192,22 @@ export class RaceSession {
 
   skipIntro() { if (this.phase === 'intro') { this.view.intro.done = true; } }
 
-  _rivalLine(hud, racer, special, lines, ms) {
+  _rivalLine(hud, kart, special, lines, ms) {
+    const racer = kart.racer, who = this.who(kart);
     const heard = hud.heardLines || (hud.heardLines = new Set());
     if (special && !heard.has(special)) {
-      if (hud.talk(racer, special, ms)) heard.add(special);
-    } else hud.talk(racer, lines[Math.floor(Math.random() * lines.length)], ms);
+      if (hud.talk(racer, special, ms, who)) heard.add(special);
+    } else hud.talk(racer, lines[Math.floor(Math.random() * lines.length)], ms, who);
   }
 
   /** Split screen, first count: each player hears from the rival nearest them on the grid, a different rival for each
       player where the field allows, so every pane gets its own line from someone actually beside them. */
   _gridLines() {
-    const rivals = this.race.karts.filter(k => !k.isPlayer && !k.human), taken = new Set();   // online, other people's karts are not rivals with lines
+    const rivals = this.race.karts.filter(k => this._talks(k)), taken = new Set();
     for (const [k, hud] of this.hudOf) {
       const near = rivals.filter(r => !taken.has(r)).sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))[0];
       if (!near) continue;
-      taken.add(near); hud.talk(near.racer, near.racer.quote, 3200);
+      taken.add(near); hud.talk(near.racer, near.racer.quote, 3200, this.who(near));
     }
   }
 
@@ -174,14 +216,14 @@ export class RaceSession {
     this.app.input.phones?.event(kind, e);
     this.ach?.event(kind, e, kart);
     if (this.app.haptics?.native) { if (kind !== 'kart') this.app.haptics.race(e); else if (this.hudOf.has(kart)) this.app.haptics.kart(kart.playerIndex, e, kart); }   // the app's own feel for this moment (src/platform/haptics.js)
-    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)];
+    const app = this.app, pick = list => list[Math.floor(Math.random() * list.length)], named = k => `<b>${nameHtml(this.who(k))}</b>`;
     if (kind === 'kart') {
       const hud = this.hudOf.get(kart);
       if (hud) {
         hud.onKartEvent(e);
         // a track can have something to say as each lap starts (the reservoir at Datacenter Dash, for one)
         // overtaken: the one who just went by has a word, now and then
-        if (e.type === 'rankDown' && this.race.time > 6 && !kart.finished && Math.random() < 0.45) { const passer = this.race.order[kart.rank - 2]; if (passer && !passer.isPlayer && !passer.human) this._rivalLine(hud, passer.racer, RIVAL_PASS[passer.racer.id]?.[kart.racer.id], passer.racer.barks.pass, 2600); }
+        if (e.type === 'rankDown' && this.race.time > 6 && !kart.finished && Math.random() < 0.45) { const passer = this.race.order[kart.rank - 2]; if (passer && this._talks(passer)) this._rivalLine(hud, passer, RIVAL_PASS[passer.racer.id]?.[kart.racer.id], passer.racer.barks.pass, 2600); }
         if (e.type === 'lap' && e.data > 1 && e.data <= this.race.laps && this.def.lapNotes?.[e.data - 2]) hud.feed(this.def.lapNotes[e.data - 2], 4200);
         const p = kart.playerIndex;
         const guide = !this.autopilots && this.guides[p];
@@ -208,16 +250,16 @@ export class RaceSession {
       if (e.type === 'count') {
         for (const h of this.huds) h.countdown(e.data);
         // on the first count, whoever starts on pole says their piece
-        if (!this._poleSpoke) { this._poleSpoke = true; const pole = this.race.order[0] || this.race.karts[0]; if (this.huds.length > 1) this._gridLines(); else if (pole && !pole.isPlayer && !pole.human) for (const h of this.huds) h.talk(pole.racer, pole.racer.quote, 3200); }
+        if (!this._poleSpoke) { this._poleSpoke = true; const pole = this.race.order[0] || this.race.karts[0]; if (this.huds.length > 1) this._gridLines(); else if (pole && this._talks(pole)) for (const h of this.huds) h.talk(pole.racer, pole.racer.quote, 3200, this.who(pole)); }
       }
       else if (e.type === 'go') for (const h of this.huds) h.countdown(0);
       else if (e.type === 'kartHit') {
         const { by, victim, with: w } = e.data, name = ITEMS[w]?.name || (w === 'star' ? 'Hype Cycle' : w === 'squash' ? 'a full-size kart' : w);
         const hv = this.hudOf.get(victim), hb = by && this.hudOf.get(by);
         // the one who got hit sees it shouted across the screen, then hears about it from whoever did it
-        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(`<b>${by.racer.name}</b> got you with ${name}`); if (!by.isPlayer && !by.human) hv.talk(by.racer, pick(by.racer.barks.taunt)); } }
-        if (hb && by !== victim) { this._hitStop(0.05); hb.feed(`You got <b>${victim.racer.name}</b> with ${name}`); if (!victim.isPlayer && !victim.human) this._rivalLine(hb, victim.racer, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
-      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(`You stole ${ITEMS[e.data.id].name} from <b>${e.data.from.racer.name}</b>`); }
+        if (hv) { hv.banner(ITEMS[w]?.hit || HIT_LINES[w] || 'HIT!', 'bad small', 1300, 2); if (by && by !== victim) { hv.feed(`${named(by)} got you with ${name}`); if (this._talks(by)) hv.talk(by.racer, pick(by.racer.barks.taunt), 3000, this.who(by)); } }
+        if (hb && by !== victim) { this._hitStop(0.05); hb.feed(`You got ${named(victim)} with ${name}`); if (this._talks(victim)) this._rivalLine(hb, victim, HIT_REPLY[w]?.[victim.racer.id], victim.racer.barks.hit); }
+      } else if (e.type === 'steal') { const h = this.hudOf.get(e.data.by); if (h) h.feed(`You stole ${ITEMS[e.data.id].name} from ${named(e.data.from)}`); }
       // the suit has arrived over the leader: their feed says so, in terms — the hover is the warning window
       else if (e.type === 'blueArrive') {
         const target = e.data.target, h = this.hudOf.get(target);
@@ -293,9 +335,56 @@ export class RaceSession {
     this.carry = stepped ? null : inputs.map(s => s && (s.item || s.drift || s.trick) ? { item: s.item, itemBack: s.itemBack, drift: s.drift, trick: s.trick, trickDir: s.trickDir } : null);
   }
 
+  // Keep the feed below the entire name, including a second line on narrow panes.
+  _screenHeading(hud, ...labels) {
+    const group = document.createElement('div');
+    group.className = 'ol-screen-heading';
+    hud.$.feed.replaceWith(group);
+    group.append(...labels, hud.$.feed);
+  }
+
   /* Online: step to the shared clock (always catching up; fast-forward without drawing when more than 2 s
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
+  // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
+  _targetName() {
+    const slot = this.net.slots.find(s => s.member === this.sharedScreen);
+    const name = this.names?.get(slot?.slot)?.name || this.app.online.nameOf(this.sharedScreen);
+    return 'On ' + name + '’s screen';
+  }
+
+  _controlsOnly() {
+    const { net, sharedScreen, race } = this;
+    if (!sharedScreen) return false;
+    const host = net.room.members.find(m => m.id === sharedScreen);
+    const available = net.conn.ready && host?.connected && host.showing && !host.away && host.screen === sharedScreen &&
+      net.room.members.some(m => m.id === net.me && m.screen === sharedScreen);
+    const hud = this.huds[0].root;
+    if (!this.screenToggle) {
+      const toggle = this.screenToggle = document.createElement('button');
+      toggle.className = 'ol-view-toggle';
+      toggle.onclick = () => { this.showHere = !this.showHere; };
+      const label = this.screenTarget = document.createElement('span');
+      label.className = 'ol-view-target';
+      label.textContent = this._targetName();
+      this._screenHeading(this.huds[0], label, toggle);
+    }
+    if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;
+    const enabled = available && !race.players[0].finished && net.phase === 'race';
+    this.screenToggle.hidden = !enabled || this.menuOpen;
+    const only = enabled && !this.showHere && !this.menuOpen;
+    if (only !== this.controlsOnly) {
+      this.controlsOnly = only;
+      this.screenToggle.textContent = only ? 'Show race here' : 'Controls only';
+      hud.classList.toggle('ol-controls', only);
+      this.touch?.root.classList.toggle('ol-controls', only);
+    }
+    return only;
+  }
+
   _frameOnline(dt) {
+    if (this.net.shared?.size && !this.sentScreen && this.net.conn.ready) {
+      this.net.conn.send({ t: 'loaded', showing: true }); this.sentScreen = true;
+    }
     const { race, view, app, net } = this;
     const polled = this._remoteGas(app.inputs && app.inputs.length ? app.inputs : app.input.poll(dt));
     const inputs = this.menuOpen ? [] : this._withCarry(polled);   // the pause menu may be open, but the race goes on
@@ -318,13 +407,15 @@ export class RaceSession {
     this.touch?.sync(dt);
     for (const [i, guide] of this.guides.entries()) { if (this.autopilots) guide.hide(); else guide.update(dt, inputs[i]); }
     this.board?.update(dt);
-    for (const h of this.hudOf.values()) h.update(dt);
+    for (const h of this.huds) h.update(dt);
     this.after?.frame(dt);
     if (!this.reported && net.phase === 'results' && net.room.last) { this.reported = true; const results = this.onlineResults(); this.tally?.end('finished', results); app.onRaceDone?.(this, results); }
     view.update(dt, net.stepFraction());
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
-    app.gfx.render(dt, dt);
+    if (!this._controlsOnly()) app.gfx.render(dt, dt);
+    // Turning a controller still changes the viewport. Do the resize work normally run by render.
+    else if (app.gfx.fitStage()) app.gfx.resize();
   }
 
   /** The server's results (room.last), shaped like race.results() plus slot, member, and the valuation before and after.

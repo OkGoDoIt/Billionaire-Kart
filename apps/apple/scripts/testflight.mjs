@@ -12,13 +12,13 @@
    The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
 import { execFileSync } from 'node:child_process';
-import { createPrivateKey, sign } from 'node:crypto';
+import { appId, token } from './connect.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), SITE = 'https://billionaire-kart.okgodoit.com', HOME = join(homedir(), '.appstoreconnect');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), SITE = 'https://billionaire-kart.okgodoit.com';
 const APPS = {
   ios: { platform: 'IOS', scheme: 'Billionaire Kart (App Store)', destination: 'generic/platform=iOS' },
   mac: { platform: 'MAC_OS', scheme: 'Billionaire Kart (Mac App Store)', destination: 'generic/platform=macOS' },
@@ -29,13 +29,6 @@ const say = text => console.log(`testflight: ${text}`);
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
 const run = (cmd, a, cwd, env = process.env) => execFileSync(cmd, a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
 
-const { keyId, issuerId, appId } = JSON.parse(readFileSync(join(HOME, 'config.json'), 'utf8'));
-function token() {
-  const b64 = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
-  const head = `${b64({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${b64({ iss: issuerId, iat: now, exp: now + 900, aud: 'appstoreconnect-v1' })}`;
-  const key = createPrivateKey(readFileSync(join(HOME, 'private_keys', `AuthKey_${keyId}.p8`)));
-  return `${head}.${sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
-}
 async function apple(method, path, data) {
   for (let left = 8; ; left--) {   // a lost connection, or Apple having a moment, is no reason to give up on a build that is on its way
     const r = await fetch(`https://api.appstoreconnect.apple.com/v1${path}`, { method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: data && JSON.stringify({ data }) }).catch(e => ({ status: 0, error: e }));
@@ -62,6 +55,8 @@ try {
   }
   if (todo.length) {
     say(`building ${number} from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
+    // A private shell umask makes bundled resources root-only after a Mac App Store install. The scratch folder itself is private.
+    process.umask(0o022);
     git('worktree', 'add', '-q', '--detach', tree, commit);   // the build reads its commit from git
     run('npm', ['ci', '--ignore-scripts', '--silent'], tree); run(process.execPath, ['node_modules/esbuild/install.js'], tree);
     const dir = join(tree, 'apps/apple');
@@ -73,7 +68,7 @@ try {
       run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', 'archive', '-project', 'BillionaireKart.xcodeproj', '-scheme', scheme, '-destination', destination,
         '-archivePath', archive, '-derivedDataPath', join(scratch, 'derived'), '-allowProvisioningUpdates', `CURRENT_PROJECT_VERSION=${number}`], dir);
       // Apple's own rsync, not Homebrew's, or the export stops with "Copy failed"
-      run('xcodebuild', ['-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+      run(process.execPath, [join(tree, 'tools/with-slot.mjs'), 'xcodebuild', '-exportArchive', '-archivePath', archive, '-exportOptionsPlist', plist, '-exportPath', join(scratch, `${app}-out`), '-allowProvisioningUpdates'], dir, { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
       say(`${app}: ${dry ? 'signed, and not sent (--dry)' : 'sent to Apple'}`);
     }
   }
@@ -94,7 +89,7 @@ try {
   }
   // its testers go on racing online after the next change of race code only if the site keeps this version
   if (!dry && todo.length) {
-    run(process.execPath, [join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
+    run(process.execPath, [join(ROOT, 'tools/with-slot.mjs'), process.execPath, join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
     say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
   }
 } catch (e) {

@@ -7,6 +7,17 @@ const shellPage = new URL('index.html', scope).href;
 const ASSET = /\.(webp|png|jpg|jpeg|mp3|ogg|woff2)$/i;
 const inScope = address => address.startsWith(scope);
 
+/* This worker's own faults go to the game's server like a page's do (docs/problems.md), three at most. A file that could
+   not be fetched is no fault: that is what it is here for. */
+let faults = 0;
+const fault = (message, error, where) => {
+  if (faults++ >= 3 || /fetch|Load failed|NetworkError|network|aborted|Quota/i.test(message)) return;
+  const type = /^(?:Type|Range|Reference|Syntax)?Error$/.test(error?.name) ? error.name : 'Error';
+  fetch(new URL('/api/problem', scope), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: Date.now(), list: [{ id: crypto.randomUUID(), n: 'error', t: Date.now(), p: { message: type, where, build: typeof __BK_BUILD__ === 'string' ? __BK_BUILD__ : undefined, on: 'worker' } }] }) }).catch(() => {});
+};
+self.addEventListener('error', e => fault(String(e.message), e.error, `sw.js:${e.lineno}:${e.colno}`));
+self.addEventListener('unhandledrejection', e => fault(String(e.reason?.message ?? e.reason), e.reason, 'promise'));
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);

@@ -43,11 +43,12 @@ test('a run is reported to the next one: clean, not clean, or with a page that c
   t = 2000; const b = run();
   assert.deepEqual([(await b.info()).lastExit, (await b.info()).lastExit], Array(2).fill({ reason: 'normal', at: 1000 }), 'the same for every page of a launch');
   t = 3000; const c = run();                                    // b never ended
-  c.webProcessEnded();                                          // before the page has asked
   assert.deepEqual((await c.info()).lastExit, { reason: 'crash', at: 2000 });
+  c.webProcessEnded();
+  assert.deepEqual((await c.info()).lastExit, { reason: 'web_process', at: 3000 }, 'the page loaded in its place hears of it');
   c.ended();
   const d = run();
-  assert.deepEqual((await d.info()).lastExit, { reason: 'web_process', at: 3000 }, 'a clean end does not hide it');
+  assert.deepEqual((await d.info()).lastExit, { reason: 'web_process', at: 3000 }, 'and so does the next launch, as the same one');
   d.ended(); d.webProcessEnded();
   assert.equal((await run().info()).lastExit.reason, 'normal', 'the page goes with the app');
   fs.writeFileSync(file, '{"reason":"bored","at":1}');

@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { batchKart } from './kartbatch.js';
 import { buildKart, KART } from '../models/kart.js';
 import { buildItemModel, TRAIL_MODEL } from '../models/items.js';
-import { canvasTex, whiteTex } from './textures.js';
+import { whiteTex } from './textures.js';
+import { canGo } from './canvasmem.js';
+import { drawSymbol, symbolWidth } from '../ui/symbols.js';
+import { whoIs } from '../game/who.js';
 import { clamp, lerp, damp, wrapAngle, easeOutCubic, smoothstep } from '../core/util.js';
 import { rgbOf } from './particles.js';
 
@@ -42,18 +45,19 @@ const flareTex = () => FLARE_TEX || (FLARE_TEX = whiteTex(64, 64, (g, w) => {
 const MT_HEX = [0x66c2ff, 0xffa040, 0xff5cf0], MT_RGB = [[0.3, 0.65, 1], [1, 0.6, 0.15], [1, 0.36, 0.95]];
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 export const TAG_LAYER = 4;
+const TAG_Y = 2.42;   // the tag's foot, over the driver's head
 
-/* Name tags. Every tag in the running race is in TAGS; just before a camera draws them, the tags are sorted nearest
-   first and a tag that would land on a nearer one, or on that camera's own kart, fades out. Each camera keeps its own
+/* Name tags. Every tag in the running race is in TAGS; just before a camera draws them, the tags are sorted by driver and
+   distance and a tag that would land on one already shown, or on that camera's own kart, fades out. Each camera keeps its own
    fade per tag, so split-screen views declutter independently, and a fade (not a pop) keeps a bunched pack calm. */
 const TAGS = new Set(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(), _plans = new WeakMap();
-const TAG_FADE = 8;   // per second
-function tagRect(cam, x, y, z, hw, hh, out) {
+const TAG_FADE = 8, _edge = {};   // per second
+function tagRect(cam, x, y, z, hw, hh, out, ax = 0.5, ay = 0.5) {
   _tp.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
   if (_tp.z > -0.5) return null;   // behind the camera, or in the lens
   const P = cam.projectionMatrix.elements, d = -_tp.z, cx = (P[0] * _tp.x + P[8] * _tp.z) / d, cy = (P[5] * _tp.y + P[9] * _tp.z) / d;
   const w = hw * P[0] / d, h = hh * P[5] / d;
-  out.l = cx - w; out.r = cx + w; out.b = cy - h; out.t = cy + h; out.d = d; return out;
+  out.l = cx - 2 * w * ax; out.r = out.l + 2 * w; out.b = cy - 2 * h * ay; out.t = out.b + 2 * h; out.x = cx; out.d = d; return out;
 }
 const hits = (a, b, m) => a.l - m * (a.r - a.l) < b.r && b.l < a.r + m * (a.r - a.l) && a.b - m * (a.t - a.b) < b.t && b.b < a.t + m * (a.t - a.b);
 function tagPlan(cam, scene, frame) {
@@ -66,18 +70,18 @@ function tagPlan(cam, scene, frame) {
     let top = kv.rig.root; while (top.parent) top = top.parent;
     if (top !== scene) { if (!top.isScene) TAGS.delete(kv); continue; }   // a finished race's karts
     const tag = kv.tag;
-    if (!cam.layers.test(tag.layers)) { if (kv.kart.isPlayer) own = kv; continue; }
+    if (!cam.layers.test(tag.layers)) { own = kv; continue; }   // this pane's kart can be driven from another device
     if (!tag.visible || !kv.rig.root.visible || tag.userData.base <= 0.02) continue;
     _ts.setFromMatrixPosition(tag.matrixWorld);
-    const r = tagRect(cam, _ts.x, _ts.y, _ts.z, tag.scale.x * 0.5 * tag.userData.wFrac, tag.scale.y * 0.5 * tag.userData.hFrac, { kv });
+    const r = tagRect(cam, _ts.x, _ts.y, _ts.z, tag.scale.x * 0.5, tag.scale.y * 0.5, { kv }, tag.center.x, tag.center.y);
     if (r) list.push(r);
   }
   // the camera's own kart, driver and all: no tag is drawn over it
   const mine = own && tagRect(cam, own.pos.x, own.pos.y + 1.1, own.pos.z, 1.3 * own.scale, 1.25 * own.scale, {});
-  list.sort((a, b) => a.d - b.d);
+  list.sort((a, b) => b.kv.who.person - a.kv.who.person || a.d - b.d);   // a person's name before a computer driver's, then the nearer one
   const shown = [];
   for (const r of list) {
-    const was = (r.kv.tag.userData.fade.get(cam) ?? 1) > 0.5, m = was ? 0.04 : 0.15;   // a little hysteresis, so two tags at the edge do not flicker
+    const was = (r.kv.tag.userData.fade.get(cam) ?? 1) > 0.5, m = was ? 0.02 : 0.08;   // a little hysteresis, so two tags at the edge do not flicker
     const ok = !(mine && hits(r, mine, 0)) && !shown.some(s => hits(r, s, m));
     if (ok) shown.push(r);
     plan.want.set(r.kv, ok ? 1 : 0);
@@ -95,26 +99,41 @@ function declutter(renderer, scene, cam) {
 }
 
 let RULER = null;   // measures a name before its tag is drawn
-function nameTag(racer, isPlayer, pIndex) {
-  const text = isPlayer ? `P${pIndex + 1}` : racer.name, font = '40px "Luckiest Guy", "Arial Black", sans-serif';
-  const ruler = (RULER ||= document.createElement('canvas').getContext('2d')); ruler.font = font;
-  const tw = ruler.measureText(text).width, bw = tw + 44, width = Math.max(256, Math.ceil(bw) + 8);   // as wide as the name needs
-  const tex = canvasTex(width, 72, (g, w, h) => {
-    g.font = font;
-    const x = (w - bw) / 2;
-    g.fillStyle = 'rgba(14,16,34,0.78)'; g.beginPath(); g.roundRect(x, 8, bw, 50, 25); g.fill();
-    g.fillStyle = '#' + new THREE.Color(racer.color).getHexString(); g.beginPath(); g.roundRect(x, 8, 12, 50, [25, 0, 0, 25]); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2 + 4, 35);
-  }, { repeat: false, mip: true });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, sizeAttenuation: true }));
-  s.scale.set(2.3 * width / 256, 0.65, 1); s.renderOrder = 30;
-  s.userData = { wFrac: bw / width, hFrac: 50 / 72, base: 0, fade: new WeakMap(), last: new WeakMap() };
+const INK = '#12142b', FACE = '"Luckiest Guy", "Arial Black", sans-serif', TAG_PX = 110;   // canvas pixels to the meter
+/** Draws the tag for who is at the wheel (src/game/who.js). Returns the canvas. */
+export function tagArt({ person, symbol, first, second, color, away }, c = document.createElement('canvas')) {
+  const ruler = (RULER ||= document.createElement('canvas').getContext('2d'));
+  const width = (text, px) => { ruler.font = `${px}px ${FACE}`; return ruler.measureText(text).width; };
+  const fit = (text, px, max) => Math.min(px, px * max / width(text, px));
+  const g = c.getContext('2d');
+  if (person) {   // a plate in the player's color, as their seat on the Join screen has
+    const n = fit(first, 38, 340), s = second && fit(second, 24, 340), w = Math.max(width(first, n), second ? width(second, s) : 0), h = second ? 78 : 54, sh = second ? 38 : 30, bw = symbol ? symbolWidth(symbol, sh) + 11 : 0;
+    c.width = Math.ceil(w + bw + 38); c.height = h + 4;
+    g.fillStyle = INK; g.beginPath(); g.roundRect(0, 0, c.width, h + 4, 19); g.fill();
+    g.fillStyle = color; g.beginPath(); g.roundRect(5, 5, c.width - 10, h - 6, 14); g.fill();
+    if (away) { g.fillStyle = '#b4bbd2'; g.beginPath(); g.roundRect(11, 11, c.width - 22, h - 18, 9); g.fill(); }   // nobody at the wheel: only the edge keeps their color
+    if (symbol) drawSymbol(g, symbol, 18, 2 + (h - sh) / 2, sh, INK);
+    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `${n}px ${FACE}`; const y = second ? 28 : 32;
+    g.strokeStyle = INK; g.lineWidth = Math.max(4, n * 0.2); g.strokeText(first, 19 + bw, y); g.fillStyle = '#fff'; g.fillText(first, 19 + bw, y);
+    if (second) { g.fillStyle = INK; g.font = `${s}px ${FACE}`; g.fillText(second, 19 + bw, 61); }
+  } else {   // a computer driver: the name alone, in the game's outlined lettering
+    const n = fit(first, 34, 330), sh = 26, bw = symbol ? symbolWidth(symbol, sh) + 9 : 0;
+    c.width = Math.ceil(width(first, n) + bw + 16); c.height = 50;
+    if (symbol) drawSymbol(g, symbol, 8, 11, sh, '#fff', INK, 4);
+    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `${n}px ${FACE}`; g.strokeStyle = INK; g.lineWidth = 8; g.strokeText(first, 8 + bw, 28); g.fillStyle = '#fff'; g.fillText(first, 8 + bw, 28);
+  }
+  return c;
+}
+function nameTag() {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, sizeAttenuation: true }));
+  s.center.set(0.5, 0); s.renderOrder = 30;   // it grows up and away from the kart, never down over it
+  s.userData = { base: 0, fade: new WeakMap(), last: new WeakMap() };
   s.onBeforeRender = declutter;
   return s;
 }
 
 export class KartView {
-  constructor(kart, scene, fx, { shadow = true, batch = false, items = null } = {}) {
+  constructor(kart, scene, fx, { shadow = true, batch = false, items = null, who = whoIs } = {}) {
     this.kart = kart; this.fx = fx; this.items = items;   // items: where held-item models come from and go back to (the race view's spares)
     const rig = this.rig = buildKart(kart.racer, { shadow });
     scene.add(rig.root);
@@ -130,9 +149,11 @@ export class KartView {
     rig.bodyMesh.traverse(o => { if (o.isMesh && o.material === rig.mainMat) o.material = this.paint; });
     if (batch) batchKart(rig, this.paint, shadow);
     // name tag
-    this.tag = nameTag(kart.racer, kart.isPlayer, kart.playerIndex);
-    this.tag.position.set(0, 2.75, 0); this.tag.layers.set(kart.isPlayer ? TAG_LAYER + 1 + kart.playerIndex : TAG_LAYER);
+    this.tag = nameTag(); this.setWho(who(kart));
+    this.tag.position.set(0, TAG_Y, 0); this.tag.layers.set(kart.isPlayer ? TAG_LAYER + 1 + kart.playerIndex : TAG_LAYER);
     rig.root.add(this.tag); this.tag.userData.view = this; TAGS.add(this);
+    // RaceView disposes the subtree, not KartView. Drop the tag now, before the next race needs the memory.
+    this.tag.userData.dispose = () => { TAGS.delete(this); this.tag.material.dispose(); };
     // soft contact shadow, used when real shadows are off (low quality, or three or more split-screen views)
     this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); this.blob.rotation.x = -Math.PI / 2; this.blob.renderOrder = 3; this.blob.visible = false; scene.add(this.blob);
     // spinning rainbow halo on the ground while the hype-cycle star is active — readable from any camera, at any size
@@ -156,6 +177,20 @@ export class KartView {
     this.flameRig = rig.driver?.userData?.flame ?? null;
     this.flameMats = this.flameRig?.userData?.mats ?? null;
     this.flameAmt = 0;
+  }
+
+  /** Who is at the wheel (src/game/who.js): the tag is drawn again only when that changes. */
+  setWho(who) {
+    const key = [who.symbol, who.first, who.second, who.color, who.person, who.away].join('\n'); this.who = who;
+    if (key === this._whoKey) return;
+    this._whoKey = key;
+    const mat = this.tag.material, c = tagArt(who), tex = new THREE.CanvasTexture(c), had = mat.map;
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    // The staged upload can release the canvas. Repaint after context loss from the same short list of fields.
+    mat.map = canGo(tex, g => tagArt(who, g.canvas));
+    if (!had) mat.needsUpdate = true;
+    had?.dispose();
+    this.tagW = c.width / TAG_PX; this.tagH = c.height / TAG_PX; this.tag.scale.set(this.tagW, this.tagH, 1);
   }
 
   /** Call right before each sim step. */
@@ -278,17 +313,32 @@ export class KartView {
     if (this.blob.visible) { const h = clamp(k.y - k.gy, 0, 6), sc = this.scale * (1 + h * 0.12); this.blob.position.set(x, k.gy + 0.06, z); this.blob.scale.set(sc * 1.25, sc * 1.6, 1); this.blob.rotation.z = -yaw; this.blob.material.opacity = 0.42; }
     this._trail(dt);
     this._particles(dt);
-    this.tag.position.y = 2.75 * this.scale;
+    this.tag.position.y = TAG_Y * this.scale;
     void time;
   }
 
-  /** Distance fade is camera-local, like the decluttering performed by the tag sprite. */
-  prepareTag(camera) {
-    const d = camera.position.distanceTo(this.pos);
+  /** For one camera, just before it draws: how visible the tag is, how large, and kept inside the picture. paneW and
+      paneH: the size of that camera's pane in CSS pixels. */
+  prepareTag(camera, paneW = 1280, paneH = 720) {
+    const tag = this.tag, d = camera.position.distanceTo(this.pos);
     const opacity = clamp((60 - d) / 20, 0, 1) * clamp((d - 9) / 5, 0, 1) * 0.92 * (this.kart.rescueT > 0 ? 0.3 : 1);
-    this.tag.userData.base = opacity;
-    this.tag.material.opacity = opacity;
-    this.tag.visible = opacity > 0.02;
+    tag.userData.base = opacity;
+    tag.material.opacity = opacity;
+    tag.visible = opacity > 0.02;
+    if (!tag.visible) return;
+    // a name is one readable size on the screen, near or far, as long as it can be: a person's larger, and for longer
+    const person = this.who.person, px = paneH * camera.projectionMatrix.elements[5] / 2 / Math.max(d, 1) / TAG_PX;   // one pixel of the tag's canvas, in CSS pixels
+    const want = clamp(Math.min(paneW, paneH) * 0.021, 13, 24) * (person ? 1 : 0.8) / 36, k = clamp(want / px, 0.65, person ? 2.6 : 1.5);
+    tag.scale.set(this.tagW * k, this.tagH * k, 1);
+    // beside the edge of the picture it slides in, as long as the kart itself can be seen
+    tag.center.x = 0.5;
+    const r = tagRect(camera, this.pos.x, this.pos.y + tag.position.y, this.pos.z, tag.scale.x / 2, tag.scale.y / 2, _edge, 0.5, 0);
+    if (!r || Math.abs(r.x) >= 1 || r.t > 1 || r.b < -1) { tag.visible = false; return; }
+    // Fit even sixteen wide letters on a narrow split. The kart itself anchors the plate at the nearest edge.
+    const width = Math.min(r.r - r.l, 1.96);
+    if (width < r.r - r.l) tag.scale.multiplyScalar(width / (r.r - r.l));
+    const left = clamp(r.x - width / 2, -0.98, 0.98 - width);
+    tag.center.x = (r.x - left) / width;
   }
 
   _ghost(on) {

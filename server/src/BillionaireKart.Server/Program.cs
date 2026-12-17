@@ -1,6 +1,7 @@
 using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Pads;
+using BillionaireKart.Server.Problems;
 using BillionaireKart.Server.Rating;
 using BillionaireKart.Server.Rooms;
 using BillionaireKart.Server.Settings;
@@ -83,6 +84,12 @@ builder.Services.AddSingleton<NewPlayerLimit>();
 builder.Services.AddSingleton<RoomHandoff>();
 builder.Services.AddSingleton<InstalledApp>();
 builder.Services.AddSingleton<TallyLimit>();
+builder.Services.AddSingleton<SourceMaps>();
+builder.Services.AddSingleton<Intake>();
+builder.Services.AddScoped<ProblemBook>();
+builder.Services.AddSingleton<ProblemBook.Word>();
+builder.Services.AddSingleton<ReleaseWatch>();
+builder.Services.AddHostedService(s => s.GetRequiredService<ReleaseWatch>());
 builder.Services.AddScoped<PlayerEraser>();
 builder.Services.AddSingleton<StatsService>();
 builder.Services.AddSingleton<PadRelay>();
@@ -154,7 +161,8 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     {
         if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
         // a version kept for the store builds, opened at its folder; one that is gone leads to the game as it is now
-        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value!.Count(c => c == '/') == 2 && inKept.Value.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
+        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value is { } keptPath &&
+            keptPath.Count(c => c == '/') == 2 && keptPath.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
         { ctx.Response.Redirect("/play" + ctx.Request.QueryString); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";
@@ -172,11 +180,12 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/healthz", (RoomManager rooms, RaceVersion version, Cities cities, IConfiguration c) =>
-    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month }));
+app.MapGet("/healthz", async (RoomManager rooms, RaceVersion version, Cities cities, ProblemBook.Word problems, IConfiguration c) =>
+    Results.Json(new { ok = true, sha = c["Kart:Sha"], protocol = Wire.Proto, minProtocol = Wire.MinProto, race = version.Current, kept = version.Kept.Keys, rooms = rooms.Rooms.Count, players = rooms.ConnectedCount, cities = cities.Month, problems = await problems.GetAsync() }));
 PlayerApi.Map(app);
 ShareApi.Map(app);
 TallyApi.Map(app);
+ProblemApi.Map(app);
 EraseApi.Map(app);
 StatsApi.Map(app);
 app.Map("/ws", PlayerApi.HandleSocket);

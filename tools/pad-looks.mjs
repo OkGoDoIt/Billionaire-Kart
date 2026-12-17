@@ -136,7 +136,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
           A.menus.layer.classList.toggle('tv', !!tv);
           for (const [k, v] of Object.entries({ t: h * 0.05, r: w * 0.05, b: h * 0.05, l: w * 0.05 })) document.documentElement.style.setProperty('--safe-' + k, (tv ? v : 0) + 'px');
           const there = ['phone0', 'phone1', 'pad0', 'phone2'].slice(0, n), fake = Object.create(Phones.prototype);
-          Object.assign(fake, { app: A, link: code ? 'on' : 'lost', code: 'KMRT', seats: [], pills: new Map(), poll() {}, read() {}, rumble() {}, close() {}, seat: d => (d.startsWith('phone') ? { racer: null } : null), ids: () => [] });
+          Object.assign(fake, { app: A, link: code ? 'on' : 'lost', code: 'KMRT', seats: [], pills: new Map(), poll() {}, read() {}, rumble() {}, close() {}, limit() {}, seat: d => (d.startsWith('phone') ? { racer: null } : null), ids: () => [] });
           Object.defineProperty(fake, 'url', { value: 'https://billionaire-kart.okgodoit.com/pad/#KMRT' });
           A.input.phones = fake; A.input.pads = () => ['pad0'];
           A.flow = { mode: 'vs', players: n, devices: there, racers: seats.slice(0, n) };

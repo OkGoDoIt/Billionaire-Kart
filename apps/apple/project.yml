@@ -128,6 +128,7 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: MacTests
+      - path: Tests/ProblemLogTests.swift
       - path: Mac
         includes: [GameWindow.swift, MainMenu.swift, Pictures.swift]
       - *shared
@@ -157,6 +158,8 @@ targets:
       - path: Shared/LoadController.swift
       - path: Shared/GameVersions.swift
       - path: Shared/DeviceInfo.swift
+      - path: Shared/ProblemLog.swift
+      - path: Shared/Diagnostics.swift
       - path: Shared/ExternalDisplay.swift
       - path: Shared/AudioWatch.swift
       - path: Shared/Services.swift

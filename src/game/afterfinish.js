@@ -4,6 +4,7 @@
    race. Left and right (or the card's arrows, or a row on the board) switch who is on screen. Offline, the other
    players are already on screen in their own panes, so the camera stays on your kart. */
 import { WatchPanel } from '../ui/watch.js';
+import { nameHtml } from '../ui/symbols.js';
 import { ordinalSuffix } from '../core/util.js';
 
 const CELEBRATE = 3.6;   // seconds on your own finish before the camera goes to watch the others
@@ -19,9 +20,6 @@ export class AfterFinish {
     this.humans = race.humans || race.players;
     this.panes = race.players.map((k, i) => ({ k, i, t: 0, target: k, doneT: 0, manual: false, panel: null, seen: new Set() }));
   }
-
-  nameOf(k) { return this.s.names?.get(k.slot)?.name || k.racer.name; }
-  colorOf(k) { const c = this.s.names?.get(k.slot)?.color; return c || '#' + k.racer.color.toString(16).padStart(6, '0'); }
 
   /** The remote humans still racing, best placed first, leaving out anyone another pane already shows when there is a choice. */
   _pick(p) {
@@ -60,7 +58,7 @@ export class AfterFinish {
       const cam = s.view.cams[p.i], hud = s.huds[p.i];
       if (!p.k.finished || !cam) continue;
       p.t += dt;
-      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.i === 0) s.touch?.root.classList.add('done'); }
+      if (!p.after) { p.after = true; hud?.root.classList.add('hud-after'); if (p.i === s.touchIndex) s.touch?.root.classList.add('done'); }
       const t = p.target;
       if (t !== p.k && t.finished) p.doneT += dt;
       // who to show: your own finish first; then whoever is still racing; someone who just finished gets their moment
@@ -70,7 +68,7 @@ export class AfterFinish {
       }
       if (cam.kart.finished && cam.mode !== 'orbit') { cam.mode = 'orbit'; cam.t = 0; }
       // the others' news, in this player's feed: each person who gets home
-      for (const k of this.remote) if (k.finished && !p.seen.has(k)) { p.seen.add(k); if (p.t > 0.5) hud?.feed(`<b>${esc(this.nameOf(k))}</b> finished ${k.finishRank || k.rank}${ordinalSuffix(k.finishRank || k.rank)}`, 3200); }
+      for (const k of this.remote) if (k.finished && !p.seen.has(k)) { p.seen.add(k); if (p.t > 0.5) hud?.feed(`<b>${nameHtml(s.who(k))}</b> finished ${k.finishRank || k.rank}${ordinalSuffix(k.finishRank || k.rank)}`, 3200); }
       if (!this.online || !hud) continue;
       if (!p.panel) p.panel = new WatchPanel(hud, { onStep: d => this.step(p.i, d), onPick: k => this._aim(p, k, true) });
       const board = !boardShown; boardShown = true;
@@ -82,7 +80,7 @@ export class AfterFinish {
     const race = this.s.race, laps = race.laps;
     const row = k => {
       const lap = Math.min(Math.max(k.lap, 1), laps);
-      return { kart: k, name: this.nameOf(k), color: this.colorOf(k), me: race.players.includes(k), finished: k.finished, rank: k.finished ? (k.finishRank || k.rank) : k.rank,
+      return { kart: k, who: this.s.who(k), me: race.players.includes(k), finished: k.finished, rank: k.finished ? (k.finishRank || k.rank) : k.rank,
         lap, laps, prog: k.raceProgress, time: k.finished && !k.dnfEstimate ? k.finishTime : 0 };
     };
     const rows = this.humans.map(row).sort((a, b) => a.rank - b.rank);
@@ -94,5 +92,3 @@ export class AfterFinish {
 
   dispose() { for (const p of this.panes) p.panel?.dispose(); }
 }
-
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

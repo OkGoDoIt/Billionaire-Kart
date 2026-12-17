@@ -155,7 +155,7 @@ const text = (root, p) => readFileSync(join(root, p), 'utf8');
 
 /* ---------- what is in it ---------- */
 const FILES = 'Files';
-const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css', 'styles/pad.css', 'src/pad/page.js', 'src/pad/phone.js'], SITE_DIRS = ['t/', 'pad/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];   // as build-site.mjs
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'privacy/', 'support/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];   // as build-site.mjs
 const notInApp = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 const removed = p => remove.some(r => p === r || p.startsWith(r.replace(/\/*$/, '/')));
 const bundle = JSON.parse(text(copy, 'bundle.json'));
@@ -289,6 +289,29 @@ if (!QUICK) {
         }
         return out;
       }));
+      // A controller in the bundled edition is its own page. It must read the app's switch before
+      // reporting anything, including when WebKit has forgotten the player and a crash is pending.
+      if (root === copy && NAME === 'store') {
+        const pad = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+        const sent = [], errors = [];
+        pad.on('pageerror', e => errors.push(e.name));
+        await pad.route('**/api/**', route => { sent.push(route.request().method()); return route.fulfill({ status: 204 }); });
+        await pad.addInitScript(() => {
+          window.commands = [];
+          window.BKShell = { v: 1, platform: 'ios', form: 'phone', mode: 'bundled', liveOrigin: location.origin,
+            caps: ['store', 'problems'], save: { 'billionaire-kart-v2': { at: 1, v: JSON.stringify({ settings: { statistics: false } }) } },
+            problems: [{ id: 'example', kind: 'page_ended', at: Date.now() }], listen() {}, post(text) { window.commands.push(JSON.parse(text)); } };
+        });
+        await pad.goto(`http://127.0.0.1:${server.address().port}/pad/index.html`);
+        await pad.waitForFunction(() => commands.some(m => m.cmd === 'problems.sharing'), null, { timeout: 10000 });
+        const honored = await pad.evaluate(() => {
+          dispatchEvent(new ErrorEvent('error', { message: 'TypeError', filename: location.origin + '/src/pad/page.js' }));
+          return commands.some(m => m.cmd === 'app.ready') && commands.filter(m => m.cmd === 'problems.sharing').every(m => m.args.on === false);
+        });
+        await pad.waitForTimeout(600);
+        if (!honored || sent.length || errors.length) bad(FILES, 'the phone controller failed to load or ignored the saved statistics switch');
+        await pad.close();
+      }
       if (lost.length) bad(FILES, `the page asked for files that are not there: ${[...new Set(lost)].join(', ')}`);
       await page.close(); server.close();
     }

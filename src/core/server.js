@@ -52,7 +52,11 @@ export function api(path, { headers, ...init } = {}) {
 /** Who this player is, made on the spot for a new one: { id, handle, rating }. Throws when the server does not answer. */
 export async function openSession(ms = 10000) {
   const res = await api('/api/session', { method: 'POST', signal: AbortSignal.timeout(ms) });
-  if (!res.ok) throw new Error('session ' + res.status);
+  if (!res.ok) {
+    const message = 'session ' + res.status;
+    import('./tally.js').then(m => m.track('online_refused', { message })).catch(() => {});
+    throw new Error(message);
+  }
   const me = await res.json();
   if (onDevice && typeof me.token === 'string') { token = me.token; try { localStorage.setItem(TOKEN, token); } catch { /* kept for this visit */ } }
   return me;

@@ -46,7 +46,9 @@ export class TouchControls {
     this.lastItem = undefined;
 
     // ---- left thumb: steering, and tap for the item
-    const R = thumbTravel;
+    const R = parent.classList.contains('hud')
+      ? () => Math.max(46, Math.min(parent.clientWidth, parent.clientHeight) * 0.15)
+      : thumbTravel;
     let sid = null, ox = 0, sx = 0, sy = 0, st0 = 0, smax = 0;
     this.tapWatch = null;   // { at, moved }: a touch that may still turn out to be a tap
     const placeStick = (x, y) => { const r = $.left.getBoundingClientRect(); $.stick.style.left = clamp(x - r.left, R() + 8, r.width - 8) + 'px'; $.stick.style.top = clamp(y - r.top, 40, r.height - 30) + 'px'; };

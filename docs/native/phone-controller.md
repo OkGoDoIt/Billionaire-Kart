@@ -1,7 +1,23 @@
 # Phones as controllers
 
-A phone drives a kart in a race shown on another screen: an Apple TV, an Android TV, a computer, a Steam Deck. The Join
-screen shows a QR code and a four-letter code, the phone opens `/pad/#CODE`, and its thumbs drive that player.
+An iPhone or Android phone can drive a kart on the website, Mac, Windows, Steam (including Steam Deck), a TV, a tablet, or another phone. Either phone app and either phone browser can drive any of those screens. Both devices need a connection to the game server.
+
+## Which path do I take?
+
+| I want to… | Start here | What changes |
+|---|---|---|
+| Use my phone instead of a gamepad | On the main menu choose **Pair a phone as a controller**. On a phone or tablet look under **Phone controllers**. | Scan with the system camera to open the small web controller. Or open **Phone controllers** in the app or the web game on the phone, choose **Use this phone as a controller**, and scan or type the four letters. The phone works the menus and drives Player 1 in any mode, including Time Trial and public matchmaking. Nobody joins the race as an extra player. |
+| Race together locally | Choose Grand Prix or Quick Race and the player count. On the join screen, scan once per phone, press a controller button or driving key, or choose **Play by touch** on the screen itself. | Each person gets a separate kart. Start uses the actual players present, up to four including the person using touch. |
+| Join friends online | Follow the room link, scan the room QR, or enter its code in **Join with a code**. | You get your own seat and race on your device. The host stays in control of their own kart. |
+| Drive my room kart on a nearby screen | Anyone in a friends’ room can choose **Screen · This device** and offer **Split screen here**. Choose their named screen in your own screen menu. | Your device still drives your kart. Your view appears alongside theirs when the race loads. Up to four people can share each display. Others can offer a different display or play separately. |
+
+### Changing your mind
+
+- Choose your screen in the lobby or between races. Nothing changes your racer, score, or room membership. A full screen stays visible but cannot be chosen. A failed switch preserves the last accepted choice. Screen size changes the order of choices, never your selection.
+- During a race, **Show race here** restores your view immediately. **Controls only** hides it again. Everyone else keeps the same layout until the next race. A display that has not loaded the race, is away, or disconnects cannot leave you without a view.
+- A private room member runs the race locally even when showing controls only. Their kart is still theirs. A paired controller uses the much smaller controller page and has no room membership. Public races allow that kind of pairing only.
+- A code never changes roles by itself. A room QR opens the room and a controller QR opens the web controller. The in-game scanner explains a mismatch, and typing a room code into the controller offers a separate action to join as a racer.
+- Pairing is optional. The game keeps local controls available offline. Leaving a solo controller does not end the race. Disconnect paired phones from the main menu before using that device to drive a different screen.
 
 ## How it works
 
@@ -16,7 +32,7 @@ thumbs -> src/pad/phone.js -> /ws/pad on our server -> src/pad/screen.js -> src/
 | `src/pad/link.js` | The way there and back. The only file that knows it is a relay; another way would be another class with the same five calls. |
 | `src/pad/phone.js` | `PadPhone`: joining, sending, coming back, wake lock, vibration. No markup. |
 | `src/pad/page.js`, `styles/pad.css`, `pad/index.html` | What the phone shows: one view for each thing the screen says is going on |
-| `src/pad/screen.js` | `Phones`: the screen's side, loaded the first time the Join screen opens |
+| `src/pad/screen.js` | `Phones`: the screen's side, loaded on first pairing or when restoring a pairing |
 | `src/ui/join.js`, `styles/join.css` | The Join screen where phones can play too |
 
 **A phone is a device**, `phone0` to `phone3`, beside `kb1` and `pad0`. It joins, drives, pauses, works the menus, and rumbles
@@ -27,8 +43,7 @@ themselves unless the phone is being flicked. While no phone is paired, `input.p
 game's, and a keyboard or a controller attached to the phone works too. It loads none of the 3D game: 101 KB as the live site
 sends it, of which 32 KB is code and 47 KB the two fonts. The portraits, 196 KB, come once it has joined. The code in `src/pad/` is not part of the race version.
 
-**When phones can play:** the game's server answers, and the game is not itself on a phone (`App.canPair`). Otherwise the
-Players and Join screens are what they were before.
+**Availability.** `App.canPair` checks that the game server answers. Any form factor can host.
 
 **Who decides what.** The screen has the last word on everything. It sends each phone a picture of what to show
 (`_picture`), and the phone shows that. Names come from the screen, so both editions show their own.
@@ -52,7 +67,7 @@ controls. The item never covers the card. It is all in `card()` and `slot()` in 
 | A phone is silent for 0.5 s, or its page goes out of sight | Its kart coasts, and its pane says "Reconnecting to Player 2’s phone". |
 | Silent for 3 s | The stand-in drives (the one that drives for a paused player online): 70% pace, no items. The race never pauses for it. One player alone on a TV can take over with the remote, which then has its automatic gas. |
 | It comes back | It has the kart again with its first frame, in the same place, by a key it was given. No tap. After two minutes the place is free, and it takes a new one by itself. |
-| A phone leaves | The stand-in has the kart for the rest of the race. If nobody else is driving, the screen goes to the main menu. |
+| A phone leaves | In solo play the screen’s own controls still work. In split screen a stand-in drives until a replacement joins or everyone leaves. |
 | A controller disconnects | The race pauses, as it always has. |
 | The screen reloads or drops | Same code, same phones. The phones say "Reconnecting…" meanwhile. |
 | The server restarts | Everyone comes back by key, and the server makes the same pairing again from the keys. Online races are waited for first, as before. |
@@ -63,7 +78,7 @@ One WebSocket each, `/ws/pad`, from the same origins as `/ws`, with no player co
 
 | From | Message | |
 |---|---|---|
-| screen | `{t:"screen", key?, seats?}` | First. With a key: the same pairing again. `seats` are the places taken, for a server that has forgotten. |
+| screen | `{t:"screen", key?, seats?, limit?}` | First. With a key: the same pairing again. `seats` are the places taken, for a server that has forgotten. |
 | phone | `{t:"phone", code?, key?}` | First. The key gives back a place, and the code a new one. |
 | server | `{t:"code", code, key, seats:[{seat,on}]}` | To the screen |
 | server | `{t:"seat", seat, code, key, screen}` | To a phone |
@@ -72,9 +87,9 @@ One WebSocket each, `/ws/pad`, from the same origins as `/ws`, with no player co
 | phone | `{t:"say", m}` → `{t:"say", seat, m}` | A choice: `{racer}`, `{act}` (one of the buttons it was shown), or `{resume}` |
 | screen | `{t:"to", seat, m}` → `{t:"game", m}` | Everything the phone may show: `_picture` in `screen.js`. Only the newest is kept. |
 | screen | `{t:"fx", seat, m}` → `{t:"fx", m}` | `{r:[strong, weak, ms]}`, a rumble, or `{roster}`, the racers and their names |
-| screen | `{t:"open", on}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close. The game uses only `end`. |
+| screen | `{t:"open", on, limit?}`, `{t:"drop", seat}`, `{t:"end"}` | Take new phones or not, remove one, close. The limit counts phone places after other devices take their seats. Reconnecting with a valid key keeps a place. |
 | phone | `{t:"leave"}` | Give the place up |
-| server | `{t:"err", code}` | `no_code`, `full`, `closed`, `tries`, `gone`, `dropped`, `ended`, `expired`, `busy`. Then it closes. |
+| server | `{t:"err", code}` | `no_code`, `room_code`, `full`, `closed`, `tries`, `gone`, `dropped`, `ended`, `expired`, `busy`. Then it closes. |
 
 **Driving is state.** A frame goes out when something changes, at most 60 a second, with three more behind it so that a lost
 packet is noticed and sent again at once, and every 150 ms otherwise. Old

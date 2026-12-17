@@ -27,6 +27,7 @@ public sealed class Pairing(string id, string code)
     public PadSocket? Screen { get; set; }
     public long ScreenLostAt { get; set; }
     /// <summary>The screen takes new phones. Phones that have a place can always come back.</summary>
+    public int Limit { get; set; } = PadRelay.Seats;
     public bool Open { get; set; } = true;
     public PadSeat?[] Seats { get; } = new PadSeat?[PadRelay.Seats];
     /// <summary>When a phone was last connected, or the pairing was made.</summary>
@@ -53,6 +54,7 @@ public sealed class PadRelay : IDisposable
 
     readonly SettingsService _settings;
     readonly OriginPolicy _origins;
+    readonly RoomManager _rooms;
     readonly ILogger<PadRelay> _log;
     readonly IDataProtector _keys;
     readonly Timer _sweep;
@@ -66,6 +68,7 @@ public sealed class PadRelay : IDisposable
 
     public PadRelay(SettingsService settings, OriginPolicy origins, RoomManager rooms, IDataProtectionProvider dp, IHostApplicationLifetime lifetime, ILogger<PadRelay> log)
     {
+        _rooms = rooms;
         (_settings, _origins, _log, _keys) = (settings, origins, log, dp.CreateProtector("bk_pad.v1"));
         _sweep = new Timer(_ => Sweep(), null, 1000, 1000);
         // an update: stay until the online races are done, as the race rooms do, then go at once, so the new server is up sooner
@@ -171,6 +174,8 @@ public sealed class PadRelay : IDisposable
     }
 
     static string? Str(JsonElement m, string name) => m.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+    static int Limit(JsonElement m) => m.TryGetProperty("limit", out var v) && v.ValueKind == JsonValueKind.Number &&
+        v.TryGetInt32(out var n) && n is >= 0 and <= Seats ? n : Seats;
     static int SeatOf(JsonElement m) => m.TryGetProperty("seat", out var p) && p.TryGetInt32(out int s) && s is >= 0 and < Seats ? s : -1;
 
     static (Pairing, int)? Refuse(PadSocket s, string code)
@@ -204,6 +209,7 @@ public sealed class PadRelay : IDisposable
             }
             p.Screen?.Close(WebSocketCloseStatus.PolicyViolation, "replaced");
             p.Screen = me;
+            p.Limit = Limit(m);
             me.Send(JsonSerializer.Serialize(new
             {
                 t = "code",
@@ -218,7 +224,7 @@ public sealed class PadRelay : IDisposable
 
     Pairing Add(string id, string? code)
     {
-        while (code == null || _byCode.ContainsKey(code)) code = RandomNumberGenerator.GetString(Wire.RoomCodeLetters, 4);
+        while (code == null || !_rooms.ReserveControllerCode(code)) code = RandomNumberGenerator.GetString(Wire.RoomCodeLetters, 4);
         var p = new Pairing(id, code);
         _byId[id] = _byCode[code] = p;
         _log.LogInformation("Phone pairing {Code} opened ({Count} open)", code, _byId.Count);
@@ -239,7 +245,7 @@ public sealed class PadRelay : IDisposable
                     if (t == "to") phone.SendState($$"""{"t":"game","m":{{body.GetRawText()}}}""");
                     else phone.Send($$"""{"t":"fx","m":{{body.GetRawText()}}}""");
                     break;
-                case "open": p.Open = m.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True; break;
+                case "open": p.Limit = Limit(m); p.Open = m.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True; break;
                 case "drop" when seat >= 0 && p.Seats[seat] is { } s:
                     p.Seats[seat] = null;
                     if (s.Phone is { } gone) Refuse(gone, "dropped");
@@ -272,11 +278,11 @@ public sealed class PadRelay : IDisposable
             if (!_byCode.TryGetValue(code, out var p))
             {
                 _wrong.AddOrUpdate(address, _ => (now, 1), (_, e) => now - e.Start > CodeWindow ? (now, 1) : (e.Start, e.Count + 1));
-                return Refuse(me, "no_code");
+                return Refuse(me, _rooms.Rooms.TryGetValue(code, out var room) && !room.IsPublic ? "room_code" : "no_code");
             }
             if (!p.Open) return Refuse(me, "closed");
             int free = Array.IndexOf(p.Seats, null);
-            if (free < 0) return Refuse(me, "full");
+            if (free < 0 || p.Seats.Count(s => s != null) >= p.Limit) return Refuse(me, "full");
             return Sit(me, p, free, p.Seats[free] = new PadSeat { Nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) });
         }
     }
@@ -344,7 +350,7 @@ public sealed class PadRelay : IDisposable
     void End(Pairing p, string why)
     {
         _byId.Remove(p.Id);
-        if (_byCode.GetValueOrDefault(p.Code) == p) _byCode.Remove(p.Code);
+        if (_byCode.Remove(p.Code)) _rooms.ReleaseControllerCode(p.Code);
         foreach (var s in p.Seats) if (s?.Phone is { } phone) Refuse(phone, why);
         if (p.Screen is { } screen) Refuse(screen, why);
         _log.LogInformation("Phone pairing {Code} closed: {Why}", p.Code, why);

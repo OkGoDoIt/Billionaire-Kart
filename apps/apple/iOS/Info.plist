@@ -53,7 +53,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Point the camera at a friend’s room code to join their race.</string>
+	<string>Scan a code to join a room or use this device as a controller.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save a picture of your race result to your photos.</string>
 	<key>NSMotionUsageDescription</key>

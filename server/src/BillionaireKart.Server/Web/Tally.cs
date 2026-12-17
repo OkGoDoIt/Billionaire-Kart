@@ -21,7 +21,7 @@ public static partial class TallyApi
     /// <summary>nginx allows /api 64 KB (ops/nginx/billionaire-kart.conf); the game keeps its batches under that.</summary>
     public const int MaxBodyBytes = 64 * 1024;
     public const int MaxEventsPerBatch = 100;
-    const int MaxPropsChars = 4096, MaxContextChars = 8192;
+    const int MaxPropsChars = 12_000, MaxContextChars = 8192;
     /// <summary>An event older than this when it arrives is stored as this old: the game keeps unsent events between visits.</summary>
     static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
     static readonly TimeSpan PruneEvery = TimeSpan.FromHours(1);
@@ -32,7 +32,7 @@ public static partial class TallyApi
 
     public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
 
-    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities, IHostEnvironment env)
+    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities, IHostEnvironment env, Problems.Intake problems)
     {
         var s = settings.Current;
         if (!limit.TryCount(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", s.AnalyticsBatchesPerAddress))
@@ -79,6 +79,7 @@ public static partial class TallyApi
                 if (name == null || !NamePattern().IsMatch(name)) continue;
                 if (Number(e, "s") is not double seq || seq < 0 || seq > int.MaxValue) continue;
                 var props = e.TryGetProperty("p", out var p) && p.ValueKind == JsonValueKind.Object ? Json(p, MaxPropsChars) : "{}";
+                if (Problems.Intake.Reported.Contains(name)) props = Problems.ReportData.Clean(name, props);
                 events.Add(((int)seq, At(Number(e, "t")), name, props));
             }
         }
@@ -124,7 +125,9 @@ public static partial class TallyApi
         visit.UtmMedium = Text(v, "utm_medium", 80) ?? visit.UtmMedium;
         visit.UtmCampaign = Text(v, "utm_campaign", 80) ?? visit.UtmCampaign;
         visit.UserAgent = userAgent.Length > 300 ? userAgent[..300] : userAgent;
-        visit.Context = Json(v, MaxContextChars);
+        // A recovered trail deliberately omits link data. Do not remove the existing visit’s attribution.
+        if (visit.Context == "{}" || events.Count == 0 || events.Any(e => e.Name is not ("crash" or "vanished")))
+            visit.Context = Json(v, MaxContextChars);
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);
         visit.Provider ??= provider?.Name;
@@ -154,6 +157,8 @@ public static partial class TallyApi
         // A simulator may only say so once its app has answered: what it sent before that was a test as well.
         if (visit.Automated) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
 
+        await problems.TakeAsync(db, visit, v, events, ctx.RequestAborted);   // what among these is wrong with the game (docs/problems.md)
+
         int room = s.AnalyticsEventsPerVisit - visit.Events;
         if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();
         if (events.Count > 0)
@@ -161,7 +166,7 @@ public static partial class TallyApi
             var seqs = events.Select(e => e.Seq).ToArray();
             var ats = events.Select(e => e.At).ToArray();
             var names = events.Select(e => e.Name).ToArray();
-            var props = events.Select(e => e.Props).ToArray();
+            var props = events.Select(e => Problems.Intake.Reported.Contains(e.Name) ? Problems.ReportData.Summary(e.Name, e.Props) : e.Props).ToArray();
             int stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO analytics_events (visit_id, visitor_id, seq, at, name, props)
                 SELECT {visitId}, {visitorId}, t.seq, t.at, t.name, t.props::jsonb
@@ -178,6 +183,7 @@ public static partial class TallyApi
         {
             await Prune(db, s, now, ctx.RequestAborted);
             await ShareApi.Prune(db, s, now, ctx.RequestAborted);
+            await Problems.ProblemBook.Prune(db, s, now, ctx.RequestAborted);
             var old = now.AddDays(-s.AnalyticsKeepDays);
             await db.RoomStays.Where(x => x.JoinedAt < old).ExecuteDeleteAsync(ctx.RequestAborted);
             await db.LinkViews.Where(x => x.At < old).ExecuteDeleteAsync(ctx.RequestAborted);

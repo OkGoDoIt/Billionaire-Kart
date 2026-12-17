@@ -21,7 +21,7 @@ import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
-import { joinScreen, KINDS } from './join.js';
+import { joinScreen, pairScreen } from './join.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -376,7 +376,14 @@ export class Menus {
     // In a browser Online shows only when the race server answers and speaks this build's protocol (App#checkOnline): some
     // copies have no server at all. An app always has one, so there it is always on the menu, and says so if it cannot get through
     const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
+    const mobile = ['phone', 'tablet'].includes(P.form) && P.display.using !== 'external';
+    const controller = h('button', { class: 'pj-controller', 'data-f': true, onclick: () => {
+      this.open(mobile || A.input.phones?.ids().length ? 'phoneOptions' : 'pair');
+    } });
     const drawOnline = state => {
+      const n = A.input.phones?.ids().length || 0;
+      controller.hidden = !A.canPair() && !n;
+      controller.textContent = n ? (n === 1 ? '1 phone controller connected' : n + ' phone controllers connected') : mobile ? 'Phone controllers' : 'Pair a phone as a controller';
       onlineBtn.hidden = !P.native && state !== 'ok' && state !== 'old';
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
       const nav = onlineBtn.closest('.main-nav');
@@ -394,11 +401,13 @@ export class Menus {
         this.btn('Quick Race', () => start('vs'), { cls: 'big c2', sub: 'Any track, your rules' }),
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
-        row));
+        row, controller));
     drawOnline(A.onlineState);
     drawInstall();
     const offInstall = onInstallChange(drawInstall);
-    return { el, onClose: () => { offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
+    if (phones) phones.onChange = refresh;
+    return { el, onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {
@@ -421,21 +430,41 @@ export class Menus {
     const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
-    const kinds = h('div', { class: 'pj-with' }, h('span', {}, h('i', { html: KINDS.phone }), h('b', {}, 'Phones')), h('span', {}, h('i', { html: KINDS.pad }), h('b', {}, 'Controllers')));
-    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), kinds);
+    const pair = h('div', { class: 'pj-with' }, this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 }), { cls: 'small' }));
+    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), pair);
     // Update in place when a pad connects, including while a disabled card has focus.
     const refresh = () => {
       // one player only when nobody else has anything to hold: no controllers, and no keyboard
       const touchOnly = !A.canPair() && !A.input.pads().length && !hasKeyboard();
       cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
-      kinds.hidden = !A.canPair(); head.classList.toggle('pj-head', A.canPair());
+      pair.hidden = !A.canPair(); head.classList.toggle('pj-head', A.canPair());
       if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
       if (this.focusEl?.disabled) this.focus(cards[0], false);
     };
     const offHeld = this._onHeld(refresh);
     A.onOnlineState = refresh; A.checkOnline();
     refresh();
-    return { el, onClose: offHeld };
+    return { el, onClose: () => { offHeld(); if (A.onOnlineState === refresh) A.onOnlineState = null; } };
+  }
+
+  s_pair() { return pairScreen(this, h); }
+
+  s_phoneOptions() {
+    const A = this.app, phones = A.input.phones;
+    const panel = h('div', { class: 'panel narrow pj-options' });
+    const refresh = () => {
+      const n = phones?.ids().length;
+      const use = P.form === 'tablet' ? 'Use this tablet as a controller' : 'Use this phone as a controller';
+      panel.replaceChildren(...(n ? [
+        this.btn(n === 1 ? 'Disconnect phone' : 'Disconnect phones', () => { phones.close(); this.back(); }, { cls: 'danger' }),
+      ] : [
+        this.btn(use, () => A.goOnline({ controller: true }), { cls: 'big c1', sub: 'Watch the race on another screen.', def: true }),
+        this.btn('Pair a phone as a controller', () => this.open('pair'), { cls: 'big c2', sub: 'Watch the race here.' }),
+      ]));
+    };
+    refresh();
+    if (phones) phones.onChange = refresh;
+    return { el: h('div', {}, this.header('Phone controllers'), panel), onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; } };
   }
 
   s_join({ n }) {

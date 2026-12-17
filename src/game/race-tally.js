@@ -2,6 +2,7 @@
    completes one, and a race_end with how it went. A race that is neither finished nor left (the tab was closed)
    has no race_end; its laps say how far it got. The fields are listed in docs/analytics.md. */
 import { track } from '../core/tally.js';
+import { step } from '../core/flight.js';
 
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const bump = (map, key) => { if (key != null) map[key] = (map[key] || 0) + 1; };
@@ -63,7 +64,10 @@ export class RaceTally {
   }
 
   /** One drawn frame of racing, for the frame rate. */
-  frame(dt) { this.frames++; this.clock += dt; if (dt > 0.034) this.slow++; }
+  frame(dt) {
+    if (!this.frames++) setTimeout(() => { if (!this.over) step('racing', { track: this.base.track, online: this.base.online || undefined }); });
+    this.clock += dt; if (dt > 0.034) this.slow++;
+  }
   paused() { this.pauses++; }
 
   /** The race is over for this screen: 'finished', 'quit' (left for the menus), or 'restart'. Only the first call counts. */

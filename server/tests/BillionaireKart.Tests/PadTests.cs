@@ -67,6 +67,24 @@ public sealed class PadTests(TestApp app)
     Task<End> Phone(WebApplicationFactory<Program> s, string? code, string? key = null) => End.Open(s, new { t = "phone", code, key });
 
     [Fact]
+    public async Task A_single_controller_has_one_place_and_a_room_code_cannot_take_it()
+    {
+        await using var host = await app.NewGamer();
+        await host.Send(new { t = "create" });
+        var room = (await host.Room(_ => true)).Str("code");
+        await using var screen = await End.Open(app.Factory, new { t = "screen", limit = 1 });
+        var code = (await screen.Next("code")).Str("code");
+        Assert.NotEqual(room, code);
+        await using (var wrong = await Phone(app.Factory, room)) await wrong.Refused("room_code");
+        await using var first = await Phone(app.Factory, code);
+        var seat = await first.Next("seat");
+        await using (var extra = await Phone(app.Factory, code)) await extra.Refused("full");
+        await using var back = await Phone(app.Factory, code, seat.Str("key"));
+        Assert.Equal(seat.Int("seat"), (await back.Next("seat")).Int("seat"));
+        await screen.Send(new { t = "end" });
+    }
+
+    [Fact]
     public async Task Phones_pair_with_a_screen_come_back_to_their_places_and_outlive_a_restart()
     {
         await app.UseSettings(new() { ["WrongCodesPerAddress"] = "3", ["SeatHoldSeconds"] = "30", ["RoomIdleMinutes"] = "5" });

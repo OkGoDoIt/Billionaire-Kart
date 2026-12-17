@@ -15,7 +15,9 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js';
+import { track, context, whenLeaving, share, savedChoice } from '../core/tally.js';
+import { step } from '../core/flight.js';
+import { watchPicture, watchOnline } from './troubles.js';
 import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -37,7 +39,7 @@ export class App {
   constructor(canvas, ui, { quality = null } = {}) {
     this.ui = ui; this.save = new Save();
     // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
-    if (mayChoose && this.save.settings.statistics === false) share(false);
+    savedChoice(this.save.settings.statistics);
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
@@ -45,8 +47,7 @@ export class App {
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
     whenLeaving(() => ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
-    canvas.addEventListener('webglcontextlost', () => track('gl_lost', { racing: !!this.session && !this.attract, track: this.session?.config.trackId, quality: this.gfx.qualityName }));
-    canvas.addEventListener('webglcontextrestored', () => track('gl_back'));
+    watchPicture(this, canvas);
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);
@@ -229,7 +230,7 @@ export class App {
     if (session) {
       for (const cam of session.view.cams) cam.shakeScale = S.shake === false ? 0 : 1;
       for (const kart of session.race.players) {
-        const touch = !!session.touch && kart.playerIndex === 0;
+        const touch = !!session.touch && kart.playerIndex === session.touchIndex;
         kart.autoTrick = touch ? !this.flickReady() : S.autoTrick;
         kart.assist.steer = session.config.mode !== 'timetrial' && (touch || S.smartSteer) ? 1 : 0;
       }
@@ -305,9 +306,8 @@ export class App {
 
   /** Enter or leave full screen. Must be called from a user gesture. */
   fullscreen(on) { P.fullscreen.set(on); }   // the browser's Fullscreen API, or the app's window where it has one
-  /** Can phones be controllers now? They reach this screen through the game's server. (A phone is no screen to gather
-      around, unless its game plays on a TV.) */
-  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old') && (P.form !== 'phone' || P.display.using === 'external'); }
+  /** Any screen can host phones. Pairing uses the server but is independent of the online race version. */
+  canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
@@ -389,6 +389,7 @@ export class App {
   async _stage(build) {
     const had = this.session || this.showroom;
     this._clearScene();
+    if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};
     if (had) { await this.freed; await breath(50); }
     if (this.staging !== turn) return null;
@@ -473,7 +474,7 @@ export class App {
     });
   }
   async goOnline(opts) {
-    if (this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
+    if (!opts?.controller && this.onlineState === 'old' && P.mode !== 'bundled' && !keptAt) {   // an app's copy updates itself on the way in (Online#_old)
       await freshFiles(); location.reload(); return;
     }
     try { if (!this.online) this.online = new (await import('../ui/online.js')).Online(this); }
@@ -486,6 +487,12 @@ export class App {
       if (!h?.ok || lastMove.get() === race) { lastMove.set(null); say('Can’t reach the online server.'); return; }
       say('Updating the game…');
       lastMove.set(race); await freshFiles(); location.replace(location.pathname + goQuery(opts)); return;
+    }
+    if (opts?.controller) {
+      // Reuse the code keypad and camera without entering a room or opening a race connection.
+      await this.online.css;
+      if (this.menus.screen?.spec.name === 'phoneOptions') this.menus.open('onlineJoin', { controller: true });
+      return;
     }
     this.online.enter(opts);
   }
@@ -553,6 +560,7 @@ export class App {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine;
+    step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(async () => {
       const session = await this._stage(() => {

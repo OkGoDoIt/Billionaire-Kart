@@ -42,19 +42,18 @@ final class DeviceInfoTests: XCTestCase {
         for (a, b) in [(nil, t), (t, nil), (t, t.addingTimeInterval(-1)), (t, t.addingTimeInterval(3600))] { XCTAssertNil(DeviceInfo.launchMs(from: a, to: b)) }
     }
 
-    func testAWebProcessThatEndedIsReportedByTheNextLaunchAlone() {
+    /// The page that is loaded in place of the one that died hears of it in the same run; a launch that comes first hears of it then.
+    func testAWebProcessThatEndedIsToldToTheNextPageAndOnce() {
+        func at(_ d: DeviceInfo) -> Int? { (info(d)["lastExit"] as? [String: Any])?["at"] as? Int }
         let a = launch()
         a.webProcessEnded()
-        XCTAssertNil(info(a)["lastExit"], "this run's own end is for the next one")
+        let told = at(a)
+        XCTAssertEqual(Double(told ?? 0) / 1000, Date().timeIntervalSince1970, accuracy: 60)
+        XCTAssertEqual(at(a), told, "the same for every page until the next one ends")
+        XCTAssertNil(at(launch()), "told already")
         let b = launch()
-        b.webProcessEnded()   // its own, before anybody asked about the one before
-        for _ in 0..<2 {      // the same for every page of a launch
-            let e = info(b)["lastExit"] as? [String: Any]
-            XCTAssertEqual(e?["reason"] as? String, "web_process")
-            XCTAssertEqual(Double(e?["at"] as? Int ?? 0) / 1000, Date().timeIntervalSince1970, accuracy: 60)
-        }
-        XCTAssertNotNil(info(launch())["lastExit"])
-        XCTAssertNil(info(launch())["lastExit"])
+        b.webProcessEnded(); Thread.sleep(forTimeInterval: 0.3)   // nobody asked any more: the next launch hears of it
+        XCTAssertNotNil(at(launch()))
     }
 
     func testChangesGoToAPageThatAskedOnceASecondAndTheLastStateGetsThrough() {

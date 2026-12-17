@@ -221,8 +221,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .res-table.ol-table .res-row { grid-template-columns: calc(var(--u) * 3.6) calc(var(--u) * 3.8) minmax(0, 1fr) auto; column-gap: calc(var(--u) * 1.2); }
 .res-table.ol-table.cup .res-row { grid-template-columns: calc(var(--u) * 3.6) calc(var(--u) * 3.8) minmax(0, 1fr) auto calc(var(--u) * 4.4) calc(var(--u) * 4.4); }
 .res-table.ol-table.pub .res-row { grid-template-columns: calc(var(--u) * 3.6) calc(var(--u) * 3.8) minmax(0, 1fr) auto calc(var(--u) * 8); }
-.ol-res .res-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.08; }
-.ol-res .res-name small { font-weight: 500; font-size: 0.72em; opacity: 0.8; overflow-wrap: anywhere; }
+:is(.ol-res, .ol-standings) .res-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.08; overflow-wrap: anywhere; }
+:is(.ol-res, .ol-standings) .res-name small { font-weight: 500; font-size: 0.72em; opacity: 0.8; overflow-wrap: anywhere; }
 .res-row.me .res-name small { opacity: 0.9; }
 .ol-delta { text-align: right; font-family: var(--display); font-size: calc(var(--u) * 1.9); white-space: nowrap; }
 .ol-delta.up { color: var(--mint); } .ol-delta.down { color: #ff8da1; }
@@ -333,3 +333,33 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 /* a TV: the room's QR code larger, for the phones across the room (src/ui/online.js) */
 .ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }
 .ol-code-card.tv .ol-code { font-size: calc(var(--u) * 4.9); }   /* four Ws still fit beside it */
+
+/* Private rooms. Only an offered screen can be selected by another member. */
+.panel.ol-screens { display: flex; flex-direction: column; width: min(100%, calc(var(--u) * 55)); gap: calc(var(--u) * 1.4); }
+.ol-screens .btn.big { white-space: normal; overflow-wrap: anywhere; font-size: calc(var(--u) * 3.3); }
+.ol-screen-btn[hidden] { display: none; }
+.menu-head .ol-screen-btn { flex: none; margin-left: auto; }
+.ol-screen-btn .btn-label { max-width: calc(var(--u) * 22); white-space: normal; overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .screen-onlineRoom .menu-head { flex-wrap: wrap; }
+  .menu-head .ol-screen-btn { margin: 0 auto; }
+  .menu-head .ol-screen-btn .btn-label { max-width: none; }
+}
+.ol-res .foot { flex-wrap: wrap; }
+.ol-screen-heading { position: absolute; z-index: 6; left: calc(50% + var(--hub-tl)); top: calc(var(--safe-t) + 2cqh); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.35em; width: 48%; text-align: center; }
+/* On touch screens the lap counter and pause target share the top row. Leave the full 44px
+   target clear even when the pane is half a phone, and let the name wrap in the gap. */
+.hud-touch .ol-screen-heading {
+  left: calc(var(--safe-l) + var(--u) * 59);
+  right: calc(var(--safe-r) + var(--edge) + var(--u) * 28.5 + max(44px, var(--u) * 12) + 6px);
+  width: auto; transform: none;
+}
+.hud-touch.hud-nomap .ol-screen-heading { right: calc(var(--edge) + max(44px, var(--u) * 12) + 6px); }
+.ol-screen-heading .hud-feed { position: static; transform: none; width: 100%; }
+.ol-pane-name, .ol-view-toggle, .ol-view-target { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding: 0.3em 0.8em; color: white; background: #12142bda; border-radius: 2em; font: 700 max(12px, 3.4cqmin)/1.25 var(--body); }
+.hud .ol-view-toggle { pointer-events: auto; border: 2px solid var(--gold); min-height: 44px; cursor: pointer; }
+.ol-view-target { display: none; }
+.hud.ol-controls { background: radial-gradient(ellipse at 50% 15%, #374262, var(--ink)); }
+.ol-controls .ol-view-target { display: block; }
+.ol-controls .tc-stick, .ol-controls .tc-pedal { opacity: 1; }
+.ol-controls .hud-map, .ol-controls .hud-time, .ol-controls .hud-speed { display: none; }

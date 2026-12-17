@@ -99,7 +99,8 @@ class Device {
     }
     return this._last;
   }
-  webProcessEnded() { if (this.noted !== 'normal') this._note('web_process'); }
+  /** The page that is loaded next is told, and the next launch too, with the same time. */
+  webProcessEnded() { if (this.noted === 'normal') return; this._note('web_process'); this._last = { reason: 'web_process', at: this.now() }; }
   ended() { if (this.noted === 'crash') this._note('normal'); }
 
   /** What can change while the game runs. Online says nothing of how: only its absence is certain. */

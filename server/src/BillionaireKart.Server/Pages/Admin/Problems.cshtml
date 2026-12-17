@@ -1,0 +1,87 @@
+@page "/admin/problems"
+@model ProblemsModel
+@using BillionaireKart.Server.Analytics
+@using BillionaireKart.Server.Problems
+@{
+  ViewData["Title"] = "Problems";
+  ViewData["Wide"] = true;
+  var s = Model.Seen; var now = s.Now; var before = s.Before;
+  string range = ProblemsModel.Ranges.First(r => r.Days == Model.Days).Label;
+  string Rate(double? r) => r is double v ? (100 * v).ToString(v >= 0.9995 || v == 0 ? "0" : "0.0") + "%" : "—";
+  double? gone = now.Visits == 0 ? null : (double)now.Vanished / now.Visits, goneBefore = before.Visits == 0 ? null : (double)before.Vanished / before.Visits;
+  var open = s.Problems.Where(p => p.Status == nameof(ProblemStatus.Open)).ToList(); var closed = s.Problems.Except(open).ToList();
+  StatTile Tile(string label, string value, double? a, double? b, string note, bool lower = false) => new(label, value, a, b, true, Note: note, LowerIsBetter: lower, Range: range);
+  void Row(ProblemRow p)
+  {
+    var kind = ProblemBook.Kind(p); int most = Math.Max(1, p.Trend.Max());
+    var places = p.On.Length == 0 ? p.Place : string.Join(", ", p.On.Take(3));
+    if (p.On.Length > 0 && p.Place != null && kind is ProblemKind.File or ProblemKind.Shader or ProblemKind.Error) places = p.Place + " · " + places;
+    <a class="problem @(p.Status == nameof(ProblemStatus.Open) ? "" : "done")" href="@Model.Open(p)">
+      <span class="what">
+        <span class="chip @(kind is ProblemKind.Crash or ProblemKind.Start ? "watch" : "")">@ProblemsModel.Word(kind)</span>
+        <b>@p.Title</b>
+        <span class="sub">@places@(p.Tracks.Length > 0 ? " · " + string.Join(", ", p.Tracks.Take(3).Select(Names.Track)) : "")@(p.ReopenedAt != null ? " · back after it was fixed" : p.Status == nameof(ProblemStatus.Fixed) ? " · fixed" : p.Status == nameof(ProblemStatus.Ignored) ? " · put aside" : "")</span>
+      </span>
+      <span class="weeks" role="img" aria-label="@Fmt.Count(p.Times) times in the last @range">@foreach (var n in p.Trend) { <i class="@(n > 0 ? "on" : "")" style="@(n > 0 ? $"height:{Math.Max(22, 100 * n / most)}%" : null)"></i> }</span>
+      <span class="count"><b>@Fmt.Count(p.People)</b><small>@(p.People == 1 ? "person" : "people")</small></span>
+      <span class="count"><b>@Fmt.Count(p.Times)</b><small>@(p.Times == 1 ? "time" : "times")</small></span>
+      <span class="last">@Fmt.When(p.Last)</span>
+    </a>
+  }
+}
+<div class="page-head">
+  <div>
+    <h1>Problems</h1>
+    @if (Model.Tests) { <p>Test browsers, simulators, and emulators. <a href="@Model.Link(tests: false)">Show players</a></p> }
+  </div>
+  <nav class="seg" aria-label="Time range">
+    @foreach (var r in ProblemsModel.Ranges) { <a href="@Model.Link(days: r.Days)" class="@(r.Days == Model.Days ? "on" : "")" aria-current="@(r.Days == Model.Days ? "true" : null)">@r.Label</a> }
+  </nav>
+</div>
+
+<div class="card state @(s.State == ProblemState.Ok ? "ok" : "watch")">
+  <p class="hero-line">@(s.State switch { ProblemState.Ok => "No new problems.", ProblemState.New => s.Why.Length == 1 ? "One new problem." : $"{s.Why.Length} new problems.", ProblemState.Crashing => "The game crashes too often.", ProblemState.Vanishing => "Too many visits end without a word.", _ => throw new ArgumentOutOfRangeException() })</p>
+  @if (s.Why.Length > 0) { <ul class="findings">@foreach (var w in s.Why) { <li class="watch"><span class="ico" aria-hidden="true">!</span><span>@w</span></li> }</ul> }
+</div>
+
+<div class="stats section">
+  <partial name="_Stat" model='Tile("Visits without a crash", Rate(now.CrashFreeVisits), now.CrashFreeVisits, before.CrashFreeVisits, $"{Fmt.Count(now.CrashedVisits)} of {Fmt.Count(now.Visits)} crashed")' />
+  <partial name="_Stat" model='Tile("Races without a crash", Rate(now.CrashFreeRaces), now.CrashFreeRaces, before.CrashFreeRaces, $"{Fmt.Count(now.CrashedRaces)} of {Fmt.Count(now.Races)} crashed")' />
+  <partial name="_Stat" model='Tile("Gone without a word", Fmt.Count(now.Vanished), gone, goneBefore, "Maybe a crash, maybe a forced quit", true)' />
+  <partial name="_Stat" model='new StatTile("Open problems", Fmt.Count(open.Count), Note: $"In the last {range}")' />
+</div>
+
+<div class="card section">
+  <h2>Open problems</h2>
+  @if (open.Count == 0) { <p class="empty">No open problems in the last @range.</p> }
+  else { <div class="problems">@foreach (var p in open) { Row(p); }</div> }
+</div>
+
+@if (Model.All)
+{
+  <div class="card section">
+    <h2>Fixed or put aside</h2>
+    @if (closed.Count == 0) { <p class="empty">None in the last @range.</p> }
+    else { <div class="problems">@foreach (var p in closed) { Row(p); }</div> }
+  </div>
+}
+
+<div class="card section">
+  <h2>By version</h2>
+  @if (s.Versions.Count == 0) { <p class="empty">No visits in the last @range.</p> }
+  else
+  {
+    <div class="scroll plain">
+      <table class="pivot">
+        <thead><tr><th>Version</th><th>Live since</th><th class="num">Visits</th><th class="num">Without a crash</th><th class="num">Races</th><th class="num">Without a crash</th><th class="num">Gone</th></tr></thead>
+        <tbody>
+        @foreach (var v in s.Versions)
+        {
+          <tr><td class="name @(v.Build.Length > 0 ? "mono" : "quiet")">@(v.Build.Length > 0 ? v.Build[..Math.Min(7, v.Build.Length)] : "Not known")@if (v.Build.Length > 0 && v.Build == s.Live) { <span class="tag">Live</span> }</td><td class="nowrap">@(v.Live is { } t ? Fmt.When(t) : "")</td><td class="num">@Fmt.Count(v.Visits)</td><td class="num @(v.CrashedVisits > 0 ? "watch" : "")">@Rate(v.CrashFreeVisits)</td><td class="num">@Fmt.Count(v.Races)</td><td class="num @(v.CrashedRaces > 0 ? "watch" : "")">@Rate(v.CrashFreeRaces)</td><td class="num">@Fmt.Count(v.Vanished)</td></tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+<p class="export">@if (!Model.All) { <a href="@Model.Link(all: true)">Show fixed ones too</a> }else { <a href="@Model.Link(all: false)">Show open ones only</a> }@if (!Model.Tests) { <a class="sub" href="@Model.Link(tests: true)">Test devices</a> } <a class="sub" href="/admin/settings#ProblemCrashFreePercent">Limits</a></p>

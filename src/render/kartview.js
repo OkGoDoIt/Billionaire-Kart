@@ -100,30 +100,13 @@ function declutter(renderer, scene, cam) {
 
 let RULER = null;   // measures a name before its tag is drawn
 const INK = '#12142b', FACE = '"Luckiest Guy", "Arial Black", sans-serif', TAG_PX = 110;   // canvas pixels to the meter
-const LOOK = globalThis.BKTAG || 'C';
 /** Draws the tag for who is at the wheel (src/game/who.js). Returns the canvas. */
 export function tagArt({ person, symbol, first, second, color, away }, c = document.createElement('canvas')) {
   const ruler = (RULER ||= document.createElement('canvas').getContext('2d'));
   const width = (text, px) => { ruler.font = `${px}px ${FACE}`; return ruler.measureText(text).width; };
   const fit = (text, px, max) => Math.min(px, px * max / width(text, px));
   const g = c.getContext('2d');
-  if (LOOK === 'A') {   // one line, a round badge before it
-    const n = fit(first, 36, 330), s = second && fit(second, 22, 230), nw = width(first, n), sw = second ? width(second, s) + 12 : 0, bd = symbol ? 50 : 0;
-    c.width = Math.ceil(nw + sw + bd + 40 + 6); c.height = 60;
-    g.fillStyle = 'rgba(14,16,34,0.8)'; g.beginPath(); g.roundRect(3, 5, c.width - 6, 50, 25); g.fill();
-    if (symbol) { g.fillStyle = INK; g.beginPath(); g.arc(30, 30, 28, 0, 7); g.fill(); g.fillStyle = person ? color : '#c7cfe6'; g.beginPath(); g.arc(30, 30, 24, 0, 7); g.fill(); const h = 28, w = symbolWidth(symbol, h); const k = Math.min(1, 36 / w); drawSymbol(g, symbol, 30 - w * k / 2, 30 - h * k / 2, h * k, INK); }
-    else { g.fillStyle = color; g.beginPath(); g.roundRect(3, 5, 12, 50, [25, 0, 0, 25]); g.fill(); }
-    g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `${n}px ${FACE}`; const x = 3 + (bd ? bd + 12 : 24); g.fillText(first, x, 33);
-    if (second) { g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `${s}px ${FACE}`; g.fillText(second, x + nw + 12, 35); }
-  } else if (LOOK === 'B') {   // a dark plate with two lines, the symbol beside both
-    const n = fit(first, 34, 330), s = second && fit(second, 20, 330), w = Math.max(width(first, n), second ? width(second, s) : 0), h = second ? 72 : 50, sh = second ? 34 : 26, bw = symbol ? symbolWidth(symbol, sh) + 12 : 0;
-    c.width = Math.ceil(w + bw + 44); c.height = h + 4;
-    g.fillStyle = 'rgba(14,16,34,0.8)'; g.beginPath(); g.roundRect(2, 2, c.width - 4, h, 16); g.fill();
-    g.fillStyle = color; g.beginPath(); g.roundRect(2, 2, 11, h, [16, 0, 0, 16]); g.fill();
-    if (symbol) drawSymbol(g, symbol, 22, 2 + (h - sh) / 2, sh, person ? color : '#c7cfe6');
-    g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `${n}px ${FACE}`; g.fillText(first, 24 + bw, second ? 27 : 30);
-    if (second) { g.fillStyle = 'rgba(255,255,255,0.78)'; g.font = `${s}px ${FACE}`; g.fillText(second, 24 + bw, 56); }
-  } else if (person) {   // a plate in the player's color, as their seat on the Join screen has
+  if (person) {   // a plate in the player's color, as their seat on the Join screen has
     const n = fit(first, 38, 340), s = second && fit(second, 24, 340), w = Math.max(width(first, n), second ? width(second, s) : 0), h = second ? 78 : 54, sh = second ? 38 : 30, bw = symbol ? symbolWidth(symbol, sh) + 11 : 0;
     c.width = Math.ceil(w + bw + 38); c.height = h + 4;
     g.fillStyle = INK; g.beginPath(); g.roundRect(0, 0, c.width, h + 4, 19); g.fill();

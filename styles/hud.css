@@ -148,6 +148,8 @@
 /* who is driving (src/ui/symbols.js), before a name in a line of text */
 .who-sym { display: inline-block; vertical-align: -0.1em; margin-right: 0.3em; } .who-sym svg { display: block; height: 0.9em; width: auto; overflow: visible; }
 .hud.hud-touch .hud-talk { top: calc(var(--u) * 45.5); }   /* clear of the held-item card, which wraps taller now that it stays out of the centre lane */
+/* On a landscape tablet, leave the strip above the drivers clear for their plates. */
+@container (1 <= aspect-ratio <= 3/2) { .hud .hud-talk, .hud.hud-touch .hud-talk { top: 41cqh; } }
 .hud-compact .hud-talk { max-width: calc(var(--u) * 54); }
 
 /* incoming-item warning, bottom-centre */

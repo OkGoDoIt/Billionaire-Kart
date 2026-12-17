@@ -31,8 +31,7 @@ object Problems {
         if (watched == null) {
             val before = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { t, e ->
-                watched?.crashing(e)
-                before?.uncaughtException(t, e) // Android's own: it ends the app and says so
+                try { watched?.crashing(e) } finally { before?.uncaughtException(t, e) } // always let Android do its part
             }
         }
         watched = log
@@ -46,15 +45,15 @@ object Problems {
             val e = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 16).firstOrNull { it.processName == context.packageName }
             val end = e?.let {
                 Exits.read(it.timestamp, it.reason, it.status, it.importance <= RunningAppProcessInfo.IMPORTANCE_VISIBLE,
-                    mapOf("app_mb" to (it.rss / 1024), "words" to (it.description ?: "").take(200)).filterValues { v -> v != "" && v != 0L })
+                    mapOf("app_mb" to (it.rss / 1024)))
             }
-            log.lookBack(end, recorded = true)
+            if (!log.lookBack(end, recorded = true)) return
             // a crash in native code and an app that stood still come with a trace, which can be long: read apart
             if (e != null && (e.reason == 5 || e.reason == 6)) thread(name = "exit-trace", isDaemon = true) {
                 val text = try { e.traceInputStream?.use { s -> s.readNBytesUpTo(400_000).toString(Charsets.UTF_8) } } catch (_: Exception) { null }
                 val stack = Exits.stack(text ?: "")
                 if (stack.isNotEmpty()) main.post {
-                    log.note(if (e.reason == 6) "app_hang" else "app_crash", JSONObject().put("message", (e.description ?: "").take(200)).put("stack", stack).put("top", stack.lines().first()), e.timestamp, "exit-${e.timestamp}")
+                    log.note(if (e.reason == 6) "app_hang" else "app_crash", JSONObject().put("message", end?.reason).put("stack", stack).put("top", stack.lines().first()), e.timestamp)
                 }
             }
         } catch (e: Exception) { Log.w(TAG, "problem: exit reasons: ${e.message}") }
@@ -81,7 +80,7 @@ object Problems {
     private fun send(url: String, text: String, done: (Int) -> Unit) = thread(name = "problems", isDaemon = true) {
         val status = try {
             (URL(url).openConnection() as HttpURLConnection).run {
-                connectTimeout = 10_000; readTimeout = 10_000; requestMethod = "POST"; doOutput = true
+                instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 10_000; requestMethod = "POST"; doOutput = true
                 setRequestProperty("Content-Type", "text/plain")
                 try { outputStream.use { it.write(text.toByteArray()) }; responseCode } finally { disconnect() }
             }

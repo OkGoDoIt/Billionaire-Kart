@@ -45,6 +45,7 @@ class ProblemLog(
     var onChange: () -> Unit = {}
     private var waiting: (() -> Unit)? = null
     private var sending = false
+    @Volatile private var dying = false
     /** How the run before stood when it was last heard of ("active", "inactive", "background"), and the newest exit it had read. */
     val lastState: String?
     private var exitsSeen: Long
@@ -52,44 +53,83 @@ class ProblemLog(
     init {
         val saved = read(file)
         sharing = saved?.optBoolean("sharing", true) ?: true
-        saved?.optJSONArray("list")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(list::add) }
+        if (sharing) saved?.optJSONArray("list")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(list::add) }
         val before = read(run)
         lastState = before?.optString("state")?.ifEmpty { null }
         exitsSeen = before?.optLong("exits") ?: 0
-        lastTrail = try { trailFile.readText().ifEmpty { null } } catch (_: Exception) { null }
+        if (sharing) lastTrail = try { trailFile.readText().ifEmpty { null } } catch (_: Exception) { null }
     }
 
     private fun read(f: File) = try { JSONObject(f.readText()) } catch (_: Exception) { null }
-    private fun write(f: File, text: String) = disk {
+    private fun write(f: File, text: String) = disk { synchronized(f) {
+        if (!dying || f != file) persist(f, text)
+    } }
+    private fun persist(f: File, text: String) {
         try {
             f.parentFile?.mkdirs()
             val part = File(f.path + ".new")
             part.writeText(text)
             if (!part.renameTo(f)) f.writeText(text)
-        } catch (e: Exception) { log("could not write ${f.name}: ${e.message}") }
+        } catch (e: Exception) { log("could not write ${f.name}") }
     }
 
     fun pending(): JSONArray = JSONArray().also { a -> list.forEach(a::put) }
 
     /** Written down at each change: the next launch reads what the last one was. */
-    fun state(state: String) = write(run, JSONObject().put("state", state).put("at", now()).put("exits", exitsSeen).toString())
+    fun state(state: String) {
+        if (sharing) write(run, JSONObject().put("state", state).put("at", now()).put("exits", exitsSeen).toString())
+    }
 
     /** The run before this one: by what Android recorded of it ([exit]; its time must be later than the last one read), or, on
      *  an Android that records nothing, by how it stood when it was last heard of. */
-    fun lookBack(exit: Exits.End?, recorded: Boolean) {
+    fun lookBack(exit: Exits.End?, recorded: Boolean): Boolean {
         if (exit != null && exit.at > exitsSeen) {
             exitsSeen = exit.at
             val d = JSONObject().put("by", "app").put("reason", exit.reason).put("away", exit.away)
             if (!exit.away) d.put("sure", exit.sure)
-            exit.details.forEach { (k, v) -> d.put(k, v) }
+            d.put("app_mb", exit.details["app_mb"] as? Number)
             note("page_ended", d, exit.at)
+            return sharing
         } else if (!recorded && lastState != null) {
             note("page_ended", JSONObject().put("by", "app").put("away", lastState != "active").put("sure", "likely"), null)
         }
+        return false
     }
 
-    fun note(kind: String, details: JSONObject = JSONObject(), at: Long? = now(), id: String = UUID.randomUUID().toString()) {
+    /** Pin the facts of this failure before another page, or even another version, takes over. No visit, link, or input. */
+    private fun describe(p: JSONObject, text: String?) {
+        val t = try { text?.let { JSONObject(it) } } catch (_: Exception) { null }
+        val v = t?.optJSONObject("v")
+        val app = facts()
+        val build = listOf(v?.optString("build"), p.optString("ran"), app.optString("build")).firstOrNull { it != null && SHA.matches(it) }
+        p.put("build", build)
+        p.put("app_version", v?.optString("app_version")?.takeIf { VERSION.matches(it) } ?: app.optString("version").ifEmpty { null })
+        if (t == null) return
+        val doing = t.optString("doing")
+        if (doing in listOf("starting", "title", "menu", "online", "building", "grid", "racing", "results")) p.put("doing", doing)
+        if (doing != "menu") p.put("track", t.optString("track").takeIf { TRACK.matches(it) })
+        p.put("step", t.optString("step").takeIf { it in listOf("track", "scenery", "karts", "shaders") })
+        if (t.optBoolean("online")) p.put("online", true)
+        for (key in listOf("mem", "most")) t.optJSONObject(key)?.let { m ->
+            val safe = JSONObject()
+            for (n in listOf("geometries", "textures", "shaders", "heap")) safe.put(n, m.opt(n) as? Number)
+            p.put(key, safe)
+        }
+    }
+
+    @Synchronized fun note(kind: String, details: JSONObject = JSONObject(), at: Long? = now(), id: String = UUID.randomUUID().toString()) {
         if (!sharing || list.any { it.optString("id") == id }) return
+        if (kind == "start_failed" || kind == "reloaded" || kind == "stopped") {
+            val message = details.optString("message")
+            details.put("message", when {
+                message in listOf("no app.boot in 10 s", "no app.ready in 60 s", "renderer gone", "the page kept ending", "the page keeps crashing") -> message
+                message.startsWith("app.bootFailed module") -> "Module failed"
+                message.startsWith("main frame failed") -> "Main frame failed"
+                kind == "start_failed" -> "Game failed to start"
+                else -> null
+            })
+        }
+        describe(details, if (kind == "page_ended") lastTrail else null)
         details.put("kind", kind).put("id", id)
         if (at != null) details.put("at", at)
         list.add(details)
@@ -102,17 +142,28 @@ class ProblemLog(
 
     /** The page's renderer ended. `away` in [details]: nobody could see it. */
     fun pageEnded(details: JSONObject) {
-        if (trail.isNotEmpty()) lastTrail = trail
+        if (details.optString("screen") !in listOf("race", "main", "title", "online", "results")) details.remove("screen")
+        lastTrail = trail.ifEmpty { null }
+        trail = ""
         note("page_ended", details.put("by", "render_process"))
     }
 
     /** The app itself is going down with [e]: written before it is gone, on the thread that fails. */
-    fun crashing(e: Throwable) {
+    @Synchronized fun crashing(e: Throwable) {
         if (!sharing) return
-        val text = e.stackTraceToString().take(STACK)
-        list.add(JSONObject().put("id", UUID.randomUUID().toString()).put("kind", "app_crash").put("at", now()).put("message", e.toString().take(300)).put("stack", text)
-            .put("top", e.stackTrace.firstOrNull { it.className.startsWith("com.okgodoit") }?.let { "${it.className}.${it.methodName}" } ?: e.stackTrace.firstOrNull()?.let { "${it.className}.${it.methodName}" }))
-        try { file.writeText(saved()) } catch (_: Exception) { }
+        // Do not use Throwable.toString(), stackTraceToString(), or source paths. They can include user input.
+        val frames = e.stackTrace.filter { it.className.startsWith("com.okgodoit.") || it.className.startsWith("android.") ||
+            it.className.startsWith("java.") || it.className.startsWith("kotlin.") }.take(30)
+        val text = frames.joinToString("\n") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+        val top = frames.firstOrNull { it.className.startsWith("com.okgodoit.") } ?: frames.firstOrNull()
+        val p = JSONObject().put("id", UUID.randomUUID().toString()).put("kind", "app_crash").put("at", now())
+            .put("message", e.javaClass.simpleName).put("stack", text.take(STACK)).put("top", top?.let { "${it.className}.${it.methodName}" })
+        describe(p, trail)
+        list.add(p)
+        while (list.size > MOST) list.removeAt(0)
+        // A queued save must not replace this last synchronous write after the crash.
+        dying = true
+        synchronized(file) { persist(file, saved()) }
     }
 
     private fun saved() = JSONObject().put("sharing", sharing).put("list", pending()).toString()
@@ -132,7 +183,7 @@ class ProblemLog(
         return true
     }
 
-    private fun taken(ids: List<String>) {
+    @Synchronized private fun taken(ids: List<String>) {
         if (!list.removeAll { it.optString("id") in ids }) return
         save()
         onChange()
@@ -148,51 +199,67 @@ class ProblemLog(
         }
     }
 
-    private fun share(on: Boolean) {
+    @Synchronized private fun share(on: Boolean) {
         if (on == sharing) return
         sharing = on
         if (!on) {
             list.clear()
             keepTrail("")
-        }
+            waiting?.invoke()
+            waiting = null
+            write(run, "{}")
+        } else state("active")
         save()
         onChange()
     }
 
     /** Give a page its time to take them; then they go from here. */
     fun giveTime() {
-        waiting?.invoke()
-        waiting = if (list.isEmpty()) null else after(PATIENCE_MS) { waiting = null; send() }
+        if (sharing && waiting == null && list.isNotEmpty()) waiting = after(PATIENCE_MS) { waiting = null; send() }
     }
 
-    /** Now: no page is coming any more. */
+    /** One bounded request per record. Only a successful response covers its id, never the rest of the queue. */
     fun send() {
         if (!sharing || sending || list.isEmpty()) return
-        val ids = list.map { it.optString("id") }
-        val sent = now()
-        val events = JSONArray()
-        for (p in list) {
-            if (p.optBoolean("away")) continue
-            val d = JSONObject(p.toString())
-            d.remove("id")
-            val ended = p.optString("kind") == "page_ended"
-            if (ended) {
-                d.remove("kind")
-                if (!d.has("sure")) d.put("sure", "certain")
-                d.put("doing", "starting") // no page has come up since to tell of more
-            }
-            events.put(JSONObject().put("id", p.optString("id")).put("n", if (ended) "crash" else "app_problem").put("t", p.optLong("at", sent)).put("p", d))
-        }
-        if (events.length() == 0) return taken(ids)
         sending = true
-        post(JSONObject().put("sent", sent).put("app", facts()).put("list", events).toString()) { status ->
+        val due = list.toList().iterator()
+        fun next() {
+            while (sharing && due.hasNext()) {
+                val p = due.next()
+                val id = p.getString("id")
+                if (!list.contains(p)) continue
+                if (p.optBoolean("away")) { taken(listOf(id)); continue }
+                val sent = now()
+                val d = JSONObject(p.toString())
+                d.remove("id")
+                val ended = p.optString("kind") == "page_ended"
+                if (ended) {
+                    d.remove("kind")
+                    if (!d.has("sure")) d.put("sure", "certain")
+                    if (!d.has("doing")) d.put("doing", "starting")
+                }
+                val app = facts()
+                if (p.has("build")) app.put("build", p.getString("build"))
+                if (p.has("app_version")) app.put("version", p.getString("app_version"))
+                val event = JSONObject().put("id", id).put("n", if (ended) "crash" else "app_problem").put("t", p.optLong("at", sent)).put("p", d)
+                val body = JSONObject().put("sent", sent).put("app", app).put("list", JSONArray().put(event))
+                post(body.toString()) { status ->
+                    if (status in 200..299) taken(listOf(id))
+                    if (status == 0 || status == 429 || status >= 500) { sending = false; giveTime() }
+                    else next()
+                }
+                return
+            }
             sending = false
-            log("sent ${events.length()} without a page ($status)")
-            if (status in 200..299 || status == 400 || status == 413) taken(ids) // else they stay for the next launch
+            giveTime()
         }
+        next()
     }
 
     companion object {
+        private val SHA = Regex("[a-f0-9]{7,64}")
+        private val TRACK = Regex("[a-z][a-z0-9_-]{0,63}")
+        private val VERSION = Regex("""\d+(?:\.\d+){1,3}""")
         const val MOST = 20
         const val PATIENCE_MS = 45_000L
         const val TRAIL = 32_768
@@ -224,6 +291,12 @@ object Exits {
     fun stack(trace: String): String {
         val lines = trace.lines()
         val from = lines.indexOfFirst { it.startsWith("\"main\"") || it.trim().startsWith("backtrace:") }.takeIf { it >= 0 } ?: 0
-        return lines.drop(from + 1).takeWhile { it.isNotBlank() }.filter { it.trim().let { l -> l.startsWith("at ") || l.startsWith("#") || l.startsWith("native:") || l.startsWith("- waiting") } }.take(30).joinToString("\n") { it.trim() }
+        return lines.drop(from + 1).asSequence().takeWhile { it.isNotBlank() }.mapNotNull { line ->
+            val frame = line.trim()
+            if (JAVA.matches(frame)) frame else NATIVE.matchEntire(frame)?.let { "${it.groupValues[1]} ${it.groupValues[2]}" }
+        }.take(30).joinToString("\n").take(ProblemLog.STACK)
     }
+
+    private val JAVA = Regex("""at (?:java|android|com\.okgodoit|kotlin)\.[\w.$]+\((?:Native [Mm]ethod|Unknown Source|[\w$-]+\.(?:java|kt):\d+)\)""")
+    private val NATIVE = Regex("""(?:native: )?(#\d+ pc [a-fA-F0-9]+)\s+(?:\S*/)?(lib[\w.-]+\.so)(?:\s.*)?""")
 }

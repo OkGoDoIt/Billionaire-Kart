@@ -276,7 +276,15 @@ async function nameCases() {
     await page.keyboard.press('Enter'); await keyboard(null, null); await room(1); await wait(page, 300);
     const after = await look();
     ok(after.shown === 'Roger' && !after.typing && after.top === before.top && String(after.row) === String(before.row) && String(after.stage) === String(before.stage), `${w}×${h}: and everything is back where it was: ` + JSON.stringify([before, after]));
-    if (w === 402) { await page.reload(); await toMain(page); await room(1); await wait(page, 200); ok((await look()).shown === 'Roger', 'the name is there after a reload'); }
+    if (w === 402) {
+      // Reload now re-enters the last room. Wait for the join request before simulating its lobby reply.
+      await page.reload();
+      await page.waitForFunction(() => window.BK?.app?.online?.back && BK.app.online.pendingJoin === 'BCDF' && BK.app.menus.screen?.spec.name === 'online');
+      const restored = await page.evaluate(() => BK.app.save.roomName === 'Roger');
+      await room(1); await still();
+      const screen = await page.evaluate(() => BK.app.menus.screen.spec.name);
+      ok(restored && (await look()).shown === 'Roger', `the name is there after a reload (saved: ${restored}, screen: ${screen})`);
+    }
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
   }
   await clean(c, 'the name in a room');

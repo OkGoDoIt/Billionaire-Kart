@@ -28,6 +28,20 @@ public sealed partial class AnalyticsModel
     public List<PersonRow> PeopleRows { get; private set; } = [];
     public Dictionary<Guid, Player> PlayersById { get; private set; } = [];
     public NameBook Book { get; private set; } = new();
+    /// <summary>Pairs that may be one person, for the admin to say.</summary>
+    public List<Likeness> Alike { get; private set; } = [];
+
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostCombineAsync(Guid[] who) { await SamePerson.CombineAsync(db, who.Distinct().Take(100).ToList()); networks.Forget(); return Redirect(Back); }
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostApartAsync(Guid a, Guid b) { await SamePerson.ApartAsync(db, a, b); networks.Forget(); return Redirect(Back); }
+    /// <summary>The same view again, without the handler's name.</summary>
+    string Back => Request.Path + QueryString.Create(Here.Select(q => KeyValuePair.Create(q.Key, (string?)q.Value)));
+    /// <summary>The address's own values, so that a button comes back to the same view.</summary>
+    public Dictionary<string, string> Here => Request.Query.Where(q => q.Key != "handler" && q.Value.Count > 0).ToDictionary(q => q.Key, q => q.Value[0] ?? "");
+
+    public sealed record LeftOut(Guid Visitor, string What, string? City, DateTimeOffset Last);
+    /// <summary>What was taken for testing and is not plainly a driven browser: here to check that nobody real is among it.</summary>
+    public List<LeftOut> Tests { get; private set; } = [];
+
     /// <summary>Everyone the admin has named, whenever they were last here.</summary>
     public List<Node> Known { get; private set; } = [];
     public string Order { get; private set; } = "last";
@@ -42,11 +56,15 @@ public sealed partial class AnalyticsModel
         Order = Request.Query["order"].ToString() is { } o && Slice.PeopleOrders.ContainsKey(o) ? o : "last";
         PageNumber = int.TryParse(Request.Query["p"], out int n) ? Math.Clamp(n, 1, 10000) : 1;
         if (int.TryParse(Request.Query["stopped"], out int s) && s >= 0 && s < FunnelSteps.Count - 1) Stopped = s;
+        Net = await networks.GetAsync();   // first: it settles who is whom
         PeopleRows = await Slice.People(db, Order, (PageNumber - 1) * PeoplePerPage, PeoplePerPage, Stopped is int at ? (FunnelSteps, ByPerson, at) : null);
         var ids = PeopleRows.Select(p => p.PlayerId).OfType<Guid>().ToList();
         PlayersById = await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         Book = await NameBook.Load(db);
-        Net = await networks.GetAsync();
+        if (Stopped == null && PageNumber == 1) Alike = await Likeness.Best(db, Net, 6);
+        if (Stopped == null && PageNumber == 1)
+            Tests = (await db.AnalyticsVisits.FromSqlInterpolated($"SELECT DISTINCT ON (person_id) * FROM analytics_visits WHERE automated AND last_seen_at >= {Slice.From} AND context->>'webdriver' IS NULL AND user_agent !~* 'headless|bot|crawl|spider|playwright' ORDER BY person_id, last_seen_at DESC").AsNoTracking().ToListAsync())
+                .OrderByDescending(v => v.LastSeenAt).Take(40).Select(v => new LeftOut(v.VisitorId, $"{v.Model ?? Dimension.ByKey["device"].NameOf(v.Device ?? "")}, {(v.UserAgent?.Contains("Claude/") == true ? "the browser in Claude" : Dimension.ByKey["browser"].NameOf(v.Browser ?? ""))}", v.City, v.LastSeenAt)).ToList();
         Known = Net.People.Where(p => p.Shown.Mine).OrderByDescending(p => p.Last).ToList();
     }
 
@@ -169,6 +187,14 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
     public Guid Visitor { get; private set; }
     public int Browsers { get; private set; }
     public Player? Player { get; private set; }
+    /// <summary>Names their other devices got when they went online on their own.</summary>
+    public List<Player> OtherPlayers { get; private set; } = [];
+    public sealed record Place(Guid Visitor, AnalyticsVisit Latest, int Visits, int Races, string Why);
+    /// <summary>Each browser and app they play in, and why it is taken for theirs.</summary>
+    public List<Place> Places { get; private set; } = [];
+    public List<Likeness> Alike { get; private set; } = [];
+    /// <summary>Everyone they could be combined with, the likeliest first.</summary>
+    public List<(Node Who, string Label)> Others { get; private set; } = [];
     public List<AnalyticsVisit> Visits { get; private set; } = [];
     public List<VisitStory> Stories { get; private set; } = [];
     public List<RaceRow> Races { get; private set; } = [];
@@ -183,7 +209,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
 
     public AnalyticsVisit First => Visits[^1];
     public AnalyticsVisit Latest => Visits[0];
-    public AnalyticsVisit? Placed => Visits.FirstOrDefault(v => v.City != null) ?? Visits.FirstOrDefault(v => v.Country != null);
+    /// <summary>The visit that says best where they are: a phone carrier's address can be placed cities away.</summary>
+    public AnalyticsVisit? Placed => Visits.FirstOrDefault(v => v.City != null && v.Connection?.StartsWith("cellular") != true) ?? Visits.FirstOrDefault(v => v.City != null) ?? Visits.FirstOrDefault(v => v.Country != null);
     public Shown Shown { get; private set; }
     /// <summary>The names they typed in friends' rooms, the usual one first.</summary>
     public IReadOnlyList<TypedName> Typed { get; private set; } = [];
@@ -213,13 +240,14 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         return Enumerable.Range(0, days).Select(i => today.AddDays(i - days + 1)).Select(d => (d, by.GetValueOrDefault(d).Minutes, by.GetValueOrDefault(d).Visits)).ToList();
     }
 
-    /// <summary>The player the browser carries now; then every browser that carries that player.</summary>
+    /// <summary>Every browser and app of the person behind this one (or this online player), and the player they were last.</summary>
     async Task<(Guid? Player, List<Guid> Visitors)> WhoIs(Guid? id, Guid? player)
     {
-        var pid = player ?? (id is Guid browser ? await db.AnalyticsVisits.Where(x => x.VisitorId == browser && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync() : null);
-        var visitors = pid is Guid p ? await db.AnalyticsVisits.Where(x => x.PlayerId == p).Select(x => x.VisitorId).Distinct().Take(50).ToListAsync() : [];
-        if (id is Guid own && !visitors.Contains(own)) visitors.Add(own);
-        return (pid, visitors);
+        await SamePerson.CatchUpAsync(db);
+        var person = await db.AnalyticsVisits.Where(x => id != null ? x.VisitorId == id : x.PlayerId == player && player != null).OrderByDescending(x => x.StartedAt).Select(x => (Guid?)x.PersonId).FirstOrDefaultAsync();
+        if (person == null) return (player, []);
+        var pid = await db.AnalyticsVisits.Where(x => x.PersonId == person && x.PlayerId != null).OrderByDescending(x => x.StartedAt).Select(x => x.PlayerId).FirstOrDefaultAsync();
+        return (pid, await db.AnalyticsVisits.Where(x => x.PersonId == person).Select(x => x.VisitorId).Distinct().Take(200).ToListAsync());
     }
 
     /// <summary>The admin's own name for this person; an empty one takes it away.</summary>
@@ -240,6 +268,8 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
         Visitor = id ?? Visits[0].VisitorId;
         Browsers = visitors.Count;
         if (pid is Guid online) Player = await db.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == online);
+        var played = Visits.Select(v => v.PlayerId).OfType<Guid>().Distinct().ToList();
+        OtherPlayers = await db.Players.AsNoTracking().Where(x => played.Contains(x.Id) && x.Id != pid).OrderByDescending(x => x.LastSeenAt).ToListAsync();
 
         var ids = visitors.ToArray();
         Races = await db.Database.SqlQuery<RaceRow>($"""
@@ -266,16 +296,51 @@ public sealed class AnalyticsPersonModel(KartDb db, Settings.SettingsService set
             return new VisitStory(x, since, Story.Tell(events[x.Id].ToList(), x.StartedAt), raced[x.Id].Count(), raced[x.Id].Count(r => r.Placed && r.Place == 1));
         }).ToList();
 
-        if (Player != null) Shares = await db.Shares.AsNoTracking().Where(s => s.PlayerId == Player.Id).OrderByDescending(s => s.CreatedAt).Take(12)
+        if (Player != null) Shares = await db.Shares.AsNoTracking().Where(s => played.Contains(s.PlayerId)).OrderByDescending(s => s.CreatedAt).Take(12)
             .Select(s => new Share { Id = s.Id, TrackId = s.TrackId, CupId = s.CupId, Title = s.Title, CreatedAt = s.CreatedAt, Rank = s.Rank }).ToListAsync();
         Net = await networks.GetAsync();
         Node = Net.Of(Visitor);
+        Places = Why();
+        if (Node != null) (Alike, Others) = (await Likeness.For(db, Net, Node), Likeness.Choices(Net, Node));
         var book = await NameBook.Load(db);
         Shown = book.Of(Player, Visitor, Placed?.City, Placed?.Country);
         Typed = book.Typed(Player?.Id);
-        if (Player != null && rooms.MemberOf.TryGetValue(Player.Id, out var room))
-            await Rooms.RoomManager.WithRoom(room, r => { if (r.Find(Player.Id) is { } m) Now = (r.Code, r.IsPublic, r.IsPublic ? null : m.Name); return Task.CompletedTask; });
+        foreach (var each in played) if (rooms.MemberOf.TryGetValue(each, out var room))
+            await Rooms.RoomManager.WithRoom(room, r => { if (r.Find(each) is { } m) Now = (r.Code, r.IsPublic, r.IsPublic ? null : m.Name); return Task.CompletedTask; });
         return Page();
+    }
+
+    List<Place> Why()
+    {
+        static string? Account(AnalyticsVisit v) { using var doc = System.Text.Json.JsonDocument.Parse(v.Context); return doc.RootElement.TryGetProperty("hw", out var hw) && hw.ValueKind == System.Text.Json.JsonValueKind.Object && hw.TryGetProperty("account", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String ? a.GetString() : null; }
+        var each = Visits.GroupBy(v => v.VisitorId).Select(g => (Visitor: g.Key, All: g.ToList(), Players: g.Select(v => v.PlayerId).OfType<Guid>().ToHashSet(), Browsers: g.Select(v => v.BrowserId).OfType<Guid>().ToHashSet(), Accounts: g.Select(Account).OfType<string>().ToHashSet())).ToList();
+        var raced = Races.ToLookup(r => r.VisitId);
+        return each.Select(e =>
+        {
+            var rest = each.Where(x => x.Visitor != e.Visitor).ToList();
+            string why = rest.Count == 0 ? "" : rest.Any(x => x.Players.Overlaps(e.Players)) ? "The same online player" : rest.Any(x => x.Browsers.Overlaps(e.Browsers)) ? (e.All.Any(v => v.Standalone) ? "Added to the Home Screen from their browser" : "The same browser")
+                : rest.Any(x => x.Accounts.Overlaps(e.Accounts)) ? "The same iCloud account" : "You combined them";
+            return new Place(e.Visitor, e.All[0], e.All.Count, e.All.Sum(v => raced[v.Id].Count()), why);
+        }).OrderByDescending(p => p.Latest.LastSeenAt).ToList();
+    }
+
+    /// <summary>All of it is testing: in no figure and no list, until it is counted again.</summary>
+    public bool Testing => Visits.All(v => v.Automated);
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostTestingAsync(Guid id, bool on)
+    {
+        var (_, visitors) = await WhoIs(id, null);
+        await db.AnalyticsVisits.Where(v => visitors.Contains(v.VisitorId)).ExecuteUpdateAsync(u => u.SetProperty(v => v.Automated, on));
+        networks.Forget();
+        return Redirect(Who.Link(id));
+    }
+
+    /// <summary>The admin says who is whom. Each can be taken back: combining by separating, and the other way round.</summary>
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostSameAsync(Guid id, Guid other) { await SamePerson.CombineAsync(db, [id, other]); networks.Forget(); return Redirect(Who.Link(id)); }
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostApartAsync(Guid id, Guid other) { await SamePerson.ApartAsync(db, id, other); networks.Forget(); return Redirect(Who.Link(id) + "#same"); }
+    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostSeparateAsync(Guid id, Guid other)
+    {
+        await SamePerson.SeparateAsync(db, other); networks.Forget();
+        return Redirect(Who.Link(id));
     }
 
     static Form FormOf(string label, List<RaceRow> races)

@@ -8,12 +8,15 @@ namespace BillionaireKart.Server.Analytics;
 /// <summary>How somebody came to the game through somebody else, surest first.</summary>
 public enum Told { Link, Shared, Room, Couch, Maybe }
 
-/// <summary>One person in the network: a browser, or every browser and app that carries the same online player.</summary>
+/// <summary>One person in the network, with every browser and app known to be theirs (SamePerson.cs).</summary>
 public sealed class Node
 {
     public required Guid Id { get; init; }
     public Guid Visitor { get; init; }
+    /// <summary>The online player they were last; <see cref="Players"/> has every one, when their devices went online apart from each other.</summary>
     public Player? Player { get; init; }
+    public Guid[] Players { get; init; } = [];
+    public Guid[] Visitors { get; init; } = [];
     public DateTimeOffset First { get; init; }
     public DateTimeOffset Last { get; init; }
     public int Visits { get; init; }
@@ -22,7 +25,10 @@ public sealed class Node
     public bool Opened { get; init; }
     public string? City { get; init; }
     public string? Country { get; init; }
+    /// <summary>Their home's or work's, not a phone carrier's: half a country can share one of those.</summary>
     public string? Provider { get; init; }
+    /// <summary>What they played on last, in words.</summary>
+    public string? Device { get; init; }
     public string? Channel { get; init; }
     public int Sent { get; set; }
     public int SentOpened { get; set; }
@@ -160,7 +166,7 @@ public sealed class Network
         return t;
     }
 
-    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Channel { get; set; } }
+    sealed class PersonRow { public Guid Person { get; set; } public Guid Visitor { get; set; } public Guid[] Visitors { get; set; } = []; public Guid[] Players { get; set; } = []; public Guid? PlayerId { get; set; } public DateTimeOffset First { get; set; } public DateTimeOffset Last { get; set; } public int Visits { get; set; } public int Days { get; set; } public int Races { get; set; } public bool Opened { get; set; } public string? City { get; set; } public string? Country { get; set; } public string? Provider { get; set; } public string? Device { get; set; } public string? Channel { get; set; } }
     sealed class CameRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public string? Via { get; set; } public string? Share { get; set; } public string? Room { get; set; } }
     sealed class OwnerRow { public string Key { get; set; } = ""; public Guid Who { get; set; } public bool Sent { get; set; } }
     sealed class WeekRow { public Guid Visitor { get; set; } public DateTimeOffset At { get; set; } public double Minutes { get; set; } }
@@ -171,16 +177,17 @@ public sealed class Network
 
     public static async Task<Network> Load(KartDb db)
     {
+        await SamePerson.RefreshAsync(db);
         var net = new Network();
         var rows = await db.Database.SqlQuery<PersonRow>($"""
-            WITH ids AS (SELECT visitor_id, (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id FROM analytics_visits WHERE NOT automated GROUP BY 1),
-                 v AS (SELECT coalesce(i.player_id, i.visitor_id) AS person, i.player_id AS pid, x.* FROM analytics_visits x JOIN ids i USING (visitor_id) WHERE NOT x.automated),
+            WITH v AS (SELECT x.person_id AS person, x.* FROM analytics_visits x WHERE NOT x.automated),
                  r AS (SELECT v.person, count(*) AS n FROM analytics_events e JOIN v ON v.id = e.visit_id WHERE e.name = 'race_start' GROUP BY 1)
-            SELECT v.person AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors", (array_agg(v.pid))[1] AS "PlayerId",
+            SELECT v.person AS "Person", (array_agg(v.visitor_id ORDER BY v.started_at DESC))[1] AS "Visitor", array_agg(DISTINCT v.visitor_id) AS "Visitors", (array_agg(v.player_id ORDER BY v.started_at DESC) FILTER (WHERE v.player_id IS NOT NULL))[1] AS "PlayerId",
+                   coalesce(array_agg(DISTINCT v.player_id) FILTER (WHERE v.player_id IS NOT NULL), array[]::uuid[]) AS "Players",
                    min(v.started_at) AS "First", max(v.last_seen_at) AS "Last", count(*)::int AS "Visits", count(DISTINCT (v.started_at AT TIME ZONE 'UTC')::date) FILTER (WHERE v.opened)::int AS "Days",
                    coalesce(max(r.n), 0)::int AS "Races", bool_or(v.opened) AS "Opened",
-                   (array_agg(v.city ORDER BY v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
-                   (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL))[1] AS "Provider", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
+                   (array_agg(v.city ORDER BY coalesce(v.connection, '') LIKE 'cellular%', v.started_at DESC) FILTER (WHERE v.city IS NOT NULL))[1] AS "City", (array_agg(v.country ORDER BY v.started_at DESC) FILTER (WHERE v.country IS NOT NULL))[1] AS "Country",
+                   (array_agg(v.provider ORDER BY v.started_at) FILTER (WHERE v.provider IS NOT NULL AND coalesce(v.connection, '') NOT LIKE 'cellular%'))[1] AS "Provider", (array_agg(v.model ORDER BY v.started_at DESC) FILTER (WHERE v.model IS NOT NULL))[1] AS "Device", (array_agg(v.channel ORDER BY v.started_at))[1] AS "Channel"
             FROM v LEFT JOIN r ON r.person = v.person GROUP BY v.person ORDER BY max(v.last_seen_at) DESC LIMIT {MostPeople}
             """).ToListAsync();
         var players = await db.Players.AsNoTracking().ToDictionaryAsync(p => p.Id);
@@ -188,9 +195,9 @@ public sealed class Network
         foreach (var r in rows)
         {
             var player = r.PlayerId is Guid p ? players.GetValueOrDefault(p) : null;
-            var n = new Node { Id = r.Person, Visitor = r.Visitor, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, City = r.City, Country = r.Country, Provider = r.Provider, Channel = r.Channel };
+            var n = new Node { Id = r.Person, Visitor = r.Visitor, Visitors = r.Visitors, Players = r.Players, Player = player, Shown = names.Of(player, r.Visitor, r.City, r.Country), First = r.First, Last = r.Last, Visits = r.Visits, Days = r.Days, Races = r.Races, Opened = r.Opened, City = r.City, Country = r.Country, Provider = r.Provider, Device = r.Device, Channel = r.Channel };
             net.People.Add(n); net.ById[n.Id] = n;
-            foreach (var v in r.Visitors) net._byVisitor[v] = n;
+            foreach (var v in r.Visitors.Concat(r.Players)) net._byVisitor[v] = n;
         }
         if (net.People.Count == 0) return net;
 
@@ -399,7 +406,7 @@ public sealed class Network
             var members = g.OrderByDescending(p => p.Ties.Where(t => label.TryGetValue(t.Other(p), out int l) && l == g.Key).Sum(t => t.Closeness)).ToList();
             var set = members.ToHashSet();
             var ties = members.SelectMany(p => p.Ties).Distinct().Where(t => set.Contains(t.A) && set.Contains(t.B)).ToList();
-            var day = members.Where(m => m.Player != null).SelectMany(m => nights[m.Player!.Id]).GroupBy(n => n.Day).Select(d => (d.Key, N: d.Sum(x => x.N))).OrderByDescending(d => d.N).ToList();
+            var day = members.SelectMany(m => m.Players).SelectMany(p => nights[p]).GroupBy(n => n.Day).Select(d => (d.Key, N: d.Sum(x => x.N))).OrderByDescending(d => d.N).ToList();
             string? usual = day.Count > 0 && day[0].N >= 4 && day[0].N >= 0.35 * day.Sum(d => d.N) ? CultureInfo.InvariantCulture.DateTimeFormat.GetDayName((DayOfWeek)(day[0].Key % 7)) : null;
             foreach (var m in members) m.Group = id;
             Groups.Add(new(id++, members, ties.Sum(t => t.Races), ties.Sum(t => t.Minutes), ties.Count > 0 ? ties.Max(t => t.Last) : members.Max(m => m.Last), usual));

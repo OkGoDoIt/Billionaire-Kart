@@ -54,6 +54,8 @@ public sealed record Moment(string Key, string Label, string Group, string Match
 public sealed class PersonRow
 {
     public Guid VisitorId { get; set; }
+    /// <summary>How many browsers and apps they have played in.</summary>
+    public int Devices { get; set; }
     public Guid? PlayerId { get; set; }
     public DateTimeOffset First { get; set; }
     public DateTimeOffset Last { get; set; }
@@ -93,9 +95,9 @@ public sealed partial class Slice
         bool arrived = steps[0].Key == Moment.Arrived;
         // people: their first matching visit in the span, and everything after it
         sql.Append(people
-            ? $"a0 AS (SELECT DISTINCT ON (v.visitor_id) v.visitor_id AS who, v.visitor_id, v.id AS visit_id, v.started_at AS t, -1 AS seq, {cut} AS k FROM analytics_visits v WHERE {ArrivalWhere} ORDER BY v.visitor_id, v.started_at)"
-            : $"a0 AS (SELECT v.id AS who, v.visitor_id, v.id AS visit_id, v.started_at AS t, -1 AS seq, {cut} AS k FROM analytics_visits v WHERE {ArrivalWhere})");
-        if (arrived) sql.Append(", s0 AS (SELECT who, visitor_id, t, t AS p, seq, k FROM a0)");
+            ? $"a0 AS (SELECT DISTINCT ON (v.person_id) v.person_id AS who, v.person_id, v.id AS visit_id, v.started_at AS t, -1 AS seq, {cut} AS k FROM analytics_visits v WHERE {ArrivalWhere} ORDER BY v.person_id, v.started_at)"
+            : $"a0 AS (SELECT v.id AS who, v.person_id, v.id AS visit_id, v.started_at AS t, -1 AS seq, {cut} AS k FROM analytics_visits v WHERE {ArrivalWhere})");
+        if (arrived) sql.Append(", s0 AS (SELECT who, person_id, t, t AS p, seq, k FROM a0)");
         string from = arrived ? "s0" : "a0";
         for (int i = arrived ? 1 : 0; i < steps.Count; i++)
         {
@@ -103,13 +105,13 @@ public sealed partial class Slice
             string after = i > 0 && steps[i - 1].Key == m.Key ? ">" : ">=";
             string next = m.Key switch
             {
-                Moment.Returned => "SELECT w.started_at AS at, -1 AS seq FROM analytics_visits w WHERE w.visitor_id = f.visitor_id AND w.opened AND NOT w.automated AND w.started_at >= f.t + interval '1 day' ORDER BY w.started_at LIMIT 1",
-                Moment.Arrived => "SELECT w.started_at AS at, -1 AS seq FROM analytics_visits w WHERE w.visitor_id = f.visitor_id AND NOT w.automated AND w.started_at > f.t ORDER BY w.started_at LIMIT 1",
+                Moment.Returned => "SELECT w.started_at AS at, -1 AS seq FROM analytics_visits w WHERE w.person_id = f.person_id AND w.opened AND NOT w.automated AND w.started_at >= f.t + interval '1 day' ORDER BY w.started_at LIMIT 1",
+                Moment.Arrived => "SELECT w.started_at AS at, -1 AS seq FROM analytics_visits w WHERE w.person_id = f.person_id AND NOT w.automated AND w.started_at > f.t ORDER BY w.started_at LIMIT 1",
                 _ => people
-                    ? $"SELECT e.at, e.seq FROM analytics_events e WHERE e.visitor_id = f.visitor_id AND e.at {after} f.t AND {m.Match} ORDER BY e.at LIMIT 1"
+                    ? $"SELECT e.at, e.seq FROM analytics_visits w JOIN analytics_events e ON e.visit_id = w.id WHERE w.person_id = f.person_id AND NOT w.automated AND e.at {after} f.t AND {m.Match} ORDER BY e.at LIMIT 1"
                     : $"SELECT e.at, e.seq FROM analytics_events e WHERE e.visit_id = f.who AND e.seq {after} f.seq AND {m.Match} ORDER BY e.seq LIMIT 1",
             };
-            sql.Append($", s{i} AS (SELECT f.who, f.visitor_id, n.at AS t, f.t AS p, n.seq, f.k FROM {from} f JOIN LATERAL ({next}) n ON true)");
+            sql.Append($", s{i} AS (SELECT f.who, f.person_id, n.at AS t, f.t AS p, n.seq, f.k FROM {from} f JOIN LATERAL ({next}) n ON true)");
             from = "s" + i;
         }
         return sql.ToString();
@@ -123,7 +125,7 @@ public sealed partial class Slice
 
     /// <summary>The people who got to one step of a funnel and not to the next.</summary>
     string StoppedAt(IReadOnlyList<Moment> steps, bool people, int step) =>
-        $"WITH {Steps(steps, people, null)} SELECT visitor_id FROM s{step} WHERE who NOT IN (SELECT who FROM s{step + 1})";
+        $"WITH {Steps(steps, people, null)} SELECT person_id FROM s{step} WHERE who NOT IN (SELECT who FROM s{step + 1})";
 
     // ---- Paths ----
 
@@ -162,23 +164,20 @@ public sealed partial class Slice
         ["races"] = "coalesce(r.races, 0) DESC, p.last_at DESC", ["wins"] = "coalesce(r.wins, 0) DESC, p.last_at DESC", ["place"] = "r.place NULLS LAST, r.races DESC",
     };
 
-    /// <summary>The people behind the slice's visits, each with everything they have ever done. Browsers that carry the same
-    /// online player are one person. <paramref name="stopped"/> keeps only those a funnel lost at one step.</summary>
+    /// <summary>The people behind the slice's visits, each with everything they have ever done. Who is one
+    /// person is settled in SamePerson.cs. <paramref name="stopped"/> keeps only those a funnel lost at one step.</summary>
     public Task<List<PersonRow>> People(KartDb db, string order, int skip, int take, (IReadOnlyList<Moment> Steps, bool People, int Step)? stopped = null)
     {
         string among = stopped is { } s
-            ? $"SELECT visitor_id FROM ({StoppedAt(s.Steps, s.People, s.Step)}) q"
-            : $"SELECT v.visitor_id FROM analytics_visits v WHERE {ArrivalWhere}";
+            ? $"SELECT person_id FROM ({StoppedAt(s.Steps, s.People, s.Step)}) q"
+            : $"SELECT v.person_id FROM analytics_visits v WHERE {ArrivalWhere}";
         return db.Database.SqlQueryRaw<PersonRow>($"""
-            WITH ids AS (SELECT visitor_id, (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id FROM analytics_visits WHERE NOT automated GROUP BY 1),
-                 who AS (SELECT visitor_id, player_id, coalesce(player_id, visitor_id) AS person FROM ids),
-                 chosen AS (SELECT DISTINCT w.person FROM who w WHERE w.visitor_id IN ({among})),
-                 v AS (SELECT w.person, w.player_id, x.* FROM chosen c JOIN who w ON w.person = c.person JOIN (
-                         SELECT id, visitor_id, started_at, last_seen_at, active_seconds, opened, country, region, city, device, model, channel, source FROM analytics_visits WHERE NOT automated) x ON x.visitor_id = w.visitor_id),
-                 p AS (SELECT person, (array_agg(visitor_id ORDER BY started_at DESC))[1] AS visitor_id, (array_agg(player_id) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id,
+            WITH v AS (SELECT x.person_id AS person, x.id, x.visitor_id, x.player_id, x.started_at, x.last_seen_at, x.active_seconds, x.opened, x.country, x.region, x.city, x.device, x.model, x.channel, x.source, coalesce(x.connection, '') LIKE 'cellular%' AS roams
+                       FROM analytics_visits x WHERE NOT x.automated AND x.person_id IN ({among})),
+                 p AS (SELECT person, (array_agg(visitor_id ORDER BY started_at DESC))[1] AS visitor_id, (array_agg(player_id ORDER BY started_at DESC) FILTER (WHERE player_id IS NOT NULL))[1] AS player_id, count(DISTINCT visitor_id) AS devices,
                               min(started_at) AS first_at, max(last_seen_at) AS last_at, count(*) AS visits, count(DISTINCT (started_at AT TIME ZONE 'UTC')::date) AS days, sum(active_seconds) AS seconds,
                               (array_agg(country ORDER BY started_at DESC) FILTER (WHERE country IS NOT NULL))[1] AS country,
-                              (array_agg(region ORDER BY started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS region, (array_agg(city ORDER BY started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS city,
+                              (array_agg(region ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS region, (array_agg(city ORDER BY roams, started_at DESC) FILTER (WHERE city IS NOT NULL))[1] AS city,
                               (array_agg(device ORDER BY started_at DESC) FILTER (WHERE device IS NOT NULL))[1] AS device, (array_agg(model ORDER BY started_at DESC) FILTER (WHERE model IS NOT NULL))[1] AS model,
                               (array_agg(channel ORDER BY started_at))[1] AS channel, (array_agg(source ORDER BY started_at))[1] AS source
                        FROM v GROUP BY person),
@@ -186,7 +185,7 @@ public sealed partial class Slice
                               count(*) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial' AND r.place IS NOT NULL) AS placed,
                               count(*) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial' AND r.place = 1) AS wins, avg(r.place) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial') AS place
                        FROM v JOIN analytics_races r ON r.visit_id = v.id GROUP BY v.person)
-            SELECT p.visitor_id AS "VisitorId", p.player_id AS "PlayerId", p.first_at AS "First", p.last_at AS "Last", p.visits::int AS "Visits", p.days::int AS "Days", p.seconds::float8 AS "Seconds",
+            SELECT p.visitor_id AS "VisitorId", p.devices::int AS "Devices", p.player_id AS "PlayerId", p.first_at AS "First", p.last_at AS "Last", p.visits::int AS "Visits", p.days::int AS "Days", p.seconds::float8 AS "Seconds",
                    coalesce(r.races, 0)::int AS "Races", coalesce(r.finished, 0)::int AS "Finished", coalesce(r.placed, 0)::int AS "Placed", coalesce(r.wins, 0)::int AS "Wins", r.place::float8 AS "Place",
                    p.country AS "Country", p.region AS "Region", p.city AS "City", p.device AS "Device", p.model AS "Model", p.channel AS "Channel", p.source AS "Source", (count(*) OVER ())::int AS "Total"
             FROM p LEFT JOIN r ON r.person = p.person ORDER BY {PeopleOrders[order]}, p.visitor_id LIMIT {take} OFFSET {skip}

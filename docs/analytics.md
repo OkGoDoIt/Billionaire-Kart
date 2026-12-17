@@ -13,10 +13,10 @@ It is best effort on purpose. The game never waits on it and never fails because
 | The endpoint | `server/.../Web/Tally.cs` | `POST /api/tally`. Checks sizes and names, places each event in time, stores it. |
 | The tables | `analytics_visits`, `analytics_events` | One row per visit (a page load), one row per event. |
 | The tables | `analytics_races` (a view) | One row per race: what its start said and how its end says it went. |
-| The tables | `analytics_people` (a view) | One row per browser: how it first arrived and how much it has played since. |
+| The tables | `analytics_people` (a view) | One row per person: how they first arrived and how much they have played since. |
 | The tables | `analytics_zones` | Which country each time zone is in. |
 | The functions | `analytics_referrer`, `analytics_channel`, `analytics_source`, `analytics_back` | What sent a visit and how it arrived, worked out in the database. |
-| The tables | `room_stays`, `link_views`, `known_people` | Who was in a room and when, and the name they typed there; each time a shared result's link was asked for; the admin's own names for people. See **Who told whom**. |
+| The tables | `room_stays`, `link_views`, `known_people`, `person_links` | Who was in a room and when, and the name they typed there; each time a shared result's link was asked for; the admin's own names for people. See **Who told whom**. |
 | The page | `server/.../Pages/Admin/Analytics.cshtml`, `server/.../Analytics/Queries.cs`, `wwwroot/admin/charts.js` | The figures, a visit's event list, and a CSV download. |
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
@@ -114,7 +114,7 @@ Each row of `analytics_events` has `visit_id`, `visitor_id`, `seq` (its number w
 
 A race with a `race_start` and no `race_end` was abandoned by closing or leaving the page; its `lap` events say how far it got. The `analytics_races` view pairs each start with its end and calls such a race `closed`; its columns are `visit_id`, `visitor_id`, `at`, `track`, `mode`, `online`, `cc`, `level`, `players`, `racer`, `controls`, `laps`, `outcome` (`finished`, `quit`, `restart`, `closed`), `place`, `seconds`, `progress`, `rescues`, `walls`, `fps`, `race_no`, `career`, `humans`, `field`, `room`, `gap`, `slow`, `hits_taken`, `hits_given`, `pauses`, `quality`, `ended_at`, and `detail` (each local player's details, as sent).
 
-`analytics_people` has one row per browser: `visitor_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
+`analytics_people` has one row per person: `person_id`, `first_visit`, `first_at`, `known_before` (it had played before the analytics first saw it), the `channel`, `source`, `country`, `region`, `city`, `device`, `platform`, and `landing` of its first visit, and `visits`, `days` (different UTC days played), `seconds`, `last_at`, and `player_id` since. The title screen's background race, spectating, and autopilot runs are not counted.
 
 To record something new, call `track('some_name', { ... })` from the game. Names are lowercase with underscores; details are a small plain object. Nothing on the server needs to change.
 
@@ -146,9 +146,36 @@ The page has eleven sections, each looking at the same slice (the address's `vie
 
 ### One person
 
-`/admin/analytics/person?id=<visitor>` (or `?player=<player id>`) is everything one person has done: how they first came and who brought them, the days they played, every race in order with how they are getting on, what they play on, whom they brought, and each visit told in words (`Analytics/Story.cs`). A **person** is one browser, or every browser and app that has carried the same online player. Someone who never goes online and changes browser is two people.
+`/admin/analytics/person?id=<visitor>` (or `?player=<player id>`) is everything one person has done: how they first came and who brought them, the days they played, every race in order with how they are getting on, what they play on, whom they brought, and each visit told in words (`Analytics/Story.cs`). A **person** is every browser and app known to be the same one's; see **Who is one person**.
 
 There is no public profile page in the game. What a player has in public is their name and valuation (on the Rich List) and the results they shared, and those are what the page shows and links to. Deleting a player's data (`/admin/players`, or the player in Options) removes everything on this page.
+
+### Who is one person
+
+A **visitor** is one browser or one app. Figures about people count `person_id` on the visit, which joins the visitors of one person (`Analytics/SamePerson.cs`). Joining two different people is worse than missing a match, so only what is certain joins by itself:
+
+| What | Notes |
+|---|---|
+| The same online player | The player cookie, or the app's token. |
+| The same browser | A cookie the server sets, `bk_browser` (a random id, not readable by the page; `browser_id` on the visit). It outlives Safari clearing a site's storage after a week without a visit, which otherwise makes a returning player a new visitor. Since iOS 17.2 the game added to the Home Screen starts with a copy of Safari's cookies, so it joins the browser it was added from. |
+| The same iCloud account | `context.hw.account`, a random id of our own that the Apple apps may keep in the player's iCloud and send: the same on one person's iPhone, iPad, and Mac. It is never a Game Center id, hashed or not: App Review Guideline 4.5.3 forbids relating people by those. |
+| The admin says so | Ticked in the People list, or on a person's page. Kept in `person_links`. |
+
+Everything else is a suggestion (`Analytics/Likeness.cs`), shown in the People section and on the person's page with its reasons, and joins nothing until the admin says so. It needs a device that looks the same (screen, system, model, chip), and then counts the same provider or city, one ending where the other begins, and the same link opened. Two people who were in a room together, or played at the same moment, or are in different time zones, are never suggested. Two different devices in one home are not either: they are as likely two people as one.
+
+The admin's word outranks the rest, both ways. **Not the same** is remembered, and nothing joins those two again by itself; **Not them** takes one browser or app out of a person, and the others stay together. Deleting a player's data deletes these answers too.
+
+A phone carrier's addresses can be placed cities away (a phone in one state can show as a town in the next), so on mobile data a different city says nothing against two being one person, the same carrier says a little for it, and a person is shown where their other connections are. Nor does a shared carrier make a word-of-mouth guess.
+
+What cannot be known: a browser and an app on one iPhone share nothing until the player goes online as the same player in both or the admin combines them, and neither do two browsers on one computer. When the games are in the stores, Google Play can pass a code from the website to the app (its install referrer); Apple has nothing like it.
+
+New queries about people count `v.person_id`, never `visitor_id`. `SamePerson.CatchUpAsync` brings it up to date and runs before the admin's pages read. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
+
+### Testing is left out
+
+`automated` marks visits that are our own testing. They are stored and shown nowhere. `Analytics/Testing.cs` decides: a driven or headless browser, a simulator, a development build of an app, the browser pane in the Claude desktop app, and an app on GitHub's machines. Once one visit of a browser or app is marked, all of its visits are, earlier and later. The admin can mark anyone else (**Leave out as testing**, on their page), and take it back. The foot of the People section lists what was left out, so that nobody real is among it. The dashboard's newest players and the Players page leave out players that only tests made.
+
+A real browser that an agent drives on somebody's computer says nothing about it, and neither does a finished app run by hand on a test machine: mark those on their page.
 
 ### Who told whom
 
@@ -179,7 +206,7 @@ The steps are in `Moment.All` (`Analytics/Journeys.cs`): a label and the SQL tha
 
 How the figures are defined:
 
-- **New** is a browser's first visit, unless its save already had races. **Came back** is a visit a day or more after an earlier one began.
+- **New** is a person's first visit, unless the save already had races. **Came back** is a visit a day or more after an earlier one began.
 - **Day N** (Coming back) is the 24 hours beginning N days after a person's first visit began; only people far enough along to have had that day are counted.
 - **Still playing** and **back after a break** compare a week (or, for a span of a week or less, a day) with the one before it.
 - **New players per player** is the new people who arrived by a link the game made (a shared result or a room link) and raced, for each person who played. Above 1, the game grows by itself.

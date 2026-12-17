@@ -44,6 +44,6 @@ public sealed class IndexModel(KartDb db, RoomManager rooms, SettingsService set
         var here = Rooms.SelectMany(r => r.Members).Select(m => m.Id).ToList();
         Players = await db.Players.AsNoTracking().Where(p => here.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         Book = await NameBook.Load(db);
-        Newest = await db.Players.AsNoTracking().OrderByDescending(p => p.CreatedAt).Take(15).ToListAsync();
+        Newest = await db.Players.AsNoTracking().Where(p => p.Races > 0 || db.AnalyticsVisits.Any(v => v.PlayerId == p.Id && !v.Automated)).OrderByDescending(p => p.CreatedAt).Take(15).ToListAsync();
     }
 }

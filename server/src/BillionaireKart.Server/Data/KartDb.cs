@@ -92,6 +92,10 @@ public sealed class AnalyticsVisit
     public Guid Id { get; set; }
     /// <summary>The browser (or installed game) this came from: a random id it keeps in its own storage.</summary>
     public Guid VisitorId { get; set; }
+    /// <summary>The person behind it: every browser and app known to be the same one's has this in common (Analytics/SamePerson.cs). Figures about people count this.</summary>
+    public Guid PersonId { get; set; }
+    /// <summary>The browser itself, by a cookie the server sets. Unlike the visitor id it outlives Safari clearing a page's storage, and is copied into the game when it is added to the Home Screen. Null in an app.</summary>
+    public Guid? BrowserId { get; set; }
     /// <summary>The online player, when the browser carries a player cookie. Not a foreign key: analytics never block on it.</summary>
     public Guid? PlayerId { get; set; }
     public DateTimeOffset StartedAt { get; set; }
@@ -199,6 +203,17 @@ public sealed class KnownPerson
     public DateTimeOffset SetAt { get; set; }
 }
 
+/// <summary>The admin's own word on whether two visitors are one person. It outranks whatever the statistics say.</summary>
+public sealed class PersonLink
+{
+    public long Id { get; set; }
+    public Guid A { get; set; }
+    public Guid B { get; set; }
+    /// <summary>One person; false for two.</summary>
+    public bool Same { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
 public sealed class SettingRow
 {
     public string Key { get; set; } = "";
@@ -218,6 +233,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<RoomStay> RoomStays => Set<RoomStay>();
     public DbSet<LinkView> LinkViews => Set<LinkView>();
     public DbSet<KnownPerson> KnownPeople => Set<KnownPerson>();
+    public DbSet<PersonLink> PersonLinks => Set<PersonLink>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -284,7 +300,10 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.HasIndex(x => x.StartedAt);
             e.HasIndex(x => x.LastSeenAt);
             e.HasIndex(x => new { x.VisitorId, x.StartedAt });
+            e.HasIndex(x => new { x.PersonId, x.StartedAt });
+            e.HasIndex(x => x.BrowserId);
         });
+        b.Entity<PersonLink>(e => e.ToTable("person_links"));
         b.Entity<AnalyticsEvent>(e =>
         {
             e.ToTable("analytics_events");

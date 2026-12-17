@@ -169,7 +169,7 @@ window.BKBoot = (() => {
     } catch {}
   }
   return {
-    step, track: STARTUP.track, more: STARTUP.more,
+    step, progress: news, track: STARTUP.track, more: STARTUP.more,
     done(rest) {
       if (over) return; over = true; clearInterval(watch); step(5); lift(rest); tell({ cmd: 'app.ready' });
       setTimeout(() => { root.classList.add('go'); setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, 260); }, 140);

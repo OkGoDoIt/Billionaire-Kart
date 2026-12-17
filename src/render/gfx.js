@@ -415,6 +415,7 @@ export class Gfx {
     for (const texs of pictures.values()) {
       if ((pixels += sendAndLetGo(r, texs)) < STEP_PIXELS) continue;
       pixels = 0; r.getContext().flush();
+      globalThis.BKBoot?.progress?.();
       await breath(16);
       if (gone()) return;
     }
@@ -426,10 +427,7 @@ export class Gfx {
   async warmScene(gone) {
     const r = this.renderer;
     if (!this.views.length || gone()) return;
-    if (r.extensions.has('KHR_parallel_shader_compile')) {
-      await this.ready(this.scene);
-      if (gone()) return;
-    }
+    const parallel = r.extensions.has('KHR_parallel_shader_compile');
     const meshes = [];
     this.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) meshes.push(o); });
     const seen = new Set();
@@ -441,9 +439,19 @@ export class Gfx {
         for (const a of [...Object.values(g.attributes), g.index]) bytes += a?.array?.byteLength || 0;
       }
       if (bytes < STEP_BYTES && i + 1 - start < STEP_MESHES && i + 1 < meshes.length) continue;
-      this.prewarm(null, meshes.slice(start, i + 1));
+      const batch = meshes.slice(start, i + 1);
+      if (parallel) {
+        // compileAsync traverses its first argument for materials and takes the lighting from the scene.
+        // Give it just this batch without reparenting any of the live meshes.
+        const group = new THREE.Group();
+        group.children = batch;
+        await this.ready(group);
+        if (gone()) return;
+      }
+      this.prewarm(null, batch);
       start = i + 1; bytes = 0;
       r.getContext().flush();
+      globalThis.BKBoot?.progress?.();
       await breath();
       if (gone()) return;
     }

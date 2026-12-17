@@ -36,7 +36,7 @@ This Mac's WebKit at phone size (874 x 402 at 3x), title and then a race, offlin
 | Crypto Cove | 1,460 | 1,190 |
 | WeWork Memorial | not measured | 1,068 |
 | International Waters | not measured | 965 |
-| Davos | not measured | not measured |
+| Davos | not measured | 1,166 (1,059 with `?q=medium`) |
 
 Apple Park and Datacenter Dash are under 1.5 GB, but not comfortably.
 
@@ -63,3 +63,4 @@ Half-size sheets on phones were neither needed nor tried. If they ever are, comp
 - 16 Dec: (b) title to race, Chrome, a screenshot every 33 ms: phone 874 x 402 at 3x with touch (Datacenter Dash) and desktop 1280 x 720 (Apple Park). No dark frame (at most 1% of a frame near black, the wipe's own tiles); the wipe stays covered while the race is built (0.9 s and 1.3 s here) and opens on a whole scene with the track card. No page errors.
 - 16 Dec: (c) every texture of all 13 tracks, read back from the graphics card at 48 x 48, this branch against the same code without the fix (`claude/bug-fixes-1` at 6423aab7), Chrome at phone size. Identical on 12 tracks (47 to 195 textures each). After a lost and restored context the new build differs exactly where the old one does too (Silicon Valley 1, Crypto Cove 1, Singularity Speedway 2, Datacenter Dash 2, the last plus its live LED counter ticking). One real difference: International Waters' foam (256 x 64) is painted with `Math.random`, so each painting is a new speckle (9%); harmless, and every other repaintable texture uses a fixed seed inside its painter, so it comes back the same.
 - 16 Dec: (d) split screen, Chrome: 2 players (Datacenter Dash, Apple Park) and 4 players (Datacenter Dash, International Waters) match the build without the fix, before and after a lost and restored context; the 4 panes come back whole, signs included. Every texture sent to the card again mid-race (as a repaint does): unchanged except the live signs (LED screens, the hiring/layoffs sign), which change by design. Hidden and frozen for 6 s, then back: a race that was running is paused with its menu, Resume carries on, every texture as before (1 and 4 players). No page errors anywhere.
+- 16 Dec: (e) the Mac's WebKit at phone size, title then race, peak of the page's process: Davos 1,166 MB, Apple Park 1,392, Datacenter Dash 1,419 (all Medium, the default here). No page errors.

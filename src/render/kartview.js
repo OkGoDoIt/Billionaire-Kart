@@ -70,7 +70,7 @@ function tagPlan(cam, scene, frame) {
     let top = kv.rig.root; while (top.parent) top = top.parent;
     if (top !== scene) { if (!top.isScene) TAGS.delete(kv); continue; }   // a finished race's karts
     const tag = kv.tag;
-    if (!cam.layers.test(tag.layers)) { if (kv.kart.isPlayer) own = kv; continue; }
+    if (!cam.layers.test(tag.layers)) { own = kv; continue; }   // this pane's kart can be driven from another device
     if (!tag.visible || !kv.rig.root.visible || tag.userData.base <= 0.02) continue;
     _ts.setFromMatrixPosition(tag.matrixWorld);
     const r = tagRect(cam, _ts.x, _ts.y, _ts.z, tag.scale.x * 0.5, tag.scale.y * 0.5, { kv }, tag.center.x, tag.center.y);

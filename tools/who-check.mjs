@@ -8,9 +8,9 @@ import { nameHtml } from '../src/ui/symbols.js';
 let fails = 0;
 const RACERS = ['Elon', 'Sam', 'Zuck', 'Bezos'].map((name, i) => ({ name, color: 0x101010 * (i + 1) }));
 /** The field as "symbol first / second" for each kart. local: the devices on this screen, on the first karts. */
-const field = (local, names = null, open = false) => {
+const field = (local, names = null, open = false, shared = false) => {
   const players = local.map(device => ({ device })), karts = RACERS.map((racer, slot) => ({ racer, slot, isPlayer: slot < local.length, playerIndex: slot < local.length ? slot : -1 }));
-  return karts.map(k => whoIs(k, { karts, players, names, open }));
+  return karts.map(k => whoIs(k, { karts, players, names, open, shared }));
 };
 const says = list => list.map(w => `${w.symbol || '-'} ${w.first}${w.second ? ' / ' + w.second : ''}`).join(', ');
 const is = (what, list, want) => { const got = says(list), ok = got === want; if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n        got  ${got}\n        want ${want}`}`); };
@@ -19,8 +19,10 @@ const people = (...list) => new Map(list.map(([slot, name, away = false]) => [sl
 
 is('alone against computer drivers: nobody wears a symbol', field(['any']), '- You / Elon, - Sam, - Zuck, - Bezos');
 is('a shared screen: each player wears what they hold', field(['pad0', 'kb1', 'phone2']), 'pad P1 / Elon, kb P2 / Sam, phone P3 / Zuck, - Bezos');
+is('a shared touch screen uses the phone symbol', field(['touch', 'pad0']), 'phone P1 / Elon, pad P2 / Sam, - Zuck, - Bezos');
 ok(field(['pad0', 'kb1']).slice(0, 2).every((w, i) => w.color === PLAYER_COLORS[i]), 'and their color from the Join screen');
 is('friends and computer drivers: one symbol each, the friend\'s name first', field(['any'], people([0, 'Pilot'], [1, 'Ana'], [2, 'Bo'])), '- You / Elon, person Ana / Sam, person Bo / Zuck, robot Bezos');
+is('sharing a friends’ race: the host has a name in the other panes', field(['any'], people([0, 'Pilot'], [1, 'Nova']), false, true), 'person Pilot / Elon, person Nova / Sam, robot Zuck, robot Bezos');
 is('friends only: no symbols', field(['any'], people([0, 'Pilot'], [1, 'Ana'], [2, 'Bo'], [3, 'Cy'])), '- You / Elon, - Ana / Sam, - Bo / Zuck, - Cy / Bezos');
 is('one of them away: that kart is the computer\'s until they are back', field(['any'], people([0, 'Pilot'], [1, 'Ana', true], [2, 'Bo'], [3, 'Cy'])), '- You / Elon, robot Ana / Sam, - Bo / Zuck, - Cy / Bezos');
 is('strangers: the racer first, the preset name second', field(['any'], people([0, 'Dropout 0001'], [1, 'Thought Leader 4821']), true), '- You / Elon, person Sam / Thought Leader 4821, robot Zuck, robot Bezos');

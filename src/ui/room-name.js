@@ -42,7 +42,7 @@ export function roomName(M, { row, save, send }) {
     return name;
   };
   const tell = () => { clearTimeout(timer); timer = null; send(keep()); };
-  // The computer may offer a first name when the field is opened. Only selecting an option edits the field.
+  // The device may offer a first name when the field is opened. Only selecting an option edits the field.
   const offer = async () => {
     if (!P.has('firstName') || P.store === 'steam' || save.nameTouched || field.value) return;
     const r = await request('identity.firstName');

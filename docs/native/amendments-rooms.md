@@ -22,7 +22,9 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    error makes the button say "Try again". Event `invites.changed {invites}` replaces the list.
 3. **Capability `suggestedName`**: `BKShell.suggestedName`, a string or null, and the event `identity.changed {suggestedName}`. The page makes it one
    line of 16 characters at most. It is the player's name in friends' rooms until they type one or clear it. It is never
-   saved as their own, and never sent in a public room. Never suggest a name from Game Center. A player may still type any name they choose.
+   saved as their own, and never sent in a public room. Android and shells with game services ignore these suggestions, even before the service reports its status.
+   An optional `firstName` capability supplies `identity.firstName` on opening the empty editor. Its reply, `{name: string | null}`, is
+   a local choice that the player must select to use. Never suggest a Game Center or Steam alias. Players may still type any name they choose.
 4. **Links with `?go=`**, as `https://<site>/play?go=…` or `bkart://open/?go=…`, cold (`launchUrl`) or warm (`link.open`): `gp`, `quick`, `trial` (optional
    `&track=<id>` and `&cc=50|100|150|200`), `cup`, `howto`, `friends`, `find`, `join`, and `online`. An id that this copy does not know is left out. In a race
    the pause menu opens; the place opens if the player then leaves the race, and is forgotten if they go on with it.

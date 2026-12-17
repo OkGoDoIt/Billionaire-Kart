@@ -60,9 +60,9 @@ if (has('suggestedName')) on('identity.changed', d => { const name = tidy(d.sugg
 export function roomNameOf(save) {
   const typed = save.roomName;
   if (typed || save.nameTouched) return typed;
-  // Service aliases stay local. An older Steam shell could offer part of an alias before it answered services.status.
-  const account = P.services?.status();
-  if (P.store === 'steam' || account?.kind === 'steam' || (account?.kind === 'gamecenter' && suggested === tidy(account.alias))) return '';
+  // Old Android builds used the device name. A service can suggest an alias before its first status arrives.
+  // Only an explicit choice may use those names in a room or on a paired controller.
+  if (P.platform === 'android' || P.store === 'steam' || has('services')) return '';
   return suggested;
 }
 /** Run fn when the app suggests another name. Returns what stops it. */

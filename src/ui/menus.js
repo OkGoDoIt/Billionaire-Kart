@@ -11,11 +11,11 @@ import { itemIcon } from './hud.js';
 import { installButton, installPanel, onInstallChange, autoInstall, ROOM_RE } from './install.js';
 import { KEY_LAYOUTS, KEY_ACTIONS, keyName, bindKey, resetKeys } from '../core/keyboard.js';
 import { trialKey } from '../core/save.js';
-import { fmtTime, ordinalSuffix } from '../core/util.js';
+import { fmtTime, fmtGap, ordinalSuffix } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
 import { loadChallenge, challengeLines, verdict } from './challenge.js';
 import { track, sharing } from '../core/tally.js';
-import { coded, newCode } from '../core/links.js';
+import { newCode } from '../core/links.js';
 import P from '../platform/platform.js';
 import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
@@ -75,6 +75,34 @@ const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `
 const freeRect = (panel, { width: W, height: H }) => { const r = panel.getBoundingClientRect(); return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
 const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'Competitive', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'Ruthless', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
+// One set of line icons for mode buttons and section headings. All labels remain text.
+const icons = {
+  trophy: 'M6 3h12v5c0 5-3 7-6 7S6 13 6 8ZM6 5H2c0 5 2 7 5 7m11-7h4c0 5-2 7-5 7m-5 3v5m-5 1h10',
+  flag: 'M4 21V4m0 1c6-5 9 4 16-1v10c-7 5-10-4-16 1',
+  clock: 'M12 6a8 8 0 1 1 0 16 8 8 0 1 1 0-16ZM9 2h6m-3 0v4m6 2 2-2m-8 8 3-4',
+  globe: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
+  track: 'M5 5h12a4 4 0 0 1 0 8H7a3 3 0 0 0 0 6h12M5 3v4m14 10v4',
+  people: 'M10 4a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM2 20a8 6 0 0 1 16 0M17 5q5 3 0 6m2 4q3 1 3 5',
+  speed: 'M3 18a10 10 0 1 1 18 0M12 15l5-6M6 12l1 1m4-6v1m1 6a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
+  cpu: 'M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2ZM12 7V3m-1 0h2M8 12v3m8-3v3',
+  sound: 'M3 9h4l6-5v16l-6-5H3ZM17 9q3 3 0 6m3-9q5 6 0 12',
+  display: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm8 13v4m-4 0h8',
+  wheel: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM3 10q9-3 18 0M3 13q7 0 7 8m4 0q0-8 7-8M12 12v1',
+  info: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM12 7v.2M11 11h1v6m-1 0h2',
+};
+const icon = id => h('span', { class: 'menu-icon', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>` });
+export const sectionTitle = (id, label) => h('h3', { class: 'section-title' }, icon(id), label);
+export function selected(button, on) {
+  button.classList.toggle('sel', on);
+  button.setAttribute('aria-pressed', String(on));
+}
+export function engineCard(cc, onclick, description = null) {
+  return h('button', { class: 'card cc', 'data-f': true, 'data-cc': cc, onclick },
+    h('div', { class: 'cc-n' }, CLASSES[cc].label),
+    h('div', { class: 'cc-l' }, CLASSES[cc].name),
+    description && h('div', { class: 'cc-d' }, description),
+    h('span', { class: 'gears', 'aria-hidden': 'true' }, CC_LIST.map(n => h('i', { class: n <= cc ? 'lit' : '' }))));
+}
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
 
 /* Names that players typed, on the results and the standings: each is set a little smaller where it would not fit beside what
@@ -125,6 +153,10 @@ export class Menus {
     // a TV's sizes, also for a phone's game while it plays on one (Play on TV)
     const onTv = () => this.layer.classList.toggle('tv', P.form === 'tv' || P.display.using === 'external');
     onTv(); P.on('display', onTv);
+    // A tap already has pressed feedback. Bring the focus outline back on the first key or pad action.
+    this.layer.classList.toggle('tapping', primaryInput() === 'touch');
+    this.layer.addEventListener('pointerdown', e => this.layer.classList.toggle('tapping', e.pointerType === 'touch'));
+    this.layer.addEventListener('keydown', () => this.layer.classList.remove('tapping'));
     this.stack = []; this.screen = null; this.focusEl = null;
     this.layer.addEventListener('focusin', e => {
       const target = e.target.closest('[data-f], button');
@@ -201,6 +233,7 @@ export class Menus {
     sc.addEventListener('scroll', check, { passive: true });
     const observer = new ResizeObserver(check);
     observer.observe(sc);
+    for (const child of sc.children) observer.observe(child);
     const prevClose = def.onClose;
     def.onClose = () => { observer.disconnect(); prevClose?.(); };
   }
@@ -212,6 +245,7 @@ export class Menus {
   /** Input from keyboard or controller. */
   handle(action, device) {
     const s = this.screen; if (!s) return false;
+    this.layer.classList.remove('tapping');
     if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
     if (s.onAction && s.onAction(action, device) === true) return true;
     if (action === 'back' || action === 'pause') {
@@ -436,6 +470,7 @@ export class Menus {
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
         row, controller));
+    for (const [i, id] of ['trophy', 'flag', 'clock', 'globe'].entries()) el.querySelector('.c' + (i + 1)).append(icon(id));
     drawOnline(A.onlineState);
     drawInstall();
     shortLandscape.addEventListener('change', drawInstall);
@@ -462,7 +497,9 @@ export class Menus {
       A.flow.players = n;
       if (n === 1 && !(A.canPair() && bare())) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
     };
-    const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) }, h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
+    const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) },
+      h('span', { class: 'split-preview', 'aria-hidden': 'true' }, PLAYER_COLORS.slice(0, n).map(color => h('i', { style: `--pc:${color}` }))),
+      h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
     const head = this.header('How many players?', 'Up to four on one screen.');
     const hint = head.querySelector('p');
     // Bluetooth pairing has to be reachable even offline, before a second player can be selected.
@@ -589,18 +626,22 @@ export class Menus {
     const A = this.app, flow = A.flow, last = A.save.data.last;
     const trial = flow.mode === 'timetrial';
     flow.cc = flow.cc || (trial ? last.trialCc : last.cc); flow.level = flow.level || last.level;
-    const ccBtns = CC_LIST.map(cc => { const b = h('button', { class: 'card cc', 'data-f': true, 'data-default': cc === flow.cc, onclick: () => {
-      flow.cc = cc;
-      if (trial) { last.trialCc = cc; A.save.write(); this.open('tracks'); }
-      else { mark(); this.focus(next); }
-    } }, h('div', { class: 'cc-n' }, CLASSES[cc].label), h('div', { class: 'cc-l' }, CLASSES[cc].name), h('div', { class: 'cc-d' }, cc === 50 ? 'Gentle pace' : cc === 100 ? 'The standard' : cc === 150 ? 'Fast and frantic' : 'Growth at all costs')); b.dataset.cc = cc; return b; });
+    const ccBtns = CC_LIST.map(cc => {
+      const b = engineCard(cc, () => {
+        flow.cc = cc;
+        if (trial) { last.trialCc = cc; A.save.write(); this.open('tracks'); }
+        else { mark(); this.focus(next); }
+      }, cc === 50 ? 'Gentle pace' : cc === 100 ? 'The standard' : cc === 150 ? 'Fast and frantic' : 'Growth at all costs');
+      if (cc === flow.cc) b.dataset.default = '';
+      return b;
+    });
     if (trial) return { el: h('div', {}, this.header('Time Trial', 'Choose an engine class.'), h('div', { class: 'cards four trial-classes' }, ccBtns)) };
     const lvBtns = LEVELS.map(([id, label]) => { const b = h('button', { class: 'chip', 'data-f': true, onclick: () => { flow.level = id; mark(); } }, label); b.dataset.lv = id; return b; });
     const lvDesc = h('p', { class: 'lv-desc' });
-    const mark = () => { for (const b of ccBtns) b.classList.toggle('sel', +b.dataset.cc === flow.cc); for (const b of lvBtns) b.classList.toggle('sel', b.dataset.lv === flow.level); lvDesc.textContent = LEVELS.find(l => l[0] === flow.level)[2]; };
+    const mark = () => { for (const b of ccBtns) selected(b, +b.dataset.cc === flow.cc); for (const b of lvBtns) selected(b, b.dataset.lv === flow.level); lvDesc.textContent = LEVELS.find(l => l[0] === flow.level)[2]; };
     const next = this.btn(flow.mode === 'gp' ? 'Choose a cup' : 'Choose a track', () => { last.cc = flow.cc; last.level = flow.level; A.save.write(); this.open(flow.mode === 'gp' ? 'cups' : 'tracks'); }, { cls: 'go' });
     mark();
-    const el = h('div', {}, this.header('Engine class'), h('div', { class: 'cards four' }, ccBtns), h('h3', { class: 'sub-h' }, 'Rivals'), h('div', { class: 'chips' }, lvBtns), lvDesc, h('div', { class: 'foot' }, next));
+    const el = h('div', {}, this.header('Engine class'), h('div', { class: 'cards four' }, ccBtns), sectionTitle('cpu', 'Rivals'), h('div', { class: 'chips' }, lvBtns), lvDesc, h('div', { class: 'foot' }, next));
     return { el };
   }
 
@@ -621,12 +662,8 @@ export class Menus {
   /* ---------- single track ---------- */
   s_tracks({ pin = false } = {}) {
     const A = this.app, flow = A.flow, cc = flow.cc || A.save.data.last.cc;
-    // one screenful: at eight tracks or fewer the grid below is the plain two
-    // rows of four; past eight it takes the 'many' layout (styles/menu.css),
-    // which fits a growing roster on the same screen instead of growing a
-    // third row off the bottom; the line under the title describes the track in focus
+    // Best times belong with the caption, leaving the entire image visible.
     const head = this.header(pin ? 'Add to Home Screen' : flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
-    let focused = TRACKS.find(t => t.id === A.save.data.last.track) || TRACKS[0];
     const choose = async t => {
       if (!pin) { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); return; }
       const screen = this.screen, asked = await pinTrack(t);
@@ -636,35 +673,13 @@ export class Menus {
     const cards = TRACKS.map(t => {
       const best = A.save.bestFor(t.id, flow.mode === 'timetrial' ? trialKey(cc) : cc);
       const card = h('button', { class: 'card track', 'data-f': true, 'data-default': t.id === A.save.data.last.track, onclick: () => choose(t) },
-        h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0]), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)), h('h2', {}, t.name));
-      card.addEventListener('menufocus', () => { focused = t; sub.textContent = t.tagline || '\u00a0'; nameShare(); });
+        h('div', { class: 'track-thumb', style: t.thumb ? `background-image:url(${t.thumb})` : '' }, !t.thumb && h('span', {}, t.name[0])),
+        h('div', { class: 'track-caption' }, h('h2', {}, t.name), best?.race && h('em', { class: 'track-best' }, `Best ${fmtTime(best.race)}`)));
+      card.addEventListener('menufocus', () => { sub.textContent = t.tagline || '\u00a0'; });
       return card;
     });
-    // Share the track with the ring, named on the button (the list may have scrolled it away): the /t/<id>/ page unfurls with that track's own card and forwards into the race (#421)
-    const shareTrack = this.btn('', async () => {
-      const label = shareTrack.querySelector('.btn-label'), t = focused;
-      const { trackShareUrl } = await import('./share.js');
-      const code = newCode(), url = coded(trackShareUrl(t.id), code), told = how => track('share', { how, mode: 'track', track: t.id, code: code || undefined, via: how === 'shared' ? P.sharedWith : undefined });
-      if (P.form === 'handheld') { const { qrSvg } = await import('./qr.js'); this.showQr(await qrSvg(url)); return told('qr'); }   // a Steam Deck: for a phone
-      if (P.has('share')) {   // inside an app: its own share sheet
-        const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
-        if (how === 'shared' || how === 'cancelled' || how === 'menu') return told(how === 'menu' ? 'cancelled' : how);
-        if (how === 'copied') told(how);
-        label.textContent = how === 'copied' ? 'Link copied' : 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
-        return;
-      }
-      if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return told('shared'); } catch (e) { if (e?.name === 'AbortError') return told('cancelled'); /* no share sheet after all: fall through to the clipboard */ } }
-      let how = 'Link copied';
-      try { await navigator.clipboard.writeText(url); } catch {
-        const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = url; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch { how = 'Try again'; } ta.remove();
-      }
-      told('copied'); label.textContent = how; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
-    }, { cls: 'small' });
-    const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
-    nameShare();
-    const foot = pin ? [] : [P.form !== 'tv' && P.edition !== 'store' && shareTrack, homeScreenButton(this)].filter(Boolean);   // a track's link opens the website's game, so the App Store's edition offers none
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), foot.length > 0 && h('div', { class: 'foot' }, foot)) };
+    const shortcut = !pin && homeScreenButton(this);
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks many' }, cards, shortcut && h('div', { class: 'foot' }, shortcut))) };
   }
 
   /* ---------- pause ---------- */
@@ -672,8 +687,8 @@ export class Menus {
     const A = this.app, lost = A.padNotice();
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
     const el = h('div', {}, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
-      lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { def: true })]
-        : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
+      lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })]
+        : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       this.btn('Restart race', () => A.restartRace()), A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
@@ -710,22 +725,33 @@ export class Menus {
       const lapsDone = r.kart.lapTimes.length;
       const time = r.estimated
         ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF'), h('small', { class: 'res-best' }, `${lapsDone ? `${lapsDone} lap${lapsDone > 1 ? 's' : ''} done` : 'on lap 1'} · est. ${fmtTime(r.time)}`))
-        : h('span', { class: 'res-time' }, fmtTime(r.time), isFinite(r.bestLap) && h('small', { class: 'res-best' }, `Best lap ${fmtTime(r.bestLap).slice(0, -2)}`));
+        : h('span', { class: 'res-time' }, fmtTime(r.time), isFinite(r.bestLap) && h('small', { class: 'res-best' }, `Best lap ${fmtTime(r.bestLap)}`));
       return h('div', { class: 'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(r.racer.color)}` + (r.isPlayer ? `;--pc:${PLAYER_COLORS[r.playerIndex]}` : '') },
         h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, results.filter(x => x.isPlayer).length > 1 ? A.playerName(r.playerIndex) || `P${r.playerIndex + 1}` : 'You')),
         time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
     });
-    // The payoff strip: each human's race in numbers, from the stats the race already kept (#143).
-    const humans = results.filter(r => r.isPlayer);
-    const strips = humans.map(r => {
+    // Show each stat once, with a column per player in split-screen order.
+    const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
+    const stats = [
+      ['Hostile takeovers', 'hitsGiven'], ['Lawsuits weathered', 'hitsTaken'], ['Drifts', 'drifts'],
+      ['Boosts', 'boosts'], ['Overtakes', 'overtakes'], [`Top speed (${SPEED_UNIT})`, 'topSpeed'], ['Coins banked', 'coins'],
+    ];
+    const comparison = humans.length > 1 && h('table', { class: 'comparison' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Race stats'), humans.map(r =>
+        h('th', { scope: 'col', style: `--pc:${PLAYER_COLORS[r.playerIndex]}` }, `P${r.playerIndex + 1}`)))),
+      h('tbody', {}, stats.map(([label, key]) => h('tr', {}, h('th', { scope: 'row' }, label),
+        humans.map(r => {
+          const n = r.stats?.[key] || 0;
+          return h('td', {}, key === 'topSpeed' ? speedShown(n) : n);
+        })))));
+    const strips = humans.length === 1 && humans.map(r => {
       const s = r.stats || {}, parts = [];
       if (s.hitsGiven) parts.push(`Hostile takeovers: ${s.hitsGiven} served`);
       if (s.hitsTaken) parts.push(`Lawsuits weathered: ${s.hitsTaken}`);
       parts.push(`Drifts: ${s.drifts || 0}`, `Boosts: ${s.boosts || 0}`);
       if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
       parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
-      return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
-        h('b', {}, humans.length > 1 ? `${A.playerName(r.playerIndex) || r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
+      return h('div', { class: 'res-strip' }, h('b', {}, 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
@@ -760,7 +786,7 @@ export class Menus {
       const difference = trialBest == null ? null : Math.round(run.time * 1000) - Math.round(trialBest * 1000);
       const improved = difference < 0;
       const delta = difference == null ? null : difference === 0 ? 'Matched your best' :
-        `${(Math.abs(difference) / 1000).toFixed(3)} s ${improved ? 'faster' : 'off your best'}`;
+        `${fmtGap(Math.abs(difference) / 1000)} ${improved ? 'faster' : 'off your best'}`;
       const quickest = track.lapNames ? -1 : laps.indexOf(Math.min(...laps));
       return { leaveBy, el: h('div', {}, h('div', { class: 'panel results trial-results' },
         h('p', { class: 'trial-class' }, `Time Trial · ${CLASSES[trialCc].label}`),
@@ -786,9 +812,9 @@ export class Menus {
       recordBadges(records, i => A.playerName(i)),
       !gp && vsLine,
       h('div', { class: 'res-table' + (gp ? ' gp' : '') }, rows),
-      strips.length && h('div', { class: 'res-strips' }, strips),
-      // the winner's line and the last finisher's: each stays in one piece, side by side when both fit (three and four players' numbers need the room)
-      photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${photo.gap < 0.001 ? 'less than 0.001' : photo.gap.toFixed(3)} s`) :
+      comparison || (strips && h('div', { class: 'res-strips' }, strips)),
+      // The winner's and last finisher's lines stay in one piece.
+      photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${fmtGap(photo.gap)}`) :
       humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
         results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
       h('div', { class: 'foot' + many }, buttons)));
@@ -822,15 +848,21 @@ export class Menus {
   s_options() {
     const A = this.app, S = A.save.settings;
     const stepper = (label, key, fmt, step = 0.1, min = 0, max = 1) => {
-      const val = h('b', {}, fmt(S[key]));
-      const set = d => { S[key] = Math.round(Math.min(max, Math.max(min, S[key] + d * step)) * 100) / 100; val.textContent = fmt(S[key]); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
-      const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': `${d < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`, onclick: () => set(d) }, symbol);
-      return h('div', { class: 'opt volume' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
+      const val = h('b', { 'aria-live': 'polite' }, fmt(S[key]));
+      const meter = h('input', { class: 'meter', type: 'range', min, max, step, value: S[key], 'aria-label': label,
+        onkeydown: e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); },
+        oninput: () => set(meter.valueAsNumber) });
+      const draw = () => { meter.value = S[key]; val.textContent = fmt(S[key]); };
+      draw();
+      const set = value => { S[key] = Math.round(Math.min(max, Math.max(min, value)) * 100) / 100; draw(); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
+      const change = (d, symbol) => h('button', { 'data-f': true, 'aria-label': `${d < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`, onclick: () => set(S[key] + d * step) }, symbol);
+      return h('div', { class: 'opt volume' }, h('span', {}, label, meter), h('div', { class: 'opt-ctl' }, change(-1, '−'), val, change(1, '+')));
     };
     const cycle = (label, key, options) => {
       const val = h('b', {}, options.find(o => o[0] === S[key])?.[1] || '');
-      const set = d => { const i = options.findIndex(o => o[0] === S[key]); const n = options[(i + d + options.length) % options.length]; S[key] = n[0]; val.textContent = n[1]; A.save.write(); A.applySettings(); A.audio?.ui('move'); };
+      const set = d => { const i = options.findIndex(o => o[0] === S[key]); const n = options[(i + d + options.length) % options.length]; S[key] = n[0]; val.textContent = n[1]; if (options === onoff) row.setAttribute('aria-pressed', String(n[0])); A.save.write(); A.applySettings(); A.audio?.ui('move'); };
       const row = h('button', { class: 'opt', 'data-f': true, 'data-adjust': true, onclick: () => set(1) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, val));
+      if (options === onoff) row.setAttribute('aria-pressed', String(S[key]));
       row.addEventListener('adjust', e => set(e.detail)); return row;
     };
     // touch settings only where there is a touch screen (inside an app, the app says: never on a TV, a Deck only once touched)
@@ -842,9 +874,10 @@ export class Menus {
     // the window's own button change it too
     const fullScreenRow = () => {
       const val = h('b', {}, P.fullscreen.isOn() ? 'On' : 'Off');
-      const sync = () => { val.textContent = P.fullscreen.isOn() ? 'On' : 'Off'; };
+      const sync = () => { val.textContent = P.fullscreen.isOn() ? 'On' : 'Off'; row.setAttribute('aria-pressed', String(P.fullscreen.isOn())); };
       const set = () => { A.fullscreen(!P.fullscreen.isOn()); A.audio?.ui('move'); if (P.native) sync(); };
       const row = h('button', { class: 'opt', 'data-f': true, onclick: set }, h('span', {}, 'Full screen'), h('div', { class: 'opt-ctl' }, val));
+      sync();
       if (P.native) offs.push(P.on('window', sync));
       else { document.addEventListener('fullscreenchange', sync); offs.push(() => document.removeEventListener('fullscreenchange', sync)); }
       return row;
@@ -880,7 +913,7 @@ export class Menus {
     /* the App Store's edition: the switch for play statistics, which starts on */
     const statsRow = () => {
       const val = h('b', {}, sharing() ? 'On' : 'Off');
-      return h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+      return h('button', { class: 'opt', 'data-f': true, 'aria-pressed': String(sharing()), onclick: e => { A.shareStatistics(!sharing()); e.currentTarget.setAttribute('aria-pressed', String(sharing())); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
     };
     const store = P.edition === 'store';
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
@@ -889,21 +922,20 @@ export class Menus {
     const pageRow = (label, page) => P.has('openExternal') && P.form !== 'handheld'
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
       : (P.form === 'tv' || P.form === 'handheld') && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
+    const group = (id, name, ...rows) => h('section', { class: 'opt-group' }, sectionTitle(id, name), rows);
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
-      newVersionRow(A, offs),
-      stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
-      soundOutputRow(A) ?? outputRow(A, offs),
-      cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
-      P.has('externalDisplay') && tvRow,
-      P.fullscreen.supported && fullScreenRow(),
-      installRow(),
-      keyRow, padRow,
-      cycle('Camera shake', 'shake', onoff), vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff),
-      touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
-      store && statsRow(),
-      // only where there is something to delete, and not from a race's pause menu
-      hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
-      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)));
+      h('div', { class: 'opt-column' },
+        group('sound', 'Audio', stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct), soundOutputRow(A) ?? outputRow(A, offs)),
+        group('display', 'Display',
+          cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
+          P.has('externalDisplay') && tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
+      h('div', { class: 'opt-column' },
+        group('wheel', 'Driving', keyRow, padRow, vibRow, tricksRow, cycle('Steering assist', 'smartSteer', onoff),
+          touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff)),
+        group('info', 'Game', newVersionRow(A, offs), installRow(), store && statsRow(),
+          // Only where there is something to delete, and not from a race's pause menu.
+          hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
+          P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)))));
     // a controller connecting or leaving, a first key press, or a TV attached or detached redraws those rows in place
     offs.push(this._onHeld(live), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
@@ -1233,7 +1265,7 @@ export class Menus {
     const list = Object.values(ITEMS);
     const icon = h('img', { class: 'i-icon', alt: '' }), name = h('h2', {}), desc = h('p', { class: 'i-desc' });
     const tiles = new Map();
-    const show = it => { icon.src = itemIcon(it.id); name.textContent = it.name; desc.textContent = it.desc; for (const [id, t] of tiles) t.classList.toggle('sel', id === it.id); };
+    const show = it => { icon.src = itemIcon(it.id); name.textContent = it.name; desc.textContent = it.desc; for (const [id, t] of tiles) selected(t, id === it.id); };
     const grid = h('div', { class: 'item-grid' }, list.map((it, i) => {
       const t = h('button', { class: 'item-tile', 'data-f': true, 'data-nohover': true, 'data-default': i === 0, onclick: () => this.focus(t, false) }, h('img', { src: itemIcon(it.id), alt: '', draggable: 'false' }), (it.uses || 0) > 1 && h('em', {}, `×${it.uses}`), h('span', {}, it.name));
       t.addEventListener('menufocus', () => show(it)); tiles.set(it.id, t); return t;

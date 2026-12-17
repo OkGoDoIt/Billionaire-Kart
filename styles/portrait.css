@@ -110,14 +110,6 @@
   .card.track h2 { font-size: calc(var(--u) * 2.4); }
   .screen-tracks .menu-head p { min-height: 2.6em; }
 
-  /* options */
-  .panel.options { width: 100%; padding: calc(var(--u) * 2) calc(var(--u) * 2); }
-  .opt { min-height: calc(var(--u) * 6.8); padding: calc(var(--u) * 0.8) calc(var(--u) * 1.6); gap: calc(var(--u) * 1); }
-  .opt > span { min-width: 0; }
-  .opt-ctl { gap: calc(var(--u) * 1); }
-  .opt-ctl b { min-width: 4.6em; }
-  .opt-ctl button { width: calc(var(--u) * 6.8); height: calc(var(--u) * 6.8); }
-
   /* how to play: controls, then tips */
   .howto, .howto.touch { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 1.8); }
   .howto .panel { padding: calc(var(--u) * 1.8) calc(var(--u) * 2.2); }
@@ -168,7 +160,7 @@
   .res-name { min-width: 0; line-height: 1.15; }
   .res-name em { margin-left: 0.4em; white-space: nowrap; }
   .panel.results .res-row { font-size: calc(var(--u) * 1.9); padding-top: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
-  .panel.results .foot { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: calc(var(--u) * 1.2); }
+
   .panel.results .foot .btn { font-size: calc(var(--u) * 2.4); padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1.1); }
   .res-quote { font-size: calc(var(--u) * 1.85); }
 
@@ -196,4 +188,42 @@
   @media (min-aspect-ratio: 5/8) {
     .menu-layer, .track-card { --u: min(1.78vw, calc(var(--vh) * 0.82)); }
   }
+}
+
+@media (orientation: portrait) {
+  .res-table.gp .res-row { column-gap: calc(var(--u) * .68); }
+  .screen-items .item-layout { flex: 1 0 auto; gap: calc(var(--u) * 1.6); }
+  .screen-items .item-grid { grid-auto-rows: minmax(0, 1fr); }
+  .item-grid .item-tile { min-height: min(6.5dvh, var(--u) * 7.4); }
+}
+@media (orientation: portrait) and (max-height: 740px) {
+  .screen-setup .card.cc { padding-block: calc(var(--u) * 1.9); }
+  .screen-setup .foot { padding-top: var(--u); }
+
+  .opt { min-height: 42px; }
+  .opt-ctl button { width: 40px; }
+  .menu-screen.screen-onlineRules { padding-block: calc(var(--safe-t) + 1.4 * var(--u)) calc(var(--safe-b) + 1.4 * var(--u)); }
+  .screen-onlineRules .menu-head { margin-bottom: var(--u); }
+  .screen-onlineRules .ol-rules .card.cc { padding-block: calc(var(--u) * .72); }
+  .screen-onlineRules .ol-rules .cc-n { font-size: 23px; }
+  .screen-howto .tips { gap: .2em; }
+  .screen-howto .howto :is(.tips,.pd-half,.pd-whole,.ctl) { font-size: 13px; }
+  .screen-howto .howto .panel { padding-block: var(--u); }
+  .item-grid .item-tile img { width: calc(var(--u) * 5); height: calc(var(--u) * 5); }
+}
+@media (orientation: portrait) {
+  .comparison { margin-top: .4em; }
+  .comparison td, .comparison th { padding-block: .15em; }
+  .panel.results .foot { gap: calc(var(--u) * 1.2); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel.results .foot .btn { white-space: normal; padding-inline: .4em; }
+  .panel.results .foot .btn:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .screen-onlineRules, .screen-options { --space: clamp(5px, (var(--vh) * 100 - var(--safe-t) - var(--safe-b) - 480px) / 30, var(--u) * 1.65); }
+}
+
+@media (orientation: portrait) and (max-height: 680px) {
+  .comparison td, .comparison th { padding-block: .04em; }
+  .screen-results { padding-block: calc(var(--safe-t) + var(--u)) calc(var(--safe-b) + var(--u)); }
+  .volume .opt-ctl button { width: 36px; }
+  .opt-group { gap: 3px; }
+  .panel.results .foot { gap: var(--u); padding-top: var(--u); }
 }

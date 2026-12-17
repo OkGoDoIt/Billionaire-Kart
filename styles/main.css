@@ -8,6 +8,12 @@
   --hot: #ff4d6d;
   --sky: #38b6ff;
   --mint: #2ee6a6;
+  --surface: linear-gradient(165deg, #223768, #13224b 78%);
+  --panel: linear-gradient(155deg, #1a2c58fa, #0d193afa 75%);
+  --rim: #526ba1;
+  --muted: #c4d5fa;
+  --button-bevel: inset 0 -.13em 0 #0a174422, inset 0 .09em 0 #ffffff65;
+  --checkers: conic-gradient(#c8eaff 25%, transparent 0 50%, #c8eaff 0 75%, transparent 0);
   --display: "Luckiest Guy", "Arial Black", system-ui, sans-serif;
   --body: "Fredoka", system-ui, -apple-system, "Segoe UI", sans-serif;
   --safe-t: env(safe-area-inset-top, 0px);

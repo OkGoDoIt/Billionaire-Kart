@@ -6,6 +6,14 @@ import { Track } from '../src/track/track.js';
 import { Race } from '../src/race/race.js';
 import { RACERS } from '../src/content/racers.js';
 
+import { fmtTime, fmtGap } from '../src/core/util.js';
+
+assert.equal(fmtTime(59.96), '1:00.0');
+assert.equal(fmtTime(588.888), '9:48.9');
+assert.equal(fmtTime(null), '-:--.-');
+assert.equal(fmtGap(0.013), '13 ms');
+assert.equal(fmtGap(0.0002), 'less than 1 ms');
+
 globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false });

@@ -85,10 +85,16 @@ export function ridged(x, z, octaves = 4, seed = 0) {
   return sum / norm;
 }
 
+// Round once before splitting minutes and seconds, including at a minute boundary.
+// Only the readout changes. Finishing order and personal bests use the original time.
 export const fmtTime = t => {
-  if (t == null || !isFinite(t)) return '-:--.---';
-  const ms = Math.round(t * 1000);
-  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+  if (t == null || !isFinite(t)) return '-:--.-';
+  const tenths = Math.round(t * 10);
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`;
 };
+
+// A close finish can separate two identical clock readings.
+export const fmtGap = seconds => seconds < .001 ? 'less than 1 ms'
+  : seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(1)} s`;
 export const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 export const ordinalSuffix = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return s[(v - 20) % 10] || s[v] || s[0]; };

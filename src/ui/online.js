@@ -5,7 +5,7 @@
 
    The room is the truth: every {t:"room"} goes through route(), which shows the screen for the room's phase
    (lobby, track, race, results) and lets the screen already showing update itself in place. */
-import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST } from './menus.js';
+import { h, hex, PLAYER_COLORS, LEVELS, CC_LIST, sectionTitle, engineCard, selected } from './menus.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
@@ -1127,35 +1127,49 @@ export class Online {
       this.room.rules = rules; this.chosen.rules = { rules, code: this.room.code, at: performance.now() }; mark();
       this.conn.send({ t: 'rules', rules: { mode: rules.mode, cup: rules.cup, cc: rules.cc, level: rules.level, cpus: rules.cpus, pick: rules.pick } });
     };
-    const chip = (label, on, sub = null) => h('button', { class: 'chip', 'data-f': true, onclick: on }, label, sub && h('small', {}, sub));
-    const modeChips = [['single', 'Single races'], ['cup', 'Cup']].map(([id, label]) => [id, chip(label, () => send({ mode: id }))]);
-    const cupCards = CUPS.map(cup => [cup.id, h('button', { class: 'card cup ol-cup', 'data-f': true, style: `--cc:${hex(cup.color)}`, onclick: () => send({ mode: 'cup', cup: cup.id }) }, h('img', { class: 'cup-emblem', src: cup.emblem, alt: '' }), h('div', {}, h('h2', {}, cup.name), h('p', {}, cup.tracks.map(id => TRACK_BY_ID[id]?.name).filter(Boolean).join(' · '))))]);
-    const ccCards = CC_LIST.map(cc => [cc, h('button', { class: 'card cc', 'data-f': true, onclick: () => send({ cc }) }, h('div', { class: 'cc-n' }, CLASSES[cc].label), h('div', { class: 'cc-l' }, CLASSES[cc].name))]);
-    const cpuChips = [[true, 'On'], [false, 'Off']].map(([v, label]) => [v, chip(label, () => send({ cpus: v }))]);
-    const lvChips = LEVELS.map(([id, label]) => [id, chip(label, () => send({ level: id }))]);
-    const pickChips = [['vote', 'Everyone picks', 'The roulette decides.'], ['host', 'Host picks', null]].map(([id, label, sub]) => [id, chip(label, () => send({ pick: id }), sub)]);
-    const nearChips = [[true, 'Nearby and invited', 'Your room shows to people on the same network.'], [false, 'Invited only', null]].map(([v, label, sub]) => [v, chip(label, () => { this.near.shows = v; mark(); }, sub)]);
-    const cupsBox = h('div', { class: 'ol-cups' }, cupCards.map(([, b]) => b));
-    const lvBox = h('div', { class: 'chips lv' }, lvChips.map(([, b]) => b));
-    const pickBox = h('div', {}, h('h3', { class: 'sub-h' }, 'Track choice'), h('div', { class: 'chips ol-pick' }, pickChips.map(([, b]) => b)));
+    const choices = (list, apply) => list.map(([value, label]) =>
+      [value, h('button', { class: 'chip', 'data-f': true, onclick: () => apply(value) }, label)]);
+    const buttons = list => list.map(([, button]) => button);
+    const modeChips = choices([['single', 'Single races'], ['cup', 'Cup']], mode => send({ mode }));
+    const cupCards = CUPS.map(cup => [cup.id, h('button', { class: 'card cup ol-cup', 'data-f': true,
+      style: `--cc:${hex(cup.color)}`, onclick: () => send({ mode: 'cup', cup: cup.id }) },
+      h('img', { class: 'cup-emblem', src: cup.emblem, alt: '' }), h('h2', {}, cup.name))]);
+    const route = h('p', { class: 'cup-route', 'aria-live': 'polite' });
+    const ccCards = CC_LIST.map(cc => [cc, engineCard(cc, () => send({ cc }))]);
+    const cpuChips = choices([[true, 'On'], [false, 'Off']], cpus => send({ cpus }));
+    const lvChips = choices(LEVELS, level => send({ level }));
+    const pickChips = choices([['vote', 'Everyone picks'], ['host', 'Host picks']], pick => send({ pick }));
+    const nearChips = choices([[true, 'Nearby and invited'], [false, 'Invited only']], value => { this.near.shows = value; mark(); });
+    const group = (title, list, cls = 'chips') => h('div', { class: cls, role: 'group', 'aria-label': title }, buttons(list));
+    const cupsBox = h('div', { class: 'cup-choice' }, group('Cup', cupCards, 'ol-cups'), route);
+    const lvBox = group('CPU difficulty', lvChips, 'chips lv');
+    const pickHint = h('p'), nearHint = h('p');
+    const pickBox = h('section', {}, sectionTitle('track', 'Track choice'), group('Track choice', pickChips), pickHint);
     const mark = () => {
       const r = R();
-      for (const [id, b] of modeChips) b.classList.toggle('sel', r.mode === id);
-      for (const [id, b] of cupCards) b.classList.toggle('sel', r.cup === id);
-      for (const [cc, b] of ccCards) b.classList.toggle('sel', r.cc === cc);
-      for (const [v, b] of cpuChips) b.classList.toggle('sel', r.cpus === v);
-      for (const [id, b] of lvChips) b.classList.toggle('sel', r.level === id);
-      for (const [id, b] of pickChips) b.classList.toggle('sel', r.pick === id);
-      for (const [v, b] of nearChips) b.classList.toggle('sel', this.near.shows === v);
+      for (const [list, value] of [[modeChips, r.mode], [cupCards, r.cup], [ccCards, r.cc], [cpuChips, r.cpus],
+        [lvChips, r.level], [pickChips, r.pick], [nearChips, this.near.shows]]) {
+        for (const [id, button] of list) selected(button, value === id);
+      }
+      if (route.dataset.cup !== r.cup && CUP_BY_ID[r.cup]) {
+        route.dataset.cup = r.cup;
+        route.replaceChildren(...CUP_BY_ID[r.cup].tracks.map(id => h('span', {}, TRACK_BY_ID[id]?.name)));
+      }
+      pickHint.textContent = r.pick === 'vote' ? 'A track is drawn from everyone’s picks.' : 'You choose the track for each race.';
+      nearHint.textContent = this.near.shows ? 'Players on your network can find this room.' : 'Friends need your room code or link.';
       cupsBox.hidden = r.mode !== 'cup'; pickBox.hidden = r.mode === 'cup'; lvBox.hidden = !r.cpus;
       if (M.focusEl && M.focusEl.offsetParent === null) M.focus(modeChips[r.mode === 'cup' ? 1 : 0][1], false);
     };
     const el = h('div', {}, M.header('Rules'),
       h('div', { class: 'ol-rules' },
-        h('div', {}, h('h3', { class: 'sub-h' }, 'Format'), h('div', { class: 'chips' }, modeChips.map(([, b]) => b)), pickBox, cupsBox,
-          h('h3', { class: 'sub-h' }, 'Who can join'), h('div', { class: 'chips ol-pick' }, nearChips.map(([, b]) => b))),
-        h('div', {}, h('h3', { class: 'sub-h' }, 'Engine class'), h('div', { class: 'cards ol-cc' }, ccCards.map(([, b]) => b)),
-          h('h3', { class: 'sub-h' }, 'CPU racers'), h('div', { class: 'chips' }, cpuChips.map(([, b]) => b), lvBox))));
+        h('div', { class: 'rule-column' },
+          h('section', {}, h('div', { class: 'format-row' }, sectionTitle('flag', 'Format'), group('Format', modeChips)), cupsBox),
+          pickBox,
+          h('section', {}, sectionTitle('people', 'Who can join'), group('Who can join', nearChips), nearHint)),
+        h('div', { class: 'rule-column' },
+          h('section', {}, sectionTitle('speed', 'Engine class'), group('Engine class', ccCards, 'cards ol-cc')),
+          h('section', {}, h('div', { class: 'cpu-row' }, sectionTitle('cpu', 'CPU racers'), group('CPU racers', cpuChips)), lvBox),
+          M.btn('Done', () => M.back(), { cls: 'go', back: true }))));
     mark();
     modeChips[R().mode === 'cup' ? 1 : 0][1].dataset.default = '';
     return { el, onRoom: r => { if (r.host !== this.you) M.back(); else mark(); } };
@@ -1187,7 +1201,7 @@ export class Online {
       const me = this.mine(r);
       for (const [id, { b, dots }] of cards) {
         dots.replaceChildren(...r.members.filter(m => m.track === id).map(m => h('i', { style: `--pc:${this.colorOf(m.id, r)}` })));
-        b.classList.toggle('sel', me?.track === id);
+        selected(b, me?.track === id);
       }
     };
     const tick = () => {
@@ -1325,8 +1339,8 @@ export class Online {
     const driving = A.session?.race.players.some(k => !k.finished);   // the race goes on behind the menu, with a stand-in at the wheel
     const leave = M.btn('Leave race', () => this.leaveRace(), { cls: 'danger', sub: room?.public && driving ? 'Leaving counts as last place.' : null });
     const el = h('div', { class: 'screen-pause' }, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
-      lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), M.btn('Resume', () => A.resume(), { def: true })]   // a controller dropped out (#353): the race goes on
-        : [h('h1', {}, def?.name || 'Online'), driving && h('p', { class: 'turn-sub' }, 'Your kart is on autopilot.'), M.btn('Resume', () => A.resume(), { def: true })],
+      lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), M.btn('Resume', () => A.resume(), { def: true, cls: 'go' })]   // a controller dropped out (#353): the race goes on
+        : [h('h1', {}, def?.name || 'Online'), driving && h('p', { class: 'turn-sub' }, 'Your kart is on autopilot.'), M.btn('Resume', () => A.resume(), { def: true, cls: 'go' })],
       A.canRescue() && M.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       M.btn('Options', () => M.open('options')), leave));
     return { el, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };

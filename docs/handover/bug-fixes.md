@@ -2,10 +2,14 @@
 
 ## #495, `claude/version-one`
 
-Rooms that stay open, your own name, apps that start or say why not. Reviewed and approved. Everything passed except `app-bridge`, which ended with two failures:
+Rooms that stay open, your own name, apps that start or say why not. Reviewed and approved. Its `app-bridge` ended with two failures. **Both were faults in the check, not in the game, and both are fixed on #499** (`3fc4a5d6`):
 
-1. **"store edition: a friends' room has the field with the name typed before, sends it once..."** Everything that the message prints is right, so the part that failed is probably the count of `name` messages sent (`names.length === 1` in `tools/platform-check.mjs`). The case opens the name field and then moves the room on, which may send the name a second time. Find out whether that is the game (fix `src/ui/online.js` or `room-name.js`) or only the test.
-2. **`page.setViewportSize: ... To resize minimized/maximized/fullscreen window, restore it to normal state first`.** A browser error in the check itself, after which the rest of it did not run.
+1. The store edition's case asked for a friend's typed name after moving to a public room, which forgets typed names on purpose.
+2. The new name and pick cases ran in a browser that had gone full screen at the first tap, as GitHub's does, and then cannot be resized.
+
+The same commit fixes a small real error: a race that started while the title was still coming up threw "Cannot read properties of null (reading 'pass')".
+
+So do not merge #495 by itself: merge #499.
 
 ## #499, `claude/bug-fixes-1`
 

@@ -45,7 +45,7 @@ const exit = () => {
 const plain = (...kids) => h('div', 'pad plain', back(exit), ...kids);
 const again = () => phone.join(phone.state.code);
 const ask = (title, note) => {
-  const input = h('input', 'pad-code'), form = h('form', '', input, btn('Join', null, 'go'));
+  const input = h('input', 'pad-code'), form = h('form', '', input, btn('Pair', null, 'go'));
   Object.assign(input, { maxLength: 4, autocomplete: 'off', spellcheck: false }); input.setAttribute('autocapitalize', 'characters'); input.setAttribute('aria-label', 'Code');
   form.onsubmit = e => { e.preventDefault(); const c = codeFrom(input.value); if (c) go(c); else input.focus(); };
   return plain(out(title), note && h('p', '', note), form);
@@ -54,9 +54,9 @@ const ENDED = {
   code: () => ask('Controller code'),
   room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
     btn('Join room ' + phone.state.code, () => location.replace((P.mode === 'bundled' ? '/' : '/play') + '?go=online&room=' + phone.state.code), 'go')),
-  dropped: () => plain(out('No controller spots left'), btn('Try again', again)),
-  no_code: () => ask('No controller has that code', 'Check the four letters under the QR code.'),
-  full: () => plain(out('No controller spots left'), btn('Try again', again)),
+  dropped: () => plain(out('No open spots'), btn('Try again', again)),
+  no_code: () => ask('Code not found', 'Check the four letters under the QR code.'),
+  full: () => plain(out('No open spots'), btn('Try again', again)),
   tries: () => plain(out('Too many wrong codes'), h('p', '', 'Try again in a few minutes.')),
   left: () => plain(out('You left the race'), btn('Join again', again)),
   replaced: () => plain(out('Open in another tab'), btn('Play here', again)),

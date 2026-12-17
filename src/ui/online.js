@@ -804,7 +804,7 @@ export class Online {
       if (!found || !scanning) return;
       const c = controller ? controllerFromText(found) : roomFromText(found);
       if (!c) {
-        if (controller && roomFromText(found)) say('Room code. Choose Join a room in Online.');
+        if (controller && roomFromText(found)) say('Room code. Choose Join with a code in Online.');
         else if (!controller && controllerFromText(found)) say('Controller code. Choose Phone controllers on the main menu.');
         else say(controller ? 'That isn’t a controller code.' : 'That isn’t a room code.');
         return;

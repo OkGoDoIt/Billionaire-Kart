@@ -53,6 +53,8 @@ export function startPower(app) {
     hear(data);
   });
   refresh();
+  // A native app can wake from sleep while the page was visible the whole time.
+  on('app.resume', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { look(); pace(); }, 1000);
 }

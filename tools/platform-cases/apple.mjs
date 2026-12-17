@@ -23,9 +23,11 @@ export async function appleCases({ open, ok, posts, toMain, clean, racing }) {
       }, reduced);
     };
     await change(true, 'nominal', true);
+    await change(true, 'serious', true);
     await change(false, 'serious', true);
     await change(false, 'fair', false);
     await change(false, 'critical', true);
+    await change(true, 'critical', true);
     await change(true, 'fair', true);
     await change(false, 'nominal', false);
     ok(await page.evaluate(() => BK.session === window.__race && BK.session?.phase === 'racing' && BK.app.save.settings.quality === 'auto'),
@@ -90,6 +92,14 @@ export async function appleCases({ open, ok, posts, toMain, clean, racing }) {
     const game = await open({ phone: form === 'phone', route, shell: { caps: ['store', 'power'], replies, platform, os: platform, form } });
     await toMain(game.page);
     await game.page.waitForFunction(() => BK.gfx.thrifty);
+    if (platform === 'macos') {
+      await game.page.evaluate(() => {
+        window.__replies = { 'device.now': { ok: true, value: { lowPower: false, thermal: 'nominal' } } };
+        window.__deliver({ v: 1, ev: 'app.resume', data: { reason: 'suspend' } });
+      });
+      await game.page.waitForFunction(() => !BK.gfx.thrifty);
+      ok(await game.page.evaluate(() => !document.hidden), 'Mac refreshes power when waking without a page visibility change');
+    }
     await game.page.evaluate(() => {
       const a = BK.app;
       a.motionNeedsTap = false;

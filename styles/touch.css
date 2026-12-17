@@ -45,6 +45,12 @@
    Top-centre belongs to the race feed, and at the start line it is where the gantry shows the track's name. */
 .tc-pause { --hu: min(1vh, 0.5625vw); position: absolute; right: calc(max(var(--hu) * 2.4, 10px) + var(--safe-r) + var(--hu) * 28.5); top: calc(max(var(--hu) * 2.4, 10px) + var(--safe-t)); pointer-events: auto; width: calc(var(--hu) * 12); height: calc(var(--hu) * 12); min-width: 44px; min-height: 44px; border-radius: 50%; border: calc(var(--hu) * 0.7) solid var(--ink); background: rgba(255,255,255,0.85); font-family: var(--display); font-size: calc(var(--hu) * 4.6); color: var(--ink); padding: 0; opacity: 0.8; }
 
+/* A shared screen puts these under the local driver's HUD, which follows the pane on rotation. */
+.hud .tc { --b: min(1cqw, 2cqh); --r: max(46px, 15cqmin); }
+.hud .tc-zone, .hud .tc-pause { pointer-events: auto; }
+.hud .tc-pause { --hu: var(--u); font-size: max(16px, calc(var(--hu) * 4.6)); }
+.hud.hud-nomap .tc-pause { right: var(--edge); }
+
 /* HUD rearranged so nothing sits under the thumbs */
 .hud.hud-touch .hud-bl { left: calc(var(--edge) + var(--safe-l) + calc(var(--u) * 20)); bottom: auto; top: calc(var(--edge) + var(--safe-t)); }
 .hud.hud-touch .hud-pill { font-size: calc(var(--u) * 4.4); }

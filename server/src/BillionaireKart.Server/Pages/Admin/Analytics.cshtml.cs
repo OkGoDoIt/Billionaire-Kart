@@ -56,7 +56,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
     public List<Finding> Findings { get; } = [];
     public List<ErrorRow> Errors { get; private set; } = [];
     public List<VisitRow> Latest { get; private set; } = [];
-    public bool Empty => Now.Visits == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
+    public bool Empty => Now.Visits == 0 && Now.Races == 0 && NetPeople.Count == 0 && PeopleRows.Count == 0 && FunnelRows.All(r => r.N == 0);
 
     /// <summary>The dimensions not already narrowed to one value: the ways the slice can still be cut.</summary>
     public IEnumerable<Dimension> Open => Dimension.All.Where(d => !Filters.ContainsKey(d.Key));
@@ -70,25 +70,27 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
         By = Open.FirstOrDefault(d => d.Key == by) ?? Open.FirstOrDefault(d => d.Key != "track") ?? Open.First();
         Sort = sort is "people" or "visits" or "finished" or "quit" or "place" or "time" or "fps" ? sort : "";
 
-        // whole hours or days, the last one still filling: 24 hours by the hour, a year by the week, the rest by the day
+        // A rolling 24 hours. Longer ranges follow calendar days, with the last day still filling.
         var now = DateTimeOffset.UtcNow;
         Step = Days == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromDays(Days == 365 ? 7 : 1);
-        int steps = Days == 1 ? 24 : Days == 365 ? 52 : Days;
-        var lastStart = Days == 1 ? new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero) : new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
-        var from = lastStart - Step * (steps - 1);
+        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var from = Days == 1 ? now.AddDays(-1) : today - Step * (Days == 365 ? 51 : Days - 1);
         Slice = new Slice(from, now, Filters);
     }
 
     public async Task OnGetAsync(int days = 30, string? by = null, string? sort = null, string? view = null)
     {
         ReadState(days, by, sort, view);
-        await SamePerson.CatchUpAsync(db);
+        // The overview can be reloaded as soon as another device reports its player or account.
+        if (View.Length == 0) await SamePerson.RefreshAsync(db);
+        else await SamePerson.CatchUpAsync(db);
         var span = Step * (Days == 1 ? 24 : Days == 365 ? 52 : Days);
         var before = Slice.Over(Slice.From - span, Slice.To - span);   // the same span, one span earlier, cut off at the same time of day
         Earlier = before;
 
         var lately = DateTimeOffset.UtcNow.AddSeconds(-150);   // the game says it is still open once a minute while it is on screen
-        PlayingNow = await db.AnalyticsVisits.CountAsync(v => !v.Automated && v.Opened && v.LastSeenAt > lately);
+        PlayingNow = await db.AnalyticsVisits.Where(v => !v.Automated && v.Opened && v.LastSeenAt > lately)
+            .Select(v => v.PersonId).Distinct().CountAsync();
         Now = await Slice.Totals(db);
         Before = await before.Totals(db);
         Series = await Slice.Series(db, Step);
@@ -126,7 +128,7 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
     List<Figures> Sorted(List<Figures> rows) => (Sort switch
     {
-        "people" => rows.OrderByDescending(r => r.People),
+        "people" => rows.OrderByDescending(r => r.PeopleRacing),
         "visits" => rows.OrderByDescending(r => r.Visits),
         "finished" => rows.OrderByDescending(r => r.FinishRate ?? -1),
         "quit" => rows.OrderByDescending(r => r.QuitRate ?? -1),
@@ -181,8 +183,9 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
                 Findings.Add(new(slow.Fps < 40, $"{Plural(Dimension.ByKey["device"].NameOf(fast.Value))} run at {fast.Fps:0} frames a second; {Plural(Dimension.ByKey["device"].NameOf(slow.Value)).ToLowerInvariant()} at {slow.Fps:0}."));
         }
 
-        if (Series.Count > 2 && Series.MaxBy(b => b.People) is { People: > 0 } peak && peak.People >= 2 * Series.Average(b => b.People))
-            Findings.Add(new(false, $"The busiest {(Days == 1 ? "hour" : Days == 365 ? "week" : "day")} was {BucketName(peak.At)}, with {Fmt.People(peak.People)}."));
+        if (Series.Count > 2 && Series.MaxBy(b => b.PeopleRacing) is { PeopleRacing: > 0 } peak &&
+            peak.PeopleRacing >= 2 * Series.Average(b => b.PeopleRacing) && Series.Count(b => b.PeopleRacing == peak.PeopleRacing) == 1)
+            Findings.Add(new(false, $"The busiest {(Days == 1 ? "hour" : Days == 365 ? "week" : "day")} was {BucketName(peak.At)}, with {Fmt.People(peak.PeopleRacing)}."));
 
         if (Errors.Count > 0)
             Findings.Add(new(true, $"{Fmt.Count(Errors.Sum(e => e.Times))} script {(Errors.Sum(e => e.Times) == 1 ? "error" : "errors")} reached players.", "See them", "#errors"));
@@ -190,9 +193,9 @@ public sealed partial class AnalyticsModel(KartDb db, Networks networks) : PageM
 
     static string Plural(string noun) => noun.EndsWith('s') ? noun : noun + "s";
 
-    public string BucketName(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("MMM d, HH:00", CultureInfo.InvariantCulture)
+    public string BucketName(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture)
         : Days == 365 ? "the week of " + t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture) : t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
-    string AxisLabel(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("HH:00", CultureInfo.InvariantCulture) : t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
+    string AxisLabel(DateTimeOffset t) => Days == 1 ? t.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture) : t.UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture);
 
     /// <summary>The chart's data, as the charts script reads it: this span's people beside the span before.</summary>
     public string TrendJson(Func<Bucket, double> figure, string name, string format = "count") => JsonSerializer.Serialize(new

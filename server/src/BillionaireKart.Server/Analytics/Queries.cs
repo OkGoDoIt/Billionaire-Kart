@@ -76,8 +76,11 @@ public sealed class Figures
 {
     public string Value { get; set; } = "";
     public int Visits { get; set; }
+    /// <summary>Distinct people who opened the game, including those who stayed in the menus.</summary>
     public int People { get; set; }
-    /// <summary>Visits by a browser that had been before.</summary>
+    /// <summary>Distinct people who started a matching race during the span, even on an earlier visit.</summary>
+    public int PeopleRacing { get; set; }
+    /// <summary>Visits by a person who had been before.</summary>
     public int BackVisits { get; set; }
     public double MedianSeconds { get; set; }
     public int Races { get; set; }
@@ -101,7 +104,7 @@ public sealed class Figures
 public sealed class Bucket
 {
     public DateTimeOffset At { get; set; }
-    public int People { get; set; }
+    public int PeopleRacing { get; set; }
     /// <summary>People on their first visit.</summary>
     public int NewPeople { get; set; }
     public int Visits { get; set; }
@@ -207,18 +210,18 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
                """
             : $"""
                vs AS (SELECT {key} AS k, v.id AS visit_id, v.person_id, v.active_seconds, {back} AS back FROM analytics_visits v WHERE {VisitWhere}),
-               rs AS (SELECT {key} AS k, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps FROM {RaceFrom} WHERE {RaceWhere})
+               rs AS (SELECT {key} AS k, v.person_id, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps FROM {RaceFrom} WHERE {RaceWhere})
                """;
         return db.Database.SqlQueryRaw<Figures>($"""
             WITH {sets}
             SELECT coalesce(a.k, b.k) AS "Value",
                    coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "BackVisits", coalesce(a.median, 0)::float8 AS "MedianSeconds",
-                   coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
+                   coalesce(b.people, 0)::int AS "PeopleRacing", coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
                    coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
             FROM (SELECT k, count(*) AS visits, count(DISTINCT person_id) AS people, count(*) FILTER (WHERE back) AS back,
                          percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS median
                   FROM vs GROUP BY k) a
-            FULL JOIN (SELECT k, count(*) AS races,
+            FULL JOIN (SELECT k, count(DISTINCT person_id) AS people, count(*) AS races,
                          count(*) FILTER (WHERE outcome = 'finished') AS finished, count(*) FILTER (WHERE outcome = 'quit') AS quit, count(*) FILTER (WHERE outcome = 'restart') AS restarted,
                          count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place IS NOT NULL) AS placed,
                          count(*) FILTER (WHERE outcome = 'finished' AND mode <> 'timetrial' AND place = 1) AS wins,
@@ -235,13 +238,13 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     /// seconds, so a day is always 24 hours whatever time zone the database session is in.</summary>
     public Task<List<Bucket>> Series(KartDb db, TimeSpan step) => db.Database.SqlQueryRaw<Bucket>($"""
         WITH steps AS (SELECT @from + make_interval(secs => n * @step) AS d FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
-             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits, count(DISTINCT v.person_id) AS people,
+             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits,
                            count(*) FILTER (WHERE v.back) AS back, count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS fresh,
                            percentile_cont(0.5) WITHIN GROUP (ORDER BY v.active_seconds) AS median
                     FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1),
-             rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
+             rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(DISTINCT v.person_id) AS people, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
                     FROM {RaceFrom} WHERE {RaceWhere} GROUP BY 1)
-        SELECT steps.d AS "At", coalesce(vs.people, 0)::int AS "People", coalesce(vs.fresh, 0)::int AS "NewPeople", coalesce(vs.visits, 0)::int AS "Visits", coalesce(vs.back, 0)::int AS "BackVisits",
+        SELECT steps.d AS "At", coalesce(rs.people, 0)::int AS "PeopleRacing", coalesce(vs.fresh, 0)::int AS "NewPeople", coalesce(vs.visits, 0)::int AS "Visits", coalesce(vs.back, 0)::int AS "BackVisits",
                coalesce(vs.median, 0)::float8 AS "MedianSeconds", coalesce(rs.races, 0)::int AS "Races", coalesce(rs.finished, 0)::int AS "Finished"
         FROM steps LEFT JOIN vs ON vs.d = steps.d LEFT JOIN rs ON rs.d = steps.d
         ORDER BY 1

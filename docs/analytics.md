@@ -31,7 +31,7 @@ A visit that never got past the front page has `opened` false. It is in the funn
 
 ## What a visit records
 
-A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). The browser keeps a random **visitor** id in its own storage, so visits by the same browser can be counted as one person; the installed game on an iPhone has its own storage, so it counts as another. When the browser has an online player's cookie, the visit also carries that player's id.
+A visit is one stretch of play: a page load, or a return to a game left open after 30 minutes or more off screen (the usual rule for a session; such a visit's `landing` is `resume`, and so is that of a page that reloaded itself for a new version). A browser or app keeps a random **visitor** id in its own storage. Several visitors can belong to one person (see **Who is one person**). When the browser has an online player's cookie, the visit also carries that player's id.
 
 Columns on `analytics_visits`: `started_at`, `last_seen_at`, `active_seconds` (time on screen), `events` (how many were stored), `automated` (a test browser or crawler; left out of the admin's figures), `standalone` (the installed game), `build` (the commit, live site only), `platform` (`ios`, `android`, `desktop`), `browser`, `device` (`phone`, `tablet`, `desktop`), `language`, `landing` (`home`, `room`, `challenge`, `track-page`), `referrer`, `referrer_host`, `utm_source`, `utm_medium`, `utm_campaign`, `user_agent`, and `context`.
 
@@ -123,11 +123,12 @@ To record something new, call `track('some_name', { ... })` from the game. Names
 
 `/admin/analytics` shows one **slice** of the data: a span of time (24 hours to a year), narrowed by whatever has been clicked. Everything on it is for that slice, beside the same span before it.
 
-- The top says it in words: how many people played, how that compares, and what stands out (where visits are lost, the track with the most quitters, a slow device, new errors).
+- **People who raced** counts distinct people who started a matching race in the span, including unfinished races and races on visits that began earlier. The comparison, chart, and breakdown count each person once per span, time bucket, or row. A person can appear in several hours and still count once for the day.
+- **Visits** counts visits that began in the span and shows how many distinct people made them, including anyone who stayed in the menus. The funnel still counts each visit. The live count includes each person with the game open once.
 - Clicking a track card, a bar, or a table row narrows the whole page to that value; the chips under the heading show what it is narrowed to, and their ✕ widens it again. Narrowed to one track, the page adds where its races were given up and where players placed.
 - **Break it down** cuts the slice by any dimension (track, racer, mode, engine class, CPU skill, controls, device, browser, how the visitor arrived, the linking site, new or returning, and more), with the same columns for each; a heading sorts by it.
 - The address holds the whole state (`?days=30&track=davos&device=phone&by=racer&sort=quit`), so a view can be bookmarked.
-- Days are UTC. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
+- The 24-hour view compares the last 24 hours with the preceding 24. Longer ranges use UTC days. A quit rate is called out at 20% once a track has 20 races (`AnalyticsModel`).
 
 The page has eleven sections, each looking at the same slice (the address's `view`):
 
@@ -170,7 +171,7 @@ A phone carrier's addresses can be placed cities away (a phone in one state can 
 
 What cannot be known: a browser and an app on one iPhone share nothing until the player goes online as the same player in both or the admin combines them, and neither do two browsers on one computer. When the games are in the stores, Google Play can pass a code from the website to the app (its install referrer); Apple has nothing like it.
 
-New queries about people count `v.person_id`, never `visitor_id`. `SamePerson.CatchUpAsync` brings it up to date and runs before the admin's pages read. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
+New queries about people count `v.person_id`, never `visitor_id`. The overview refreshes these links on every load. Other analytics sections reuse them for up to 20 seconds. A visitor that turns out to be a simulator or a test browser is left out from its first visit on.
 
 ### Testing is left out
 

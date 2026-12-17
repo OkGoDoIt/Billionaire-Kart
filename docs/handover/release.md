@@ -72,3 +72,7 @@ Build 1719 from 338bdd7e is valid and in internal beta testing for iOS (iPhone a
 
 - [#524](https://github.com/OkGoDoIt/Billionaire-Kart/pull/524) added the track flyover before the online countdown. The iOS and Mac TestFlight uploads both use [0298c0c4](https://github.com/OkGoDoIt/Billionaire-Kart/commit/0298c0c403934cce7bcf051a194fcecf45bb203d) and race version `1f24e177c03643`.
 - Keep the previous race version as well. Players on 1980 and 1984 need matching builds to share a room in the Apple apps. The App Store selections remain on 1980.
+
+## TestFlight 1986
+
+- [#525](https://github.com/OkGoDoIt/Billionaire-Kart/pull/525) changed the touch controls and paired phone. The iOS and Mac builds from [9f1e96b4](https://github.com/OkGoDoIt/Billionaire-Kart/commit/9f1e96b4d7d27c7c31215a5e8d29dbdc31f1bef0) use race version `1a87474db3da67`. Keep 1984 as well so people can still play online before updating.

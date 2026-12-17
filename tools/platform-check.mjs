@@ -488,11 +488,12 @@ async function servicesCases() {
     ok(st.some(s => s.screen === 'racers' && s.mode === 'timetrial') && st.some(s => s.screen === 'race' && s.mode === 'timetrial') && st.some(s => s.screen === 'results' && s.mode === 'timetrial'),
       'W6 app.state: racer select, the race, and the results say timetrial');
     // the same rule refuses: under the floor, another class, no completed time
+    // Use a separate racer for the board cases. A finish still counts even when the time is not eligible.
     const refused = await page.evaluate(async () => {
       const S = BK.app.services, m = await import('/src/content/achievements.js'), n0 = window.__posts.length;
       m.TRIAL_FLOOR_MS['apple-park'] = 68000;
       const sess = cc => ({ config: { trackId: 'apple-park', cc, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } });
-      const line = time => [{ isPlayer: true, racer: { id: 'elon' }, time }];
+      const line = time => [{ isPlayer: true, racer: { id: 'bezos' }, time }];
       S.raceDone(sess(150), line(40.2));            // under the floor
       S.raceDone(sess(100), line(100));             // another class
       S.raceDone(sess(150), []);                     // no completed time
@@ -503,7 +504,7 @@ async function servicesCases() {
     // signed out, the app hears of it too: it keeps the time for the player
     const out = await page.evaluate(() => {
       const S = BK.app.services, n0 = window.__posts.length; S.signedIn = false;
-      S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [{ isPlayer: true, racer: { id: 'elon' }, time: 100 }]);
+      S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [{ isPlayer: true, racer: { id: 'bezos' }, time: 100 }]);
       S.signedIn = true; return window.__posts.splice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
     });
     ok(out === '100000', 'W6 Time Trial board, signed out: the time is handed to the app all the same: ' + out);
@@ -550,6 +551,7 @@ async function servicesCases() {
     d = await page.evaluate(() => BK.app.save.data);
     const res = await page.evaluate(() => BK.app.menus.screen?.spec.params?.results?.map(r => `${r.racer.id}:${r.rank}${r.estimated ? '?' : ''}`).join(' '));
     ok(achKeys(d).includes('board_meeting') && achKeys(d).includes('long_term_thinking'), 'W6 split screen (player 2 last of four): board_meeting and long_term_thinking: ' + res);
+    ok(d.stats['racer:bezos'] === 4, 'W6 three ineligible times and one signed-out finish count locally, the empty result does not');
     ok(d.stats['racer:elon'] === 2 && d.stats['racer:zuck'] === 1 && d.stats['racer:sam'] === 1, 'W6 racers finished with, per racer, as numeric stats: ' + extraKeys(d).filter(k => k.startsWith('racer:')).map(k => k + '=' + d.stats[k]).join(' '));
     list = await posts(page);
     const u = list.filter(m => m.cmd === 'achievement.unlock').map(m => m.args.id);

@@ -4,8 +4,8 @@
 
 - **Goal:** the iPhone app must not die while a race is being built. Roger: "we got through to the part where we selected the track and then when the race started the entire game crashed and restarted, at least for me." It was an online race on Datacenter Dash, iPhone 17, App Store edition from TestFlight (build 1550). His friend, in Safari, raced on.
 - **Cause:** very likely memory. Not proven on his phone, which kept no report. The code is shared, so the website has the same weakness.
-- **The fix works in measurement and is not yet safe to ship.** Last commit: `ac8aea4d`. The agent working on it stopped in the middle of its checks.
-- **Next step:** merge `main` in (after #495 and #499, which also change `src/ui/online.js`; on 16 December there was no conflict), then do the checks below.
+- **Checks (a) to (d) pass; every track is under 1.5 GB offline (highest 1,419 MB); online Datacenter Dash is not: 1,511 to 1,580 MB (2,491 before the fix).** Nothing that players see changed. Ready for Roger to decide; no pull request opened.
+- **Next step:** Roger decides whether to ship as is. If the online peak must come down first: find what the online start keeps in the JavaScript heap that the offline one does not (see the last entry). Then `npm test`, a pull request, and `apps/store-versions.json` (Left to do, 6 and 7).
 
 ## Left to do
 
@@ -36,7 +36,7 @@ This Mac's WebKit at phone size (874 x 402 at 3x), title and then a race, offlin
 | Crypto Cove | 1,460 | 1,190 |
 | WeWork Memorial | not measured | 1,068 |
 | International Waters | not measured | 965 |
-| Davos | not measured | not measured |
+| Davos | not measured | 1,166 (1,059 with `?q=medium`) |
 
 Apple Park and Datacenter Dash are under 1.5 GB, but not comfortably.
 
@@ -55,3 +55,15 @@ Half-size sheets on phones were neither needed nor tried. If they ever are, comp
 - WebKit also ends every page after the GPU process has crashed three times in a short time, which looks the same. Not ruled out.
 - The new smoke textures of #486 are too small to matter.
 - Two textures on Datacenter Dash differ after a forced context loss in the old build as well.
+
+## Checks (newest last)
+
+- 16 Dec: merged `origin/claude/bug-fixes-1` (no conflict; `src/ui/online.js` read: `_onTurn` is gone on both sides, the staged start is intact).
+- 16 Dec: (a) `npm run test:race` passes; `boot-check` passes (race running after 4.1 s, split screen ok).
+- 16 Dec: (b) title to race, Chrome, a screenshot every 33 ms: phone 874 x 402 at 3x with touch (Datacenter Dash) and desktop 1280 x 720 (Apple Park). No dark frame (at most 1% of a frame near black, the wipe's own tiles); the wipe stays covered while the race is built (0.9 s and 1.3 s here) and opens on a whole scene with the track card. No page errors.
+- 16 Dec: (c) every texture of all 13 tracks, read back from the graphics card at 48 x 48, this branch against the same code without the fix (`claude/bug-fixes-1` at 6423aab7), Chrome at phone size. Identical on 12 tracks (47 to 195 textures each). After a lost and restored context the new build differs exactly where the old one does too (Silicon Valley 1, Crypto Cove 1, Singularity Speedway 2, Datacenter Dash 2, the last plus its live LED counter ticking). One real difference: International Waters' foam (256 x 64) is painted with `Math.random`, so each painting is a new speckle (9%); harmless, and every other repaintable texture uses a fixed seed inside its painter, so it comes back the same.
+- 16 Dec: (d) split screen, Chrome: 2 players (Datacenter Dash, Apple Park) and 4 players (Datacenter Dash, International Waters) match the build without the fix, before and after a lost and restored context; the 4 panes come back whole, signs included. Every texture sent to the card again mid-race (as a repaint does): unchanged except the live signs (LED screens, the hiring/layoffs sign), which change by design. Hidden and frozen for 6 s, then back: a race that was running is paused with its menu, Resume carries on, every texture as before (1 and 4 players). No page errors anywhere.
+- 16 Dec: (e) the Mac's WebKit at phone size, title then race, peak of the page's process: Davos 1,166 MB, Apple Park 1,392, Datacenter Dash 1,419 (all Medium, the default here). No page errors.
+- 16 Dec: (e) four races in a row in one page, no reload (Datacenter Dash, Apple Park, Mars Colony, Datacenter Dash): peaks 1,418, 1,342, 1,405, 1,155 MB; nothing builds up; back at the main menu after 9 s the page holds 746 MB. No page errors.
+- 16 Dec: (e) online, local server (a port 52xx is taken as a development server, no code change), a friends' room with a second player in Chrome, the vote, Datacenter Dash: peaks 1,580, 1,511, 1,575 MB (offline, same page and server: 1,408 and 1,389). The peak is not in the build: staging ends near 1,380 MB, then the process grows by about 200 MB within 100 ms of the reveal and drops by 240 MB at once, which looks like uncollected garbage. On the card and in canvases the two starts hold the same at that moment (276 MB of textures, 17 to 20 canvases), and nothing new is sent or compiled after the build, so the extra online is JavaScript heap. A 120 ms pause under the cover after the warm-up did not help (1,540 and 1,558) and was taken out. No page errors.
+- 16 Dec: loading Datacenter Dash, from the press to the race on screen, four runs each, this Mac's WebKit at phone size: 1,842 ms before, 2,115 ms after. Reviewed and opened as a pull request, on top of #499.

@@ -9,8 +9,8 @@ Roger publishes under his own Apple account. iPhone, iPad, and a native Mac app,
 **Done:** the App Store edition (altered names and no logos; only Apple jokes changed besides), listing text (`apps/apple/AppStore/listing.md`), achievement art, Game Center files, signed archives, TestFlight with `apps/apple/scripts/testflight.mjs`, and store pictures: eight each for iPhone, iPad, and Mac, not uploaded and not in the repository (private handover folder, `store-screenshots/`).
 
 **Left, in this order**
-1. #495 and #499 live ([bug-fixes.md](bug-fixes.md)).
-2. The memory fix live ([race-memory.md](race-memory.md)). The submission waits for it.
+1. #499 live, which contains #495 ([bug-fixes.md](bug-fixes.md)).
+2. The memory fix, #500, live ([race-memory.md](race-memory.md)), and proven by a race on Datacenter Dash online on a real iPhone. The submission waits for it.
 3. Crash and problem reports live ([problem-reports.md](problem-reports.md)). Roger wants them before he shares the game widely.
 4. Builds for all three from that one commit, on `apps/store-versions.json` (`appstore` and `macappstore`), deployed before release.
 5. Upload the pictures and the listing. Look at two things first: some trackside boards are cut at the edge, and the signs "Hoover Tower" and "Sand Hill Rd" are real places.

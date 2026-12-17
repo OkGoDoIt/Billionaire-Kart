@@ -126,9 +126,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var stoppedAt = 0L
     private var foreground = false
-    /** The page has been sent app.pause {inactive} and not yet the matching app.resume: each pair is sent once, however
-        many of [PauseWhy] come and go in between. */
-    private var inactivePaused = false
+    /** Window focus and sound share one inactive pause. Only the last reason ending can wake the page. */
     private val pauseWhy = mutableSetOf<PauseWhy>()
     /** The player does not see the game (onPause, or the shade or a dialog has the window's focus), or must not hear it
         (a call, headphones pulled out). */
@@ -560,15 +558,17 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
                 shell.onMessage(cmd, args.optString("reason") + " " + args.optString("detail"))
-                if (cmd == "app.ready") {
-                    // A call or the shade may have arrived before there was a page to pause.
+                // A reload can have an old document-start snapshot. Send the current state at hello, before the
+                // title can play, and repeat held pauses at ready for pages that start listening later.
+                if (cmd == "app.hello") bridge.event("audio.otherPlaying", JSONObject().put("on", sound.other))
+                if (cmd == "app.hello" || cmd == "app.ready") {
+                    if (!started) bridge.event("app.pause", JSONObject().put("reason", "background"))
                     if (pauseWhy.isNotEmpty()) {
-                        inactivePaused = true
-                        if (started) problems.state("inactive")
+                        if (started && cmd == "app.ready") problems.state("inactive")
                         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
                     }
-                    if (shell.onMenu) edition.screen()
                 }
+                if (cmd == "app.ready" && shell.onMenu) edition.screen()
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
@@ -1024,21 +1024,16 @@ class MainActivity : ComponentActivity(), Bridge.Host {
      * focus, so that counts too (the page pauses a local race on every reason). [Sound] has reasons of its own.
      */
     private fun pauseInactive(why: PauseWhy) {
-        pauseWhy += why
-        if (webView == null || inactivePaused) return
-        inactivePaused = true
-        problems.state("inactive")
+        if (!pauseWhy.add(why) || pauseWhy.size > 1 || webView == null) return
+        if (started) problems.state("inactive")
         haptics.stop("pause")
         pads.stopAll("pause")
         bridge.event("app.pause", JSONObject().put("reason", "inactive"))
     }
 
     private fun resumeInactive(why: PauseWhy) {
-        pauseWhy -= why
-        if (pauseWhy.isNotEmpty()) return
-        if (webView == null || !inactivePaused) return
-        inactivePaused = false
-        problems.state("active")
+        if (!pauseWhy.remove(why) || pauseWhy.isNotEmpty() || webView == null) return
+        if (started) problems.state("active")
         bridge.event("app.resume", JSONObject().put("reason", "inactive"))
     }
 

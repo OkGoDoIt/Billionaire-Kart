@@ -111,6 +111,8 @@ class Bridge(
     }
 
     fun event(name: String, data: JSONObject = JSONObject()) {
+        // The activity reports current audio and pauses at hello. Replaying an old resume could wake a new page mid-call.
+        if (!helloSeen && (name == "app.pause" || name == "app.resume" || name == "audio.otherPlaying")) return
         send(JSONObject().put("v", 1).put("ev", name).put("data", data).toString(), name)
     }
 

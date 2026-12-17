@@ -146,7 +146,8 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 /* who is here: the join screen's slots, slimmed to one line of face, handle, and tags */
 .join-list.ol-members { margin-top: 0; max-width: none; gap: calc(var(--u) * 1); align-content: start; grid-auto-rows: min-content; }
 .join-slot.ol-member { padding: calc(var(--u) * 0.8) calc(var(--u) * 1.4); gap: calc(var(--u) * 1.3); font-size: calc(var(--u) * 1.95); border-width: calc(var(--u) * 0.4); border-radius: calc(var(--u) * 1.8); min-width: 0; }
-.ol-member.away { opacity: 0.6; }
+.ol-member.away .ol-face { opacity: .6; }
+.ol-member.away .ol-who b { color: var(--muted); }
 /* your own row is your card: a bigger face, your name to type, your racer, and Change racer */
 .join-slot.ol-member.mine { padding: calc(var(--u) * 1) calc(var(--u) * 1.4); }
 .ol-member.mine .ol-face { width: calc(var(--u) * 5.8); height: calc(var(--u) * 5.8); }
@@ -306,7 +307,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-qr { width: calc(var(--u) * 20); }
   .ol-room:not(.alone) .ol-qr { width: calc(var(--u) * 15); }
   .join-slot.ol-member.mine { flex-wrap: wrap; row-gap: calc(var(--u) * 1.3); padding-bottom: calc(var(--u) * 1.4); }
-  .ol-room > .join-list.ol-members.many { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 0.8); }
+  .ol-room > .join-list.ol-members.many { gap: calc(var(--u) * 0.8); }
   .ol-acts { flex: 1 1 100%; }
   .ol-acts .btn.small { padding-top: calc(var(--u) * 1.1); padding-bottom: calc(var(--u) * 0.8); }
   .ol-scan { width: min(100%, calc(var(--u) * 46)); }
@@ -414,7 +415,6 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 }
 .cup-route span + span::before { content: " · "; color: var(--gold); }
 @media (orientation: portrait) and (max-height: 780px) {
-  .ol-room > .join-list.ol-members.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ol-room .many > .ol-member:not(.mine) { padding: calc(var(--u) * .7); gap: calc(var(--u) * .6); }
   .ol-room .many > .ol-member:not(.mine) .ol-face { width: calc(var(--u) * 3.6); height: calc(var(--u) * 3.6); }
 }
@@ -422,7 +422,6 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .screen-onlineRules .ol-rules .rule-column { gap: calc(var(--space) * 1.25); }
   .screen-onlineRules .ol-rules .rule-column section { gap: min(1dvh, var(--space) * .76); }
   .screen-onlineRules .ol-rules .chip { min-height: clamp(38px, 6dvh, max(44px, var(--u) * 5.6)); }
-  .ol-room > .join-list.ol-members.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (orientation: landscape) and (max-height: 420px) {
   .ol-rules .chip { min-height: clamp(36px, 10.2dvh, 42px); }

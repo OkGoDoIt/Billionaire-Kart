@@ -100,6 +100,13 @@ html { scroll-behavior: smooth; }
   .lineup { grid-template-columns: repeat(3, minmax(0, 1fr)); } .racer img { height: clamp(140px, 24vw, 200px); } .lineup li:last-child { grid-column: 2; }
   .pair, .pair.flip, .rich .pair { grid-template-columns: minmax(0, 1fr); } .pair.flip > :first-child { order: 0; } .items { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+@media (max-width: 900px) {
+  .about { padding: 13px 15px 17px; gap: 12px; }
+  .about .btn { font-size: 18px; padding-inline: 13px; }
+}
+@media (max-width: 370px), (min-width: 621px) and (max-width: 740px) {
+  .about { flex-direction: column; align-items: stretch; }
+}
 @media (max-width: 620px) {
   .home { --gap: 18px; --film: 52vw; }
   .home .hero { --peek: 150px; min-height: 0; padding-top: calc(13px + var(--safe-t)); padding-bottom: calc(var(--peek) + 22px); } .home main > .racers { --peek: 150px; }
@@ -109,7 +116,7 @@ html { scroll-behavior: smooth; }
   .hero-pause { width: 44px; height: 44px; right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); }
   .racers h2 { margin-bottom: 36px; } .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 12px; } .lineup li:last-child { grid-column: auto; } .racer { padding: 0 12px 14px; border-radius: 20px; } .racer img { height: 128px; margin-top: -36px; max-width: 116%; } .racer h3 { font-size: 25px; } .racer .title { font-size: 17px; } .racer q { font-size: 15.5px; margin: 8px 0 12px; } .racer dt { font-size: 13px; }
   .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; } .items img { width: 104px; } .items h3 { font-size: clamp(16px, 5.4vw, 21px); }
-  .tracks .grid { grid-template-columns: minmax(0, 1fr); } .solo .film { aspect-ratio: 16/9; } .cup header { gap: 14px; align-items: flex-start; } .about { padding: 13px 15px 17px; gap: 12px; } .film button i { width: 64px; height: 64px; }
+  .tracks .grid { grid-template-columns: minmax(0, 1fr); } .solo .film { aspect-ratio: 16/9; } .cup header { gap: 14px; align-items: flex-start; } .film button i { width: 64px; height: 64px; }
   .phone { padding: 7px 16px; border-radius: 26px; } .panel { padding: 14px; } .rich-list li { padding: 9px 13px 9px 4px; gap: 8px; } .podium img { width: 25%; } .podium img:nth-child(1), .podium img:nth-child(5) { display: none; } .podium img { width: 33%; }
 }
 /* a short phone, or one whose browser keeps its bars: less film, so the first racers still look in */

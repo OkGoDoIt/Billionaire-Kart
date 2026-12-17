@@ -160,7 +160,7 @@
   .res-name { min-width: 0; line-height: 1.15; }
   .res-name em { margin-left: 0.4em; white-space: nowrap; }
   .panel.results .res-row { font-size: calc(var(--u) * 1.9); padding-top: calc(var(--u) * 0.3); padding-bottom: calc(var(--u) * 0.3); }
-
+  .panel.results .foot { gap: calc(var(--u) * 1.2); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel.results .foot .btn { font-size: calc(var(--u) * 2.4); padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1.1); }
   .res-quote { font-size: calc(var(--u) * 1.85); }
 
@@ -214,7 +214,6 @@
 @media (orientation: portrait) {
   .comparison { margin-top: .4em; }
   .comparison td, .comparison th { padding-block: .15em; }
-  .panel.results .foot { gap: calc(var(--u) * 1.2); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel.results .foot .btn { white-space: normal; padding-inline: .4em; }
   .panel.results .foot .btn:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
   .screen-onlineRules, .screen-options { --space: clamp(5px, (var(--vh) * 100 - var(--safe-t) - var(--safe-b) - 480px) / 30, var(--u) * 1.65); }

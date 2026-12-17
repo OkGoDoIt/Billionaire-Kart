@@ -717,6 +717,7 @@ export class Menus {
     // headline and trophy — over this same full table, instead of a separate podium step
     // with the table behind a button. GP races and time trials keep the plain header.
     const head = best == null ? null : best === 1 ? 'You win!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
+    const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     const rows = results.map((r, i) => {
       const total = gp ? gp.totals[r.racer.id] : null;
       // A kart classified on an estimate never crossed the line: the cell says DNF and labels the
@@ -727,11 +728,10 @@ export class Menus {
         ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF'), h('small', { class: 'res-best' }, `${lapsDone ? `${lapsDone} lap${lapsDone > 1 ? 's' : ''} done` : 'on lap 1'} · est. ${fmtTime(r.time)}`))
         : h('span', { class: 'res-time' }, fmtTime(r.time), isFinite(r.bestLap) && h('small', { class: 'res-best' }, `Best lap ${fmtTime(r.bestLap)}`));
       return h('div', { class: 'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(r.racer.color)}` + (r.isPlayer ? `;--pc:${PLAYER_COLORS[r.playerIndex]}` : '') },
-        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, results.filter(x => x.isPlayer).length > 1 ? A.playerName(r.playerIndex) || `P${r.playerIndex + 1}` : 'You')),
+        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, humans.length > 1 ? A.playerName(r.playerIndex) || `P${r.playerIndex + 1}` : 'You')),
         time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
     });
     // Show each stat once, with a column per player in split-screen order.
-    const humans = results.filter(r => r.isPlayer).sort((a, b) => a.playerIndex - b.playerIndex);
     const stats = [
       ['Hostile takeovers', 'hitsGiven'], ['Lawsuits weathered', 'hitsTaken'], ['Drifts', 'drifts'],
       ['Boosts', 'boosts'], ['Overtakes', 'overtakes'], [`Top speed (${SPEED_UNIT})`, 'topSpeed'], ['Coins banked', 'coins'],
@@ -744,15 +744,17 @@ export class Menus {
           const n = r.stats?.[key] || 0;
           return h('td', {}, key === 'topSpeed' ? speedShown(n) : n);
         })))));
-    const strips = humans.length === 1 && humans.map(r => {
-      const s = r.stats || {}, parts = [];
+    let strip;
+    if (humans.length === 1) {
+      const s = humans[0].stats || {}, parts = [];
       if (s.hitsGiven) parts.push(`Hostile takeovers: ${s.hitsGiven} served`);
       if (s.hitsTaken) parts.push(`Lawsuits weathered: ${s.hitsTaken}`);
       parts.push(`Drifts: ${s.drifts || 0}`, `Boosts: ${s.boosts || 0}`);
       if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
       parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
-      return h('div', { class: 'res-strip' }, h('b', {}, 'Your race in numbers'), h('span', {}, parts.join(' · ')));
-    });
+      strip = h('div', { class: 'res-strip' },
+        h('b', {}, 'Your race in numbers'), h('span', {}, parts.join(' · ')));
+    }
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
     const buttons = gp
@@ -766,7 +768,7 @@ export class Menus {
       if (trialCc) {
         const diff = trialBest == null ? null : Math.round(me.time * 1000) - Math.round(trialBest * 1000);
         trial = diff == null ? 'first' : diff < 0 ? 'best' : diff === 0 ? 'matched' : 'slower';
-        if (diff > 0) delta = diff < 10 ? `${diff}\u00a0ms` : `${(diff / 1000).toFixed(2)}\u00a0s`;
+        if (diff > 0) delta = fmtGap(diff / 1000).replace(' ', '\u00a0');
       }
       buttons.splice(1, 0, ...this.shareButtons({
         racer: me.racer, rank: me.rank, fieldSize: results.length, track, time: me.time, estimated: me.estimated, stats: me.stats,
@@ -795,7 +797,7 @@ export class Menus {
           delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
         h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
           h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
-        trialBoards(this, track, trialCc), vsLine, ...strips, h('div', { class: 'foot' + many }, buttons))) };
+        trialBoards(this, track, trialCc), vsLine, strip, h('div', { class: 'foot' + many }, buttons))) };
     }
     // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.
     const measured = results.filter(r => !r.estimated);
@@ -812,7 +814,7 @@ export class Menus {
       recordBadges(records, i => A.playerName(i)),
       !gp && vsLine,
       h('div', { class: 'res-table' + (gp ? ' gp' : '') }, rows),
-      comparison || (strips && h('div', { class: 'res-strips' }, strips)),
+      comparison || (strip && h('div', { class: 'res-strips' }, strip)),
       // The winner's and last finisher's lines stay in one piece.
       photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${fmtGap(photo.gap)}`) :
       humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),

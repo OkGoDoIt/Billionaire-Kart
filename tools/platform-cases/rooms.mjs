@@ -117,7 +117,10 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const c = await open({ shell: {} });
     const { page } = c;
     for (const [url, want] of [['SITE/play?go=gp', 'players:gp'], ['bkart://open/?go=quick', 'players:vs'], ['SITE/?go=trial&track=davos&cc=50', 'racers:timetrial:davos:50'], ['SITE/?go=trial&track=nowhere', 'racers:timetrial::'], ['SITE/?go=howto', 'howto'], ['SITE/?go=cup', 'main'], ['SITE/?go=nonsense', 'main']]) {
-      await page.evaluate(() => BK.app.menus.reset('main')); await link(page, url); await wait(page, 500);
+      await page.evaluate(() => BK.app.menus.reset('main')); await link(page, url);
+      // The first link may be queued behind the title's shaders and the deferred links module.
+      if (want === 'main') await wait(page, 500);
+      else await page.waitForFunction(name => BK.app.menus.screen?.spec.name === name, want.split(':')[0], { timeout: 20000 });
       const s = await at(page), f = s.flow, got = s.screen === 'players' ? `players:${f.mode}` : s.screen === 'racers' ? `racers:${f.mode}:${f.track || ''}:${f.cc || ''}` : s.screen;
       ok(got === want, `${url}: ${got}`);
     }
@@ -141,7 +144,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await start(); await link(page, 'SITE/?go=howto'); await wait(page, 700); await page.evaluate(() => BK.app.quitToMenu()); await wait(page, 2500);
     ok((await at(page)).screen === 'howto', 'leaving the race goes on to what was asked for');
     await clean(c, 'go links');
-    const cold = await open({ shell: { launchUrl: '/play?go=trial&track=davos' }, first: ['title', 'racers'] }); await wait(cold.page, 600);
+    const cold = await open({ shell: { launchUrl: '/play?go=trial&track=davos' }, first: ['racers'] });
     ok((await at(cold.page)).screen === 'racers' && (await at(cold.page)).flow.track === 'davos', 'the link that opened the app: straight to the Time Trial');
     await clean(cold, 'cold go link');
     const room = await open({ shell: { launchUrl: '/r/BCDF' }, first: ['title', 'online'] }); await room.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 20000 }).catch(() => {});

@@ -7,7 +7,7 @@ The Android branch incorporates the current game through #506 and the Android wo
 - The first bridge snapshot carries the save, the launch link, the sound state, and any pending problems and trail. Reading a previous exit can add a report before a bridge exists. Only changes after that read request another snapshot. Turning off statistics still clears the queue and trail.
 - A call or a covered window that predates the page still pauses it. Returning to an ongoing race restores its display and Wi-Fi requests. Silent app installation waits until the player leaves the title or main menu with no private room open.
 - Players can connect a Bluetooth controller before choosing the player count, even offline. Sound output is in Options. Add to Home Screen reuses the track picker so a tap chooses the shortcut without starting a race. The buttons appear only when Android offers the corresponding action.
-- The debug Play service is a stand-in. Its alias is separate from the suggested first name derived from a personal device name. The rooms code decides when a suggestion is used. A room news request carries the room code and, if available, the game's existing player token in headers.
+- The debug Play service is a stand-in. Only the room name editor offers a device first name. The player chooses whether to use it. An account alias or device name never fills the room or controller name automatically. A room news request carries the room code and, if available, the game's existing player token in headers.
 
 ## Local checks
 

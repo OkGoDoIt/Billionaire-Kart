@@ -208,7 +208,7 @@ class Bridge(
     mode: 'bundled', liveOrigin: s.liveOrigin, player: s.player || null,
     bundledBuild: s.bundledBuild, kept: s.kept === true, launchUrl: s.launchUrl, save: $save, insets: s.insets,
     problems: s.problems || [], trail: s.trail || null,
-    otherAudio: s.otherAudio === true, suggestedName: s.suggestedName || null,
+    otherAudio: s.otherAudio === true,
     post: function (m) { nat.postMessage(String(m)); },
     listen: function (f) { fn = f; while (q.length) give(q.shift()); }
   };

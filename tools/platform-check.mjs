@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away|title|rooms] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -209,6 +209,37 @@ const toResults = async (page, timeout = 240000) => {
 const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTaken: 40, 'ach:first_race': 1700000000000, 'racer:elon': 2 },
   trophies: { 'seed:100': { rank: 1, points: 60, stars: 3 }, 'unicorn:150': { rank: 2, points: 40, stars: 0 } }, best: { 'davos:tt:150': { race: 95, lap: 30, racer: 'elon' } } };
 const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
+
+// the first title: on by itself where nobody has to say which controller is theirs, with the sound already on
+async function titleCases() {
+  for (const [label, shell, phone, on, words] of [
+    ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
+    ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
+    ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
+    ['a phone app opened by a challenge', { form: 'phone', mode: 'bundled', caps: ['store', 'links'], launchUrl: '/?c=abcdefghij' }, true, false, 'Tap to race'],
+    ['a phone browser', null, true, false, 'Tap to start'],
+  ]) {
+    // A real challenge needs a reachable server. The device cases separately check an offline link.
+    const route = shell?.launchUrl ? async ctx => {
+      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1, minProtocol: 1 } }));
+      await ctx.route('**/api/shares/abcdefghij', r => r.fulfill({ json: { id: 'abcdefghij', mode: 'trial', racer: 'elon', track: 'datacenter-dash', cc: 150, timeMs: 90000 } }));
+    } : null;
+    const c = await open({ shell, phone, route, passes: true });
+    if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
+    await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+    const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
+    if (shell) ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready at the first drawn title`);
+    await wait(c.page, 2800);
+    const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
+    ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);
+    ok(sound === !!shell, `sound in ${label} ${shell ? 'starts with the title' : 'waits for a tap'}`);
+    if (label === 'a phone app') {   // once only: Back to the title stays there
+      await c.page.evaluate(() => BK.app.menus.back()); await wait(c.page, 3000);
+      ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && document.querySelector('.press').textContent === 'Tap to start'), 'back on the title, it waits for a tap');
+    }
+    await clean(c, `title, ${label}`);
+  }
+}
 
 /* ---------- the name in a friends' room: the keyboard, a redraw while typing, and what is remembered ---------- */
 /* An iPhone's browser has no full screen. One that has it takes it at the first tap, and then keeps its size. */
@@ -1007,6 +1038,7 @@ try {
   if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
+  if (ONLY === 'title') { await titleCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
   if (ONLY === 'pick') { await pickCases(); throw SKIP; }
   if (ONLY === 'rooms') { await rooms(); throw SKIP; }
@@ -2271,31 +2303,7 @@ try {
       ok(!typed && pressed, `a phone app: typing into a field does not count as a keyboard (${typed}); a key outside one does (${pressed})`);
       await clean(c, 'typing is not a keyboard');
     }
-    // the first title: on by itself where nobody has to say which controller is theirs, with the sound already on
-    {
-      for (const [label, shell, phone, on, words] of [
-        ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
-        ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],
-        ['a phone app with a controller', { form: 'phone', caps: ['store', 'padRumble'] }, true, false, 'Tap to start'],
-        ['a phone app opened by a challenge', { form: 'phone', launchUrl: '/?c=abcdefghij' }, true, false, 'Tap to start'],
-        ['a phone browser', null, true, false, 'Tap to start'],
-      ]) {
-        const c = await open({ shell, phone, passes: true });
-        if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
-        await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
-        const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
-        if (shell) ok(await c.page.evaluate(() => window.__titleSound), `sound in ${label} is ready at the first drawn title`);
-        await wait(c.page, 2800);
-        const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
-        ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);
-        ok(sound === !!shell, `sound in ${label} ${shell ? 'starts with the title' : 'waits for a tap'}`);
-        if (label === 'a phone app') {   // once only: Back to the title stays there
-          await c.page.evaluate(() => BK.app.menus.back()); await wait(c.page, 3000);
-          ok(await c.page.evaluate(() => BK.app.menus.screen?.spec.name === 'title' && document.querySelector('.press').textContent === 'Tap to start'), 'back on the title, it waits for a tap');
-        }
-        await clean(c, `title, ${label}`);
-      }
-    }
+    await titleCases();
     // motion, as iOS gives it: only while the page is handling a tap, or a message from the app (__gesture here)
     {
       const ios = () => {

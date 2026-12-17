@@ -10,8 +10,18 @@ The first group combines the [room links and nearby rooms](platform-rooms.md), [
 - The host needs the new nginx route for /r/. Compare the existing site file first, test the config under the shared nginx lock, and reload that site configuration. Check the active room count immediately before merging. Keep tests local.
 - These are TestFlight changes. The owner still handles App Store review and release. Do not change the privacy page or App Privacy answers.
 
+### Additional local checks
+
+- After a graphics interruption during a local Datacenter Dash race, the game reloaded textures in a single sequence of small batches. No scene draw happened while graphics were unavailable or being restored. The test waited for two rendered frames after recovery. This covers the observed interruption, not iPhone memory pressure or a killed process.
+- Older Android shells can suggest a device name. A service may also supply an alias before it reports sign-in status. Only a first name actively selected or entered in the editor should reach a room or paired controller from these apps.
+- The room preview route was installed under the host configuration lock. The configuration matched the published version before the change, passed its syntax check, and was reloaded with no rooms open.
+
 ## Shared screens, Game Center, and desktop apps
 
 The second group combines [couch play](platform-couch.md), [Game Center](platform-gamecenter.md), and [desktop](platform-desktop.md). One Mac handler receives both system and Game Center URLs. The dock, controller lights, and controller offer attach to the same room and bridge. Time Trial results keep the leaderboard buttons and the couch button spacing. The Options screen offers one sound output picker. The offline cache lists each startup file once.
 
 The Windows checks map the site to localhost and reject any external address before opening links. Use the manual Apps workflow only. Windows and Linux packages from the checks are for testing. The store descriptions and the new Game Center pictures and words still need owner approval.
+
+- The manual Windows x64 job passed its helper, package, graphics and installer checks. The installed test runs against localhost. Check the ARM jobs independently.
+- The service worker test passed after removing duplicate startup entries. The cold offline menu drew and all tracks loaded without the network.
+- Each of the thirteen unpublished Game Center boards now has its own track key. None of their scores, ranges, or localizations changed. The two activities and thirteen challenges have local artwork and copy. They have not been submitted.

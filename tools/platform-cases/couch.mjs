@@ -65,7 +65,13 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     ok(await on(p, 'cupResults') && (await last(p, 'shortcuts.state')).cup === null && await p.evaluate(() => BK.app.continueCup() === false), 'cup: over, it is gone');
     await cup(p, 'unicorn', ['elon'], ['any']); await scene(p); await p.evaluate(() => BK.app.quitToMenu()); await on(p, 'main');
     ok(await p.evaluate(() => !document.querySelector('.cup-on')), 'cup: one left in its first race is not offered');
-    await p.evaluate(() => { localStorage.setItem('billionaire-kart-v2:cup', '{"cup":"seed","at":9e15,"racers":["nobody"]}'); });
+    const broken = await p.evaluate(async () => {
+      const key = 'billionaire-kart-v2:cup';
+      localStorage.setItem(key, JSON.stringify({ cup: 'constructor', at: Date.now() }));
+      const { keptCup } = await import('/src/game/resume.js?damaged');
+      return keptCup() === null;
+    });
+    ok(broken, 'cup: an unknown cup name cannot interrupt startup');
     await clean(d, 'cup, after');
     const bad = await open({ local: { 'billionaire-kart-v2:cup': '{"cup":"seed","index":2,"at":' + Date.now() + ',"cc":100,"racers":["nobody"],"grid":[],"totals":{},"places":{}}' } }); await toMain(bad.page);
     ok(await bad.page.evaluate(() => !document.querySelector('.cup-on')), 'cup: a damaged one is not offered');

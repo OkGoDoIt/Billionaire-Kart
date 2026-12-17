@@ -6,10 +6,20 @@ import { notify } from '../platform/bridge.js';
 import { scriptFault } from '../core/fault.js';
 
 /* The name typed here, or in the game on this phone: it is the one friends see in their rooms (Save.roomName in
-   src/core/save.js, which takes the latest of two). The save itself is not loaded: this page stays small. */
+   src/core/save.js, which takes the latest of two). The bundled controller waits for Save to reconcile with the app
+   before telling the screen a name. A browser needs only the name and keeps this page small. */
+let appSave = null, edited = false;
 const KEY = 'billionaire-kart-v2', saved = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && typeof d === 'object' ? d : {}; } catch { return {}; } };
-const keepName = name => { try { const d = saved(); d.online = { ...d.online, name, nameAt: Math.max(Date.now(), (d.online?.nameAt || 0) + 1) }; localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* for this visit */ } };
-const called = saved().online?.name;
+const keepName = name => {
+  edited = true;
+  if (appSave) { appSave.roomName = name; return; }
+  try {
+    const d = saved();
+    d.online = { ...d.online, name, nameAt: Math.max(Date.now(), (d.online?.nameAt || 0) + 1) };
+    localStorage.setItem(KEY, JSON.stringify(d));
+  } catch { /* for this visit */ }
+};
+const called = P.mode === 'bundled' ? '' : saved().online?.name;
 
 const pad = showPad({
   el: document.querySelector('.pad'), code: codeFrom(location.hash), name: typeof called === 'string' ? called.slice(0, 16) : '', onName: keepName,
@@ -50,7 +60,10 @@ const begin = async () => {
     // Save.reconcile needs the same merge as the main page, even with empty web storage.
     await import('../moved.js');
     const { Save } = await import('../core/save.js');
-    tally.savedChoice(new Save().settings.statistics);
+    appSave = new Save();
+    tally.savedChoice(appSave.settings.statistics);
+    if (edited) appSave.roomName = phone.name;
+    else if (appSave.roomName) phone.rename(appSave.roomName.slice(0, 16));
     tally.askApp();
   }
   return tally;

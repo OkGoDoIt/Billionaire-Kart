@@ -31,7 +31,9 @@
 .pj-seat:not(.in) .pj-n { color: rgba(255,255,255,0.4); font-size: calc(var(--u) * 6.4); } .pj-seat:not(.in) span { font: 600 calc(var(--u) * 2.3)/1.2 var(--body); color: rgba(255,255,255,0.75); text-wrap: balance; }
 .pj-seat.next { border-color: var(--gold); } .pj-seat.next .pj-n, .pj-seat.next span { color: #fff; }
 /* a name, and what its player has to do: a cup that goes on waits for them (App.continueCup) */
-.pj-seat:not(.in) .pj-name { align-self: stretch; padding-left: 0; opacity: 0.85; }
+.pj-seat:not(.in) .pj-name { align-self: stretch; padding-left: 0; opacity: 0.85; line-height: 0.95; }
+.pj-seat.next:has(.pj-name) { gap: calc(var(--u) * 0.4); }
+.pj-seat.next:has(.pj-name) .pj-n { font-size: calc(var(--u) * 4.3); }
 /* a cup of two */
 .pj.two:not(.full) .pj-seats { grid-template-columns: minmax(0, calc(var(--u) * 44)); justify-content: center; }
 /* everyone is in: the code has done its job, and the four stand side by side like a starting grid */
@@ -62,4 +64,8 @@
 /* in the race: a pane whose phone has dropped out says so, in the online games' own pill */
 .pj-pill { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); z-index: 3; box-sizing: border-box; width: max-content; max-width: 92%; text-align: center; text-wrap: balance; font: 700 max(13px, calc(var(--u) * 4.8))/1.2 var(--body); background: rgba(18,20,43,0.92); border: calc(var(--u) * 0.8) solid var(--gold); border-radius: 1.4em; padding: 0.35em 1em 0.3em; box-shadow: 0 calc(var(--u) * 1) 0 rgba(0,0,0,0.4); }
 .pj-foot:has(.small) { justify-content: space-between; align-items: center; gap: calc(var(--u) * 1.8); }
-@media (orientation: portrait) { .pj-foot:has(.small) .btn { flex: 1; min-width: 0; width: auto; padding-inline: 0; } }
+@media (orientation: portrait) {
+  .pj-foot:has(.small) { flex-flow: row wrap; }
+  .pj-foot:has(.small) .btn { flex: 1; min-width: 0; width: auto; padding-inline: 0; min-height: 44px; }
+  .pj-foot:has(.small + .go + .small) .go { flex-basis: 100%; }
+}

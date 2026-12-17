@@ -326,14 +326,14 @@ export class App {
       on this screen waits under it and is there again afterwards, a race of its own paused. False while the player is in an
       online room, which waits for nobody. */
   openPad(code) {
-    if (this.online?.room || this.session?.net) return false;
+    if (this.online?.room || this.session?.net || this.input.phones?.ids().length) return false;
     if (this.pad) { this.pad.join(code); return true; }
     const s = this.session;
     if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();
     this.pad = { join: c => { code = c; }, back() {} };   // until it is there
     this.audio?.suspend?.(); this.input.stopRumble(); controller(true);
     const close = () => {
-      this.pad = null; controller(false); this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
+      this.pad = null; controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
     };
     import('../pad/app.js').then(m => { this.pad = m.showPad(this, code, close); }).catch(() => close());
     return true;

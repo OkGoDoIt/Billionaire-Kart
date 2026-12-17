@@ -271,6 +271,7 @@ try {
   ok(await B.sees(/You left the race/i) && await until(tv, i => !BK.app.session.paused && BK.app.input.states[i].away, left), 'a phone that leaves: the race goes on, and the stand-in has its kart');
   await E.evaluate(c => BKPad.join(c), code);
   ok(await E.link('on') && await until(E, () => document.querySelector('.pad.road')), 'the fifth phone joins and takes that kart over');
+  ok(await E.evaluate(() => location.pathname === '/pad/' && document.baseURI === location.origin + '/' && window.__posts.some(m => m.cmd === 'app.ready') && [...document.images].every(img => !img.src || img.src.startsWith(location.origin + '/assets/'))), 'the dedicated app controller loads the page, portraits and item art from its own edition');
   await E.gas(true);
   ok(await inputIs(left, 'v.throttle === 1 && !v.away'), 'and drives it');
   // A wall strike on the handoff frame can already be rumbling at full strength. Give the next hit its own pulse.
@@ -373,6 +374,17 @@ try {
   ok(await tv.evaluate(() => !BK.app.session.paused && BK.app.input.lastDevice === 'pad0' && BK.race.players.length === 1), 'until then it drives nothing, and pauses nothing');
   await tv.evaluate(() => BK.app.restartRace()); await until(tv, () => BK.race?.players.length === 2, null, 15000);
   ok(await tv.evaluate(() => BK.app.input.assign.join() === 'pad0,' + BK.app.input.phones.ids()[0] && BK.app.playerName(1) === 'Ann Marie with m'), 'the next race has two players: the controller’s, and the phone’s, by name');
+  ok(await tv.evaluate(() => {
+    const A = BK.app, p = A.input.phones, guest = p.seats.find(Boolean);
+    const before = { active: A.input.touch.active, device: A.input.lastDevice };
+    A.input.touch.active = true; A.input.lastDevice = 'touch';
+    A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'easy', raced: true };
+    guest.guest = true; guest.racer = 'sam';
+    const held = !p._active(guest) && p._driverHere();
+    p.lineup();
+    A.input.touch.active = before.active; A.input.lastDevice = before.device;
+    return held && A.flow.devices.join() === 'touch,' + guest.device && A.flow.racers.join() === 'elon,sam';
+  }), 'a touch driver keeps their own pane when somebody joins from a phone');
   ok(await tv.evaluate(async () => { const { CUP_BY_ID } = await import('/src/content/cups.js'), A = BK.app; A.flow = { mode: 'gp', players: 1, racers: ['elon'], devices: ['any'], cc: 100, level: 'easy' }; A.input.phones.seats.find(Boolean).guest = true; A.gp = { cup: CUP_BY_ID.seed, tracks: ['davos', 'davos'], index: 0, grid: ['sam', 'zuck', 'bezos', 'jensen', 'satya', 'dario', 'demis'], totals: {}, places: {}, cc: 100, level: 'easy' }; A.input.phones.seats.find(Boolean).racer = 'satya'; A.input.lastDevice = 'pad0'; A.input.phones.lineup(); const two = [A.flow.racers.join(), A.flow.devices.length, A.gp.grid.join()]; A.input.phones.seats.fill(null); A.input.phones.lineup(); const one = [A.flow.racers.join(), A.gp.grid.at(-1)]; A.gp = null; return JSON.stringify([two, one]) === JSON.stringify([['elon,satya', 2, 'sam,zuck,bezos,jensen,dario,demis'], ['elon', 'satya']]); }), 'within a cup, a newcomer takes over a rival, and a rival takes over from whoever left');
   await tv.evaluate(() => BK.app.input.phones.close()); await B.ended('ended'); await tv.evaluate(() => { window.__pads = []; BK.app.quitToMenu(); }); await on('main');
   await join4(2); const again = await tv.evaluate(() => new Promise(r => { const t = setInterval(() => { const c = BK.app.input.phones?.code; if (c) { clearInterval(t); r(c); } }, 50); })); await A.evaluate(c => BKPad.join(c), again); await until(tv, () => BK.app.flow.devices.length === 1); await A.sees(/Choose|Start/i); await A.evaluate(() => document.querySelector('.pad .btn.go').click()); await A.sees(/Start/i); await A.press('Start'); await on('setup');

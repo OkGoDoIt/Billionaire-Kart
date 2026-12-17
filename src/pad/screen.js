@@ -41,7 +41,7 @@ class Seat {
     this.device = 'phone' + i; this.i = i; this.rx = new Receiver(); this.now = null; this.silent = 0; this.presses = []; this.pulses = []; this.t = 0; this.shown = ''; this.felt = 0; this.hard = 0;
     this.racer = null; this.chosen = false;   // the racer held for this phone, and whether its player has picked one
     this.name = '';                           // what its player is called, typed on the phone
-    this.guest = false;                       // came while one player alone was racing with something else: in the next race, and drives nothing until then
+    this.guest = false;                       // came mid-race: in the next race, and drives nothing until then
     this.place = 0;                           // where it finished, until the screen moves on
   }
   /** Somebody is, or was, at it: not a phone that took the place and was gone before its player picked a racer. */
@@ -126,19 +126,18 @@ export class Phones {
     track('pad_join', { pad: this.code, seat: i });
     this.gone.delete(s.device); this.touchedAt = this.clock;
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
-    s.guest = this._alone() && f.raced && !A.online?.room && !A.padsLost.length && this._driverHere();
+    s.guest = at < 0 && !!f.raced && !A.online?.room && !A.padsLost.length && (!this._alone() || this._driverHere());
     s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart
     if (at >= 0 || (f.devices?.[0] === 'any' && !s.guest) || A.menus.screen?.spec.name === 'pair') s.chosen = true;
     A._padFound(s.device);   // a player whose controller is gone gets this phone
   }
   /** One player has this screen to themselves: whatever they hold drives. */
   _alone() { const f = this.app.flow; return f.devices?.[0] === 'any' && f.racers?.length === 1; }
-  /** That player still holds what they drove with, and it could share the screen with somebody else's. A thumb on this
-      screen's own glass, and a TV's remote, could not: their player goes on with the phone that comes. */
+  /** A local touch player keeps their own pane when a phone joins, just like a keyboard or gamepad player. */
   _driverHere() {
     const I = this.app.input, d = I.lastDevice;
     if (isPhone(d)) return !!this.seat(d) && this.seat(d).state !== 'away';
-    return d.startsWith('pad') ? I.pads().includes(d) : !I.touch.active && hasKeyboard();
+    return d.startsWith('pad') ? I.pads().includes(d) : I.touch.active || hasKeyboard();
   }
   /** Back in the menus: nobody is waiting for the next race of a game that is over. */
   settle() { for (const s of this.seats) if (s) s.guest = false; }
@@ -213,7 +212,8 @@ export class Phones {
     // the one player who had the screen alone needs a device of their own now
     if (alone && extra.length) {
       const last = A.input.lastDevice, own = here.find(s => !s.guest);
-      list[0].device = /^(phone|pad)/.test(last) && this._driverHere() ? last : own ? own.device : guests.length && this._driverHere() ? 'kb' : extra[0].device;
+      if (this._driverHere()) list[0].device = /^(phone|pad)/.test(last) ? last : A.input.touch.active ? 'touch' : 'kb';
+      else list[0].device = own?.device || extra[0].device;
     }
     if (list[0].device !== 'any') {
       const stay = list.filter(p => !isPhone(p.device) || this.seat(p.device)), left = list.filter(p => !stay.includes(p));

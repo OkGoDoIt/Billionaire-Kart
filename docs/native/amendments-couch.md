@@ -33,6 +33,7 @@ Written on 16 December 2026, for playing on one screen: cups, phones, and contro
 ## Pads inside an app
 
 A `/pad/#CODE` link opens the controller page's own screen over the game (`App.openPad`, `src/pad/app.js`). The game stands still,
-hidden and silent, with a race of the player's own paused, and is there again exactly as it was. So `src/pad/page.js`,
-`src/pad/phone.js`, and `styles/pad.css` ship in every app now, and only `pad/` and `src/pad/main.js` are the website's alone. The
-App Store's edition shows its own names and pictures there, whatever the other screen sends.
+hidden and silent, with a race of the player's own paused, and is there again exactly as it was. Both the overlay and the dedicated
+controller page (`pad/index.html` and `src/pad/main.js`) ship in the app. They share `src/pad/page.js`, `src/pad/phone.js`,
+and `styles/pad.css`. The overlay uses the app’s own names and pictures. The dedicated page also loads its pictures from
+the bundled edition and checks the saved reporting preference before sending any statistics.

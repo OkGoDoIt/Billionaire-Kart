@@ -39,14 +39,15 @@ export function dropCup() { if (keptCup()) put({ at: Date.now(), over: true }); 
     comes now (its place in the cup), or the number of races when only the final standings are left. */
 export function keptCup() {
   if (kept === undefined) { kept = null; try { kept = JSON.parse(localStorage.getItem(CUP)); } catch { /* none */ } }
-  const c = kept, cup = isObj(c) && !c.over && CUP_BY_ID[c.cup], tracks = cup ? cupTracks(cup) : [];
+  const c = kept, cup = isObj(c) && !c.over && Object.hasOwn(CUP_BY_ID, c.cup) && CUP_BY_ID[c.cup], tracks = cup ? cupTracks(cup) : [];
   // read as a stranger's: an old copy of the game, or a damaged one, may have written it
   const racers = v => Array.isArray(v) && v.every(id => typeof id === 'string' && Object.hasOwn(RACER_BY_ID, id)), age = Date.now() - c?.at;
-  if (!cup || !(age < CUP_MS) || !Number.isInteger(c.index) || c.index < 0 || c.index >= tracks.length || !CLASSES[c.cc]) return null;
+  if (!cup || !(age >= 0 && age < CUP_MS) || !Number.isInteger(c.index) || c.index < 0 || c.index >= tracks.length || !Object.hasOwn(CLASSES, c.cc)) return null;
   if (!racers(c.racers) || !racers(c.grid) || !c.racers.length || c.racers.length > 4 || (c.order && !racers(c.order))) return null;
   const field = [...c.grid, ...c.racers], n = c.index + (c.raced ? 1 : 0);
   if (field.length !== 8 || new Set(field).size !== 8 || !isObj(c.totals) || !isObj(c.places)) return null;
-  if (!field.every(id => Number.isFinite(c.totals[id]) && Array.isArray(c.places[id]) && c.places[id].every(p => Number.isInteger(p)))) return null;
+  if (Object.keys(c.totals).length !== field.length || (c.order && (new Set(c.order).size !== field.length || c.order.some(id => !field.includes(id))))) return null;
+  if (!field.every(id => Number.isFinite(c.totals[id]) && Array.isArray(c.places[id]) && c.places[id].every(p => Number.isInteger(p) && p >= 0 && p <= field.length))) return null;
   const list = v => c.racers.map((_, i) => text(v?.[i]));
   return { ...structuredClone(c), cup, tracks, next: n, level: ['easy', 'normal', 'hard'].includes(c.level) ? c.level : 'normal', devices: list(c.devices), names: list(c.names) };
 }

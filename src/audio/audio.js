@@ -129,10 +129,8 @@ export class AudioEngine {
     const nb = this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = nb.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.setVolumes(this.vol.music, this.vol.sfx, true);
-    for (const name of ['ui_move', 'ui_select', 'coin', 'item_box', 'boost', 'hit', 'count', 'go', 'crowd', 'voice:title']) this.load(name);
-    // every sound, so that none is a synthesized stand-in the first time: behind the title and the game's own files, and not
-    // from the network for a player who saves data (a megabyte to fetch, 20 in memory)
-    if (onDevice || !navigator.connection?.saveData) globalThis.BKBoot?.ready?.then(() => this.preload([...Object.keys(SAMPLES), ...Object.keys(VOICE).map(line => 'voice:' + line)]));
+    this.preload(['ui_move', 'ui_select', 'ui_back', 'ui_start', 'voice:title']);
+    if (this.pendingTrack) this._raceSounds(this.pendingTrack);
     if (ctx.state !== 'running') ctx.resume?.().catch(() => {});
     ctx.addEventListener?.('statechange', () => { if (ctx.state === 'running' && !this.kicked) this._kick(); });
     this._kick();
@@ -206,6 +204,18 @@ export class AudioEngine {
     return this.loading.get(name);
   }
   preload(names) { for (const n of names) this.load(n); }
+  // A room link may leave this edition immediately. Keep the race library out of the menu,
+  // and load only the selected track's announcement while the grid is being prepared.
+  _raceSounds(track) {
+    this.pendingTrack = this.ctx ? null : track;
+    if (!this.ctx) return;
+    this.preload(['count', 'go', 'crowd', 'coin', 'item_box', 'boost', 'hit', 'voice:track_' + track,
+      'voice:count_3', 'voice:count_2', 'voice:count_1', 'voice:go', 'voice:finish', 'voice:winner', 'voice:final_lap']);
+    if (onDevice || !navigator.connection?.saveData) {
+      this.preload(Object.keys(SAMPLES));
+      this.preload(Object.keys(VOICE).filter(line => !line.startsWith('track_')).map(line => 'voice:' + line));
+    }
+  }
   /** Play a sample if it is loaded. Returns true if it played. */
   sample(name, { vol = 1, rate = 1, pan = 0, delay = 0, bus = null } = {}) {
     if (!this.ctx) return false;
@@ -438,6 +448,7 @@ export class AudioEngine {
   }
   _crowdMode(mode) {
     this.crowdModeWanted = mode;
+    if (mode === 'off' && !this.crowd?.gain) return;
     this.crowdDuck = false;   // a pause in some earlier race must not mute this one
     if (!this.ctx) return;
     const B = this._crowdBed();
@@ -452,6 +463,7 @@ export class AudioEngine {
     // event (event() drops everything pre-context), so if a live race is
     // running and no mode was ever set, engage the crowd from here.
     if (this.crowdModeWanted === undefined && race.state !== 'done' && race.players?.length) this._crowdMode('race');
+    if (this.crowdModeWanted === 'off') return;
     const B = this._crowdBed(); if (!B.gain) return;
     if (this.crowdDuck) { B.gain.gain.setTargetAtTime(0, this.t, 0.12); return; }
     if ((this.crowdModeWanted || 'off') !== 'race') return;   // ambient and off levels are held by _crowdMode
@@ -551,6 +563,7 @@ export class AudioEngine {
     }
   }
   event(name, data) {
+    if (name === 'introStart' || name === 'countdownStart') this._raceSounds(data?.id);
     if (!this.ctx) return;
     if (name === 'pause' || name === 'resume') {
       this._pauseMix(name === 'pause');
@@ -564,7 +577,6 @@ export class AudioEngine {
     } else if (name === 'introStart' || name === 'countdownStart') {
       if (name === 'introStart') this.stopLoops();
       this._pauseMix(false); this._crowdMode('race');
-      this.preload(['voice:count_3', 'voice:count_2', 'voice:count_1', 'voice:go', 'voice:finish', 'voice:winner', 'voice:final_lap']);
     }
   }
   _pauseMix(paused) {
@@ -592,7 +604,7 @@ export class AudioEngine {
   /** Ask for a theme (a track id, 'menu', 'results', or 'star' via setStarTheme).
       The request is remembered even before the audio context exists. */
   music(id) {
-    if (id === 'menu') { if (this.ctx) this._pauseMix(false); this._crowdMode('off'); }   // back in the menus, the grandstand goes home (#163)
+    if (id === 'menu') { this.pendingTrack = null; if (this.ctx) this._pauseMix(false); this._crowdMode('off'); }   // back in the menus, the grandstand goes home (#163)
     if (id && id !== 'star') this.baseMusicId = id;   // the music the race/menu asked for; the star theme borrows the slot, it does not replace this (#134)
     const restart = !!THEMES[id]?.chapters;
     if (restart) this.scoreChapter = 0;

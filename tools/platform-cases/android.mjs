@@ -7,6 +7,31 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   const thrifty = page => page.evaluate(() => !!BK.gfx.thrifty);
   const caps = ['store', 'live', 'links', 'power', 'gameMode', 'frameRate', 'backPreview', 'system.soundOutput', 'system.bluetooth', 'shortcuts.pin'];
   const route = ctx => ctx.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  {
+    const call = await open({ phone: true, route, shell: { platform: 'android', os: 'android', caps: ['store', 'audioMix'], early: [
+      { ev: 'audio.otherPlaying', data: { on: true } },
+      { ev: 'app.pause', data: { reason: 'inactive' } },
+      { ev: 'app.pause', data: { reason: 'background' } },
+    ] } });
+    const p = call.page;
+    await deliver(p, 'app.pause', { reason: 'inactive' });
+    await deliver(p, 'app.resume', { reason: 'background' });
+    await p.touchscreen.tap(160, 120);
+    ok(await p.evaluate(() => BK.app.audio.others && !BK.app.audio.ctx && BK.app.audio.asleep),
+      'music starting during launch is remembered, and a tap during a call cannot start game sound');
+    await deliver(p, 'app.resume', { reason: 'inactive' });
+    await p.waitForFunction(() => BK.app.audio.ctx?.state === 'running');
+    await deliver(p, 'app.pause', { reason: 'inactive' });
+    await p.waitForFunction(() => BK.app.audio.ctx.state === 'suspended');
+    await p.evaluate(() => BK.app.input.onAnyInput());
+    await wait(p, 100);
+    ok(await p.evaluate(() => BK.app.audio.asleep && BK.app.audio.ctx.state === 'suspended'),
+      'input cannot bypass an Android audio interruption after startup');
+    await deliver(p, 'audio.otherPlaying', { on: false });
+    await deliver(p, 'app.resume', { reason: 'inactive' });
+    await p.waitForFunction(() => !BK.app.audio.others && BK.app.audio.ctx.state === 'running');
+    await clean(call, 'Android sound and interruptions');
+  }
   const c = await open({ phone: true, route, shell: { platform: 'android', os: 'android', caps, replies: { 'system.open': { ok: true, value: {} }, 'shortcut.pin': { ok: true, value: { result: 'asked' } }, 'device.now': { ok: true, value: { mode: 'battery', thermal: 'nominal', lowPower: false, form: 'phone' } } } } });
   const { page } = c;
   await page.waitForFunction(() => BK.gfx.thrifty, null, { timeout: 15000 });

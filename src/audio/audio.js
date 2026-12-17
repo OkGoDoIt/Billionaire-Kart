@@ -98,6 +98,7 @@ export class AudioEngine {
   /** Create or resume the context. Browsers only allow this after a user gesture, and iPhones only
       count the end of a touch (touchend, pointerup, click), so this is called from all of them. */
   unlock() {
+    if (P.audioHeld) { this.asleep = true; return; }
     this.asleep = false;
     this._playbackSession();
     if (this.ctx) {
@@ -157,7 +158,13 @@ export class AudioEngine {
     try { const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0); this.kicked = this.ctx.state === 'running'; } catch { /* nothing to do */ }
   }
   /** Coming back to the tab: pick the sound back up if the browser lets us without a new gesture. */
-  resumeIfAllowed() { this.asleep = false; if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {}); this.silent?.play?.().catch(() => {}); }
+  resumeIfAllowed() {
+    if (P.audioHeld) return;
+    if (!this.ctx && P.platform === 'android') return this.unlock();
+    this.asleep = false;
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
+    this.silent?.play?.().catch(() => {});
+  }
   /** The tab went to the background: stop making sound until it is back. */
   suspend() { this.asleep = true; this.stopRouteCues(); if (this.ctx?.state === 'running') this.ctx.suspend?.().catch(() => {}); this.silent?.pause?.(); }
   get t() { return this.ctx.currentTime; }

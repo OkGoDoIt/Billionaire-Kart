@@ -93,5 +93,15 @@ function receive(text) {
   for (const fn of [...(handlers.get(m.ev) || [])]) { try { fn(data); } catch (e) { setTimeout(() => { throw e; }); } }
 }
 
+// The shell can flush audio changes as soon as we listen, before the title creates its audio engine.
+// Keep the latest state. Android handles calls and unplugged headphones itself. A return from
+// the background does not end a call, so each outstanding pause needs its own matching resume.
+export const audioState = { other: has('audioMix') && shell.otherAudio === true, holds: new Set() };
+if (has('audioMix')) on('audio.otherPlaying', d => { audioState.other = d.on === true; });
+if (shell?.platform === 'android') {
+  on('app.pause', d => { if (d.reason === 'inactive' || d.reason === 'background') audioState.holds.add(d.reason); });
+  on('app.resume', d => audioState.holds.delete(d.reason));
+}
+
 // the app holds its messages until the page listens: listen at once, so nothing waits on a later import
 if (shell) { try { shell.listen(receive); } catch { /* an app that cannot deliver: requests time out */ } }

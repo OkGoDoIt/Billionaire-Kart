@@ -1,15 +1,10 @@
-# Status, 16 December 2026, 4:40 PM Pacific
+# Release status, December 16, 2026
 
-Trust GitHub and the live site over this page.
+Check the open pull requests, main runs, /version.txt, and /healthz before starting. One lead owns merging, deployment, and TestFlight. Please coordinate on #65 and leave these to the current lead.
 
-**Everything that was reviewed is merged and live.** No pull request is waiting. The live site has, at least, `41e74ee6`: #498 (analytics), #499 with #495 (rooms that stay open, names, Apple Park online, track picks), and #500 (loading a race takes far less memory). TestFlight builds 1465, 1550, and 1580 can still go online.
+- TestFlight 1642 (18412e44) is valid for internal testers on iPhone, iPad, and Mac. #504 registers it before the race changes. #502 restores early title music, and #503 fixes a timing check.
+- The next combined release is being checked on codex/keep-testflight-1642. It integrates problem reports, driver identification, and the phone controller work. Check the latest commits on each branch before combining. A change under server/ requires a check for live rooms first.
+- Only the owner can confirm Datacenter Dash online on a physical iPhone, plain white smoke, and continued music playback. Both 1.0.0 store listings have copy and screenshots, with no builds attached. Leave review and release to the owner.
+- Keep GitHub checks short. Run npm test locally. The first long run passed the version, home, service worker, and network checks. A separate mobile check missed two upward flicks and is under investigation.
 
-**GitHub runs only a few minutes of checks now** (Roger's rule): the race simulation, the server tests, and one start of the site. Everything slower runs locally with `npm test`. Do not put it back.
-
-## Do first
-
-1. Done: the full `platform-check` ran on the live version (506 passes). It found one real fault, the title music starting late in the apps, fixed in the pull request "Apps: the music comes with the title again", which is merged. Still worth a run: the rest of `npm test`, above all `version-check`, `home-check`, `sw-check`, and `net-check`.
-2. **TestFlight** for iPhone, iPad, and Mac from the live commit: `node apps/apple/scripts/testflight.mjs`. Commit the line it adds to `apps/store-versions.json`.
-3. Ask Roger to race on **Datacenter Dash online on his iPhone**. Only that shows whether the crash is gone.
-
-**Next to build:** `claude/problem-reports`. **After 1.0.0:** the `claude/pf-*` branches ([native-overview.md](native-overview.md)).
+The remaining [platform work](native-overview.md) follows 1.0.0. Keep TV paused.

@@ -1,3 +1,4 @@
+using BillionaireKart.Server.Analytics;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Rooms;
 using Microsoft.EntityFrameworkCore;
@@ -18,10 +19,11 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
 {
     /// <param name="player">The player, proven by their cookie or token (or picked by the admin). Null for someone who never played online.</param>
     /// <param name="visitor">The random id the game keeps on this device for its statistics. Nobody else ever sees it, so holding it is the proof.</param>
-    public async Task EraseAsync(Guid? player, Guid? visitor, CancellationToken ct = default)
+    /// <param name="browser">This browser's cookie: what it sent under an earlier visitor id, before its storage was cleared, goes too.</param>
+    public async Task EraseAsync(Guid? player, Guid? visitor, Guid? browser = null, CancellationToken ct = default)
     {
-        if (player == null && visitor == null) return;
-        Guid pid = player ?? Guid.Empty, vid = visitor ?? Guid.Empty;
+        if (player == null && visitor == null && browser == null) return;
+        Guid pid = player ?? Guid.Empty, vid = visitor ?? Guid.Empty, bid = browser ?? Guid.Empty;
         var text = pid.ToString();
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
@@ -30,11 +32,15 @@ public sealed class PlayerEraser(KartDb db, RoomManager rooms, StatsService stat
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM players WHERE id = {pid} FOR UPDATE", ct);
 
             // before the visits go, as they say which browsers were the player's
+            await db.Database.ExecuteSqlAsync($"""
+                WITH gone AS (SELECT {vid} AS id UNION SELECT visitor_id FROM analytics_visits WHERE player_id = {pid} OR browser_id = {bid})
+                DELETE FROM person_links WHERE a IN (SELECT id FROM gone) OR b IN (SELECT id FROM gone)
+                """, ct);
             await db.Database.ExecuteSqlAsync($"DELETE FROM known_people WHERE visitor_id = {vid} OR player_id = {pid} OR visitor_id IN (SELECT visitor_id FROM analytics_visits WHERE player_id = {pid})", ct);
             // This device's visits, the player's on any device, and the ones those devices made before the player first went online.
             await db.Database.ExecuteSqlAsync($"""
                 DELETE FROM analytics_visits
-                WHERE visitor_id = {vid} OR player_id = {pid}
+                WHERE visitor_id = {vid} OR player_id = {pid} OR browser_id = {bid}
                    OR (player_id IS NULL AND visitor_id IN (SELECT visitor_id FROM analytics_visits WHERE player_id = {pid}))
                 """, ct);
             await db.Database.ExecuteSqlAsync($"""
@@ -72,7 +78,8 @@ public static class EraseApi
         app.MapPost("/api/player/delete", async (HttpContext ctx, EraseRequest? body, PlayerCookie cookie, PlayerEraser eraser, RoomHandoff handoff, InstalledApp installed) =>
         {
             // not tied to the request: once asked for, it finishes even if the device goes away
-            await eraser.EraseAsync(cookie.Read(ctx.Request), body?.Visitor);
+            await eraser.EraseAsync(cookie.Read(ctx.Request), body?.Visitor, BrowserCookie.Read(ctx.Request));
+            BrowserCookie.Clear(ctx);
             var device = RoomHandoff.Key(ctx);
             handoff.Forget(device);
             installed.Forget(device);

@@ -114,6 +114,8 @@ export class Menus {
       const target = e.target.closest('[data-f], button');
       if (target && this.screen?.el.contains(target)) this.focus(target, false);
     });
+    // the ring goes to what was tapped: Safari does not focus a button for a tap, as other browsers do, and the ring stayed on the first one, which then looked like the choice
+    this.layer.addEventListener('click', e => { const t = e.isTrusted && e.target.closest?.('[data-f]'); if (t && this.screen?.el.contains(t)) this.focus(t, false); }, true);
     this.layer.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-f]'); if (t && t !== this.focusEl && e.pointerType === 'mouse' && !t.hasAttribute('data-nohover')) this.focus(t, false); });
     // inside an app, a touch player feels every choice once as the finger lifts, and a way back (the Back button, or a
     // button marked data-back) as Back and nothing else; a browser sends nothing (src/platform/haptics.js)

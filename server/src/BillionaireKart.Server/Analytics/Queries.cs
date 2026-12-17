@@ -202,11 +202,11 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
         // a race dimension's visits are the visits its races happened in; a visit dimension's races are its visits' races
         string sets = dim?.OfRace == true
             ? $"""
-               rs AS (SELECT {key} AS k, r.visit_id, r.visitor_id, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps, v.active_seconds, {back} AS back FROM {RaceFrom} WHERE {RaceWhere}),
-               vs AS (SELECT DISTINCT k, visit_id, visitor_id, active_seconds, back FROM rs)
+               rs AS (SELECT {key} AS k, r.visit_id, v.person_id, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps, v.active_seconds, {back} AS back FROM {RaceFrom} WHERE {RaceWhere}),
+               vs AS (SELECT DISTINCT k, visit_id, person_id, active_seconds, back FROM rs)
                """
             : $"""
-               vs AS (SELECT {key} AS k, v.id AS visit_id, v.visitor_id, v.active_seconds, {back} AS back FROM analytics_visits v WHERE {VisitWhere}),
+               vs AS (SELECT {key} AS k, v.id AS visit_id, v.person_id, v.active_seconds, {back} AS back FROM analytics_visits v WHERE {VisitWhere}),
                rs AS (SELECT {key} AS k, r.outcome, r.mode, r.place, r.seconds, r.rescues, r.fps FROM {RaceFrom} WHERE {RaceWhere})
                """;
         return db.Database.SqlQueryRaw<Figures>($"""
@@ -215,7 +215,7 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
                    coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "BackVisits", coalesce(a.median, 0)::float8 AS "MedianSeconds",
                    coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
                    coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
-            FROM (SELECT k, count(*) AS visits, count(DISTINCT visitor_id) AS people, count(*) FILTER (WHERE back) AS back,
+            FROM (SELECT k, count(*) AS visits, count(DISTINCT person_id) AS people, count(*) FILTER (WHERE back) AS back,
                          percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS median
                   FROM vs GROUP BY k) a
             FULL JOIN (SELECT k, count(*) AS races,
@@ -235,8 +235,8 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     /// seconds, so a day is always 24 hours whatever time zone the database session is in.</summary>
     public Task<List<Bucket>> Series(KartDb db, TimeSpan step) => db.Database.SqlQueryRaw<Bucket>($"""
         WITH steps AS (SELECT @from + make_interval(secs => n * @step) AS d FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
-             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits, count(DISTINCT v.visitor_id) AS people,
-                           count(*) FILTER (WHERE v.back) AS back, count(DISTINCT v.visitor_id) FILTER (WHERE NOT v.back) AS fresh,
+             vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits, count(DISTINCT v.person_id) AS people,
+                           count(*) FILTER (WHERE v.back) AS back, count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS fresh,
                            percentile_cont(0.5) WITHIN GROUP (ORDER BY v.active_seconds) AS median
                     FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1),
              rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
@@ -282,7 +282,7 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     /// <summary>Script errors, the same message from the same place as one row: how many it reached, since when, and on what.</summary>
     public Task<List<ErrorRow>> Errors(KartDb db, int limit = 12) => db.Database.SqlQueryRaw<ErrorRow>($"""
         SELECT left(coalesce(e.props->>'message', ''), 200) AS "Message", left(coalesce(e.props->>'where', ''), 80) AS "Where",
-               count(*)::int AS "Times", count(DISTINCT e.visit_id)::int AS "Visits", count(DISTINCT e.visitor_id)::int AS "People",
+               count(*)::int AS "Times", count(DISTINCT e.visit_id)::int AS "Visits", count(DISTINCT v.person_id)::int AS "People",
                min(e.at) AS "First", max(e.at) AS "Last",
                coalesce(string_agg(DISTINCT left(v.build, 7), ', '), '') AS "Builds",
                coalesce(string_agg(DISTINCT v.browser, ','), '') AS "Browsers"

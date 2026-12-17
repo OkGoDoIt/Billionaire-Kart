@@ -6,7 +6,8 @@
    It builds the commit that the live site serves, in a scratch copy of its own, signs it with the Apple account in Xcode,
    uploads it, waits until Apple has worked through it, and adds the words for the testers (by default, the titles of what was
    merged since the last build). The internal group gets every build by itself. A commit that is there already is left
-   alone, so it can be run after every deploy. It never submits anything for review.
+   alone, so it can be run after every deploy. It never submits anything for review. It puts the build on the list of versions
+   that the site keeps for online races (apps/store-versions.json): commit that.
 
    The App Store Connect API key stays outside the repository: ~/.appstoreconnect/config.json { keyId, issuerId, appId } and
    ~/.appstoreconnect/private_keys/AuthKey_<keyId>.p8. Nothing here prints the key or a token.  --dry stops before the upload. */
@@ -90,6 +91,11 @@ try {
     await (have ? apple('PATCH', `/betaBuildLocalizations/${have.id}`, { type: 'betaBuildLocalizations', id: have.id, attributes: { whatsNew } })
       : apple('POST', '/betaBuildLocalizations', { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } }));
     say(`${app}: build ${number} is on TestFlight`);
+  }
+  // its testers go on racing online after the next change of race code only if the site keeps this version
+  if (!dry && todo.length) {
+    run(process.execPath, [join(ROOT, 'tools/keep-versions.mjs'), '--add', 'testflight', `1.0.0-${number}`, commit], ROOT);
+    say('added to apps/store-versions.json. Commit it, and let it deploy before race code changes on the site. Take out the builds that nobody has any more.');
   }
 } catch (e) {
   console.error(`testflight: ${e.message}\n${String(e.stdout || '').split('\n').filter(l => /error:|FAILED/.test(l)).slice(0, 12).join('\n')}${String(e.stderr || '').slice(-1500)}`); process.exitCode = 1;

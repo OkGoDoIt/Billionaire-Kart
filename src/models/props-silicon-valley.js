@@ -5,8 +5,7 @@
    happens only when a function is called, so the module imports cleanly in Node. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadTexture, whenFontsArrive } from '../render/textures.js';
-import { later } from '../render/uploads.js';
+import { Sheet, loadTexture, whenFontsArrive } from '../render/textures.js';
 import { joinSolids } from '../render/solids.js';
 import { ModelBuilder, box, sphere, cyl, cone, capsule, torus, tube, lathe, plastic, paint, glow, MAT } from './build.js';
 
@@ -57,10 +56,9 @@ export function strike(g, x0, x1, y, h, color = '#e0202a') {
 export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = {}) {
   const pages = [];
   const newPage = () => {
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const sheet = new Sheet(S), tex = sheet.tex;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: emissive, roughness: 0.6, side: cutout ? THREE.FrontSide : THREE.DoubleSide, alphaTest: cutout ? 0.5 : 0 });
-    const p = { c, g: c.getContext('2d'), tex, mat, pos: [], nrm: [], uv: [], x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
+    const p = { sheet, mat, pos: [], nrm: [], uv: [], x: 0, y: 0, row: 0, get items() { return sheet.items; }, set items(list) { sheet.items = list; } }; pages.push(p); return p;
   };
   newPage();
   const alloc = (w, h) => {
@@ -89,7 +87,7 @@ export function makeAtlas(group, { S = 2048, emissive = 0.3, cutout = false } = 
       return new THREE.Mesh(g, mat || r.p.mat);
     },
     /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
-    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, S, S); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    paint() { for (const p of pages) p.sheet.paint(); },
     flush() {
       api.paint();
       for (const p of pages) if (p.pos.length) {

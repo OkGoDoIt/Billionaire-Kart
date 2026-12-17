@@ -126,6 +126,12 @@ export class RaceView {
     pace(true);
   }
 
+  /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
+  async warm() {
+    await this.gfx.sendTextures(this.root, () => this.disposed);
+    if (!this.disposed) this.prewarm();
+  }
+
   _newItem(type) { const m = itemModel(type); m.userData.spare = type; this.spares.add(m); return m; }
   /** An item model to show: a spare if there is one. The caller adds it to the scene and places it. */
   takeItem(type) {
@@ -550,10 +556,10 @@ export class RaceView {
       if (o.isInstancedMesh) o.dispose();     // its per-instance buffers
       if (o.isSkinnedMesh) o.skeleton?.dispose();
     });
-    releaseCanvases(this.root);   // every texture's copy on the graphics card, and Safari's canvas memory; see canvasmem.js
     for (const thing of this.owned) thing.dispose?.();
     this.gfx.setViews([]);
     this.gfx.post.blur = 0; this.gfx.post.flash = 0; this.gfx.post.lines = 0; this.gfx.post.edge = 0; if (this._grade) { Object.assign(this.gfx.post, this._grade); this._grade = null; }
     this.gfx.contactOnly = false; this.gfx.setShadows(this.gfx.q.shadow > 0);
+    return releaseCanvases(this.root);   // every texture's copy on the graphics card, and Safari's canvas memory; see canvasmem.js
   }
 }

@@ -181,7 +181,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal(2, await Db(db => db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM analytics_races WHERE visit_id = {visit}").SingleAsync()));
         // the second visit's online race: how close it was, who was in it, and one row for the person however often they come
         Assert.Equal("0.4 BCDF 2 24", await Db(db => db.Database.SqlQuery<string>($"SELECT concat_ws(' ', gap, room, humans, fps) AS \"Value\" FROM analytics_races WHERE visit_id = {second} AND online = 'yes'").SingleAsync()));
-        Assert.Equal("2 f invite SE", await Db(db => db.Database.SqlQuery<string>($"SELECT concat_ws(' ', visits, known_before, channel, country) AS \"Value\" FROM analytics_people WHERE visitor_id = {visitor}").SingleAsync()));
+        Assert.Equal("2 f invite SE", await Db(db => db.Database.SqlQuery<string>($"SELECT concat_ws(' ', visits, known_before, channel, country) AS \"Value\" FROM analytics_people WHERE person_id = {visitor}").SingleAsync()));
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/admin/analytics/visit?id={visit}")).StatusCode);
         var csv = await admin.GetStringAsync("/admin/analytics?handler=export&days=1");
         Assert.Contains("race_start", csv);
@@ -247,7 +247,7 @@ public sealed class AnalyticsTests(TestApp app)
         Assert.Equal("London", v.City);
         v = await Visit(Guid.NewGuid(), visitor, "89.160.20.112");
         Assert.Equal(("SE", "Linköping"), (v.Country, v.City));
-        Assert.Equal("London", await Db(db => db.Database.SqlQuery<string>($"SELECT city AS \"Value\" FROM analytics_people WHERE visitor_id = {visitor}").SingleAsync()));
+        Assert.Equal("London", await Db(db => db.Database.SqlQuery<string>($"SELECT city AS \"Value\" FROM analytics_people WHERE person_id = {visitor}").SingleAsync()));
         // no address is kept anywhere in the row
         Assert.False(await Db(db => db.Database.SqlQuery<bool>($"SELECT bool_or(x::text LIKE '%81.2.69.142%' OR x::text LIKE '%89.160.20.112%') AS \"Value\" FROM analytics_visits x").SingleAsync()));
 

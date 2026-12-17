@@ -70,7 +70,7 @@
        race, or on an autopilot; scripted races unlock the race rows through the karts' and the race's own events,
        racers finished with are counted (racer:<id>); only a new 150cc Time Trial best above its track's floor is
        submitted, in milliseconds; online results earn going_public and unicorn_status; app.state carries mode and room.
-   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar] */
+   Usage: node tools/platform-check.mjs [--root dir] [--only w6|device|menubar|away] */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -80,7 +80,7 @@ import { takeSlot } from './slot.mjs';
 
 await takeSlot('platform check');
 const args = process.argv.slice(2);
-const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room
+const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;   // --only w6: the W6 cases alone; --only device: the copy on the device and Online; --only menubar: a Mac app's menu bar; --only name: the name in a friends' room; --only pick: the track pick and the rules; --only away: leaving the game for another app and coming back
 const ROOT = resolve(args.includes('--root') ? args[args.indexOf('--root') + 1] : join(dirname(fileURLToPath(import.meta.url)), '..'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
@@ -114,7 +114,7 @@ function fakeShell(cfg) {
   window.BKShell = {
     v: 1, platform: cfg.platform || 'ios', os: cfg.os || 'ios', form: cfg.form || 'phone', store: cfg.store || 'dev', shellVersion: '1.0.0', shellBuild: '7',
     caps: cfg.caps || ['store', 'live', 'links'], mode: cfg.mode || 'live', liveOrigin: cfg.site || location.origin, player: cfg.player,
-    bundledBuild: '0'.repeat(40), kept: cfg.kept, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
+    bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
       if (m.cmd === 'store.set') {
@@ -208,8 +208,11 @@ const PREP = { stats: { races: 120, wins: 3, coins: 500, hitsGiven: 100, hitsTak
 const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'cup_seed', 'three_stars'];
 
 /* ---------- the name in a friends' room: the keyboard, a redraw while typing, and what is remembered ---------- */
+/* An iPhone's browser has no full screen. One that has it takes it at the first tap, and then keeps its size. */
+const noFullScreen = () => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });
+
 async function nameCases() {
-  const c = await open({ phone: true });
+  const c = await open({ phone: true, init: noFullScreen });
   const { page } = c;
   const room = members => page.evaluate(async n => {
     const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
@@ -225,10 +228,12 @@ async function nameCases() {
     for (const [k, v] of [['scale', 1], ['height', seen], ['pageTop', scrolled]]) if (v == null) delete visualViewport[k]; else Object.defineProperty(visualViewport, k, { value: v, configurable: true });
     for (const e of ['resize', 'scroll']) visualViewport.dispatchEvent(new Event(e));
   }, [seen, scrolled]);
+  // the screen slides in: on a slow runner it can still be on its way
+  const still = async () => { let a = await look(); for (let i = 0; i < 20; i++) { await wait(page, 150); const b = await look(); if (JSON.stringify(a) === JSON.stringify(b)) break; a = b; } return a; };
   await toMain(page);
   for (const [w, h, seen] of [[402, 714, 368], [375, 553, 240], [844, 390, 72], [1112, 834, 420]]) {
     await page.setViewportSize({ width: w, height: h }); await room(1); await wait(page, 300);
-    const before = await look();
+    const before = await still();
     await page.locator('.ol-name-btn').tap(); await keyboard(seen, 90); await wait(page, 300);
     await page.keyboard.type('Rog'); await room(3); await wait(page, 200); await page.keyboard.type('er'); await wait(page, 600);
     const on = await look(), whole = on.row[1] - on.row[0] + 16 <= seen ? on.row : on.field;
@@ -241,6 +246,64 @@ async function nameCases() {
     await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); BK.app.save.roomName = ''; });
   }
   await clean(c, 'the name in a room');
+}
+
+/* ---------- what was tapped is what is chosen, and stays so: the track pick and the rules ---------- */
+async function pickCases() {
+  const c = await open({ phone: true, init: noFullScreen });
+  const { page } = c;
+  // as in Safari: a tap does not give a button the focus
+  await page.evaluate(() => addEventListener('mousedown', e => e.preventDefault(), true));
+  const room = (o = {}, track = null, other = null) => page.evaluate(async ([o, track, other]) => {
+    const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
+    if (!window.__said) { window.__said = []; O.me = { id: 'm1', rating: {} }; O.conn = { you: 'm1', ready: true, now: () => 0, send: m => __said.push(JSON.parse(JSON.stringify(m))), close() {} }; }
+    O.leaving = false;
+    O.route({ code: 'BCDF', public: false, host: 'm1', phase: 'track', until: 15000, rules: { mode: 'single', cup: null, cc: 150, cpus: true, level: 'normal', pick: 'vote' }, members: ['elon', 'sam', 'zuck'].map((racer, i) => ({ id: 'm' + (i + 1), handle: { title: i, number: i }, racer, connected: true, track: [track, other, null][i] })), ...o });
+  }, [o, track, other]);
+  const look = () => page.evaluate(() => { const name = s => [...document.querySelectorAll(`.card.track${s}`)].map(e => e.querySelector('h2').textContent).join('+'), e = document.querySelector('.card.track.sel'), r = e?.getBoundingClientRect();
+    return { sel: name('.sel'), ring: name('.focus'), seen: !r || (r.top >= 0 && r.bottom <= innerHeight + 1), line: document.querySelector('.menu-head p').textContent, sent: __said.filter(m => m.t === 'track').map(m => m.id).join() }; });
+  const tap = async i => { await page.locator('.card.track').nth(i).tap(); await wait(page, 60); };
+  const later = () => page.evaluate(() => { const t = BK.app.online.chosen.track; if (t) t.at -= 10000; });
+  await toMain(page);
+  for (const [w, h] of [[402, 714], [375, 553], [844, 330], [834, 1112]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.evaluate(() => { window.__said &&= (__said.length = 0, __said); }); await room(); await wait(page, 300);
+    await tap(8); const one = await look(); await tap(12); const two = await look();
+    ok(one.sel === 'Davos Circuit' && one.ring === one.sel && two.sel === 'Apple Park' && two.ring === two.sel && one.seen && two.seen && two.sent === 'davos,apple-park', `${w}×${h}, track pick: the card that was tapped is marked, has the ring, and is in view, and another tap changes it: ` + JSON.stringify([one, two]));
+    await room({}, 'davos', 'bliss-hills'); await wait(page, 60); const stale = await look();
+    ok(stale.sel === 'Apple Park' && stale.ring === 'Apple Park', `${w}×${h}, track pick: a room message from before the last tap does not bring the first pick back: ` + JSON.stringify(stale));
+    await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  }
+  // the clock runs, and the line under the title changes at the end: no card moves for it
+  for (const [w, h] of [[402, 714], [375, 553], [844, 330]]) {
+    await page.setViewportSize({ width: w, height: h }); await room({ until: 47000 }); await wait(page, 300);
+    const tops = await page.evaluate(async () => { const O = BK.app.online, out = new Set(); for (let s = 47; s >= 0; s--) { O.conn.now = () => (47 - s) * 1000; BK.app.menus.screen.onRoom(O.room); out.add(Math.round(document.querySelector('.card.track').getBoundingClientRect().top)); if (s === 3) { document.querySelectorAll('.card.track')[4].click(); out.add(Math.round(document.querySelector('.card.track').getBoundingClientRect().top)); } } O.conn.now = () => 0; return [...out]; });
+    ok(tops.length === 1, `${w}×${h}, track pick: no card moves while the clock runs down, nor at a pick: top ` + tops.join(', '));
+    await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  }
+  await page.setViewportSize({ width: 402, height: 714 });
+  // keys and a controller: the ring moves and the pick stays, until it is confirmed
+  await room({}, 'davos'); await wait(page, 200);
+  const keys = await page.evaluate(() => { const M = BK.app.menus, O = BK.app.online, at = () => [M.focusEl?.querySelector('h2').textContent, document.querySelector('.card.track.sel h2')?.textContent].join(' / '), out = []; M.focus(document.querySelectorAll('.card.track')[8], false); M.handle('left', 'pad0'); out.push(at()); O.route({ ...O.room }); out.push(at()); M.handle('confirm', 'pad0'); out.push(at()); return out; });
+  ok(keys[0] === 'Singularity Speedway / Davos Circuit' && keys[1] === keys[0] && keys[2] === 'Singularity Speedway / Singularity Speedway', 'track pick, controller: the ring moves without picking, a room message moves neither, and confirm picks: ' + JSON.stringify(keys));
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); });
+  // lost with the connection: sent once more, then the server's word counts
+  await page.evaluate(() => { __said.length = 0; }); await room(); await tap(3); await later(); await room({}); const again = await look(); await later(); await room({}); const given = await look();
+  ok(again.sel === 'Datacenter Dash' && again.sent === 'datacenter-dash,datacenter-dash' && given.sel === '' && given.sent === again.sent, 'track pick: one that the server never got is sent once more, and after that the server is believed: ' + JSON.stringify([again, given]));
+  await room({}, 'davos'); await tap(12); const asked = await look(); await page.evaluate(() => BK.app.online._err('bad')); const no = await look();
+  ok(asked.sel === 'Apple Park' && no.sel === 'Davos Circuit', 'track pick: one that the server refuses is not marked any longer: ' + JSON.stringify([asked.sel, no.sel]));
+  await room({ until: 5000 }); await wait(page, 300); const late = await look(); await tap(3); const done = await look();
+  ok(late.line === 'You haven’t picked yet.' && done.line === 'Everyone picks. The roulette decides.', 'track pick: nearly out of time, the line says that there is no pick, until there is: ' + JSON.stringify([late.line, done.line]));
+  // the rules: each change is sent whole, so a late message must not put the one before it back
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); __said.length = 0; }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.menus.open('onlineRules')); await wait(page, 200);
+  await page.locator('.ol-cc .card.cc').nth(3).tap(); await room({ phase: 'lobby' }); await page.locator('.chips.lv .chip').nth(2).tap(); await wait(page, 60);
+  const rules = await page.evaluate(() => ({ last: __said.filter(m => m.t === 'rules').at(-1)?.rules, cc: document.querySelector('.ol-cc .sel .cc-n')?.textContent, rings: [...document.querySelectorAll('.screen-onlineRules .focus')].map(e => e.textContent) }));
+  ok(rules.last?.cc === 200 && rules.last.level === 'hard' && /200/.test(rules.cc || '') && rules.rings.length === 1 && rules.rings[0] !== 'Single races', 'rules: two quick changes with a late message between them both count, and the ring is on the last one tapped: ' + JSON.stringify(rules));
+  // the racers: somebody else taking one leaves the one being looked at
+  await page.evaluate(() => { BK.app.online.leaveRoom(); BK.app.menus.reset('main'); }); await room({ phase: 'lobby' }); await page.evaluate(() => BK.app.online.openRacers()); await wait(page, 200);
+  await page.locator('.racer-tile').nth(9).tap(); const seen = () => page.evaluate(() => [document.querySelector('.r-title')?.textContent, document.querySelectorAll('.racer-tile.sel').length, document.querySelectorAll('.racer-tile.taken').length]);
+  const before = await seen(); await page.evaluate(() => { const O = BK.app.online, r = structuredClone(O.room); r.members[1].racer = 'bezos'; r.members.push({ id: 'm4', handle: { title: 4, number: 4 }, racer: 'thiel', connected: true, track: null }); O.route(r); }); await wait(page, 200); const after = await seen();
+  ok(before[0] && after[0] === before[0] && after[1] === 1 && after[2] === before[2] + 1, 'racers: when a friend takes one, the one being looked at stays: ' + JSON.stringify([before, after]));
+  await clean(c, 'track pick, rules, and racers');
 }
 
 async function servicesCases() {
@@ -394,6 +457,13 @@ async function servicesCases() {
       return window.__posts.slice(n0).filter(p => p.cmd === 'leaderboard.submit').length;
     });
     ok(refused === 0, 'W6 Time Trial board: nothing under the floor, at another class, without a new best, or on a track with no floor');
+    // signed out, the app hears of it too: it keeps the time for the player
+    const out = await page.evaluate(() => {
+      const S = BK.app.services, n0 = window.__posts.length; S.signedIn = false;
+      S.raceDone({ config: { trackId: 'apple-park', cc: 150, mode: 'timetrial' }, ach: { ended: true, session: { race: { players: [] } } } }, [], { time: 100 });
+      S.signedIn = true; return window.__posts.splice(n0).filter(p => p.cmd === 'leaderboard.submit').map(p => p.args.value).join();
+    });
+    ok(out === '100000', 'W6 Time Trial board, signed out: the time is handed to the app all the same: ' + out);
     // a Quick Race with one rival standing still: the events land through the kart's and the race's own emit
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A._race({ trackId: 'apple-park', cc: 150, level: 'normal', players: A._players(), mode: 'race', fieldSize: 2 }); });
     await page.waitForFunction(() => BK.app.session?.config.fieldSize === 2, null, { timeout: 180000 });
@@ -575,11 +645,11 @@ async function deviceCases() {
       O.route(room); await new Promise(r => setTimeout(r, 600));
       const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText; lobby.querySelector('.ol-name-btn')?.click(); const field = lobby.querySelector('input.ol-name-in')?.value;
       O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
-      const results = document.querySelector('.menu-layer').innerText;
+      const results = document.querySelector('.menu-layer').innerText, tag = O.nameOf('m2', room);   // asked here: a public room forgets typed names
       O.leaveRoom(); O.leaving = false; const open = { ...room, code: 'PQRS', public: true };
       O.route(open); await new Promise(r => setTimeout(r, 600));
       const layer = document.querySelector('.menu-layer');
-      return { seen, field, results, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
+      return { seen, field, results, tag, names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
     }, you);
     ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
       'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));
@@ -793,12 +863,142 @@ async function menubarCases() {
   await clean(c, 'menu bar');
 }
 
+/* 21. leaving the game for another app and coming back. A friends' room: a seat that was given away meanwhile is asked for
+   again by the room's code, only "no_room" means closed, and time the page was stopped is not held against the server. */
+async function awayCases() {
+  const ME = '00000000-0000-0000-0000-000000000001', SITE = 'http://localhost:59999';
+  {
+    const route = async ctx => {
+      await ctx.route(SITE + '/**', r => {
+        const path = new URL(r.request().url()).pathname, headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+        const json = path === '/healthz' ? { ok: true, protocol: 1, minProtocol: 1 } : path === '/api/session' ? { id: ME, token: 't', handle: { title: 1, number: 2 }, rating: { valuation: 1000000, races: 0 } } : null;
+        return r.request().method() !== 'OPTIONS' && json ? r.fulfill({ status: 200, headers, json }) : r.fulfill({ status: 204, headers });
+      });
+      await ctx.addInitScript(me => {
+        // a server that welcomes everyone, and says nothing more than the case tells it to (__say); __drop cuts the line
+        const socks = window.__socks = [];
+        window.WebSocket = class { constructor() { this.readyState = 0; this.sent = []; socks.push(this); if (!window.__deaf) setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 10); }
+          send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => window.__say({ t: 'welcome', you: me, now: 0 }), 10); }
+          close() { this.readyState = 3; } };
+        window.__say = m => socks.at(-1).onmessage?.({ data: JSON.stringify(m) });
+        window.__drop = () => { const s = socks.at(-1); s.readyState = 3; s.onclose?.(); };
+        // the 30 seconds that a lost connection gets: kept here, so that the case can say when they are over
+        const later = window.setTimeout; window.setTimeout = (fn, ms, ...a) => { if (ms === 30000) window.__lost = fn; return later(fn, ms, ...a); };
+      }, ME);
+    };
+    const c = await open({ shell: { mode: 'bundled', site: SITE, caps: ['store', 'links', 'updates'] }, route, local: { [KEY]: save({ online: { name: 'Ada' } }) } });
+    const { page } = c;
+    const said = t => page.evaluate(t => __socks.at(-1).sent.filter(m => m.t === t), t);
+    const at = () => page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, room: BK.app.online.room?.code, state: BK.app.online.state, words: document.querySelector('.menu-layer').innerText.replace(/\s+/g, ' '), pill: document.querySelector('.ol-pill')?.textContent }));
+    const room = () => page.evaluate(me => __say({ t: 'room', room: { code: 'BCDF', public: false, host: me, phase: 'lobby', until: null, rules: { mode: 'single', cup: null, cc: 150, level: 'normal', cpus: true, pick: 'vote' }, members: [{ id: me, handle: { title: 1, number: 2 }, name: null, racer: 'elon', ready: false, connected: true, spectating: false, valuation: null, track: null, away: false }], race: null, offer: null, cupState: null, last: null } }), ME);
+    const back = async () => { await page.evaluate(() => __drop()); await page.waitForFunction(() => BK.app.online.conn?.ready, null, { timeout: 10000 }); };
+    await toMain(page);
+    await page.evaluate(() => BK.app.goOnline({ room: 'BCDF' }));
+    await page.waitForFunction(() => __socks.at(-1)?.sent.some(m => m.t === 'join'), null, { timeout: 15000 });
+    await room(); await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'onlineRoom', null, { timeout: 10000 });
+    // back, and the server still has the seat: nothing is asked
+    await back(); await room(); await page.waitForTimeout(2800);
+    ok((await said('join')).length === 0 && (await at()).screen === 'onlineRoom', 'back in a friends\' room with the seat still held: nothing to ask for');
+    // back, and it does not
+    await back();
+    await page.waitForFunction(() => __socks.at(-1).sent.some(m => m.t === 'join'), null, { timeout: 10000 }).catch(() => {});
+    const asked = { join: await said('join'), racer: await said('racer'), screen: (await at()).screen };
+    await room(); await page.waitForTimeout(3000);
+    const after = { ...await at(), joins: (await said('join')).length, name: await said('name') };
+    ok(asked.join.length === 1 && asked.join[0].code === 'BCDF' && asked.racer[0]?.id === 'elon' && asked.screen === 'onlineRoom' && after.joins === 1 && after.room === 'BCDF' && after.name[0]?.name === 'Ada',
+      'back in a friends\' room with the seat given away: in again by its code, with racer and name, on the same screen: ' + JSON.stringify([asked, after.joins, after.name]));
+    // the page was stopped for five minutes while the line was down: the 30 seconds start again, and only then is it over
+    await page.evaluate(() => { __deaf = true; __drop(); });
+    const real = await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 300000; const first = __lost; first(); Date.now = now; return { again: __lost !== first }; });
+    const waiting = await at();
+    ok(real.again && waiting.room === 'BCDF' && waiting.state === 'ready' && waiting.pill === 'Reconnecting…', 'stopped for five minutes with the line down: still in the room, reconnecting: ' + JSON.stringify([real, waiting.state, waiting.pill]));
+    const shown = await page.evaluate(() => { const first = __lost; __deliver({ v: 1, ev: 'app.resume', data: { reason: 'background' } }); return new Promise(r => setTimeout(() => r(__lost !== first), 50)); });
+    ok(shown, 'app.resume with the line down: the 30 seconds start again');
+    // and when it has really closed
+    await page.evaluate(() => { __deaf = false; });
+    await page.waitForFunction(() => BK.app.online.conn?.ready && __socks.at(-1).sent.some(m => m.t === 'join'), null, { timeout: 40000 }).catch(() => {});
+    await page.evaluate(() => { __say({ t: 'err', code: 'no_room' }); __say({ t: 'err', code: 'no_room' }); });   // (to join, and to racer)
+    const closed = await at();
+    ok(closed.screen === 'online' && !closed.room && /That room has closed\./.test(closed.words), 'the room has closed meanwhile: the hub says so: ' + closed.words.slice(0, 120));
+    await clean(c, 'a friends\' room, away and back');
+  }
+  // the player's own music or podcast, which an iPhone or iPad app knows of: it goes on, and only the game's music makes way
+  const session = () => { navigator.audioSession || Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } }); };
+  const heard = page => page.waitForTimeout(250).then(() => page.evaluate(() => { const a = BK.app.audio; return { type: navigator.audioSession.type, state: a.ctx?.state, music: Math.round((a.mus?.gain.value || 0) * 100), sfx: Math.round((a.sfx?.gain.value || 0) * 100), set: BK.app.save.settings.music }; }));
+  const tell = (page, ev, data) => page.evaluate(m => window.__deliver({ v: 1, ...m }), { ev, data });
+  {
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'links', 'audioMix'], otherAudio: true }, init: session, quiet: true });
+    const { page } = c;
+    await page.waitForFunction(() => !!BK.app.audio.ctx, null, { timeout: 10000 });
+    const podcast = await heard(page);
+    ok(podcast.type === 'ambient' && podcast.music === 0 && podcast.sfx > 20 && podcast.set > 0, 'a podcast is on at launch: the game mixes with it, without its music, and the setting stays: ' + JSON.stringify(podcast));
+    await tell(page, 'audio.otherPlaying', { on: false });
+    const alone = await heard(page);
+    ok(alone.type === 'playback' && alone.music > 20, 'the podcast is over: the game has its music, and is heard on silent: ' + JSON.stringify(alone));
+    await tell(page, 'app.pause', { reason: 'background' }); await tell(page, 'audio.otherPlaying', { on: true }); await tell(page, 'app.resume', { reason: 'background' });
+    const again = await heard(page);
+    ok(again.type === 'ambient' && again.music === 0 && again.state === 'running', 'back from starting a song: the game mixes with it: ' + JSON.stringify(again));
+    await tell(page, 'audio.otherPlaying', { on: false });
+    // headphones pulled out: a race alone pauses
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
+    await racing(page);
+    await tell(page, 'app.pause', { reason: 'headphones' });
+    const out = await heard(page);
+    ok(await page.evaluate(() => BK.app.session.paused && BK.app.menus.screen?.spec.name === 'pause') && out.state === 'suspended', 'headphones pulled out in a race: it pauses, and nothing sounds: ' + out.state);
+    // online nobody can stop the race: only the sound goes, new music does not bring it back, and the next press does
+    await page.evaluate(() => { const A = BK.app; A.resume(); A.audio.unlock(); A.session.frame = () => {}; A.session.net = {}; });
+    await heard(page); await tell(page, 'app.pause', { reason: 'headphones' });
+    await page.evaluate(() => new Promise(r => setTimeout(() => { BK.app.audio.music('results'); r(); }, 100)));
+    const online = { ...await heard(page), menu: await page.evaluate(() => BK.app.menus.visible) };
+    await page.mouse.click(5, 300);
+    const pressed = await heard(page);
+    ok(online.state === 'suspended' && !online.menu && pressed.state === 'running', 'headphones pulled out online: no menu, no sound until the next press: ' + JSON.stringify([online.state, online.menu, pressed.state]));
+    await clean(c, 'own music');
+  }
+  // a share waits for a message to be written in another app: the page gives it ten minutes
+  {
+    const init = () => { const later = window.setTimeout; window.__waits = []; window.setTimeout = (fn, ms, ...a) => { window.__waits.push(ms); return later(fn, ms, ...a); }; };
+    const c = await open({ shell: { caps: ['store', 'links', 'share'], hold: ['share.open'] }, init });
+    const got = await c.page.evaluate(async () => { const P = (await import('/src/platform/platform.js')).default; __waits.length = 0; const r = P.share({ text: 'x' }); const waits = [...__waits]; __answer('share.open', { result: 'shared' }); return [Math.max(...waits), await r]; });
+    ok(got.join() === '600000,shared', 'share.open: ten minutes, then its answer: ' + got.join());
+    await clean(c, 'a slow share');
+  }
+  // a computer whose player has gone to another window: no sound until they are back, whatever else happens, and no race without them
+  {
+    const c = await open({ shell: { platform: 'desktop', form: 'desktop', mode: 'bundled', caps: ['store', 'links', 'window'] }, init: session, quiet: true });
+    const { page } = c;
+    await page.waitForFunction(() => BK.app.audio.ctx?.state === 'running', null, { timeout: 10000 });
+    await tell(page, 'app.pause', { reason: 'blur' });
+    const gone = await heard(page);
+    await tell(page, 'app.pause', { reason: 'suspend' }); await tell(page, 'app.resume', { reason: 'suspend' });
+    const woken = await heard(page);
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); BK.app.audio.music('results'); });
+    const behind = await heard(page);
+    ok([gone, woken, behind].every(h => h.state === 'suspended'), 'another window in front: no sound, also when the computer wakes, the window is uncovered, or the music changes: ' + [gone, woken, behind].map(h => h.state).join());
+    await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
+    await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.paused, null, { timeout: 180000 }).catch(() => {});
+    const began = await page.evaluate(() => ({ menu: BK.app.menus.screen?.spec.name, t: BK.app.session.race.time, state: BK.app.audio.ctx.state }));
+    ok(began.menu === 'pause' && began.state === 'suspended', 'gone during the countdown: the race pauses as it begins: ' + JSON.stringify(began));
+    await tell(page, 'app.resume', { reason: 'blur' });
+    ok((await heard(page)).state === 'running' && await page.evaluate(() => BK.app.session.paused), 'back at the window: the sound is back, and the race waits for Resume');
+    await clean(c, 'another window in front');
+  }
+  {
+    const c = await open({ shell: { mode: 'bundled', caps: ['store', 'links'], otherAudio: true }, init: session, quiet: true });
+    const before = await heard(c.page);
+    ok(before.type === 'playback' && before.music > 20, 'an app without audioMix: the music plays as before: ' + JSON.stringify(before));
+    await clean(c, 'no audioMix');
+  }
+}
+
 const SKIP = Symbol('skip');
 try {
   if (ONLY === 'w6') { await servicesCases(); throw SKIP; }
   if (ONLY === 'device') { await deviceCases(); await onlineAlways(); throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'name') { await nameCases(); throw SKIP; }
+  if (ONLY === 'pick') { await pickCases(); throw SKIP; }
+  if (ONLY === 'away') { await awayCases(); throw SKIP; }
   // 1. no app: exactly the browser game
   {
     const c = await open({ phone: true, query: '?install=ios' });
@@ -2172,8 +2372,10 @@ try {
     }
   }
   await nameCases();
+  await pickCases();
   await servicesCases();
   await menubarCases();
+  await awayCases();
 } catch (e) { if (e !== SKIP) { fails++; console.error('platform-check: FAIL', e.message); } }
 await browser.close(); server.close();
 if (fails) { console.error(`platform-check: ${fails} failed`); process.exit(1); }

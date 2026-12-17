@@ -126,6 +126,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.allowedOriginsForScript = config.allowedOrigins
         bridge.shellFields = { [unowned self] in self.shellFields() }
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
+        bridge.onHello = { [weak self] in self?.windowInsets(newPage: true) }
         loader.load = { [weak self] address, changed in
             guard let self, let url = URL(string: address) else { return }
             self.device.loading()
@@ -595,6 +596,23 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         orientationLocked && !onTV && (!isPad || view.bounds.width > view.bounds.height)
     }
 
+    // The iPad's window controls sit where Back goes. Ask UIKit for the clearance below the corner,
+    // leaving the other edges to WebKit. A new page needs it even if the window has not moved.
+    private var sentTop: CGFloat?
+
+    private func windowInsets(newPage: Bool = false) {
+        guard #available(iOS 26.0, *), isPad, viewIfLoaded?.window != nil else { return }
+        let top = onTV ? 0 : max(view.safeAreaInsets.top, view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top)
+        guard newPage || top != sentTop else { return }
+        sentTop = top
+        bridge.send(event: "screen.insets", data: ["t": top])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        windowInsets()
+    }
+
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         guard #available(iOS 26.0, *), isPad else { return }
@@ -615,6 +633,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// The game moved to the TV or back: orientation and system chrome follow (back on the phone, a race's landscape
     /// lock applies again).
     private func displayMoved() {
+        windowInsets()
         services.refresh()
         if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         setNeedsUpdateOfHomeIndicatorAutoHidden()

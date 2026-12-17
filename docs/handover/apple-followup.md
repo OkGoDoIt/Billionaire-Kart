@@ -4,6 +4,7 @@
 
 - Automatic graphics now responds to Low Power Mode and serious or critical heat on iPhone, iPad, and Mac. The app answers `device.now` and sends `device.power` locally with only the two values needed. The game restores its normal rendering when both conditions clear. Manual settings still win. This adds no diagnostics or statistics.
 - A controller with a known, discharging battery at 15% or below gets `lowBattery: true` in `pads.changed`. The app checks connected controllers every 30 seconds and clears the flag when charging. No battery level leaves the device.
+- iPad windows on iPadOS 26 and later keep Back below the window controls using UIKit’s corner inset.
 - The Mac and iPad menus offer Continue Cup with a saved cup. Signed-in players on supported versions can add Game Center friends and open Play Together when the invitation is available.
 - With touch vibration enabled, an iPhone prepares haptics before the countdown. Join a Room and Find a Race are Apple shortcuts. Control Center can resume a cup.
 
@@ -17,6 +18,7 @@ The App Store Mac app already has focus and occlusion handling, keyboard labels,
 
 - `node tools/platform-check.mjs --only apple` passed against local iPhone, iPad, and Mac bridges. Each race drew about 60% of normal pixels without bloom under pressure and recovered without restarting. It also covered menu availability, resuming the correct race, and restarting with vibration off. `--only menubar` passed separately.
 - All 59 Mac tests passed, including invoking the new shortcuts before and after the window opened. Verify Siri discovery on a signed install.
+- Five iOS tests passed. On iPadOS 27.2, a UI test [resized Options](../../screenshots/pr-apple-followup/before-ipad-window.jpg) to 375 × 486, [cleared the controls](../../screenshots/pr-apple-followup/after-ipad-window.jpg), tapped Back, and returned to the main menu.
 
 ## Keep the existing features and check on real devices
 

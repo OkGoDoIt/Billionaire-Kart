@@ -331,7 +331,7 @@ export class Gfx {
     const r = this.renderer;
     if (!r.extensions.has('KHR_parallel_shader_compile')) return;
     const pending = [], seen = new Set(), probe = Object.create(r);
-    probe.setRenderTarget = () => {};
+    probe.setRenderTarget = probe.clear = probe.setClearColor = () => {};
     probe.render = (object, camera) => {
       const key = object.material || object;
       if (seen.has(key)) return;
@@ -348,15 +348,12 @@ export class Gfx {
     try {
       r.setRenderTarget(target);
       generator.fromScene(scene, 0.035, 0.1, 200).dispose();
+      // Use the actual postprocessing triangles. Missing vertex attributes give three.js a
+      // different program key, making the first visible frame compile all the shaders again.
+      if (this.bloom.enabled) this.bloom.render(probe, target, target);
+      this.grade.render(probe, target, target);
     } finally { r.setRenderTarget(null); }
-    // The bloom and color grade are otherwise compiled together on the first visible frame.
-    const b = this.bloom, passes = [this.grade.material];
-    if (b.enabled) passes.push(b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial);
-    const quad = new THREE.Mesh(new THREE.BufferGeometry(), passes);
-    try {
-      r.setRenderTarget(target);
-      pending.push(r.compileAsync(quad, new THREE.OrthographicCamera()));
-    } finally { r.setRenderTarget(null); }
+    this.output.render(probe, null, target);
     await Promise.all(pending);
   }
 

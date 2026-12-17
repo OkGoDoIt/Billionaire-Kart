@@ -47,6 +47,8 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     await clean(c, 'cup, before');
     // the app starts again; only one of the two controllers is there
     const d = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'links', 'shortcuts'] }, init: pads, local: copy }), p = d.page;
+    // On a cold TV the title DOM can exist before the game polls controller buttons.
+    await p.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120000 });
     await toMain(p);
     const words = await p.evaluate(() => document.querySelector('.cup-on')?.innerText.replace(/\s+/g, ' '));
     ok(/Continue cup Seed Round Cup · Race 2 of 4 · [1-8](st|nd|rd|th)$/i.test(words) && await p.evaluate(() => BK.app.menus.focusEl.classList.contains('cup-on')), 'cup: first on the main menu, and chosen: ' + words);

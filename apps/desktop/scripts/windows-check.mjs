@@ -73,11 +73,11 @@ const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
   await offline();
   const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
-  const run = extra => { const t = Date.now(), r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ...extra, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
+  const run = args => { const t = Date.now(), r = spawnSync(setup, [...args, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
   // a save from an earlier time: it has to be found, and to outlive the app
   const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), races = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races;
   mkdirSync(dirname(saved), { recursive: true }); writeFileSync(saved, JSON.stringify({ at: 1765900000000, v: JSON.stringify({ stats: { races: 7 } }) }));
-  ok(run([]) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
+  ok(run(['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
   ok(existsSync(LINK), 'the Start menu has it');
   note('Start menu:', await ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
   ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
@@ -101,8 +101,15 @@ async function installer() {
   ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && races() === 7, 'with the player’s progress');
   note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
   ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
-  ok(run(['/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS']) === 0 && existsSync(EXE), 'a newer one installs over it while it runs');
-  await sleep(2000);
+  // Use the same arguments as the on-quit updater, with the game still running. A leftover from
+  // the previous install distinguishes a real replacement from finding the original executable.
+  const old = join(APP, 'resources', 'previous-build.txt');
+  writeFileSync(old, 'old');
+  ok(running(), 'the game is running before the upgrade');
+  const status = run(require('../win-update.js').QUIET);
+  ok(status === 0 && existsSync(EXE) && !existsSync(old), 'the installer replaced the game and removed old resources');
+  ok(await until(() => !running(), 20000), 'the old copy exited');
+  ok(races() === 7, 'the upgrade kept the save');
   play();
   ok(await until(() => readies() === 3, 120000), 'and starts');
   if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));

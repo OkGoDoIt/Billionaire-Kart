@@ -34,6 +34,9 @@ UninstallDisplayName={#Name}
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
+; Electron holds these data files open while the game runs. Checking executable code also picks up
+; Windows' x64 translation cache on ARM, which a per-user installer cannot and should not close.
+CloseApplicationsFilter=app.asar,resources.pak,icudtl.dat,chrome_*.pak
 RestartApplications=no
 OutputDir={#Out}
 OutputBaseFilename=Billionaire-Kart-Setup

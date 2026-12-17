@@ -426,14 +426,15 @@ export class App {
       scenes at once, and a whole race made in one go, took more memory than an iPhone gives a page. Nothing is drawn
       meanwhile, so it belongs under the wipe, which stays until this resolves: to the session, or to null when something
       else has taken the stage. */
-  async _stage(build) {
+  async _stage(build, prepare) {
     const had = this.session || this.showroom;
     this._clearScene();
     if (this._racing && this.online?.room?.phase === 'race' && this.online.room.race) watchOnline(this.online);
     const turn = this.staging = {};
     if (had) { await this.freed; await breath(50); }
-    if (this.staging !== turn) return null;
     try {
+      if (prepare) await prepare;
+      if (this.staging !== turn) return null;
       const session = this.session = build();
       if (!session) return null;
       await breath();
@@ -446,7 +447,11 @@ export class App {
 
   /* ---------- title and attract race ---------- */
   /** grid: the racers on it, or any eight. */
-  toTitle(grid) { const up = this._attract(grid); this.menus.reset('title'); this.audio?.music?.('menu'); return up; }
+  toTitle(grid, track, prepare) {
+    const up = this._stage(() => this._attractRace(grid, track), prepare);
+    this.menus.reset('title'); this.audio?.music?.('menu');
+    return up;
+  }
   /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
       remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
       link, which may have something to ask there. */
@@ -462,8 +467,8 @@ export class App {
   _attract(grid) {
     return this._stage(() => this._attractRace(grid));
   }
-  _attractRace(grid) {
-    const ready = TRACKS.filter(t => trackReady(t.id)), id = ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
+  _attractRace(grid, first) {
+    const ready = TRACKS.filter(t => trackReady(t.id)), id = first || ready[Math.floor(this.rng() * ready.length)].id;   // just after the title comes up, only some have arrived
     const session = new RaceSession(this, { staged: true, trackId: id, grid, cc: 150, level: 'hard', players: [], intro: false, seed: Math.floor(this.rng() * 1e5), laps: 3, quiet: true, countdown: 0.4, tv: true });
     this.attract = true;
     return session;

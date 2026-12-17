@@ -133,12 +133,12 @@ if (q.get('view') === 'kart') {
   app.run();
   boot.done();
 } else {
-  const up = app.toTitle(firstGrid);
+  // Starting the menu can let the other tracks arrive before the demo. Keep the one whose picture we show.
+  const cover = P.native && ['phone', 'tablet'].includes(P.form) && TRACKS.find(t => t.id === firstTrack)?.thumb;
+  const preview = cover && gfx.preview(cover);
+  const up = app.toTitle(firstGrid, firstTrack, gfx.prepareTitle());
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
-  // A cold iOS shader cache can take much longer than the menus. The track picker already has a picture
-  // of this course on the device. Let the player start as soon as either picture is ready.
-  if (P.platform === 'ios' && app.session?.def.thumb) {
-    const preview = gfx.preview(app.session.def.thumb);
+  if (preview) {
     await Promise.race([up, preview.decode().catch(() => up)]);
     up.catch(error => console.error('Title race:', error));
   } else await up;

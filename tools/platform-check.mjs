@@ -214,22 +214,24 @@ const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'c
 async function titleCases() {
   // Hold back the title race to model a cold iPhone shader cache. The player can leave for racer select
   // without waiting, and the old race must not paint over the showroom when it finally completes.
-  {
-    const c = await open({ shell: { mode: 'bundled' }, phone: true, passes: true, init: () => {
+  for (const [platform, hold] of [['ios', 'prepareTitle'], ['android', 'warmScene']]) {
+    const c = await open({ shell: { mode: 'bundled', platform, os: platform }, phone: true, passes: true, initArg: hold, init: hold => {
       sessionStorage.setItem('bk-next-track', 'capitol-hill');
       Object.defineProperty(window, 'BK', { configurable: true, set(value) {
         Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
-        const warm = value.gfx.warmScene.bind(value.gfx);
-        value.gfx.warmScene = async gone => {
+        const warm = value.gfx[hold].bind(value.gfx);
+        value.gfx[hold] = async (...args) => {
+          const done = hold === 'prepareTitle' && warm(...args);
           await new Promise(resolve => { window.releaseDemo = resolve; });
-          value.gfx.warmScene = warm;
-          return warm(gone);
+          value.gfx[hold] = warm;
+          return done || warm(...args);
         };
       } });
     } });
     const { page } = c;
     await page.waitForFunction(() => window.releaseDemo && BK.app.menus.screen.spec.name === 'main');
-    ok(await page.evaluate(() => BK.app.staging && BK.gfx.cover?.naturalWidth > 0 && !document.getElementById('boot')), 'iPhone menu works over the track preview while shaders are pending');
+    ok(await page.evaluate(() => BK.app.staging && BK.gfx.cover?.naturalWidth > 0 && !document.getElementById('boot')), platform + ' menu works over the track preview while shaders are pending');
+    if (hold === 'prepareTitle') ok(await page.evaluate(() => !BK.session && window.__posts.some(m => m.cmd === 'app.ready')), 'iPhone is ready before the demo race is constructed');
     await page.setViewportSize({ width: 402, height: 874 });
     await page.waitForFunction(() => BK.gfx.stage.clientHeight === 874 && BK.gfx.cover?.clientHeight === 874);
     await page.getByRole('button', { name: /Time Trial/ }).tap();
@@ -237,7 +239,7 @@ async function titleCases() {
     await page.evaluate(() => window.releaseDemo());
     await wait(page, 300);
     ok(await page.evaluate(() => !BK.app.session && BK.app.menus.screen.spec.name === 'racers' && !BK.gfx.cover), 'leaving the menu cancels the unfinished demo');
-    await clean(c, 'cold iPhone title');
+    await clean(c, platform + ' cold title');
   }
   for (const [label, shell, phone, on, words] of [
     ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],

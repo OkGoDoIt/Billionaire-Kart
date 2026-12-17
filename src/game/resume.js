@@ -70,7 +70,8 @@ const note = room => {
 };
 /** Note the room this player is in, every few seconds and as the page goes. */
 export function watchRoom(app) {
-  const tell = () => note(app.online?.room || null);
+  // A seatless viewer must never be restored as a driver on reload.
+  const tell = () => note(app.online?.room?.watching ? null : app.online?.room || null);
   setInterval(tell, NOTE_MS);
   for (const ev of ['pagehide', 'visibilitychange']) addEventListener(ev, tell, true);
   P.on('pause', tell);

@@ -42,6 +42,8 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, str
     public PlayerInfo Player { get; } = player;
     public Guid PlayerId => Player.Id;
     public bool HasSaidHello { get; set; }
+    /// <summary>Watching without a seat, for the life of this socket only. Changed under the watched room's gate.</summary>
+    internal volatile Room? Watching;
     /// <summary>The network it is on, for rooms nearby (Nearby.cs); null when that says nothing. Never stored or logged.</summary>
     public string? Network { get; } = network;
     /// <summary>It shows a list of the rooms near it now, and what it was last told of them.</summary>
@@ -53,12 +55,31 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, str
     public Moves Moves { get; set; }
     public bool SaidMoves { get; set; }
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
+    /// <summary>Last inbound frame, including for players at the Online menu who have no seat yet.</summary>
+    internal long HeardAt;
+    internal bool IsActive(long now)
+    {
+        long heard = Volatile.Read(ref HeardAt);
+        return !IsClosed && heard != 0 && now - heard <= 15_000;   // three missed five-second pings
+    }
+
     /// <summary>When this device last drove its karts: it sent a snapshot, or said so (0: not since it connected, or it
     /// said it stopped). Null for a page from before pages said: any frame from it counts (docs/online-protocol.md, "Ownership").</summary>
     public long? DroveAt { get; set; }
 
     public void SendText(string json) => Enqueue(Frame.Text(json));
     public void SendBinary(ReadOnlyMemory<byte> data) => Enqueue(Frame.Binary(data));
+
+    (int Online, int Waiting, int Racing)? _presence;
+    long _presenceAt;
+    public void SendPresence(int online, int waiting, int racing, long now)
+    {
+        // Refresh even an unchanged count so a client can hide stale numbers if the connection goes quiet.
+        if (_presence == (online, waiting, racing) && now - _presenceAt < 5000) return;
+        _presence = (online, waiting, racing);
+        _presenceAt = now;
+        SendText($$"""{"t":"presence","online":{{online}},"waiting":{{waiting}},"racing":{{racing}}}""");
+    }
 
     void Enqueue(Frame f)
     {

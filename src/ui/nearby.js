@@ -1,5 +1,5 @@
 /* Rooms nearby (docs/online-protocol.md): the friends' rooms that are open on this device's own network, on the Online and
-   the Join screens, one tap each; and the host's switch that keeps a room off those lists. The server knows who shares a
+   the Join screens, one tap each; and a shared setting that keeps a room off those lists. The server knows who shares a
    network. A device on mobile data neither looks nor shows its room: a phone carrier puts strangers behind one address. */
 import { h, hex } from './menus.js';
 import P from '../platform/platform.js';
@@ -22,10 +22,10 @@ export class Nearby {
   constructor(online) { this.online = online; this.rooms = []; this.lists = new Set(); this.looking = false; this.said = null; }
   get _save() { return this.online.app.save; }
 
-  /* ---------- the host's side ---------- */
-  /** Others on the network see this player's rooms (Rules, on by default, remembered). */
+  /* ---------- showing a room ---------- */
+  /** Preference for new rooms. A room's current visibility is shared through its rules. */
   get shows() { return this._save.settings.nearby; }
-  set shows(on) { this._save.set('nearby', on); this.said = null; this.tell(); }
+  set shows(on) { this._save.set('nearby', on); }
   /** At every room message: the host's word on it, once for each room and connection. */
   async tell() {
     const { room, you } = this.online, key = room && !room.public && room.host === you ? room.code : null;
@@ -33,7 +33,7 @@ export class Nearby {
     if (this.said?.key === key) return;
     // A late device.info reply must not undo Invited only, even if the room's code is the same.
     const request = this.said = { key };
-    const show = this.shows && !(await onMobile());
+    const show = (room.rules.nearby != null || this.shows) && !(await onMobile());
     if (this.said === request && this.online.room?.code === key) this.online.conn?.send({ t: 'near', show });
   }
   /** Connected, or connected again: the server starts from nothing. */
@@ -53,7 +53,7 @@ export class Nearby {
     for (const draw of [...this.lists]) draw();
   }
   /** The rows for a screen: { el, close }. Hidden while there is nobody near. */
-  list() {
+  list(watch = false) {
     const M = this.online.menus, rows = new Map(), box = h('div', { class: 'ol-near-rows' });
     const el = h('div', { class: 'ol-near', hidden: true, role: 'group', 'aria-label': 'Rooms nearby' }, h('h3', { class: 'sub-h' }, 'Rooms nearby'), box);
     const draw = () => {
@@ -63,15 +63,15 @@ export class Nearby {
         if (!row) {
           const at = performance.now();
           row = { face: h('span'), line: h('b'), sub: h('small') };
-          row.el = h('button', { class: 'join-slot in ol-member ol-near-row', 'data-f': true, onclick: () => { if (performance.now() - at > SETTLE_MS) this._join(r.code); } }, row.face, h('span', { class: 'ol-who' }, row.line, row.sub), h('span', { class: 'ol-near-go', 'aria-hidden': 'true' }, 'Join'));
+          row.el = h('button', { class: 'join-slot in ol-member ol-near-row', 'data-f': true, onclick: () => { if (performance.now() - at > SETTLE_MS) this._join(r.code); } }, row.face, h('span', { class: 'ol-who' }, row.line, row.sub), h('span', { class: 'ol-near-go', 'aria-hidden': 'true' }, watch ? 'Watch' : 'Join'));
           rows.set(r.code, row);
         }
         const racer = RACER_BY_ID[r.racer], name = r.name || handleName(r.handle);
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         row.face.replaceWith(face); row.face = face;
-        row.line.textContent = `${name}’s room`;
+        row.line.textContent = `${watch ? 'Watch' : 'Race with'} ${name}`;
         row.sub.textContent = [racer?.name, `${r.members} ${r.members === 1 ? 'player' : 'players'}`, PHASE[r.phase]].filter(Boolean).join(' · ');
-        row.el.setAttribute('aria-label', `Join ${row.line.textContent}, ${row.sub.textContent}`);
+        row.el.setAttribute('aria-label', `${row.line.textContent}, ${row.sub.textContent}`);
       }
       const want = this.rooms.map(r => rows.get(r.code).el), lost = M.focusEl && box.contains(M.focusEl) && !want.includes(M.focusEl);
       for (const e of [...box.children]) if (!want.includes(e)) e.remove();

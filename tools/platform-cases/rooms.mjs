@@ -8,7 +8,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const O = A.online; await O.css; window.__sent = window.__sent || [];
     O.me = { id: 'm1', handle: { title: 148, number: 7135 }, rating: {} }; O.conn = { you: 'm1', ready: true, opts: {}, now: () => performance.now(), send: m => window.__sent.push(m), close() {} }; O.state = 'ready'; O.leaving = false;
   });
-  const route = (page, over = {}, members = [['m1', 'elon', null]]) => page.evaluate(([over, members]) => BK.app.online.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', capacity: 6, holdMs: 90000, rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'vote' },
+  const route = (page, over = {}, members = [['m1', 'elon', null]]) => page.evaluate(([over, members]) => BK.app.online.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', capacity: 6, holdMs: 90000, rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'vote', nearby: true },
     members: members.map(([id, racer, name], i) => ({ id, handle: { title: 148, number: 7135 + i }, racer, connected: true, name })), ...over }), [over, members]);
   const last = async (page, cmd) => (await posts(page)).filter(m => m.cmd === cmd).at(-1)?.args;
   const sent = page => page.evaluate(() => window.__sent.splice(0));
@@ -29,7 +29,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await sent(page))[0]?.name === 'Sam the Great an', 'the suggested name, on one line and at most 16 letters, goes along with create');
     await route(page, {}, [['m1', 'elon', 'Sam the Great an']]); await wait(page, 200);
     const s = (await last(page, 'room.state')).room;
-    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Sam the Great an’s room', joined: null, holdMs: 90000 }) && /BCDF$/.test(s.url), 'room.state in a room of one: ' + JSON.stringify(s));
+    ok(JSON.stringify({ ...s, url: 0 }) === JSON.stringify({ code: 'BCDF', url: 0, public: false, host: true, members: 1, capacity: 6, phase: 'lobby', title: 'Room BCDF', joined: null, holdMs: 90000 }) && /BCDF$/.test(s.url), 'room.state in a room of one: ' + JSON.stringify(s));
     ok((await last(page, 'shortcuts.state')).room?.code === 'BCDF', 'shortcuts: back to the room');
     await page.locator('.ol-name-btn').tap(); await wait(page, 150);
     const field = await page.evaluate(() => document.querySelector('input.ol-name-in').value);
@@ -43,7 +43,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await route(page, {}, [['m1', 'elon', 'Sammy'], ['m2', null, 'Andy']]);
     ok((await posts(page)).filter(m => m.cmd === 'room.state').length === n, 'the same room again says nothing');
     const buttons = () => page.evaluate(() => [...document.querySelectorAll('.ol-code-side .btn')].map(b => b.textContent));
-    ok((await buttons()).join() === 'Share link,Invite friends', 'the app’s invite button stands beside Share link: ' + (await buttons()).join());
+    ok((await buttons()).join().includes('Share link,Invite friends'), 'the app’s invite button stands beside Share link: ' + (await buttons()).join());
     await page.locator('.ol-code-side .btn', { hasText: 'Share link' }).tap();
     await page.waitForFunction(() => __posts.some(m => m.cmd === 'share.open'));
     const invite = await last(page, 'share.open');
@@ -51,7 +51,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await page.locator('.ol-code-side .btn', { hasText: 'Invite friends' }).tap(); await wait(page, 100);
     ok((a => a?.kind === 'gamecenter' && a.anchor.w > 0)(await last(page, 'invite.open')), 'it asks the app to open it, with where the button is');
     await deliver(page, 'invites.changed', { invites: [{ kind: 'shareplay', label: 'SharePlay' }, { kind: 1 }] }); await wait(page, 100);
-    ok((await buttons()).join() === 'Share link,SharePlay', 'invites.changed redraws them');
+    ok((await buttons()).join().includes('Share link,SharePlay') && !(await buttons()).includes('Invite friends'), 'invites.changed redraws them');
     // a name of their own, then none: the suggestion has no say any more
     await page.locator('.ol-name-btn').tap(); await page.locator('input.ol-name-in').fill(''); await page.keyboard.press('Enter'); await wait(page, 600);
     await sent(page); await deliver(page, 'identity.changed', { suggestedName: 'Samuel' }); await wait(page, 150);
@@ -178,9 +178,13 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok(got.join() === said.map(x => x[1]).join(), 'a room in a pasted message: ' + got.join());
     await paste('Race me: https://billionaire-kart.okgodoit.com/r/BCDF?i=abcdefgh'); await wait(page, 500);
     ok((await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'pasted on the main menu: it joins');
-    for (const [code, want] of [['no_room', 'That room has closed|Open your own room,Back'], ['full', 'That room is full|Try again,Open your own room,Back'], ['version', 'That room is on a different version of the game|Try again,Open your own room,Back']]) {
+    for (const [code, want] of [['no_room', 'That room has closed|Open your own room,Back'], ['full', 'That room is full|Watch instead,Open your own room,Back'], ['version', 'That room is on a different version of the game|Try again,Open your own room,Back']]) {
       await page.evaluate(() => BK.app.online.join('BCDF')); await err(code); await wait(page, 200);
       ok(await heading() === 'onlineNoRoom|' + want, `${code}, after a link, a paste, or a room nearby: ${await heading()}`);
+      if (code === 'full') {
+        await page.locator('.ol-state .btn', { hasText: 'Watch instead' }).click();
+        ok((await sent(page)).some(m => m.t === 'watch' && m.code === 'BCDF'), 'a full room can still be watched by code');
+      }
     }
     await sent(page); await page.locator('.ol-state .btn', { hasText: 'Open your own room' }).click(); await wait(page, 100);
     ok((await sent(page)).some(m => m.t === 'create'), 'and a room of one’s own opens from there');
@@ -199,7 +203,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const rows = () => page.evaluate(() => [...document.querySelectorAll('.ol-near:not([hidden]) .ol-near-row')].map(r => r.querySelector('b').textContent + ': ' + r.querySelector('small').textContent).join('|'));
     ok(await rows() === '', 'nearby: nothing shows while there is nobody');
     await near([{ code: 'BCDF', name: 'Sam', racer: 'elon', members: 1, phase: 'lobby' }, { code: 'QKKN', name: null, handle: { title: 148, number: 7135 }, racer: null, members: 3, phase: 'race' }]);
-    ok(/^Sam’s room: Elon · 1 player\|.+ 7135’s room: 3 players · Racing now$/.test(await rows()), 'nearby: ' + await rows());
+    ok(/^Race with Sam: Elon · 1 player\|Race with .+ 7135: 3 players · Racing now$/.test(await rows()), 'nearby: ' + await rows());
     await page.locator('.ol-near-row').first().click(); const early = await sent(page);
     await wait(page, 700); await page.locator('.ol-near-row').first().click();
     ok(!early.some(m => m.t === 'join') && (await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'nearby: one tap joins, but not the tap that a new row got in the way of');
@@ -208,7 +212,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     await sent(page); await page.evaluate(() => { BK.app.online.joining = null; }); await route(page); await route(page); await wait(page, 100);
     ok(JSON.stringify((await sent(page)).filter(m => m.t === 'near' && 'show' in m)) === '[{"t":"near","show":true}]', 'nearby: the host’s room shows, said once');
     await page.evaluate(() => BK.app.menus.open('onlineRules')); await page.locator('.chip', { hasText: 'Invited only' }).click(); await wait(page, 100);
-    ok((await sent(page)).some(m => m.t === 'near' && m.show === false) && (await stored(page, KEY)).settings.nearby === false, 'nearby: Invited only takes it off, and is remembered');
+    ok((await sent(page)).some(m => m.t === 'rules' && m.rules.nearby === false) && (await stored(page, KEY)).settings.nearby === false, 'nearby: Invited only takes it off, and is remembered');
     await page.evaluate(() => BK.app.online.leaveRoom());
     await clean(c, 'paste, no room, and nearby');
     const mobile = await open({ shell: { caps: ['store', 'deviceInfo'], replies: { 'device.info': { ok: true, value: { network: 'cellular' } } } } });

@@ -508,7 +508,8 @@ export class RaceView {
       else if (!want && this._grade) { Object.assign(gfx.post, this._grade); this._grade = null; }
     }
     else {
-      if (this.spectate) { this._specT = (this._specT || 0) + dt; if (this._specT > 7) { this._specT = 0; const pick = race.order[Math.floor(Math.random() * Math.min(4, race.order.length))]; if (pick && !pick.finished) { this.cams[0].kart = pick; this.cams[0].snap(); } } }
+      // Only attract mode cuts between the leaders. An online viewer chooses who to follow.
+      if (this.spectate && this.tv) { this._specT = (this._specT || 0) + dt; if (this._specT > 7) { this._specT = 0; const pick = race.order[Math.floor(Math.random() * Math.min(4, race.order.length))]; if (pick && !pick.finished) { this.cams[0].kart = pick; this.cams[0].snap(); } } }
       const w = gfx.renderer.domElement.width, h = gfx.renderer.domElement.height;
       this.cams.forEach((c, i) => { const r = this.views[i].rect; c.update(dt, this.viewOf.get(c.kart), (r[2] * w) / (r[3] * h)); });
     }

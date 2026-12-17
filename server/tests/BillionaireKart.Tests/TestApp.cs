@@ -34,7 +34,6 @@ public sealed class TestApp : IAsyncLifetime
         ["OwnerSilenceSeconds"] = "5",
         ["SeatHoldSeconds"] = "30",
         ["RoomIdleMinutes"] = "0.01",
-        ["PublicSoloWaitSeconds"] = "0.3",
         ["PublicWaitSeconds"] = "0.3",
     };
 
@@ -208,6 +207,15 @@ public sealed class Gamer(Guid id, string cookie) : IAsyncDisposable
         }
         catch { }
         _inbox.Writer.TryComplete();
+    }
+
+    /// <summary>Both friends vote for the same track to guarantee a particular race.</summary>
+    public async Task StartWithVote(Gamer other, string track = "davos")
+    {
+        await Send(new { t = "start" });
+        await other.Room(r => r.Str("phase") == "track");
+        await Send(new { t = "track", id = track });
+        await other.Send(new { t = "track", id = track });
     }
 
     public Task Send(object msg) => SendRaw(JsonSerializer.Serialize(msg));

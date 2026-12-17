@@ -3,7 +3,6 @@ namespace BillionaireKart.Server.Rooms;
 public enum Phase { Lobby, Track, Race, Results }
 public enum RaceMode { Single, Cup }
 public enum CpuLevel { Easy, Normal, Hard }
-public enum PickMode { Vote, Host }
 /// <summary>Which other versions of the game a device can load (hello's "move"): only the one the site serves now (also
 /// any page or app that does not say), any the site has, or none (a store build).</summary>
 public enum Moves { Current, Any, None }
@@ -34,16 +33,8 @@ public static class Wire
         _ => throw new ArgumentOutOfRangeException(nameof(l)),
     };
 
-    public static string Name(PickMode p) => p switch
-    {
-        PickMode.Vote => "vote",
-        PickMode.Host => "host",
-        _ => throw new ArgumentOutOfRangeException(nameof(p)),
-    };
-
     public static bool TryMode(string? s, out RaceMode m) => TryParse(s, out m);
     public static bool TryLevel(string? s, out CpuLevel l) => TryParse(s, out l);
-    public static bool TryPick(string? s, out PickMode p) => TryParse(s, out p);
 
     /// <summary>Wire names are the enum names in lowercase; only exact lowercase names are accepted.</summary>
     static bool TryParse<T>(string? s, out T value) where T : struct, Enum
@@ -71,7 +62,7 @@ public sealed class Rules
     public int Cc { get; set; } = 150;
     public CpuLevel Level { get; set; } = CpuLevel.Normal;
     public bool Cpus { get; set; } = true;
-    public PickMode Pick { get; set; } = PickMode.Vote;
+    public bool Nearby { get; set; } = true;
 }
 
 public sealed class Member
@@ -87,6 +78,8 @@ public sealed class Member
     public bool Ready { get; set; }
     public Connection? Conn { get; set; }
     public bool Connected => Conn != null;
+    /// <summary>The socket stayed open but stopped answering between races.</summary>
+    public bool Idle { get; set; }
     public bool Spectating { get; set; }
     public string? Track { get; set; }
     public long JoinedAt { get; set; }

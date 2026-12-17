@@ -22,11 +22,10 @@ public sealed class RoomNews : IHostedService, IDisposable
     /// <summary>How many people have come in so far, and the latest one's typed name (null: none typed, or it is the one who asks).</summary>
     public sealed record Arrival(int N, string? Name);
 
-    sealed class Waiter(RoomNews news, Room room, string address, Phase phase, bool onlyStart, TimeSpan longest, Guid? player)
+    sealed class Waiter(Room room, string address, Phase phase, bool onlyStart, TimeSpan longest, Guid? player)
     {
         public readonly Room Room = room;
         public readonly string Address = address;
-        readonly RoomNews _news = news;
         readonly int _came = room.Came;
         public readonly DateTimeOffset Until = DateTimeOffset.UtcNow + longest;
         public readonly TaskCompletionSource<News> Told = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +39,7 @@ public sealed class RoomNews : IHostedService, IDisposable
         {
             var news = new News(Room.Members.Count, Room.Phase == Phase.Race ? "racing" : Wire.Name(Room.Phase));
             if (player is not { } me || Room.Find(me) == null) return news;
-            return news with { Last = new(Room.Came, Room.Latest is { } l && l != me ? Room.Find(l)?.Name : null), Capacity = _news._rooms.Settings.Current.MaxMembersPerRoom };
+            return news with { Last = new(Room.Came, Room.Latest is { } l && l != me ? Room.Find(l)?.Name : null), Capacity = Room.Capacity };
         }
     }
 
@@ -102,7 +101,7 @@ public sealed class RoomNews : IHostedService, IDisposable
         News? news = null;
         await RoomManager.WithRoom(room, r =>
         {
-            waiter = new Waiter(this, r, address, asked, onlyStart, wait, player);
+            waiter = new Waiter(r, address, asked, onlyStart, wait, player);
             news = waiter.Look() ?? (wait == TimeSpan.Zero || !onlyStart && r.Members.Count > members ? waiter.Now() : null);   // somebody came while the phone was on its way out
             if (news != null) return Task.CompletedTask;
             lock (_waiting)

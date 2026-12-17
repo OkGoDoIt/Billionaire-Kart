@@ -149,9 +149,13 @@ async function fillWithLongest() {
   const room = (n, o = {}) => ({ code: 'WMWM', host: 'm0', public: false, phase: 'lobby', until: 888000, rules: { mode: 'single', cup: null, cc: 200, level: 'normal', cpus: true, pick: 'vote' },
     members: Array.from({ length: n }, (_, i) => ({ id: 'm' + i, handle, name: o.public ? null : typed[i % 3], racer: RACERS[i].id, connected: i !== 2, track: TRACKS[i % 4].id, valuation: money })), ...o });
   const inRoom = r => { O.conn = conn; O.me = { id: 'm0', handle, rating: { valuation: money, races: 3 } }; O.state = 'ready'; O.notice = null; O.leaving = false; O.room = r; A.save.roomName = typed[0]; O.names.clear(); for (const m of r?.members || []) O.names.set(m.id, { handle, name: m.name }); };
-  const online = (screen, r, params) => () => { noRace(); inRoom(r()); O.show(screen, params); };
+  const online = (screen, r, params, presence = null) => () => {
+    noRace(); inRoom(r()); O.presence = presence;
+    if (O.room?.watching) { O.conn = { ...conn, you: 'viewer' }; O.me.id = 'viewer'; }
+    O.show(screen, params);
+  };
   const cupState = { tracks: cup.tracks, index: 2, totals: Object.fromEntries(RACERS.slice(0, 8).map(r => [r.id, 60])), places: {}, ended: true };
-  const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'host' };
+  const cupRules = { mode: 'cup', cup: cup.id, cc: 200, level: 'normal', cpus: true, pick: 'vote' };
   const lastRace = people => ({ trackId, results: RACERS.slice(0, 8).map((r, i) => ({ racer: r.id, rank: i + 1, member: i < people ? 'm' + i : null, time, estimated: i === 5, points: 15, before: money / 2, after: money })) });
 
   const noRace = () => { M.close(); A.trackCard?.remove(); A.trackCard = null; O.setPill(null); O.setBanner(null); O.clearNote?.(); document.querySelectorAll('.install-overlay').forEach(e => e.remove()); A.padsLost = []; if (A.session && !A.attract) { A.session.dispose(); A.session = null; A._attract(); } if (A.session) A.session.paused = true; };
@@ -192,7 +196,16 @@ async function fillWithLongest() {
     'room-race': online('onlineRoom', () => room(8, { phase: 'race', host: 'm1' })),   // with a newer version than the race that is on: this room until the next one
     'room-waiting': online('onlineRoom', () => { const r = room(8); r.members[5].racer = null; return r; }),
     'room-standings': () => { O.standingsSeen = null; online('onlineRoom', () => room(8, { rules: cupRules, cupState, last: lastRace(8) }))(); },
+    'public-1': online('onlinePublic', () => room(1, { public: true, until: null }), {}, { online: 0, waiting: 0, racing: 0 }),
+    'public-2': online('onlinePublic', () => room(2, { public: true, until: 18000 })),
+    'public-name': online('onlineName', () => room(2, { public: true, until: 18000 })),
+    'public-racers': online('onlineRacers', () => room(2, { public: true, until: 18000 })),
     'public-8': online('onlinePublic', () => room(8, { public: true })),
+    watch: online('onlineWatch', () => null, {}, { online: 88, racing: 88, waiting: 0 }),
+    'watch-empty': online('onlineWatch', () => null, {}, { online: 0, racing: 0, waiting: 0 }),
+    'watching-alone': online('onlineWatching', () => room(1, { watching: true })),
+    watching: online('onlineWatching', () => room(4, { watching: true, phase: 'track' })),
+    'watching-full': online('onlineWatching', () => room(8, { public: true, watching: true })),
     'online-racers': online('onlineRacers', () => room(8)),
     rules: online('onlineRules', () => room(2)), 'rules-cup': online('onlineRules', () => room(2, { rules: cupRules })),
     'track-pick': online('onlineTrack', () => room(8, { phase: 'track' })), 'track-vote': online('onlineTrack', () => room(8, { public: true, phase: 'track', offer: TRACKS.slice(0, 3).map(t => t.id) })),
@@ -207,7 +220,16 @@ async function fillWithLongest() {
       window.fetch = (u, ...a) => /leaderboard/.test(String(u?.url || u)) ? Promise.resolve(new Response(JSON.stringify({ rows: Array.from({ length: 20 }, (_, i) => ({ rank: 31 + i, handle, valuation: money })), me: { rank: 8888, valuation: money } }), { headers: { 'Content-Type': 'application/json' } })) : real(u, ...a);
       online('onlineBoard', () => null)(); await new Promise(r => setTimeout(r, 60)); window.fetch = real;
     },
-    'online-pause': async () => { online('onlineRoom', () => room(8, { public: true }))(); const can = A.canRescue; A.canRescue = () => true; if (!A.session) await A._attract(); A.session.paused = true; A.session.config.trackId = trackId; M.reset('onlinePause'); A.canRescue = can; },
+    'online-pause': () => {
+      const s = race(1); s.huds[0].setVisible(false); s.touch?.setVisible(false);
+      inRoom(room(8, { public: true }));
+      const can = A.canRescue; A.canRescue = () => true; M.reset('onlinePause'); A.canRescue = can;
+    },
+    'watch-pause': async () => {
+      online('onlineWatching', () => room(2, { watching: true }))();
+      if (!A.session) await A._attract();
+      A.session.paused = true; A.session.config.trackId = trackId; M.reset('onlinePause');
+    },
     pill: () => { online('onlineRoom', () => room(8))(); O.setPill('The race server is updating. Back in a moment.', true); },
     install: () => { screens.main(); BKInstall.open(null, { room: 'WMWM' }); },
     'install-have': () => { screens.main(); BKInstall.open(null, { room: 'WMWM', hasApp: true }); },
@@ -222,6 +244,7 @@ async function fillWithLongest() {
   const exits = () => ['Race again', 'Change track', 'Main menu', !tv && '=Share', P.has('saveImage') && 'Save picture'].filter(Boolean);
   const grid = [...racersIn(RACERS.length), title, special, 'Choose '], engines = [...classes, '50cc', '100cc', '150cc', '200cc'];
   const roomOf = n => ['WMWM', ...people(n), ...racersIn(n), 'Change racer'];
+  const publicRoom = n => [...people(n, true), ...racersIn(n), 'Change name', 'Change racer', ...(n <= 2 ? ['WMWM', 'Invite a friend', ...(!tv ? ['Share link'] : [])] : [])];
   const wants = {
     title: ['A friend’s challenge', 'Beat 9:48.9', `${def.name} · 200cc`, 'to race'], main: ['Grand Prix', 'Quick Race', 'Time Trial', '=Online', 'How to play', '=Options', 'Records', ...(quits ? ['=Quit'] : [])],
     players: ['How many players?', ['Players', 3]], setup: [...engines, ...levels, 'Choose a cup'], 'setup-trial': engines, cups: [...CUPS.map(c => c.name), ...tracksIn(CUPS.flatMap(cupTracksOf)), ['60 points', 3]],
@@ -235,15 +258,23 @@ async function fillWithLongest() {
     'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 100 ms`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
     'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Race with Friends', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
     'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
-    'room-1': [...roomOf(1), 'Type their code', 'Change rules', 'Waiting for friends to join.', '=Host'], 'room-4': [...roomOf(4), 'Change rules', '=Start', '=Host', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Waiting for the host to start.', '=Host', 'Reconnecting'],
-    'room-race': [...roomOf(8), 'Race in progress. You are in the next one.'],
+    'room-1': [...roomOf(1), 'Type their code', 'Change rules', 'Waiting for friends to join.'], 'room-4': [...roomOf(4), 'Change rules', '=Start', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Change rules', '=Start', 'Reconnecting'],
+    'room-race': [...roomOf(8), 'You’re racing next'],
     'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8).map(([t, n]) => [t, n * 2])],
-    'public-8': [...people(8, true), ...racersIn(8), 'Change racer', 'Reconnecting'], 'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Everyone picks', 'Host picks', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...tracksIn(cupTracksOf(cup)), ...engines, ...levels],
+    'public-1': [...publicRoom(1), 'Waiting for a rival', 'only player online'],
+    'public-name': [...HANDLE_TITLES, '0:18'], 'public-racers': [...grid, '0:18'],
+    'public-2': [...publicRoom(2), 'Track vote in', '0:18'], 'public-8': [...publicRoom(8), 'Reconnecting'],
+    watch: ['Watch live', 'Watch friends', 'Find a race', '88 players'], 'watch-empty': ['No public races live', 'Watch friends', 'Find a race'],
+    watching: [...people(4), ...racersIn(4), 'Racers are voting', 'Join as racer', 'Stop watching'],
+    'watching-alone': [...people(1), ...racersIn(1), 'Waiting for racers', 'Join as racer', 'Stop watching'],
+    'watching-full': [...people(8, true), ...racersIn(8), 'All seats are taken', 'Stop watching'],
+    'online-racers': grid, 'racers-asked': grid, rules: ['Single races', '=Cup', 'Nearby and invited', 'Invited only', ...engines, ...levels, '=On', '=Off'], 'rules-cup': [...CUPS.map(c => c.name), ...tracksIn(cupTracksOf(cup)), ...engines, ...levels],
     'track-pick': [...tracksIn(TRACKS), 'Random', '14:48'], 'track-note': [...tracksIn(TRACKS), 'Random', '14:48', typed[0], 'is reconnecting'], 'track-vote': [...trackNames, 'Random', '14:48'],
     'online-results': [...racersIn(8), ...people(8), def.name, 'Next race', '=Leave'], 'online-results-cup': [...racersIn(8), ...people(8), def.name, cup.name, 'Next race', '=Leave'], 'results-note': [...racersIn(8), ...people(8), 'is reconnecting', 'Next race', '=Leave'],
     'online-results-public': [...racersIn(8), ...people(8, true), def.name, 'Your valuation', 'Waiting for the others', '=Leave'], 'rich-list': [[person, 21], '=8888', 'All time', 'This week'], 'online-pause': [def.name, '=Resume', 'Rescue kart', '=Options', 'Leave race'],
+    'watch-pause': [def.name, 'Resume watching', '=Options', 'Stop watching'],
     pill: ['The race server is updating. Back in a moment.', ...people(8)], install: ['Join room WMWM', 'I already have the app', 'Play in Safari', 'Add to Home Screen'], 'install-have': ['Open the app', 'WMWM', 'I don’t have the app', 'Play in Safari'],
-    'race-card': [def.name, `${cup.name} · Race 4 of 4`, tagline], 'race-banner': ['Race in progress. You are in the next one.', 'Reconnecting…', ...(O.tell ? [typed[0], 'is reconnecting'] : [])],
+    'race-card': [def.name, `${cup.name} · Race 4 of 4`, tagline], 'race-banner': ['You’re racing next', 'Reconnecting…', ...(O.tell ? [typed[0], 'is reconnecting'] : [])],
   };
   window.__wants = name => wants[name] || null;
 
@@ -290,7 +321,7 @@ async function fillWithLongest() {
   wants['race-watch'] = [[typed[0], 3], [typed[1], 4], [person, 3], '=You', 'Watching', [' finished 8th', 2], 'Results in 1:28', '=th', ['3/3', 9]];
   wants['race-watch-done'] = [...wants['race-watch'].slice(0, -1), ['9:48.9', 9]];
   screens['race-card'] = () => { race(1).huds[0].setVisible(false); A.session.touch?.setVisible(false); const c = A.trackCard = document.createElement('div'); c.className = 'track-card'; c.innerHTML = `<div class="cup-line">${cup.name} · Race 4 of 4</div><h1>${def.name}</h1><p>${tagline}</p>`; A.ui.append(c); };
-  screens['race-banner'] = () => { race(1); inRoom(room(8)); O.setBanner('Race in progress. You are in the next one.'); O.setPill('Reconnecting…'); M.close(); O.room.phase = 'race'; A.session.huds.forEach(h => h.setVisible(false)); A.session.huds = []; O.tell?.('m3', 'is reconnecting'); };
+  screens['race-banner'] = () => { race(1); inRoom(room(8)); O.setBanner('You’re racing next'); O.setPill('Reconnecting…'); M.close(); O.room.phase = 'race'; A.session.huds.forEach(h => h.setVisible(false)); A.session.huds = []; O.tell?.('m3', 'is reconnecting'); };
   // what the screens draw on canvases: the tags over the karts (every racer's, then every person's) and the shared picture
   window.__canvases = async () => {
     window.__textLog.length = 0;

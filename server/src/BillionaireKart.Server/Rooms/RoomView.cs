@@ -8,14 +8,15 @@ public static class RoomView
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static object Build(Room r, KartSettings s) => new
+    public static object Build(Room r, KartSettings s, bool watching = false) => new
     {
         code = r.Code,
         @public = r.IsPublic,
+        watching,
         host = r.Host,
         phase = Wire.Name(r.Phase),
         until = r.Until,
-        capacity = s.MaxMembersPerRoom,
+        capacity = r.Capacity,
         holdMs = r.HoldMs,
         rules = new
         {
@@ -24,7 +25,8 @@ public static class RoomView
             cc = r.Rules.Cc,
             level = Wire.Name(r.Rules.Level),
             cpus = r.Rules.Cpus,
-            pick = Wire.Name(r.Rules.Pick),
+            pick = "vote",   // older clients still read this field
+            nearby = !r.IsPublic && r.Rules.Nearby,
         },
         members = r.Members.Select(m => new
         {

@@ -3,8 +3,8 @@
    mid-race and open it again, and go out of sight for 13 s, and lose the network for 10 s while the page runs on; and the host's page stalls for 2.6 s. The other player's
    page records every kart ten times a second. It fails when a kart there goes back or stands still again, or when the
    player does not carry on from where the stand-in had the kart.
-   Then a page is closed and opened again with nobody there to stand in: one player with CPUs, the host after the guest
-   has left, and the guest while the host is out of sight. It fails when a kart is not where it was last seen, or behind it.
+   Then a page is closed and opened again with nobody there to stand in: the guest left at the start, the guest left
+   later, or the host is out of sight. It fails when a kart is not where it was last seen, or behind it.
    Builds and starts the server itself on its own database, and stops and removes both.
 
    Usage: node tools/net-check.mjs --pages [--only guest-reload,host-reload,guest-hidden,host-hidden,host-stall,guest-cut,host-cut,lone-reload,left-reload,unseen-reload]
@@ -117,17 +117,23 @@ const CASES = {
 };
 
 /** A new race in a friends' room with these players, and CPUs for the rest, 18 s in. */
-async function race(pages, players = pages) {
-  const [A, B] = players;
+async function race(pages, leaveAtStart = false) {
+  const [A, B] = pages;
   for (const q of pages) await q.evaluate(() => { const o = BK.app.online; if (o.room) o.leaveRoom(); if (o.inRace()) o.toScene(() => o.show('online')); });
   await A.waitForTimeout(1500);
   await A.evaluate(() => BK.app.online.create()); await until(A, () => !!BK.app.online.room);
   const code = await A.evaluate(() => BK.app.online.room.code);
-  if (B) { await B.evaluate(c => BK.app.online.join(c), code); await until(B, () => !!BK.app.online.room); await B.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' })); }
+  await B.evaluate(c => BK.app.online.join(c), code); await until(B, () => !!BK.app.online.room);
+  await B.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' }));
   await A.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'elon' }));
-  await until(A, n => BK.app.online.room.members.length === n && BK.app.online.room.members.every(m => m.racer), players.length);
-  await A.evaluate(() => { const c = BK.app.online.conn; c.send({ t: 'rules', rules: { cpus: true, pick: 'host' } }); c.send({ t: 'track', id: 'silicon-valley' }); c.send({ t: 'start' }); });
-  await Promise.all(players.map(q => racing(q, 18)));
+  await until(A, () => BK.app.online.room.members.length === 2 && BK.app.online.room.members.every(m => m.racer));
+  await A.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+  await Promise.all(pages.map(async p => {
+    await until(p, () => BK.app.online.room?.phase === 'track');
+    await p.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'silicon-valley' }));
+  }));
+  if (leaveAtStart) { await racing(B, 0); await leave(B); }
+  await Promise.all((leaveAtStart ? [A] : pages).map(q => racing(q, 18)));
 }
 
 async function run(name, pages) {
@@ -164,14 +170,15 @@ async function run(name, pages) {
 }
 
 /* ---------- nobody there to stand in ---------- */
+const leave = p => p.evaluate(() => { const o = BK.app.online; o.leaveRoom(); o.toScene(() => o.show('online')); });
 const LONE = {
-  'lone-reload': { players: 1, who: 0, before: async () => {} },
-  'left-reload': { players: 2, who: 0, before: async ([, B]) => { await B.evaluate(() => { const o = BK.app.online; o.leaveRoom(); o.toScene(() => o.show('online')); }); } },
-  'unseen-reload': { players: 2, who: 1, before: ([A]) => setHidden(A, true) },
+  'lone-reload': { who: 0, before: async () => {} },
+  'left-reload': { who: 0, before: ([, B]) => leave(B) },
+  'unseen-reload': { who: 1, before: ([A]) => setHidden(A, true) },
 };
 async function runLone(name, pages) {
   const c = LONE[name], p = pages[c.who], unseen = name === 'unseen-reload' ? pages[0] : null;
-  await race(pages, pages.slice(0, c.players));
+  await race(pages, name === 'lone-reload');
   await c.before(pages);
   await until(p, () => BK.app.session.race.karts.every(k => !k.puppet)); await sleep(3000);
   const [own, L, ids] = await p.evaluate(() => { const r = BK.app.session.race; return [r.players[0].slot, r.track.length, r.karts.map(k => k.racer.id)]; });

@@ -1,6 +1,6 @@
-/* After the line, online: who this screen is watching (a card at the bottom, with arrows to switch) and every
+/* Watching online: who this screen is watching (a card at the bottom, with arrows to switch) and every
    human's race on a board at the top left (place, face, name, and how far through the race they are, or their
-   time once they are home), with the wait for the results under it. Lives in one player's HUD. */
+   time once they are home), with the wait for the results under it. Lives in one player's HUD or on its own. */
 import { fmtTime, ordinalSuffix } from '../core/util.js';
 import { nameHtml } from './symbols.js';
 
@@ -10,8 +10,9 @@ const place = r => `${r}<small>${ordinalSuffix(r)}</small>`;
 
 export class WatchPanel {
   /** onStep(dir): the arrows (-1, 1). onPick(kart): a row on the board. */
-  constructor(hud, { onStep, onPick }) {
-    this.hud = hud;
+  constructor(hud, { onStep, onPick, parent }) {
+    this.root = hud?.root || el('div', 'hud hud-watching');
+    if (!hud) parent.append(this.root);
     const card = this.card = el('div', 'wa-card');
     card.innerHTML = `
       <button class="wa-step" data-d="-1" aria-label="Watch the racer ahead">◀︎</button>
@@ -23,7 +24,7 @@ export class WatchPanel {
     this.list = el('ol', 'wa-list'); this.until = el('p', 'wa-until');
     this.board.append(this.list, this.until);
     this.list.addEventListener('click', e => { const li = e.target.closest('.wa-row'); const row = li && this.rows?.[+li.dataset.i]; if (row) onPick(row.kart); });
-    hud.root.append(this.board, this.card);
+    this.root.append(this.board, this.card);
     this.$ = { face: card.querySelector('.wa-face'), label: card.querySelector('.wa-who small'), name: card.querySelector('.wa-who b'), line: card.querySelector('.wa-who span') };
   }
 
@@ -51,7 +52,7 @@ export class WatchPanel {
     }
     // the board: everyone with a person behind the wheel, in race order
     this.board.classList.toggle('show', !!state.board && rows.length > 0);
-    this.hud.root.classList.toggle('hud-board', !!state.board && rows.length > 0);
+    this.root.classList.toggle('hud-board', !!state.board && rows.length > 0);
     if (state.board) {
       const shape = rows.map(r => `${r.kart.slot}${r.finished ? 'f' : ''}${r === target ? 'w' : ''}${r.who.symbol}${r.who.first}${r.who.second}`).join(',');
       if (shape !== this.shape) {
@@ -80,5 +81,8 @@ export class WatchPanel {
     }
   }
 
-  dispose() { this.card.remove(); this.board.remove(); }
+  dispose() {
+    this.card.remove(); this.board.remove();
+    if (this.root.classList.contains('hud-watching')) this.root.remove();
+  }
 }

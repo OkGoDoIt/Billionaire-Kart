@@ -22,9 +22,7 @@ public sealed class DrivingTests(TestApp app)
         await a.Send(new { t = "racer", id = "elon" });
         await b.Send(new { t = "racer", id = "sam" });
         await a.Room(r => r.Arr("members").All(m => m.Str("racer") != null));
-        await a.Send(new { t = "rules", rules = new { pick = "host" } });
-        await a.Send(new { t = "track", id = "davos" });
-        await a.Send(new { t = "start" });
+        await a.StartWithVote(b);
         var race = await a.Room(Racing);
         await b.Room(Racing);
         await Task.Delay(200);   // past startAt
@@ -149,10 +147,8 @@ public sealed class DrivingTests(TestApp app)
         await a.Send(new { t = "racer", id = "elon" });
         await b.Send(new { t = "racer", id = "sam" });
         await a.Room(r => r.Arr("members").All(m => m.Str("racer") != null));
-        await a.Send(new { t = "rules", rules = new { pick = "host" } });
-        await a.Send(new { t = "track", id = "davos" });
         a.KeepAlive();
-        await a.Send(new { t = "start" });
+        await a.StartWithVote(b);
         int bSlot = (await a.Room(Racing)).SlotOf(b.Id).Int("slot");
         await a.Room(r => Owner(r, bSlot) == a.Id.ToString());
         await b.Send(new { t = "ping", c = 1 });

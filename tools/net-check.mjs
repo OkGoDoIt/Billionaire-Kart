@@ -226,7 +226,7 @@ class World {
     const members = [...new Set(slots.map(s => s.owner))];
     this.room = {
       code: 'TEST', public: false, host: members[0], phase: 'race', until: null,
-      rules: { mode: 'single', cup: null, cc: 150, level: 'normal', cpus: true, pick: 'host' },
+      rules: { mode: 'single', cup: null, cc: 150, level: 'normal', cpus: true, pick: 'vote' },
       members: members.map(id => ({ id, handle: { title: 0, number: 1 }, racer: null, ready: true, connected: true, spectating: false, valuation: null, track: null })),
       race: { n: 1, trackId, seed, laps: laps ?? this.track.laps, startAt, slots, finished: [] }, offer: null, cupState: null, last: null,
     };

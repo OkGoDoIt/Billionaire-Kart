@@ -71,12 +71,23 @@ try {
     await page.waitForFunction(() => BK.app.online.mine()?.racer);
     return page;
   };
-  const race = p => p.evaluate(() => {
-    const c = BK.app.online.conn;
-    c.send({ t: 'rules', rules: { cpus: true, pick: 'host' } });
-    c.send({ t: 'track', id: 'datacenter-dash' });
-    c.send({ t: 'start' });
-  });
+  // The second driver has a separate cookie and votes before leaving. A race cannot start with one driver.
+  const race = async p => {
+    const code = await p.evaluate(() => BK.app.online.room.code);
+    const other = await browser.newPage({ serviceWorkers: 'block' });
+    await other.route('**/*', r => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
+    await other.goto(base + '/play?go=online&room=' + code);
+    await other.waitForFunction(() => window.BK?.app?.online?.room?.phase === 'lobby');
+    await other.evaluate(() => BK.app.online.conn.send({ t: 'racer', id: 'sam' }));
+    await p.waitForFunction(() => BK.app.online.room.members.some(m => m.racer === 'sam'));
+    await p.evaluate(() => BK.app.online.conn.send({ t: 'start' }));
+    for (const driver of [p, other]) {
+      await driver.waitForFunction(() => BK.app.online.room.phase === 'track');
+      await driver.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'datacenter-dash' }));
+    }
+    await other.waitForFunction(() => BK.app.online.room.phase === 'race');
+    await other.close();
+  };
   const page = await open();
   await race(page);
   await page.waitForFunction(() => BK.app.session?.net && BK.app.session.race.time > 0, null, { timeout: 60000 });

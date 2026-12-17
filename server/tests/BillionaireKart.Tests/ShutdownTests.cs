@@ -26,10 +26,9 @@ public sealed class ShutdownTests(TestApp app)
         await a.Room(r => r.Arr("members").Count() == 2);
         await a.Send(new { t = "racer", id = "elon" });
         await b.Send(new { t = "racer", id = "sam" });
-        await a.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
-        await a.Send(new { t = "track", id = "davos" });
-        await a.Room(r => r.MemberOf(b.Id).Str("racer") == "sam" && r.MemberOf(a.Id).Str("track") == "davos");
-        await a.Send(new { t = "start" });
+        await a.Send(new { t = "rules", rules = new { cpus = false } });
+        await a.Room(r => r.Arr("members").All(m => m.Str("racer") != null));
+        await a.StartWithVote(b);
         var race = await a.Room(r => r.Str("phase") == "race");
         await b.Room(r => r.Str("phase") == "race");
         await Task.Delay(200); // past startAt

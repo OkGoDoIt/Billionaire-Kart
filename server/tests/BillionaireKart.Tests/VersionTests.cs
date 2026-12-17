@@ -19,10 +19,10 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
     async Task<Gamer> Back(Gamer g, string race) { g.Abort(); return await app.NewGamer(g.Cookie, race: race); }
 
     /// <summary>A device whose hello is turned away: what it is told, and that the socket then closes.</summary>
-    async Task<string?> TurnedAway(string? race, string? cookie = null)
+    async Task<string?> TurnedAway(string? race, string current = A)
     {
-        cookie ??= (await app.NewGamer(race: A)).Cookie;
-        using var ws = await app.OpenSocket(cookie);
+        await using var player = await app.NewGamer(race: current);
+        using var ws = await app.OpenSocket(player.Cookie);
         object hello = race == null ? new { t = "hello", proto = 1 } : new { t = "hello", proto = 1, race };
         await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(hello), WebSocketMessageType.Text, true, default);
         var buf = new byte[1024];
@@ -110,8 +110,14 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         host = await Back(host, B);   // the friend stays connected on the old version
         await host.Room(r => !r.MemberOf(friend.Id).GetProperty("connected").GetBoolean());
         await host.Send(new { t = "start" });
+        Assert.Equal("bad", (await host.Next("err")).Str("code"));   // one connected friend cannot start alone
+        await using var third = await app.NewGamer(race: B);
+        await third.Send(new { t = "join", code });
+        await third.Send(new { t = "racer", id = "zuck" });
+        await host.Room(r => r.Arr("members").Count(m => m.Str("racer") == "zuck") == 1);
+        await host.Send(new { t = "start" });
         var room = await host.Room(r => r.Str("phase") == "race");
-        Assert.Single(room.GetProperty("race").Arr("slots"), s => s.Str("member") != null);
+        Assert.Equal(2, room.GetProperty("race").Arr("slots").Count(s => s.Str("member") != null));
         Assert.True(room.MemberOf(friend.Id).GetProperty("spectating").GetBoolean());
         await host.DisposeAsync();
     }
@@ -126,11 +132,12 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         var code = (await host.Room(_ => true)).Str("code");
         await friend.Send(new { t = "join", code });
         await third.Send(new { t = "join", code });
-        await host.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
-        await host.Send(new { t = "track", id = "davos" });
+        await host.Send(new { t = "rules", rules = new { cpus = false } });
         foreach (var (g, racer) in new[] { (host, "elon"), (friend, "sam"), (third, "zuck") }) await g.Send(new { t = "racer", id = racer });
         await host.Room(r => r.Arr("members").Count(m => m.Str("racer") != null) == 3);
         await host.Send(new { t = "start" });
+        await host.Room(r => r.Str("phase") == "track");
+        foreach (var voter in new[] { host, friend, third }) await voter.Send(new { t = "track", id = "davos" });
         await host.Room(r => r.Str("phase") == "race");
         host.KeepAlive();
 
@@ -148,7 +155,7 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         Assert.NotEqual(third.Id.ToString(), room.SlotOf(third.Id).Str("owner"));
 
         // a stranger to this race needs the new version, whoever they ask to join
-        Assert.Equal(B, await TurnedAway(A, (await app.NewGamer(race: B)).Cookie));
+        Assert.Equal(B, await TurnedAway(A, B));
 
         // it ends as any race does; then those on the old version are told, and the results wait for them
         int SlotOf(Gamer g) => room.SlotOf(g.Id).Int("slot");
@@ -175,6 +182,8 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         await app.UseSettings(new() { ["TrackPickSeconds"] = "0.2" });
         await using var racing = await app.NewGamer(race: A);
         await racing.Send(new { t = "find" });
+        await using var rival = await app.NewGamer(race: A);
+        await rival.Send(new { t = "find" });
         var old = await racing.Room(r => r.Str("phase") == "race");
         racing.KeepAlive();
 

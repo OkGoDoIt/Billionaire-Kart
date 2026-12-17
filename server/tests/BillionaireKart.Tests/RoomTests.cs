@@ -104,6 +104,43 @@ public sealed class RoomTests(TestApp app)
         await Assert.ThrowsAnyAsync<Exception>(() => app.OpenSocket(cookie, "https://evil.example"));
     }
 
+    sealed class Draw(int index) : Random
+    {
+        public override int Next(int maxValue)
+        {
+            Assert.Equal(3, maxValue);
+            return index;
+        }
+    }
+
+    [Fact]
+    public void Track_roulette_gives_every_vote_a_ticket_including_repeats()
+    {
+        string?[] votes = ["davos", null, "mars-colony", "davos"];
+        var outcomes = Enumerable.Range(0, 3).Select(i => Room.DrawTrack(votes, new Draw(i)));
+        Assert.Equal(["davos", "mars-colony", "davos"], outcomes);
+        Assert.Equal("random", Room.DrawTrack([null, null], new Draw(0)));
+    }
+
+    [Fact]
+    public async Task A_friend_dropping_out_of_the_vote_stops_the_start_even_with_cpus()
+    {
+        await app.UseSettings(RealWaits());
+        var (a, b, _) = await TwoInPrivate();
+        await using var creator = a;
+        await using var friend = b;
+        await a.Send(new { t = "start" });
+        await a.Room(r => r.Str("phase") == "track");
+        await a.Send(new { t = "track", id = "davos" });
+        await a.Room(r => r.MemberOf(a.Id).Str("track") == "davos");
+        b.Abort();
+        var left = await a.Room(r => r.Str("phase") == "lobby" && !r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+        Assert.True(left.IsNull("until"));
+        Assert.True(left.MemberOf(a.Id).IsNull("track"));
+        await a.Send(new { t = "start" });
+        Assert.Equal("bad", (await a.Next("err")).Str("code"));
+    }
+
     [Fact]
     public async Task Private_room_from_lobby_to_results_and_back_to_track()
     {
@@ -116,18 +153,14 @@ public sealed class RoomTests(TestApp app)
         var r0 = await b.Room(_ => true);
         Assert.Equal("sam", r0.MemberOf(b.Id).Str("racer"));
 
-        // Only the host changes rules or starts.
-        await b.Send(new { t = "rules", rules = new { cc = 200 } });
-        Assert.Equal("bad", (await b.Next("err")).Str("code"));
-        await b.Send(new { t = "start" });
-        Assert.Equal("bad", (await b.Next("err")).Str("code"));
-
-        await a.Send(new { t = "rules", rules = new { mode = "single", cc = 100, level = "hard", cpus = true, pick = "vote" } });
-        var ruled = await b.Room(r => r.GetProperty("rules").Int("cc") == 100);
+        // Any friend can change the rules and start a vote. Legacy rules cannot skip the vote.
+        await b.Send(new { t = "rules", rules = new { mode = "single", cc = 100, level = "hard", cpus = true, pick = "host" } });
+        var ruled = await a.Room(r => r.GetProperty("rules").Int("cc") == 100);
         Assert.Equal("hard", ruled.GetProperty("rules").Str("level"));
-        Assert.Equal(a.Id.ToString(), ruled.Str("host"));
-
-        await a.Send(new { t = "start" });
+        Assert.Equal("vote", ruled.GetProperty("rules").Str("pick"));
+        await a.Send(new { t = "track", id = "davos" });
+        Assert.Equal("bad", (await a.Next("err")).Str("code"));
+        await b.Send(new { t = "start" });
         await b.Room(r => r.Str("phase") == "track");
         await a.Send(new { t = "track", id = "davos" });
         await b.Send(new { t = "track", id = "mars-colony" });
@@ -219,15 +252,11 @@ public sealed class RoomTests(TestApp app)
         await app.UseSettings(new() { ["FinishGraceSeconds"] = "0.3" });
         var (a, b, _) = await TwoInPrivate();
         await using var _a = a;
-        object rules = mode == "cup" ? new { mode = "cup", cup = "seed", cpus = false } : new { mode = "single", cpus = false, pick = "host" };
+        object rules = mode == "cup" ? new { mode = "cup", cup = "seed", cpus = false } : new { mode = "single", cpus = false };
         await a.Send(new { t = "rules", rules });
         await b.Room(r => r.GetProperty("rules").Str("mode") == mode);
-        if (mode == "single")
-        {
-            await a.Send(new { t = "track", id = "davos" });
-            await b.Room(r => r.MemberOf(a.Id).Str("track") == "davos");
-        }
-        await a.Send(new { t = "start" });
+        if (mode == "single") await a.StartWithVote(b);
+        else await a.Send(new { t = "start" });
         var race = await a.Room(r => r.Str("phase") == "race");
         await b.Room(r => r.Str("phase") == "race");
 
@@ -261,9 +290,8 @@ public sealed class RoomTests(TestApp app)
         await a.Send(new { t = "away", on = true });
         Assert.True(await b.Quiet(f => f.Text?.Contains("\"away\":true") == true));
 
-        await a.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
-        await a.Send(new { t = "track", id = "davos" });
-        await a.Send(new { t = "start" });
+        await a.Send(new { t = "rules", rules = new { cpus = false } });
+        await a.StartWithVote(b);
         var race = await b.Room(r => r.Str("phase") == "race");
         a.KeepAlive();
         await a.Send(new { t = "away", on = true });
@@ -289,12 +317,8 @@ public sealed class RoomTests(TestApp app)
         await app.UseSettings(new() { ["OwnerSilenceSeconds"] = "0.5" });
         var (a, b, _) = await TwoInPrivate();
         await using var _b = b;
-        await a.Send(new { t = "rules", rules = new { pick = "host" } });
-        await b.Room(r => r.GetProperty("rules").Str("pick") == "host");
-        await a.Send(new { t = "track", id = "davos" });
-        await b.Room(r => r.MemberOf(a.Id).Str("track") == "davos");
         a.KeepAlive();
-        await a.Send(new { t = "start" });
+        await a.StartWithVote(b);
         var race = await b.Room(r => r.Str("phase") == "race");
         Assert.Equal("davos", race.GetProperty("race").Str("trackId"));
         int bSlot = race.SlotOf(b.Id).Int("slot");
@@ -322,9 +346,8 @@ public sealed class RoomTests(TestApp app)
     {
         var (a, b, _) = await TwoInPrivate();
         await using var _a = a; await using var _b = b;
-        await a.Send(new { t = "rules", rules = new { cpus = false, pick = "host" } });
-        await a.Send(new { t = "track", id = "crypto-cove" });
-        await a.Send(new { t = "start" });
+        await a.Send(new { t = "rules", rules = new { cpus = false } });
+        await a.StartWithVote(b, "crypto-cove");
         var race = await b.Room(r => r.Str("phase") == "race");
         await a.Room(r => r.Str("phase") == "race");
         int aSlot = race.SlotOf(a.Id).Int("slot"), bSlot = race.SlotOf(b.Id).Int("slot");
@@ -353,6 +376,86 @@ public sealed class RoomTests(TestApp app)
         await a.SendRaw("{\"t\":\"ping\",\"pad\":\"" + new string('x', 5000) + "\"}");
         await Assert.ThrowsAsync<InvalidOperationException>(() => a.Next("pong"));
         Assert.Equal(System.Net.WebSockets.WebSocketCloseStatus.MessageTooBig, a.CloseStatus);
+    }
+
+    [Fact]
+    public async Task Presence_counts_other_players_and_distinguishes_public_waiting_from_racing()
+    {
+        static async Task Counts(Gamer g, int online, int waiting, int racing)
+        {
+            var message = await g.Next("presence", m => (m.Int("online"), m.Int("waiting"), m.Int("racing")) == (online, waiting, racing));
+            Assert.Equal(4, message.EnumerateObject().Count());   // type and counts only
+        }
+
+        await app.UseSettings(new() { ["TrackPickSeconds"] = "30", ["OwnerSilenceSeconds"] = "30" });
+        try
+        {
+            await using var menu = await app.NewGamer();
+            menu.KeepAlive();
+            await Counts(menu, 0, 0, 0);
+            await using var a = await app.NewGamer();
+            await a.Send(new { t = "find" });
+            var lobby = await a.Room(r => r.Str("phase") == "lobby");
+            await Counts(menu, 1, 1, 0);
+
+            // One in a private room and one at the menu, neither waiting with A.
+            await using var b = await app.NewGamer();
+            await b.Send(new { t = "create", name = "Private name" });
+            await b.Room(r => !r.GetProperty("public").GetBoolean());
+            await Counts(a, 2, 0, 0);
+            var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
+            Volatile.Write(ref rooms.Connections[b.Id].HeardAt, Clock.Now - 20_000);  // silent without closing
+            await Counts(a, 1, 0, 0);
+
+            await b.Send(new { t = "find" });
+            await b.Room(r => r.Str("phase") == "track");
+            await Counts(menu, 2, 2, 0);
+            await a.Send(new { t = "track", id = "random" });
+            await b.Send(new { t = "track", id = "random" });
+            await Counts(menu, 2, 0, 2);   // the six CPUs do not count
+
+            await using var watcher = await app.NewGamer();
+            await watcher.Send(new { t = "join", code = Code(lobby) });
+            await watcher.Room(r => r.MemberOf(watcher.Id).GetProperty("spectating").GetBoolean());
+            a.Abort();
+            await b.Room(r => !r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+            await Counts(menu, 1, 0, 1);   // neither the held seat nor the spectator counts
+            await b.Send(new { t = "away", on = true });
+            await Counts(menu, 0, 0, 0);
+        }
+        finally { await app.UseSettings(); }
+    }
+
+    [Fact]
+    public async Task Public_countdown_allows_more_time_for_a_burst_of_players_with_a_fixed_ceiling()
+    {
+        Assert.Equal(8000, RoomManager.PairWaitMs(30, 0, false));
+        Assert.Equal(12000, RoomManager.PairWaitMs(30, 0, true));
+        Assert.Equal(18000, RoomManager.PairWaitMs(30, 2, true));
+        Assert.Equal(20000, RoomManager.PairWaitMs(20, 6, true));
+
+        await app.UseSettings(new() { ["PublicWaitSeconds"] = "30" });
+        try
+        {
+            await using var host = await app.NewGamer();
+            await host.Send(new { t = "create" });
+            await host.Room(_ => true);
+            await using var a = await app.NewGamer();
+            await using var b = await app.NewGamer();
+            await using var c = await app.NewGamer();
+            await a.Send(new { t = "find" });
+            var solo = await a.Room(_ => true);
+            var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[Code(solo)];
+            await b.Send(new { t = "find" });
+            var pair = await a.Room(r => r.Arr("members").Count() == 2);
+            var voteAt = pair.GetProperty("until").GetInt64();
+            // Two quick arrivals and one person at the menu. The private host is already playing.
+            Assert.Equal(room.Find(b.Id)!.JoinedAt + 15000, voteAt);
+            await c.Send(new { t = "find" });
+            var three = await a.Room(r => r.Arr("members").Count() == 3);
+            Assert.Equal(voteAt, three.GetProperty("until").GetInt64());
+        }
+        finally { await app.UseSettings(); }
     }
 
     [Fact]
@@ -441,24 +544,102 @@ public sealed class RoomTests(TestApp app)
         Assert.Equal(2, br.Int("rank"));
         Assert.True(ar.GetProperty("estimated").GetBoolean());
         Assert.True(ar.GetProperty("after").GetInt64() >= ar.GetProperty("before").GetInt64());
+
+        // A can finish and see their result, but the next race needs another person.
+        await a.Send(new { t = "ready" });
+        var lobby = await a.Room(r => r.Str("phase") != "results");
+        Assert.Equal("lobby", lobby.Str("phase"));
+        Assert.True(lobby.IsNull("until"));
     }
 
     [Fact]
-    public async Task Alone_in_a_public_room_races_cpus_after_the_wait()
+    public async Task Public_races_wait_for_two_live_players_even_after_a_drop_or_a_vote()
     {
+        await app.UseSettings(new() { ["PublicWaitSeconds"] = "5", ["TrackPickSeconds"] = "10" });
+        var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
         await using var a = await app.NewGamer();
         await a.Send(new { t = "find" });
-        var lobby = await a.Room(r => r.GetProperty("public").GetBoolean());
-        Assert.False(lobby.IsNull("until"));
-        var track = await a.Room(r => r.Str("phase") == "track", 3);
-        await a.Send(new { t = "racer", id = "bezos" });
-        await a.Send(new { t = "track", id = track.Arr("offer").First().GetString() });
-        var race = await a.Room(r => r.Str("phase") == "race");
-        var slots = race.GetProperty("race").Arr("slots").ToList();
-        Assert.Equal(8, slots.Count);
-        Assert.Equal(7, slots.Count(s => s.IsNull("member")));
-        Assert.Equal(a.Id.ToString(), slots[7].Str("member"));
-        Assert.Equal("bezos", slots[7].Str("racer"));
+        var solo = await a.Room(r => r.GetProperty("public").GetBoolean());
+        var room = rooms.Rooms[Code(solo)];
+        Assert.True(solo.IsNull("until"));
+        await Later(room, 0.15);   // longer than the configured wait
+        Assert.Equal(Phase.Lobby, room.Phase);
+        Assert.Null(room.Until);
+
+        await using var b = await app.NewGamer();
+        await b.Send(new { t = "find" });
+        var pair = await a.Room(r => r.Arr("members").Count() == 2);
+        Assert.Equal(room.Find(b.Id)!.JoinedAt + 5000, pair.GetProperty("until").GetInt64());
+        await Gone(room, b);
+        var dropped = await a.Room(r => !r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+        Assert.True(dropped.IsNull("until"));   // still has a seat, but cannot start a race
+        await using var back = await app.NewGamer(b.Cookie);
+        var synced = await a.Room(r => r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+        var voteAt = synced.GetProperty("until").GetInt64();
+        Assert.Equal(room.Find(b.Id)!.ConnectedSince + 5000, voteAt);
+        await RoomManager.WithRoom(room, r => r.TickAsync(voteAt - 1));
+        Assert.Equal(Phase.Lobby, room.Phase);
+        await RoomManager.WithRoom(room, r => r.TickAsync(voteAt));
+        var vote = await a.Room(r => r.Str("phase") == "track");
+        Assert.Equal(voteAt + 10000, vote.GetProperty("until").GetInt64());
+
+        // A has voted, so losing B here used to start the race at once.
+        await a.Send(new { t = "track", id = "random" });
+        await a.Room(r => r.MemberOf(a.Id).Str("track") == "random");
+        Volatile.Write(ref rooms.Connections[b.Id].HeardAt, Clock.Now - 20_000);
+        var reset = await a.Room(r => r.Str("phase") != "track");
+        Assert.Equal("lobby", reset.Str("phase"));
+        Assert.True(reset.IsNull("until") && reset.IsNull("offer") && reset.MemberOf(a.Id).IsNull("track"));
+        await back.Send(new { t = "ping", c = 1 });
+        var again = await a.Room(r => r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+        Assert.Equal("lobby", again.Str("phase"));
+        Assert.False(again.IsNull("until"));
+    }
+
+    [Fact]
+    public async Task Find_ignores_a_silent_room_then_prefers_a_waiting_player_to_spectating()
+    {
+        await app.UseSettings(new() { ["TrackPickSeconds"] = "0.2" });
+        await using var a = await app.NewGamer();
+        await a.Send(new { t = "find" });
+        var code = Code(await a.Room(_ => true));
+        var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
+        Volatile.Write(ref rooms.Connections[a.Id].HeardAt, Clock.Now - 20_000);
+        await a.Room(r => !r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        await using var b = await app.NewGamer();
+        await using var c = await app.NewGamer();
+        await b.Send(new { t = "find" });
+        Assert.NotEqual(code, Code(await b.Room(_ => true)));
+        await c.Send(new { t = "find" });
+        await b.Room(r => r.Str("phase") == "race");
+
+        await a.Send(new { t = "ping", c = 1 });
+        await a.Room(r => r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        await using var d = await app.NewGamer();
+        await d.Send(new { t = "find" });
+        Assert.Equal(code, Code(await d.Room(_ => true)));
+    }
+
+    [Fact]
+    public async Task A_full_public_room_votes_at_once_but_stops_if_the_other_player_leaves()
+    {
+        await app.UseSettings(new() { ["MaxMembersPerRoom"] = "2", ["PublicWaitSeconds"] = "30" });
+        try
+        {
+            await using var a = await app.NewGamer();
+            await using var b = await app.NewGamer();
+            await a.Send(new { t = "find" });
+            var solo = await a.Room(r => r.Str("phase") == "lobby");
+            Assert.Equal(2, solo.Int("capacity"));
+            Assert.True(solo.IsNull("until"));
+            await b.Send(new { t = "find" });
+            await a.Room(r => r.Str("phase") == "track");
+            await b.Send(new { t = "leave" });
+            var left = await a.Room(r => r.Arr("members").Count() == 1);
+            Assert.Equal("lobby", left.Str("phase"));
+            Assert.True(left.IsNull("until"));
+        }
+        finally { await app.UseSettings(); }
     }
 
     /// <summary>The room's clock put forward: what its ticker would do this many minutes from now.</summary>
@@ -473,6 +654,69 @@ public sealed class RoomTests(TestApp app)
 
     static Dictionary<string, string> RealWaits(params (string, string)[] more) =>
         new(more.Select(x => KeyValuePair.Create(x.Item1, x.Item2))) { ["SeatHoldSeconds"] = "120", ["RoomIdleMinutes"] = "30" };
+
+    [Fact]
+    public async Task Friends_keep_the_room_and_its_rules_when_the_creator_leaves_and_returns()
+    {
+        await app.UseSettings(RealWaits());
+        var (a, b, code) = await TwoInPrivate();
+        await using var creator = a;
+        await using var friend = b;
+        await b.Send(new { t = "rules", rules = new { cc = 100, cpus = false, nearby = false } });
+        var before = await a.Room(r => r.GetProperty("rules").Int("cc") == 100);
+        Assert.False(before.GetProperty("rules").GetProperty("nearby").GetBoolean());
+        await a.Send(new { t = "leave" });
+        var kept = await b.Room(r => r.Arr("members").Count() == 1 && r.Str("host") == b.Id.ToString());
+        Assert.Equal(code, Code(kept));
+        Assert.True(JsonElement.DeepEquals(before.GetProperty("rules"), kept.GetProperty("rules")));
+
+        await using var c = await app.NewGamer();
+        await c.Send(new { t = "join", code });
+        await c.Room(r => r.Arr("members").Count() == 2);
+        await c.Send(new { t = "racer", id = "zuck" });
+        await a.Send(new { t = "join", code });
+        var back = await a.Room(r => r.Arr("members").Count() == 3);
+        Assert.Equal(b.Id.ToString(), back.Str("host"));
+        await a.Send(new { t = "rules", rules = new { cc = 200 } });
+        var edited = await b.Room(r => r.GetProperty("rules").Int("cc") == 200);
+        Assert.False(edited.GetProperty("rules").GetProperty("nearby").GetBoolean());
+        await a.Send(new { t = "racer", id = "elon" });
+        await b.Room(r => r.Arr("members").Count(m => !m.IsNull("racer")) == 3);
+        await a.Send(new { t = "start" });
+        await c.Room(r => r.Str("phase") == "track");
+        foreach (var voter in new[] { a, b, c }) await voter.Send(new { t = "track", id = "davos" });
+        var race = await c.Room(r => r.Str("phase") == "race");
+        Assert.Equal(code, Code(race));
+        Assert.Equal(200, race.GetProperty("rules").Int("cc"));
+        Assert.Equal("davos", race.GetProperty("race").Str("trackId"));
+        Assert.Equal(new[] { a.Id, b.Id, c.Id }.Order(), race.GetProperty("race").Arr("slots").Select(s => s.GetProperty("member").GetGuid()).Order());
+    }
+
+    [Fact]
+    public async Task A_silent_friend_does_not_count_for_a_cup_start_between_ticks()
+    {
+        await app.UseSettings(RealWaits());
+        var rooms = app.Factory.Services.GetRequiredService<RoomManager>();
+        var (a, b, code) = await TwoInPrivate();
+        await using var creator = a;
+        await using var friend = b;
+        await b.Send(new { t = "rules", rules = new { mode = "cup", cup = "seed" } });
+        await b.Room(r => r.GetProperty("rules").Str("mode") == "cup");
+        await RoomManager.WithRoom(rooms.Rooms[code], room =>
+        {
+            Volatile.Write(ref rooms.Connections[a.Id].HeardAt, Clock.Now - 20_000);
+            room.Start(b.Id, Clock.Now);
+            Assert.Equal(Phase.Lobby, room.Phase);
+            return Task.CompletedTask;
+        });
+        var transferred = await b.Room(r => r.Str("host") == b.Id.ToString());
+        Assert.False(transferred.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        await b.Send(new { t = "rules", rules = new { cc = 50 } });
+        await b.Room(r => r.GetProperty("rules").Int("cc") == 50);
+        await a.Send(new { t = "ping", c = 1 });
+        var back = await b.Room(r => r.MemberOf(a.Id).GetProperty("connected").GetBoolean());
+        Assert.Equal(b.Id.ToString(), back.Str("host"));
+    }
 
     [Fact]
     public async Task A_friends_room_outlives_the_invitation()
@@ -491,15 +735,11 @@ public sealed class RoomTests(TestApp app)
         await Later(room, 10);
         Assert.Equal(a.Id, room.Host);
 
-        // The friend taps the link: the room is there, and after the short wait it is theirs to start.
+        // The friend taps the link and joins the same room.
         await using var b = await app.NewGamer();
         await b.Send(new { t = "join", code });
         var joined = await b.Room(r => r.Arr("members").Count() == 2);
-        Assert.Equal(a.Id.ToString(), joined.Str("host"));
-        await Later(room, 1.9);
-        Assert.Equal(a.Id, room.Host);
-        await Later(room, 2.1);
-        Assert.Equal(b.Id.ToString(), (await b.Room(r => r.Str("host") != a.Id.ToString())).Str("host"));
+        Assert.Equal(b.Id.ToString(), joined.Str("host"));
 
         // The host comes back to the same seat, with nothing to ask for.
         await using var again = await app.NewGamer(a.Cookie);
@@ -507,9 +747,10 @@ public sealed class RoomTests(TestApp app)
         Assert.Equal("elon", back.MemberOf(a.Id).Str("racer"));
         Assert.Equal(b.Id.ToString(), back.Str("host"));
 
-        // Everyone goes: the seats last 20 minutes, the empty room 30 more.
-        await Gone(room, again);
+        // A disconnect passes control immediately too. The seats last 20 minutes, the empty room 30 more.
         await Gone(room, b);
+        Assert.Equal(a.Id.ToString(), (await again.Room(r => !r.MemberOf(b.Id).GetProperty("connected").GetBoolean())).Str("host"));
+        await Gone(room, again);
         await Later(room, 19);
         Assert.Equal(2, room.Members.Count);
         await Later(room, 21);
@@ -540,7 +781,7 @@ public sealed class RoomTests(TestApp app)
     [Fact]
     public async Task A_public_seat_is_held_for_two_minutes_and_the_empty_room_for_five()
     {
-        await app.UseSettings(RealWaits(("PublicSoloWaitSeconds", "600")));
+        await app.UseSettings(RealWaits());
         var a = await app.NewGamer();
         await a.Send(new { t = "find" });
         var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[Code(await a.Room(r => r.GetProperty("public").GetBoolean()))];
@@ -569,11 +810,11 @@ public sealed class RoomTests(TestApp app)
         Assert.Equal(Found("cups.js", @"^\s*\{ id: '([a-z-]+)'.* tracks: \[(.+?)\]"), Default("Cups").Split('\n'));   // in the order they are raced
 
         // and a room really takes each of them
-        await using var a = await app.NewGamer();
-        await a.Send(new { t = "create" }); await a.Room(_ => true);
-        await a.Send(new { t = "racer", id = "elon" });
-        await a.Send(new { t = "rules", rules = new { mode = "single", cup = (string?)null, cc = 150, level = "normal", cpus = true, pick = "host" } });
-        await a.Room(r => r.GetProperty("rules").Str("pick") == "host");
+        var (a, b, _) = await TwoInPrivate();
+        await using var creator = a;
+        await using var friend = b;
+        await a.Send(new { t = "start" });
+        await a.Room(r => r.Str("phase") == "track");
         foreach (var id in tracks)
         {
             await a.Send(new { t = "track", id });
@@ -680,10 +921,10 @@ public sealed class RoomTests(TestApp app)
     {
         await app.UseSettings(new() { ["MaxMembersPerRoom"] = "3", ["SeatHoldSeconds"] = "1", ["RoomIdleMinutes"] = "1" });
         static string[] Codes(JsonElement near) => [.. near.Arr("rooms").Select(r => r.Str("code")!)];
-        async Task<(Gamer Host, string Code)> Open(string from, string name, bool show = true)
+        async Task<(Gamer Host, string Code)> Open(string from, string name, bool show = true, bool nearby = true)
         {
             var g = await app.NewGamer(from: from);
-            await g.Send(new { t = "create", name });
+            await g.Send(new { t = "create", name, nearby });
             var code = Code(await g.Room(_ => true));
             await g.Send(new { t = "near", show });
             return (g, code);
@@ -723,13 +964,28 @@ public sealed class RoomTests(TestApp app)
         await stranger.Send(new { t = "leave" }); await kim.Send(new { t = "leave" });
         Assert.Equal([code], Codes(await eve.Next("near")));
 
-        // the same home over IPv6 counts by its /64; a guest cannot switch the host's room on or off
+        // A room can start invite-only, even on a device that can advertise it.
+        await using (var hidden = (await Open("198.51.100.9", "Kim", nearby: false)).Host)
+        {
+            await hidden.Send(new { t = "racer", id = "sam" });
+            await hidden.Room(r => r.MemberOf(hidden.Id).Str("racer") == "sam");
+            Assert.Empty(Codes(await Look("198.51.100.9")));
+        }
+
+        // The same home over IPv6 counts by its /64. A guest's device cannot change the advertised address.
         var (six, sixth) = await Open("2001:db8:1:2:aaaa::1", "Six");
         await using var _x = six;
         Assert.Equal([sixth], Codes(await Look("2001:db8:1:2:bbbb::9")));
         Assert.Empty(Codes(await Look("2001:db8:1:3:bbbb::9")));
         await kim.Send(new { t = "join", code }); await kim.Room(r => Code(r) == code); await kim.Send(new { t = "near", show = false });
         Assert.Equal([code], Codes(await Look(home)));
+        // The room's visibility, however, can be changed by any friend.
+        foreach (bool nearby in new[] { false, true })
+        {
+            await kim.Send(new { t = "rules", rules = new { nearby } });
+            await sam.Room(r => r.GetProperty("rules").GetProperty("nearby").GetBoolean() == nearby);
+            Assert.Equal(nearby, Codes(await Look(home)).Contains(code));
+        }
         await kim.DisposeAsync();
 
         // a host who is gone takes the room off the list, though their seat and the room wait on

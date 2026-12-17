@@ -6,7 +6,7 @@ import { TUNE } from '../race/kart.js';
 import { CAP_COUNTDOWN } from '../race/race.js';
 import { fmtTime, ordinalSuffix, clamp } from '../core/util.js';
 import { SPEED_UNIT, speedShown } from '../core/units.js';
-import { PLAYER_COLORS, whoIs } from '../game/who.js';
+import { whoIs } from '../game/who.js';
 import { SYMBOLS, nameHtml } from './symbols.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -389,18 +389,34 @@ export class FieldBoard {
     this.clock = el('div', 'board-clock');
     const wrap = el('div', 'board-mapwrap'); wrap.append(canvas, this.clock);
     const list = el('ol', 'board-list');
+    this.who = who;
     this.rows = new Map(race.karts.map(k => {
-      const li = el('li', k.isPlayer ? 'me' : '');
+      const li = el('li'), rank = el('b'), img = el('img'), name = el('span');
       li.style.setProperty('--rc', hex(k.racer.color));
-      if (k.isPlayer) li.style.setProperty('--pc', PLAYER_COLORS[k.playerIndex]);
-      const rank = el('b'), img = el('img'), name = el('span', '', ''); img.src = k.racer.portrait; img.alt = ''; const w = who(k), pn = `P${k.playerIndex + 1}`; name.textContent = k.isPlayer && w.first !== pn ? w.first : k.racer.name;
-      if (k.isPlayer) name.append(el('em', '', (w.symbol ? `<i class="who-sym">${SYMBOLS[w.symbol]}</i>` : '') + pn));
+      img.src = k.racer.portrait; img.alt = '';
       li.append(rank, img, name); list.append(li);
-      return [k, { li, rank }];
+      const row = { li, rank, name };
+      this._label(row, k, who(k));
+      return [k, row];
     }));
     const inner = el('div', 'board-in'); inner.append(wrap, list); root.append(inner); parent.appendChild(root);
     this._canvas(640, 1);
     this.update(0);
+  }
+  /** A local seat has a number and a controller. Friends sharing a screen use their room names and colors. */
+  _label(row, k, driver) {
+    row.driver = driver;
+    const { li, name } = row;
+    li.classList.toggle('me', driver.person);
+    li.style.setProperty('--pc', driver.color);
+    if (k.isPlayer && !k.human) {
+      const pn = `P${k.playerIndex + 1}`;
+      name.textContent = driver.first === pn ? k.racer.name : driver.first;
+      name.append(el('em', '', (driver.symbol ? `<i class="who-sym">${SYMBOLS[driver.symbol]}</i>` : '') + pn));
+    } else {
+      name.classList.toggle('board-friend', driver.person);
+      name.innerHTML = nameHtml(driver, true);
+    }
   }
   /** Draw the map at S x S; k thickens the line for a map shown small. */
   _canvas(S, k) {
@@ -440,22 +456,27 @@ export class FieldBoard {
     const sig = order.map(k => k.id).join();
     if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = i + 1; } }); }
     const S = this.size, g = this.g; g.clearRect(0, 0, S, S); g.drawImage(this.bg, 0, 0);
-    // rivals first, then the players on top, leader last so the front of the race is never hidden
-    const marks = [...order].reverse().sort((a, b) => a.isPlayer - b.isPlayer);
+    // The room can change a name or hand a kart to autopilot.
+    for (const k of race.humans || []) {
+      const row = this.rows.get(k), driver = this.who(k);
+      if (row.driver !== driver) this._label(row, k, driver);
+    }
+    // Rivals first, then players on top, leader last so the front of the race is never hidden.
+    const marks = [...order].reverse().sort((a, b) => this.rows.get(a).driver.person - this.rows.get(b).driver.person);
     // the hub is small: rivals are dots in their color, players their face in a thick ring of their color (a dot when too small for a face)
     const hub = !!this.hub, px = hub ? S / this.hub.d : 1;
     for (const k of marks) {
-      const [x, y] = this.xy(k.x, k.z), face = this.faces.get(k.racer.portrait), color = k.isPlayer ? PLAYER_COLORS[k.playerIndex] : hex(k.racer.color);
+      const [x, y] = this.xy(k.x, k.z), face = this.faces.get(k.racer.portrait), { person, color } = this.rows.get(k).driver;
       const hasFace = face?.complete && face.naturalWidth;
       if (hub) {
-        const r = (k.isPlayer ? 0.055 : 0.034) * this.hub.d * px;
-        if (k.isPlayer && hasFace && r >= 6.5 * px) { mapFace(g, face, x, y, r, color, 1.4 * px); continue; }
+        const r = (person ? 0.055 : 0.034) * this.hub.d * px;
+        if (person && hasFace && r >= 6.5 * px) { mapFace(g, face, x, y, r, color, 1.4 * px); continue; }
         g.fillStyle = '#12142b'; g.beginPath(); g.arc(x, y, r + 1.3 * px, 0, 7); g.fill();
         g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
         continue;
       }
-      const r = k.isPlayer ? 24 : 17;
-      if (hasFace) mapFace(g, face, x, y, r, k.isPlayer ? PLAYER_COLORS[k.playerIndex] : null);
+      const r = person ? 24 : 17;
+      if (hasFace) mapFace(g, face, x, y, r, person ? color : null);
       else { g.fillStyle = '#12142b'; g.beginPath(); g.arc(x, y, r * 0.75, 0, 7); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(x, y, r * 0.55, 0, 7); g.fill(); }
     }
   }

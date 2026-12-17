@@ -62,6 +62,8 @@ try {
   }
   if (todo.length) {
     say(`building ${number} from ${commit.slice(0, 8)} for ${todo.join(' and ')}`);
+    // A private shell umask makes bundled resources root-only after a Mac App Store install. The scratch folder itself is private.
+    process.umask(0o022);
     git('worktree', 'add', '-q', '--detach', tree, commit);   // the build reads its commit from git
     run('npm', ['ci', '--ignore-scripts', '--silent'], tree); run(process.execPath, ['node_modules/esbuild/install.js'], tree);
     const dir = join(tree, 'apps/apple');

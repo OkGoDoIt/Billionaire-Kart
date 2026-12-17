@@ -117,6 +117,8 @@ function fakeShell(cfg) {
     bundledBuild: '0'.repeat(40), kept: cfg.kept, otherAudio: cfg.otherAudio, launchUrl: cfg.launchUrl ? (cfg.site || location.origin) + cfg.launchUrl : null, save: cfg.save || {}, insets: cfg.insets,
     post(text) {
       const m = JSON.parse(text); m.t = performance.now(); posts.push(m);
+      // The title's menu exists while its race is still being built. Check sound on the first drawn title.
+      if (m.cmd === 'app.ready') window.__titleSound = !!window.BK?.app?.audio.ctx;
       if (m.cmd === 'store.set') {
         const a = m.args, cur = kept[a.key];
         if (!cur || a.base === cur.at) kept[a.key] = { v: a.value, at: a.at };
@@ -134,10 +136,10 @@ function fakeShell(cfg) {
 }
 
 /** A fresh browser profile with `local` in this origin's storage, then the game with (or without) an app. */
-async function open({ shell = null, local = {}, query = '', phone = false, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'], passes = false } = {}) {
+async function open({ shell = null, local = {}, query = '', phone = false, viewport, fill = false, noMerge = false, init = null, initArg, route = null, quiet = false, first = ['title'], passes = false } = {}) {
   const ctx = await browser.newContext(phone
-    ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
-    : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+    ? { viewport: viewport ?? { width: 844, height: 390 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
+    : { viewport: viewport ?? { width: 1280, height: 720 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] }));
   if (route) await route(ctx);
   const page = await ctx.newPage();
@@ -748,9 +750,11 @@ async function onlineAlways() {
       const answer = (path, body) => ctx.route(u => u.origin === 'https://race.example' && u.pathname === path, r => srv.mode === 'silent' ? undefined : srv.mode === 'down' ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(body) }));
       await answer('/healthz', { ok: true, protocol: 1 }); await answer('/api/session', { id: 'm1', handle: { title: 0, number: 1234 }, rating: { valuation: 0 } });
     };
-    const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
+    // Start at the device's size. A resize in the middle of boot measures the previous layout on the first frame.
+    const c = await open({ phone: form !== 'desktop', viewport: { width: size[0], height: size[1] },
+      shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
     const { page } = c;
-    await page.setViewportSize({ width: size[0], height: size[1] });
+    await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
     const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
     await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
     const first = await look();
@@ -2269,9 +2273,9 @@ try {
         ['a phone browser', null, true, false, 'Tap to start'],
       ]) {
         const c = await open({ shell, phone, passes: true });
-        const sound = await c.page.evaluate(() => !!BK.app.audio.ctx);
         if (/controller/.test(label)) await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'pads.changed', data: { pads: [{ slot: 0, name: 'Xbox Wireless Controller', vendor: null, product: null, rumble: true, family: 'xb' }] } }));
         await c.page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60000 });
+        const sound = await c.page.evaluate(() => window.BKShell ? window.__titleSound : !!BK.app.audio.ctx);
         await wait(c.page, 2800);
         const at = await c.page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, press: document.querySelector('.press')?.textContent.trim() }));
         ok(on ? at.screen === 'main' : at.screen === 'title' && at.press === words, `the title in ${label} ${on ? 'goes on to the menu by itself' : 'waits for a press'}: ${JSON.stringify(at)}`);

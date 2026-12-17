@@ -354,14 +354,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         #if DEBUG
         haptics = Haptics.attach(to: bridge, logOnly: config.logHaptics)
         pads = Pads.attach(to: bridge, pretend: config.pretendPad)
-        padLights = PadLights.attach(to: bridge)
         let fakeGameCenter = config.fakeGameCenter
         #else
         haptics = Haptics.attach(to: bridge, logOnly: false)
         pads = Pads.attach(to: bridge, pretend: nil)
-        padLights = PadLights.attach(to: bridge)
         let fakeGameCenter = false
         #endif
+        padLights = PadLights.attach(to: bridge)
         let open: (URL) -> Void = { [weak self] url in
             guard let self else { return }
             self.receiveLink(url, warm: self.started)

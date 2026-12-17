@@ -6,6 +6,7 @@ import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
 import { ordinalSuffix } from '../core/util.js';
 import P from '../platform/platform.js';
+import { notify } from '../platform/bridge.js';
 
 const COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];   // PLAYER_COLORS in src/ui/menus.js
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k); return e; };
@@ -199,13 +200,27 @@ P.on('back', () => {
   else askLeave();
 });
 opened();
+notify('app.ready');
 
 /* ---------- statistics (docs/analytics.md) ---------- */
 /* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */
 let told = null, faults = 0;
+// This is a top-level app page, too. Honor the saved switch before reporting anything, even when
+// web storage was cleared. Native failures go through the same queue as the game.
+const begin = async () => {
+  globalThis.BKTallyPage = 'pad';
+  const tally = await import('../core/tally.js');
+  if (P.mode === 'bundled') {
+    const { Save } = await import('../core/save.js');
+    tally.savedChoice(new Save().settings.statistics);
+    tally.askApp();
+  }
+  return tally;
+};
+const nativeVisit = P.native ? begin().catch(() => null) : null;
 // until then a fault of this page goes by itself, with no visit to belong to (docs/problems.md)
 const fault = (message, error, event) => {
-  if (told || faults++ >= 3) return;
+  if (nativeVisit || P.edition === 'store' || told || faults++ >= 3) return;
   const at = Date.now();
   fetch('/api/problem', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: at, list: [{ id: at.toString(36) + Math.random().toString(36).slice(2, 10), n: 'error', t: at, p: { ...scriptFault(message, error, event), on: 'pad' } }] }) }).catch(() => {});
 };
@@ -214,6 +229,6 @@ addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason,
 const tell = setInterval(() => {
   const { link, code } = phone.state;
   if (link !== 'on' || !code || code === told) return;
-  told = code; globalThis.BKTallyPage = 'pad';
-  import('../core/tally.js').then(({ track }) => track('page', { name: 'pad', pad: code })).catch(() => clearInterval(tell));
+  told = code;
+  (nativeVisit || begin()).then(tally => tally?.track('page', { name: 'pad', pad: code })).catch(() => clearInterval(tell));
 }, 3000);

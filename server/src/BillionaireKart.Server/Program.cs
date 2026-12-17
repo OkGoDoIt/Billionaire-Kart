@@ -161,7 +161,8 @@ if (!string.IsNullOrWhiteSpace(staticRoot))
     {
         if (ctx.Request.Path == "/play/") { ctx.Response.Redirect("/play" + ctx.Request.QueryString, permanent: true); return Task.CompletedTask; }
         // a version kept for the store builds, opened at its folder; one that is gone leads to the game as it is now
-        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value!.Count(c => c == '/') == 2 && inKept.Value.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
+        if (ctx.Request.Path.StartsWithSegments("/v", out var inKept) && inKept.Value is { } keptPath &&
+            keptPath.Count(c => c == '/') == 2 && keptPath.EndsWith('/') && !files.GetFileInfo(ctx.Request.Path + "index.html").Exists)
         { ctx.Response.Redirect("/play" + ctx.Request.QueryString); return Task.CompletedTask; }
         if (ctx.Request.Path == "/play") ctx.Request.Path = "/index.html";
         else if (ctx.Request.Path == "/" && !gameLinks.Any(ctx.Request.Query.ContainsKey) && files.GetFileInfo("home.html").Exists) ctx.Request.Path = "/home.html";

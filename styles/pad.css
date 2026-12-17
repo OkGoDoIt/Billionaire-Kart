@@ -12,7 +12,7 @@
 @media (orientation: portrait) { .pad { --p: min(100vw / 390, 100vh / 780); background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 84%, #fff), var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, #12142b)); } @supports (height: 1dvh) { .pad { --p: min(100vw / 390, 100dvh / 780); } } }
 .pad b, .pad h1, .pad h2 { font-weight: normal; margin: 0; } .pad p { margin: 0; } .pad button { font-family: var(--display); }
 .pad-out { paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); line-height: 1; padding-top: 0.12em; }
-.pad-card, .pad-item, .pad-said { pointer-events: none; }
+.pad-card, .pad-item, .pad-info { pointer-events: none; }
 .pad-pause, .pad-back { position: absolute; z-index: 5; top: calc(var(--p) * 14 + var(--safe-t)); }
 .pad-pause { right: calc(var(--p) * 12 + var(--safe-r)); width: max(48px, var(--p) * 54); height: max(48px, var(--p) * 54); border-radius: 50%; border: calc(var(--p) * 4) solid var(--ink); background: linear-gradient(180deg, #fff, #dfe4f2); color: var(--ink); font-size: calc(var(--p) * 22); line-height: 1; padding: calc(var(--p) * 3) 0 0; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); }
 .pad-back { left: calc(var(--p) * 12 + var(--safe-l)); } .pad-back .back { --u: calc(var(--p) * 8.4); width: max(48px, var(--p) * 54); height: max(48px, var(--p) * 54); }
@@ -29,8 +29,9 @@
 .pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }
 @media (orientation: portrait) { .pad-card { --w: calc(var(--p) * 226); left: 50%; bottom: auto; height: calc(var(--k) * 39.5); } }
 
-/* ---- the item: the race screen's own slot (styles/hud.css .hud-item), empty, rolling, and full, with its name under it and how to use it on it ---- */
-.pad-item { --s: calc(var(--p) * 110); --x: calc(var(--p) * 112 + var(--safe-l)); position: absolute; z-index: 1; left: calc(var(--x) - var(--s) / 2); top: calc(var(--p) * 14 + var(--safe-t)); width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4170 0%, #171a36 55%, #0b0d20 100%); box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.085) var(--gold), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
+/* Keep the item above the thumbs. On small phones its text can extend over the portrait while held. */
+.pad.road { --p: min((100vw - var(--safe-l) - var(--safe-r)) / 700, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 390); }
+.pad-item { --s: calc(var(--p) * 80); --x: calc(var(--p) * 112 + var(--safe-l)); position: absolute; z-index: 1; left: calc(var(--x) - var(--s) / 2); top: calc(var(--p) * 14 + var(--safe-t)); width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4170 0%, #171a36 55%, #0b0d20 100%); box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.085) var(--gold), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
 /* empty: the place an item will land, in the player's own color, and quiet */
 .pad-item.empty { background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--pc) 48%, #12142b), color-mix(in srgb, var(--pc) 66%, #12142b)); box-shadow: inset 0 calc(var(--s) * 0.07) calc(var(--s) * 0.08) rgba(0,0,0,0.35), 0 0 0 calc(var(--s) * 0.03) rgba(255,255,255,0.45); }
 .pad-item.rolling, .pad-item.counting { box-shadow: 0 0 0 calc(var(--s) * 0.041) #0b0d20, 0 0 0 calc(var(--s) * 0.075) rgba(255,255,255,0.9), 0 calc(var(--s) * 0.1) 0 calc(var(--s) * 0.06) rgba(0,0,0,0.28); }
@@ -39,15 +40,20 @@
 .pad-item.rolling::before { opacity: 1; animation: pad-spin 0.5s linear infinite; } .pad-item.rolling img { filter: blur(calc(var(--s) * 0.015)) brightness(1.15); }
 .pad-item.pop { animation: pad-pop 0.32s cubic-bezier(.2,1.6,.4,1); } .pad-item.golden { animation: pad-pulse 0.4s ease-in-out infinite alternate; }
 .pad-uses { position: absolute; right: calc(var(--s) * -0.05); top: calc(var(--s) * -0.02); font-size: calc(var(--s) * 0.4); color: var(--gold); -webkit-text-stroke-width: 0.18em; }
-.pad-said { position: absolute; z-index: 1; --x: calc(var(--p) * 112 + var(--safe-l)); left: var(--x); top: calc(var(--p) * 143 + var(--safe-t)); transform: translateX(-50%); width: calc(var(--p) * 212); text-align: center; text-wrap: balance; font-size: calc(var(--p) * 27); line-height: 0.98; padding-top: 0.1em; -webkit-text-stroke-width: 0.17em; }
+.pad-info { position: absolute; z-index: 1; left: calc(var(--safe-l) + var(--p) * 4); top: calc(var(--p) * 110 + var(--safe-t)); width: max(220px, var(--p) * 216); text-align: center; text-wrap: balance; background: rgba(11,13,32,0.9); padding: calc(var(--p) * 6) calc(var(--p) * 8); border-radius: calc(var(--p) * 14); }
+.pad-said { color: var(--gold); font-size: max(18px, var(--p) * 21); line-height: 1; }
+.pad .pad-effect { font: 500 max(14px, var(--p) * 15)/1.1 var(--body); margin-top: calc(var(--p) * 2); }
 /* the countdown stands where an item will */
 .pad-count { font-size: calc(var(--s) * 0.84); line-height: 0.8; padding-top: 0.27em; color: var(--gold); -webkit-text-stroke-width: 0.1em; }
 @keyframes pad-spin { to { transform: rotate(1turn); } }
 @keyframes pad-pop { from { transform: scale(0.55); } to { transform: none; } }
 @keyframes pad-pulse { from { transform: none; } to { transform: scale(1.06); } }
 @media (orientation: portrait) {
-  .pad-item { --s: calc(var(--p) * 126); --x: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 200); }
-  .pad-said { left: calc(var(--r) + var(--p) * 125); transform: none; top: auto; bottom: calc(var(--safe-b) + var(--p) * 256); width: calc(var(--p) * 200); text-align: left; text-wrap: wrap; font-size: calc(var(--p) * 29); }
+  .pad.road { --p: min(100vw / 390, (var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 806); }
+  .pad.road .pad-card { --w: calc(var(--p) * 181); }
+  .pad-item { --s: calc(var(--p) * 126); --x: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 270); }
+  .pad-info { --offset: calc(var(--r) + var(--p) * 125); left: var(--offset); top: auto; bottom: calc(var(--safe-b) + var(--p) * 333); width: min(100% - var(--offset) - 10px, max(200px, var(--p) * 220)); text-align: left; text-wrap: pretty; padding: calc(var(--p) * 10); }
+  .pad .pad-effect { font-size: max(14px, var(--p) * 16); }
 }
 @media (prefers-reduced-motion: reduce) { .pad-item.pop, .pad-item.golden, .pad-item.rolling::before { animation: none; } }
 
@@ -55,26 +61,49 @@
 /* --r is the thumb's travel, thumbTravel() in src/ui/touch.js: src/pad/page.js sets it, and the track is drawn to match */
 .pad .tc { --b: calc(var(--p) * 8); z-index: auto; } .pad .tc-pause, .pad .tc-tap img, .pad .tc-up img { display: none; }
 .pad .tc-zone { z-index: 2; }
-.pad .tc-stick { opacity: 1; left: calc(var(--r) + var(--p) * 50 + var(--safe-l)); top: calc(100% - var(--safe-b) - var(--p) * 112); }
+/* Leave a gutter even when both thumbs land near the middle. Only the artwork is constrained. */
+.pad .tc-zone.on :is(.tc-stick, .tc-pedal) { left: clamp(var(--clear), var(--thumb-x, var(--home-x)), 100% - var(--clear)); }
+.pad .tc-stick { --clear: calc(var(--r) + var(--p) * 44); opacity: 1; --inset: calc(var(--r) + var(--p) * 50 + var(--safe-edge)); top: calc(100% - var(--safe-b) - var(--p) * 112); }
 .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 37); top: calc(var(--p) * -37); width: calc(var(--r) * 2 + var(--p) * 74); height: calc(var(--p) * 74); border-radius: calc(var(--p) * 37); border: calc(var(--p) * 5) solid var(--ink); background: linear-gradient(90deg, rgba(255,255,255,0.16) 0 0) 50% 50% / calc(var(--p) * 4) 46% no-repeat, linear-gradient(180deg, #0b0d20, #2a2f56); box-shadow: inset 0 calc(var(--p) * 7) calc(var(--p) * 8) rgba(0,0,0,0.6), 0 0 0 calc(var(--p) * 4) rgba(255,255,255,0.9), 0 calc(var(--p) * 10) 0 calc(var(--p) * 2) rgba(0,0,0,0.32); }
 .pad .tc-stick::after { content: ""; left: calc(var(--r) * -1 - var(--p) * 24); top: calc(var(--p) * -11); width: calc(var(--r) * 2 + var(--p) * 48); height: calc(var(--p) * 22); transform: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M15 3 6 11l9 8' fill='none' stroke='%23fff' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 0 50% / auto 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 3l9 8-9 8' fill='none' stroke='%23fff' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 100% 50% / auto 100% no-repeat; opacity: 0.75; }
-.pad .tc-knob { width: calc(var(--p) * 86); height: calc(var(--p) * 86); border: calc(var(--p) * 5) solid var(--ink); background: radial-gradient(circle at 50% 50%, #d5dbec 0 30%, rgba(18,20,43,0.22) 31% 34%, transparent 35%), radial-gradient(circle at 38% 26%, #fff 0 22%, #e6eaf5 55%, #aeb7d3 100%); box-shadow: 0 calc(var(--p) * 7) 0 rgba(0,0,0,0.42); } .pad .tc-knob::after { display: none; } .pad .tc-left.on .tc-stick::after { opacity: 0.35; }
-.pad .tc-left.on .tc-knob { box-shadow: 0 calc(var(--p) * 3) 0 rgba(0,0,0,0.42), 0 0 0 calc(var(--p) * 5) rgba(255,255,255,0.55); }
-.pad .tc-pedal { opacity: 1; left: calc(100% - var(--p) * 96 - var(--safe-r)); top: calc(100% - var(--safe-b) - var(--p) * 120); }
+.pad .tc-knob { width: calc(var(--p) * 86); height: calc(var(--p) * 86); border: calc(var(--p) * 5) solid var(--ink); background: radial-gradient(circle at 50% 50%, #d5dbec 0 30%, rgba(18,20,43,0.22) 31% 34%, transparent 35%), radial-gradient(circle at 38% 26%, #fff 0 22%, #e6eaf5 55%, #aeb7d3 100%); box-shadow: 0 calc(var(--p) * 7) 0 rgba(0,0,0,0.42); } .pad .tc-knob::after { display: none; } .pad .tc-zone.on .tc-stick::after { opacity: 0.35; }
+.pad .tc-zone.on .tc-knob { box-shadow: 0 calc(var(--p) * 3) 0 rgba(0,0,0,0.42), 0 0 0 calc(var(--p) * 5) rgba(255,255,255,0.55); }
+.pad .tc-pedal { --clear: calc(var(--p) * 88); opacity: 1; --inset: calc(var(--p) * 96 + var(--safe-edge)); top: calc(100% - var(--safe-b) - var(--p) * 120); }
 .pad .tc-pedal::before, .pad-ok::before { content: ""; position: absolute; left: calc(var(--p) * -81); top: calc(var(--p) * -76); width: calc(var(--p) * 162); height: calc(var(--p) * 162); border-radius: 50%; background: linear-gradient(180deg, #0b0d20, #2a2f56); box-shadow: 0 0 0 calc(var(--p) * 4) rgba(255,255,255,0.9), 0 calc(var(--p) * 8) 0 calc(var(--p) * 2) rgba(0,0,0,0.32); }
 .pad .tc-foot, .pad-ok { width: calc(var(--p) * 142); height: calc(var(--p) * 142); border: calc(var(--p) * 5) solid var(--ink); background: radial-gradient(ellipse 52% 24% at 50% 16%, rgba(255,255,255,0.85), rgba(255,255,255,0) 100%), linear-gradient(180deg, #8dffd6, #2ee6a6 55%, #14b981); box-shadow: 0 calc(var(--p) * 10) 0 #0b7a55, 0 calc(var(--p) * 10) 0 calc(var(--p) * 5) var(--ink); } .pad .tc-foot { margin-top: calc(var(--p) * -6); }
 .pad .tc-foot span { font-size: calc(var(--p) * 52); -webkit-text-stroke: 0.2em var(--ink); }
-.pad .tc-right.on .tc-foot, .pad-ok:active { box-shadow: 0 calc(var(--p) * 2) 0 #0b7a55, 0 calc(var(--p) * 2) 0 calc(var(--p) * 5) var(--ink), inset 0 0 calc(var(--p) * 16) rgba(255,255,255,0.6); filter: none; } .pad .tc-right.on .tc-foot { margin-top: calc(var(--p) * 2); }
+.pad .tc-zone.on .tc-foot, .pad-ok:active { box-shadow: 0 calc(var(--p) * 2) 0 #0b7a55, 0 calc(var(--p) * 2) 0 calc(var(--p) * 5) var(--ink), inset 0 0 calc(var(--p) * 16) rgba(255,255,255,0.6); filter: none; } .pad .tc-zone.on .tc-foot { margin-top: calc(var(--p) * 2); }
 .pad .tc-pedal.braking .tc-foot { background: radial-gradient(ellipse 52% 24% at 50% 16%, rgba(255,255,255,0.7), rgba(255,255,255,0) 100%), linear-gradient(180deg, #ffb0be, #ff5d7c 60%, #d8355a); } .pad .tc-pedal.braking .tc-foot span { font-size: calc(var(--p) * 32); }
 .pad .tc-down { top: calc(var(--p) * 106); opacity: 1; color: #fff; font-size: calc(var(--p) * 20); } .pad .braking .tc-down { opacity: 0 !important; } .pad .tc-down::before { content: "▼ "; font-size: 0.8em; }
 /* with an item in hand, the two ways to use it, each by the thumb that does it */
 .pad .tc-tap, .pad .tc-up { transform: translate(-50%, -50%); border: calc(var(--p) * 4) solid var(--ink); border-radius: 2em; background: linear-gradient(180deg, #ffe680, #ffd23c); color: var(--ink); font: normal calc(var(--p) * 24)/1 var(--display); padding: 0.34em 0.8em 0.2em; width: auto; height: auto; white-space: nowrap; letter-spacing: 0.03em; box-shadow: 0 calc(var(--p) * 4) 0 rgba(0,0,0,0.35); opacity: 0; }
-.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 119 + var(--safe-t)); font-size: calc(var(--p) * 21); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: "FLICK UP"; } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
+.pad .tc-tap { position: fixed; left: calc(var(--p) * 112 + var(--safe-l)); top: calc(var(--p) * 89 + var(--safe-t)); font-size: calc(var(--p) * 18); padding: 0.28em 0.7em 0.14em; } .pad .tc-up { top: calc(var(--p) * -112); } .pad .tc-up::after { content: none; } .pad .tc-up::before { content: "FLICK UP"; } .pad .tc-up { z-index: 1; } .pad .tc-tap b { font: inherit; color: inherit; padding: 0; letter-spacing: inherit; } .pad .has-item .tc-tap, .pad .has-item .tc-up { opacity: 1 !important; transform: translate(-50%, -50%); }
 @media (orientation: portrait) {
-  .pad .tc-zone { top: auto; height: calc(var(--p) * 420 + var(--safe-b)); }
-  .pad .tc-stick { left: calc(var(--r) + var(--p) * 41); } .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 32); width: calc(var(--r) * 2 + var(--p) * 64); } .pad .tc-stick::after { left: calc(var(--r) * -1 - var(--p) * 20); width: calc(var(--r) * 2 + var(--p) * 40); } .pad .tc-knob { width: calc(var(--p) * 78); height: calc(var(--p) * 78); }
-  .pad .tc-tap { left: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 164); }
-  .pad .tc-pedal { left: calc(100% - var(--p) * 98); top: calc(100% - var(--safe-b) - var(--p) * 122); } .pad .tc-up { top: calc(var(--p) * -106); }
+  .pad .tc-zone { top: auto; height: calc(var(--p) * 420 + var(--safe-b)); --min-y: calc(var(--p) * 230); }
+  .pad .tc-stick { --inset: calc(var(--r) + var(--p) * 41); } .pad .tc-stick::before { left: calc(var(--r) * -1 - var(--p) * 32); width: calc(var(--r) * 2 + var(--p) * 64); } .pad .tc-stick::after { left: calc(var(--r) * -1 - var(--p) * 20); width: calc(var(--r) * 2 + var(--p) * 40); } .pad .tc-knob { width: calc(var(--p) * 78); height: calc(var(--p) * 78); }
+  .pad .tc-tap { left: calc(var(--r) + var(--p) * 41); top: auto; bottom: calc(var(--safe-b) + var(--p) * 234); }
+  .pad .tc-stick { --clear: calc(var(--r) + var(--p) * 39); }
+  .pad .tc-pedal::before { width: calc(var(--p) * 144); height: calc(var(--p) * 144); left: calc(var(--p) * -72); top: calc(var(--p) * -67); }
+  .pad .tc-foot { width: calc(var(--p) * 124); height: calc(var(--p) * 124); }
+  .pad .tc-foot span { font-size: calc(var(--p) * 46); }
+  .pad .tc-pedal { --clear: calc(var(--p) * 84); --inset: calc(var(--p) * 89); top: calc(100% - var(--safe-b) - var(--p) * 122); } .pad .tc-up { top: calc(var(--p) * -106); }
+}
+
+.pad .tc-stick::before { box-sizing: border-box; }
+
+/* Keep the item and TAP over the steering thumb, with room for the wider stick beside the card. */
+.pad.road.gas-left { --item-x: calc(100% - var(--p) * 112 - var(--safe-r)); }
+.pad.road.gas-left .pad-pause { right: auto; left: calc(var(--p) * 12 + var(--safe-l)); }
+.pad.road.gas-left .pad-item { --x: var(--item-x); }
+.pad.road.gas-left .tc-tap { left: var(--item-x); }
+.pad.road.gas-left .pad-info { left: auto; right: calc(var(--safe-r) + var(--p) * 4); }
+@media (orientation: landscape) {
+  .pad .has-item .tc-stick { --min-y: calc(var(--safe-t) + var(--p) * 278); }
+  .pad.road.gas-left .pad-card { left: calc(50% - var(--p) * 14); }
+}
+@media (orientation: portrait) {
+  .pad.road.gas-left { --item-x: calc(100% - var(--r) - var(--p) * 41); }
+  .pad.road.gas-left .pad-info { right: var(--offset); text-align: right; }
 }
 
 /* ---- off the road: the same card, moved aside for the one or two things there are to do ---- */

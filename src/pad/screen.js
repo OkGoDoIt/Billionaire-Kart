@@ -95,6 +95,7 @@ export class Phones {
   _busy() { const busy = this.link !== 'off' && this.anyHere && this.clock - this.touchedAt < BUSY; if (busy !== this.busy) { this.busy = busy; this.app.keepAwake(); } }
   /** The name typed on this phone, or ''. */
   nameOf(device) { return this.seat(device)?.name || ''; }
+  gasLeft(device) { return !!(this.seat(device)?.now?.flags & FLAG.gasLeft); }
   ids() { return this.seats.flatMap(s => s ? [s.device] : []); }
   seat(device) { return this.seats.find(s => s?.device === device) || null; }
 
@@ -343,7 +344,7 @@ export class Phones {
       g.paused = !!(r.paused || r.menuOpen); g.frozen = !!r.race.frozen; g.rank = k.rank;
       if (g.frozen && this.count) g.count = this.count;
       // the item slot, as the race screen has it (Hud.update)
-      if (k.item) Object.assign(g, { item: k.item, img: ITEMS[k.item].img, say: ITEMS[k.item].name, uses: k.itemUses > 1 ? k.itemUses : 0, gold: k.goldenActive === true && k.goldenT > 0 });
+      if (k.item) Object.assign(g, { item: k.item, img: ITEMS[k.item].img, say: ITEMS[k.item].name, desc: ITEMS[k.item].desc, uses: k.itemUses > 1 ? k.itemUses : 0, gold: k.goldenActive === true && k.goldenT > 0 });
       else if (k.rouletteT > 0) g.roll = true;
       if (k.drifting) g.drift = k.driftDir;
       // a hard turn now would start a drift (TouchControls.sync asks the kart the same)

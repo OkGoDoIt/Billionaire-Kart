@@ -41,9 +41,9 @@ export function showPad(app, code, closed) {
   styles().then(() => {
     if (over) return;
     pad = open({
-      el, code: want, name: roomNameOf(save), onName: name => { save.roomName = name; },
+      el, code: want, gasLeft: save.settings.gasLeft, name: roomNameOf(save), onName: name => { save.roomName = name; },
       home: close, input, haptics: app.haptics,
-      names: { racer: id => { const r = RACER_BY_ID[id]; return r && [r.id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; }, item: id => ITEMS[id]?.name },
+      names: { racer: id => { const r = RACER_BY_ID[id]; return r && [r.id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; }, item: id => ITEMS[id] },
     });
   });
   return { join: c => { want = c; pad?.join(c); }, back: () => (pad ? pad.back() : close()) };

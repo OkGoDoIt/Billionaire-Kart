@@ -73,7 +73,16 @@ test('Linux uses the active power profile and system hot and critical trips, ign
   put('temp', 99000); assert.equal(await sample(), 'critical');
   put('temp', 68000); assert.equal(await sample(), 'nominal');
   const kit = desktop(t, 'linux');
-  attach(kit, { linux: async () => true, sensors: async () => async () => 'nominal' });
+  let detected = true;
+  attach(kit, { linux: async () => detected || undefined, sensors: async () => detected ? () => 'serious' : () => undefined });
   await settle();
-  assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'nominal', lowPower: true });
+  assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'serious', lowPower: true });
+  detected = false;
+  kit.powerMonitor.emit('resume');
+  await settle();
+  assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'nominal', lowPower: false });
+  detected = true;
+  kit.powerMonitor.emit('resume');
+  await settle();
+  assert.deepEqual(kit.page('device.now').said.ok, { thermal: 'serious', lowPower: true });
 });

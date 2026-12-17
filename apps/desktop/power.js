@@ -17,7 +17,8 @@ function macSaver(text) {
 }
 
 async function linuxSaver() {
-  const selected = await run('/usr/bin/powerprofilesctl', ['get']);
+  const command = '/usr/bin/powerprofilesctl';
+  const selected = await fs.access(command).then(() => run(command, ['get']), () => '');
   if (['power-saver', 'balanced', 'performance'].includes(selected)) return selected === 'power-saver';
   const profile = await read('/sys/firmware/acpi/platform_profile');
   if (['low-power', 'balanced', 'performance', 'balanced-performance', 'quiet', 'cool'].includes(profile)) return profile === 'low-power';
@@ -54,17 +55,19 @@ function attach(kit, { mac = () => run('/usr/bin/pmset', ['-g']).then(macSaver),
   if (os === 'windows' && !helper?.energySaver) return;
   const state = {};
   let stopped = false, busy = false, again = false, subscription;
-  let heat = os === 'linux' ? sensors() : null;
+  let heat, rescanAt = 0;
   kit.caps.push('power');
   kit.on('device.now', (_, answer) => answer?.ok({ ...state }));
   const tell = () => kit.send('device.power', { ...state });
   kit.on('app.hello', tell);
   const update = (key, value) => {
+    // After sleep the old profile or a hot sensor can be gone. Withdraw that advice
+    // so Automatic can recover. Leave a machine that never reported a signal alone.
+    if (value == null && key === 'lowPower' && state.lowPower) value = false;
+    if (value == null && key === 'thermal' && ['serious', 'critical'].includes(state.thermal)) value = 'nominal';
     if (!stopped && value != null && value !== state[key]) { state[key] = value; tell(); }
   };
-  const thermal = value => {
-    if (['nominal', 'fair', 'serious', 'critical'].includes(value)) update('thermal', value);
-  };
+  const thermal = value => update('thermal', ['nominal', 'fair', 'serious', 'critical'].includes(value) ? value : null);
   const refresh = async () => {
     if (stopped) return;
     if (busy) { again = true; return; }
@@ -75,7 +78,11 @@ function attach(kit, { mac = () => run('/usr/bin/pmset', ['-g']).then(macSaver),
         update('lowPower', await mac());
       } else if (os === 'windows') update('lowPower', helper.energySaver());
       else {
-        thermal(await (await heat)());
+        if (!heat || Date.now() >= rescanAt) {
+          rescanAt = Date.now() + 60000;
+          heat = await sensors();
+        }
+        thermal(await heat());
         update('lowPower', await linux());
       }
     } catch { /* no signal this time */ }
@@ -85,7 +92,7 @@ function attach(kit, { mac = () => run('/usr/bin/pmset', ['-g']).then(macSaver),
     powerMonitor.on('thermal-state-change', ({ state }) => thermal(state));
     try { subscription = systemPreferences.subscribeLocalNotification('NSProcessInfoPowerStateDidChangeNotification', refresh); } catch { /* polling still works */ }
   }
-  powerMonitor.on('resume', () => { if (os === 'linux') heat = sensors(); refresh(); });
+  powerMonitor.on('resume', () => { rescanAt = 0; refresh(); });
   for (const event of ['on-ac', 'on-battery']) powerMonitor.on(event, refresh);
   win.on('focus', refresh);
   // Low Power Mode can change without a power-source change. Only check while playing.

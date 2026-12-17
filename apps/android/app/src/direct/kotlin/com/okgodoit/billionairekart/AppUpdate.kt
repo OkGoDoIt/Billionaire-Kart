@@ -109,6 +109,7 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
         try { activity.packageManager.getInstallSourceInfo(activity.packageName).installingPackageName == activity.packageName } catch (e: Exception) { false }
 
     private fun offer(r: AppRelease, asked: Boolean) {
+        if (host.racing || closed) return
         if (!asked && (quiet || !host.onTitle || prefs.getInt("later", 0) == r.build && System.currentTimeMillis() - prefs.getLong("laterAt", 0) < LATER_MS)) return
         host.offer(activity.getString(R.string.app_new_line, r.version),
             yes = { offered = true; install(r) },
@@ -116,9 +117,9 @@ class AppUpdate(private val activity: ComponentActivity, private val host: Distr
     }
 
     /** The player is elsewhere: the moment to change the app under them, unless friends wait in a room. */
-    fun left(inRoom: Boolean) {
+    fun left() {
         val r = ready ?: return
-        if (!inRoom && !installing && quiet) { offered = false; install(r) }
+        if (!installing && quiet) { offered = false; install(r) }
     }
 
     private fun install(r: AppRelease) {

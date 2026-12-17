@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
     private var pendingCamera: PermissionRequest? = null
     private var racing = false
+    private var networkRace = false
     /** What the page last asked of `screen.orientation`: a phone that is unfolded and closed again gets it back. */
     private var wantedLock = "any"
     /** A friend came into the room while the player was away, and a notice could have said so: ask once they are back. */
@@ -256,7 +257,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         shortcuts = Shortcuts(applicationContext, site::file)
         edition = Distribution(this, object : DistributionHost {
             override val racing get() = shell.lastScreen == "race"
-            override val onTitle get() = foreground && shell.phase == Shell.Phase.READY && (shell.lastScreen == "title" || shell.lastScreen == "main")
+            override val onTitle get() = foreground && shell.onMenu
             override val metered get() = versions.metered
             override val origin get() = cfg.liveOrigin
             override fun event(name: String, data: JSONObject) { if (webView != null) bridge.event(name, data) }
@@ -282,7 +283,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
-        if (!started) { // left again within the blink of the start
+        if (started) watchScreenshots(true) // onStart usually ran before the engine finished
+        else { // left again within the blink of the start
+            problems.state("background")
             webView?.onPause()
             stoppedAt = SystemClock.elapsedRealtime()
             shell.onBackground()
@@ -379,7 +382,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             committed = true
             denyCamera("new page")
             screenDefaults()
-            Log.i(TAG, "page committed: $url")
+            Log.i(TAG, "page committed: $currentOrigin")
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -556,6 +559,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "app.hello", "app.boot", "app.bootFailed", "app.ready" -> {
                 if (cmd != "app.hello" || BuildConfig.DEBUG) Log.i(TAG, "$cmd from $origin ${if (args.length() > 0) args else ""}")
                 shell.onMessage(cmd, args.optString("reason") + " " + args.optString("detail"))
+                if (cmd == "app.ready") {
+                    // A call or the shade may have arrived before there was a page to pause.
+                    if (pauseWhy.isNotEmpty()) {
+                        inactivePaused = true
+                        if (started) problems.state("inactive")
+                        bridge.event("app.pause", JSONObject().put("reason", "inactive"))
+                    }
+                    if (shell.onMenu) edition.screen()
+                }
                 if (cmd == "app.ready" && launchUrl != null) {
                     Log.i(TAG, "link: launchUrl delivered")
                     launchUrl = null
@@ -571,7 +583,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "app.state" -> {
                 shell.lastScreen = args.optString("screen").ifEmpty { null }
                 // over the network: other players, or phones that steer a race on the TV
-                race.screen(shell.lastScreen, network = args.opt("mode") == "online" || form == "tv")
+                networkRace = args.opt("mode") == "online" || form == "tv"
+                if (started) race.screen(shell.lastScreen, networkRace)
                 if (shell.lastScreen != null) edition.screen()
                 if (scriptStale && shell.lastScreen != "race") {
                     scriptStale = false
@@ -588,14 +601,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             "shortcut.pin" -> {
                 val reply = bridge.current ?: return true
                 if (id == null) return true
-                if (form == "tv" || !foreground) return false
+                if (form == "tv" || !sideEffectAllowed(cmd)) return false
                 if (shortcuts.pin(args.optString("track"), args.optString("name"))) bridge.reply(reply, id, JSONObject().put("result", "asked"))
                 else bridge.error(reply, id, "failed", "not pinned")
             }
             "system.open" -> {
                 val reply = bridge.current ?: return true
                 if (id == null) return true
-                if (!foreground) bridge.error(reply, id, "denied", "not now")
+                if (!sideEffectAllowed(cmd)) bridge.error(reply, id, "denied", "not now")
                 else if (pickers.open(args.optString("what"))) bridge.reply(reply, id, JSONObject())
                 else bridge.error(reply, id, "unsupported", "system.open")
             }
@@ -750,7 +763,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             Log.i(TAG, "link: ignored ${intent.data?.scheme}://${intent.data?.host} link")
             return
         }
-        Log.i(TAG, "link: ${link.url.take(200)} (${link.source}, ${if (warm) "warm" else "cold"})")
+        Log.i(TAG, "link: received (${link.source}, ${if (warm) "warm" else "cold"})")
         if (!warm || webView == null) {
             launchUrl = link.url
             return
@@ -969,6 +982,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             bridge.event("app.resume", JSONObject().put("reason", "background"))
             if (PauseWhy.SOUND in pauseWhy) bridge.event("app.pause", JSONObject().put("reason", "inactive")) // back, but in the middle of a call
             shell.onForeground(SystemClock.elapsedRealtime() - stoppedAt) // also the restart after a crash stop, or of a page that ended meanwhile
+            race.screen(shell.lastScreen, networkRace)
+            stoppedAt = 0
         }
     }
 
@@ -976,6 +991,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         super.onResume()
         foreground = true
         if (::power.isInitialized) power.resumed()
+        if (::shell.isInitialized && shell.onMenu) edition.screen()
         if (askForNotices) {
             askForNotices = false
             noticesAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -1026,7 +1042,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             race.stop()
             // hidden pages are the first to go when memory is short: not this one, while friends are on their way
             if (!isFinishing && !isChangingConfigurations && rooms.leave(cfg.liveOrigin)) it.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-            edition.left(inRoom = rooms.room != null)
+            // A paused race, a cup, and a room all need this process to be here when the player returns.
+            if (shell.onMenu && rooms.room == null) edition.left()
         }
         if (::sound.isInitialized) sound.stop()
         super.onStop()

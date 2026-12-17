@@ -44,7 +44,7 @@ class Distribution(private val activity: ComponentActivity, private val host: Di
     /** The site has a game that only a newer app can run. */
     fun needed() {}
     /** The app left the screen. */
-    fun left(inRoom: Boolean) {}
+    fun left() {}
 
     fun command(cmd: String, args: JSONObject, reply: (JSONObject) -> Unit): Boolean {
         if (cmd == "app.askReview" && pieces != null) { if (!host.racing) pieces.askReview(); return true }

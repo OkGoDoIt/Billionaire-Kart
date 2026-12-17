@@ -13,7 +13,7 @@ class Distribution(activity: ComponentActivity, host: DistributionHost) {
     /** The site has a game that only a newer app can run. */
     fun needed() = update.look(asked = true)
     /** The app left the screen. */
-    fun left(inRoom: Boolean) = update.left(inRoom)
+    fun left() = update.left()
     fun command(cmd: String, args: JSONObject, reply: (JSONObject) -> Unit) = false
     fun close() = update.close()
 }

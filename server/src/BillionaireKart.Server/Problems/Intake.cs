@@ -134,7 +134,7 @@ public sealed partial class Intake(SourceMaps maps, SettingsService settings, IL
                 var top = frames.FirstOrDefault(f => f.File != null && !f.File.StartsWith("vendor/", StringComparison.Ordinal)) ?? frames.FirstOrDefault(f => f.File != null);
                 var where = top != null ? $"{top.File}{(top.Function.Length > 0 ? " · " + top.Function : "")}" : Text(p, "where") is { } w ? w.Split(':')[0] : null;
                 var plain = Plain(ErrorName().Replace(message, ""));
-                return Make(ProblemKind.Error, message.Length > 0 ? message : "A script error without words", where, $"{Text(p, "on")}|{plain}|{where}", frames.Count > 0 ? string.Join('\n', frames) : null);
+                return Make(ProblemKind.Error, message is "" or "Error" ? "A script failed" : message, where, $"{Text(p, "on")}|{plain}|{where}", frames.Count > 0 ? string.Join('\n', frames) : null);
             }
             case "load_fail":
             {

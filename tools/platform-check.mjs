@@ -209,7 +209,8 @@ const PREP_EARNED = ['first_race', 'first_win', 'races_100', 'takeovers_100', 'c
 
 /* ---------- the name in a friends' room: the keyboard, a redraw while typing, and what is remembered ---------- */
 async function nameCases() {
-  const c = await open({ phone: true });
+  // (a phone's browser goes full screen at the first tap, and a window that is full screen cannot be resized)
+  const c = await open({ phone: true, init: () => { Element.prototype.requestFullscreen = async () => {}; } });
   const { page } = c;
   const room = members => page.evaluate(async n => {
     const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
@@ -575,11 +576,11 @@ async function deviceCases() {
       O.route(room); await new Promise(r => setTimeout(r, 600));
       const lobby = document.querySelector('.menu-layer'), seen = lobby.innerText; lobby.querySelector('.ol-name-btn')?.click(); const field = lobby.querySelector('input.ol-name-in')?.value;
       O.route({ ...room, phase: 'results', last: { trackId: 'davos', results: members.map((m, i) => ({ member: m.id, racer: m.racer, rank: i + 1, time: 90 + i, points: 10 })) } }); await new Promise(r => setTimeout(r, 1500));
-      const results = document.querySelector('.menu-layer').innerText;
+      const results = document.querySelector('.menu-layer').innerText, tag = O.nameOf('m2', room);   // (a public room forgets what was typed)
       O.leaveRoom(); O.leaving = false; const open = { ...room, code: 'PQRS', public: true };
       O.route(open); await new Promise(r => setTimeout(r, 600));
       const layer = document.querySelector('.menu-layer');
-      return { seen, field, results, tag: O.nameOf('m2', room), names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
+      return { seen, field, results, tag, names: __socks.flatMap(s => s.sent).filter(m => m.t === 'name'), pub: layer.innerText, pubFields: layer.querySelectorAll('input').length, pubTag: O.nameOf('m2', open) };
     }, you);
     ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
       'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));

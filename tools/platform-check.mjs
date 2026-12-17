@@ -2221,7 +2221,11 @@ try {
         A.online.me = { id: 'm1' }; A.online.room = { code: 'BCDF', public: false, host: 'm1', members: [{ id: 'm1', handle: { title: 0, n: 1234 }, racer: 'elon', connected: true }, { id: 'm2', handle: { title: 1, n: 77 }, racer: 'sam', connected: true }], rules: { mode: 'single', cc: 150, cpus: true, level: 'normal', pick: 'all' } };
         A.menus.open('onlineRoom');
       });
-      const room = await page.evaluate(() => ({ share: !!document.querySelector('.ol-code-card .btn'), tv: !!document.querySelector('.ol-code-card.tv'), btn: !!document.querySelector('.ol-name-btn[data-f]'), field: !!document.querySelector('input.ol-name-in') }));
+      const room = await page.evaluate(() => {
+        const card = document.querySelector('.ol-code-card');
+        // Watch only is also a button on the code card, including on TVs.
+        return { share: /Share link/i.test(card.textContent), tv: card.classList.contains('tv'), btn: !!document.querySelector('.ol-name-btn[data-f]'), field: !!document.querySelector('input.ol-name-in') };
+      });
       ok(!room.share && room.tv && room.btn && !room.field, 'W4b TV room: no Share link, the code card in its TV form, and Change name in place of a field: ' + JSON.stringify(room));
       const focusName = await page.evaluate(() => { const M = BK.app.menus, b = document.querySelector('.ol-name-btn'); M.focus(b, false); return document.activeElement === b; });
       const opened = await page.evaluate(() => { document.querySelector('.ol-name-btn').click(); return document.activeElement?.tagName === 'INPUT'; });

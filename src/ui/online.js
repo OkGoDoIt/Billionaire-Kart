@@ -232,7 +232,7 @@ export class Online {
     // screen; the room's countdowns stop showing (this.bye), since nothing moves on until the server is back
     conn.on('bye', () => { if (conn === this.conn) { this.bye = true; this.setPresence(null); this.setPill(UPDATING, true); } });
     // silent in a race without having closed (Conn.alive)
-    conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill('Reconnecting…'); });
+    conn.on('lost', () => { if (conn === this.conn && !this.bye && !this.updating) { this.setPresence(null); this.setPill('Reconnecting…'); } });
     conn.on('found', () => { if (conn === this.conn && !this.bye && !this.updating) this.setPill(null); });
     conn.on('close', () => {
       if (conn !== this.conn || this.updating) return;
@@ -439,9 +439,16 @@ export class Online {
   /** The small pill at the top of the screen ("Reconnecting…"); null hides it. A calm one is news, not trouble. */
   setPill(text, calm = false) {
     if (!text) { this.pill?.remove(); this.pill = null; return; }
-    if (!this.pill) { this.pill = h('div', { class: 'ol-pill', role: 'status' }); this.app.ui.prepend(this.pill); }
+    if (!this.pill) { this.pill = h('div', { class: 'ol-pill', role: 'status' }); this.placePill(this.pillHead); }
     this.pill.classList.toggle('calm', calm);
     this.pill.textContent = text;
+  }
+  // Reuse the room's subtitle so a connection notice never covers the title or buttons.
+  placePill(head) {
+    this.pillHead = head;
+    if (!this.pill) return;
+    if (head) head.querySelector('p').after(this.pill);
+    else this.app.ui.prepend(this.pill);
   }
   setBanner(text) {
     if (!text) { this.banner?.remove(); this.banner = null; return; }
@@ -1256,13 +1263,14 @@ export class Online {
       } else standings.replaceChildren();
     };
     const head = M.header('Race with Friends', 'Scan to join as a racer. Up to eight can race.');
+    this.placePill(head);
     head.append(display.button);
     const el = h('div', {}, head,
       standings,
       grid, h('div', { class: 'ol-spare' }, tip.el),
       h('div', { class: 'ol-bottom' }, h('div', { class: 'ol-rules-line' }, rules, rulesBtn), foot), big);
     update(room);
-    return { el, onRoom: update, onError: msg => say(msg, watch, 'Watch only'), onClose: () => { offWays(); list.done(); tip.close(); }, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
+    return { el, onRoom: update, onError: msg => say(msg, watch, 'Watch only'), onClose: () => { this.placePill(); offWays(); list.done(); tip.close(); }, onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
   }
 
   /** Leave time to read each tip. The vote clock gets the last few seconds to itself. */
@@ -1287,6 +1295,7 @@ export class Online {
     const M = this.menus, room = this.room;
     if (!room) return this.s_online();
     const head = M.header('Public race', `${room.rules.cc}cc · CPUs fill open seats · Your valuation is on the line.`);
+    this.placePill(head);
     const list = this.memberList({ valuation: true, changeRacer: true });
     const { share, qr, big, setBig } = this.invitation(room);
     share.classList.add('go');
@@ -1350,7 +1359,7 @@ export class Online {
     title.setAttribute('role', 'status');
     update(room);
     const timer = setInterval(tick, 250);
-    return { el, onRoom: update, onPresence, onClose: () => { clearInterval(timer); tip.close(); },
+    return { el, onRoom: update, onPresence, onClose: () => { this.placePill(); clearInterval(timer); tip.close(); },
       onBack: () => { if (!big.hidden) { setBig(false); return false; } this.leaveRoom(); } };
   }
 
@@ -1437,6 +1446,7 @@ export class Online {
     if (!room) return this.s_online();
     const pub = room.public, line = 'Each vote gives its track one chance in the roulette.';
     const head = M.header('Vote for a track', line), sub = head.querySelector('p');
+    this.placePill(head);
     this.placeNote(sub.parentElement);
     const count = h('div', { class: 'ol-count', 'aria-live': 'off' });
     head.appendChild(count);
@@ -1495,7 +1505,7 @@ export class Online {
       if (rolling) return;
       mark(r); tick();
     };
-    return { el, noteAt: sub.parentElement, onRoom, roulette, onClose: () => { clearInterval(timer); clearTimeout(hopT); }, onBack: () => { if (rolling) return false; this.leaveRoom(); } };
+    return { el, noteAt: sub.parentElement, onRoom, roulette, onClose: () => { this.placePill(); clearInterval(timer); clearTimeout(hopT); }, onBack: () => { if (rolling) return false; this.leaveRoom(); } };
   }
 
   /** Results: the server's finishing order; in a public room, everyone's valuation change and your own card. */

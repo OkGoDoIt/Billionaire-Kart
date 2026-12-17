@@ -171,7 +171,7 @@ try {
   if (!bRacer || bRacer === aRacer) fail(`B: racer ${bRacer} (A has ${aRacer})`);
   await A.waitForFunction(() => BK.app.online.room.members.length === 2 && BK.app.online.room.members.every(m => m.racer), null, { timeout: 8000 });
   // A types a name on their own row (W, A, S, and D type rather than steer the menu; Enter hands the keyboard back); B sees it
-  const NAME = 'Sad Wade';
+  const NAME = 'WASD ' + 'W'.repeat(11);   // sixteen characters, including all the driving keys and a space
   if (touch) await A.locator('.ol-name-btn').tap(); else await A.locator('.ol-name-btn').click();
   await A.keyboard.type(NAME, { delay: 40 });
   if (await screen(A) !== 'onlineRoom') fail('A: typing a name left the room screen');
@@ -213,8 +213,28 @@ try {
   const trackA = await A.evaluate(() => BK.app.session.config.trackId), trackB = await B.evaluate(() => BK.app.session.config.trackId);
   if (trackA !== trackB) fail(`different tracks: ${trackA} / ${trackB}`);
   log('racing on', trackA);
-  if (!await A.evaluate(() => { const o = BK.app.session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer); return o.length > 0 && o.every(v => v.who.person && v.who.first === BK.app.online.nameOf(BK.app.online.room.race.slots.find(s => s.slot === v.kart.slot).member) && v.who.second === v.kart.racer.name); })) fail('A: the other human\'s kart does not wear their name');
+  const named = await A.evaluate(() => {
+    const { session, online } = BK.app;
+    const rivals = session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer);
+    return rivals.length && rivals.every(v => {
+      const slot = online.room.race.slots.find(s => s.slot === v.kart.slot);
+      return v.who.person && v.who.first === online.nameOf(slot.member) && v.who.second === v.kart.racer.name;
+    });
+  });
+  if (!named) fail('A: the other player needs a name and a racer on the kart');
   await A.waitForFunction(() => BK.app.session.race.time > 4, null, { timeout: 40000 });
+  // Make the friend land a hit, without waiting for the two karts to come together by chance.
+  const credit = await B.evaluate(name => {
+    const s = BK.app.session, h = s.huds[0], drivers = s.view.karts;
+    const friend = drivers.find(v => v.kart.human && !v.kart.isPlayer);
+    const cpus = drivers.filter(v => !v.kart.human);
+    if (friend?.who.symbol !== 'person' || !cpus.length || cpus.some(v => v.who.symbol !== 'robot')) return false;
+    h._talkUntil = 0;
+    s._onEvent('race', { type: 'kartHit', data: { by: friend.kart, victim: h.kart, with: 'subpoena' } });
+    return h.$.feed.textContent.includes(name) && h.$.talkName.firstChild.textContent === name
+      && h.$.talkName.querySelector('small')?.textContent === friend.kart.racer.name && h.$.talkLine.textContent.length;
+  }, NAME);
+  if (!credit) fail('B: the friend, their racer, the taunt, or the computer symbols are missing');
   await A.screenshot({ path: join(out, '15-race-A.jpg'), type: 'jpeg', quality: 80 });
   await B.screenshot({ path: join(out, '15-race-B.jpg'), type: 'jpeg', quality: 80 });
   // A drives for real now (no test autopilot), so what moves A's kart under the menu is the stand-in

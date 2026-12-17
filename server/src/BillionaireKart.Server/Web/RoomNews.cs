@@ -92,6 +92,8 @@ public sealed class RoomNews : IHostedService, IDisposable
 
     async Task<IResult> GetAsync(HttpContext ctx, int members, string phase, bool onlyStart, TimeSpan wait, Guid? player)
     {
+        // Immediate answers can carry the latest guest's name. The room and player are in headers, not the URL.
+        ctx.Response.Headers.CacheControl = "no-store";
         if (RoomHandoff.NormalizeCode(ctx.Request.Headers[Header]) is not { } code || !_rooms.Rooms.TryGetValue(code, out var room) || room.IsPublic) return Results.NotFound();
         var asked = phase switch { "track" => Phase.Track, "racing" => Phase.Race, "results" => Phase.Results, _ => Phase.Lobby };
         var address = RoomHandoff.Network(ctx.Connection.RemoteIpAddress);
@@ -118,7 +120,6 @@ public sealed class RoomNews : IHostedService, IDisposable
         {
             ctx.Response.ContentType = "application/json";
             ctx.Response.Headers["X-Accel-Buffering"] = "no";   // nginx hands the spaces on as they come
-            ctx.Response.Headers.CacheControl = "no-store";
             var gone = Task.Delay(Timeout.Infinite, ctx.RequestAborted);
             while (!waiter.Told.Task.IsCompleted)
             {

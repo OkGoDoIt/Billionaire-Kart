@@ -61,7 +61,10 @@ public sealed class RoomNewsTests(TestApp app)
         // a name is only for somebody with a seat, and wait=0 never waits
         await b.Send(new { t = "name", name = "Sam" });
         await a.Room(r => r.MemberOf(b.Id).Str("name") == "Sam");
-        var mine = await Read(await Ask(http, code, 2, "lobby", by: a, more: "&wait=0"));
+        using var snapshot = await Ask(http, code, 2, "lobby", by: a, more: "&wait=0");
+        Assert.True(snapshot.Headers.CacheControl?.NoStore);
+        Assert.True(waiting.Headers.CacheControl?.NoStore);
+        var mine = await Read(snapshot);
         Assert.Equal((2, "Sam"), (mine.GetProperty("last").Int("n"), mine.GetProperty("last").Str("name")));
         Assert.True(mine.Int("capacity") >= 2);
         await using var stranger = await app.NewGamer();

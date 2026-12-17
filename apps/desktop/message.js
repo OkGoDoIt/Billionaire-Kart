@@ -6,7 +6,7 @@
    dropped. Plain Node, unit-tested. */
 
 const KB = 1024, MB = 1024 * KB;
-const LIMIT = { 'store.set': 2.5 * MB, 'share.open': 4 * MB, 'media.saveImage': 4 * MB };
+const LIMIT = { 'cloud.set': 2 * 200000 + 4096, 'store.set': 2.5 * MB, 'share.open': 4 * MB, 'media.saveImage': 4 * MB };
 const DEFAULT_LIMIT = 64 * KB;
 const PARSE_MAX = 16 * MB;   // larger strings are not parsed at all (the page's bridge never sends one)
 const limitFor = cmd => LIMIT[cmd] || DEFAULT_LIMIT;

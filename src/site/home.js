@@ -31,7 +31,8 @@ function waysIn() {
     const also = $('.also', box.parentNode);
     // a phone without a store app can still have the game on its Home Screen; the game's own sheet says how
     if (!lead && (here === 'ios' || here === 'android')) also.append(link('play?get=app', '', 'Add it to your Home Screen'));
-    if (rest.length) also.append(el('span', '', 'Also on'), ...rest.map(s => link(s.url, '', s.name)));
+    const others = [...(lead?.more?.url ? [lead.more] : []), ...rest];
+    if (others.length) also.append(el('span', '', 'Also on'), ...others.map(s => link(s.url, '', s.name)));
     also.hidden = !also.childElementCount;
   }
 }

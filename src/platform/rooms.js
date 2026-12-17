@@ -60,9 +60,9 @@ if (has('suggestedName')) on('identity.changed', d => { const name = tidy(d.sugg
 export function roomNameOf(save) {
   const typed = save.roomName;
   if (typed || save.nameTouched) return typed;
-  // A signed-in Game Center alias belongs to the device. Only the player's own choice can use it online.
+  // Service aliases stay local. An older Steam shell could offer part of an alias before it answered services.status.
   const account = P.services?.status();
-  if (account?.kind === 'gamecenter' && suggested === tidy(account.alias)) return '';
+  if (P.store === 'steam' || account?.kind === 'steam' || (account?.kind === 'gamecenter' && suggested === tidy(account.alias))) return '';
   return suggested;
 }
 /** Run fn when the app suggests another name. Returns what stops it. */

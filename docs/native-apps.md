@@ -199,6 +199,8 @@ npm run game                   # puts the stamped game copy in apps/desktop/game
 BK_LIVE_URL=http://localhost:5210 npm start -- --remote-debugging-port=9230 --user-data-dir="$HOME/.bk-desktop-a"
 ```
 
+Test packages default to the local server on port 5210, identify themselves as development builds, and skip game and app updates. A Mac signed with Developer ID or a direct Windows or Linux build made with `BK_RELEASE=1` uses the release server and updates. Store builds follow the store rules. To package offline, set `BK_ELECTRON_ZIP_DIR` to the folder of cached Electron archives.
+
 An unpackaged run without `--user-data-dir` uses the same save folder as an installed app. Pass an absolute folder to keep tests apart, and a second folder for a second player. The app logs to the terminal, and its lines start with `[bk]`.
 
 | Setting | What it does |
@@ -208,7 +210,9 @@ An unpackaged run without `--user-data-dir` uses the same save folder as an inst
 | `BK_GAME_UPDATES=0` | Does not look for a newer version of the game. When packaging, it makes a package that never does |
 | `BK_START_PATH=/__dev/probe.html` | Opens the bridge probe page in place of the game |
 | `BK_EXTERNAL_DRY=1` | Logs links to the system browser instead of opening them |
-| `SteamDeck=1` | Behaves as on a Steam Deck: full screen, and no window options. Packages read this one too. |
+| `SteamDeck=1` | Behaves as on a Steam Deck in gaming mode: full screen, and no window options. Packages read this one too. |
+| `BK_STEAM=standin` | Plays with a pretend Steam and logs what it is told. `BK_STEAM=480` uses the real one with Valve's test app ([steam.md](native/steam.md)) |
+| `BK_EDITION=store` | For `npm run game` and for packaging: the edition with altered names |
 
 Package it, then start the package in its self-test:
 
@@ -220,7 +224,7 @@ node ../../tools/with-slot.mjs "out/Billionaire Kart-darwin-arm64/Billionaire Ka
 
 The self-test boots the shipped copy in a hidden window with a throwaway save, prints one line of JSON, and exits 0 or 1. With a path it also writes the line there and a picture beside it. `BK_SOFTWARE_GL=1` renders without a GPU on Windows and Linux; it does not work on macOS. The last switch is for macOS alone. Without it, macOS asks whether to reopen windows after a run that was cut off, and the self-test waits for an answer until it times out.
 
-Packages go to `apps/desktop/out/`. A new module that the app loads must be added to `APP_FILES` in `scripts/package.mjs`, or the package will not contain it.
+Packages go to `apps/desktop/out/`. Every `.js` file in `apps/desktop/` itself is in the package. A new feature is a file with `attach(kit)`, named in `FEATURES` in `main.js`. [windows.md](native/windows.md) and [linux.md](native/linux.md) have what each system adds. `--smoke-race` makes the self-test also drive the start of a race.
 
 ## Testing a web change inside the apps
 
@@ -316,7 +320,7 @@ Other changes that reach the apps:
 
 Neither the Apps workflow nor `app-bridge` holds up a deploy of the site. Apps signs nothing and uploads nothing to a store. Its desktop packages and debug APK can be downloaded from the run page for seven days. The Apple TV app is not in CI.
 
-As of 15 December 2026 the Apps workflow has not run on GitHub, so the Windows and Linux packages have never been started.
+The Linux job starts the app in three ways, each with the sandbox on: installed from the `.deb` under Ubuntu's own block, as a folder, and inside Valve's container for Steam games. See [linux.md](native/linux.md). `desktop-release.yml`, started by a tag such as `desktop-v1.0.1`, makes a draft release of the Linux files.
 
 ## Releasing
 
@@ -439,17 +443,38 @@ Done in code:
 
 To do:
 
-- [ ] Owner: create a Developer ID Application certificate and an App Store Connect API key for notarization.
-- [ ] Add the Developer ID signing and notarization step to `scripts/package.mjs`. Today it signs ad hoc, for this Mac only. Sign with `entitlements.mac.plist` as it is, without the extra entitlement the ad hoc build adds.
+- [ ] Owner: the Mac download, below.
 - [ ] Owner: decide where downloads live, the publisher name (now "OkGoDoIt"), and whether to sign the Windows app. It is unsigned.
-- [ ] Linux: a plain folder does not start where the system blocks Chromium's sandbox, as Ubuntu 24.04 and later do. A `.deb` or an AppImage with an AppArmor profile is needed. Never ship `--no-sandbox`.
-- [ ] The game updates itself, but the app around it does not: a new Electron version reaches players only as a new download.
+- [x] Linux: a `.deb` with an AppArmor profile, and the folder for the Steam Deck and other systems. Releasing them is in [linux.md](native/linux.md).
+- [ ] Owner: an hour with a Steam Deck, with the list in [linux.md](native/linux.md#an-afternoon-with-a-deck).
+- [x] The app around the game updates itself on a Mac, from the first signed release on (`apps/desktop/app-update.js`). Windows and Linux use the same file on our site.
+
+**The Mac download.** Without a certificate, `scripts/package.mjs` signs for this Mac only, as always. The owner does this once:
+
+1. Xcode > Settings > Accounts > the team > Manage Certificates > **+** > **Developer ID Application**. Only the Account Holder can. Keep a copy of it: in Keychain Access, under My Certificates, export it as a `.p12` with a password, and put it where the other keys are. A new app has to be signed by the same team, or the copies that players have refuse it.
+2. App Store Connect > Users and Access > Integrations > App Store Connect API > **+**, role **Developer**. Download the `.p8` file (it can be downloaded once), and note the Key ID and the Issuer ID. An existing key with that role will do.
+3. In the Terminal: `xcrun notarytool store-credentials billionaire-kart --key <the .p8 file> --key-id <Key ID> --issuer <Issuer ID>`. It goes into the keychain, not into the repository.
+4. Confirm the app's id (`appBundleId` in `scripts/package.mjs`). It cannot change after the first release.
+
+Then each release, from a clean checkout of `main` with its whole history. Raise `version` in `apps/desktop/package.json` first.
+
+```sh
+cd apps/desktop
+BK_MAC_IDENTITY="Developer ID Application: <name> (R73F7TNT65)" node ../../tools/with-slot.mjs node scripts/package.mjs mac universal
+```
+
+It signs, has Apple check the app and the disk image (a few minutes each), and leaves a `.dmg` for players, a `.zip` for updates, and `mac.json` in `out/release/`. The last line says what to do with them: upload the two files as a GitHub release, try the disk image on another Mac, and only then put `mac.json` in `download/` and deploy the site. From that moment every copy out there updates itself when its player quits. The website's Mac button gets its address in `src/site/stores.js`.
+
+To try an update on one Mac without any of this, use an Apple Development identity. Make two packages with a commit between them, both with `BK_APP_FEED=http://localhost:<port>/mac.json` and `BK_RELEASE_URL=http://localhost:<port>`. Serve the second one's `out/release/` there, and start the first.
 
 ### Steam
 
-- [ ] Owner: a Steamworks account ($100) and a store page.
-- [ ] No Steam code exists. The contract keeps names for it.
-- [ ] Decide the Steam Deck build after testing the sandbox there: native Linux, or the Windows app under Proton.
+[steam.md](native/steam.md) has the owner's steps in order, with prices, and the draft of the store page.
+
+- [x] Join Game, invitations, achievements, leaderboards, the name, the keyboard, and a save for each player, tried only against a pretend Steam
+- [ ] Owner: decide which names go to Steam, the altered ones or the original.
+- [ ] Owner: try it with Valve's free test app, then a Steamworks account ($100) and a store page.
+- [ ] Decide the Steam Deck build on a Deck: native Linux starts in Valve's container in CI, else the Windows app under Proton.
 
 ### Apple TV
 

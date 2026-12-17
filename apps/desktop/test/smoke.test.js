@@ -9,6 +9,7 @@ test('the smoke switch and its options', () => {
   assert.deepEqual(smokeOptions(['/app', '--smoke']), { out: null, timeoutMs: 120000, softwareGl: false });
   assert.deepEqual(smokeOptions(['/app', '--smoke=/tmp/r.json', '--smoke-timeout=300'], { BK_SOFTWARE_GL: '1' }), { out: '/tmp/r.json', timeoutMs: 300000, softwareGl: true });
   assert.equal(smokeOptions(['/app', '--smoke=C:\\ci\\r.json']).out, 'C:\\ci\\r.json');
+  assert.equal(smokeOptions(['/app', '--smoke', '--smoke-race']).race, true);
   for (const bad of ['--smoke=r.json', '--smoke=/tmp/r.txt', '--smoke=../r.json']) assert.equal(smokeOptions(['/app', bad]).out, null, bad);
   for (const bad of ['--smoke-timeout=1', '--smoke-timeout=abc', '--smoke-timeout=99999']) assert.equal(smokeOptions(['/app', '--smoke', bad]).timeoutMs, 120000, bad);
 });

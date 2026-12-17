@@ -230,6 +230,8 @@ async function titleCases() {
     const { page } = c;
     await page.waitForFunction(() => window.releaseDemo && BK.app.menus.screen.spec.name === 'main');
     ok(await page.evaluate(() => BK.app.staging && BK.gfx.cover?.naturalWidth > 0 && !document.getElementById('boot')), 'iPhone menu works over the track preview while shaders are pending');
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.waitForFunction(() => BK.gfx.stage.clientHeight === 874 && BK.gfx.cover?.clientHeight === 874);
     await page.getByRole('button', { name: /Time Trial/ }).tap();
     await page.waitForFunction(() => BK.app.showroom && !BK.gfx.cover);
     await page.evaluate(() => window.releaseDemo());

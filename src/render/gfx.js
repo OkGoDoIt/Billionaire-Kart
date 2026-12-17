@@ -133,7 +133,7 @@ class GradePass extends Pass {
 }
 
 /* The fixed-position layout can lag behind the visible page when a phone turns or wakes.
-   Update the shared stage and the drawing buffer together, just before painting.
+   Keep the menu in step with the viewport even while a race is loading. Resize the drawing buffer on the next draw.
    An on-screen keyboard is not a smaller page: it lies over the lower part of this one. So while a text field has it the
    stage keeps its size, --keyboard says how much of it is covered (src/ui/typing.js keeps the field in the rest), and
    the stage stays with what is seen when the browser scrolls the page to show the field, as iOS does. */
@@ -151,7 +151,13 @@ function watchViewport(stage) {
   };
   const set = (name, value) => { if (value) stage.style.setProperty(name, value + 'px'); else stage.style.removeProperty(name); };
   const follow = () => {
-    const { h, under } = measure();
+    const { w, h, under } = measure();
+    if (w > 0 && h > 0 && (w !== width || h !== height)) {
+      width = w; height = h;
+      stage.style.setProperty('--stage-width', w + 'px');
+      stage.style.setProperty('--stage-height', h + 'px');
+      dirty = true;
+    }
     if (!under && visible() && scrollY) scrollTo(0, 0);   // the page was scrolled for a field, and nothing else scrolls it back
     const at = visible() ? Math.max(0, viewport.pageTop) : 0;
     if (at !== top) { top = at; set('--stage-top', top); }
@@ -171,14 +177,8 @@ function watchViewport(stage) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) changed(); });
   return () => {
     if (!dirty) return false;
-    dirty = false;
     follow();
-    const { w, h } = measure();
-    if (w > 0 && h > 0 && (w !== width || h !== height)) {
-      width = w; height = h;
-      stage.style.setProperty('--stage-width', w + 'px');
-      stage.style.setProperty('--stage-height', h + 'px');
-    }
+    dirty = false;
     return true;   // device pixel ratio can also change on resize
   };
 }

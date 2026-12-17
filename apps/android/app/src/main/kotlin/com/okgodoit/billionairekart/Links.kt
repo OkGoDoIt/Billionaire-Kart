@@ -44,13 +44,15 @@ object Links {
 
     /** The game's own address, and what a link there can ask for (`parseGameLink`). */
     private val GAME_QUERY = Regex("[?&](room|c|go|race|racer)=[^&]")
+    private val CARD = Regex("/(?:s/[A-Za-z0-9]{10,16}|r/[BCDFGHJKLMNPQRSTVWXZ]{4})\\.jpg")
 
-    /** A link to the website's front page: the bare address, with nothing in it for the game. (`/play` is the game.) */
+    /** The front page and the image itself belong in the browser. A tap on the invitation opens the game. */
     fun isWebsite(raw: String?): Boolean {
         val h = HTTPS_FORM.find(raw ?: return false) ?: return false
         val (host, path, query, fragment) = h.destructured
-        return host.equals(RELEASE_HOST, ignoreCase = true) && (path.isEmpty() || path == "/") &&
-            !GAME_QUERY.containsMatchIn(query) && !fragment.startsWith("#moved=")
+        if (!host.equals(RELEASE_HOST, ignoreCase = true)) return false
+        if (CARD.matches(path)) return true
+        return (path.isEmpty() || path == "/") && !GAME_QUERY.containsMatchIn(query) && !fragment.startsWith("#moved=")
     }
 
     /**

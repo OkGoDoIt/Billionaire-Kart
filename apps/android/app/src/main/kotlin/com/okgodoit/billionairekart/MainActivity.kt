@@ -203,6 +203,15 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         pads.start()
         share = Share(this, BuildConfig.DEBUG)
         rooms = RoomKeeper(applicationContext)
+        // Capture this before onStart cancels the room notices. A launcher restart after Android reclaimed
+        // the process can lack both a saved activity and the WebView's last localStorage write.
+        val seat = when {
+            savedInstanceState != null -> savedInstanceState.getString(ROOM)?.let {
+                Room.Seat(it, savedInstanceState.getLong(ROOM_UNTIL), cfg.liveOrigin)
+            }
+            intent.action == Intent.ACTION_MAIN -> rooms.interrupted()
+            else -> null
+        }
         power = Power(applicationContext, send = { ev, data -> if (webView != null) bridge.event(ev, data) }, changed = { race.apply() })
         race = RaceMode(this, power) { webView }
         power.start()
@@ -211,7 +220,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (form == "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setPreferMinimalPostProcessing(true)
 
         var waiting = 2
-        val ready = { if (--waiting == 0 && !destroyed) begin(savedInstanceState) }
+        val ready = { if (--waiting == 0 && !destroyed) begin(savedInstanceState != null, seat) }
         saveWriter.execute {
             val shippedList = try { assets.open("site/bundle.json").use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
             val saves = SaveStore(File(filesDir, "save"), saveWriter)
@@ -245,7 +254,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     /** The engine and the files are there: the first page. */
-    private fun begin(saved: Bundle?) {
+    private fun begin(restored: Boolean, seat: Room.Seat?) {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         site = SiteAssets(assets, versions, cfg)
         bundledBuild = versions.shipped.sha
@@ -267,19 +276,14 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         })
         // A link opens once. The activity rebuilt after process death or a configuration change, or relaunched from
         // Recents, gets the original VIEW intent back: that link was already handled (or is long gone).
-        if (Links.isNewLaunch(saved != null, intent.flags)) {
+        if (Links.isNewLaunch(restored, intent.flags)) {
             takeLink(intent, warm = false)
         } else if (intent.action == Intent.ACTION_VIEW) {
-            Log.i(TAG, "link: not reopened (${if (saved != null) "restored" else "from Recents"})")
+            Log.i(TAG, "link: not reopened (${if (restored) "restored" else "from Recents"})")
             consumeLink()
         }
         problems = Problems.start(applicationContext, cfg, versions, form, saveWriter, main) { bridge.installScriptSoon() }
-        // Android closed the game while its player was away, sending the invitation: back into the same room
-        val room = saved?.getString(ROOM)
-        if (room != null && launchUrl == null && System.currentTimeMillis() < saved.getLong(ROOM_UNTIL)) {
-            Log.i(TAG, "link: back to the room")
-            launchUrl = roomLink(room)
-        }
+        if (seat != null) launchUrl = seat.launch(cfg.liveOrigin, System.currentTimeMillis(), launchUrl)
         createWebView()
         insets()
         onBackPressedDispatcher.addCallback(this, back)
@@ -671,7 +675,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "device.now" -> {
                 val reply = bridge.current ?: return true
-                if (id != null) bridge.reply(reply, id, JSONObject().put("mode", power.mode).put("thermal", power.thermal).put("lowPower", power.lowPower).put("form", form))
+                if (id != null) bridge.reply(reply, id, power.current(form))
             }
             "update.get" -> {
                 if (!versions.enabled) return false
@@ -779,7 +783,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     }
 
     /**
-     * A link to the website's front page goes on to the browser. The front page and a room link (`/?room=`) share the
+     * A link to the website's front page or a card image goes to the browser. The front page and a room link (`/?room=`) share the
      * path that the manifest's filter matches, and before Android 15 no filter can tell them apart. Named, because the
      * system would hand the link straight back to this app. False when it is no such link, or there is no browser (a TV).
      */
@@ -979,6 +983,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onStart() {
         super.onStart()
         started = true
+        if (::pads.isInitialized) pads.visible(true)
         if (::sound.isInitialized) sound.start() // before the page hears that it is back, and makes a sound itself
         if (webView != null) watchScreenshots(true)
         if (::rooms.isInitialized) askForNotices = rooms.shouldAsk(rooms.back())
@@ -1039,6 +1044,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStop() {
         started = false
+        if (::pads.isInitialized) pads.visible(false)
         watchScreenshots(false)
         webView?.let {
             bridge.event("app.pause", JSONObject().put("reason", "background"))
@@ -1138,6 +1144,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         main.removeCallbacks(focusGone)
         if (hasFocus) {
             immersive()
+            // The game panel can change the system's game mode without ever pausing the activity.
+            if (foreground && ::power.isInitialized) power.resumed()
             if (foreground) resumeInactive(PauseWhy.WINDOW)
         } else if (foreground) {
             main.postDelayed(focusGone, FOCUS_GONE_MS)

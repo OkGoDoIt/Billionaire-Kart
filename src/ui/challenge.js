@@ -4,7 +4,7 @@
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { CUP_BY_ID, cupTracks } from '../content/cups.js';
-import { fmtTime } from '../core/util.js';
+import { fmtTime, fmtGap } from '../core/util.js';
 import { api } from '../core/server.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -56,7 +56,7 @@ export function verdict(c, run) {
   if (run.trackId !== c.track || (run.mode === 'trial') !== (c.mode === 'trial')) return null;
   if (run.estimated) return { beat: false, text: 'The challenge still stands' };
   if (c.time == null) return { beat: true, text: 'Challenge beaten' };
-  const ms = Math.round(run.time * 1000) - Math.round(c.time * 1000), gap = `${(Math.abs(ms) / 1000).toFixed(3)} s`;
+  const ms = Math.round(run.time * 1000) - Math.round(c.time * 1000), gap = fmtGap(Math.abs(ms) / 1000);
   return ms < 0 ? { beat: true, text: `Challenge beaten by ${gap}` }
     : ms === 0 ? { beat: true, text: 'Dead heat with the challenge' }
     : { beat: false, text: `${gap} short of the challenge` };

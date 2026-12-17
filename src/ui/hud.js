@@ -351,9 +351,9 @@ export class Hud {
     $.item.classList.toggle('golden', k.goldenActive === true && k.goldenT > 0);
     // timer
     const time = k.finished ? k.finishTime : race.time;
-    if (Math.floor(time * 10) !== this._tt || k.finished !== this._clockDone) {
-      this._tt = Math.floor(time * 10); this._clockDone = k.finished;
-      (this.trialTime || $.time).textContent = k.finished && this.trialTime ? fmtTime(time) : fmtTime(time).slice(0, -2);
+    if (Math.round(time * 10) !== this._tt || k.finished !== this._clockDone) {
+      this._tt = Math.round(time * 10); this._clockDone = k.finished;
+      (this.trialTime || $.time).textContent = fmtTime(time);
       if (this.trialMark) {
         const laps = k.lapTimes, split = laps.length && time - k.lapStart < 4;
         const mark = split ? `Lap ${laps.length} · ${fmtTime(laps[laps.length - 1])}` : this.trialTarget;
@@ -461,8 +461,8 @@ export class FieldBoard {
     const race = this.race, order = race.order;
     // the race clock; once every player on this screen is home it stops on the last of their times
     const done = race.players.length && race.players.every(k => k.finished);
-    const time = done ? Math.max(...race.players.map(k => k.finishTime)) : race.time, tt = Math.floor(time * 10);
-    if (tt !== this.clockT) { this.clockT = tt; this.clock.textContent = fmtTime(time).slice(0, -2); }
+    const time = done ? Math.max(...race.players.map(k => k.finishTime)) : race.time, tt = Math.round(time * 10);
+    if (tt !== this.clockT) { this.clockT = tt; this.clock.textContent = fmtTime(time); }
     const sig = order.map(k => k.id).join();
     if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = i + 1; } }); }
     const S = this.size, g = this.g; g.clearRect(0, 0, S, S); g.drawImage(this.bg, 0, 0);

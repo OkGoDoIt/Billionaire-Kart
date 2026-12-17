@@ -9,7 +9,7 @@
   .menu-screen > * { width: 100%; max-width: calc(var(--u) * 64); align-self: center; }
 
   /* the scroll fade spans the whole screen here too, not just the centered content column */
-  .scroll-fade { width: auto; max-width: none; align-self: stretch; margin-left: calc(var(--u) * -3 - var(--safe-l)); margin-right: calc(var(--u) * -3 - var(--safe-r)); }
+  .menu-screen > .scroll-fade { width: auto; max-width: none; align-self: stretch; margin-left: calc(var(--u) * -3 - var(--safe-l)); margin-right: calc(var(--u) * -3 - var(--safe-r)); }
   .menu-head { margin-bottom: calc(var(--u) * 2); gap: calc(var(--u) * 1.6); }
   .menu-head h1 { font-size: calc(var(--u) * 4.4); }
   .menu-head p { font-size: calc(var(--u) * 1.9); }
@@ -29,17 +29,21 @@
   .press { margin-top: calc(var(--u) * 9); }
   .fine { left: calc(var(--u) * 4 + var(--safe-l)); right: calc(var(--u) * 4 + var(--safe-r)); text-align: center; font-size: calc(var(--u) * 1.75); bottom: calc(var(--u) * 3 + var(--safe-b)); }
 
-  /* main menu: the logo on top, the three modes under it */
-  .screen-main { align-items: center; padding-left: calc(var(--u) * 3 + var(--safe-l)); background: linear-gradient(180deg, rgba(11,13,32,0.3), rgba(11,13,32,0.72) 45%, rgba(11,13,32,0.8)); }
-  .screen-main > * { max-width: calc(var(--u) * 50); }
+  /* The main menu fits the visible browser height, including its toolbars and safe
+     area. Keep the mode labels and secondary actions readable as spacing shrinks. */
+  .screen-main { --u: min(1.78vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 112)); align-items: center; padding-left: calc(var(--u) * 3 + var(--safe-l)); background: linear-gradient(180deg, rgba(11,13,32,0.3), rgba(11,13,32,0.72) 45%, rgba(11,13,32,0.8)); }
+  .screen-main > * { max-width: calc(min(1.78vw, var(--vh)) * 56); }
+  .screen-main .logo { flex: none; }
   .logo.small { text-align: center; }
-  .logo.small .logo-top { font-size: calc(var(--u) * 4.4); }
-  .logo.small .logo-main { font-size: calc(var(--u) * 11); }
-  .main-nav { width: 100%; margin-top: calc(var(--u) * 5); gap: calc(var(--u) * 1.8); }
-  .main-nav .btn.big { padding: calc(var(--u) * 1.6) calc(var(--u) * 3) calc(var(--u) * 1.3); }
-  .main-nav .row { gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 0.6); }
-  .main-nav .row.four { flex-wrap: wrap; }   /* a desktop app's Quit makes four: two by two, so each label fits */
-  .main-nav .row.four .btn { flex: 1 1 calc(50% - var(--u) * 0.6); }
+  .logo.small .logo-top { font-size: calc(var(--u) * 3.4); }
+  .logo.small .logo-main { font-size: calc(var(--u) * 8); }
+  .main-nav { flex: none; width: 100%; margin-top: calc(var(--u) * 2.4); gap: calc(var(--u) * 1.2); }
+  .main-nav .btn.big { font-size: max(22px, var(--u) * 3.7); min-height: 44px; padding: calc(var(--u) * 0.8) calc(var(--u) * 3) calc(var(--u) * 0.6); }
+  .main-nav .btn-sub { font-size: max(12px, var(--u) * 1.75); }
+  .main-nav .btn.small { font-size: max(13px, var(--u) * 1.9); min-height: 44px; justify-content: center; padding-block: calc(var(--u) * 0.8) calc(var(--u) * 0.6); }
+  .main-nav .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 0.6); }
+  .main-nav .row:not(.four):not(.has-install) .btn:last-child { grid-column: 1 / -1; }
+  .screen-main:has(.has-cup) .main-nav { gap: calc(var(--u) * 0.5); }
 
   /* players: two by two */
   .cards.four { grid-template-columns: repeat(2, 1fr); margin-top: calc(var(--u) * 3); }

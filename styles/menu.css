@@ -69,7 +69,8 @@
 /* main menu */
 .screen-main { justify-content: center; align-items: flex-start; padding-left: calc(var(--u) * 8 + var(--safe-l)); background: linear-gradient(90deg, rgba(11,13,32,0.72), rgba(11,13,32,0.25) 55%, rgba(11,13,32,0)); }
 .main-nav { display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 2.4); width: calc(var(--u) * 42); }
-.main-nav .btn { width: 100%; }
+.main-nav .btn { width: 100%; min-height: 44px; }
+.main-nav .btn.small { min-height: 44px; justify-content: center; }
 /* the fourth mode, Online, wears the logo's fourth color; sideways, the four modes stand two by two so the menu still fits a phone on its side */
 .btn.c4 { background: linear-gradient(180deg, #8dffd6, #2ee6a6); }
 .btn[hidden], .opt[hidden] { display: none; }
@@ -77,6 +78,10 @@
 .main-nav .btn.big.cup-on { position: relative; flex-direction: column; justify-content: center; gap: 0; padding-left: calc(var(--u) * 9.4); }   /* (styles/online.css has buttons with an icon in a row) */
 .cup-on .btn-ico { position: absolute; left: calc(var(--u) * 1.9); top: 50%; transform: translateY(-50%); } .cup-on .btn-ico img { display: block; width: calc(var(--u) * 6.2); height: calc(var(--u) * 6.2); object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 0.35) 0 rgba(0,0,0,0.3)); }
 @media (orientation: landscape) {
+  .screen-main { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 56.2)); }
+  .screen-main:has(.has-cup) { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 68)); }
+  .main-nav.has-cup { gap: var(--u); margin-top: calc(var(--u) * 2); }
+  .screen-main > .scroll-fade { margin-left: calc(var(--u) * -8 - var(--safe-l)); }
   .main-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; width: calc(var(--u) * 74); }   /* down the first column, then the second: Down from Grand Prix is still Quick Race */
   .main-nav .row { grid-column: 1 / -1; grid-row: 3; }
   /* no Online (no race server here): Quick Race takes the whole second row, so the two by two has no hole */

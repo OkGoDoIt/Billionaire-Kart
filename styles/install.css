@@ -1,10 +1,12 @@
 /* Install guidance (src/ui/install.js): the get-the-app sheet, the main menu's button row, and the How to Play
    panel. Same tokens as the menus; --u comes from .menu-layer inside a screen, the sheet sets its own. */
 
-/* the button row gains a fourth button (Get the app): at natural widths with wrapping, so the label gets a row
-   of its own on narrow screens instead of the equal-share row shrinking every button */
-.screen-main .row.has-install { flex-wrap: wrap; }
-.screen-main .row.has-install .btn { flex: 0 1 auto; }
+/* Four actions share a row sideways and two rows upright. Each main-nav button has
+   width: 100%, so wrapping a flex row made every action take a row of its own. */
+.screen-main .row.has-install { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (orientation: portrait) {
+  .screen-main .row.has-install { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* the get-the-app sheet: over everything, sized for the phone it is on (upright phones get the portrait unit) */
 .install-overlay { --u: min(1vw, calc(var(--vh) * 1.78)); position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: calc(var(--u) * 2 + var(--safe-t)) calc(var(--u) * 3 + var(--safe-r)) calc(var(--u) * 2 + var(--safe-b)) calc(var(--u) * 3 + var(--safe-l)); background: rgba(5,6,18,0.78); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); font-family: var(--body); color: #fff; }

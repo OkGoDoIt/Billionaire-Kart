@@ -398,9 +398,9 @@ export class Menus {
     let installBtnEl = null;
     /* short landscape (a phone on its side) has no spare width in the button row: Options keeps its Install
        row at every size */
-    const shortLandscape = matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+    const shortLandscape = matchMedia('(max-height: 500px) and (orientation: landscape)');
     const drawInstall = () => {
-      const spec = shortLandscape ? null : installButton();
+      const spec = shortLandscape.matches ? null : installButton();
       if (spec && !installBtnEl) { installBtnEl = this.btn(spec.label, () => spec.act(installBtnEl), { cls: 'small' }); row.appendChild(installBtnEl); row.classList.add('has-install'); }
       if (!spec && installBtnEl) { installBtnEl.remove(); installBtnEl = null; row.classList.remove('has-install'); }
     };
@@ -438,10 +438,11 @@ export class Menus {
         row, controller));
     drawOnline(A.onlineState);
     drawInstall();
+    shortLandscape.addEventListener('change', drawInstall);
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    return { el, onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; offInstall(); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {

@@ -15,7 +15,7 @@ public sealed partial class Slice
     const string Raced = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')";
     const string FinishedOne = "EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished')";
     /// <summary>Came again a day or more after this visit began. Only a visit that began over a day ago can be asked.</summary>
-    const string CameBack = "EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = v.visitor_id AND w.opened AND NOT w.automated AND w.started_at >= v.started_at + interval '1 day')";
+    const string CameBack = "EXISTS (SELECT 1 FROM analytics_visits w WHERE w.person_id = v.person_id AND w.opened AND NOT w.automated AND w.started_at >= v.started_at + interval '1 day')";
     const string HadADay = "v.started_at < now() - interval '1 day'";
     const string BootMs = "(SELECT analytics_num(e.props->'ms') FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'boot' ORDER BY e.seq LIMIT 1)";
     const string Won = "avg((r.place = 1)::int) FILTER (WHERE r.outcome = 'finished' AND r.mode <> 'timetrial')";
@@ -38,10 +38,10 @@ public sealed partial class Slice
     /// <summary>Visits by where they came from. n visits, a people, b new people, c share that raced, d share that
     /// finished a race, e median seconds, f share of new people who came back on a later day (of g who could have).</summary>
     public Task<List<Cut>> Arrivals(KartDb db, string key, string? key2 = null, int limit = 40) => Cuts(db, $"""
-        WITH vs AS (SELECT {key} AS k, {key2 ?? "''"} AS k2, v.visitor_id, v.back, v.active_seconds, ({Raced})::int AS raced, ({FinishedOne})::int AS finished,
+        WITH vs AS (SELECT {key} AS k, {key2 ?? "''"} AS k2, v.person_id, v.back, v.active_seconds, ({Raced})::int AS raced, ({FinishedOne})::int AS finished,
                            CASE WHEN NOT v.back AND {HadADay} THEN ({CameBack})::int END AS returned
                     FROM analytics_visits v WHERE {VisitWhere})
-        SELECT k, k2, count(*) AS n, count(DISTINCT visitor_id) AS a, count(DISTINCT visitor_id) FILTER (WHERE NOT back) AS b, avg(raced) AS c, avg(finished) AS d,
+        SELECT k, k2, count(*) AS n, count(DISTINCT person_id) AS a, count(DISTINCT person_id) FILTER (WHERE NOT back) AS b, avg(raced) AS c, avg(finished) AS d,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS e, avg(returned) AS f, count(returned) AS g
         FROM vs GROUP BY 1, 2 ORDER BY 3 DESC, 1 LIMIT {limit}
         """);
@@ -49,11 +49,11 @@ public sealed partial class Slice
     /// <summary>n new people, g cities, a share of those that raced, b median and c slowest-tenth milliseconds to the
     /// title screen, d median seconds from arriving to a first race, e countries, f share of new people who came back (of h).</summary>
     public Task<Cut> AcquisitionTotals(KartDb db) => One(db, $"""
-        WITH vs AS (SELECT v.visitor_id, v.back, v.country, {Dimension.ByKey["city"].Sql} AS city, ({Raced})::int AS raced,
+        WITH vs AS (SELECT v.person_id, v.back, v.country, {Dimension.ByKey["city"].Sql} AS city, ({Raced})::int AS raced,
                            CASE WHEN NOT v.back AND {HadADay} THEN ({CameBack})::int END AS returned, {BootMs} AS ms,
                            (SELECT extract(epoch FROM min(e.at) - v.started_at) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start') AS first_race
                     FROM analytics_visits v WHERE {VisitWhere})
-        SELECT count(DISTINCT visitor_id) FILTER (WHERE NOT back) AS n, avg(raced) FILTER (WHERE NOT back) AS a,
+        SELECT count(DISTINCT person_id) FILTER (WHERE NOT back) AS n, avg(raced) FILTER (WHERE NOT back) AS a,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS b, percentile_cont(0.9) WITHIN GROUP (ORDER BY ms) AS c,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY first_race) FILTER (WHERE NOT back) AS d,
                count(DISTINCT country) AS e, avg(returned) AS f, count(DISTINCT city) AS g, count(returned) AS h
@@ -81,15 +81,15 @@ public sealed partial class Slice
     /// <summary>The 30 days to the slice's end. n people in them, a in the last 7, b people on an average day, e today,
     /// c median and f average seconds a person plays on a day they play, d visits a person makes on such a day.</summary>
     public Task<Cut> Active(KartDb db) => One(db, $"""
-        WITH a AS (SELECT v.visitor_id, (v.started_at AT TIME ZONE 'UTC')::date AS day, sum(v.active_seconds) AS secs, count(*) AS visits
+        WITH a AS (SELECT v.person_id, (v.started_at AT TIME ZONE 'UTC')::date AS day, sum(v.active_seconds) AS secs, count(*) AS visits
                    FROM analytics_visits v WHERE {VisitMatch} AND v.started_at >= @to - interval '30 days' AND v.started_at < @to GROUP BY 1, 2),
              span AS (SELECT greatest(1, least(30, ceil(extract(epoch FROM @to - (SELECT min(started_at) FROM analytics_visits WHERE opened AND NOT automated)) / 86400)))::float8 AS days)
-        SELECT (SELECT count(DISTINCT visitor_id) FROM a) AS n,
-               (SELECT count(DISTINCT visitor_id) FROM a WHERE day > (@to AT TIME ZONE 'UTC')::date - 7) AS a,
+        SELECT (SELECT count(DISTINCT person_id) FROM a) AS n,
+               (SELECT count(DISTINCT person_id) FROM a WHERE day > (@to AT TIME ZONE 'UTC')::date - 7) AS a,
                (SELECT count(*) FROM a) / (SELECT days FROM span) AS b,
                (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FROM a) AS c,
                (SELECT avg(visits) FROM a) AS d,
-               (SELECT count(DISTINCT visitor_id) FROM a WHERE day = (@to AT TIME ZONE 'UTC')::date) AS e,
+               (SELECT count(DISTINCT person_id) FROM a WHERE day = (@to AT TIME ZONE 'UTC')::date) AS e,
                (SELECT avg(secs) FROM a) AS f
         """);
 
@@ -97,11 +97,11 @@ public sealed partial class Slice
     /// a new, b also there the period before, c back after a gap.</summary>
     public Task<List<Cut>> Growth(KartDb db, TimeSpan period, int count) => Cuts(db, $"""
         WITH p AS (SELECT n, @to - make_interval(secs => (n + 1) * @period) AS a, @to - make_interval(secs => n * @period) AS b FROM generate_series(0, @count) AS n),
-             act AS (SELECT DISTINCT p.n, v.visitor_id FROM p JOIN analytics_visits v ON v.started_at >= p.a AND v.started_at < p.b WHERE {VisitMatch}),
-             x AS (SELECT act.n, act.visitor_id, (pp.first_at >= p.a AND NOT pp.known_before) AS fresh,
-                          EXISTS (SELECT 1 FROM act y WHERE y.n = act.n + 1 AND y.visitor_id = act.visitor_id) AS stayed
-                   FROM act JOIN p ON p.n = act.n JOIN analytics_people pp ON pp.visitor_id = act.visitor_id)
-        SELECT p.a AS t, count(x.visitor_id) AS n, count(*) FILTER (WHERE x.fresh) AS a,
+             act AS (SELECT DISTINCT p.n, v.person_id FROM p JOIN analytics_visits v ON v.started_at >= p.a AND v.started_at < p.b WHERE {VisitMatch}),
+             x AS (SELECT act.n, act.person_id, (pp.first_at >= p.a AND NOT pp.known_before) AS fresh,
+                          EXISTS (SELECT 1 FROM act y WHERE y.n = act.n + 1 AND y.person_id = act.person_id) AS stayed
+                   FROM act JOIN p ON p.n = act.n JOIN analytics_people pp ON pp.person_id = act.person_id)
+        SELECT p.a AS t, count(x.person_id) AS n, count(*) FILTER (WHERE x.fresh) AS a,
                count(*) FILTER (WHERE NOT x.fresh AND x.stayed) AS b, count(*) FILTER (WHERE NOT x.fresh AND NOT x.stayed) AS c
         FROM p LEFT JOIN x ON x.n = p.n WHERE p.n < @count GROUP BY p.n, p.a ORDER BY p.n DESC
         """, new NpgsqlParameter("period", period.TotalSeconds), new NpgsqlParameter("count", count));
@@ -110,10 +110,10 @@ public sealed partial class Slice
     /// group, a of them far enough along to be asked, b who played that day (the 24 hours beginning k days after
     /// their first visit began).</summary>
     public Task<List<Cut>> Cohorts(KartDb db, TimeSpan group) => Cuts(db, $"""
-        WITH firsts AS (SELECT pp.visitor_id, pp.first_at FROM analytics_people pp JOIN analytics_visits v ON v.id = pp.first_visit WHERE NOT pp.known_before AND {VisitWhere}),
+        WITH firsts AS (SELECT pp.person_id, pp.first_at FROM analytics_people pp JOIN analytics_visits v ON v.id = pp.first_visit WHERE NOT pp.known_before AND {VisitWhere}),
              c AS (SELECT date_bin(make_interval(secs => @group), f.first_at, @from) AS cohort, d.n AS day,
                           (f.first_at + make_interval(days => d.n + 1) <= now()) AS due,
-                          EXISTS (SELECT 1 FROM analytics_visits w WHERE w.visitor_id = f.visitor_id AND w.opened AND NOT w.automated
+                          EXISTS (SELECT 1 FROM analytics_visits w WHERE w.person_id = f.person_id AND w.opened AND NOT w.automated
                                   AND w.started_at >= f.first_at + make_interval(days => d.n) AND w.started_at < f.first_at + make_interval(days => d.n + 1)) AS came
                    FROM firsts f CROSS JOIN (VALUES (1), (3), (7), (14), (30)) AS d(n))
         SELECT cohort AS t, day AS k, count(*) AS n, count(*) FILTER (WHERE due) AS a, count(*) FILTER (WHERE due AND came) AS b
@@ -124,7 +124,7 @@ public sealed partial class Slice
     /// four, 4 five to seven, 5 eight to fourteen, 6 more; n people.</summary>
     public Task<List<Cut>> DaysPlayed(KartDb db) => Cuts(db, $"""
         SELECT CASE WHEN pp.days <= 1 THEN 1 WHEN pp.days = 2 THEN 2 WHEN pp.days <= 4 THEN 3 WHEN pp.days <= 7 THEN 4 WHEN pp.days <= 14 THEN 5 ELSE 6 END AS k, count(*) AS n
-        FROM analytics_people pp WHERE pp.visitor_id IN (SELECT v.visitor_id FROM analytics_visits v WHERE {VisitWhere})
+        FROM analytics_people pp WHERE pp.person_id IN (SELECT v.person_id FROM analytics_visits v WHERE {VisitWhere})
         GROUP BY 1 ORDER BY 1
         """);
 
@@ -133,7 +133,7 @@ public sealed partial class Slice
     public Task<List<Cut>> Gaps(KartDb db) => Cuts(db, $"""
         SELECT CASE WHEN h < 1 THEN 1 WHEN h < 24 THEN 2 WHEN h < 48 THEN 3 WHEN h < 168 THEN 4 WHEN h < 720 THEN 5 ELSE 6 END AS k, count(*) AS n
         FROM (SELECT extract(epoch FROM v.started_at - (SELECT max(w.last_seen_at) FROM analytics_visits w
-                                                        WHERE w.visitor_id = v.visitor_id AND w.opened AND NOT w.automated AND w.started_at < v.started_at)) / 3600 AS h
+                                                        WHERE w.person_id = v.person_id AND w.opened AND NOT w.automated AND w.started_at < v.started_at)) / 3600 AS h
               FROM analytics_visits v WHERE {VisitWhere}) x
         WHERE h IS NOT NULL GROUP BY 1 ORDER BY 1
         """);
@@ -166,8 +166,8 @@ public sealed partial class Slice
     // ---- Sharing ----
 
     const string SliceEvents = """
-        vs AS (SELECT v.id, v.visitor_id, v.channel, v.back, v.standalone FROM analytics_visits v WHERE VISITS),
-        ev AS (SELECT e.visitor_id, e.visit_id, e.name, e.props FROM analytics_events e JOIN vs ON vs.id = e.visit_id
+        vs AS (SELECT v.id, v.person_id, v.channel, v.back, v.standalone FROM analytics_visits v WHERE VISITS),
+        ev AS (SELECT vs.person_id, e.visit_id, e.name, e.props FROM analytics_events e JOIN vs ON vs.id = e.visit_id
                WHERE e.name IN ('share', 'invite', 'race_end', 'race_start', 'room_enter', 'install_open', 'install_prompt', 'installed'))
         """;
     string WithEvents => "WITH " + SliceEvents.Replace("VISITS", VisitWhere);
@@ -178,26 +178,26 @@ public sealed partial class Slice
     /// one, h results sent; c visits that opened one, d new people among them, e of those who raced.</summary>
     public Task<Cut> ShareSteps(KartDb db) => One(db, $"""
         {WithEvents}
-        SELECT (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'race_end' AND props->>'outcome' = 'finished') AS n,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'share') AS a,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE {Shared}) AS b,
+        SELECT (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'race_end' AND props->>'outcome' = 'finished') AS n,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'share') AS a,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE {Shared}) AS b,
                (SELECT count(*) FROM ev WHERE {Shared}) AS h,
                (SELECT count(*) FROM vs WHERE channel = 'share') AS c,
-               (SELECT count(DISTINCT visitor_id) FROM vs WHERE channel = 'share' AND NOT back) AS d,
-               (SELECT count(DISTINCT vs.visitor_id) FROM vs WHERE vs.channel = 'share' AND NOT vs.back AND {RacedHere}) AS e
+               (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'share' AND NOT back) AS d,
+               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'share' AND NOT vs.back AND {RacedHere}) AS e
         """);
 
     /// <summary>A room link's way to a new player. n people who were in a private room, a who sent its link, h links
     /// sent; b visits that opened one, c new people among them, d of those who got into a room, e who raced.</summary>
     public Task<Cut> InviteSteps(KartDb db) => One(db, $"""
         {WithEvents}
-        SELECT (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'room_enter' AND props->>'public' = 'false') AS n,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'invite' AND props->>'how' <> 'cancelled') AS a,
+        SELECT (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'room_enter' AND props->>'public' = 'false') AS n,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'invite' AND props->>'how' <> 'cancelled') AS a,
                (SELECT count(*) FROM ev WHERE name = 'invite' AND props->>'how' <> 'cancelled') AS h,
                (SELECT count(*) FROM vs WHERE channel = 'invite') AS b,
-               (SELECT count(DISTINCT visitor_id) FROM vs WHERE channel = 'invite' AND NOT back) AS c,
-               (SELECT count(DISTINCT vs.visitor_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND EXISTS (SELECT 1 FROM ev WHERE ev.visit_id = vs.id AND ev.name = 'room_enter')) AS d,
-               (SELECT count(DISTINCT vs.visitor_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND {RacedHere}) AS e
+               (SELECT count(DISTINCT person_id) FROM vs WHERE channel = 'invite' AND NOT back) AS c,
+               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND EXISTS (SELECT 1 FROM ev WHERE ev.visit_id = vs.id AND ev.name = 'room_enter')) AS d,
+               (SELECT count(DISTINCT vs.person_id) FROM vs WHERE vs.channel = 'invite' AND NOT vs.back AND {RacedHere}) AS e
         """);
 
     /// <summary>Getting the game onto the Home Screen. n visits, a of them in the installed game, b people who opened
@@ -205,8 +205,8 @@ public sealed partial class Slice
     public Task<Cut> Installs(KartDb db) => One(db, $"""
         {WithEvents}
         SELECT (SELECT count(*) FROM vs) AS n, (SELECT count(*) FROM vs WHERE standalone) AS a,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'install_open') AS b,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'install_prompt' AND props->>'outcome' = 'accepted') AS c,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'install_open') AS b,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'install_prompt' AND props->>'outcome' = 'accepted') AS c,
                (SELECT count(*) FROM ev WHERE name = 'installed') AS d
         """);
 
@@ -214,8 +214,8 @@ public sealed partial class Slice
     /// t when it was made, n visits, a new people, b people who then raced. Not narrowed by the slice's filters.</summary>
     public Task<List<Cut>> TopShares(KartDb db) => Cuts(db, $"""
         SELECT s.id AS k, s.title AS k2, coalesce(s.track_id, s.cup_id, '') AS k3, s.created_at AS t,
-               count(v.id) AS n, count(DISTINCT v.visitor_id) FILTER (WHERE NOT v.back) AS a,
-               count(DISTINCT v.visitor_id) FILTER (WHERE {Raced}) AS b
+               count(v.id) AS n, count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS a,
+               count(DISTINCT v.person_id) FILTER (WHERE {Raced}) AS b
         FROM shares s LEFT JOIN analytics_visits v ON v.context->>'share' = s.id AND NOT v.automated
         WHERE s.created_at >= @from AND s.created_at < @to
         GROUP BY s.id, s.title, s.track_id, s.cup_id, s.created_at ORDER BY 5 DESC, 4 DESC LIMIT 12
@@ -285,7 +285,7 @@ public sealed partial class Slice
 
     /// <summary>Per racer (k): n races, a people, b share won, c average place.</summary>
     public Task<List<Cut>> RacerBalance(KartDb db) => Cuts(db, $"""
-        SELECT coalesce(r.racer, '') AS k, count(*) AS n, count(DISTINCT r.visitor_id) AS a, {Won} AS b, {AvgPlace} AS c
+        SELECT coalesce(r.racer, '') AS k, count(*) AS n, count(DISTINCT v.person_id) AS a, {Won} AS b, {AvgPlace} AS c
         FROM {RaceFrom} WHERE {RaceWhere} GROUP BY 1 ORDER BY 2 DESC LIMIT 40
         """);
 
@@ -326,11 +326,11 @@ public sealed partial class Slice
     /// <summary>g people; n who opened the online screens, e who raced online; a connections made, b lost or refused,
     /// f median milliseconds to connect; c rooms entered, d online races.</summary>
     public Task<Cut> OnlineTotals(KartDb db) => One(db, $"""
-        WITH vs AS (SELECT v.id, v.visitor_id FROM analytics_visits v WHERE {VisitWhere}),
-             ev AS (SELECT e.visitor_id, e.name, e.props FROM analytics_events e JOIN vs ON vs.id = e.visit_id WHERE e.name IN ('online_connect', 'room_enter', 'race_start', 'screen'))
-        SELECT (SELECT count(DISTINCT visitor_id) FROM vs) AS g,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'screen' AND props->>'name' LIKE 'online%') AS n,
-               (SELECT count(DISTINCT visitor_id) FROM ev WHERE name = 'race_start' AND props->>'online' = 'true') AS e,
+        WITH vs AS (SELECT v.id, v.person_id FROM analytics_visits v WHERE {VisitWhere}),
+             ev AS (SELECT vs.person_id, e.name, e.props FROM analytics_events e JOIN vs ON vs.id = e.visit_id WHERE e.name IN ('online_connect', 'room_enter', 'race_start', 'screen'))
+        SELECT (SELECT count(DISTINCT person_id) FROM vs) AS g,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'screen' AND props->>'name' LIKE 'online%') AS n,
+               (SELECT count(DISTINCT person_id) FROM ev WHERE name = 'race_start' AND props->>'online' = 'true') AS e,
                (SELECT count(*) FROM ev WHERE name = 'online_connect' AND props->>'ok' = 'true') AS a,
                (SELECT count(*) FROM ev WHERE name = 'online_connect' AND props->>'ok' = 'false') AS b,
                (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(props->'ms')) FROM ev WHERE name = 'online_connect' AND props->>'ok' = 'true') AS f,
@@ -340,7 +340,7 @@ public sealed partial class Slice
 
     /// <summary>Rooms entered, by kind (k 'public' or 'private') and how (k2 'create', 'join', 'find'): n times, a people.</summary>
     public Task<List<Cut>> Rooms(KartDb db) => Cuts(db, $"""
-        SELECT CASE WHEN e.props->>'public' = 'true' THEN 'public' ELSE 'private' END AS k, coalesce(e.props->>'by', '') AS k2, count(*) AS n, count(DISTINCT e.visitor_id) AS a
+        SELECT CASE WHEN e.props->>'public' = 'true' THEN 'public' ELSE 'private' END AS k, coalesce(e.props->>'by', '') AS k2, count(*) AS n, count(DISTINCT v.person_id) AS a
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id WHERE {VisitWhere} AND e.name = 'room_enter'
         GROUP BY 1, 2 ORDER BY 3 DESC
         """);
@@ -363,15 +363,15 @@ public sealed partial class Slice
     /// <summary>Do people who race online come back more? The slice's people whose first visit was over a day ago, by
     /// whether they have raced online (k 1) or not (k 0): n people, a share who played on more than one day.</summary>
     public Task<List<Cut>> OnlineAndReturning(KartDb db) => Cuts(db, $"""
-        SELECT (EXISTS (SELECT 1 FROM analytics_races r WHERE r.visitor_id = pp.visitor_id AND r.online = 'yes'))::int AS k, count(*) AS n, avg((pp.days > 1)::int) AS a
+        SELECT (EXISTS (SELECT 1 FROM analytics_races r JOIN analytics_visits v ON v.id = r.visit_id WHERE v.person_id = pp.person_id AND r.online = 'yes'))::int AS k, count(*) AS n, avg((pp.days > 1)::int) AS a
         FROM analytics_people pp
-        WHERE pp.first_at < now() - interval '1 day' AND pp.visitor_id IN (SELECT v.visitor_id FROM analytics_visits v WHERE {VisitWhere})
+        WHERE pp.first_at < now() - interval '1 day' AND pp.person_id IN (SELECT v.person_id FROM analytics_visits v WHERE {VisitWhere})
         GROUP BY 1
         """);
 
     /// <summary>Connections lost or refused, by what the player was doing: k 'racing', 'room', or 'menus'; n times, a people.</summary>
     public Task<List<Cut>> Drops(KartDb db) => Cuts(db, $"""
-        SELECT CASE WHEN e.props->>'racing' = 'true' THEN 'racing' WHEN e.props->>'in_room' = 'true' THEN 'room' ELSE 'menus' END AS k, count(*) AS n, count(DISTINCT e.visitor_id) AS a
+        SELECT CASE WHEN e.props->>'racing' = 'true' THEN 'racing' WHEN e.props->>'in_room' = 'true' THEN 'room' ELSE 'menus' END AS k, count(*) AS n, count(DISTINCT v.person_id) AS a
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id WHERE {VisitWhere} AND e.name = 'online_connect' AND e.props->>'ok' = 'false'
         GROUP BY 1 ORDER BY 2 DESC
         """);
@@ -396,20 +396,20 @@ public sealed partial class Slice
     /// <summary>Frame rate by device (k) and picture quality (k2): n races, a average frames a second, b share of races
     /// under 30, c share of slow frames, d people.</summary>
     public Task<List<Cut>> Frames(KartDb db) => Cuts(db, $"""
-        SELECT coalesce(v.device, '') AS k, coalesce(r.quality, '') AS k2, count(*) AS n, avg(r.fps) AS a, avg((r.fps < 30)::int) AS b, avg(r.slow) AS c, count(DISTINCT r.visitor_id) AS d
+        SELECT coalesce(v.device, '') AS k, coalesce(r.quality, '') AS k2, count(*) AS n, avg(r.fps) AS a, avg((r.fps < 30)::int) AS b, avg(r.slow) AS c, count(DISTINCT v.person_id) AS d
         FROM {RaceFrom} WHERE {RaceWhere} AND r.fps IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 16
         """);
 
     /// <summary>The graphics chips that run the game slowest (three races or more each). k chip, k2 device, n races, a average frames a second, b people.</summary>
     public Task<List<Cut>> Chips(KartDb db) => Cuts(db, $"""
-        SELECT left(coalesce(v.context->>'gpu', ''), 70) AS k, coalesce(v.device, '') AS k2, count(*) AS n, avg(r.fps) AS a, count(DISTINCT r.visitor_id) AS b
+        SELECT left(coalesce(v.context->>'gpu', ''), 70) AS k, coalesce(v.device, '') AS k2, count(*) AS n, avg(r.fps) AS a, count(DISTINCT v.person_id) AS b
         FROM {RaceFrom} WHERE {RaceWhere} AND r.fps IS NOT NULL GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY 4 LIMIT 10
         """);
 
     /// <summary>How the game runs on each model (k): n races, a average frames a second, b share of races under 30, c median
     /// milliseconds to the title screen, d share finished, e average place, h people.</summary>
     public Task<List<Cut>> ModelSpeed(KartDb db) => Cuts(db, $"""
-        SELECT coalesce(v.model, '') AS k, count(*) AS n, avg(r.fps) AS a, avg((r.fps < 30)::int) AS b, avg((r.outcome = 'finished')::int) AS d, {AvgPlace} AS e, count(DISTINCT r.visitor_id) AS h,
+        SELECT coalesce(v.model, '') AS k, count(*) AS n, avg(r.fps) AS a, avg((r.fps < 30)::int) AS b, avg((r.outcome = 'finished')::int) AS d, {AvgPlace} AS e, count(DISTINCT v.person_id) AS h,
                (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(e.props->'ms')) FROM analytics_events e JOIN analytics_visits w ON w.id = e.visit_id
                 WHERE e.name = 'boot' AND NOT w.automated AND w.started_at >= @from AND w.started_at < @to AND coalesce(w.model, '') = coalesce(v.model, '')) AS c
         FROM {RaceFrom} WHERE {RaceWhere} GROUP BY v.model ORDER BY 2 DESC LIMIT 30
@@ -417,7 +417,7 @@ public sealed partial class Slice
 
     /// <summary>The apps by kind (k), where they came from (k2), and version (k3): n visits, a people, b median milliseconds the app took to open.</summary>
     public Task<List<Cut>> AppVersions(KartDb db) => Cuts(db, $"""
-        SELECT v.context->>'app' AS k, coalesce(v.context->>'app_store', '') AS k2, left(coalesce(v.context->>'app_version', ''), 20) AS k3, count(*) AS n, count(DISTINCT v.visitor_id) AS a,
+        SELECT v.context->>'app' AS k, coalesce(v.context->>'app_store', '') AS k2, left(coalesce(v.context->>'app_version', ''), 20) AS k3, count(*) AS n, count(DISTINCT v.person_id) AS a,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY analytics_num(v.context#>'{Braces("hw,launchMs")}')) AS b
         FROM analytics_visits v WHERE {VisitWhere} AND v.context->>'app' <> '' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
         """);
@@ -425,7 +425,7 @@ public sealed partial class Slice
     /// <summary>How the apps' runs ended, where the device says at the next opening: k 'crash', 'anr', 'memory', 'web_process', or
     /// 'normal'; n runs, a people. One opening can be several visits, which all carry the same answer: it counts once.</summary>
     public Task<List<Cut>> AppEnds(KartDb db) => Cuts(db, $"""
-        SELECT left(v.context#>>'{Braces("hw,lastExit,reason")}', 20) AS k, count(DISTINCT (v.visitor_id, coalesce(v.context#>>'{Braces("hw,lastExit,at")}', v.id::text))) AS n, count(DISTINCT v.visitor_id) AS a
+        SELECT left(v.context#>>'{Braces("hw,lastExit,reason")}', 20) AS k, count(DISTINCT (v.person_id, coalesce(v.context#>>'{Braces("hw,lastExit,at")}', v.id::text))) AS n, count(DISTINCT v.person_id) AS a
         FROM analytics_visits v WHERE {VisitWhere} AND v.context#>>'{Braces("hw,lastExit,reason")}' <> '' GROUP BY 1 ORDER BY 2 DESC
         """);
     /// <summary>A jsonb path. Its braces are doubled because the query text is a format string to EF.</summary>
@@ -449,7 +449,7 @@ public sealed partial class Slice
 
     /// <summary>The versions of the game in play, newest first. k the build, t first seen, n visits, a people, b share of visits with a script error.</summary>
     public Task<List<Cut>> Versions(KartDb db) => Cuts(db, $"""
-        SELECT left(coalesce(v.build, ''), 7) AS k, count(*) AS n, count(DISTINCT v.visitor_id) AS a, min(v.started_at) AS t,
+        SELECT left(coalesce(v.build, ''), 7) AS k, count(*) AS n, count(DISTINCT v.person_id) AS a, min(v.started_at) AS t,
                avg((EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'error'))::int) AS b
         FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1 ORDER BY 4 DESC LIMIT 10
         """);
@@ -457,7 +457,7 @@ public sealed partial class Slice
     /// <summary>Per browser (k) and system (k2): n visits, a share with a script error, b people.</summary>
     public Task<List<Cut>> Browsers(KartDb db) => Cuts(db, $"""
         SELECT coalesce(v.browser, '') AS k, coalesce(v.platform, '') AS k2, count(*) AS n,
-               avg((EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'error'))::int) AS a, count(DISTINCT v.visitor_id) AS b
+               avg((EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'error'))::int) AS a, count(DISTINCT v.person_id) AS b
         FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 12
         """);
 

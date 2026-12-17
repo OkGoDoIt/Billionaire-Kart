@@ -13,7 +13,7 @@
 /* a racer's face in a ring of the member's color */
 .ol-face { flex: none; width: calc(var(--u) * 4.8); height: calc(var(--u) * 4.8); border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: calc(var(--u) * 0.35) solid var(--pc, #fff); background: var(--rc, #333); }
 .ol-face.empty { background: rgba(255,255,255,0.08); border-style: dashed; }
-.ol-count { margin-left: auto; align-self: center; font-family: var(--display); font-size: calc(var(--u) * 5); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); font-variant-numeric: tabular-nums; }
+.ol-count { margin-left: auto; align-self: center; flex: none; min-width: 2.2em; text-align: right; /* as wide as 0:00, the widest: the line beside it must not wrap anew, and move the cards, as the seconds pass */ font-family: var(--display); font-size: calc(var(--u) * 5); line-height: 1; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); font-variant-numeric: tabular-nums; }
 
 /* ---------- connection state, reconnecting pill, a line about someone else, spectator banner ---------- */
 .ol-state { margin: auto; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2.4); text-align: center; }
@@ -25,6 +25,7 @@
 .ol-pill.calm { border-color: var(--sky); animation: none; white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
 /* the server is updating: nothing moves on until it is back, so the room's countdown means nothing */
 body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
+.menu-head.ol-late p { color: var(--gold); opacity: 1; font-weight: 700; }   /* nearly out of time, and no track picked */
 /* "Andy left": below the banner while watching, in place of the header's second line on the track pick, and on the top edge of the results */
 .ol-note { border-color: var(--sky); animation: none; } .ol-note b { color: var(--gold); }
 .menu-head > div:has(> .ol-note) { min-width: 0; }   /* a long name takes two lines, and the clock beside it stays */
@@ -271,6 +272,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 
 /* ---------- upright ---------- */
 @media (orientation: portrait) {
+  .ol-count { font-size: calc(var(--u) * 3.8); }   /* room for the line beside it */
   .ol-modes { grid-template-columns: minmax(0, 1fr); }
   .panel.ol-id { flex-wrap: wrap; }
   .ol-id .btn.small { flex: 1 1 100%; }

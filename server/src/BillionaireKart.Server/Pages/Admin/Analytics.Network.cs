@@ -130,14 +130,14 @@ public sealed class AnalyticsPairModel(KartDb db, Networks networks) : PageModel
         Path = Net.Path(A, B);
         var friends = A.Ties.Where(t => t.Real).Select(t => t.Other(A)).ToHashSet();
         Mutual = B.Ties.Where(t => t.Real).Select(t => t.Other(B)).Where(friends.Contains).OrderByDescending(n => Net.Between(A, n)!.Closeness + Net.Between(B, n)!.Closeness).ToList();
-        Guid pa = A.Player?.Id ?? Guid.Empty, pb = B.Player?.Id ?? Guid.Empty;
+        Guid[] pa = A.Players, pb = B.Players;
         Meetings = await db.Database.SqlQuery<Meeting>($"""
             SELECT CASE WHEN a.public THEN 'public' ELSE 'room' END AS "What", greatest(a.joined_at, b.joined_at) AS "At", a.code AS "Code",
                    (extract(epoch FROM least(coalesce(a.left_at, now()), coalesce(b.left_at, now())) - greatest(a.joined_at, b.joined_at)) / 60)::float8 AS "Minutes",
                    (SELECT count(*) FROM (SELECT unnest(a.races) INTERSECT SELECT unnest(b.races)) r)::int AS "Races",
-                   (SELECT count(DISTINCT o.player_id) FROM room_stays o WHERE o.room = a.room AND o.player_id NOT IN (a.player_id, b.player_id))::int AS "Others"
+                   (SELECT count(DISTINCT o.player_id) FROM room_stays o WHERE o.room = a.room AND o.player_id <> ALL({pa}) AND o.player_id <> ALL({pb}))::int AS "Others"
             FROM room_stays a JOIN room_stays b ON b.room = a.room AND a.joined_at < coalesce(b.left_at, now()) AND b.joined_at < coalesce(a.left_at, now())
-            WHERE a.player_id = {pa} AND b.player_id = {pb} ORDER BY 2 DESC LIMIT 200
+            WHERE a.player_id = ANY({pa}) AND b.player_id = ANY({pb}) ORDER BY 2 DESC LIMIT 200
             """).ToListAsync();
         return Page();
     }

@@ -299,12 +299,12 @@ Other changes that reach the apps:
 
 ## Checks and CI
 
-`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, `--only device` the ones about the copy on the device, `--only menubar` the ones about a Mac's menu bar, and `--only name` the ones about the name in a friends' room. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
+`npm test` runs these in order: `npm run test:race` (every headless rule check and the simulation), then `audio-check`, `boot-check`, `version-check`, `platform-check`, `pad-check` (phones as controllers), `pad-scroll-check`, `sign-clip-check`, `sign-sight-check`, and `bot`. It does not build or test the apps. `node tools/platform-check.mjs` took about 13 minutes here; `--only w6` runs the achievement cases alone, `--only device` the ones about the copy on the device, `--only menubar` the ones about a Mac's menu bar, `--only name` the ones about the name in a friends' room, and `--only pick` the ones about picking a track and the rules. `version-check` needs Postgres, the .NET SDK, and Playwright's WebKit (`npx playwright install webkit`); `BK_PORT` moves its server from 5213, and `--kept` runs only the part about store builds. `BK_SOFTWARE_GL=1` in front of `platform-check` or `pad-scroll-check` renders without the GPU, as a CI runner does. In both, wait for a frame or an event, never for a length of time in which a frame should have been drawn. Run the unit tests of a shell you changed as well.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| **Apps** (`.github/workflows/apps.yml`) | Pull requests, and pushes to `main` or `claude/native-apps`, that touch `apps/`, `src/platform/`, `index.html`, `tools/build-site.mjs`, the achievements, the tracks, or the workflow. Also by hand, once the file is on `main`. | **Desktop:** unit tests, a package, and its self-test on Windows, macOS, and Linux. **Android:** unit tests, debug APK, and minified release build. **iPhone and iPad:** Game Center file check, Simulator build, and unit tests. |
-| **More checks** (`.github/workflows/more-checks.yml`) | Pull requests to `main` and pushes to `main` | The browser bot, `store-edition`, and the job `app-bridge`: the Game Center file check, `pad-scroll-check`, and `platform-check`. Any of them can turn the job red. |
+| **Apps** (`.github/workflows/apps.yml`) | By hand only | **Desktop:** unit tests, a package, and its self-test on Windows, macOS, and Linux. **Android:** unit tests, debug APK, and minified release build. **iPhone and iPad:** Game Center file check, Simulator build, and unit tests. |
+| **More checks** (`.github/workflows/more-checks.yml`) | By hand only | The browser bot, `store-edition`, and `app-bridge`: the Game Center file check, `pad-scroll-check`, and `platform-check`. Normally they run on your own machine, with `npm test`. |
 
 Neither the Apps workflow nor `app-bridge` holds up a deploy of the site. Apps signs nothing and uploads nothing to a store. Its desktop packages and debug APK can be downloaded from the run page for seven days. The Apple TV app is not in CI.
 
@@ -316,7 +316,7 @@ As of 15 December 2026 the Apps workflow has not run on GitHub, so the Windows a
 
 Done in code:
 
-- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`
+- [x] App id `com.okgodoit.billionairekart`, name "Billionaire Kart", link scheme `bkart`. The Mac app to download is `com.okgodoit.billionairekart.desktop`, because one Mac may also have the App Store's
 - [x] The stamped game copy, with the three.js license, and without `assets/bliss.jpg`
 
 To do:

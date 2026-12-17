@@ -30,12 +30,9 @@ public static partial class TallyApi
     [GeneratedRegex("^[a-z][a-z0-9_]{0,47}$")]
     private static partial Regex NamePattern();
 
-    [GeneratedRegex("bot|crawl|spider|headless|lighthouse|preview|facebookexternalhit|playwright|puppeteer", RegexOptions.IgnoreCase)]
-    private static partial Regex Machine();
-
     public static void Map(WebApplication app) => app.MapPost("/api/tally", Post);
 
-    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities)
+    static async Task<IResult> Post(HttpContext ctx, KartDb db, PlayerCookie cookie, SettingsService settings, TallyLimit limit, Cities cities, IHostEnvironment env)
     {
         var s = settings.Current;
         if (!limit.TryCount(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", s.AnalyticsBatchesPerAddress))
@@ -97,7 +94,9 @@ public static partial class TallyApi
         var visit = await db.AnalyticsVisits.FindAsync([visitId], ctx.RequestAborted);
         if (visit == null)
         {
-            visit = new AnalyticsVisit { Id = visitId, VisitorId = visitorId, StartedAt = At(Number(v, "started")), LastSeenAt = seen, Opened = false };
+            // whoever this browser was last time, and a test if it was one; a new one is a person of its own until something says otherwise
+            var known = await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId).OrderByDescending(x => x.StartedAt).Select(x => new { x.PersonId, x.Automated }).FirstOrDefaultAsync(ctx.RequestAborted);
+            visit = new AnalyticsVisit { Id = visitId, VisitorId = visitorId, PersonId = known?.PersonId ?? visitorId, Automated = known?.Automated == true, StartedAt = At(Number(v, "started")), LastSeenAt = seen, Opened = false };
             db.AnalyticsVisits.Add(visit);
         }
         else if (visit.VisitorId != visitorId) return Results.NoContent();   // not this browser's visit: nothing to say, nothing stored
@@ -109,7 +108,7 @@ public static partial class TallyApi
         // An app's page names its player in the body: a header would need a preflight, which a closing page cannot wait for.
         // Either can outlive its player: another of their devices still has it after they deleted their data.
         if ((cookie.Read(ctx.Request) ?? cookie.ReadToken(Text(root, "player", 1000))) is Guid pid && pid != visit.PlayerId && await db.Players.AnyAsync(p => p.Id == pid, ctx.RequestAborted)) visit.PlayerId = pid;
-        visit.Automated = visit.Automated || Flag(v, "webdriver") || v.TryGetProperty("hw", out var hw) && hw.ValueKind == JsonValueKind.Object && Flag(hw, "emulator") || userAgent.Length == 0 || Machine().IsMatch(userAgent);
+        visit.BrowserId = BrowserCookie.Of(ctx, secure: !env.IsDevelopment() || ctx.Request.IsHttps) ?? visit.BrowserId;
         visit.Standalone = Flag(v, "standalone");
         visit.Build = Text(v, "build", 64) ?? visit.Build;
         visit.Platform = Text(v, "platform", 16) ?? visit.Platform;
@@ -129,6 +128,7 @@ public static partial class TallyApi
         visit.Browser ??= Devices.Browser(userAgent);   // the front page does not say
         var provider = cities.Network(ctx.Connection.RemoteIpAddress);
         visit.Provider ??= provider?.Name;
+        visit.Automated = visit.Automated || Testing.Is(v, userAgent, visit.Provider);
         (visit.Model, visit.System, visit.Connection) = Devices.Read(v, userAgent, provider?.Mobile == true) is var d ? (d.Model ?? visit.Model, d.System ?? visit.System, d.Connection ?? visit.Connection) : default;
         // The city its network address is in. Only the place is kept, and the first answer stands: a phone that moves
         // from Wi-Fi to its carrier mid-visit has not moved. Asked again until there is one (a database just starting).
@@ -148,9 +148,11 @@ public static partial class TallyApi
               country = coalesce(v.country, (SELECT z.country FROM analytics_zones z WHERE z.tz = v.context->>'tz')),
               source = analytics_source(v.referrer_host, v.utm_source, v.user_agent),
               channel = CASE WHEN v.landing = 'pad' THEN 'pad' WHEN coalesce(v.context->>'via', '') <> '' AND v.landing IN ('home', 'track-page') THEN 'friend' ELSE analytics_channel(v.landing, v.referrer_host, v.utm_source, v.utm_medium, v.user_agent, v.standalone) END,
-              back = analytics_back(v.context)
+              back = analytics_known(v.context, v.person_id, v.visitor_id, v.started_at)
             WHERE v.id = {visitId}
             """, ctx.RequestAborted);
+        // A simulator may only say so once its app has answered: what it sent before that was a test as well.
+        if (visit.Automated) await db.AnalyticsVisits.Where(x => x.VisitorId == visitorId && !x.Automated).ExecuteUpdateAsync(u => u.SetProperty(x => x.Automated, true), ctx.RequestAborted);
 
         int room = s.AnalyticsEventsPerVisit - visit.Events;
         if (events.Count > room) events = events.Take(Math.Max(0, room)).ToList();

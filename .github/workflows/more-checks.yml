@@ -1,12 +1,8 @@
-# The checks that no deploy waits for: the browser bot, the native apps' web half, and the App Store's edition. They run
-# on every pull request to main and every push to main, apart from checks.yml, so a slow one never holds up the site.
+# Slow checks, only when somebody starts this workflow by hand. They normally run on a developer's machine (npm test): a
+# runner has no graphics card and takes half an hour.
 name: More checks
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -13,8 +13,7 @@
    and a road sign at the hairpin that points into the void with total confidence. */
 import { makeBaker } from '../models/props-crypto-cove.js';
 import { Scenery, partsOf } from '../render/scenery.js';
-import { loadTexture, whenFontsArrive } from '../render/textures.js';
-import { later } from '../render/uploads.js';
+import { Sheet, loadTexture, whenFontsArrive } from '../render/textures.js';
 import { joinSolids } from '../render/solids.js';
 import * as P from '../models/props.js';
 import * as S from '../models/props-singularity-speedway.js';
@@ -740,10 +739,9 @@ class Quads {
 /** Text panels packed into a few big canvases, one mesh per canvas. Repaints once the web fonts arrive. */
 function makeAtlas(THREE, group, S = 2048) {
   const pages = [], newPage = (W = S, H = S) => {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
+    const sheet = new Sheet(W, H), tex = sheet.tex;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.62, roughness: 0.6 });   // front faces only: every panel seen from behind has its own back
-    const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
+    const p = { sheet, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, get items() { return sheet.items; }, set items(list) { sheet.items = list; } }; pages.push(p); return p;
   };
   let main = newPage(), changing = null;
   /* A panel that changes mid-race goes on a page with others of its kind, no taller than it needs. Sending a page to
@@ -760,9 +758,9 @@ function makeAtlas(THREE, group, S = 2048) {
     add(w, h, draw, live = false) { const r = alloc(w, h, live); r.draw = draw; r.live = live; r.p.items.push(r); return r; },
     place(r, c, yaw, w, h) { r.p.q.panel(c, yaw, w, h, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
     /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
-    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, p.W, p.H); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    paint() { for (const p of pages) p.sheet.paint(); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
-    repaint() { for (const p of pages) if (p.items.some(r => r.live)) later(() => { for (const r of p.items) if (r.live) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); p.g.clearRect(0, 0, r.w, r.h); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    repaint() { for (const p of pages) p.sheet.repaint(); },
     flush() {
       api.paint();
       for (const p of pages) if (!p.q.empty) { const m = new THREE.Mesh(p.q.geometry(THREE), p.mat); m.matrixAutoUpdate = false; group.add(m); }

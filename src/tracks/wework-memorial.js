@@ -299,9 +299,9 @@ function decorate(ctx) {
   const unlit = new Map();
   /** Put a picture on a mesh, unlit: the mesh's UVs move to the picture's place on its page. */
   function picture(mesh, lines, { w = 1020, h = 256, ...opts } = {}) {
-    const r = pictures.add(w, h, signDraw(lines, { w, h, ...opts })), size = r.p.c.width, uv = mesh.geometry.attributes.uv;
+    const r = pictures.add(w, h, signDraw(lines, { w, h, ...opts })), size = r.p.sheet.W, uv = mesh.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (r.x + 1 + uv.getX(i) * (w - 2)) / size, 1 - (r.y + h - 1 - uv.getY(i) * (h - 2)) / size);
-    if (!unlit.has(r.p)) unlit.set(r.p, new THREE.MeshBasicMaterial({ map: r.p.tex }));
+    if (!unlit.has(r.p)) unlit.set(r.p, new THREE.MeshBasicMaterial({ map: r.p.sheet.tex }));
     mesh.material = unlit.get(r.p);
     return mesh;
   }

@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BillionaireKart.Server.Data;
 using BillionaireKart.Server.Rooms;
+using BillionaireKart.Server.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -515,6 +517,32 @@ public sealed class RoomTests(TestApp app)
         Assert.False(room.Closed);
         await Later(room, 7.2);
         Assert.True(room.Closed);
+    }
+
+    [Fact]
+    public async Task Every_track_and_racer_the_game_offers_is_taken()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "src/content/tracks.js"))) root = root.Parent!;
+        string[] Found(string file, string pattern) => [.. Regex.Matches(File.ReadAllText(Path.Combine(root.FullName, "src/content", file)), pattern, RegexOptions.Multiline).Select(m => string.Join(": ", m.Groups.Values.Skip(1).Select(g => g.Value.Replace("'", ""))))];
+        string Default(string key) => SettingDef.All.Single(d => d.Key == key).Default;
+        string[] tracks = Found("tracks.js", @"^\s*\{ id: '([a-z-]+)'");
+        Assert.True(tracks.Length >= 13);
+        Assert.Equal(tracks.Order(), SettingDef.AllTracks.Order());
+        Assert.Equal(Found("racers.js", @"^\s*R\('([a-z-]+)'").Order(), Default("Racers").Split(", ").Order());
+        Assert.Equal(Found("cups.js", @"^\s*\{ id: '([a-z-]+)'.* tracks: \[(.+?)\]"), Default("Cups").Split('\n'));   // in the order they are raced
+
+        // and a room really takes each of them
+        await using var a = await app.NewGamer();
+        await a.Send(new { t = "create" }); await a.Room(_ => true);
+        await a.Send(new { t = "racer", id = "elon" });
+        await a.Send(new { t = "rules", rules = new { mode = "single", cup = (string?)null, cc = 150, level = "normal", cpus = true, pick = "host" } });
+        await a.Room(r => r.GetProperty("rules").Str("pick") == "host");
+        foreach (var id in tracks)
+        {
+            await a.Send(new { t = "track", id });
+            Assert.Equal(id, (await a.Room(r => r.MemberOf(a.Id).Str("track") == id)).MemberOf(a.Id).Str("track"));
+        }
     }
 
     [Fact]

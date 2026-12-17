@@ -750,7 +750,7 @@ async function onlineAlways() {
     };
     const c = await open({ phone: form !== 'desktop', shell: { form, platform: form === 'desktop' ? 'desktop' : 'ios', mode: 'bundled', site: 'https://race.example', caps: ['store', 'links'] }, route, quiet: true });
     const { page } = c;
-    await page.setViewportSize({ width: size[0], height: size[1] }); await wait(page, 150);   // the new size has settled before the menu comes up
+    await page.setViewportSize({ width: size[0], height: size[1] }); await page.waitForFunction(() => !document.getElementById('boot') && !BK.app.staging, null, { timeout: 60000 }); await wait(page, 150);   // started up, and laid out for the new size
     const look = () => page.evaluate(() => { const b = document.querySelector('.main-nav .btn.c4'), boxes = [...document.querySelectorAll('.main-nav .btn')].map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()); return { shown: !!b.offsetParent, sub: b.querySelector('.btn-sub').textContent, boxes: boxes.join(' '), inside: b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().bottom <= innerHeight }; });
     await page.evaluate(() => { BK.app.onlineState = undefined; BK.app.menus.reset('main'); });
     const first = await look();

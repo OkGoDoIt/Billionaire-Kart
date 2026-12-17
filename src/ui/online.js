@@ -444,7 +444,7 @@ export class Online {
     const A = this.app;
     this.clearRace(); A._wake(false); A._lockLandscape(false);
     A.menus.close();
-    A.transition(() => { A._attract(); fn(); A.audio?.music?.('menu'); });
+    A.transition(() => { const up = A._attract(); fn(); A.audio?.music?.('menu'); return up; });
   }
 
   /** Every room message: follow the room to the screen for its phase. */
@@ -583,14 +583,19 @@ export class Online {
     while (id && !trackReady(id) && this.room?.race?.trackId === id) await loadTrack(id).catch(() => new Promise(r => setTimeout(r, 1000)));
     A.menus.close(); A._turnOk = false; A._wake(true); A._lockLandscape(true);
     this.clearRace();
-    return A.transition(() => {
-      A._clearScene();
-      const room = this.room;
-      if (room?.phase !== 'race' || !room.race) { this.show('online'); return; }
-      // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
-      if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return; }
-      const session = A.session = new RaceSession(A, { net: { conn: this.conn, room, me: this.you, NetRace: this.NetRace }, auto: this.auto });
-      if (this.laps) session.race.laps = this.laps;
+    return A.transition(async () => {
+      let room;
+      const session = await A._stage(() => {
+        room = this.room;
+        if (room?.phase !== 'race' || !room.race) { this.show('online'); return null; }
+        // a file that arrived since we said hello can be from a newer deploy: never race on a mix (src/core/version.js)
+        if (raceVersion() !== this.conn.opts.race) { this.show(room.public ? 'onlinePublic' : 'onlineRoom'); this._old('mixed'); return null; }
+        const made = new RaceSession(A, { staged: true, net: { conn: this.conn, room, me: this.you, NetRace: this.NetRace }, auto: this.auto });
+        if (this.laps) made.race.laps = this.laps;
+        this.tagHumans(made, room);
+        return made;
+      });
+      if (!session) return;
       const def = TRACK_BY_ID[room.race.trackId], cs = room.cupState, cup = room.rules.mode === 'cup' && CUP_BY_ID[room.rules.cup];
       const cupLine = cup && cs ? `${cup.name} · Race ${cs.index + 1} of ${cs.tracks.length}` : '';
       const card = A.trackCard = h('div', { class: 'track-card' }, cupLine && h('div', { class: 'cup-line' }, cupLine), h('h1', {}, def.name), h('p', {}, def.tagline || ''));
@@ -599,7 +604,6 @@ export class Online {
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
       if (!session.race.players.length) this.setBanner(WATCHING);
-      this.tagHumans(session, room);
     });
   }
   clearRace() { this.setBanner(null); }

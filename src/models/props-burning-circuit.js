@@ -5,8 +5,7 @@
 import * as THREE from 'three';
 import { ModelBuilder, box, sphere, cyl, cone, torus, tube, lathe, loft, plastic, glow, paint, MAT, isShared } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTex, whenFontsArrive } from '../render/textures.js';
-import { later } from '../render/uploads.js';
+import { Sheet, canvasTex, whenFontsArrive } from '../render/textures.js';
 import { makeRng } from '../core/util.js';
 import { joinSolids, plant } from '../render/solids.js';
 
@@ -498,10 +497,9 @@ export class Quads {
     canvas holds signs that stand near each other and is skipped when they are all out of view. */
 export function makeAtlas(group, { S = 2048, glow: gi = 0.32, around = null } = {}) {
   const pages = [], newPage = (W = S, H = S) => {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.atlas = true;
+    const sheet = new Sheet(W, H), tex = sheet.tex;
     const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: gi, roughness: 0.6 });   // front faces only: anything seen from behind gets its own back panel
-    const p = { c, g: c.getContext('2d'), tex, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, items: [] }; pages.push(p); return p;
+    const p = { sheet, mat, q: new Quads(), W, H, x: 0, y: 0, row: 0, get items() { return sheet.items; }, set items(list) { sheet.items = list; } }; pages.push(p); return p;
   };
   let main = newPage(), changing = null;
   /* A panel that changes mid-race goes on a page with others of its kind, no taller than it needs. Sending a page to
@@ -540,9 +538,9 @@ export function makeAtlas(group, { S = 2048, glow: gi = 0.32, around = null } = 
     /** Place a region on an arbitrary quad: a, b, c, d are bottom-left, bottom-right, top-right, top-left as seen from the front. */
     quad(r, a, b, c, d) { if (hold(r, a, () => api.quad(r, a, b, c, d))) return; r.p.q.quad(a, b, c, d, [r.x / r.p.W, 1 - (r.y + r.h) / r.p.H, (r.x + r.w) / r.p.W, 1 - r.y / r.p.H]); },
     /** Paint every page again. Mid-race the pages are done one a frame (uploads.js): all at once is a stall. */
-    paint() { for (const p of pages) later(() => { p.g.clearRect(0, 0, p.W, p.H); for (const r of p.items) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    paint() { for (const p of pages) p.sheet.paint(); },
     /** Paint the live panels again, and send only the pages they are on: one changed sign should not cost every page. */
-    repaint() { for (const p of pages) if (p.items.some(r => r.live)) later(() => { for (const r of p.items) if (r.live) { p.g.save(); p.g.translate(r.x, r.y); p.g.beginPath(); p.g.rect(0, 0, r.w, r.h); p.g.clip(); p.g.clearRect(0, 0, r.w, r.h); r.draw(p.g, r.w, r.h); p.g.restore(); } p.tex.needsUpdate = true; }); },
+    repaint() { for (const p of pages) p.sheet.repaint(); },
     flush() {
       if (around) settle();
       api.paint();

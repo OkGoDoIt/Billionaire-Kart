@@ -62,6 +62,11 @@ test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what t
   bar.setMenu(); full.on = true; bar.setGame({ items: { pause: true, gp: false }, paused: true, sound: false }); bar.setMenu();
   const now = bar.menu.items;
   assert.deepEqual([made, set, now.pause.enabled, now.pause.label, now.gp.visible, now.website.visible, now.sound.checked, now.fullscreen.label], [1, 1, true, 'Resume', true, false, false, 'Exit Full Screen']);
+  assert.equal(now.cup.visible, false);
+  bar.setGame({ items: { cup: true } });
+  assert.ok(now.cup.visible && now.cup.enabled);
+  bar.setGame({ items: { cup: false } });
+  assert.ok(now.cup.visible && !now.cup.enabled);
   bar.setGame(null);
   assert.deepEqual([made, now.pause.enabled, now.pause.label, now.sound.checked], [1, false, 'Pause', true]);
   own(t).gp.click();
@@ -99,5 +104,64 @@ test('a held F11 or Alt+Enter toggles once; on a handheld the keys reach the gam
     w.start(); w.hello(); win.fire('enter-full-screen');
     clearTimeout(w._pendT);
     assert.equal(sent.length, want, form);
+  }
+});
+
+test('move to a second screen, keep the window mode, and recover when the screen goes away', () => {
+  const { EventEmitter } = require('node:events');
+  const left = { id: 1, label: 'Panel', workArea: MAC };
+  const side = { id: 2, label: 'Panel', workArea: { ...SIDE, width: 1024, height: 768 } };
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    let screens = [left], rect, full = false, max = false, modeRequested, changes = 0, currentMenu;
+    const screen = Object.assign(new EventEmitter(), {
+      getPrimaryDisplay: () => left, getAllDisplays: () => screens,
+      getDisplayMatching: r => screens.length > 1 && r.x >= SIDE.x ? side : left,
+    });
+    const win = Object.assign(new EventEmitter(), {
+      webContents: new EventEmitter(), isDestroyed: () => false, isMinimized: () => false,
+      isFullScreen: () => full, setFullScreen: requested => { modeRequested = requested; },
+      isMaximized: () => max, maximize: () => { max = true; }, unmaximize: () => { max = false; },
+      setBounds: r => { rect = { ...r }; }, getBounds: () => rect,
+    });
+    const Menu = {
+      setApplicationMenu: menu => { currentMenu = menu; changes++; },
+      buildFromTemplate: template => {
+        const all = items => items.flatMap(i => [i, ...all(i.submenu || [])]);
+        return { getMenuItemById: id => all(template).find(i => i.id === id) };
+      },
+    };
+    const w = new WindowControl({ win, platform, form: 'desktop', Menu, screen, remember: false });
+    w.place(); w.start();
+    const pick = id => currentMenu?.getMenuItemById('display-' + id);
+    if (platform === 'darwin') w.setUpdateItem({ label: 'Check for Updates', enabled: true, click() {} });
+    assert.ok(!pick(1));
+    screens = [left, side]; screen.emit('display-added');
+    assert.ok(pick(1).checked); assert.notEqual(pick(1).label, pick(2).label);
+    const original = rect, before = changes;
+    pick(1).click(); assert.deepEqual(rect, original);
+    win.maximize(); pick(2).click();
+    assert.deepEqual(rect, side.workArea); assert.ok(max && pick(2).checked);
+    win.unmaximize(); full = true; pick(1).click();
+    assert.equal(modeRequested, false);
+    assert.deepEqual(rect, side.workArea, 'wait for the end of the full-screen animation');
+    full = false; win.emit('leave-full-screen');
+    assert.equal(modeRequested, true); assert.ok(rect.x < SIDE.x);
+    full = true; win.emit('enter-full-screen');
+    assert.equal(changes, before);
+    const stale = pick(2); stale.click();
+    screens = [left]; screen.emit('display-removed');
+    full = false; win.emit('leave-full-screen');
+    assert.equal(modeRequested, true); assert.ok(rect.x < SIDE.x);
+    full = true; win.emit('enter-full-screen');
+    assert.ok(!pick(1)); stale.click(); assert.equal(modeRequested, true);
+    if (platform === 'darwin') assert.equal(currentMenu.getMenuItemById('app-update').label, 'Check for Updates');
+    full = false; screens = [left, side]; screen.emit('display-added'); pick(2).click();
+    screens = [left]; screen.emit('display-removed');
+    assert.ok(rect.x + rect.width <= MAC.width);
+    win.emit('closed'); assert.equal(screen.listenerCount('display-added'), 0);
+    screens = [left, side];
+    for (const opts of [{ form: 'handheld' }, { form: 'desktop', wayland: true }]) {
+      assert.equal(new WindowControl({ win, Menu, screen, ...opts, remember: false }).displayMenu(), null);
+    }
   }
 });

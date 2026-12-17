@@ -26,7 +26,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './edit-menu', './linux-update', './app-update'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './power', './shortcuts', './details', './edit-menu', './linux-update', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -147,10 +147,12 @@ let awakeId = null;           // the powerSaveBlocker holding it
    Several may listen to one notice, also to those this file handles itself (app.hello, app.ready, app.state). */
 const commands = new Map();
 const kit = {
-  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
+  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin, powerMonitor, systemPreferences,
   helper,
   get win() { return win; },
   get saveDir() { return store.dir; },
+  get saveStore() { return store; },
+  get windowControl() { return windowCtl; },
   details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
     session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
   get screen() { return lastScreen; },         // the page's app.state
@@ -268,7 +270,9 @@ function ready() {
   const wc = win.webContents;
   // 10.3 (also Electron's default). It rejects when the first frame is replaced by the first load: nothing to do then.
   wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
-  windowCtl = new WindowControl({ win, file: path.join(app.getPath('userData'), 'window.json'), form: FORM, send, log, Menu, screen, remember: !SMOKE });
+  const ozone = app.commandLine.getSwitchValue('ozone-platform');
+  const wayland = OS === 'linux' && (ozone === 'wayland' || (ozone !== 'x11' && process.env.XDG_SESSION_TYPE === 'wayland'));
+  windowCtl = new WindowControl({ win, file: path.join(app.getPath('userData'), 'window.json'), form: FORM, send, log, Menu, screen, remember: !SMOKE, wayland });
   if (SMOKE) {
     smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
     smoke.attach(win);

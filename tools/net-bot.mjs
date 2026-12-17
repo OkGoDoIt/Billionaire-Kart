@@ -121,10 +121,17 @@ try {
   };
   const toTitleAndOnline = async (p, url = '') => {
     await p.goto(BASE + 'play?netauto=1&netlaps=1' + url, { waitUntil: 'load' });
-    await waitScreen(p, 'title', 60000); await p.waitForTimeout(600);
+    await waitScreen(p, 'title', 60000);
+    await p.waitForFunction(() => !document.getElementById('boot'));   // the title exists before main.js finishes reading the room link
     if (touch) await p.locator('.screen-title').tap(); else await p.keyboard.press('Enter');
     await p.waitForTimeout(400);
   };
+
+  const flyover = p => p.waitForFunction(() => {
+    const s = BK.app.session;
+    return !BK.app.wipe.active && s?.net && s.phase === 'intro' && s.view.intro.t > 0 && !s.view.intro.done &&
+      !s.net.n && s.huds.every(h => h.root.classList.contains('hidden'));
+  }, null, { timeout: 8000 }).catch(() => fail(p.label + ': no flyover before the shared countdown'));
 
   /* ---------- friends ---------- */
   const A = await player('A'), B = await player('B');
@@ -213,6 +220,17 @@ try {
   const trackA = await A.evaluate(() => BK.app.session.config.trackId), trackB = await B.evaluate(() => BK.app.session.config.trackId);
   if (trackA !== trackB) fail(`different tracks: ${trackA} / ${trackB}`);
   log('racing on', trackA);
+  await Promise.all([A, B].map(flyover));
+  await A.screenshot({ path: join(out, '14b-flyover.jpg'), type: 'jpeg', quality: 80 });
+  await A.keyboard.press('Enter');
+  await A.waitForFunction(() => BK.app.session.phase === 'countdown' && !BK.app.session.net.n, null, { timeout: 1500 })
+    .catch(() => fail('A: skipping should go to the grid and wait for the room'));
+  if (!await B.evaluate(() => BK.app.session.phase === 'intro')) fail('B: A skipped both flyovers');
+  await Promise.all([A, B].map(p => p.waitForFunction(() => {
+    const s = BK.app.session;
+    return s.phase === 'countdown' && s.net.n > 0 && s.race.frozen && s.view.intro.done &&
+      !BK.app.trackCard && s.huds.every(h => !h.root.classList.contains('hidden'));
+  }, null, { timeout: 15000 }).catch(() => fail(p.label + ': missed the countdown after the flyover'))));
   const named = await A.evaluate(() => {
     const { session, online } = BK.app;
     const rivals = session.view.karts.filter(v => v.kart.human && !v.kart.isPlayer);
@@ -266,6 +284,7 @@ try {
   await waitScreen(B, 'online'); await B.evaluate(() => BK.app.online.join(BK.app.online._testCode));
   await B.waitForFunction(() => BK.app.session?.net && !BK.app.attract && BK.app.session.race.players.length === 1, null, { timeout: 20000 }).catch(() => fail('B left the race, came back, and did not get their kart'));
 
+  if (await B.evaluate(() => BK.app.session?.phase === 'intro')) fail('B: replayed the flyover on rejoining');
   await Promise.all([A, B].map(p => waitScreen(p, 'onlineResults', 300000)));
   if (await B.evaluate(() => BK.app.online._testDone) !== 1) fail('B came back during the race, and its end was not handled once');
   await A.waitForFunction(r => BK.app.online.room.members.every(m => m.racer) && BK.app.online.room.members.some(m => m.racer === r), racerB, { timeout: 5000 }).catch(() => fail('B came back during the race and lost their racer'));
@@ -323,6 +342,7 @@ try {
     await press(A, '.cards.tracks .card.track', 0);
     await A.waitForFunction(() => BK.app.session?.net && !BK.app.attract, null, { timeout: 40000 });
     log('public race on', await A.evaluate(() => BK.app.session.config.trackId));
+    await flyover(A);
     // B arrives mid-race: B watches, with the banner, and is in the next one
     await press(B, '.main-nav .btn.c4'); await B.waitForFunction(() => BK.app.online?.state === 'ready', null, { timeout: 15000 });
     await press(B, '.ol-modes .btn.c1');

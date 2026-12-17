@@ -1727,6 +1727,18 @@ try {
     await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
     await page.waitForFunction(() => BK.app.session && !BK.app.attract && BK.app.session.phase === 'racing', null, { timeout: 180000 }).catch(() => {});
     ok(!(await posts(page)).some(m => /^screen\./.test(m.cmd)), 'an app without orientation, chrome, or keepAwake: no screen.* notices at race start');
+    // Check the gap between races, before rendering a new scene can hide a retained track.
+    const draws = await page.evaluate(() => {
+      const { app, gfx } = BK;
+      const count = () => {
+        const list = gfx.renderer.renderLists.get(gfx.scene, 0);
+        return list.opaque.length + list.transmissive.length + list.transparent.length;
+      };
+      const before = count();
+      app._clearScene();
+      return [before, count()];
+    });
+    ok(draws[0] > 0 && draws[1] === 0, 'the renderer releases the last race before building another: ' + draws.join(' → '));
     await clean(c, 'no screen caps');
   }
 

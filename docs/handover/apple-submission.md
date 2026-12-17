@@ -16,3 +16,13 @@ Game Center reports every new achievement. Only the first unlock for a race can 
 2. The owner chooses the release candidate and approves the listing text and pictures. The iOS and Mac versions have separate build selectors. Keep manual release. All eight pictures for each device class matched the uploaded originals.
 3. The owner handles Add for Review, submission, and release. Include the first 32 achievements and 13 leaderboards in the same submission as an app version. Submit the other platform separately. See [Game Center](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-game-center-components) and [platform submissions](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review/).
 4. Register the selected appstore and macappstore builds in apps/store-versions.json before release. Verify the served race files and the versions accepted by the online server.
+
+## Memory between races
+
+The physical check on 1972 passed for two online Datacenter Dash races and a third race. A WebKit warning during the rematch still warrants more headroom. Repeat the measurement with the candidate build. Do not copy phone logs into this repository.
+
+Local reproduction on Datacenter Dash found that the renderer's previous draw list still pointed to the removed track. The last camera's tag plan also held the karts, and through them the entire race. With empty views the renderer now drops its draw lists. The tag plan uses the numeric ID of each sprite instead of a reference to the kart. The transition keeps only a boolean for its wait.
+
+In a local phone-sized Chrome run with forced garbage collection between teardown and the next build, all 520 nodes of the finished race became collectible, along with 78,293,532 bytes of geometry buffers. This measures old geometry in that test. It does not predict the change to peak memory on a phone. The platform suite now checks that a rendered race leaves no draw items before a new race can replace them.
+
+[Before clearing the tag references](../../screenshots/pr-rematch/before.jpg) · [After](../../screenshots/pr-rematch/after.jpg)

@@ -439,7 +439,13 @@ export class Gfx {
     this.sun.position.copy(_t).add(this._sunOffset); this.sun.updateMatrixWorld();
   }
 
-  setViews(views) { this.views = views; this.grade.uniforms.uSingle.value = views.length === 1 ? 1 : 0; }
+  setViews(views) {
+    this.views = views;
+    this.grade.uniforms.uSingle.value = views.length === 1 ? 1 : 0;
+    // We reuse the scene. Its last draw list otherwise keeps the detached track and its buffers
+    // reachable all the way through the next track's build and texture uploads.
+    if (!views.length) this.renderer.renderLists.dispose();
+  }
 
   /** Send the textures under `root` to the graphics card, with a pause after every few. Each is copied on its way there, and
       a page gets such copies back only between its tasks: a track's sheets all at once held over half a gigabyte more than

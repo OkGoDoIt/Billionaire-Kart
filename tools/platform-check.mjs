@@ -1422,7 +1422,8 @@ try {
     const c = await open({ shell: {} });
     const { page } = c;
     await page.evaluate(() => window.__deliver({ v: 1, ev: 'link.open', data: { url: location.origin + '/?room=bcdf', source: 'scheme' } }));
-    await wait(page, 400);
+    // the page listens once the title's race is ready, and the link is kept until then
+    await page.waitForFunction(() => /join room BCDF/.test(document.querySelector('.press')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
     ok(await page.evaluate(() => BK.app.menus.screen.spec.name === 'title' && /join room BCDF/.test(document.querySelector('.press').textContent) && !BK.app.online),
       'room link on the title: the title says it will join room BCDF and waits for the tap');
     await page.keyboard.press('Enter');

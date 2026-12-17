@@ -34,16 +34,16 @@ test('the driver: no Steam running is no Steam, and a library that fails is not 
   assert.equal(connect({ appId: 480, dir: '/x', load: lib(() => { throw new Error('no libsteam_api'); }) }), null);
 });
 
-test('the driver asks for the two notices the library lacks, and lets go of them before Steam closes', () => {
+test('the driver hears invitations, keyboard dismissal, and save changes and stops before Steam closes', () => {
   const order = [], made = [];
   class Push { constructor(_l, _c, name, id, size, fn) { Object.assign(this, { name, id, size, fn }); made.push(this); } register() { order.push('+' + this.id); } unregister() { order.push('-' + this.id); } }
   const sdk = { setLogger() {}, setSdkPath() {}, init: () => true, getStatus: () => ({ steamId: '76561197960287930' }), friends: { getPersonaName: () => 'Sam' }, overlay: { onGameOverlayActivated() {} }, shutdown: () => order.push('shutdown') };
   const c = connect({ appId: 480, dir: '/x', load: f => (f.endsWith('SteamPushCallback.js') ? { SteamPushCallback: Push } : { SteamworksSDK: { getInstance: () => sdk } }) });
-  const heard = []; c.on('join', t => heard.push(t)); c.on('keyboard', () => heard.push('closed'));
+  const heard = []; c.on('join', t => heard.push(t)); c.on('keyboard', () => heard.push('closed')); c.on('files', () => heard.push('sync'));
   const bytes = Buffer.alloc(264, 0); bytes.write('+bkroom BCDF', 8);
-  made.find(p => p.id === 337).fn(bytes); made.find(p => p.id === 738).fn(Buffer.alloc(1));
+  made.find(p => p.id === 337).fn(bytes); made.find(p => p.id === 738).fn(Buffer.alloc(1)); made.find(p => p.id === 1333).fn(Buffer.alloc(1));
   c.close();
-  assert.deepEqual(heard, ['+bkroom BCDF', 'closed']); assert.deepEqual(order, ['+337', '+738', '-337', '-738', 'shutdown']);
+  assert.deepEqual(heard, ['+bkroom BCDF', 'closed', 'sync']); assert.deepEqual(order, ['+337', '+738', '+1333', '-337', '-738', '-1333', 'shutdown']);
 });
 
 test('Join Game is there while the room can be joined, and no longer', () => {
@@ -150,6 +150,45 @@ test('Steam Cloud shares records only, with no player token, name, or device set
   fs.writeFileSync(file, value);
   assert.deepEqual(kit.page('cloud.get').said.ok.values.map(s => JSON.parse(s)), [data]);
   assert.ok(!up({}, { saveDir: base }).kit.caps.includes('cloudSave'));
+});
+
+test('a Deck waking after Steam replaces its save merges progress before any stale page write', async t => {
+  const { SaveStore, fileOf } = require('../store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-wake-')), saveDir = path.join(dir, standin().id);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const saveStore = new SaveStore(saveDir), powerMonitor = new (require('node:events').EventEmitter)();
+  const { kit, steam } = up({}, { saveStore, saveDir, powerMonitor });
+  const records = n => JSON.stringify({ best: {}, trophies: {}, stats: { races: n } });
+  const file = path.join(saveDir, 'records.json');
+  kit.page('cloud.get'); kit.page('cloud.set', { value: records(10) });
+  fs.writeFileSync(file, records(12));
+  kit.page('cloud.set', { value: records(11) });   // already in flight before Steam's callback
+  assert.equal(fs.readFileSync(file, 'utf8'), records(12));
+  assert.deepEqual(kit.sent.pop(), ['cloud.changed', { value: records(12), revision: 1 }]);
+  kit.page('cloud.set', { value: records(13), revision: 1 });
+  assert.equal(fs.readFileSync(file, 'utf8'), records(13));
+  const key = 'billionaire-kart-v2:ghost:davos:150', ghost = time => JSON.stringify({ time, d: [0, 0, 0, 1, 2, 3, 4, 5] });
+  saveStore.set({ key, value: ghost(80), base: 0, at: 100 });
+  const replay = time => fs.writeFileSync(path.join(saveDir, fileOf(key)), JSON.stringify({ at: 90, v: ghost(time) }));
+  const delivered = () => new Promise(resolve => {
+    const send = kit.send;
+    kit.send = (name, data) => { send(name, data); if (name === 'store.changed') { kit.send = send; resolve(data); } };
+  });
+  replay(70);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(records(7)), online: { name: 'Hidden' }, settings: { music: 0 } }));
+  const first = delivered(); powerMonitor.emit('resume');
+  assert.deepEqual(kit.sent.pop(), ['cloud.changed', { value: records(7), revision: 2 }]);
+  assert.deepEqual(await first, { key, source: 'cloud', value: ghost(70), at: 101 });
+  kit.page('cloud.set', { value: records(13), revision: 2 });
+  assert.equal(fs.readFileSync(file, 'utf8'), records(13));
+  replay(85);
+  const second = delivered(); steam.say('files');
+  assert.equal((await second).value, ghost(70));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(saveDir, fileOf(key)), 'utf8')).v, ghost(70));
+  fs.writeFileSync(file, '{');
+  kit.page('cloud.set', { value: records(14), revision: 2 });
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+  assert.ok(kit.sent.every(([event]) => event === 'store.changed'));
 });
 
 test('the lists for Steamworks name what the app sends', async () => {

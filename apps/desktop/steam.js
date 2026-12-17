@@ -8,10 +8,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { fromConnect, connectText } = require('./links');
+const { MAX_KEYS, BUSY, retry } = require('./store');
 
 const TICK_MS = 100;            // how often Steam may speak
 const OVERLAY_LOOKS = 60;       // Steam's overlay comes up some seconds after the game; a minute of looking is enough
 const ID = /^7656\d{13}$/;      // a person's SteamID64
+const GHOST = /^billionaire-kart-v2~ghost~[a-z0-9-]{1,60}~(50|100|150|200)\.json$/;
 const COMMUNITY = 'steam://openurl/https://steamcommunity.com/';
 
 /* What friends see under the player's name. The tokens are in steam/rich-presence.vdf, which is uploaded in Steamworks. No room code
@@ -60,7 +62,7 @@ function saveFolder(base, opts) {
   if (!known.length) {
     const tmp = path.join(base, 'moving');
     try {
-      const files = fs.existsSync(base) ? fs.readdirSync(base).filter(f => f === 'billionaire-kart-v2.json' || /^billionaire-kart-v2~ghost~[a-z0-9-]+~(50|100|150|200)\.json$/.test(f)) : [];
+      const files = fs.existsSync(base) ? fs.readdirSync(base).filter(f => f === 'billionaire-kart-v2.json' || GHOST.test(f)) : [];
       fs.rmSync(tmp, { recursive: true, force: true });
       fs.mkdirSync(tmp, { recursive: true });
       for (const f of files) fs.copyFileSync(path.join(base, f), path.join(tmp, f));
@@ -88,24 +90,80 @@ function records(text) {
     return JSON.stringify({ best, trophies, stats });
   } catch { return null; }
 }
-function cloud(kit) {
+/* On resume Steam may have replaced Auto-Cloud files while both the game and its save store
+   were asleep. Only time-trial ghosts and records.json belong to that sync. The main save,
+   controls, room name, and online player stay local. */
+function cloud(kit, steam) {
   const file = path.join(kit.saveDir, 'records.json');
   kit.caps.push('cloudSave');
+  let seen, revision = 0, started = false;
+  function read() {
+    try { return records(fs.readFileSync(file, 'utf8')) ?? undefined; }
+    catch (e) { if (e.code === 'ENOENT') return null; kit.log('steam: records unavailable', e.code); }
+  }
+  kit.on('app.hello', () => { started = false; });
   kit.on('cloud.get', (_, answer) => {
-    let value;
-    try { value = records(fs.readFileSync(file, 'utf8')); }
-    catch (e) { if (e.code !== 'ENOENT') kit.log('steam: records unavailable', e.code); }
-    answer?.ok({ values: value ? [value] : [] });
+    started = true;
+    revision = 0;
+    seen = read();
+    answer?.ok({ values: seen ? [seen] : [] });
   });
-  kit.on('cloud.set', ({ value }) => {
+  function refresh() {
+    if (!started) return false;   // the next page will take its snapshot from disk
+    const value = read();
+    if (value === undefined) return false;   // damaged or unavailable: never write over it
+    if (value !== seen) {
+      seen = value;
+      kit.send('cloud.changed', { value, revision: ++revision });
+    }
+    return true;
+  }
+  kit.on('cloud.set', ({ value, revision: base = 0 }) => {
     const text = records(value);
-    if (!text) return;
+    // A pending page write can arrive before the Steam callback. Recheck before replacing the file.
+    if (!text || !refresh() || base !== revision || text === seen) return;
     try {
       fs.mkdirSync(kit.saveDir, { recursive: true });
       fs.writeFileSync(file + '.tmp', text, { flush: true });
-      fs.renameSync(file + '.tmp', file);
+      retry(() => fs.renameSync(file + '.tmp', file), code => BUSY.has(code));
+      seen = text;
     } catch (e) { kit.log('steam: records not saved', e.code); }
   });
+  const wake = () => {
+    refresh();
+    if (kit.saveStore) refreshGhosts(kit).catch(e => kit.log('steam: ghosts unavailable', e.code));
+  };
+  steam.on('files', wake);
+  kit.powerMonitor?.on('resume', wake);
+}
+
+// A ghost is a separate time-trial replay. Keep the faster run, even if a slower one was
+// recorded more recently. Read them off the window thread, one file at a time.
+function ghostTime(v) {
+  try {
+    const { time, d } = JSON.parse(v);
+    if (Number.isFinite(time) && time > 0 && Array.isArray(d) && d.length >= 8 && d.length <= 16000 && d.length % 4 === 0 && d.every(Number.isFinite)) return time;
+  } catch { /* unusable replay */ }
+  return Infinity;
+}
+async function refreshGhosts({ saveDir, saveStore, send }) {
+  const files = (await fs.promises.readdir(saveDir)).filter(f => GHOST.test(f)).slice(0, MAX_KEYS);
+  for (const name of files) {
+    const key = name.slice(0, -5).replace(/~/g, ':'), file = path.join(saveDir, name);
+    const before = saveStore.get(key);
+    let entry;
+    try {
+      if ((await fs.promises.stat(file)).size > 2500000) continue;
+      entry = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+    } catch { continue; }
+    const here = saveStore.get(key);
+    if (here?.v !== before?.v || here?.at !== before?.at || !Number.isFinite(entry?.at) || typeof entry.v !== 'string' || here?.v === entry.v) continue;
+    const time = ghostTime(entry.v);
+    if (!Number.isFinite(time)) continue;
+    const keep = here && ghostTime(here.v) <= time ? here : entry;
+    const at = Math.max(keep.at, (here?.at || 0) + 1), value = keep.v;
+    if (saveStore.set({ key, value, at, base: here?.at || 0 }).ok) send('store.changed', { key, value, at, source: 'cloud' });
+  }
 }
 
 function attach(kit, { steam = client, open = url => require('electron').shell.openExternal(url), every = setInterval, later = setTimeout, scaleOf = win => require('electron').screen.getDisplayMatching(win.getBounds()).scaleFactor } = {}) {
@@ -117,7 +175,7 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
 
   /* ---- the player ---- */
   const status = () => ({ kind: 'steam', signedIn: true, ...(steam.name && { alias: steam.name }) });
-  if (kit.saveDir && path.basename(kit.saveDir) === steam.id && ID.test(steam.id)) cloud(kit);
+  if (kit.saveDir && path.basename(kit.saveDir) === steam.id && ID.test(steam.id)) cloud(kit, steam);
   kit.on('services.status', (_a, answer) => answer?.ok(status()));
 
   /* ---- achievements and Time Trial boards: one at a time, and a failure is tried again at the next start ---- */

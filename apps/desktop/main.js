@@ -147,10 +147,11 @@ let awakeId = null;           // the powerSaveBlocker holding it
    Several may listen to one notice, also to those this file handles itself (app.hello, app.ready, app.state). */
 const commands = new Map();
 const kit = {
-  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
+  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin, powerMonitor,
   helper,
   get win() { return win; },
   get saveDir() { return store.dir; },
+  get saveStore() { return store; },
   details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
     session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
   get screen() { return lastScreen; },         // the page's app.state

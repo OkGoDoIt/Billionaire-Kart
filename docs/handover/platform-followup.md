@@ -30,3 +30,10 @@ The optional flag `pads.changed.pads[].lowBattery` identifies discharging contro
 - Keep the physical iPhone online Datacenter Dash check and rematch, drift smoke, and personal music on the device list. Store submissions and releases remain with the owner.
 - Other original ideas still open include handheld-specific Windows layouts, a desktop frame-rate selector, foldable layouts, accessibility with real screen readers, and Game Center friends’ times. A temporary cross-platform save code would require a decision on sending a save to the server. Do not implement it as part of existing room pairing.
 - Before a second public store release with changed race code, plan how the newer app can race an older installed store app. The website can already serve older registered races. Two fixed apps still need matching versions.
+
+## Combined checks
+
+- The [startup changes](startup-speed.md) let the menu accept input before the moving demo is ready. Starting the demo no longer resets the chosen controllers, plays race sounds, or sends haptics. In a later simulator run the main menu appeared at 4.52 seconds, compared with 10.12 in the original run. These are individual simulator runs.
+- The [menu comparisons](../../screenshots/game-ui/) include Rules, Options, track selection, the home page, and item and hit messages in four-player races. In a shared race, a phone uses its own item picture. Reconnecting the screen now has a check for the interruption message as well as the connected state.
+- The [analytics comparisons](../../screenshots/pr-analytics-window/) use sample data. The selected period applies to the reports and export. Linked visits count together, and the archive renderer is excluded. The migration runs with the server. Check for empty rooms before deploying.
+- The combined game passed 787 platform assertions. The wake check also passed on its own, including both heat and power saving clearing in either order. The iOS suite passed 98 tests, native Mac passed 59, and the two Android variants passed 87 and 86. The desktop tests passed all 152 cases against a stamped game, including the switch from heat to power saving during sleep.

@@ -56,7 +56,7 @@
        window.setMode; Vibration only where it does something (a browser: only a controller that rumbles) and Off
        silences the device and the controllers (an app tablet without 'haptics' gets none for its own vibration); Play
        on TV only with a TV and a controller while the game is not on the TV already (display.use); Share sends
-       share.open with the link and the picture (shared, cancelled, failed); Save picture sends media.saveImage
+       share.open with just the link or the offline picture (shared, cancelled, failed); Save picture sends media.saveImage
        ("Saved to Photos" on iOS, "Picture saved" on Android, "Not saved"); a TV has no touch controls, assist, touch
        rows, or Share, and its room name changes with a button; ui.textInput only on a controller's confirm, never on focus, and
        a TV app that answers it gives the name (cut, saved, and sent), or changes nothing; a desktop app hides the
@@ -2036,7 +2036,7 @@ try {
     // a phone app with every capability: no Quit, no Full screen or Keyboard; Vibration (the app's
     // haptics) silences both the device and the controllers; Play on TV with a TV and a controller; Share and Save picture
     {
-      const c = await open({ phone: true, shell: { form: 'phone', caps: PHONE }, init: pads, initArg: 0 });
+      const c = await open({ phone: true, shell: { form: 'phone', mode: 'bundled', caps: PHONE }, init: pads, initArg: 0 });
       const { page } = c;
       await page.evaluate(() => BK.app.menus.reset('main'));
       ok((await mainRow(page)).join() === 'How to play,Options,Records', 'W4b phone app: no Quit: ' + (await mainRow(page)).join(', '));
@@ -2075,7 +2075,13 @@ try {
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: no controller, no Play on TV');
       await page.evaluate(() => { window.__plug(true); window.__deliver({ v: 1, ev: 'display.changed', data: { external: null, using: 'device' } }); }); await wait(page, 150);
       ok(!(await rowsOf(page)).includes('Play on TV'), 'W4b phone app: the TV detached, no Play on TV');
-      // Share: the link (with the race server there) and the picture, in one share.open
+      // The picture and headline belong to the link preview, never to separate items in the share sheet.
+      const uploads = [];
+      await page.route('**/api/session', r => r.fulfill({ json: { id: 'me' } }));
+      await page.route('**/api/shares', r => {
+        uploads.push(r.request().postDataBuffer());
+        return r.fulfill({ status: 201, json: {} });
+      });
       await page.evaluate(() => { BK.app.onlineState = 'ok'; });
       await results(page);
       ok(await page.evaluate(() => [...document.querySelectorAll('.panel.results .foot .btn')].map(b => b.textContent).join()) === 'Race again,Share,Save picture,Change track,Main menu', 'W4b phone app: results have Share and Save picture');
@@ -2087,8 +2093,10 @@ try {
       }
       const shares = (await posts(page)).filter(m => m.cmd === 'share.open');
       const a = shares[0]?.args;
-      ok(shares.length === 4 && Number.isInteger(shares[0].id) && /\/s\/[A-Za-z0-9]{12}$/.test(a.url) && a.image?.mime === 'image/jpeg' && a.image.base64.length > 10000 && /^billionaire-kart-.+\.jpg$/.test(a.image.name) && a.title && a.text,
-        `W4b phone app: Share sends share.open with the link and the card picture: url ${a?.url}, ${a?.image?.mime}, ${a?.image?.base64.length} base64 chars, "${a?.title}"`);
+      ok(shares.length === 4 && shares.every(({ args }) => /\/s\/[A-Za-z0-9]{12}$/.test(args.url) && args.title && !args.image && !args.text && args.anchor?.w > 0),
+        `W4b phone app: each tap shares one challenge link, including after cancellation: ${a?.url}, "${a?.title}"`);
+      ok(uploads.length === 1 && a?.url && uploads[0].includes(a.url.split('/').pop()) && uploads[0].includes(a.title) && uploads[0].includes('name="description"') && uploads[0].includes('image/jpeg') && uploads[0].length > 10000,
+        'W4b phone app: the same link keeps its uploaded poster, headline, and challenge title');
       ok(say.shared === 'Share' && say.cancelled === 'Share' && say.cancelled2 === 'Share' && say.failed === 'Try again', 'W4b phone app: shared and cancelled leave the label, a failure says Try again: ' + JSON.stringify(say));
       // Save picture: media.saveImage; saved, denied
       await page.evaluate(() => { window.__replies = { 'media.saveImage': { ok: true, value: { result: 'saved' } } }; }); await wait(page, 2700);
@@ -2100,6 +2108,14 @@ try {
         `W4b phone app: Save picture sends media.saveImage and says "${saved}", then "${denied}" when Photos is refused`);
       await wait(page, 600); await systemBack(page); await page.keyboard.press('Escape'); await wait(page, 900);
       ok(await at(page) === 'results: Race again', 'iPhone app: Back on the results does nothing: ' + await at(page));
+      // The network can disappear after the results open. Retry on the same result once it comes back.
+      await page.route('**/api/shares', r => r.fulfill({ status: 503 }), { times: 1 });
+      await page.evaluate(() => { window.__replies = { 'share.open': { ok: true, value: { result: 'shared' } } }; });
+      await results(page);
+      await tap(page, 1); await tap(page, 1);
+      const [fallback, retry] = (await posts(page)).filter(m => m.cmd === 'share.open').slice(-2).map(m => m.args);
+      ok(fallback.image?.mime === 'image/jpeg' && !fallback.url && !fallback.text && retry.url && !retry.image && !retry.text,
+        'W4b phone app: a failed upload shares just the poster, then a retry shares just the link');
       await clean(c, 'W4b phone app');
     }
     // an Android tablet app with no vibrator (no 'haptics'): navigator.vibrate is there, but no Vibration row without a
@@ -2156,7 +2172,7 @@ try {
       await wait(c.page, 1500);
       const label = await tap(c.page, 1);
       const s = (await posts(c.page)).filter(m => m.cmd === 'share.open');
-      ok(s.length === 1 && !s[0].args.url && s[0].args.image?.base64.length > 10000 && label === 'Share', 'W4b app without the race server: Share sends the picture alone');
+      ok(s.length === 1 && !s[0].args.url && !s[0].args.text && s[0].args.image?.mime === 'image/jpeg' && s[0].args.image.base64.length > 10000 && label === 'Share', 'W4b app without the race server: Share sends the picture alone');
       await clean(c, 'W4b app, no server');
     }
     // a TV (coarse pointer, touch events, as an Android TV WebView reports): no touch controls, no assist, no touch rows, no Share

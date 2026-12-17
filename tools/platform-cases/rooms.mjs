@@ -18,7 +18,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
 
   // what the app is told, its invite buttons, and the name it suggests
   {
-    const c = await open({ phone: true, shell: { caps: ['store', 'live', 'links', 'rooms', 'invite', 'suggestedName', 'shortcuts'], more: { suggestedName: 'Sam\nthe  Great and more', invites: [{ kind: 'gamecenter', label: 'Invite friends' }] }, replies: { 'invite.open': { ok: true, value: { result: 'sent' } } } } });
+    const c = await open({ phone: true, shell: { caps: ['store', 'live', 'links', 'rooms', 'invite', 'suggestedName', 'shortcuts', 'share'], more: { suggestedName: 'Sam\nthe  Great and more', invites: [{ kind: 'gamecenter', label: 'Invite friends' }] }, replies: { 'share.open': { ok: true, value: { result: 'shared' } }, 'invite.open': { ok: true, value: { result: 'sent' } } } } });
     const { page } = c;
     await wait(page, 500);
     const list = (await posts(page)).map(m => m.cmd);
@@ -44,6 +44,10 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await posts(page)).filter(m => m.cmd === 'room.state').length === n, 'the same room again says nothing');
     const buttons = () => page.evaluate(() => [...document.querySelectorAll('.ol-code-side .btn')].map(b => b.textContent));
     ok((await buttons()).join() === 'Share link,Invite friends', 'the app’s invite button stands beside Share link: ' + (await buttons()).join());
+    await page.locator('.ol-code-side .btn', { hasText: 'Share link' }).tap();
+    await page.waitForFunction(() => __posts.some(m => m.cmd === 'share.open'));
+    const invite = await last(page, 'share.open');
+    ok(invite.url === s.url && !invite.text && !invite.image, 'the invitation shares just the room link');
     await page.locator('.ol-code-side .btn', { hasText: 'Invite friends' }).tap(); await wait(page, 100);
     ok((a => a?.kind === 'gamecenter' && a.anchor.w > 0)(await last(page, 'invite.open')), 'it asks the app to open it, with where the button is');
     await deliver(page, 'invites.changed', { invites: [{ kind: 'shareplay', label: 'SharePlay' }, { kind: 1 }] }); await wait(page, 100);

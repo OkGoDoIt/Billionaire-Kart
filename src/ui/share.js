@@ -4,12 +4,11 @@
    Valley Circuit"), and opening the link races that track against that time (src/ui/challenge.js). The server side
    is server/src/BillionaireKart.Server/Web/Shares.cs. Loaded on demand from the results screens.
 
-   prepareShare(result) picks the words, makes the link's id, and draws the card straight away. The tap then shares
+   prepareShare(result) picks the words, makes the link's id, and draws the card straight away. A browser shares
    the link at once (Safari refuses navigator.share() once a tap's moment has passed) and uploads the card beside it;
    the server holds a previewer's request until the upload lands. Without the race server (a plain file server, or
-   offline) the tap shares the picture itself. Inside an app with its own share sheet (src/platform, 'share'), the
-   tap hands the app the link and the picture together; an app that can save to the player's photos ('saveImage')
-   also gets a Save picture button (savePrepared).
+   offline) the tap shares the picture itself. An app can wait briefly for the upload and fall back to the picture
+   if the server goes away. Save picture (savePrepared) is a separate action.
    result: { racer, rank, fieldSize, track: {id, name}, time, estimated, stats, cc, mode: 'race'|'gp'|'trial'|'cup',
              trial: 'best'|'first'|'slower'|'matched', delta, cup, points } */
 import { coded } from '../core/links.js';
@@ -226,7 +225,11 @@ function upload(p) {
 export async function sharePrepared(p, anchor, code = null) {
   // each tap's link carries a code of its own, so it is known which of them a friend opened
   const url = p.url && coded(p.url, code);
-  if (P.has('share')) return shareInApp(p, anchor, url);
+  if (P.has('share')) {
+    if (p.sharing) return 'preparing';   // another tap while the upload is pending must not open a second sheet
+    p.sharing = true;
+    try { return await shareInApp(p, anchor, url); } finally { p.sharing = false; }
+  }
   if (url) {
     upload(p).catch(() => {});
     if (navigator.share) {
@@ -268,13 +271,22 @@ export async function copyPrepared(p) {
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); return 'picture'; } catch { return 'failed'; }
 }
 
-/** Inside an app: its share sheet gets the link (when the race server holds one) and the picture together.
-    'shared', 'cancelled', 'preparing', or 'failed'. No tap's moment to keep here, so the picture is waited for. */
+/** Messages turns a file, a caption, and a link into three separate bubbles. Send just the challenge link
+    (the title labels the sheet). Unlike a browser, an app can check that the card reached the server first. */
 async function shareInApp(p, anchor, url) {
-  if (p.url) upload(p).catch(() => {});
-  try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
-  const how = await P.share({ title: p.words.title, text: p.words.head, url: url || undefined, image: p.ready?.file, anchor });
-  return how === 'menu' ? 'cancelled' : ['shared', 'cancelled', 'copied'].includes(how) ? how : 'failed';   // 'menu': a menu was shown, and nobody can know what was picked
+  if (url) {
+    // On a poor connection offer the poster on its own. A later tap can use the finished upload or retry it.
+    const ready = await Promise.race([
+      upload(p).then(() => true, () => false),
+      new Promise(resolve => setTimeout(() => resolve(false), 3000)),
+    ]);
+    if (!ready) url = null;
+  }
+  if (!p.ready) { try { await card(p); } catch { return 'failed'; } }
+  if (anchor?.isConnected === false) return 'cancelled';   // the player has already left the results
+  const item = url ? { url } : { image: p.ready.file };
+  const how = await P.share({ ...item, title: p.words.title, anchor });
+  return how === 'unavailable' ? 'failed' : how;
 }
 
 /** Save a prepared result's picture to the player's photos (an app with 'saveImage'). 'photos' (saved), 'denied'

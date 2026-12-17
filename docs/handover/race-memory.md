@@ -5,7 +5,7 @@
 - **Goal:** the iPhone app must not die while a race is being built. Roger: "we got through to the part where we selected the track and then when the race started the entire game crashed and restarted, at least for me." It was an online race on Datacenter Dash, iPhone 17, App Store edition from TestFlight (build 1550). His friend, in Safari, raced on.
 - **Cause:** very likely memory. Not proven on his phone, which kept no report. The code is shared, so the website has the same weakness.
 - **The fix works in measurement and is not yet safe to ship.** A new agent took over on 16 December; checks run in the order (a) tests, (b) no black flash, (c) sign textures, (d) split, context loss, background, (e) Davos, online, three races.
-- **Next step:** (c) every track's sign textures against the old build (`main` at 65ad9be2), with the comparison script.
+- **Next step:** (d) split screen with 2 and 4 players, a lost and restored context, signs sent again mid-race, and coming back from the background.
 
 ## Left to do
 
@@ -61,3 +61,4 @@ Half-size sheets on phones were neither needed nor tried. If they ever are, comp
 - 16 Dec: merged `origin/claude/bug-fixes-1` (no conflict; `src/ui/online.js` read: `_onTurn` is gone on both sides, the staged start is intact).
 - 16 Dec: (a) `npm run test:race` passes; `boot-check` passes (race running after 4.1 s, split screen ok).
 - 16 Dec: (b) title to race, Chrome, a screenshot every 33 ms: phone 874 x 402 at 3x with touch (Datacenter Dash) and desktop 1280 x 720 (Apple Park). No dark frame (at most 1% of a frame near black, the wipe's own tiles); the wipe stays covered while the race is built (0.9 s and 1.3 s here) and opens on a whole scene with the track card. No page errors.
+- 16 Dec: (c) every texture of all 13 tracks, read back from the graphics card at 48 x 48, this branch against the same code without the fix (`claude/bug-fixes-1` at 6423aab7), Chrome at phone size. Identical on 12 tracks (47 to 195 textures each). After a lost and restored context the new build differs exactly where the old one does too (Silicon Valley 1, Crypto Cove 1, Singularity Speedway 2, Datacenter Dash 2, the last plus its live LED counter ticking). One real difference: International Waters' foam (256 x 64) is painted with `Math.random`, so each painting is a new speckle (9%); harmless, and every other repaintable texture uses a fixed seed inside its painter, so it comes back the same.

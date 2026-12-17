@@ -9,7 +9,10 @@ Finished on 16 December 2026 with #498, `claude/one-person`. Start with `docs/an
 - **New in #498:** `SamePerson.cs` joins what is certain, `Likeness.cs` only suggests, and `Testing.cs` leaves out our own testing. The admin can overrule all three.
 - **Undoing it:** visitor ids never change, so a join can be taken back, and the migration can be rolled back (rehearsed). That loses what the admin combined by hand, and keeps the testing marks.
 
-## Once #498 is live, check
+- **Testing** (`Analytics/Testing.cs`) marks a visit `automated`: driven and headless browsers, simulators, development builds, the browser pane where the game is built, and apps on GitHub's machines. One marked visit marks all of that browser's visits. The admin can mark or unmark anyone, and the foot of People lists what was left out.
+- **Also:** link codes in `src/core/links.js`, races in `src/game/race-tally.js`, deletion in `Web/Erase.cs`. Count people by `person_id`.
+
+## #498 is live since 4:17 PM Pacific on 16 December. Check
 
 1. The server restarted and `/healthz` answers.
 2. Analytics, People: the list is shorter, and "Left out as testing" holds nobody real.
@@ -19,7 +22,7 @@ Finished on 16 December 2026 with #498, `claude/one-person`. Start with `docs/an
 ## Not done
 
 - The iCloud id from the Apple apps (built on `claude/pf-apple-system`). After "Delete my data", the app must make a new id and not take the old one back from another device. `tally.js` merges device fields, so an id that is gone must be dropped there.
-- A label for people who came by a Game Center invitation. Without it they show as "Not recorded".
+- A label for people who came by a Game Center invitation (`how: 'gamecenter'`, `JoinedHow` in `Pages/Admin/Analytics.Network.cs`). Without it they show as "Not recorded".
 - Adding the game to the Home Screen on a real iPhone, and whether it joins the browser it came from.
 
 ## Roger's wishes

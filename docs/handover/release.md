@@ -37,3 +37,9 @@ The combined Mac suite passed through platform-check. The phone handoff check mi
 The physical iPhone test is still required for 1.0.0. Test an online Datacenter Dash race and a rematch, white drift smoke, and personal music during play. If it closes, reopen the app once to recover the previous session when statistics are enabled. Leave all App Store decisions with the owner.
 
 Build 1719 from 338bdd7e is valid and in internal beta testing for iOS (iPhone and iPad) and macOS. This entry registers both under their shared TestFlight number. No store builds selected, submitted, or released. The follow-up changes the compatibility list, this log, and a picture only. The server version stays at 338bdd7e.
+
+## TestFlight 1780
+
+- [#507](https://github.com/OkGoDoIt/Billionaire-Kart/pull/507) is live at [44966760](https://github.com/OkGoDoIt/Billionaire-Kart/commit/4496676035bac07c197c9a5ae9bad79a84d10ba6). The iPhone and iPad build and the separate Mac build passed Apple processing. Both use race 096146514c5162.
+- The live film was visible and moving at the three checked sizes. The title, menu, and phone-controller action drew without page errors. Check Datacenter Dash online on a real iPhone, including a rematch and resuming after an interruption.
+- This follow-up keeps the shipped build available when the race version changes. Confirm the new web stamp, the accepted list, and the pinned race after deployment. No new game code, server restart, or App Store submission.

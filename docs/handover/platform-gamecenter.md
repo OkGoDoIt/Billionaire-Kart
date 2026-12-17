@@ -8,6 +8,7 @@ A failed best time survives a restart and waits for its player. Successful onlin
 
 - `node apps/apple/scripts/gamekit.mjs --check` passed with 32 achievements, 990 points, and 13 boards. The store resources link the right 13 challenges and leaderboards to Time Trial. Both activity images and all 13 challenge images were present in the local art directory.
 - The [before and after captures](../../screenshots/pr-gamecenter/) show the Time Trial results and Records in phone, tablet, and desktop layouts. These are synthetic examples from the feature branch.
-- Mac tests and local platform checks are pending on the combined changes. Real Apple accounts are needed to verify Apple’s sheets, the access point, challenge attempts, and joining a friend from the Games app while running or closed.
+- At d0fdf3c8, the Mac test target passed 52 tests, including nine for Game Center. `node tools/platform-check.mjs --only gamecenter` passed on a local test server. The phone and desktop checks exercised both buttons, all 13 boards, and slower attempts. Separate cases covered later sign-in, partially configured challenges, opening links, and successful and failed data deletion. No page errors were reported.
+- Real Apple accounts are needed to verify Apple’s sheets, the access point, challenge attempts, and joining a friend from the Games app while running or closed.
 
 No store submission or real account testing was performed for this change.

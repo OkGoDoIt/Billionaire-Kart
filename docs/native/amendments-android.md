@@ -48,5 +48,5 @@ yet: Play Games needs the ids that a Play Console account gives, and the other p
   (Doze), the question once a minute is put off, so a notice can then come late.
 - **An update without a question** needs Android 12, the player's one-time permission to install, and that this app put in the version that is
   running. So the first update always asks, and later ones come in while the game is off the screen.
-- **The name** (`BKShell.suggestedName`) comes from the device's name when that begins with an owner ("Sam’s Galaxy S24"). Android gives the owner's own
-  name only with the contacts permission.
+- **First name** is an optional local choice when editing a room name. The app reads a first name from a possessive device name only
+  in response to `identity.firstName`. No contacts access, automatic room name, or name on the shell snapshot.

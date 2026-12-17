@@ -3,7 +3,7 @@
 import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice } from '../ui/touch.js';
-import { keyboardBindings } from '../core/keyboard.js';
+import { keyboardBindings, readLayout } from '../core/keyboard.js';
 import { Save, trialKey } from '../core/save.js';
 import { Menus } from '../ui/menus.js';
 import { handleInstallAction, takeRoom, announceApp } from '../ui/install.js';
@@ -15,16 +15,17 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, share, savedChoice } from '../core/tally.js';
+import { track, context, whenLeaving, share, savedChoice, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
-import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
+import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
-import { smallScreen } from '../platform/device.js';
+import { smallScreen, hasKeyboard } from '../platform/device.js';
 import { Haptics } from '../platform/haptics.js';
 import { Services } from '../platform/services.js';
 import { installBring } from '../ui/bring.js';
+import { keepCup, dropCup, keptCup, cupNow, watchRoom, roomBefore } from './resume.js';
 
 /* The online protocol this build speaks (the same number as PROTO in src/net/conn.js, which is only loaded on demand). */
 const ONLINE_PROTO = 1;
@@ -46,10 +47,10 @@ export class App {
     this.gfx.onStruggle = () => { const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.gfx.qualityName); if (this.save.settings.quality === 'auto' && !quality && i >= 0 && i < order.length - 1) { this.autoQuality = order[i + 1]; this.gfx.scale = 1; this.gfx.applyQuality(this.autoQuality, { live: true }); track('quality_drop', { from: order[i], to: order[i + 1], track: this.session?.config.trackId, attract: this.attract }); } };
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
-    whenLeaving(() => ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
+    whenLeaving(() => this.pad ? { screen: 'pad' } : ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
     watchPicture(this, canvas);
     this.input = new Input();
-    this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
+    this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds); readLayout();
     this.menus = new Menus(this);
     // what the apps add (src/platform/): device haptics, game services, and the confirm screen for brought-in progress
     this.haptics = new Haptics(this);
@@ -64,14 +65,15 @@ export class App {
     this.input.onMenu = (a, d) => this.onMenu(a, d);
     this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = (device, code) => this.menus.screen?.spec.name === 'join' && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
-    this.input.onAnyInput = () => this.audio?.unlock?.();
+    this.input.onAnyInput = () => { if (!this.pad) this.audio?.unlock?.(); };
     this.padsLost = [];   // local players whose controller dropped out mid-race (#353)
     this.input.onPadLost = i => this._padLost('pad' + i);
     this.input.onPadFound = i => this._padFound('pad' + i);
-    try { if (sessionStorage.getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded with phones paired: they carry on
+    try { if ((P.native ? localStorage : sessionStorage).getItem('bk-pad-screen')) this.openPhones(); } catch { /* no storage */ }   // this page was reloaded, or the app started again, with phones paired: they carry on (STORE in src/pad/screen.js)
     // sound may only start from a gesture, and which gestures count differs by browser: listen for all of them
-    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => this.audio?.unlock?.(), { passive: true, capture: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!P.has('audioMix') && !this.blurred) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
+    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (!this.pad) this.audio?.unlock?.(); }, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio?.suspend?.(); else if (!this.pad && !P.has('audioMix') && !this.blurred) this.audio?.resumeIfAllowed?.(); });   // (that app first says whether something else is playing, then 'resume')
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && (this._raceAwake || this.input.phones?.busy)) this.keepAwake(); });   // a browser lets its wake lock go when the page is hidden
     this.input.onHeld = () => this._turnScreen();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this._pauseRacing(); });
     // inside an app (none of these fire in a browser): the app going to the background, losing focus, or covered by
@@ -86,8 +88,8 @@ export class App {
       if (!(d.reason === 'headphones' && this.session?.net)) this._pauseRacing();
       this.audio?.suspend?.(); this.input.stopRumble();
     });
-    P.on('resume', d => { if (d.reason === 'blur') this.blurred = false; if (!this.blurred) this.audio?.resumeIfAllowed?.(); });
-    P.on('back', () => this.onMenu('back', 'kb'));
+    P.on('resume', d => { if (d.reason === 'blur') this.blurred = false; if (!this.pad && !this.blurred) this.audio?.resumeIfAllowed?.(); });
+    P.on('back', () => (this.pad ? this.pad.back() : this.onMenu('back', 'kb')));
     if (P.has('window')) P.window.get();   // a desktop app may start in full screen: the full-screen key starts from the truth
     this.applySettings(true);
     this._motionStart();
@@ -103,7 +105,7 @@ export class App {
     window.launchQueue?.setConsumer?.(p => {
       const url = p?.targetURL, wasFirst = firstLaunch; firstLaunch = false;
       if (!url || (wasFirst && url === bootUrl)) return;
-      const room = new URL(url).searchParams.get('room');
+      const room = roomOf(url);
       if (room) this.openRoomLink(room);
     });
     // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);
@@ -112,6 +114,15 @@ export class App {
     const claim = () => { if (P.edition !== 'store') announceApp(); takeRoom().then(room => { if (room) this.openRoomLink(room); }); };
     claim();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
+    watchRoom(this);
+  }
+
+  /** Once the title is up (src/main.js): straight back into the online room this player was in when the game was closed, as
+      long as the server still holds the seat. `asked`: the address, or the app, asks for something else. */
+  comeBack(asked) {
+    const room = roomBefore();
+    if (!room || asked || P.openedByLink || /[?&](room|c)=/.test(location.search)) return;
+    this.menus.reset('main'); this.goOnline({ room, back: true });
   }
 
   /** Share play statistics, the App Store edition's switch in Options (src/core/tally.js). */
@@ -158,6 +169,7 @@ export class App {
       // Clamped both ways. The frame clock can step backwards (a GPU process restart, a tab frozen and restored, and the
       // very first frame, whose timestamp can predate `last`); a negative step would put the simulation in debt (#103).
       const dt = Math.max(0, Math.min(MAX_FRAME_TIME, (now - last) / 1000)); last = now;
+      if (this.pad) { requestAnimationFrame(frame); return; }   // this phone is a controller for another screen: the game under it stands still
       const began = performance.now();
       this.inputs = this.input.poll(dt);
       if (this.staging) { /* the next scene is being made (_stage): nothing is drawn until it is whole */ }
@@ -310,12 +322,36 @@ export class App {
   canPair() { return hasServer() && (this.onlineState === 'ok' || this.onlineState === 'old'); }
   /** Phones as controllers (src/pad/screen.js), fetched the first time they are wanted: opens a code for them to join with. */
   openPhones() { return (this._phones ||= import('../pad/screen.js').then(m => new m.Phones(this))).then(p => p.open()); }
+  /** This phone, in the app, is a controller for another screen now (src/pad/app.js): a /pad/ link brought its code. What was
+      on this screen waits under it and is there again afterwards, a race of its own paused. False while the player is in an
+      online room, which waits for nobody. */
+  openPad(code) {
+    if (this.online?.room || this.session?.net || this.input.phones?.ids().length) return false;
+    if (this.pad) { this.pad.join(code); return true; }
+    const s = this.session;
+    if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();
+    this.pad = { join: c => { code = c; }, back() {} };   // until it is there
+    this.audio?.suspend?.(); this.input.stopRumble(); controller(true);
+    const close = () => {
+      this.pad = null; controller(false); if (!document.hidden && !this.blurred) this.audio?.resumeIfAllowed?.(); this._turnScreen(); this.keepAwake(); P.chrome(this._racing); this.services.refreshState();
+    };
+    import('../pad/app.js').then(m => { this.pad = m.showPad(this, code, close); }).catch(() => close());
+    return true;
+  }
+  /** Somebody can still come into this game with a phone, for its next race: there is a place, and a next race to be in. */
+  canAddPhone() {
+    const f = this.flow, s = this.attract ? null : this.session;
+    return this.canPair() && !s?.net && !f.challenge && f.mode !== 'timetrial' && !!f.racers?.length && f.racers.length + (this.input.phones?.waiting().length || 0) < 4;
+  }
+  /** What one local player is called: the name typed on their phone, or ''. */
+  playerName(i) { return this.input.phones?.nameOf(this.flow.devices?.[i]) || ''; }
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
   _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
       (Android's, in full screen), while tilt steers, because then the phone is turned like a wheel; and on a phone that is
       held sideways, because the system's rotation lock would show the race upright there. */
   _turnScreen() {
+    if (this.pad) return;
     const held = smallScreen() ? this.input.heldSideways : null;
     P.orientation(this._racing && (this.save.settings.tilt || held) ? 'landscape' : 'any', held === false);
   }
@@ -369,7 +405,10 @@ export class App {
   }
 
   /** Keep the screen awake while racing (phones dim otherwise, especially with tilt steering). */
-  _wake(on) { return P.keepAwake(on); }   // the browser's wake lock, or the app's (which, unlike the browser's, is never let go by itself)
+  _wake(on) { this._raceAwake = !!on; return this.keepAwake(); }   // the browser's wake lock, or the app's (which, unlike the browser's, is never let go by itself)
+
+  /** A race, or phones that are being played with (Phones.busy): a screen that only hears from phones would think nobody is there. */
+  keepAwake() { if (!this.pad) return P.keepAwake(!!this._raceAwake || !!this.input.phones?.busy); }
 
   /** Checker wipe: cover the screen, swap the scene, reveal. */
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
@@ -408,7 +447,7 @@ export class App {
   /** The first title will go on by itself: in an app nothing waits for a tap, sound included. Not where a controller or a
       remote drives, whose press says which one it is (a TV, a Steam Deck, a controller that is connected), and not for a
       link, which may have something to ask there. */
-  get titlePasses() { return P.native && !this.titled && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
+  get titlePasses() { return P.native && !this.titled && !this.pad && !P.openedByLink && ['phone', 'tablet', 'desktop'].includes(P.form) && !this.input.hasPad(); }
   /** The first title has been drawn (src/main.js). */
   titleUp() {
     const title = this.menus.screen;
@@ -511,13 +550,14 @@ export class App {
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
     const f = this.flow; this.gp = null; this.input.phones?.lineup();
+    if (f.mode === 'timetrial') { this.save.data.last.trialTrack = trackId; /* (a field of `last` that the save only carries) */ this.save.write(); this.onShortcuts?.(); }
     this._race({ trackId, cc: f.cc || this.save.data.last.cc, level: f.level || 'normal', players: this._players(), mode: f.mode === 'timetrial' ? 'timetrial' : 'race' });
   }
   /** A friend's challenge (ui/challenge.js), once the racer is picked: its track, or its cup. */
   startChallenge() { const c = this.flow.challenge; if (c.mode === 'cup') this.startCup(c.cupDef); else this.startSingle(c.trackDef.id); }
   startCup(cup, grid = null) {
     if (this._askFlick(() => this.startCup(cup, grid))) return;
-    if (!grid) this.input.phones?.lineup();
+    if (!grid) { this.gp = null; this.input.phones?.lineup(); }
     const f = this.flow, tracks = cupTracks(cup), humans = f.racers.map(id => RACER_BY_ID[id]);
     const rivals = grid || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
     const field = [...rivals, ...f.racers];
@@ -528,7 +568,41 @@ export class App {
   }
   _gpRace() {
     const g = this.gp;
+    keepCup(this, false); this.onShortcuts?.();
     this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, `${g.cup.name} · Race ${g.index + 1} of ${g.tracks.length}`);
+  }
+  /** Go on with the cup that was under way when the game was closed or left (src/game/resume.js): the standings as they
+      were, and the race that was interrupted from its grid again. Players who shared the screen take their places first
+      (the Join screen), unless all of them are there. False when there is no such cup. */
+  continueCup() {
+    const c = keptCup();
+    if (!c) return false;
+    const M = this.menus, n = c.racers.length;
+    if (M.screen?.spec.name === 'title') M.reset('main');
+    this.flow = { mode: 'gp', players: n, racers: [...c.racers], devices: n > 1 ? [...c.devices] : ['any'], cc: c.cc, level: c.level };
+    const ch = c.challenge;
+    if (ch && ch.cup === c.cup.id && Number.isFinite(ch.points)) this.flow.challenge = { ...ch, cupDef: c.cup };
+    const there = d => (d.startsWith('phone') ? this.input.phones?.seat(d) : d.startsWith('pad') ? this.input.pads().includes(d) : d.startsWith('kb') && hasKeyboard());
+    if (n === 1 || (new Set(c.devices).size === n && c.devices.every(there))) this.resumeCup(c);
+    else { this.gp = this._cupOf(c, c.grid); M.open('join', { n, cup: c }); }   // (the phones see a cup under way: everybody keeps their racer)
+    return true;
+  }
+  /** The kept cup's next race, or its final standings when all have been run. A player who is not here any more (no device)
+      leaves their racer to the CPU. */
+  resumeCup(c) {
+    if (this._askFlick(() => this.resumeCup(c))) return;
+    const f = this.flow, here = f.devices.map(d => !!d), grid = [...c.grid, ...f.racers.filter((_, i) => !here[i])];
+    f.racers = f.racers.filter((_, i) => here[i]); f.devices = f.devices.filter(Boolean); f.players = f.racers.length;
+    if (f.devices.length === 1) f.devices = ['any'];
+    this.gp = this._cupOf(c, grid);
+    track('cup_resume', { cup: c.cup.id, race: c.next + 1, cc: c.cc, players: f.players });
+    if (c.raced) this.gpNext(); else { this.input.phones?.lineup(); this._gpRace(); }
+  }
+  _cupOf(c, grid) { return { cup: c.cup, tracks: c.tracks, index: c.index, grid, totals: c.totals, places: c.places, order: c.order || null, cc: c.cc, level: c.level }; }
+  /** For the icon menus of the apps (shortcuts.state in docs/native/architecture.md): the cup to continue, and the last Time Trial. onShortcuts() is called when either changes. */
+  shortcuts() {
+    const c = cupNow(), last = this.save.data.last, t = TRACK_BY_ID[last.trialTrack];
+    return { cup: c && { title: c.title, race: c.race, races: c.races }, track: t ? { id: t.id, name: t.name, best: this.save.bestFor(t.id, trialKey(last.trialCc))?.race ?? null } : null };
   }
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
       and start the race when it is in, unless the player has moved on to something else. */
@@ -559,7 +633,7 @@ export class App {
   _race(config, cupLine = '') {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
     this._note(null);
-    this.lastConfig = config; this.lastCupLine = cupLine;
+    this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
     step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players?.length, tv: config.auto || undefined });   // the trail: from here the next race is being made
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(async () => {
@@ -591,10 +665,12 @@ export class App {
   }
   /* Run the finished cup again from race 1: same cup, class, level, racer picks, and rival grid; the
      standings start empty. The recorded result in the save is untouched — a better run replaces it. */
-  restartCup() { const g = this.gp; if (g) this.startCup(g.cup, g.grid); }
-  backToRacers() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); return up; }); }
+  restartCup() { const g = this.gp; if (g) { this.input.phones?.lineup(); this.startCup(g.cup, g.grid); } }
+  /** Out of a race, its results, or a cup. A cup with a race behind it can be gone on with later (Continue cup). */
+  _leave() { if (this.gp && !this.gp.index && !keptCup()?.raced) dropCup(); this.gp = null; this.flow.raced = false; this.input.phones?.settle(); this.onShortcuts?.(); }
+  backToRacers() { this._leave(); this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); return up; }); }
   backToTracks() { if (P.native) this._wake(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('tracks'); return up; }); }
-  quitToMenu() { this.gp = null; this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); return up; }); }
+  quitToMenu() { this._leave(); this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); return up; }); }
 
   /* ---------- pause ---------- */
   /** Nobody is at the game any more: a race that is being driven stops here. */
@@ -629,6 +705,7 @@ export class App {
       for (const r of results) { const id = r.racer.id; g.totals[id] = (g.totals[id] || 0) + (GP_POINTS[r.rank - 1] || 0); (g.places[id] ||= [])[g.index] = r.rank; }
       g.order = results.map(r => r.racer.id);
       gp = { totals: g.totals, index: g.index, count: g.tracks.length, last: g.index === g.tracks.length - 1 };
+      keepCup(this, true); this.onShortcuts?.();
     }
     for (const h of session.huds) h.setVisible(false);
     session.touch?.setVisible(false); this._lockLandscape(false);
@@ -661,13 +738,14 @@ export class App {
   }
   gpNext() {
     const g = this.gp; if (!g) return;
-    if (g.index < g.tracks.length - 1) { g.index++; this._gpRace(); return; }
+    if (g.index < g.tracks.length - 1) { g.index++; this.input.phones?.lineup(); this._gpRace(); return; }
     // final standings and podium
     const standings = this.cupStandings();
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);
     const best = Math.min(...playerRanks), bestPts = standings[best - 1].points, stars = cupStars(best, bestPts, g.tracks.length);
     this.save.recordCup(g.cup.id, g.cc, best, bestPts, stars);
     this.services?.cupDone();
+    dropCup(); this.onShortcuts?.();
     track('cup_end', { cup: g.cup.id, cc: g.cc, level: g.level, players: playerRanks.length, rank: best, points: bestPts, stars });
     this.menus.close();
     this.transition(() => {

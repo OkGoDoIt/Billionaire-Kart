@@ -155,6 +155,7 @@ if (q.get('view') === 'kart') {
   // game at / (a room, a challenge, a track) takes the game's address, so a reload comes back to the game.
   history.replaceState(history.state, '', (location.pathname === '/' && P.mode !== 'bundled' && hasServer() ? '/play' : location.pathname) + (q.size ? `?${q}` : '') + location.hash);
   keepAddress(go?.room);
+  app.comeBack(go || race || racer);
   markAddress();
   startPaste(app);   // a friend's message, pasted, opens their room
   if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar

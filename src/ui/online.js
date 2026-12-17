@@ -763,7 +763,8 @@ export class Online {
       if (controller) {
         // Stay on this origin: the app has its own controller, and only the four letters come from the QR.
         if (this.app.input.phones?.ids().length) { say('Disconnect your phone controllers first.'); return; }
-        location.replace('/pad/#' + c);
+        if (P.native) { if (this.app.openPad(c)) { text = ''; draw(); } else say('Leave the race first.'); }
+        else location.replace('/pad/#' + c);
         return;
       }
       if (c === this.room?.code) { say('That’s your own room.'); stale = true; draw(); return; }

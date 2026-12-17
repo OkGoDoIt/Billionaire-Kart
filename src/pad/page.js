@@ -1,12 +1,11 @@
-import { scriptFault } from '../core/fault.js';
-/* What a phone shows while it is a controller: one view for each thing the screen says is going on (PadPhone's
+/* showPad(): what a phone shows while it is a controller, on the page a QR code opens (src/pad/main.js) and inside our app
+   (src/pad/app.js): one view for each thing the screen says is going on (PadPhone's
    state.game, made by `_picture` in src/pad/screen.js). A view is built when it changes; what moves inside it (place,
    item, the count) is updated in place, so a thumb never loses the control under it. Styles: styles/pad.css. */
 import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
 import { ordinalSuffix } from '../core/util.js';
 import P from '../platform/platform.js';
-import { notify } from '../platform/bridge.js';
 
 const COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];   // PLAYER_COLORS in src/ui/menus.js
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k); return e; };
@@ -17,18 +16,27 @@ const out = text => h('h1', 'pad-out', text);
 const btn = (label, act, cls = '') => { const b = h('button', 'btn ' + cls, h('span', 'btn-label', label)); b.onclick = act; return b; };
 const named = (b, label, act) => { b.setAttribute('aria-label', label); b.onclick = act; return b; };
 const back = act => h('div', 'pad-back', named(h('button', 'back', svg(CHEVRON.left)), 'Back', act));
+const NAME = 16;   // characters, as in a friends' room
 const logo = () => h('div', 'logo', h('div', 'logo-top', 'BILLIONAIRE'), h('div', 'logo-main', ...'KART'.split('').map(c => h('span', '', c))));
 
+const PHONE = '<svg viewBox="0 0 30 20" aria-hidden="true"><rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // KINDS.phone in src/ui/join.js
 const SETTLE_MS = 500;
-let view = '', el = document.querySelector('.pad'), ahead = null, picking = false, looking = null, leaving = false, shownLost = 0;
-const phone = window.BKPad = new PadPhone({ onChange: draw });
-const me = () => { const g = phone.state.game, r = phone.state.roster.find(x => x[0] === g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
-/* The website also has the App Store portraits. A native controller has its own edition's portraits in the bundle. */
-const picture = path => (P.mode !== 'bundled' && phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
+
+/** el: the `.pad` element that is there now; views take its place. code: the screen's, or null to ask for one.
+    name, onName(name): what this player is called, and the way to keep it. onCode(code): another screen was joined.
+    onEnd(): a place was given up. home(): the way back to the game this runs inside, if it does.
+    names: that game's own words, { racer(id), item(id) }, used in place of the screen's: the App Store's edition has its own.
+    input, haptics: that game's. Returns { phone, join(code), ended(), back(), close() }. */
+export function showPad({ el, code = null, name = '', onName = () => {}, onCode = () => {}, onEnd = () => {}, home = null, names = null, input = null, haptics = null }) {
+let view = '', ahead = null, picking = false, looking = null, leaving = false, naming = false, shownLost = 0;
+const phone = window.BKPad = new PadPhone({ onChange: draw, input, haptics, name });
+const racerOf = id => names?.racer(id) || phone.state.roster.find(x => x[0] === id);
+const me = () => { const g = phone.state.game, r = racerOf(g.racer); return { p: g.p || 1, id: g.racer, name: r?.[1] || '', color: r?.[2] || '#333' }; };
+/* A game from the App Store has its own portraits. The website keeps a copy of them beside the normal ones; inside our app the portraits are its own. */
+const picture = path => (P.mode !== 'bundled' && !names && phone.state.store && path.startsWith('assets/portraits/') ? 'editions/store/files/' : '') + path;
 const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.src = picture(`assets/portraits/${id}.webp`); return i; };
 
 /* ---------- how a phone is composed: the racer's card, and the item in a place of its own ---------- */
-const PHONE = '<svg viewBox="0 0 30 20" aria-hidden="true"><rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // KINDS.phone in src/ui/join.js
 /** The seat the Join screen shows for this player: number, portrait, and name, and while racing the place. */
 const card = () => {
   const r = me(), kind = h('span', 'pad-kind'), face = portrait(r.id); kind.innerHTML = PHONE; face.className = 'pad-face';
@@ -40,11 +48,7 @@ const pad = (cls, ...kids) => { const r = me(), e = h('div', 'pad ' + cls, ...ki
 const rank = n => { const e = h('b', 'pad-rank pad-out', String(n), h('span', '', ordinalSuffix(n).toUpperCase())); e.dataset.r = n; return e; };
 
 /* ---------- views ---------- */
-const exit = () => {
-  if (phone.state.link !== 'ended') phone.leave();
-  location.replace(P.mode === 'bundled' ? '/?go=menu' : '/play?go=menu');
-};
-const plain = (...kids) => h('div', 'pad plain', back(exit), ...kids);
+const plain = (...kids) => h('div', 'pad plain', home && back(home), ...kids);
 const again = () => phone.join(phone.state.code);
 const ask = (title, note) => {
   const input = h('input', 'pad-code'), form = h('form', '', input, btn('Pair', null, 'go'));
@@ -52,6 +56,17 @@ const ask = (title, note) => {
   form.onsubmit = e => { e.preventDefault(); const c = codeFrom(input.value); if (c) go(c); else input.focus(); };
   return plain(out(title), note && h('p', '', note), form);
 };
+/** What the screen calls this player: asked for nowhere, changed here. */
+const nameView = () => {
+  const field = h('input', 'pad-code pad-called'), done = () => { if (!naming) return; naming = false; field.blur(); keep(field.value); draw(); }, form = h('form', '', field, btn('Done', null, 'go'));
+  // a search field, which Safari never offers the contact card for (src/ui/room-name.js)
+  Object.assign(field, { type: 'search', name: 'search', maxLength: NAME, value: phone.name, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' }); field.setAttribute('autocapitalize', 'words'); field.setAttribute('autocorrect', 'off'); field.setAttribute('aria-label', 'Your name');
+  field.dataset.ready = '';
+  field.addEventListener('keydown', e => e.stopPropagation());   // letters, not steering
+  form.onsubmit = e => { e.preventDefault(); done(); };
+  return h('div', 'pad plain called', back(() => { naming = false; draw(); }), out('Your name'), form);
+};
+const keep = text => { const to = [...text.replace(/\s+/g, ' ').trim()].slice(0, NAME).join(''); if (to === phone.name) return; phone.rename(to); onName(to); };
 const ENDED = {
   code: () => ask('Controller code'),
   room_code: () => plain(out('That’s a room code'), h('p', '', 'Join to race on this device.'),
@@ -68,21 +83,24 @@ const ENDED = {
 const beside = (...kids) => pad('aside', card(), h('div', 'pad-side', ...kids));
 const askLeave = () => { leaving = true; draw(); };
 const aside = (...kids) => { const e = beside(...kids); e.append(back(askLeave)); return e; };
+const rename = () => btn(phone.name ? 'Change name' : 'Add your name', () => { naming = true; draw(); el.querySelector('input').focus(); });
 const change = () => btn('Change racer', () => { picking = true; looking = null; draw(); });
 const acts = g => (g.acts || []).map((label, i) => btn(label, () => phone.say({ act: i }), i ? '' : 'go' + (label.length > 10 ? ' long' : '')));
+const first = g => g.first || 'Player 1';
 const VIEWS = {
   connecting: () => plain(logo(), out('Connecting…')),
   pick: g => {
     looking ||= g.racer;
     const choose = btn('', () => { picking = false; phone.say({ racer: looking }); phone.state.game.chosen = true; phone.state.game.racer = looking; draw(); }, 'go');
-    const tiles = phone.state.roster.map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
+    const tiles = phone.state.roster.map(r => racerOf(r[0]) || r).map(([id, name, color]) => { const t = h('button', 'racer-tile' + long(name) + (long(name) && !name.includes(' ') ? ' word' : ''), portrait(id), h('span', '', name)); t.style.setProperty('--rc', color); t.dataset.id = id; t.onclick = () => { looking = id; update(); }; return t; });
     const grid = h('div', 'pad-grid', tiles); grid.style.setProperty('--across', Math.ceil(tiles.length / 2));
     return pad('picking', h('div', 'pad-pick', h('header', '', back(askLeave), h('b', 'pad-out', `P${me().p}`), out('Pick your racer'), innerWidth > innerHeight && choose), grid, innerWidth <= innerHeight && choose));
   },
-  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? 'Waiting for Player 1 to start.' : 'Player 1 is choosing the next race.'), !g.fixed && change()),
+  wait: g => aside(g.acts ? acts(g) : (g.out || !g.lead) && h('p', '', g.out ? 'You’re in the next race.' : g.start ? `Waiting for ${first(g)} to start.` : `${first(g)} is choosing the next race.`), !g.fixed && change(), rename()),
+  name: nameView,
   done: g => {
     const won = g.rank === 1 && h('h2', 'pad-out', g.cup ? 'Champion!' : 'You win!');
-    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', 'Player 1 is choosing the next race.'), g.next && !g.fixed && change());
+    const e = aside(g.acts ? h('div', 'pad-won', rank(g.rank), won) : [rank(g.rank), won], g.acts ? acts(g) : g.next && !g.lead && h('p', '', `${first(g)} is choosing the next race.`), g.next && !g.fixed && change());
     e.querySelector('.pad-side').classList.add(g.acts ? 'won' : 'told');
     return e;
   },
@@ -107,23 +125,25 @@ const lost = () => h('div', 'pad-ask', out('Reconnecting…'), driven(phone.stat
 /** Which view this state asks for, whether the link is down, and, in a race, the question that stands in front of it. */
 function choose(s) {
   const g = s.game;
-  if (s.link === 'ended') { picking = leaving = false; if (P.fullscreen.isOn()) P.fullscreen.set(false); return [ENDED[s.why] ? s.why : 'ended']; }
+  if (s.link === 'ended') { if (view && !ENDED[view.split('|')[0]]) onEnd(); picking = leaving = naming = false; return [ENDED[s.why] ? s.why : 'ended']; }
   if (!g.phase || !s.roster.length) return ['connecting'];
   const free = g.phase === 'menu' || g.phase === 'done', away = s.link !== 'on' || !s.screen;
   if (!free || g.fixed) picking = false;
+  if (!free) naming = false;
   if (!free && !g.paused) leaving = false;   // somebody else pressed Resume: the race is on again
   // a moment without the link is nobody's business: the card waits for half a second
   if (!away) shownLost = 0; else if (!shownLost) { shownLost = Date.now(); setTimeout(() => draw(), 520); }
   const over = away && Date.now() - shownLost >= 500;
   if (!free) return ['road', over, leaving ? 'leave' : g.paused ? 'paused' : ''];
-  const name = leaving ? 'leave' : picking ? 'pick' : g.phase === 'done' ? 'done' : !g.chosen && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
-  return [name, over];
+  const name = leaving ? 'leave' : naming ? 'name' : picking ? 'pick' : g.phase === 'done' ? 'done' : !g.chosen && !g.fixed ? 'pick' : g.nav ? 'nav' : 'wait';
+  return [name, over && name !== 'name'];   // (a name can be typed without the screen)
 }
 
 function draw(s = phone.state) {
   const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
+  if (name === 'name' && view.startsWith('name|')) return;   // nothing moves under the keyboard
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
+  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank, s.roster.length].join('|');
   if (key !== view) {
     view = key;
     P.chrome(name === 'road' && !front);
@@ -148,11 +168,12 @@ function update() {
   const g = phone.state.game;
   if (el.classList.contains('picking')) {
     const taken = g.taken || {}; if (taken[looking]) looking = g.racer;
+    const not = id => g.only && !g.only.includes(id);   // within a cup: only a rival can be taken over
     for (const t of el.querySelectorAll('.racer-tile')) {
-      const by = taken[t.dataset.id]; t.disabled = !!by; t.classList.toggle('taken', !!by); t.classList.toggle('sel', t.dataset.id === looking);
+      const by = taken[t.dataset.id]; t.disabled = !!by || not(t.dataset.id); t.classList.toggle('taken', t.disabled); t.classList.toggle('sel', t.dataset.id === looking);
       let chip = t.querySelector('em'); if (by && !chip) t.append(chip = h('em')); if (!by) chip?.remove(); else { chip.textContent = `P${by}`; chip.style.background = COLORS[by - 1]; }
     }
-    el.querySelector('.btn-label').textContent = `Choose ${phone.state.roster.find(x => x[0] === looking)?.[1] || ''}`;
+    el.querySelector('.btn-label').textContent = `Choose ${racerOf(looking)?.[1] || ''}`;
     return;
   }
   if (!el.classList.contains('road')) return;
@@ -167,7 +188,7 @@ function update() {
   box.classList.remove('pop'); if (came || g.count) { void box.offsetWidth; box.classList.add('pop'); }
   for (const e of el.querySelectorAll('.pad-uses, .pad-count, .pad-said')) e.remove();
   if (g.count) box.append(h('b', 'pad-count pad-out', String(g.count)));
-  if (g.item) { img.src = art(g.img); el.append(h('div', 'pad-said pad-out', g.say)); if (g.uses) box.append(h('b', 'pad-uses pad-out', `×${g.uses}`)); }
+  if (g.item) { img.src = art(g.img); el.append(h('div', 'pad-said pad-out', names?.item(g.item) || g.say)); if (g.uses) box.append(h('b', 'pad-uses pad-out', `×${g.uses}`)); }
   clearInterval(rolling);
   if (box.classList.contains('rolling')) { const turn = () => { if (!box.isConnected) return clearInterval(rolling); const all = phone.state.rolls; img.src = art(all[(at0 = (at0 + 1 + Math.floor(Math.random() * 3)) % all.length)]); }; turn(); rolling = setInterval(turn, 70); }
 }
@@ -175,62 +196,25 @@ let rolling = 0, at0 = 0;
 const art = name => picture(`assets/items/${name}.webp`);
 
 /* ---------- start ---------- */
-/* On Android a slide from the side of the screen is Back, and steering starts there. In full screen such a slide goes to the
-   game, until the system shows its bars again: then one more ends full screen. So every touch that ends asks for it again
-   (a browser allows that only then), and one Back after that finds an entry of our own and stays on the page. An iPhone
-   has neither the problem nor the means. */
-if (!P.native && P.os === 'android') addEventListener('pointerup', () => {
-  if (phone.state.link === 'ended') return;
-  if (!history.state?.pad) history.pushState({ pad: true }, '');
-  if (P.fullscreen.supported && !P.fullscreen.isOn()) P.fullscreen.set(true);
-});
 const root = document.documentElement.style, size = () => { root.setProperty('--r', thumbTravel() + 'px'); if (view) draw(); };
 addEventListener('resize', size); size();
-document.addEventListener('contextmenu', e => e.preventDefault());
-function go(code) { if (codeFrom(location.hash) !== code) history.replaceState(history.state, '', location.pathname + '#' + code); picking = leaving = false; looking = null; phone.join(code); }
-const opened = () => { const c = codeFrom(location.hash), s = phone.state; if (!c) { if (s.link === 'ended') { s.why = 'code'; draw(); } } else if (c !== s.code || s.link === 'ended') go(c); };
-addEventListener('hashchange', opened);   // another code scanned into the same tab
-P.state({ screen: 'controller' });
-P.backHandling(true);
-P.on('back', () => {
-  if (leaving) { leaving = false; draw(); }
-  else if (phone.state.link === 'ended' || !phone.state.game.phase) exit();
-  else if (el.classList.contains('road') && !ahead) phone.press('pause');
-  else if (el.classList.contains('nav')) phone.press('back');
-  else askLeave();
-});
-opened();
-notify('app.ready');
-
-/* ---------- statistics (docs/analytics.md) ---------- */
-/* That this phone was a controller for that screen: two people in one room. Asked for once it has a seat, so joining waits for nothing. */
-let told = null, faults = 0;
-// This is a top-level app page, too. Honor the saved switch before reporting anything, even when
-// web storage was cleared. Native failures go through the same queue as the game.
-const begin = async () => {
-  globalThis.BKTallyPage = 'pad';
-  const tally = await import('../core/tally.js');
-  if (P.mode === 'bundled') {
-    // Save.reconcile needs the same merge as the main page, even with empty web storage.
-    await import('../moved.js');
-    const { Save } = await import('../core/save.js');
-    tally.savedChoice(new Save().settings.statistics);
-    tally.askApp();
-  }
-  return tally;
+const still = e => e.preventDefault();
+document.addEventListener('contextmenu', still);
+function go(code) { onCode(code); picking = leaving = naming = false; looking = null; phone.join(code); }
+/** The device's own Back, inside an app: what the button on the view does, and in a race a pause. */
+function backOut() {
+  const s = phone.state, g = s.game;
+  if (s.link === 'ended' || !g.phase) return home?.();
+  if (leaving || naming || (picking && g.chosen)) { leaving = naming = picking = false; return draw(); }
+  if (g.phase === 'race' || g.phase === 'intro') { if (!g.paused) return phone.press('pause'); }
+  else if (g.nav) return phone.press('back');
+  leaving = true; draw();
+}
+if (code) go(code); else { phone.state.why = 'code'; draw(); }
+return {
+  phone, join: c => { if (c !== phone.state.code || phone.state.link === 'ended') go(c); }, back: backOut,
+  /** The code is gone from the address: ask for one, unless a place is held. */
+  ended() { const s = phone.state; if (s.link === 'ended') { s.why = 'code'; draw(); } },
+  close() { removeEventListener('resize', size); document.removeEventListener('contextmenu', still); clearInterval(rolling); phone.dispose(); ahead?.remove(); return el; },
 };
-const nativeVisit = P.native ? begin().catch(() => null) : null;
-// until then a fault of this page goes by itself, with no visit to belong to (docs/problems.md)
-const fault = (message, error, event) => {
-  if (nativeVisit || P.edition === 'store' || told || faults++ >= 3) return;
-  const at = Date.now();
-  fetch('/api/problem', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sent: at, list: [{ id: at.toString(36) + Math.random().toString(36).slice(2, 10), n: 'error', t: at, p: { ...scriptFault(message, error, event), on: 'pad' } }] }) }).catch(() => {});
-};
-addEventListener('error', e => { if (e.message) fault(e.message, e.error, e); });
-addEventListener('unhandledrejection', e => fault(e.reason?.message ?? e.reason, e.reason));
-const tell = setInterval(() => {
-  const { link, code } = phone.state;
-  if (link !== 'on' || !code || code === told) return;
-  told = code;
-  (nativeVisit || begin()).then(tally => tally?.track('page', { name: 'pad', pad: code })).catch(() => clearInterval(tell));
-}, 3000);
+}

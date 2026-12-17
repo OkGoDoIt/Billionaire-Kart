@@ -1,4 +1,4 @@
-import { describePadBind, padFamily } from '../core/input.js';
+import { describePadBind, padFamily, gamepads } from '../core/input.js';
 import { keyName } from '../core/keyboard.js';
 import { loopDelta } from '../core/util.js';
 import { handheldWord } from './touch.js';
@@ -24,7 +24,7 @@ export class DrivingGuide {
     // a phone as a controller has the touch controls
     if (device.startsWith('phone')) return { profile: 'touch', touch: true, gas: 'Hold right', steer: 'Slide left thumb', item: 'Tap left', drift: 'Steer sharply', trick: 'Flick your phone' };
     if (device.startsWith('pad')) {
-      const pad = navigator.getGamepads?.()[+device.slice(3)];
+      const pad = gamepads()[+device.slice(3)];
       if (pad?.connected) family = padFamily(pad.id, pad.index);
       else if (assigned === 'any') device = 'kb';
       else return null;
@@ -36,7 +36,7 @@ export class DrivingGuide {
     if (device === 'kb' && !hasKeyboard()) {
       // the kart accelerates by itself (RaceSession#_remoteGas), and no button of a remote drifts or tricks
       if (assigned === 'any' && i.remoteAlone()) return { profile: 'remote', auto: true, gas: '', steer: 'Left or Right', item: 'Select' };
-      const pad = [...(navigator.getGamepads?.() || [])].find(p => p?.connected);
+      const pad = gamepads().find(Boolean);
       if (!pad || assigned !== 'any') return null;
       family = padFamily(pad.id, pad.index);
     }

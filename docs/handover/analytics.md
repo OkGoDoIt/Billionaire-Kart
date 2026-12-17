@@ -49,7 +49,7 @@ Easy to scan, and good on a phone. Nobody joined wrongly. No test traffic in the
 
 ## Traps
 
-- **`track` is two things.** Many game files have a local `track`, the race track, which hides the function that records. That crashed the results screen once, and only `tools/platform-check.mjs` caught it. Wait for that check after changing a screen.
+- **`track` is two things.** Many game files have a local `track`, the race track, which hides the function that records. That crashed the results screen once, and only `tools/platform-check.mjs` caught it. Run that check locally after changing a screen.
 - **Screens lie.** Safari can report a made-up 414 by 896 screen; `Devices.Screen` reads the page's width instead. A phone on mobile data can be placed in another state, so `Roams` keeps that from counting against a match.
 - **A headless Chrome drops its user agent** in the last report as the page closes, and so marks its own visit as a test.
 - **Visits that only read the front page** have `opened` false. They count as arriving and not as playing.

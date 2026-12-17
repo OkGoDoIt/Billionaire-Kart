@@ -133,7 +133,13 @@ if (q.get('view') === 'kart') {
 } else {
   const up = app.toTitle(firstGrid);
   if (P.native) app.audio.unlock();   // an app's sound needs no tap: the music comes with the title (a browser's waits for the first one)
-  await up;
+  // A cold iOS shader cache can take much longer than the menus. The track picker already has a picture
+  // of this course on the device. Let the player start as soon as either picture is ready.
+  if (P.platform === 'ios' && app.session?.def.thumb) {
+    const preview = gfx.preview(app.session.def.thumb);
+    await Promise.race([up, preview.decode().catch(() => up)]);
+    up.catch(error => console.error('Title race:', error));
+  } else await up;
   boot.step(5);
   app.run();
   // ?go=: straight on to one place. The website's links say it (a room to share, a race with strangers), and so does
@@ -172,6 +178,6 @@ if (q.get('view') === 'kart') {
     if (P.has('rooms') && !app.online?.room) notify('room.state', { room: null });   // what it showed of an earlier one is over
     if (P.has('shortcuts')) import('./platform/shortcuts.js').then(m => m.startShortcuts(app)).catch(() => {});
   };
-  // the title's first frame compiles the track's shaders; lift the loading screen once it has drawn
+  // Lift the loading screen once the title has drawn.
   requestAnimationFrame(() => requestAnimationFrame(() => { boot.done(theRest()); if (P.native) { app.titleUp(); forApp(); } track('boot', { ms: Math.round(performance.now()), quality: gfx.qualityName, ...loadTimes() }); askApp(); }));
 }

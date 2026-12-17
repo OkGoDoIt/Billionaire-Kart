@@ -519,6 +519,14 @@ export class Gfx {
     finally { this.renderer.setRenderTarget(null); }
   }
 
+  /** Keep the menu background until the first complete frame, even through a second context loss. */
+  preview(url) {
+    const image = this.cover || new Image();
+    image.alt = ''; image.className = 'track-preview'; image.src = url;
+    this.canvas.after(image);
+    return this.cover = image;
+  }
+
   /** A frame of a picture that is not moving (a paused race). The canvas keeps what it last showed, so drawing the
       same thing again only warms the phone. Draw a few frames as it comes to rest, a few more whenever something
       cleared or changed the canvas (a resize, another quality tier, a graphics context handed back), and otherwise
@@ -549,6 +557,7 @@ export class Gfx {
     drain(this.renderer);
     this.scene.updateMatrixWorld();
     this.composer.render(dt);
+    if (this.cover && !this.renderer.getContext().isContextLost()) { this.cover.remove(); this.cover = null; }
     this._autoScale(frameTime);
   }
 

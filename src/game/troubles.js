@@ -12,6 +12,7 @@ export function watchPicture(app, canvas) {
   let lostAt = 0, gone = 0;
   canvas.addEventListener('webglcontextlost', () => {
     lostAt = Date.now(); track('gl_lost', racing());
+    if (app.attract && app.session?.def.thumb) app.gfx.preview(app.session.def.thumb);
     clearTimeout(gone); gone = setTimeout(() => { if (!document.hidden) track('gl_gone', racing()); }, GONE_MS);
   }, { capture: true });   // take the counts before Gfx releases the old context’s resources
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); track('gl_back', { ms: Date.now() - lostAt }); });

@@ -414,6 +414,8 @@ export class RaceSession {
     app.afterUpdate?.(this);
     app.audio?.frame(dt, race, view);
     if (!this._controlsOnly()) app.gfx.render(dt, dt);
+    // Turning a controller still changes the viewport. Do the resize work normally run by render.
+    else if (app.gfx.fitStage()) app.gfx.resize();
   }
 
   /** The server's results (room.last), shaped like race.results() plus slot, member, and the valuation before and after.

@@ -26,7 +26,7 @@ const { detailsText } = require('./details');
 const { mayName } = require('./sound');
 const pkg = require('./package.json');
 const { loadHelper } = require('./winhelp');
-const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './shortcuts', './details', './edit-menu', './linux-update', './app-update'].map(f => require(f));   // see kit, below
+const FEATURES = ['./mac', './windows', './attention', './name', './pads', './steam', './power', './shortcuts', './details', './edit-menu', './linux-update', './app-update'].map(f => require(f));   // see kit, below
 
 const DEV = !app.isPackaged;   // a "debug build" in the contract's sense (3.4): only then are overrides honoured
 const RELEASE_LIVE = 'https://billionaire-kart.okgodoit.com';
@@ -147,7 +147,7 @@ let awakeId = null;           // the powerSaveBlocker holding it
    Several may listen to one notice, also to those this file handles itself (app.hello, app.ready, app.state). */
 const commands = new Map();
 const kit = {
-  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin, powerMonitor,
+  app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin, powerMonitor, systemPreferences,
   helper,
   get win() { return win; },
   get saveDir() { return store.dir; },

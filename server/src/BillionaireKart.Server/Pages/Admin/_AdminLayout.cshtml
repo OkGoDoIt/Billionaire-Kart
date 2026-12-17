@@ -1,3 +1,4 @@
+@inject BillionaireKart.Server.Problems.ProblemBook.Word Trouble
 <!doctype html>
 <html lang="en">
 <head>
@@ -22,6 +23,7 @@
         <a href="/admin/races" class="@Cur("/Admin/Races")">Races</a>
         <a href="/admin/shares" class="@Cur("/Admin/Shares")">Shares</a>
         <a href="/admin/analytics" class="@(page is "/Admin/Analytics" or "/Admin/AnalyticsVisit" or "/Admin/AnalyticsPerson" or "/Admin/AnalyticsPair" ? "current" : "")">Analytics</a>
+        <a href="/admin/problems" class="@(page is "/Admin/Problems" or "/Admin/Problem" ? "current" : "")">Problems@if (await Trouble.GetAsync() is { } state and not "ok") { <span class="chip watch" title="Look here">!</span> }</a>
         <a href="/admin/settings" class="@Cur("/Admin/Settings")">Settings</a>
       </nav>
       <form method="post" asp-page="/Admin/SignOut" class="signout"><button type="submit" class="quiet">Sign out</button></form>

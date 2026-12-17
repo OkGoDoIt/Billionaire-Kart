@@ -6,6 +6,7 @@
 import { SAMPLES, MUSIC, VOICE } from '../content/audio-manifest.js';
 import { clamp, makeRng, hashString } from '../core/util.js';
 import P from '../platform/platform.js';
+import { missingFile } from '../core/tally.js';
 
 /* The game's files are on the device (an app's copy): no music is slow to come, and no sound costs data. */
 const onDevice = P.mode === 'bundled';
@@ -193,7 +194,7 @@ export class AudioEngine {
     const url = name.startsWith('voice:') ? VOICE[name.slice(6)] : SAMPLES[name]; if (!url || !this.ctx) return Promise.resolve(null);
     if (this.buffers.has(name)) return Promise.resolve(this.buffers.get(name));
     if (!this.loading.has(name)) {
-      const p = fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)).then(buf => { this.buffers.set(name, buf); return buf; }).catch(() => null);
+      const p = fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)).then(buf => { this.buffers.set(name, buf); return buf; }).catch(() => { missingFile(url, 'sound'); return null; });
       this.loading.set(name, p);
       /* Free the slot once the request settles. A success is served from buffers after this; a
          failure (an offline blip, a 503) must not poison the sound for the rest of the session,

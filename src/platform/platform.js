@@ -221,6 +221,15 @@ const P = {
     const r = await request('device.info', {});
     return r.ok ? r.value : null;
   },
+  /** What the app saw go wrong before this page began, or while it ran before (docs/problems.md, "From the apps"): how the
+      page before this one ended, a crash of the app itself, a hang. Sent by the tally, which then says which it took; what
+      no page takes the app sends by itself, unless statistics are turned off. */
+  problems: Array.isArray(shell?.problems) ? shell.problems.filter(p => p && typeof p.id === 'string' && typeof p.kind === 'string').slice(0, 20) : [],
+  problemsTaken(ids) { if (has('problems')) notify('problems.taken', { ids }); },
+  /** The trail (src/core/flight.js) of the page or the run before this one, where it did not end as it should, as the app kept it. */
+  lastTrail: typeof shell?.trail === 'string' ? shell.trail : null,
+  keepTrail: has('problems') ? text => notify('problems.trail', { text }) : null,
+  shareProblems(on) { if (has('problems')) notify('problems.sharing', { on: !!on }); },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
   context() {
     if (!shell) return {};

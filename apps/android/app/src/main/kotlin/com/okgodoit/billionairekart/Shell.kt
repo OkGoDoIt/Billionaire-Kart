@@ -26,6 +26,8 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         /** Repeated crashes: nothing loads by itself any more, show the screen with Reload (true); starting again (false). */
         fun stopped(on: Boolean)
         fun log(message: String)
+        /** For the list that reaches the server ([ProblemLog]). */
+        fun problem(kind: String, message: String) {}
     }
 
     enum class Phase { IDLE, LOADING, BOOTING, READY, STOPPED }
@@ -55,6 +57,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     fun start(reason: String = "launch", shippedOnly: Boolean = false, wanted: GameVersion? = null) {
         val v = if (shippedOnly || startPath.isNotEmpty()) versions.shipped else wanted ?: versions.pick()
         val changed = phase != Phase.IDLE && v.sha != versions.running.sha
+        if (phase != Phase.IDLE) fx.problem("reloaded", reason)
         versions.loading(v)
         phase = Phase.LOADING
         goneWhileAway = false
@@ -79,6 +82,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
     private fun bootFailed(why: String, broken: Boolean = false): Boolean {
         watch?.invoke()
         watch = null
+        if (starting) fx.problem("start_failed", why)
         if (!starting || !hasOther) return false
         versions.failed(versions.running, why, broken)
         start("the version before it")
@@ -135,6 +139,7 @@ class Shell(private val versions: GameVersions, private val startPath: String, p
         }
         watch?.invoke()
         phase = Phase.STOPPED
+        fx.problem("stopped", "the page kept ending")
         fx.log("the page keeps crashing: not reloading until Reload or the app comes back to the foreground")
         fx.stopped(true)
         return false

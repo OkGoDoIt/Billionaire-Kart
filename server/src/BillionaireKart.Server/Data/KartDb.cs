@@ -233,6 +233,9 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
     public DbSet<RoomStay> RoomStays => Set<RoomStay>();
     public DbSet<LinkView> LinkViews => Set<LinkView>();
     public DbSet<KnownPerson> KnownPeople => Set<KnownPerson>();
+    public DbSet<Problems.Problem> Problems => Set<Problems.Problem>();
+    public DbSet<Problems.ProblemReport> ProblemReports => Set<Problems.ProblemReport>();
+    public DbSet<Problems.SiteRelease> SiteReleases => Set<Problems.SiteRelease>();
     public DbSet<PersonLink> PersonLinks => Set<PersonLink>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -342,6 +345,8 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
             e.ToTable("settings");
             e.HasKey(s => s.Key);
         });
+
+        global::BillionaireKart.Server.Problems.ProblemTables.Configure(b);
 
         // snake_case names throughout, without another package.
         foreach (var entity in b.Model.GetEntityTypes())

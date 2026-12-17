@@ -46,7 +46,7 @@ const gameUpdates = process.env.BK_GAME_UPDATES !== '0';
 /* The files of the app itself (inside app.asar). Everything else in this folder (tests, scripts, the game copy,
    node_modules: the app has no runtime dependencies) stays out. */
 const APP_FILES = new Set(['/package.json', '/main.js', '/preload.js', '/load.js', '/store.js', '/links.js', '/downloads.js', '/units.js',
-  '/window.js', '/smoke.js', '/message.js', '/versions.js', '/device.js']);
+  '/window.js', '/smoke.js', '/message.js', '/versions.js', '/device.js', '/problems.js']);
 const ignore = p => !(p === '' || APP_FILES.has(p));
 
 /* Security fuses (10.3). Cookie encryption is off on Linux: gaming mode on a Steam Deck has no keyring. */

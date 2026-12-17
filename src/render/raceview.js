@@ -17,6 +17,7 @@ import { buildKart } from '../models/kart.js';
 import { RACER_BY_ID } from '../content/racers.js';
 import { clamp, lerp } from '../core/util.js';
 import { ghostAt } from '../core/ghost.js';
+import { step } from '../core/flight.js';
 
 const CONFETTI = [[1, 0.82, 0.24], [1, 0.3, 0.43], [0.22, 0.71, 1], [0.18, 0.9, 0.65], [0.62, 0.42, 1], [1, 1, 1]];
 /** Per-item feedback colour: the ring/burst an item use and a hit land in the item's own colour, so a
@@ -52,16 +53,20 @@ export class RaceView {
     this.root = new THREE.Group(); this.root.name = 'race'; scene.add(this.root);
     this.sky = gfx.setSky(def.sky || 'day', def.skyOverrides || {});
     if (def.backdrop) loadTexture(def.backdrop.img, tex => { if (gfx.sky === this.sky) this.sky.setPanorama(tex, def.backdrop); });
+    const building = at => step('build', { at, track: def.id, tv: tv || undefined });   // for the trail (src/core/flight.js): the heaviest seconds of the game
+    building('track');
     this.trackMesh = buildTrackMesh(track, def.look); this.root.add(this.trackMesh);
     if (track.water != null) this._water(track, def);
     this.fx = new Particles(this.root, gfx.q.particles);
     this.owned = [];                         // see own()
     this.anim = [];                          // per-frame callbacks from scenery
     track.clearColliders();
+    building('scenery');
     if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: race.players.length > 2 ? 0.5 : race.players.length === 2 ? 0.75 : 1 });
 
     if (race.players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
 
+    building('karts');
     // pickups
     this.boxes = race.items.boxes.map(b => { const m = buildItemBox(); m.position.set(b.x, b.y, b.z); m.rotation.set(0.5, Math.random() * 6, 0.3); this.root.add(m); return { b, m, pop: 1 }; });
     const batchRaceMeshes = race.players.length > 1 || def.look?.batchRaceMeshes;
@@ -120,10 +125,12 @@ export class RaceView {
       kart becomes. From here on, repainted signs are sent to the graphics card a few at a time (uploads.js).
       Safe to call again mid-race (a lost graphics context comes back empty). */
   prewarm() {
+    step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
     this.gfx.prewarm();
     const kv = this.karts[0];
     if (kv && !kv.ghost) { kv._ghost(true); this.gfx.prewarm(kv.rig.root); kv._ghost(false); }
     pace(true);
+    step('built', { track: this.def.id, tv: this.tv || undefined });
   }
 
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */

@@ -42,6 +42,13 @@ public sealed record KartSettings
     public int AnalyticsKeepDays { get; init; }
     public int AnalyticsEventsPerVisit { get; init; }
     public int AnalyticsBatchesPerAddress { get; init; }
+    public int ProblemKeepDays { get; init; }
+    public int ProblemReportsPerVisit { get; init; }
+    public double ProblemCrashFreePercent { get; init; }
+    public double ProblemVanishedPercent { get; init; }
+    public int ProblemMinVisits { get; init; }
+    public int ProblemNewHours { get; init; }
+    public int ProblemNewPeople { get; init; }
     public int FrontPageTotalsFrom { get; init; }
     public int MaxPairings { get; init; }
     public int WrongCodesPerAddress { get; init; }
@@ -122,6 +129,14 @@ public sealed record SettingDef(
         new("AnalyticsKeepDays", "Analytics", "Analytics lifetime", "Visits and their events are kept this long after the visit was last seen.", SettingKind.Integer, "730", 1, 3650, Unit: "days"),
         new("AnalyticsEventsPerVisit", "Analytics", "Events per visit", "Events past this many in one visit are not stored. A long visit sends a few hundred.", SettingKind.Integer, "5000", 100, 100000),
         new("AnalyticsBatchesPerAddress", "Analytics", "Reports per address in 10 minutes", "More reports than this from one network address are refused. One game sends about 10.", SettingKind.Integer, "1200", 10, 100000),
+
+        new("ProblemCrashFreePercent", "Problems", "Crash-free visits, at least", "With fewer visits than this free of crashes in the last 24 hours, the game counts as crashing: on the Problems page, in the problems command, and for the server's watch.", SettingKind.Number, "99", 0, 100, Unit: "percent"),
+        new("ProblemVanishedPercent", "Problems", "Visits that end without a word, at most", "A page that was on the screen and is never heard of again may be a crash, a browser forced to quit, or an empty battery. More than this in 24 hours counts as a problem.", SettingKind.Number, "5", 0, 100, Unit: "percent"),
+        new("ProblemMinVisits", "Problems", "Visits before a rate counts", "With fewer visits than this in the last 24 hours, the two rates above say nothing.", SettingKind.Integer, "20", 1, 100000),
+        new("ProblemNewHours", "Problems", "A problem is new for", "A problem that nobody had before, or that is back after it was fixed, is pointed out for this long.", SettingKind.Integer, "24", 1, 720, Unit: "hours"),
+        new("ProblemNewPeople", "Problems", "People before it is pointed out", "A new problem is pointed out once this many people had it.", SettingKind.Integer, "1", 1, 1000),
+        new("ProblemReportsPerVisit", "Problems", "Reports per visit", "Reports past this many from one visit are not kept.", SettingKind.Integer, "40", 1, 1000),
+        new("ProblemKeepDays", "Problems", "Problem lifetime", "Reports, and what is needed to read the code they name, are kept this long. A report goes earlier when its visit does.", SettingKind.Integer, "365", 1, 3650, Unit: "days"),
 
         new("FrontPageTotalsFrom", "Website", "Show race totals from", "The front page shows its totals, and the most raced track and mogul, once this many races have been finished. Until then it leaves them out. A change takes up to five minutes to show.", SettingKind.Integer, "1000", 0, 1000000000, Unit: "finishes"),
 
@@ -251,6 +266,13 @@ public sealed record SettingDef(
             AnalyticsKeepDays = I("AnalyticsKeepDays"),
             AnalyticsEventsPerVisit = I("AnalyticsEventsPerVisit"),
             AnalyticsBatchesPerAddress = I("AnalyticsBatchesPerAddress"),
+            ProblemKeepDays = I("ProblemKeepDays"),
+            ProblemReportsPerVisit = I("ProblemReportsPerVisit"),
+            ProblemCrashFreePercent = D("ProblemCrashFreePercent"),
+            ProblemVanishedPercent = D("ProblemVanishedPercent"),
+            ProblemMinVisits = I("ProblemMinVisits"),
+            ProblemNewHours = I("ProblemNewHours"),
+            ProblemNewPeople = I("ProblemNewPeople"),
             FrontPageTotalsFrom = I("FrontPageTotalsFrom"),
             MaxPairings = I("MaxPairings"),
             WrongCodesPerAddress = I("WrongCodesPerAddress"),

@@ -25,7 +25,11 @@
 
    --edition <name> builds one of the editions in editions/ (docs/native/app-store-edition.md): the same game with other
    words and pictures, for an app that may not carry the originals. The race version and its hashes are the normal
-   copy's, so the two race together. An edition holds only what an app runs, with no comments and no source maps. */
+   copy's, so the two race together. An edition holds only what an app runs, with no comments and no source maps.
+
+   The site (a copy that names its commit and is not for an app) also gets maps/store/: the source maps of the store's
+   edition of the same commit, without the sources. The server keeps them with the others, to read a stack from any version
+   of the game (docs/problems.md). --maps <folder>, with --edition, is how they are made: it puts them there. */
 import { cp, rm, mkdir, mkdtemp, writeFile, readFile, readdir, appendFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -39,7 +43,7 @@ const { transform } = await import('esbuild').catch(() => { console.error('build
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const usage = why => { console.error(`build-site: ${why} (usage: node tools/build-site.mjs [out] [--stamp [--app] | --commit <sha> --time <unix seconds>] [--edition <name>])`); process.exit(2); };
-let STAMP = false, APP = false, EDITION = null, sha = null, at = 0, out = null;
+let STAMP = false, APP = false, EDITION = null, MAPS = null, sha = null, at = 0, out = null;
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--stamp') STAMP = true;
@@ -47,12 +51,14 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--commit') sha = process.argv[++i];
   else if (a === '--time') at = Number(process.argv[++i]);
   else if (a === '--edition') EDITION = process.argv[++i];
+  else if (a === '--maps') MAPS = resolve(process.argv[++i] || '');
   else if (a.startsWith('-')) usage(`unknown option ${a}`);
   else out = a;
 }
 if (APP && !STAMP) usage('--app goes with --stamp');
 if (STAMP && sha) usage('--stamp names the commit itself');
 if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a full commit and --time its time');
+if (MAPS && !EDITION) usage('--maps goes with --edition');
 if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs a name');
 const OUT = resolve(out || join(ROOT, '_site'));
 const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
@@ -151,10 +157,14 @@ async function assemble(edition) {
   for (const f of await list()) {
     if (!/\.(js|css)$/.test(f)) continue;
     const path = join(OUT, f), code = await readFile(path, 'utf8'), css = f.endsWith('.css');
-    const out = await compact(code, { loader: css ? 'css' : 'js', ...(!edition && { sourcemap: 'external', sourcefile: basename(f) }) });
+    const out = await compact(code, { loader: css ? 'css' : 'js', ...((!edition || MAPS) && { sourcemap: 'external', sourcefile: basename(f) }) });
     const link = `sourceMappingURL=${basename(f)}.map`;
     await writeFile(path, edition ? out.code : out.code + (css ? `/*# ${link} */` : `//# ${link}`) + '\n');
     if (!edition) await writeFile(path + '.map', out.map);
+    else if (MAPS && !css) {
+      const to = join(MAPS, f + '.map'), { sourcesContent, ...map } = JSON.parse(out.map);
+      await mkdir(dirname(to), { recursive: true }); await writeFile(to, JSON.stringify(map));
+    }
     before += code.length; after += out.code.length;
   }
   if (edition) {   // the page's own scripts and styles have comments too
@@ -221,6 +231,11 @@ try {
     if (Object.keys(files).length > APP_FILES || Object.values(files).reduce((n, [, size]) => n + size, 0) > APP_BYTES) throw new Error('more than the apps accept (MAX in apps/desktop/versions.js and its twins)');
     await writeFile(join(OUT, 'race.txt'), race + '\n');
     await writeFile(join(OUT, 'bundle.json'), JSON.stringify({ v: 1, sha, at, contract: CONTRACT, race, ...(EDITION && { edition: EDITION }), files }) + '\n');
+  }
+  if (sha && !APP && !EDITION && existsSync(join(from, 'editions/store/edition.json'))) {
+    const spare = await mkdtemp(join(tmpdir(), 'bk-store-'));
+    try { execFileSync(process.execPath, [fileURLToPath(import.meta.url), join(spare, 'site'), '--edition', 'store', '--maps', join(OUT, 'maps/store'), ...(STAMP ? ['--stamp'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] }); }
+    finally { await rm(spare, { recursive: true, force: true }); }
   }
   if (APP) for (const p of await list()) if (NOT_IN_APP(p)) await rm(join(OUT, p));
   if (existsSync(join(OUT, 'assets', 'bliss.jpg'))) throw new Error('the private photo was copied');

@@ -61,11 +61,12 @@ import CoreTelephony
     /// A new document: it hears of changes once it has asked.
     @objc func pageChanged() { queue.async { self.changes.page(nil) } }
 
-    /// The web process ended while the player was looking. The next launch reports it.
+    /// The web process ended while the player was looking. The page that is loaded next is told, and a launch that comes
+    /// before any page has asked.
     @objc func webProcessEnded() {
         let now = Int(Date().timeIntervalSince1970 * 1000)
         queue.async {
-            _ = self.lastExit   // the run before this one's, before it is written over
+            self.lastExit = ["reason": "web_process", "at": now]
             try? FileManager.default.createDirectory(at: self.note.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? JSONSerialization.data(withJSONObject: ["reason": "web_process", "at": now]).write(to: self.note, options: .atomic)
         }
@@ -93,6 +94,7 @@ import CoreTelephony
             v["model"] = DeviceInfo.model()
             v["launchMs"] = DeviceInfo.launchMs(from: DeviceInfo.processStart(), to: loadedAt)
             v["lastExit"] = lastExit
+            try? FileManager.default.removeItem(at: note)   // told
             v["installer"] = DeviceInfo.installer()
             #if arch(arm64)
             v["arch"] = "arm64"
@@ -166,6 +168,19 @@ import CoreTelephony
     #endif
 
     // MARK: single facts
+
+    /// What a report says that goes to the server without a page (ProblemLog): the same facts under the same names.
+    static func facts(os: String, form: String, version: String, build: String) -> [String: Any] {
+        var v: [String: Any] = ["os": os, "form": form, "version": version, "build": build, "maker": "Apple", "osVersion": systemVersion]
+        v["model"] = model()
+        #if STORE_EDITION
+        v["edition"] = "store"
+        #endif
+        #if targetEnvironment(simulator)
+        v["emulator"] = true
+        #endif
+        return v
+    }
 
     private static var systemVersion: String {
         #if os(macOS)

@@ -16,6 +16,8 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
 import { track, context, whenLeaving, share, mayChoose } from '../core/tally.js';
+import { step } from '../core/flight.js';
+import { watchPicture } from './troubles.js';
 import { hasServer, api, goQuery, freshFiles, lastMove, keptAt } from '../core/server.js';
 import { installContext } from '../ui/install.js';
 import P from '../platform/platform.js';
@@ -45,8 +47,7 @@ export class App {
     this._describeVisit();
     // what the game was doing each time it left the screen, and the drawing surface being taken away (a phone under memory pressure)
     whenLeaving(() => ({ screen: this.menus?.screen?.spec.name, racing: !!this.session && !this.attract, track: this.session && !this.attract ? this.session.config.trackId : undefined }));
-    canvas.addEventListener('webglcontextlost', () => track('gl_lost', { racing: !!this.session && !this.attract, track: this.session?.config.trackId, quality: this.gfx.qualityName }));
-    canvas.addEventListener('webglcontextrestored', () => track('gl_back'));
+    watchPicture(this, canvas);
     this.input = new Input();
     this.input.keyBinds = keyboardBindings(this.save.settings.keyBinds);
     this.menus = new Menus(this);
@@ -553,6 +554,7 @@ export class App {
     if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine;
+    step('race', { track: config.trackId, mode: config.mode, cc: config.cc, players: config.players.length });   // the trail: from here the next race is being made
     this.menus.close(); this._wake(true); this._lockLandscape(true);
     return this.transition(async () => {
       const session = await this._stage(() => {

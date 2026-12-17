@@ -1,6 +1,10 @@
 # Crash and problem reports from every player (branch `claude/problem-reports`)
 
-## Where it stands (16 December 2026, 3:50 PM Pacific)
+## Live in #505
+
+The site and server reported 338bdd7e after deployment. The branch was merged and removed. See [the current implementation](https://github.com/OkGoDoIt/Billionaire-Kart/blob/main/docs/problems.md) and [the new troubleshooting log](https://github.com/OkGoDoIt/Billionaire-Kart/blob/main/docs/handover/problem-reports.md). The migration follows #498. The local renderer crash, opt-out, erasure, alerting, source maps, admin, native queues, and restart checks passed. A report recovered the prior visit after a forced renderer loss. The December 16 phone crash predates the recorder and needs a fresh device test.
+
+## Historical state before the takeover (16 December 2026, 3:50 PM Pacific)
 
 Unfinished. The last commit, `abcce199`, is what was on disk when its agent stopped: **it was not built or tested.** The one before, `cb6d23e5`, is the last finished step. Based on an early state of #495.
 
@@ -19,7 +23,7 @@ Unfinished. The last commit, `abcce199`, is what was on disk when its agent stop
 | 7. Being told: a limit that can be set in the admin, and an exit code a scheduled check can use. No paid service | `Problems/ReleaseWatch.cs` | Partly |
 | 8. Proof on real processes | `tools/tally-check.mjs` | Not finished |
 
-## Next steps
+## Original work list, since completed
 
 1. Merge `main` in. It conflicts with `claude/one-person` (#498) in `KartDb.cs` and `Web/Tally.cs`. #498 has landed, so delete this branch's migration and make it again.
 2. Make everything build: `dotnet test server`, the Apple, Android, and desktop unit tests, and `node tools/tally-check.mjs`.

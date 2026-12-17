@@ -4,25 +4,19 @@ Written 16 December 2026 by the coordinating session, from the code, the commits
 
 ## 1. The road to the App Store
 
-Roger publishes under his own Apple account. iPhone, iPad, and a native Mac app, at the same time.
+See [current release status](STATUS.md) first. The owner plans to release iPhone, iPad, and the native Mac app together. The App Store edition, listing source (`apps/apple/AppStore/listing.md`), achievement art, Game Center files, and signed TestFlight builds are in place. The lower memory use in #500 is live. [Problem reports](problem-reports.md) shipped in #505. Both Apple uploads for 1719 are from that release, 338bdd7e.
 
-**Done:** the App Store edition (altered names and no logos; only Apple jokes changed besides), listing text (`apps/apple/AppStore/listing.md`), achievement art, Game Center files, signed archives, TestFlight with `apps/apple/scripts/testflight.mjs`, and store pictures: eight each for iPhone, iPad, and Mac, not uploaded and not in the repository (private handover folder, `store-screenshots/`).
+1. Confirm [Datacenter Dash online](race-memory.md) on a physical iPhone. Try a rematch, drift smoke, and another app playing music. Try the phone controller on iPad.
+2. Get owner approval for the controller text and pictures. Both listings already have descriptions, review notes, and eight uploaded pictures per device class. Checksums matched all 24 private originals. Check the boards near the frame edges and the signs “Hoover Tower” and “Sand Hill Rd” before review. No repeat upload needed.
+3. After device clearance and owner approval, use the first live reporting build for both stores. Put `appstore` and `macappstore` in `apps/store-versions.json` and deploy before release. No build is currently selected. The owner handles Add for Review and release.
 
-**Left, in this order**
-1. Done: #499 and #500 are live.
-2. The memory fix proven by a race on Datacenter Dash online on a real iPhone ([race-memory.md](race-memory.md)). The submission waits for it.
-3. Crash and problem reports live ([problem-reports.md](problem-reports.md)). Roger wants them before he shares the game widely.
-4. Builds for all three from that one commit, on `apps/store-versions.json` (`appstore` and `macappstore`), deployed before release.
-5. Upload the pictures and the listing. Look at two things first: some trackside boards are cut at the edge, and the signs "Hoover Tower" and "Sand Hill Rd" are real places.
-6. **Only Roger:** test on his real iPhone and iPad, say yes to the wording and pictures, press Add for Review, and release.
+The Steam and Google Play accounts and a Developer ID certificate for the signed Mac download need the owner. The Microsoft Store package is on `claude/pf-windows`.
 
-Also his: accounts for Steam ($100) and Google Play ($25), and a Developer ID certificate for the signed Mac download. He asked about the Microsoft Store too: the package is prepared on `claude/pf-windows`.
-
-## 2. Asked for by Roger, not delivered yet
+## 2. Original requests
 
 | What | Where |
 |---|---|
-| Show who is who in a race: people and computer drivers, controller symbols, friends' names in labels and taunts | `claude/pf-whoiswho` |
+| Show who is who in a race: people and computer drivers, controller symbols, friends' names in labels and taunts | Merged in #505 |
 | A share sheet that says whose room it is, with a picture | `claude/pf-rooms` |
 | See who invited whom, and count one person's devices as one | `claude/pf-gamecenter`, `claude/pf-apple-system`, and #498 |
 | Deeper integration with every system | Section 3 |
@@ -45,8 +39,6 @@ After 1.0.0. All are based on an early state of #495. Each has its contract in `
 | `pf-whoiswho` | One rule for what each driver is called, used by tags, bubbles, feed, maps, and boards | Works on its first run, with the same number of draw calls | The last commit `83eafef5` was never run. The sheet with three layouts to choose from, and the longest names |
 | `pf-tv` | Apple TV: remote, rumble, Top Shelf, saves for each person | See its `docs/native/amendments-apple-tv.md` | **Paused by Roger. Do not work on it until he says so** |
 
-`claude/race-start-crash` holds only a merge and can be deleted after the memory fix has landed.
-
 ### Order to combine them
 
 1. **`pf-rooms`** first: everything else listens to it.
@@ -54,7 +46,7 @@ After 1.0.0. All are based on an early state of #495. Each has its contract in `
 3. **`pf-android`**, for the same reason (12 files).
 4. **`pf-gamecenter`** and **`pf-couch`**.
 5. **`pf-linux`** (it brings most of `pf-windows`), then **`pf-windows`**, then **`pf-mac`**.
-6. **`pf-whoiswho`** on its own whenever it is ready. Its only conflict is with `race-memory`, in `src/ui/online.js`.
+Driver identification shipped early in #505. Keep it in the room and couch changes.
 
 Files that conflict: `tools/platform-check.mjs` (nearly every pair; keep both sides), `apps/apple/iOS/GameViewController.swift`, `apps/apple/Mac/GameViewController.swift`, `apps/apple/project.yml`, `src/ui/menus.js`, `src/game/app.js`, `src/main.js`, `offline-shell.js`, and `tools/build-site.mjs`. The three desktop branches conflict in `apps/desktop/main.js`, `README.md`, and `scripts/package.mjs`. `claude/problem-reports` conflicts with nearly all of them, so land it first.
 
@@ -80,3 +72,13 @@ On December 16, a read-only comparison against the combined game at 0a7a1b84 fou
 | 4 | pf-linux e64e2b06, pf-windows 8875392c, pf-mac 8f270be6 | 14 each | Linux already contains part of Windows. Keep the desktop problem queue, store build inputs, packaging, and current manual workflow triggers. Exclude the online identity file from cloud saves. |
 
 Check the current approval state before any store operation. Both 1.0.0 listings already have text and eight pictures per device class. Compare the new controller paragraph in the listing source with the saved text before review. Do not upload pictures twice. Build numbers for the stores must come from the first live reports release, after a real iPhone check. No review or release by an agent.
+
+## Remaining notes from the other native overview
+
+[The earlier overview](https://github.com/OkGoDoIt/Billionaire-Kart/blob/bbf86c6e606e04cd1f11605c412dc4f112493105/docs/handover/native-overview.md) is preserved separately. Its code base is older. Carry these decisions forward.
+
+- Keep the approved countries and platforms. Rotating a phone upright never pauses a race. Keep TV paused.
+- The current server can match a web player to a supported older app. Two fixed app builds on different race versions cannot play each other. Before a second store release with a different race version, plan and test shipping supported earlier races inside the new app. See K12 and K13 in the offline update guide.
+- During platform work, check that test launches identify themselves as development builds. Keep the Android test package and pretend update feed out of the site. A distribution key needs the owner's choice.
+- Preserve the in-race restart work for the couch branch. Show invitation cards in chat before shipping them. Keep Apple aliases local. Joining devices uses the game's own random identifier.
+- The offer of daily report reviews and a public TestFlight invitation both await the owner. Neither is enabled by the reporting feature.

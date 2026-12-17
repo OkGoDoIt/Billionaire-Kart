@@ -118,10 +118,10 @@ if (!process.argv.includes('--app')) {
   clear();
   input.assign = ['any']; input.touch.active = true;
   gamepads = [];
-  const me = kart(0), solo = { ...fake, hudOf: new Map([[me, hud]]), race: { ...fake.race, karts: [me] } };
+  const me = kart(0), solo = Object.assign(Object.create(RaceSession.prototype), fake, { hudOf: new Map([[me, hud]]), race: { ...fake.race, karts: [me] } });
   app.session = solo;
-  const kev = (type, data, k = me) => RaceSession.prototype._onEvent.call(solo, 'kart', { type, data }, k);
-  const rev = (type, data) => RaceSession.prototype._onEvent.call(solo, 'race', { type, data });
+  const kev = (type, data, k = me) => solo._onEvent('kart', { type, data }, k);
+  const rev = (type, data) => solo._onEvent('race', { type, data });
   rev('count', 3); rev('count', 2); rev('count', 1); rev('go');
   kev('itemReady', 'banana'); kev('driftTier', 2); kev('miniTurbo', 3); kev('boost', 'mini'); kev('boost', 'pad'); kev('bump', { v: 5 });
   kev('wall', { v: 14, side: 0, hard: true }); kev('land', 13.5); kev('land', 8); kev('hit', { kind: 'spin' }); kev('incoming', {}); rev('blueStrike', { target: me });

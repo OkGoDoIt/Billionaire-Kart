@@ -9,3 +9,9 @@ The first group combines the [room links and nearby rooms](platform-rooms.md), [
 - A host's room name and racer appear on a shared link preview. Nearby rooms can also show the host's chosen name to people on the same network. A system profile does not supply a room name. Apple cloud analytics uses the game's own random value.
 - The host needs the new nginx route for /r/. Compare the existing site file first, test the config under the shared nginx lock, and reload that site configuration. Check the active room count immediately before merging. Keep tests local.
 - These are TestFlight changes. The owner still handles App Store review and release. Do not change the privacy page or App Privacy answers.
+
+## Shared screens, Game Center, and desktop apps
+
+The second group combines [couch play](platform-couch.md), [Game Center](platform-gamecenter.md), and [desktop](platform-desktop.md). One Mac handler receives both system and Game Center URLs. The dock, controller lights, and controller offer attach to the same room and bridge. Time Trial results keep the leaderboard buttons and the couch button spacing. The Options screen offers one sound output picker. The offline cache lists each startup file once.
+
+The Windows checks map the site to localhost and reject any external address before opening links. Use the manual Apps workflow only. Windows and Linux packages from the checks are for testing. The store descriptions and the new Game Center pictures and words still need owner approval.

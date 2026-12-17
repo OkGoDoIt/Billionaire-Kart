@@ -49,3 +49,9 @@ Build 1719 from 338bdd7e is valid and in internal beta testing for iOS (iPhone a
 - [#508](https://github.com/OkGoDoIt/Billionaire-Kart/pull/508) is live at [e7d49160](https://github.com/OkGoDoIt/Billionaire-Kart/commit/e7d49160f9e7a9688be5ac7575cc9b9a087c56b6). The iPhone and iPad build and the separate Mac build passed Apple processing. Both use race 074efe70bc9db3.
 - Live checks at phone, tablet, and desktop sizes showed a moving film, title, and working menu with no page errors. The full game suite ran in sections, including passing reruns for sharing, controller labels, room name restoration, and service counters. The native Mac and iOS suites passed 56 and 96 tests. Datacenter Dash ran in offline iPhone and iPad simulators. Real iPhone online testing is still needed.
 - This follow-up keeps the shipped build available when the race version changes. Confirm the new web stamp, the accepted list, and the pinned race after deployment. No new game code, server restart, or App Store submission.
+
+## TestFlight 1914
+
+- [#516](https://github.com/OkGoDoIt/Billionaire-Kart/pull/516) is live at [e1eac361](https://github.com/OkGoDoIt/Billionaire-Kart/commit/e1eac3616aa00624c1486697dcdd101166cba1e7). The iPhone and iPad build and the separate Mac build passed Apple processing. Both use race 074efe70bc9db3.
+- The game includes the menu fixes from #513 and the title and graphics recovery from #516. The full local suite ran in sections on the same tree, including a passing mobile bot retry and 748 platform assertions. The iPhone simulator recovered from forced graphics loss. The live film, title, and menu were visible at phone, tablet, and desktop sizes. Real iPhone confirmation is still needed.
+- This follow-up keeps the shipped build available when the race version changes. Confirm the new web stamp, the accepted list, and the pinned race after deployment. No new game code, server restart, or App Store submission.

@@ -98,9 +98,9 @@ export class RaceSession {
     this.huds = panes.map((k, i) => new Hud(app.ui, this.race, k, this.view.views[i].rect, { compact: n > 2, showMap: true, trialBest: this.trialBest, who: k => this.who(k) }));
     if (this.net && n > 1) {
       for (const hud of this.huds) {
-        const tag = document.createElement('span');
+        const tag = hud.paneName = document.createElement('span');
         tag.className = 'ol-pane-name';
-        tag.textContent = app.online.nameOf(this.net.slots[hud.kart.slot].member);
+        tag.textContent = this.who(hud.kart).first;
         this._screenHeading(hud, tag);
       }
     }
@@ -164,6 +164,8 @@ export class RaceSession {
     const race = { karts: this.race.karts, players: this.config.players, names, open, shared: !!this.net?.shared?.size };
     this.whos = new Map(race.karts.map(k => [k, whoIs(k, race)]));
     for (const v of this.view?.karts || []) v.setWho(this.who(v.kart));
+    for (const hud of this.huds || []) if (hud.paneName) hud.paneName.textContent = this.who(hud.kart).first;
+    if (this.screenTarget) this.screenTarget.textContent = this._targetName();
   }
   who(k) { return this.whos.get(k); }
   /** Whose racer talks: a computer driver's, and a friend's, under the friend's name. Not a stranger's, and not someone's on this screen. */
@@ -341,6 +343,12 @@ export class RaceSession {
   /* Online: step to the shared clock (always catching up; fast-forward without drawing when more than 2 s
      behind), never pause or hit-stop, and take the results from the server when the room reaches results. */
   // The guest can always bring their view back. After a drop or pause, stay here until they choose otherwise.
+  _targetName() {
+    const slot = this.net.slots.find(s => s.member === this.sharedScreen);
+    const name = this.names?.get(slot?.slot)?.name || this.app.online.nameOf(this.sharedScreen);
+    return 'On ' + name + '’s screen';
+  }
+
   _controlsOnly() {
     const { net, sharedScreen, race } = this;
     if (!sharedScreen) return false;
@@ -352,9 +360,9 @@ export class RaceSession {
       const toggle = this.screenToggle = document.createElement('button');
       toggle.className = 'ol-view-toggle';
       toggle.onclick = () => { this.showHere = !this.showHere; };
-      const label = document.createElement('span');
+      const label = this.screenTarget = document.createElement('span');
       label.className = 'ol-view-target';
-      label.textContent = 'On ' + this.app.online.nameOf(sharedScreen) + '’s screen';
+      label.textContent = this._targetName();
       this._screenHeading(this.huds[0], label, toggle);
     }
     if (!available && (this.controlsOnly || !race.frozen)) this.showHere = true;

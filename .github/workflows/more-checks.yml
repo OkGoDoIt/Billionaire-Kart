@@ -1,13 +1,8 @@
-# Checks that no deploy waits for. The App Store's edition is checked on every pull request to main and every push to main.
-# The two that play the game, the browser bot and the native apps' web half, run on a developer's machine (npm test): a
-# runner has no graphics card and takes half an hour. Here they run only when somebody starts this workflow by hand.
+# Slow checks, only when somebody starts this workflow by hand. They normally run on a developer's machine (npm test): a
+# runner has no graphics card and takes half an hour.
 name: More checks
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +15,6 @@ concurrency:
 
 jobs:
   bot:
-    if: github.event_name == 'workflow_dispatch'   # by hand only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -64,7 +58,6 @@ jobs:
   # Center files match the tracks and achievements (if not: node apps/apple/scripts/gamekit.mjs). The bridge
   # check is slow.
   app-bridge:
-    if: github.event_name == 'workflow_dispatch'   # by hand only
     runs-on: ubuntu-latest
     timeout-minutes: 125   # more than the steps' own limits together
     steps:

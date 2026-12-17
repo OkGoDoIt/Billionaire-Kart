@@ -1,7 +1,7 @@
-# The checks that a deploy waits for, on every pull request to main and every push to main (#91): the headless sim, the
-# online server, and the page itself, in three jobs side by side. A push to main publishes the game only after all pass, and
-# it publishes only the folder tools/build-site.mjs assembles (no docs, tools, or PR screenshots). Pushes to main wait for
-# each other, so nothing that a deploy does not need belongs here: it goes in more-checks.yml.
+# The few minutes of checks that a deploy waits for, on every pull request to main and every push to main: the headless
+# race simulation, the online server's tests, and one start of the exact site that goes live. A push to main publishes it
+# only after both jobs pass (no docs, tools, or PR screenshots). Keep this short (Roger's rule, 16 December 2026): anything
+# slower runs on a developer's machine, with npm test. Pushes to main wait for each other.
 name: Checks
 
 on:
@@ -50,9 +50,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
       - name: Race behavior and all-track simulation
         run: npm run test:race
 
@@ -61,13 +58,6 @@ jobs:
         env:
           BK_TEST_PG: Host=localhost;Username=postgres;Password=postgres
         run: dotnet test server --nologo
-
-      # Blocking: two simulated devices race through an in-memory relay; offline play must match main step for step.
-      - name: Online racing
-        run: node tools/net-check.mjs
-
-      - name: Audio playback
-        run: node tools/audio-check.mjs
 
   # The page itself, on its own runner beside the job above: a deploy waits for every job here.
   site:
@@ -89,13 +79,6 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      # Blocking: the page boots to the title, reaches the main menu, and a race runs, with no page errors or 404s.
-      - name: Page boots
-        run: node tools/boot-check.mjs
-
-      - name: Service worker updates and offline start
-        run: node tools/sw-check.mjs --out bot-shots/sw
-
       # The exact folder that will be published, booted the same way, so a file left out of the site fails here.
       - name: Assemble and boot the site
         run: npm run site -- --stamp && node tools/boot-check.mjs --root _site
@@ -106,50 +89,8 @@ jobs:
         with:
           path: _site
 
-      - name: Upload screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: site-screenshots
-          path: bot-shots/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # The front page is the longest of the page's checks, so it has a runner of its own too.
-  front-page:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      CI: 'true'
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      # The front page at every size, and the way through it to the game: old Home Screen installs, invitations, offline.
-      - name: Front page
-        run: node tools/home-check.mjs --shots bot-shots/home
-
-      - name: Upload screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: front-page-screenshots
-          path: bot-shots/
-          if-no-files-found: ignore
-          retention-days: 14
-
   deploy:
-    needs: [race-and-server, site, front-page]
+    needs: [race-and-server, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -170,7 +111,7 @@ jobs:
   # the game files are not swapped, so the live client never runs ahead of its server. GitHub's key there can only
   # upload a release and ask for a commit to be installed (ops/site-deploy/).
   deploy-okgodoit:
-    needs: [race-and-server, site, front-page]
+    needs: [race-and-server, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25

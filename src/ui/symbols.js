@@ -1,6 +1,12 @@
-/* The small symbols for who is driving: what a player on this screen holds (drawn in join.js), a person somewhere else,
+/* The small symbols for who is driving: what a player on this screen holds, a person somewhere else,
    and a computer driver. One drawing for the page (SYMBOLS[id], which takes the text's color) and for a canvas. */
-import { KINDS } from './join.js';
+const wideSvg = inner => `<svg viewBox="0 0 30 20" aria-hidden="true">${inner}</svg>`;
+/** What a player holds, drawn. */
+export const KINDS = {
+  phone: wideSvg('<rect x="1.8" y="1.8" width="26.4" height="16.4" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><path d="M23.4 8v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
+  pad: wideSvg('<path d="M8.4 2.2h13.2c3 0 4.6 1.8 5.3 4.6l1.4 6.4c.5 2.4-.5 4.2-2.4 4.6-1.6.3-2.9-.4-3.8-2l-1.4-2.4H9.3l-1.4 2.4c-.9 1.6-2.2 2.3-3.8 2-1.9-.4-2.9-2.2-2.4-4.6l1.4-6.4c.7-2.8 2.3-4.6 5.3-4.6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="9.6" cy="8" r="2" fill="currentColor"/><circle cx="20.6" cy="8" r="2" fill="currentColor"/>'),
+  kb: wideSvg('<rect x="1.8" y="2.8" width="26.4" height="14.4" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7.5 7.5h.1M12.5 7.5h.1M17.5 7.5h.1M22.5 7.5h.1M10 12.5h10" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'),
+};
 
 const svg = inner => `<svg viewBox="0 0 20 20" aria-hidden="true">${inner}</svg>`;
 export const SYMBOLS = {

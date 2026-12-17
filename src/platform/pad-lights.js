@@ -3,7 +3,7 @@
    keyboard is Player 1. The app's slots are matched to the page's pads as for rumble (haptics.js). */
 import { on, notify } from './bridge.js';
 import { nativePadFor, appPads } from './haptics.js';
-import { PLAYER_COLORS } from '../ui/menus.js';
+import { PLAYER_COLORS } from '../game/who.js';
 
 const EVERY = 250;   // ms: players join, change controllers, and leave on half a dozen screens, and no light is in a hurry
 

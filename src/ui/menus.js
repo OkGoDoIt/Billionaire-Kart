@@ -21,7 +21,9 @@ import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
-import { joinScreen, pairScreen, addPhoneScreen, KINDS } from './join.js';
+import { joinScreen, pairScreen, addPhoneScreen } from './join.js';
+import { KINDS } from './symbols.js';
+import { PLAYER_COLORS } from '../game/who.js';
 import { outputRow, detailsRow } from './system-rows.js';
 import { newVersionRow } from './new-version.js';
 import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './phone-rows.js';
@@ -71,7 +73,6 @@ const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', s
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
 /* The larger of the two areas a panel leaves free: beside it (landscape) or above it (portrait). The 3D scene is framed there. */
 const freeRect = (panel, { width: W, height: H }) => { const r = panel.getBoundingClientRect(); return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
-const PLAYER_COLORS = ['#ff4d6d', '#38b6ff', '#ffd23c', '#2ee6a6'];
 const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'Competitive', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'Ruthless', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];

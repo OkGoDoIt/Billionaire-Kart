@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { attach, start, saveFolder, words, _reset } = require('../steam.js');
+const { attach, start, saveFolder, partition, words, _reset } = require('../steam.js');
 const { connect } = require('../steam-client.js');
 const { fromArgv } = require('../links.js');
 const { standin } = require('./steam-standin.js');
@@ -85,7 +85,10 @@ test('invitations only where Steam can show its list, which may come up late', (
 
 test('achievements, times, the name, the pause, and the end', async () => {
   const { steam, kit, told, opened, tick } = up({ name: 'Sam the Magnificent One' });
-  assert.equal(kit.fields.suggestedName, 'Sam the'); assert.deepEqual(kit.page('services.status').said.ok, { kind: 'steam', signedIn: true, alias: 'Sam the Magnificent One' });
+  assert.equal(kit.fields.suggestedName, undefined);
+  assert.ok(!kit.caps.includes('suggestedName') && !kit.sent.some(([event]) => event === 'identity.changed'));
+  assert.ok(!JSON.stringify(kit.fields).includes(steam.name));
+  assert.deepEqual(kit.page('services.status').said.ok, { kind: 'steam', signedIn: true, alias: 'Sam the Magnificent One' });
   kit.page('achievement.unlock', { id: 'first_race' }, false); kit.page('achievement.unlock', { id: '../x' }, false);
   kit.page('leaderboard.submit', { board: 'tt150_silicon-valley', value: 91234 }, false); kit.page('leaderboard.submit', { board: 'tt150_davos', value: 1.5 }, false);
   await new Promise(r => setImmediate(r));
@@ -118,13 +121,35 @@ test('a save for each player: the first takes over what was there, the second st
   const as = id => { _reset(); const env = { BK_STEAM: 'standin' }; const s = start({ dev: true, env, pkg: {} }); s.id = id; return saveFolder(base, { dev: true, env, pkg: { store: 'steam' } }); };
   fs.mkdirSync(base, { recursive: true }); fs.writeFileSync(path.join(base, 'billionaire-kart-v2.json'), '{"at":1,"v":"x"}');
   _reset(); assert.equal(saveFolder(base, { pkg: {} }), base);                       // every other package: as it was
+  fs.writeFileSync(path.join(base, 'billionaire-kart-v2~player.json'), '{"at":1,"v":"local-only"}');
   const a = as(A); assert.equal(a, path.join(base, A)); assert.ok(fs.existsSync(path.join(a, 'billionaire-kart-v2.json')));
   _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), a);   // Steam did not come up
   const b = as(B); assert.equal(b, path.join(base, B)); assert.ok(!fs.existsSync(path.join(b, 'billionaire-kart-v2.json')));
+  assert.ok(!fs.existsSync(path.join(a, 'billionaire-kart-v2~player.json')));
+  assert.equal(partition(base), null); assert.notEqual(partition(a), partition(b));
+  assert.ok(partition(a).startsWith('persist:') && !partition(a).includes(A));
   fs.mkdirSync(b);   // as the save store does
   assert.equal(as(A), a);
   _reset(); assert.equal(saveFolder(base, { pkg: { store: 'steam', steamAppId: 1 }, dir: '/nowhere' }), base);   // two players: nobody's
   _reset(); fs.rmSync(path.dirname(base), { recursive: true, force: true });
+});
+
+test('Steam Cloud shares records only, with no player token, name, or device settings in either direction', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-records-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const saveDir = path.join(base, standin().id), file = path.join(saveDir, 'records.json');
+  const { kit } = up({}, { saveDir });
+  assert.ok(kit.caps.includes('cloudSave'));
+  assert.deepEqual(kit.page('cloud.get').said.ok.values, []);
+  const data = { trophies: {}, best: {}, stats: { races: 7 } };
+  const value = JSON.stringify({ ...data, online: { name: 'Private' }, player: 'local-only', settings: { sound: 0 } });
+  kit.page('cloud.set', { value });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), data);
+  kit.page('cloud.set', { value: '{}' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), data);
+  fs.writeFileSync(file, value);
+  assert.deepEqual(kit.page('cloud.get').said.ok.values.map(s => JSON.parse(s)), [data]);
+  assert.ok(!up({}, { saveDir: base }).kit.caps.includes('cloudSave'));
 });
 
 test('the lists for Steamworks name what the app sends', async () => {

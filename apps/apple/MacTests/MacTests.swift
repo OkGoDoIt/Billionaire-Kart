@@ -121,7 +121,7 @@ final class MacTests: XCTestCase {
     }
 
     func testTheSuggestedNameIsAPersonsFirstName() {
-        for (full, want) in [("Sam Rivera", "Sam"), ("  Zoë  K", "Zoë"), ("山田太郎", "山田太郎"), ("Administrator", nil), ("Guest User", nil), ("", nil), ("1234", nil), ("Wolfeschlegelsteinhausen B", nil)] as [(String, String?)] {
+        for (full, want) in [("Sam Rivera", "Sam"), ("  Zoë  K", "Zoë"), ("山田太郎", "山田太郎"), ("Administrator", nil), ("Guest User", nil), ("sam@example.com", nil), ("", nil), ("1234", nil), ("Wolfeschlegelsteinhausen B", nil)] as [(String, String?)] {
             XCTAssertEqual(ThisMac.firstName(of: full), want, full)
         }
     }

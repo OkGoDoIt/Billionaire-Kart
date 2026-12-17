@@ -6,6 +6,7 @@ import P from '../platform/platform.js';
 import { primaryInput } from '../platform/device.js';
 import { keepInView } from './typing.js';
 import { roomNameOf } from '../platform/rooms.js';
+import { request } from '../platform/bridge.js';
 
 const MAX = 16, SEND_MS = 400;
 const tidy = text => text.replace(/\s+/g, ' ').trim();
@@ -41,17 +42,27 @@ export function roomName(M, { row, save, send }) {
     return name;
   };
   const tell = () => { clearTimeout(timer); timer = null; send(keep()); };
+  // The computer may offer a first name when the field is opened. Only selecting an option edits the field.
+  const offer = async () => {
+    if (!P.has('firstName') || P.store === 'steam' || save.nameTouched || field.value) return;
+    const r = await request('identity.firstName');
+    const name = r.ok && r.value?.name;
+    if (!typing || save.nameTouched || field.value || field.list || typeof name !== 'string' || !name || name.length > MAX) return;
+    box.append(h('datalist', { id: 'ol-first-name' }, h('option', { value: name })));
+    field.setAttribute('list', 'ol-first-name');
+  };
   const start = () => {
     if (typing) return;
     M.focus(btn, false);
     typing = true; field.value = roomNameOf(save);
     shown.replaceWith(box); label.textContent = 'Done'; row.classList.add('typing');
     view = keepInView(field, row);
-    field.focus({ preventScroll: true }); field.select(); fit();
+    field.focus({ preventScroll: true }); field.select(); fit(); offer();
   };
   const done = () => {
     if (!typing) return;
     typing = false;
+    field.list?.remove(); field.removeAttribute('list');
     if (timer) tell(); else keep();
     box.replaceWith(shown); draw(preset); label.textContent = 'Change name'; row.classList.remove('typing');
     setTimeout(view.release);   // once the tap that ended it has landed: what it was on must not move away under it
@@ -62,6 +73,7 @@ export function roomName(M, { row, save, send }) {
   field.addEventListener('blur', () => { if (document.activeElement !== field) done(); });
   // while the field has the keyboard, keys type into it rather than drive the menu; Enter and Escape end it, and up, down, and Tab move on
   field.addEventListener('keydown', e => {
+    if (field.list && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.stopPropagation(); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Tab') { done(); return; }
     e.stopPropagation();
     if ((e.key === 'Enter' && !e.isComposing) || e.key === 'Escape') { e.preventDefault(); done(); }

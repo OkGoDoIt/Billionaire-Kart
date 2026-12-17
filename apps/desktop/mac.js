@@ -5,7 +5,6 @@
    The decisions are plain functions, unit-tested; attach() wires them to Electron. */
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
 const { RoomNews } = require('./room-news');
 const { pictureOf } = require('./downloads');
 
@@ -14,7 +13,7 @@ const NOBODY = new Set(['administrator', 'admin', 'guest', 'user', 'mac', 'root'
    null: an account that is nobody's in particular, or a name that cannot be shown whole. */
 function firstName(full) {
   const word = String(full || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().split(/\s+/)[0];
-  return word && !NOBODY.has(word.toLowerCase()) && /\p{L}/u.test(word) && word.length <= 16 ? word : null;
+  return word && !NOBODY.has(word.toLowerCase()) && /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(word) && word.length <= 16 ? word : null;
 }
 
 /* The Dock's menu above what macOS adds itself, word for word the Mac App Store app's (apps/apple/Shared/IconMenu.swift),
@@ -109,13 +108,6 @@ function attach(kit) {
       ...(item.url ? [{ label: 'Copy Link', click: () => { clipboard.writeText(item.url); result = 'copied'; } }] : []),
       { role: 'shareMenu', sharingItem: item.sharing },
     ]).popup({ window: win, ...at, callback: () => setTimeout(() => { open = false; answer.ok({ result }); }, 50) });   // a choice may be told after the menu has closed
-  });
-
-  /* The name this Mac's user goes by. The page only suggests it (docs/native/amendments-mac.md). */
-  kit.caps.push('suggestedName');
-  execFile('/usr/bin/id', ['-F'], { timeout: 2000 }, (e, out) => {
-    const name = e ? null : firstName(out);
-    if (name) { kit.fields.suggestedName = name; kit.send('identity.changed', { suggestedName: name }); }
   });
 
   /* Phones as controllers: while the Join screen shows its code, the player's own iPhone offers the page beside it. */

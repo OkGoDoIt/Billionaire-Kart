@@ -20,6 +20,7 @@ test('nothing personal is kept', () => {
     ['--room=BCDF bkart://open/?room=BCDF#moved=abc', '--room=… bkart://…'],
     ['404 https://billionaire-kart.okgodoit.com/s/AbCdEfGh12', '404 https://billionaire-kart.okgodoit.com/s/…'],
     ['at https://billionaire-kart.okgodoit.com/r/BCDF', 'at https://billionaire-kart.okgodoit.com/r/…'],
+    ['at /save/' + '7656' + '0'.repeat(13) + '/file.json +bkroom BCDF', 'at /save/…/file.json +bkroom …'],
     ['two\n   lines', 'two | lines'],
   ]) assert.equal(clean(line, home), kept);
   assert.ok(clean('x'.repeat(5000)).length < 700);

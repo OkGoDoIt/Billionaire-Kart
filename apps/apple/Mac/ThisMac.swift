@@ -11,7 +11,7 @@ enum ThisMac {
     static func firstName(of full: String = NSFullUserName()) -> String? {
         let words = full.components(separatedBy: .whitespacesAndNewlines.union(.controlCharacters)).filter { !$0.isEmpty }
         guard let word = words.first, !nobody.contains(word.lowercased()), word.utf16.count <= 16,
-              word.rangeOfCharacter(from: .letters) != nil else { return nil }
+              word.range(of: #"^\p{L}[\p{L}\p{M}.'’-]*\z"#, options: .regularExpression) != nil else { return nil }
         return word
     }
 

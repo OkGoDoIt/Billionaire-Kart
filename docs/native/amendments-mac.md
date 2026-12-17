@@ -15,14 +15,12 @@ Written on 16 December 2026, for the Mac App Store app (`apps/apple/Mac/`) and t
   `app.pause {reason: 'blur'}` until `app.resume {reason: 'blur'}`, the race behind the menus, the turntable, and the flyover stand
   still, and nothing is drawn but four pictures a second. Never in a race online, nor while a result is still to be saved. The frame loop goes on, so
   nothing has to start again when the player is back.
-- **`suggestedName`** is the first word of the Mac user's full name, if it is whole in 16 characters and not an account's (Administrator, Guest, and
-  the like).
+- **`identity.firstName`** supplies an optional first name when a player opens Change name. The player must choose or type a name before it goes to the room. A service alias never supplies this choice.
 - **`keyboard.layout { keys }`**, from the App Store app: at `app.hello` and when the player picks another keyboard. Where the letters are not Latin,
   the Latin ones that the Mac types with. No capability: a page that does not know it ignores it.
 - **`pad.offer`** becomes a Handoff activity with the page's address: the player's own iPhone and iPad offer it.
 - **The download's menu bar is made once** and its items change in place, so a menu that is open stays open.
 - **The app keeps itself up to date** (`apps/desktop/app-update.js`, `mac-update.js`). `/download/mac.json`, `windows.json`, and `linux.json` on our site:
   `{ version, build, url, sha256, size, name, pub_date }`. `build` is the commit count and all that is compared. Looked at 20 seconds after launch, then
-  once a day, never in a race. 404 is "nothing released". The update is put in place when the player quits. Only a package made with an identity
-  (`BK_MAC_IDENTITY`) has `appUpdates` in its package.json, and only that one looks.
+  once a day, never in a race. 404 is "nothing released". The update is put in place when the player quits. Only Developer ID releases look for updates from the site. Locally signed test packages can use an explicit localhost feed.
 - **Feature modules of the desktop app** are listed in `FEATURES` in `main.js`. Each has `attach(kit)`.

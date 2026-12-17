@@ -43,7 +43,7 @@ a real graphics card. That is the afternoon with a Deck, below.
 ## Releasing
 
 1. Raise `version` in `apps/desktop/package.json`, commit, and merge to `main`.
-2. `git tag desktop-v1.0.1 && git push origin desktop-v1.0.1`, with that version. The workflow "Desktop release" builds, checks, and makes
+2. Run **Desktop release** by hand in Actions with the matching tag, such as `desktop-v1.0.1`. The workflow builds, checks, and makes
    a **draft** release. Nobody but the owner sees it.
 3. Owner: open the draft on GitHub, try the files, and press **Publish release**.
 4. Take `linux.json` from the release, commit it as `download/linux.json`, and deploy. From then on, apps from an earlier release show
@@ -73,7 +73,7 @@ Steam. No Steam account of the game's own is needed.
 | 4 | Press the Steam button in the race, then go back | Wait while you are away |
 | 5 | Press the power button in the race, wait a minute, press it again | Go on where it was, with sound |
 | 6 | In the `…` menu, turn on the performance overlay, level 2, for one lap on Burning Circuit | Stay near 60 frames a second. Write the number down, also with the limit at 40 |
-| 7 | Online, Race with Friends, and scan the code with the phone | The phone joins. Write down whether the name in the name field is yours |
+| 7 | Online, Race with Friends, and scan the code with the phone | The phone joins. Check that no Steam alias or computer name appears in the field automatically |
 | 8 | Press A on Change name | Say whether a keyboard came up. Without Steam's module it needs Steam + X |
 | 9 | Quit from the main menu | Go back to the library, with no spinner left behind |
 | 10 | Start it once more | Have your Grand Prix and settings still there |

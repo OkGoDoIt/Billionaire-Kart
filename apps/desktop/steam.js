@@ -1,12 +1,12 @@
 'use strict';
-/* Steam in the game (contract: services, invite, textInput, suggestedName; docs/native/steam.md). Only a package made for Steam
+/* Steam in the game (contract: services, invite, textInput, cloudSave; docs/native/steam.md). Only a package made for Steam
    (BK_STORE=steam: "store": "steam" in its package.json) looks for it. When Steam is not there, nothing here is offered, and the
    game is the same without it. Everything goes through the few functions of steam-client.js, which the tests replace with
    test/steam-standin.js; so does an unpackaged run with BK_STEAM=standin, and BK_STEAM=480 uses Valve's own test app.
    Electron only where it is handed in (kit), so plain Node runs the tests. */
 const fs = require('node:fs');
 const path = require('node:path');
-const { suggest } = require('./name');
+const { createHash } = require('node:crypto');
 const { fromConnect, connectText } = require('./links');
 
 const TICK_MS = 100;            // how often Steam may speak
@@ -60,7 +60,7 @@ function saveFolder(base, opts) {
   if (!known.length) {
     const tmp = path.join(base, 'moving');
     try {
-      const files = fs.existsSync(base) ? fs.readdirSync(base).filter(f => f.endsWith('.json')) : [];
+      const files = fs.existsSync(base) ? fs.readdirSync(base).filter(f => f === 'billionaire-kart-v2.json' || /^billionaire-kart-v2~ghost~[a-z0-9-]+~(50|100|150|200)\.json$/.test(f)) : [];
       fs.rmSync(tmp, { recursive: true, force: true });
       fs.mkdirSync(tmp, { recursive: true });
       for (const f of files) fs.copyFileSync(path.join(base, f), path.join(tmp, f));
@@ -69,6 +69,43 @@ function saveFolder(base, opts) {
     } catch (e) { log('steam: the earlier save was not copied:', String(e && e.message || e)); return base; }
   }
   return own;
+}
+
+/* Local storage, cookies, and the crash report queue belong to the same player as the save.
+   The profile name never contains the Steam ID. */
+function partition(dir) {
+  const id = path.basename(dir);
+  return ID.test(id) ? 'persist:player-' + createHash('sha256').update(id).digest('hex') : null;
+}
+
+/* Steam Auto-Cloud takes records.json and the ghost files only (docs/native/steam.md).
+   Filter in both directions, so an older copy cannot import or export a name or an online identity. */
+function records(text) {
+  if (typeof text !== 'string' || text.length > 200000) return null;
+  try {
+    const { best, trophies, stats } = JSON.parse(text);
+    if (![best, trophies, stats].every(v => v && typeof v === 'object' && !Array.isArray(v))) return null;
+    return JSON.stringify({ best, trophies, stats });
+  } catch { return null; }
+}
+function cloud(kit) {
+  const file = path.join(kit.saveDir, 'records.json');
+  kit.caps.push('cloudSave');
+  kit.on('cloud.get', (_, answer) => {
+    let value;
+    try { value = records(fs.readFileSync(file, 'utf8')); }
+    catch (e) { if (e.code !== 'ENOENT') kit.log('steam: records unavailable', e.code); }
+    answer?.ok({ values: value ? [value] : [] });
+  });
+  kit.on('cloud.set', ({ value }) => {
+    const text = records(value);
+    if (!text) return;
+    try {
+      fs.mkdirSync(kit.saveDir, { recursive: true });
+      fs.writeFileSync(file + '.tmp', text, { flush: true });
+      fs.renameSync(file + '.tmp', file);
+    } catch (e) { kit.log('steam: records not saved', e.code); }
+  });
 }
 
 function attach(kit, { steam = client, open = url => require('electron').shell.openExternal(url), every = setInterval, later = setTimeout, scaleOf = win => require('electron').screen.getDisplayMatching(win.getBounds()).scaleFactor } = {}) {
@@ -80,7 +117,7 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
 
   /* ---- the player ---- */
   const status = () => ({ kind: 'steam', signedIn: true, ...(steam.name && { alias: steam.name }) });
-  if (steam.name) suggest(kit, require('./name').fit(steam.name));
+  if (kit.saveDir && path.basename(kit.saveDir) === steam.id && ID.test(steam.id)) cloud(kit);
   kit.on('services.status', (_a, answer) => answer?.ok(status()));
 
   /* ---- achievements and Time Trial boards: one at a time, and a failure is tried again at the next start ---- */
@@ -147,4 +184,4 @@ function attach(kit, { steam = client, open = url => require('electron').shell.o
   kit.app?.on('will-quit', () => { clearInterval(timer); try { steam.close(); } catch (e) { kit.log('steam: closing', String(e)); } });
 }
 
-module.exports = { attach, start, saveFolder, words, roomNow, achievement, board, _reset: () => { client = undefined; } };
+module.exports = { attach, start, saveFolder, partition, words, roomNow, achievement, board, _reset: () => { client = undefined; } };

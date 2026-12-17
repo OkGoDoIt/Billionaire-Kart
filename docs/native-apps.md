@@ -192,6 +192,8 @@ npm run game                   # puts the stamped game copy in apps/desktop/game
 BK_LIVE_URL=http://localhost:5210 npm start -- --remote-debugging-port=9230 --user-data-dir="$HOME/.bk-desktop-a"
 ```
 
+Test packages default to the local server on port 5210, identify themselves as development builds, and skip game and app updates. A Mac signed with Developer ID or a direct Windows or Linux build made with `BK_RELEASE=1` uses the release server and updates. Store builds follow the store rules. To package offline, set `BK_ELECTRON_ZIP_DIR` to the folder of cached Electron archives.
+
 An unpackaged run without `--user-data-dir` uses the same save folder as an installed app. Pass an absolute folder to keep tests apart, and a second folder for a second player. The app logs to the terminal, and its lines start with `[bk]`.
 
 | Setting | What it does |

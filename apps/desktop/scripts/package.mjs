@@ -49,10 +49,12 @@ const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
 /* Does the app look for a newer app (app-update.js)? A copy made to be downloaded (BK_RELEASE=1, the release workflow) does. Not
    one from a store, which does that itself, and not a Mac app that no developer signed. BK_APP_FEED names a file on this
    computer instead, for a test. */
-const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity) && (process.env.BK_APP_FEED || process.env.BK_RELEASE === '1');
+const release = platform === 'darwin' ? /^Developer ID Application/.test(identity || '') : process.env.BK_RELEASE === '1';
+const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity) && (process.env.BK_APP_FEED || release);
+const testCopy = !process.env.BK_STORE && (!release || !!process.env.BK_APP_FEED);
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
-const gameUpdates = process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
+const gameUpdates = !testCopy && process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names
 /* BK_STORE=microsoft: for the Microsoft Store (scripts/msix.mjs). BK_STORE=steam BK_STEAM_APP_ID=<id>: for Steam (scripts/steam.mjs). */
 const microsoft = process.env.BK_STORE === 'microsoft' ? { store: 'microsoft' } : null;
 const steam = process.env.BK_STORE === 'steam' ? (await import('./steam.mjs')).steamPackage({ platform, arch }) : null;
@@ -94,12 +96,13 @@ else if (platform === 'win32') step('without the Windows helper: it is built on 
 mkdirSync(OUT, { recursive: true });
 step(`${platform} ${arch}, app ${pkg.version} (${pkg.buildNumber}), game ${build.slice(0, 12)}`);
 const [dir] = await packager({
+  electronZipDir: process.env.BK_ELECTRON_ZIP_DIR || undefined,   // a folder of cached archives, for an offline build
   dir: DESKTOP, out: OUT, overwrite: true, platform, arch, name: NAME, quiet: true,
   tmpdir: join(OUT, '.tmp'),
   asar: true, prune: true, junk: true, ignore,
   afterCopy: [({ buildPath }) => {
     const file = join(buildPath, 'package.json');
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, ...microsoft, ...steam?.fields }, null, 2));
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gameUpdates, buildNumber: pkg.buildNumber, appUpdates, testCopy, ...microsoft, ...steam?.fields }, null, 2));
   }],
   appVersion: pkg.version,
   // macOS CFBundleVersion is the build number; Windows wants four numbers (FileVersion 1.0.0.<build>)

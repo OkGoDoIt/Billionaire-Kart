@@ -30,7 +30,7 @@ The draft is below.
 | **Invite Steam friends** | A button in the room, on Windows. On Linux and the Deck, friends are invited from Steam's own list. |
 | **Under the player's name** | "Racing a Grand Prix", "In a room with friends". All seven lines are in `apps/desktop/steam/rich-presence.vdf`. |
 | **Achievements and Time Trial boards** | The game's own 32 and 13 |
-| **The name field in a room** | Starts with their Steam name, if it fits |
+| **The name field in a room** | Starts with the name they chose in the game. Steam’s alias stays local. |
 | **Steam's keyboard** | Comes up over a text field when a controller opened it |
 | **Saves** | One for each Steam player on a computer, and the same one on every computer, through Steam Cloud |
 
@@ -71,14 +71,15 @@ If Steam is not running, the game plays on without all of it. Not built: friends
    ones made for Game Center can be used (`apps/apple/AppStore/achievements` shows them), and Steam makes the gray ones itself.
 10. **Leaderboards:** the same command prints them. Ascending, milliseconds.
 11. **Community, Rich Presence Localization:** upload `apps/desktop/steam/rich-presence.vdf`.
-12. **Cloud:** 30 MB and 300 files for each player. One path:
+12. **Cloud** needs 30 MB and 300 files for each player. Add exactly these two patterns for Steam Auto-Cloud.
 
     | Root | Subdirectory | Pattern | OS |
     |---|---|---|---|
-    | WinAppDataRoaming | `Billionaire Kart/save/{64BitSteamID}` | `*.json` | All |
+    | WinAppDataRoaming | `Billionaire Kart/save/{64BitSteamID}` | `records.json` | All |
+    | WinAppDataRoaming | `Billionaire Kart/save/{64BitSteamID}` | `billionaire-kart-v2~ghost~*.json` | All |
 
-    and one override: WinAppDataRoaming on Linux becomes LinuxXdgDataHome, with Replace Path on and `billionaire-kart/save/{64BitSteamID}`.
-    Known: the graphics setting is part of the save, so a Deck and a computer share it. "Automatic", the usual choice, suits both.
+    For both entries override WinAppDataRoaming on Linux with LinuxXdgDataHome, with Replace Path on and `billionaire-kart/save/{64BitSteamID}`.
+    Only trophies, best times, counters, and ghosts travel. A wildcard for all JSON would include the online player token, preferences, and name. Keep these local.
 13. **Publish** these settings. Until then, nothing of it works.
 
 ### D. Build and upload

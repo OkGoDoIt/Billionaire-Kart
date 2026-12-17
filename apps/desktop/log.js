@@ -15,7 +15,8 @@ const MAX = 512 * 1024, LINE_MAX = 600, TAIL = 40;
 function clean(text, home = os.homedir()) {
   let s = String(text).replace(/[\r\n]+\s*/g, ' | ');
   if (home && home.length > 2) for (const h of [home, home.replace(/\\/g, '/'), home.replace(/\\/g, '\\\\'), encodeURI(home.replace(/\\/g, '/'))]) s = s.split(h).join('~');
-  s = s.replace(/([?&#](?:room|i|c|moved)=)[^\s&#'")]*/gi, '$1…').replace(/(--room=|\bbkart:\/\/)\S*/gi, '$1…')
+  s = s.replace(/7656\d{13}/g, '…').replace(/(\+bkroom )\w+/gi, '$1…')
+    .replace(/([?&#](?:room|i|c|moved)=)[^\s&#'")]*/gi, '$1…').replace(/(--room=|\bbkart:\/\/)\S*/gi, '$1…')
     .replace(/(https?:\/\/[^\s?#'")]*)[?#][^\s'")]*/gi, '$1').replace(/(\/[rs]\/)[A-Za-z0-9]{4,}/g, '$1…');
   return s.length > LINE_MAX ? s.slice(0, LINE_MAX) + '…' : s;
 }
@@ -28,7 +29,7 @@ class LogFile {
       fs.mkdirSync(dir, { recursive: true });
       const had = fs.existsSync(this.file) ? fs.readFileSync(this.file, 'utf8') : '';
       this.size = Buffer.byteLength(had);
-      this.lines = had.split('\n').filter(Boolean).slice(-TAIL);   // the run before this one: after a crash, that is the one to read
+      this.lines = had.split('\n').filter(Boolean).slice(-TAIL).map(line => clean(line, home));   // the run before this one: after a crash, that is the one to read
     } catch { this.works = false; }
   }
   write(...parts) {

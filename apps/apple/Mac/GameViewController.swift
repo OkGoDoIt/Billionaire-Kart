@@ -246,7 +246,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     // MARK: commands
 
     private func registerCommands() {
-        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo", "problems"])
+        bridge.addCaps(["store", "links", "openExternal", "quit", "window", "menubar", "keepAwake", "share", "saveImage", "deviceInfo", "problems", "firstName"])
         #if DEBUG
         let fakeGameCenter = config.fakeGameCenter
         DebugTools.attach(to: bridge, window: control.window) { [weak self] on in
@@ -267,6 +267,9 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
         bridge.onNotice("store.set", cap: "store", maxBytes: GameViewController.storeSetMaxBytes + 4096) { [weak self] a in self?.storeSet(a) }
         bridge.onNotice("app.quit", cap: "quit") { _ in NSApp.terminate(nil) }
+        bridge.onRequest("identity.firstName", cap: "firstName", sideEffect: true, gap: 0) { _, reply in
+            reply(.success(["name": ThisMac.firstName() ?? NSNull()]))
+        }
         bridge.onRequest("window.get", cap: "window") { [weak self] _, reply in reply(.success(["mode": self?.control.mode ?? "windowed"])) }
         bridge.onNotice("window.setMode", cap: "window") { [weak self] a in
             if let mode = a.string("mode", max: 20) { self?.control.setMode(mode) }

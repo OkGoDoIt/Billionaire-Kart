@@ -82,14 +82,15 @@ if (SMOKE) {
 /* Development overrides (unpackaged only, 10.3 and 11). */
 const env = DEV ? process.env : {};
 const liveOrigin = (() => {
-  if (!env.BK_LIVE_URL) return RELEASE_LIVE;
+  if (!DEV && !pkg.testCopy) return RELEASE_LIVE;
+  if (!env.BK_LIVE_URL) return 'http://localhost:5210';
   const v = env.BK_LIVE_URL.replace(/\/+$/, '');
   if (DEBUG_LIVE_RE.test(v)) return v;
   log('BK_LIVE_URL ignored: it must look like http://localhost:5210');
-  return RELEASE_LIVE;
+  return 'http://localhost:5210';
 })();
 const ALLOWED = new Set([BUNDLED]);   // the only place a page of the game ever comes from
-const noUpdates = !!SMOKE || !UPDATES || env.BK_GAME_UPDATES === '0';
+const noUpdates = !!SMOKE || !UPDATES || env.BK_GAME_UPDATES === '0' || (DEV && !env.BK_LIVE_URL);
 const startPath = SMOKE ? null : /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,500}$/.test(env.BK_START_PATH || '') ? env.BK_START_PATH : null;
 if (env.BK_START_PATH && !startPath) log('BK_START_PATH ignored: it must be a path starting with /');
 const externalDry = env.BK_EXTERNAL_DRY === '1';   // log system-browser opens instead of opening them (automated checks)
@@ -149,6 +150,7 @@ const kit = {
   app, pkg, log, send, caps: CAPS, fields: {}, dev: DEV, env, os: OS, form: FORM, liveOrigin,
   helper,
   get win() { return win; },
+  get saveDir() { return store.dir; },
   details: () => detailsText({ version: app.getVersion(), build: String(pkg.buildNumber || 1), store: pkg.store, os: OS, osVersion: process.getSystemVersion(), arch: process.arch, electron: process.versions.electron,
     session: OS === 'linux' ? process.env.XDG_SESSION_TYPE : '', game: versions ? `${(versions.running.sha || BUNDLED_BUILD).slice(0, 12)}, ${versions.running.downloaded ? 'downloaded' : 'shipped'}` : 'none', lastExit: device?.lastExit(), lines: logFile?.tail() || [] }),
   get screen() { return lastScreen; },         // the page's app.state
@@ -205,11 +207,14 @@ function ready() {
     userDataOverride: SMOKE || (DEV && app.commandLine.hasSwitch('user-data-dir')) ? app.getPath('userData') : null,
   });
   store = new SaveStore(SMOKE ? saves : require('./steam').saveFolder(saves, { pkg, dev: DEV, dir: path.join(DEV ? path.join(__dirname, 'out') : process.resourcesPath, 'steam'), log }), { log });
-  log('save folder', store.dir, `(${store.items.size} keys)`);
+  log('save folder', `(${store.items.size} keys)`);
+  const partition = require('./steam').partition(store.dir);
+  const profile = partition ? session.fromPartition(partition) : session.defaultSession;
+  const playerDir = partition ? profile.storagePath : app.getPath('userData');
 
   versions = new GameVersions({ shipped: GAME, dir: path.join(app.getPath('userData'), 'game'), enabled: !noUpdates, origin: liveOrigin, fetch: (u, o) => net.fetch(u, o), log });
   device = new Device({
-    file: path.join(app.getPath('userData'), 'last-exit.json'), versions, startedAt: process.getCreationTime(),
+    file: path.join(playerDir, 'last-exit.json'), versions, startedAt: process.getCreationTime(),
     send: data => send('device.changed', data),
     facts: () => ({ osVersion: process.platform === 'linux' ? null : process.getSystemVersion(), ...(app.runningUnderARM64Translation ? { arch: 'arm64' } : {}),
       refreshHz: win && !win.isDestroyed() ? Math.round(screen.getDisplayMatching(win.getBounds()).displayFrequency) || null : null }),
@@ -218,7 +223,7 @@ function ready() {
     onThermal: look => { if (process.platform === 'darwin') powerMonitor.on('thermal-state-change', look); },
   });
   problems = new ProblemLog({
-    dir: app.getPath('userData'), server: SMOKE ? '' : liveOrigin, log, fetch: (u, o) => net.fetch(u, o),
+    dir: playerDir, server: SMOKE ? '' : liveOrigin, log, fetch: (u, o) => net.fetch(u, o),
     facts: async () => { const i = await device.info(); return { os: OS, form: FORM, version: app.getVersion(), build: versions.running.sha, maker: i.maker, model: i.model, osVersion: i.osVersion }; },
   });
   if (!SMOKE) {
@@ -228,13 +233,13 @@ function ready() {
     app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') problems.note('part_gone', { message: `${d.type} ${d.reason}`, code: d.exitCode, name: d.name || d.serviceName }); });
   }
   app.on('will-quit', () => { device.ended(); problems.state('ended'); });
-  protocol.handle('bkapp', serveGame);
-  setPermissions(session.defaultSession);
+  profile.protocol.handle('bkapp', serveGame);
+  setPermissions(profile);
   // Downloads (the result picture) go straight to Downloads: no dialog, so "Picture saved" is true and the window
   // keeps focus (a dialog would blur it and pause a race). Only that picture, from the game's own window.
   const saving = new Set();
   let lastPicture = 0;
-  session.defaultSession.on('will-download', (_e, item, from) => {
+  profile.on('will-download', (_e, item, from) => {
     const r = from && win && !win.isDestroyed() && from === win.webContents
       ? checkPicture({ url: item.getURL(), mime: item.getMimeType(), total: item.getTotalBytes(), name: item.getFilename(), origins: ALLOWED, last: lastPicture })
       : { ok: false, why: 'not from the game window' };
@@ -253,6 +258,7 @@ function ready() {
     minWidth: 640, minHeight: 400,
     ...(process.platform === 'linux' ? { icon: ICON } : {}),
     webPreferences: {
+      session: profile,
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
       backgroundThrottling: !SMOKE, autoplayPolicy: 'no-user-gesture-required',
@@ -343,7 +349,7 @@ function ready() {
     // nothing Chromium kept of the last one may be used again (caches only, never the storage).
     load: async (url, changed) => {
       booted = false;
-      if (changed) await session.defaultSession.clearCache().catch(() => {});
+      if (changed) await profile.clearCache().catch(() => {});
       device.loading();
       if (win && !win.isDestroyed()) wc.loadURL(url).catch(() => {});
     },
@@ -351,7 +357,7 @@ function ready() {
     onProblem: (kind, details) => problems.note(kind, details),
   });
   Promise.all([
-    session.defaultSession.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
+    profile.cookies.get({ url: liveOrigin, name: 'bk_player' }).then(c => { player = c[0]?.value || null; }, () => {}),
     unitsChosen.then(u => { units = u; }),
   ]).then(() => ctl.start());
 }
@@ -369,7 +375,7 @@ function pageOrigin() { return win && !win.isDestroyed() ? origin(win.webContent
 
 function bootData() {
   return {
-    v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV ? 'dev' : pkg.store || 'direct',
+    v: 1, platform: 'desktop', os: OS, form: FORM, store: DEV || pkg.testCopy ? 'dev' : pkg.store || 'direct',
     shellVersion: app.getVersion(), shellBuild: String(pkg.buildNumber || '1'), caps: CAPS, units,
     liveOrigin: SMOKE ? '' : liveOrigin,   // a self-test stays off the network
     player, bundledBuild: BUNDLED_BUILD, kept: !!versions.visiting, launchUrl, save: store.snapshot(), more: kit.fields, problems: problems.pending, trail: problems.lastTrail,

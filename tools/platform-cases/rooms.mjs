@@ -72,9 +72,9 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   }
 
   // The game's service alias is never a room suggestion, even if a shell also offers it as one.
-  {
+  for (const kind of ['gamecenter', 'steam']) {
     const c = await open({ shell: { caps: ['store', 'services', 'suggestedName'], more: { suggestedName: 'Rocket Pilot' },
-      replies: { 'services.status': { ok: true, value: { kind: 'gamecenter', signedIn: true, alias: 'Rocket Pilot' } } } } });
+      replies: { 'services.status': { ok: true, value: { kind, signedIn: true, alias: kind === 'steam' ? 'Rocket Pilot Extra' : 'Rocket Pilot' } } } } });
     const { page } = c;
     await toMain(page); await online(page);
     await page.evaluate(() => { BK.app.online.create(); BK.app.online.join('BCDF'); });
@@ -84,7 +84,31 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok(await box.inputValue() === '', 'the service alias is absent from the room name field');
     await box.fill('Rocket Pilot'); await page.keyboard.press('Enter');
     ok((await sent(page)).some(m => m.t === 'name' && m.name === 'Rocket Pilot'), 'a player can explicitly type the name they want');
-    await clean(c, 'service alias');
+    await clean(c, kind + ' alias');
+  }
+
+  // A local OS first name is a choice, never a starting value or a message to the room.
+  {
+    const c = await open({ shell: { platform: 'desktop', os: 'linux', caps: ['store', 'firstName'],
+      replies: { 'identity.firstName': { ok: true, value: { name: 'Zoë' } } } } });
+    const { page } = c;
+    await toMain(page); await online(page);
+    await page.evaluate(() => { BK.app.online.create(); BK.app.online.join('BCDF'); });
+    await route(page);
+    ok(!(await sent(page)).some(m => m.name) && !await last(page, 'identity.firstName'), 'the computer name is never requested when creating or joining');
+    const edit = page.locator('.ol-name-btn'), box = page.locator('input.ol-name-in');
+    await edit.click();
+    await page.waitForFunction(() => document.querySelector('input.ol-name-in')?.list?.options[0]?.value === 'Zoë');
+    await box.press('Escape');
+    ok(!(await sent(page)).some(m => m.name) && !await page.evaluate(() => BK.app.save.nameTouched), 'opening and leaving the list keeps the name private');
+    await edit.click();
+    await page.waitForFunction(() => document.querySelector('input.ol-name-in')?.list?.options.length);
+    ok(await box.inputValue() === '', 'the first name starts outside the field');
+    await box.fill(await box.evaluate(f => f.list.options[0].value)); await box.press('Enter');
+    ok((await sent(page)).some(m => m.t === 'name' && m.name === 'Zoë'), 'the chosen name goes to the room');
+    await edit.click(); await box.fill(''); await box.press('Enter'); await edit.click();
+    ok(!await box.evaluate(f => f.list) && await box.inputValue() === '', 'after clearing it the name stays cleared');
+    await clean(c, 'computer first name');
   }
 
   // ?go= in an app, warm and cold

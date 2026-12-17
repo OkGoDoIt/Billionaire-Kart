@@ -132,11 +132,6 @@ function attach(kit) {
   app.on('will-quit', () => list({ cup }));        // it stays on the icon while the game is closed: the cup is in the save, and the seat in the room is gone
   if (!helper) return;
   if (helper.canShare()) attachShare(kit);
-  if (!kit.caps.includes('suggestedName')) kit.caps.push('suggestedName');
-  helper.fullName(full => {
-    const name = firstName(full);
-    if (name && !kit.fields.suggestedName) { kit.fields.suggestedName = name; kit.send('identity.changed', { suggestedName: name }); }   // Steam's own name goes first
-  });
 }
 
 module.exports = { attach, jumpItems, shared, shareWindow, firstName, BACK_MS, LONGEST_MS };

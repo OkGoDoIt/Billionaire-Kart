@@ -59,7 +59,7 @@ async function helper() {
   ok(h.setKeys(was) && same(h.getKeys(), was), 'and put back');
   ok(h.setKeys({}) === true && h.setKeys() === false, 'nothing asked for, nothing changed');
   const name = await new Promise(r => h.fullName(r));
-  ok(!process.env.FULL_NAME || name === process.env.FULL_NAME, `the account's full name: "${name}"`);
+  ok(!process.env.FULL_NAME || name === process.env.FULL_NAME, 'the helper read the test account');
   note('the Share window is here:', h.canShare());
 }
 
@@ -165,9 +165,9 @@ async function app() {
     let c = await begin();
     const caps = await c.run('BKShell.caps');
     note('capabilities', caps.join(' '));
-    ok(['rooms', 'shortcuts', 'suggestedName', 'details', 'graphicsLost'].every(x => caps.includes(x)), 'the app offers what Windows adds');
+    ok(['rooms', 'shortcuts', 'firstName', 'details', 'graphicsLost'].every(x => caps.includes(x)), 'the app offers what Windows adds');
     ok(caps.includes('share') === h.canShare(), 'and Share where Windows has it');
-    if (process.env.FULL_NAME) ok(await until(() => c.run('BKShell.suggestedName'), 5000) === process.env.FULL_NAME.split(' ')[0] || /identity/.test(read()), 'the first name is suggested');
+    ok(!await c.run('BKShell.suggestedName') && !caps.includes('suggestedName'), 'the account name is never filled in');
 
     await picture('window');
     await c.run(`window.__render = BK.gfx.render; BK.gfx.render = () => {}`);   // the software card would keep the whole machine busy

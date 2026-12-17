@@ -61,5 +61,5 @@ app's log are in the run's artifacts. The runners have no graphics card, no cont
 - Win+Ctrl+Shift+B in a race (it restarts the graphics driver), three times: the picture comes back.
 - The download from the website, with the warning, on Windows 10 and 11.
 - A room behind Discord: the taskbar flashes, the notification comes, and pressing it brings the game back.
-- Share, to Nearby sharing on a second PC. Right-click on the taskbar icon. The first name, with a Microsoft account.
+- Share, to Nearby sharing on a second PC. Right-click on the taskbar icon. In Change name, confirm that a first name is offered only as a choice.
 - Sound output with a headset, unplugged in a race.

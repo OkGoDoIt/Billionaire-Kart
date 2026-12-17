@@ -1,8 +1,7 @@
 'use strict';
-/* The player's first name, as this Linux computer has it, for the name field in a friends' room (contract: suggestedName).
-   Only a suggestion: the page shows it, and the player can change or clear it. It is the full name of the account, its first
-   word. A Steam Deck's own account, a guest, or an account that was never given a name suggests nothing.
-   Windows, the Mac, and Steam have their own sources. Plain Node, unit-tested. */
+/* An optional first name in the list under the field when the player edits their name in a friends' room.
+   Only an OS account can supply it. Never delivered at boot or as an identity.changed event: those values
+   can go straight to an online room. */
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
 
@@ -23,7 +22,7 @@ function fit(name) {
 /** The first name in a line of the account list ("login:x:1000:1000:Sam Doe,,,:/home/sam:/bin/bash"). */
 function firstName(line) {
   const fields = String(line || '').split(':'), first = (fields[4] || '').split(',')[0].trim().split(/\s+/)[0];
-  return /\p{L}/u.test(first) && !NOBODY.has(first.toLowerCase()) ? fit(first) : null;
+  return /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(first) && !NOBODY.has(first.toLowerCase()) ? fit(first) : null;
 }
 
 /** An account kept elsewhere (a company's, a university's) is not in the file, and its answer may take a while. */
@@ -34,18 +33,17 @@ function find(uid, done, { read = f => fs.readFileSync(f, 'utf8'), run = execFil
   try { run('getent', ['passwd', String(uid)], { timeout: 5000 }, (e, out) => done(e ? null : firstName(String(out).split('\n')[0]))); } catch { done(null); }
 }
 
-/** The name there is now: in the snapshot of the next page, and told to this one. */
-function suggest(kit, name) {
-  if (!kit.caps.includes('suggestedName')) kit.caps.push('suggestedName');
-  if ((kit.fields.suggestedName ?? null) === name) return;
-  kit.fields.suggestedName = name;
-  kit.send('identity.changed', { suggestedName: name });
+function attach(kit, { run = execFile, lookup = find } = {}) {
+  if (kit.pkg.store === 'steam' || kit.env.BK_STEAM || (kit.os === 'windows' && !kit.helper)) return;
+  kit.caps.push('firstName');
+  kit.on('identity.firstName', (_args, answer) => {
+    if (!answer) return;
+    if (!kit.win?.isFocused()) return answer.fail('denied');
+    const done = name => answer.ok({ name });
+    if (kit.os === 'macos') run('/usr/bin/id', ['-F'], { timeout: 2000 }, (e, out) => done(e ? null : require('./mac').firstName(out)));
+    else if (kit.os === 'windows') kit.helper.fullName(full => done(require('./windows').firstName(full)));
+    else lookup(process.getuid?.(), done);
+  });
 }
 
-function attach(kit) {
-  if (kit.os !== 'linux') return;
-  suggest(kit, null);
-  find(process.getuid(), name => { if (name && !kit.fields.suggestedName) suggest(kit, name); });
-}
-
-module.exports = { attach, suggest, fit, firstName, find };
+module.exports = { attach, fit, firstName, find };

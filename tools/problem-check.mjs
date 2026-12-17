@@ -71,7 +71,7 @@ try {
     await page.waitForFunction(() => BK.app.online.mine()?.racer);
     return page;
   };
-  // The second driver has a separate cookie and votes before leaving. A race cannot start with one driver.
+  // The second driver needs a separate cookie and must stay through the flyover.
   const race = async p => {
     const code = await p.evaluate(() => BK.app.online.room.code);
     const other = await browser.newPage({ serviceWorkers: 'block' });
@@ -86,11 +86,12 @@ try {
       await driver.evaluate(() => BK.app.online.conn.send({ t: 'track', id: 'datacenter-dash' }));
     }
     await other.waitForFunction(() => BK.app.online.room.phase === 'race');
-    await other.close();
+    return other;
   };
   const page = await open();
-  await race(page);
+  const rival = await race(page);
   await page.waitForFunction(() => BK.app.session?.net && BK.app.session.race.time > 0, null, { timeout: 60000 });
+  await rival.close();
   await page.evaluate(() => {
     setTimeout(() => { throw Error('Synthetic failure at ' + location.origin + '/play?room=BCDF'); });
     BK.app.online.conn.t.close();
@@ -134,7 +135,7 @@ try {
       if (key.includes(':trail:') && JSON.parse(text).step === 'karts') debugger;
     };
   });
-  await race(doomed);
+  const secondRival = await race(doomed);
   const timeout = new AbortController();
   await Promise.race([paused, sleep(60000, null, { signal: timeout.signal }).then(() => { throw Error('No build step'); })]);
   timeout.abort();
@@ -142,6 +143,7 @@ try {
   cdp.send('Page.crash').catch(() => {});
   await crashed;
   await doomed.close();
+  await secondRival.close();
   const restarted = await context.newPage();
   await restarted.goto(base + '/play');
   await until('the next launch reports a crash with the track and last stage of the prior visit', async () => reports().some(({ kind, props }) =>

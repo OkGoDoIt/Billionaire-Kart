@@ -5,6 +5,7 @@
    Loaded only inside an app that has a menu bar (src/main.js). Like links.js, it drives the screens through the App it is given. */
 import { on, notify } from './bridge.js';
 import P from './platform.js';
+import { invites } from './rooms.js';
 import { SITE } from '../core/server.js';
 
 /** The main menu's buttons, by their place in it (src/ui/menus.js s_main). */
@@ -28,6 +29,11 @@ export function menuState(app) {
     pause: !moving && !!race && (paused || !M.visible), restart: !moving && !!race && !race.net, leave: !moving && !!race,
     records: free, howto: over && !race?.net, sound: true,
   };
+  if (free && app.shortcuts?.().cup) items.cup = true;
+  if (P.has('services.friends') && app.services?.signedIn) {
+    items.addFriends = free;
+    if (invites().some(i => i.kind === 'gamecenter')) items.playTogether = free;
+  }
   if (P.has('services')) items.achievements = items.leaderboards = !!app.services?.signedIn;
   for (const id in PAGES) items[id] = true;
   return { items, paused, sound: !app.audio?.muted };
@@ -41,6 +47,7 @@ function mode(app, id) {
   if (hub) app.online?.exit();
   if (name === 'title') app.titleOffers();   // a link's room or challenge is not what was asked for
   if (name !== 'main') M.reset('main');
+  if (id === 'cup') return app.continueCup();
   M.screen.el.querySelector(`.main-nav ${MODES[id]}`)?.click();
 }
 
@@ -57,13 +64,14 @@ function open(app, name) {
 export function choose(app, id) {
   const { items, paused } = menuState(app);
   if (!items[id]) return false;
-  if (id in MODES) mode(app, id);
+  if (id in MODES || id === 'cup') mode(app, id);
   else if (id in PAGES) P.openExternal(`https://${SITE}/${PAGES[id]}`);
   else if (id === 'settings') open(app, 'options');
   else if (id === 'howto' || id === 'records') open(app, id);
   else if (id === 'pause') paused ? app.resume() : app.pause();
   else if (id === 'restart') app.restartRace();
   else if (id === 'leave') leave(app);
+  else if (id === 'addFriends' || id === 'playTogether') app.services.show(id);
   else if (id === 'achievements') app.services.show('achievements');
   else if (id === 'leaderboards') app.services.show('leaderboard');
   else if (id === 'sound') app.onMenu('mute', 'kb');

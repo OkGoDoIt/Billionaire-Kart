@@ -82,7 +82,7 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "View", "Window", "Help"])
         for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem { XCTAssertNotNil(item.action, item.title) }
         XCTAssertFalse(items.values.contains { m.validateMenuItem($0) }, "nothing can be chosen before a page has spoken")
-        XCTAssertEqual(items.filter(\.value.isHidden).map(\.key), ["website"])
+        XCTAssertEqual(Set(items.filter(\.value.isHidden).keys), ["website", "cup", "addFriends", "playTogether"])
         m.update(["items": ["pause": true, "gp": false], "paused": true, "sound": false])
         XCTAssertTrue(m.validateMenuItem(items["pause"]!))
         XCTAssertFalse(m.validateMenuItem(items["gp"]!))
@@ -90,6 +90,12 @@ final class MacTests: XCTestCase {
         XCTAssertTrue(items["website"]!.isHidden, "a page that never names it has none")
         XCTAssertEqual(items["pause"]!.title, "Resume")
         XCTAssertEqual(items["sound"]!.state, .off)
+        m.update(["items": ["cup": true, "addFriends": false]])
+        XCTAssertTrue(m.validateMenuItem(items["cup"]!))
+        XCTAssertFalse(items["cup"]!.isHidden)
+        XCTAssertFalse(m.validateMenuItem(items["addFriends"]!))
+        XCTAssertFalse(items["addFriends"]!.isHidden)
+        XCTAssertTrue(items["playTogether"]!.isHidden)
         m.update(nil)
         XCTAssertFalse(m.validateMenuItem(items["pause"]!))
         XCTAssertEqual(items["pause"]!.title, "Pause")
@@ -100,7 +106,7 @@ final class MacTests: XCTestCase {
         var said: [String] = []
         m.choose = { said.append($0) }
         for (id, item) in gameItems(m) { _ = (item.target as? NSObject)?.perform(item.action, with: item); XCTAssertEqual(said.last, id) }
-        XCTAssertEqual(Set(said), ["settings", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
+        XCTAssertEqual(Set(said), ["settings", "cup", "playTogether", "addFriends", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
     }
 
     /// The same stories as apps/desktop/test/room-news.test.js.

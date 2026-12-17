@@ -166,13 +166,28 @@ final class Haptics {
         let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
         guard supported || logOnly else { return nil }
         let h = Haptics(logOnly: logOnly)
-        bridge.addCaps([cap])
+        bridge.addCaps([cap, "haptics.prepare"])
+        bridge.onNotice("haptic.prepare", cap: "haptics.prepare", perSecond: 2) { [weak h] _ in h?.prepare() }
         bridge.onNotice("haptic.play", cap: cap, perSecond: 30) { [weak h] a in h?.play(a) }
         bridge.onNotice("haptic.stop", cap: cap) { [weak h] _ in h?.stop(reason: "page") }
         #if DEBUG
         if logOnly { BKLog.say("haptics: no Taptic Engine used; effects are logged only") }
         #endif
         return h
+    }
+
+    /// Start the engine without playing an effect, while the race is still under the wipe. A reset, interruption,
+    /// or failure here never prevents the first real effect from starting it again.
+    func prepare() {
+        guard !running, UIApplication.shared.applicationState == .active else { return }
+        #if DEBUG
+        if logOnly {
+            running = true
+            BKLog.say("haptics: engine ready (log only)")
+            return
+        }
+        #endif
+        _ = startedEngine()
     }
 
     private func play(_ a: [String: Any]) {

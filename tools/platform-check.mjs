@@ -1047,6 +1047,7 @@ try {
   if (!ONLY || ONLY === 'mac') { await (await import('./platform-cases/mac.mjs')).macCases({ open, wait, clean, ok, toMain, racing }); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'windows') { await (await import('./platform-cases/windows.mjs')).windowsCases(TOOLS); if (ONLY) throw SKIP; }
   if (!ONLY || ONLY === 'linux') { await (await import('./platform-cases/linux.mjs')).linuxCases(TOOLS); if (ONLY) throw SKIP; }
+  if (!ONLY || ONLY === 'apple') { await (await import('./platform-cases/apple.mjs')).appleCases(TOOLS); if (ONLY) throw SKIP; }
   if (ONLY === 'menubar') { await menubarCases(); throw SKIP; }
   if (ONLY === 'w4b') { await systemControlCases(); throw SKIP; }
   if (ONLY === 'title') { await titleCases(); throw SKIP; }

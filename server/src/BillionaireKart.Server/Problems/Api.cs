@@ -45,14 +45,14 @@ public static class ProblemApi
             return Results.NoContent();
         });
 
-        // For tools/problems.mjs and the host's own watch (ops/systemd/billionaire-kart-watch.service), on the machine itself.
+        // For tools/problems.mjs and scheduled checks, on the machine itself.
         // nginx passes nothing on to /ops, and a request that came through it would carry the header it adds.
-        app.MapGet("/ops/problems", async (HttpContext ctx, ProblemBook book, int? days, long? id, bool? all, bool? tests) =>
+        app.MapGet("/ops/problems", async (HttpContext ctx, ProblemBook book, int? days, bool? all, bool? tests) =>
         {
             if (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip) || ctx.Request.Headers.ContainsKey("X-Forwarded-For") || ctx.Request.Headers.ContainsKey("X-Original-For")) return Results.NotFound();
+            if (ctx.Request.Host.Host != "127.0.0.1" || ctx.Request.Headers.ContainsKey("Origin") || ctx.Request.Headers["X-BK-Command"] != "problems") return Results.NotFound();
             var span = new ProblemSpan(Math.Clamp(days ?? 7, 1, 365), tests == true);
-            if (id is long one) return await book.OneAsync(one, span) is { } found ? Results.Json(found, Json) : Results.NotFound();
-            return Results.Json(await book.OverviewAsync(span, all == true), Json);
+            return Results.Json(await book.OverviewAsync(span, all == true, ctx.RequestAborted), Json);
         });
     }
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };

@@ -2,7 +2,8 @@
 /* What is news in a room for a player who is looking at another window: a friend came in, or the race starts. It reads what
    the page says of its room (room.state: { code, public, members, phase, title, joined } or null) and
    says one thing at a time to `tell`:
-     { kind: 'joined',   count, who, title }   a friend came into the room; count: the friends in it now
+     { kind: 'joined',   count, who, title }   a friend came into the room; count: the friends in it now;
+                                               who: their name, or '' if it is not known
      { kind: 'starting', count, who, title }   the race needs this player: the room goes to the track, or races
      { kind: 'clear',    count: 0 }            nothing is news any more: the player is back, or there is no room
    A friend who leaves again is told as 'joined' with the smaller count and `who` null. Strangers who come into a public room
@@ -25,7 +26,7 @@ class RoomNews {
     const say = (kind, who = null) => { this.told = { kind, count: friends, who, title: typeof now.title === 'string' ? now.title : '' }; this.tell(this.told); };
     if (CALLS.has(now.phase)) { if (was && this.told?.kind !== 'starting' && was.phase !== now.phase) say('starting'); return; }
     if (this.told?.kind === 'starting') this.clear();            // that race is over, and nobody came
-    if (came) say('joined', typeof now.joined === 'string' && now.joined ? now.joined : null);
+    if (came) say('joined', typeof now.joined === 'string' ? now.joined : '');
     else if (this.told && friends !== this.told.count) { if (friends) say('joined'); else this.clear(); }
   }
 

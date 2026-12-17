@@ -193,6 +193,12 @@ const COMMANDS = [
   ['Submit 60.000 s', 'services.leaderboards', 'N', 'leaderboard.submit', { board: 'tt150_silicon-valley', value: 60000 }],
   ['Sign in', 'services.signin', 'N', 'services.signIn', {}],
   ['Text input', 'textInput', 'R', 'ui.textInput', { title: 'Name', value: 'Probe', maxLength: 16, rect: { x: 20, y: 20, w: 200, h: 40 } }],
+  ['Alone in a room', 'rooms', 'N', 'room.state', { room: { code: 'BCDF', url: 'https://billionaire-kart.okgodoit.com/?room=BCDF', public: false, host: true, members: 1, capacity: 8, phase: 'lobby', title: 'Sam’s room', joined: null, holdMs: 120000 } }],
+  ['In 5 s: a friend comes in', 'rooms', 'N', 'room.state', () => new Promise(r => setTimeout(r, 5000, { room: { code: 'BCDF', url: 'https://billionaire-kart.okgodoit.com/?room=BCDF', public: false, host: true, members: 2, capacity: 8, phase: 'lobby', title: 'Sam’s room', joined: 'Ann', holdMs: 120000 } }))],
+  ['In 5 s: the race starts', 'rooms', 'N', 'room.state', () => new Promise(r => setTimeout(r, 5000, { room: { code: 'BCDF', url: 'https://billionaire-kart.okgodoit.com/?room=BCDF', public: false, host: true, members: 2, capacity: 8, phase: 'racing', title: 'Sam’s room', joined: 'Ann', holdMs: 120000 } }))],
+  ['No room', 'rooms', 'N', 'room.state', { room: null }],
+  ['Offer the pad page', 'padOffer', 'N', 'pad.offer', { url: 'https://billionaire-kart.okgodoit.com/pad/#BCDF' }],
+  ['Take the offer back', 'padOffer', 'N', 'pad.offer', { url: null }],
   ['Use the TV', 'externalDisplay', 'N', 'display.use', { target: 'external' }],
   ['Use the device', 'externalDisplay', 'N', 'display.use', { target: 'device' }],
 ];

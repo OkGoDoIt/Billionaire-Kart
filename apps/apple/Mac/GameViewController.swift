@@ -333,6 +333,9 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             guard let url = URL(string: u), url.scheme?.lowercased() == "https" || ShellConfig.origin(of: url) == config.liveOrigin else { return reply(.failure(.invalid("url"))) }
             content.link = url
         }
+        if let title = a.string("title", max: 400), !title.isEmpty { content.title = title }
+        content.icon = a.object("thumb").flatMap(Pictures.decode).flatMap { NSImage(data: $0.data) }
+            ?? NSImage(contentsOf: gameRoot.appendingPathComponent("assets/icons/icon-180.png"))
         if let img = a.object("image") {
             guard let p = Pictures.decode(img), let file = try? ShareMenu.file(p.data, name: p.name) else { return reply(.failure(.invalid("image"))) }
             content.picture = file

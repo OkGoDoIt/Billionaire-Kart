@@ -139,7 +139,11 @@ final class MacTests: XCTestCase {
 
     func testAPictureIsSharedWithItsLinkInTheWords() {
         let link = URL(string: "https://x.example/s/abc")!, file = URL(fileURLWithPath: "/tmp/card.jpg")
-        XCTAssertEqual(ShareMenu.Content(text: "Join", link: link).items as? [NSObject], ["Join" as NSString, link as NSURL])
+        let room = ShareMenu.Content(link: link, title: "Sam wants to race you").items
+        XCTAssertEqual(room.count, 1)
+        XCTAssertEqual((room.first as? NSPreviewRepresentingActivityItem)?.item as? NSURL, link as NSURL)
+        XCTAssertEqual((room.first as? NSPreviewRepresentingActivityItem)?.title, "Sam wants to race you")
+        XCTAssertEqual(ShareMenu.Content(text: "Join", link: link).items.first as? NSString, "Join")
         XCTAssertEqual(ShareMenu.Content(text: "Fifth", link: link, picture: file).items as? [NSObject], [file as NSURL, "Fifth https://x.example/s/abc" as NSString])
         XCTAssertEqual(ShareMenu.Content(picture: file).items.count, 1)
         XCTAssertTrue(ShareMenu.Content().items.isEmpty)

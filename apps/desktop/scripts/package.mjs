@@ -49,7 +49,7 @@ const identity = platform === 'darwin' && process.env.BK_MAC_IDENTITY || null;
 /* Does the app look for a newer app (app-update.js)? A copy made to be downloaded (BK_RELEASE=1, the release workflow) does. Not
    one from a store, which does that itself, and not a Mac app that no developer signed. BK_APP_FEED names a file on this
    computer instead, for a test. */
-const appUpdates = platform === 'darwin' ? !!identity && (/^Developer ID/.test(identity) || process.env.BK_APP_FEED || true) : !process.env.BK_STORE && (process.env.BK_APP_FEED || process.env.BK_RELEASE === '1');
+const appUpdates = !process.env.BK_STORE && (platform !== 'darwin' || !!identity) && (process.env.BK_APP_FEED || process.env.BK_RELEASE === '1');
 const skipGame = process.argv.includes('--skip-game');
 /* BK_GAME_UPDATES=0: a package that only ever runs the game it came with (docs/native/offline-updates.md). */
 const gameUpdates = process.env.BK_GAME_UPDATES !== '0' && !process.env.BK_EDITION;   // an update would bring the other edition's names

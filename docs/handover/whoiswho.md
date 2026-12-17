@@ -13,3 +13,5 @@ Choose C. In the same crowded spot on Silicon Valley, A lost a friend's label to
 The rule check passed, including 16 wide letters, other scripts, emoji, and markup. The first 28 local captures covered a phone both ways, a tablet, a desktop, and two and four panes. Draw calls matched in all seven pairs. Desktop tag area fell from 127,656 to 95,694 pixels. Disconnect, return, stable colors, rename, both edges, and identical pixels after staged texture release passed.
 
 Recheck the lower tablet speech bubble, board, and remaining local proofs on the combined branch. Preserve every supported app version before deploying. Both `src/game/session.js` and `src/ui/online.js` change the race fingerprint. No release from this branch.
+
+The combined three- and four-pane proof passed host and guest names, live renames, camera masks, and board colors. In small panes a hit could cover the feed below a name, so the callout now follows the height of both. The first 286 local screen checks found seven faults in the watch view to resolve.

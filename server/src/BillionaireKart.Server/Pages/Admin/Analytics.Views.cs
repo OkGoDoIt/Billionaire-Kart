@@ -75,7 +75,7 @@ public sealed partial class AnalyticsModel
     public int[,] Hours { get; private set; } = new int[7, 24];
     public List<Cut> Staying { get; private set; } = [];
     public int[] RacesPerVisit { get; private set; } = new int[6];
-    public static readonly string[] DaysPlayedLabels = ["1 day", "2 days", "3 or 4 days", "5 to 7 days", "8 to 14 days", "15 days or more"];
+    public string[] FrequencyLabels => Days == 1 ? ["1 visit", "2 visits", "3 or 4 visits", "5 to 7 visits", "8 to 14 visits", "15 visits or more"] : ["1 day", "2 days", "3 or 4 days", "5 to 7 days", "8 to 14 days", "15 days or more"];
     public static readonly string[] GapLabels = ["Within the hour", "The same day", "The next day", "Within a week", "Within a month", "Longer"];
     public static readonly string[] RacesLabels = ["No race", "1 race", "2 races", "3 to 5 races", "6 to 10 races", "More than 10"];
     public static readonly string[] Weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -92,10 +92,8 @@ public sealed partial class AnalyticsModel
     {
         Active = await Slice.Active(db);
         ActiveBefore = await Earlier.Active(db);
-        // who played each period: days for a week or less, weeks otherwise (a day's "also there the day before" is too jumpy to read over months)
-        bool byDay = Days <= 7;
-        GrowthUnit = byDay ? "day" : "week";
-        Growth = await Slice.Growth(db, byDay ? TimeSpan.FromDays(1) : TimeSpan.FromDays(7), byDay ? 7 : Math.Clamp((int)Math.Ceiling(Days / 7.0), 4, 26));
+        GrowthUnit = Days == 1 ? "hour" : Days == 365 ? "week" : "day";
+        Growth = await Slice.Growth(db, Step);
         var group = Days <= 7 ? TimeSpan.FromDays(1) : Days <= 90 ? TimeSpan.FromDays(7) : TimeSpan.FromDays(28);
         CohortUnit = Days <= 7 ? "day" : Days <= 90 ? "week" : "four weeks";
         Cohorts = (await Slice.Cohorts(db, group)).Where(c => c.T != null).GroupBy(c => c.T!.Value)
@@ -112,13 +110,13 @@ public sealed partial class AnalyticsModel
     /// <summary>The stacked bars' data: who played each period, as the charts script reads it.</summary>
     public string GrowthJson() => JsonSerializer.Serialize(new
     {
-        title = $"Who played each {GrowthUnit}",
-        labels = Growth.Select(g => (GrowthUnit == "week" ? "Week of " : "") + (g.T ?? default).UtcDateTime.ToString("MMM d", CultureInfo.InvariantCulture)),
+        title = $"Who opened the game each {GrowthUnit}",
+        labels = Growth.Select(g => (GrowthUnit == "week" ? "Week of " : "") + AxisLabel(g.T ?? default)),
         series = new object[]
         {
             new { name = "New", values = Growth.Select(g => g.A ?? 0) },
-            new { name = $"Also played the {GrowthUnit} before", values = Growth.Select(g => g.B ?? 0) },
-            new { name = "Back after a break", values = Growth.Select(g => g.C ?? 0) },
+            new { name = $"Also here the {GrowthUnit} before", values = Growth.Select(g => g.B ?? 0) },
+            new { name = "Other returning people", values = Growth.Select(g => g.C ?? 0) },
         },
     });
 
@@ -216,7 +214,7 @@ public sealed partial class AnalyticsModel
         PairPlayers = (await db.Players.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync()).ToDictionary(p => p.Id.ToString());
         OnlineAndReturning = await Slice.OnlineAndReturning(db);
         Drops = await Slice.Drops(db);
-        RatedRaces = await db.Races.CountAsync(r => r.StartedAt >= Slice.From && r.StartedAt < Slice.To && r.VoidedAt == null);
+        RatedRaces = await Slice.RatedRaces(db);
     }
 
     // ---- Health ----

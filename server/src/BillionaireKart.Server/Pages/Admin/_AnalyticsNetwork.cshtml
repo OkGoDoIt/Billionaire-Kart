@@ -12,7 +12,7 @@
   <partial name="_Stat" model='new StatTile("Brought by someone", Fmt.Percent(told, fresh), Note: $"Of {Fmt.People(fresh)} who were new")' />
   <partial name="_Stat" model='new StatTile("Connected to someone", Fmt.Percent(tied, players.Count), Note: $"{Fmt.Count(tied)} of {Fmt.Count(players.Count)} players")' />
   <partial name="_Stat" model='new StatTile("New players per player", players.Count > 0 ? ((double)sure / players.Count).ToString("0.00") : "—", Note: "Above 1, the game grows by itself")' />
-  <partial name="_Stat" model='new StatTile("Time to pass it on", Model.PassingOn is double pass ? Fmt.Duration(pass) : "—", Note: "From their first visit to their friend’s")' />
+  <partial name="_Stat" model='new StatTile("Time to pass it on", Model.PassingOn is double pass ? Fmt.Duration(pass) : "—", Note: "Between first visits in this period")' />
   <partial name="_Stat" model='new StatTile("Friend groups", Fmt.Count(Model.FriendGroups.Count), Note: "Three people or more")' />
   <partial name="_Stat" model='new StatTile("Longest chain", Model.Generations.Length > 1 ? (Model.Generations.Length - 1).ToString() : "—", Note: "Friends telling friends, in a row")' />
 </div>
@@ -31,7 +31,7 @@ else
 }
 
 <div class="card section" id="spreaders">
-  <div class="card-head"><h2>Who spreads the game</h2><span class="sub">The people to talk to first. Everything they have ever done, for those seen in the last @range.</span></div>
+  <div class="card-head"><h2>Who spreads the game</h2><span class="sub">Connections made or active in the last @range.</span></div>
   @if (Model.Spreaders.Count == 0) { <p class="empty">Nobody has brought anyone in the last @range.</p> }
   else
   {
@@ -58,7 +58,7 @@ else
 @if (Model.Roots.Count > 0)
 {
   <div class="card section" id="chains">
-    <div class="card-head"><h2>Who told whom</h2><span class="sub">The biggest chains, with each person on the day they first came. A filled dot came back another day.</span></div>
+    <div class="card-head"><h2>Who told whom</h2><span class="sub">The biggest chains, by first visit in this period. A filled dot came back another day.</span></div>
     <bk-chains><script type="application/json">@Html.Raw(NetworkView.Chains(Model.Roots))</script></bk-chains>
   </div>
 }
@@ -92,12 +92,11 @@ else
 {
   <h2 class="section-title" id="groups">Friend groups</h2>
   <div class="group-cards">
-    @foreach (var g in Model.FriendGroups)
+    @foreach (var g in Model.FriendGroups.Take(12))
     {
       <div class="card group">
         <h3><i style="background:@(g.Id < 6 ? $"var(--s{g.Id + 1})" : "var(--other)")"></i>@Fmt.People(g.Members.Count)</h3>
         <p class="sub">@(g.Races > 0 ? $"{Fmt.Races(g.Races)} between them, " : "")@(g.UsualDay != null ? $"mostly on {g.UsualDay}s, " : "")last together @Fmt.When(g.Last)</p>
-        @Viz.Weeks(g.Weeks, "together")
         <ul class="plain-list">@foreach (var m in g.Members.Take(6)) { <li><a href="@m.Url">@m.Name</a></li> }</ul>
         @if (g.Members.Count > 6) { <p class="sub more">And @(g.Members.Count - 6) more.</p> }
       </div>

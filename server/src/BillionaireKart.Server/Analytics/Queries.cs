@@ -80,8 +80,8 @@ public sealed class Figures
     public int People { get; set; }
     /// <summary>Distinct people who started a matching race during the span, even on an earlier visit.</summary>
     public int PeopleRacing { get; set; }
-    /// <summary>Visits by a person who had been before.</summary>
-    public int BackVisits { get; set; }
+    /// <summary>People already known on their first matching visit.</summary>
+    public int Returning { get; set; }
     public double MedianSeconds { get; set; }
     public int Races { get; set; }
     public int Finished { get; set; }
@@ -98,7 +98,6 @@ public sealed class Figures
     public double? FinishRate => Races > 0 ? (double)Finished / Races : null;
     public double? QuitRate => Races > 0 ? (double)Quit / Races : null;
     public double? WinRate => Placed > 0 ? (double)Wins / Placed : null;
-    public double? BackRate => Visits > 0 ? (double)BackVisits / Visits : null;
 }
 
 public sealed class Bucket
@@ -108,13 +107,12 @@ public sealed class Bucket
     /// <summary>People on their first visit.</summary>
     public int NewPeople { get; set; }
     public int Visits { get; set; }
-    public int BackVisits { get; set; }
     public double MedianSeconds { get; set; }
     public int Races { get; set; }
     public int Finished { get; set; }
 }
 
-public sealed class Funnel { public int Visits { get; set; } public int Loaded { get; set; } public int Menu { get; set; } public int Started { get; set; } public int Finished { get; set; } public int Twice { get; set; } }
+public sealed record Funnel(int People = 0, int Loaded = 0, int Menu = 0, int Started = 0, int Finished = 0, int Twice = 0);
 public sealed class Tally { public int Key { get; set; } public int N { get; set; } }
 public sealed class ErrorRow
 {
@@ -158,15 +156,20 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     string RaceFilters => string.Concat(Chosen(true).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
     string VisitFilters => string.Concat(Chosen(false).Select(x => $" AND coalesce({x.Dim.Sql}, '') = {x.Param}"));
 
-    /// <summary>Which visits (alias v) fit the slice's filters, whenever they happened.</summary>
-    string VisitMatch => $"NOT v.automated AND v.opened{VisitFilters}" +
-        (HasRaceFilter ? $" AND EXISTS (SELECT 1 FROM analytics_races r WHERE r.visit_id = v.id{RaceFilters})" : "");
+    // The visit is the source of identity and test status. Bound each fact by its own timestamp.
+    const string EventTime = "e.at >= @from AND e.at < @to";
+    const string RaceTime = "r.at >= @from AND r.at < @to";
+    string ArrivalMatch => $"NOT v.automated{VisitFilters}" +
+        (HasRaceFilter ? $" AND EXISTS (SELECT 1 FROM analytics_races r WHERE r.visit_id = v.id AND {RaceTime}{RaceFilters})" : "");
+    string VisitMatch => $"v.opened AND {ArrivalMatch}";
+    string ArrivalWhere => $"v.started_at >= @from AND v.started_at < @to AND {ArrivalMatch}";
+    string EventWhere => $"{EventTime} AND {VisitMatch}";
 
     /// <summary>Which visits (alias v) are in the slice.</summary>
     string VisitWhere => $"v.started_at >= @from AND v.started_at < @to AND {VisitMatch}";
 
     /// <summary>Which races (alias r, joined to their visit v) are in the slice.</summary>
-    string RaceWhere => $"NOT v.automated AND r.at >= @from AND r.at < @to{VisitFilters}{RaceFilters}";
+    internal string RaceWhere => $"NOT v.automated AND v.opened AND {RaceTime}{VisitFilters}{RaceFilters}";
 
 #pragma warning disable EF1002 // every interpolated piece is one of this class's own constants; values travel as parameters
     /// <summary>The rows of any query whose columns are named k, k2, k3, n, a to h, and t (whichever it has), in its order.</summary>
@@ -180,7 +183,24 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     async Task<Cut> One(KartDb db, string sql, params NpgsqlParameter[] more) => (await Cuts(db, sql, more)).FirstOrDefault() ?? new Cut();
 #pragma warning restore EF1002
 
-    const string RaceFrom = "analytics_races r JOIN analytics_visits v ON v.id = r.visit_id";
+    // A start belongs to this period even when its finish is in the next. The
+    // analytics_races view knows the eventual result, which must not leak back.
+    const string RaceFrom = """
+        (SELECT visit_id, seq, at, track, mode, online, cc, level, players, racer, controls, laps,
+                race_no, career, humans, field, room,
+                CASE WHEN ended_at >= @to THEN 'pending' ELSE outcome END AS outcome,
+                CASE WHEN ended_at < @to THEN place END AS place,
+                CASE WHEN ended_at < @to THEN seconds END AS seconds,
+                CASE WHEN ended_at < @to THEN progress END AS progress,
+                CASE WHEN ended_at < @to THEN rescues END AS rescues,
+                CASE WHEN ended_at < @to THEN walls END AS walls,
+                CASE WHEN ended_at < @to THEN fps END AS fps,
+                CASE WHEN ended_at < @to THEN gap END AS gap,
+                CASE WHEN ended_at < @to THEN slow END AS slow,
+                CASE WHEN ended_at < @to THEN quality END AS quality,
+                CASE WHEN ended_at < @to THEN detail END AS detail
+         FROM analytics_races) r JOIN analytics_visits v ON v.id = r.visit_id
+        """;
 
     /// <summary>Fresh parameters for one command (a parameter cannot be shared between commands).</summary>
     object[] Params(params NpgsqlParameter[] more) =>
@@ -215,10 +235,10 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
         return db.Database.SqlQueryRaw<Figures>($"""
             WITH {sets}
             SELECT coalesce(a.k, b.k) AS "Value",
-                   coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "BackVisits", coalesce(a.median, 0)::float8 AS "MedianSeconds",
+                   coalesce(a.visits, 0)::int AS "Visits", coalesce(a.people, 0)::int AS "People", coalesce(a.back, 0)::int AS "Returning", coalesce(a.median, 0)::float8 AS "MedianSeconds",
                    coalesce(b.people, 0)::int AS "PeopleRacing", coalesce(b.races, 0)::int AS "Races", coalesce(b.finished, 0)::int AS "Finished", coalesce(b.quit, 0)::int AS "Quit", coalesce(b.restarted, 0)::int AS "Restarted",
                    coalesce(b.placed, 0)::int AS "Placed", coalesce(b.wins, 0)::int AS "Wins", b.place::float8 AS "Place", b.seconds::float8 AS "RaceSeconds", b.rescues::float8 AS "Rescues", b.fps::float8 AS "Fps"
-            FROM (SELECT k, count(*) AS visits, count(DISTINCT person_id) AS people, count(*) FILTER (WHERE back) AS back,
+            FROM (SELECT k, count(*) AS visits, count(DISTINCT person_id) AS people, count(DISTINCT person_id) - count(DISTINCT person_id) FILTER (WHERE NOT back) AS back,
                          percentile_cont(0.5) WITHIN GROUP (ORDER BY active_seconds) AS median
                   FROM vs GROUP BY k) a
             FULL JOIN (SELECT k, count(DISTINCT person_id) AS people, count(*) AS races,
@@ -239,27 +259,26 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
     public Task<List<Bucket>> Series(KartDb db, TimeSpan step) => db.Database.SqlQueryRaw<Bucket>($"""
         WITH steps AS (SELECT @from + make_interval(secs => n * @step) AS d FROM generate_series(0, ceil(extract(epoch FROM @to - @from) / @step)::int - 1) AS n),
              vs AS (SELECT date_bin(make_interval(secs => @step), v.started_at, @from) AS d, count(*) AS visits,
-                           count(*) FILTER (WHERE v.back) AS back, count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS fresh,
+                           count(DISTINCT v.person_id) FILTER (WHERE NOT v.back) AS fresh,
                            percentile_cont(0.5) WITHIN GROUP (ORDER BY v.active_seconds) AS median
                     FROM analytics_visits v WHERE {VisitWhere} GROUP BY 1),
              rs AS (SELECT date_bin(make_interval(secs => @step), r.at, @from) AS d, count(DISTINCT v.person_id) AS people, count(*) AS races, count(*) FILTER (WHERE r.outcome = 'finished') AS finished
                     FROM {RaceFrom} WHERE {RaceWhere} GROUP BY 1)
-        SELECT steps.d AS "At", coalesce(rs.people, 0)::int AS "PeopleRacing", coalesce(vs.fresh, 0)::int AS "NewPeople", coalesce(vs.visits, 0)::int AS "Visits", coalesce(vs.back, 0)::int AS "BackVisits",
+        SELECT steps.d AS "At", coalesce(rs.people, 0)::int AS "PeopleRacing", coalesce(vs.fresh, 0)::int AS "NewPeople", coalesce(vs.visits, 0)::int AS "Visits",
                coalesce(vs.median, 0)::float8 AS "MedianSeconds", coalesce(rs.races, 0)::int AS "Races", coalesce(rs.finished, 0)::int AS "Finished"
         FROM steps LEFT JOIN vs ON vs.d = steps.d LEFT JOIN rs ON rs.d = steps.d
         ORDER BY 1
         """, Params(new NpgsqlParameter("step", step.TotalSeconds))).ToListAsync();
 
-    /// <summary>How many of the slice's visits reached each step on the way to racing; with <paramref name="newOnly"/>, only first visits.</summary>
-    public async Task<Funnel> Funnel(KartDb db, bool newOnly = false) => (await db.Database.SqlQueryRaw<Funnel>($"""
-        SELECT count(*)::int AS "Visits",
-               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name IN ('boot', 'screen', 'race_start'))))::int AS "Loaded",
-               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'screen' AND e.props->>'name' = 'main')))::int AS "Menu",
-               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_start')))::int AS "Started",
-               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished')))::int AS "Finished",
-               (count(*) FILTER (WHERE (SELECT count(*) FROM analytics_events e WHERE e.visit_id = v.id AND e.name = 'race_end' AND e.props->>'outcome' = 'finished') >= 2))::int AS "Twice"
-        FROM analytics_visits v WHERE {VisitWhere}{(newOnly ? " AND NOT v.back" : "")}
-        """, Params()).ToListAsync()).Single();
+    // Use the very same ordered steps as Journeys. Overview starts with a game open,
+    // while Journeys can also start from the website.
+    public async Task<Funnel> Funnel(KartDb db, bool newOnly = false)
+    {
+        var steps = Moment.Ready[0].Steps.Split(',').Select(k => Moment.ByKey[k]).ToList();
+        var rows = await FunnelSteps(db, steps, true, gameOnly: true, newOnly: newOnly);
+        int N(string key) => rows.FirstOrDefault(r => r.K == key)?.Count ?? 0;
+        return new(N("0"), N("1"), N("2"), N("3"), N("4"), N("5"));
+    }
 
     /// <summary>Races the player gave up on (quit or restarted), by how far through the race they were, in <paramref name="parts"/> equal parts (1 is the first).</summary>
     public Task<List<Tally>> GaveUpAt(KartDb db, int parts) => db.Database.SqlQueryRaw<Tally>($"""
@@ -290,7 +309,7 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
                coalesce(string_agg(DISTINCT left(v.build, 7), ', '), '') AS "Builds",
                coalesce(string_agg(DISTINCT v.browser, ','), '') AS "Browsers"
         FROM analytics_events e JOIN analytics_visits v ON v.id = e.visit_id
-        WHERE {VisitWhere} AND e.name = 'error'
+        WHERE {EventWhere} AND e.name = 'error'
         GROUP BY 1, 2 ORDER BY 3 DESC, 7 DESC LIMIT {limit}
         """, Params()).ToListAsync();
 
@@ -299,16 +318,18 @@ public sealed partial class Slice(DateTimeOffset from, DateTimeOffset to, IReadO
         SELECT v.* FROM analytics_visits v WHERE {VisitWhere} ORDER BY v.last_seen_at DESC LIMIT {count}
         """, Params()).AsNoTracking().ToListAsync();
 
-#pragma warning restore EF1002
+    public IQueryable<AnalyticsVisit> MatchingVisits(KartDb db) => db.AnalyticsVisits
+        .FromSqlRaw($"SELECT v.* FROM analytics_visits v WHERE {ArrivalMatch}", Params()).AsNoTracking();
 
     /// <summary>The tracks each of these visits raced, in order.</summary>
-    public static async Task<ILookup<Guid, string>> TracksRaced(KartDb db, IReadOnlyCollection<Guid> visits)
+    public async Task<ILookup<Guid, string>> TracksRaced(KartDb db, IReadOnlyCollection<Guid> visits)
     {
         if (visits.Count == 0) return Array.Empty<RacedTrack>().ToLookup(r => r.VisitId, r => "");
         var ids = visits.ToArray();
-        var rows = await db.Database.SqlQuery<RacedTrack>($"""
-            SELECT r.visit_id AS "VisitId", r.track AS "Track" FROM analytics_races r WHERE r.visit_id = ANY({ids}) ORDER BY r.visit_id, r.seq
-            """).ToListAsync();
+        var rows = await db.Database.SqlQueryRaw<RacedTrack>($"""
+            SELECT r.visit_id AS "VisitId", r.track AS "Track" FROM {RaceFrom} WHERE {RaceWhere} AND r.visit_id = ANY(@ids) ORDER BY r.visit_id, r.seq
+            """, Params(new NpgsqlParameter("ids", ids))).ToListAsync();
         return rows.Where(r => !string.IsNullOrEmpty(r.Track)).ToLookup(r => r.VisitId, r => r.Track!);
     }
+#pragma warning restore EF1002
 }

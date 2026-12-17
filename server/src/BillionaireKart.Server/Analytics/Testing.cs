@@ -22,6 +22,10 @@ public static partial class Testing
         static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
         if (userAgent.Length == 0 || Machine().IsMatch(userAgent) || Flag(visit, "webdriver")) return true;
         if (visit.TryGetProperty("hw", out var hw) && hw.ValueKind == JsonValueKind.Object && Flag(hw, "emulator")) return true;
+        // The archive renderer sends a normal Chrome user agent. Neither its network
+        // nor software rendering alone is evidence of a crawler.
+        if (provider == "Internet Archive" && Text(visit, "tz") == "Etc/Unknown" &&
+            Text(visit, "gpu")?.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase) == true) return true;
         var app = Text(visit, "app");
         // a development build of an app, and the desktop app from before it said what it was
         if (Text(visit, "app_store") == "dev" || app == null && userAgent.Contains("Electron/", StringComparison.Ordinal)) return true;

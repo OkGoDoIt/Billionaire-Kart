@@ -19,7 +19,7 @@
   var placed = Model.PlacedRaces.ToList(); int wins = placed.Count(r => r.Place == 1), raced = Model.Races.Count, finished = Model.Races.Count(r => r.Outcome == "finished");
   var days = Model.Calendar(84); int busiest = Math.Max(1, days.Max(d => d.Minutes));
 }
-<p><a href="/admin/analytics?view=people">People</a></p>
+<p><a href="/admin/analytics?view=people">People</a> · Full history</p>
 <div class="page-head">
   <div>
     <h1>@Model.Name</h1>

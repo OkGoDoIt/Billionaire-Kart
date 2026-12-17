@@ -13,7 +13,7 @@
   }
 }
 <div class="card" id="funnel">
-  <div class="card-head"><h2>Funnel</h2><span class="sub">How many get from one step to the next, in order.</span></div>
+  <div class="card-head"><h2>Funnel</h2><span class="sub">Arrivals include the front page. Steps count in order.</span></div>
   <nav class="tabs" aria-label="Ready-made funnels">
     @foreach (var r in Moment.Ready) { bool on = r.Steps == steps && r.People == Model.ByPerson; <a class="@(on ? "on" : "")" aria-current="@(on ? "true" : null)" href="@Model.JourneyLink(steps: r.Steps.Split(','), people: r.People)">@r.Label</a> }
   </nav>
@@ -73,9 +73,12 @@
 </div>
 
 <div class="card section" id="paths">
-  <div class="card-head"><h2>Where visits go</h2><span class="sub">Click what happened next to follow it.</span></div>
+  <div class="card-head"><h2>Where @what go</h2><span class="sub">@(Model.ByPerson ? "The first matching visit for each person." : "Each visit counted separately.")</span></div>
   <form method="get" action="/admin/analytics" class="funnel-options" data-submit>
     @{ Keep(); }
+    @foreach (var step in Model.FunnelSteps) { <input type="hidden" name="step" value="@step.Key"> }
+    <input type="hidden" name="per" value="@(Model.ByPerson ? "person" : "visit")">
+    <input type="hidden" name="compare" value="@Model.Compare?.Key">
     <label>Start from <select name="start"><option value="">the beginning of the visit</option>@foreach (var s in Model.Starts) { <option value="@s.K" selected="@(s.K == Model.PathStart)">@AnalyticsModel.PathName(s.K).ToLowerInvariant()</option> }</select></label>
     <button type="submit">Show</button>
   </form>
@@ -83,6 +86,6 @@
     @if (Model.PathStart.Length == 0) { <li><a href="@Model.JourneyLink()#paths" class="@(Model.Path.Count == 0 ? "on" : "")">Arrived</a></li> }
     @for (int i = 0; i < Model.Path.Count; i++) { <li><a class="@(i == Model.Path.Count - 1 ? "on" : "")" href="@Model.JourneyLink(path: Model.Path.Take(i + 1), start: Model.PathStart)#paths">@AnalyticsModel.PathName(Model.Path[i])</a></li> }
   </ol>
-  <h3 class="in-card">What @Fmt.Count(pathTotal) @(pathTotal == 1 ? "visit" : "visits") did next</h3>
+  <h3 class="in-card">What @(Model.ByPerson ? Fmt.People(pathTotal) : Fmt.Count(pathTotal) + (pathTotal == 1 ? " visit" : " visits")) did next</h3>
   <partial name="_Bars" model='new BarList(Model.Next.Take(14).Select(n => new BarRow(AnalyticsModel.PathName(n.K), n.N, AnalyticsModel.Num(n.N), Fmt.Percent(n.Count, pathTotal), n.K.Length == 0 ? null : Model.JourneyLink(path: Model.Path.Append(n.K), start: Model.PathStart) + "#paths", Quiet: n.K.Length == 0)).ToList(), "No visit went this way in the last " + Model.RangeName + ".")' />
 </div>

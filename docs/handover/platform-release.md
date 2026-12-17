@@ -9,3 +9,9 @@ The first group combines the [room links and nearby rooms](platform-rooms.md), [
 - A host's room name and racer appear on a shared link preview. Nearby rooms can also show the host's chosen name to people on the same network. A system profile does not supply a room name. Apple cloud analytics uses the game's own random value.
 - The host needs the new nginx route for /r/. Compare the existing site file first, test the config under the shared nginx lock, and reload that site configuration. Check the active room count immediately before merging. Keep tests local.
 - These are TestFlight changes. The owner still handles App Store review and release. Do not change the privacy page or App Privacy answers.
+
+### Additional local checks
+
+- After a graphics interruption during a local Datacenter Dash race, the game reloaded textures in a single sequence of small batches. No scene draw happened while graphics were unavailable or being restored. The test waited for two rendered frames after recovery. This covers the observed interruption, not iPhone memory pressure or a killed process.
+- Older Android shells can suggest a device name. A service may also supply an alias before it reports sign-in status. Only a first name actively selected or entered in the editor should reach a room or paired controller from these apps.
+- The room preview route was installed under the host configuration lock. The configuration matched the published version before the change, passed its syntax check, and was reloaded with no rooms open.

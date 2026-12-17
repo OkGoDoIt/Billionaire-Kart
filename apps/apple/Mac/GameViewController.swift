@@ -255,7 +255,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         #endif
         _ = (rooms, invites)
         services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
-        system = SystemFeatures(bridge: bridge, config: config, device: device, rooms: rooms, invites: invites, icon: gameRoot.appendingPathComponent("assets/icons/icon-180.png")) { [weak self] url in
+        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameRoot.appendingPathComponent("assets/icons/icon-180.png")) { [weak self] url in
             NSApp.activate()
             self?.receiveLink(url)
         }

@@ -365,7 +365,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         _ = (rooms, invites)
         services = Services.attach(to: bridge, host: self, fake: fakeGameCenter)
 
-        system = SystemFeatures(bridge: bridge, config: config, device: device, rooms: rooms, invites: invites, icon: gameIcon) { [weak self] url in
+        system = SystemFeatures(bridge: bridge, config: config, device: device, problems: problems, rooms: rooms, invites: invites, icon: gameIcon) { [weak self] url in
             guard let self else { return }
             self.receiveLink(url, warm: self.started)
         }

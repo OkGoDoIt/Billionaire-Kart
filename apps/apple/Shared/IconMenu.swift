@@ -11,7 +11,8 @@ extension WayIn {
         }
         if let c = a.object("cup"), let title = c.string("title", max: 80) {
             var detail = title
-            if let race = c.number("race"), let races = c.number("races") { detail += ", race \(Int(race)) of \(Int(races))" }
+            if let race = c.number("race").flatMap(Int.init(exactly:)), let races = c.number("races").flatMap(Int.init(exactly:)),
+               race > 0, race <= races { detail += ", race \(race) of \(races)" }
             out.append(WayIn(id: "cup", title: "Continue Cup", detail: detail, symbol: "trophy", url: WaysIn.go("cup")))
         }
         if let t = a.object("track"), let id = t.string("id", max: 60), id.range(of: #"^[a-z0-9-]+\z"#, options: .regularExpression) != nil,

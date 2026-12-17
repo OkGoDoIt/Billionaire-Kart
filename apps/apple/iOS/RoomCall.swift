@@ -13,31 +13,11 @@ import UIKit
     /// A session for each of the two requests: the system wakes an app only once everything in a session is done.
     static let sessions = ["com.okgodoit.billionairekart.room-news", "com.okgodoit.billionairekart.room-start"]
 
-    /// What one request is about. It goes with the request, because the app may be started anew for the answer.
-    struct Watch: Codable, Equatable {
-        var code: String, title: String, members: Int, phase: String
-        /// Until when the server keeps the seat.
-        var until: Date
-        let server: String
-        let token: String?
-        /// This request is for the race alone. It runs beside the other from the start, since the system puts off requests
-        /// that an app makes while nobody is looking at it.
-        var onlyStart = false
-    }
-
-    struct News: Decodable {
-        struct Arrival: Decodable { let n: Int, name: String? }
-        let members: Int, phase: String
-        let again: Bool?, gone: Bool?
-        let last: Arrival?
-    }
-
-    /// What an answer means for the player.
-    enum Meaning: Equatable { case joined(String?), starting, racing, nothing, over }
-
     private var room: GameRoom?
     private var server = "", token: () -> String? = { nil }
-    private var asking = false
+    /// A background relaunch can deliver a reply before there is a scene.
+    private var backInGame = false
+    private var startAnnounced: String?
     private var events: [String: () -> Void] = [:]
     private var work: Task<Void, Never>?
     private lazy var urls: [URLSession] = RoomCall.sessions.map {
@@ -72,37 +52,25 @@ import UIKit
 
     /// The game is off the screen: from here on the system asks.
     func left() {
-        guard let room, RoomCall.activity(room.code) != nil else { return }
-        asking = true
-        var watch = Watch(code: room.code, title: room.title, members: room.members, phase: room.phase, until: Date().addingTimeInterval(room.hold), server: server, token: token())
-        ask(watch)
+        guard let room, !room.isPublic, let activity = RoomCall.activity(room.code), let until = activity.content.state.until else { return }
+        backInGame = false
+        startAnnounced = nil
+        var watch = RoomUpdate.Watch(code: room.code, activityID: activity.id, members: room.members, phase: room.phase, until: until, server: server)
+        let player = token()
+        ask(watch, token: player)
         watch.onlyStart = true
-        ask(watch)
+        ask(watch, token: player)
     }
 
     func back() {
-        if asking || !Activity<RoomActivity>.activities.isEmpty { stop() }
-        asking = false
-        for a in Activity<RoomActivity>.activities { then { await a.end(nil, dismissalPolicy: .immediate) } }
+        backInGame = true
+        for a in Activity<RoomActivity>.activities { over(a) }
     }
-
-    private func stop() { for s in urls { s.getAllTasks { $0.forEach { $0.cancel() } } } }
 
     // MARK: asking
 
-    static func request(_ w: Watch, now: Date = Date()) -> URLRequest? {
-        guard var c = URLComponents(string: w.server + "/api/rooms/news") else { return nil }
-        c.queryItems = [URLQueryItem(name: "members", value: String(w.members)), URLQueryItem(name: "phase", value: w.phase),
-                        URLQueryItem(name: "wait", value: String(max(1, Int(w.until.timeIntervalSince(now)))))]
-            + (w.onlyStart ? [URLQueryItem(name: "only", value: "start")] : [])
-        var r = URLRequest(url: c.url!)
-        r.setValue(w.code, forHTTPHeaderField: "X-BK-Room")
-        if let t = w.token { r.setValue(t, forHTTPHeaderField: "X-BK-Player") }
-        return r
-    }
-
-    private func ask(_ w: Watch, after delay: TimeInterval = 0) {
-        guard let request = RoomCall.request(w), let note = try? JSONEncoder().encode(w) else { return }
+    private func ask(_ w: RoomUpdate.Watch, token: String?, after delay: TimeInterval = 0) {
+        guard let request = RoomUpdate.request(w, token: token), let note = try? JSONEncoder().encode(w) else { return }
         let task = urls[w.onlyStart ? 1 : 0].downloadTask(with: request)
         task.taskDescription = String(data: note, encoding: .utf8)
         if delay > 0 { task.earliestBeginDate = Date().addingTimeInterval(delay) }
@@ -111,16 +79,6 @@ import UIKit
     }
 
     // MARK: answers
-
-    static func meaning(_ news: News, of w: Watch, now: Date = Date()) -> Meaning {
-        if news.gone == true || now >= w.until.addingTimeInterval(-2) { return .over }
-        if news.again == true { return .nothing }
-        if news.phase != w.phase {
-            if news.phase == "racing", w.phase == "track" { return .racing }
-            if news.phase == "racing" || news.phase == "track" { return .starting }
-        }
-        return !w.onlyStart && news.members > w.members ? .joined(news.last?.name) : .nothing
-    }
 
     static func line(members: Int, phase: String) -> String {
         switch phase {
@@ -132,36 +90,47 @@ import UIKit
 
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0, data = try? Data(contentsOf: location), note = downloadTask.taskDescription
-        MainActor.assumeIsolated { answered(status: status, data: data, note: note) }
+        let player = downloadTask.originalRequest?.value(forHTTPHeaderField: "X-BK-Player")
+        MainActor.assumeIsolated { answered(status: status, data: data, note: note, token: player) }
     }
 
-    private func answered(status: Int, data: Data?, note: String?) {
-        guard let w = note.flatMap({ try? JSONDecoder().decode(Watch.self, from: Data($0.utf8)) }), let a = RoomCall.activity(w.code) else { return }
+    private func answered(status: Int, data: Data?, note: String?, token: String?) {
+        guard !backInGame, let w = RoomUpdate.watch(note),
+              let a = RoomCall.activity(w.code), a.id == w.activityID else { return }
         BKLog.say("room call: an answer (\(status))")
         if status == 404 { return over(a) }
-        guard status == 200, let data, let news = try? JSONDecoder().decode(News.self, from: data) else { return }   // the time on the activity runs down by itself
+        guard status == 200, let data, let news = try? JSONDecoder().decode(RoomUpdate.News.self, from: data) else { return }   // the time on the activity runs down by itself
         var next = w, state = a.content.state
         (next.members, next.phase) = (max(news.members, w.members), news.phase.isEmpty ? w.phase : news.phase)
         if news.again != true { (next.members, state.members) = (news.members, news.members) }
-        switch RoomCall.meaning(news, of: w) {
+        switch RoomUpdate.meaning(news, of: w) {
         case .joined(let name):
             state.line = "\(name ?? "A friend") joined"
             update(a, state, alert: state.line)
         case .starting:
             state.line = RoomCall.line(members: news.members, phase: "track")
-            // both requests hear of it: one sound
-            update(a, state, alert: a.content.state.line == state.line ? nil : state.line)
+            // Both requests can finish before the first ActivityKit update reaches the screen.
+            if startAnnounced != a.id {
+                startAnnounced = a.id
+                update(a, state, alert: a.content.state.line == state.line ? nil : state.line)
+            }
         case .racing:
             state.line = RoomCall.line(members: news.members, phase: "racing")
             update(a, state)
         case .nothing: break
         case .over: return over(a)
         }
-        ask(next, after: news.again == true ? 60 : 0)
+        ask(next, token: token, after: news.again == true ? 60 : 0)
     }
 
     private func over(_ a: Activity<RoomActivity>) {
-        stop()
+        // Cancellation is asynchronous. A quick return to Messages can already have made a new activity.
+        let id = a.id
+        for session in urls {
+            session.getAllTasks { tasks in
+                for task in tasks where RoomUpdate.watch(task.taskDescription)?.activityID == id { task.cancel() }
+            }
+        }
         then { await a.end(nil, dismissalPolicy: .immediate) }
     }
 
@@ -172,7 +141,7 @@ import UIKit
     }
 
     private static func activity(_ code: String) -> Activity<RoomActivity>? {
-        Activity<RoomActivity>.activities.first { $0.attributes.code == code && $0.activityState == .active || $0.attributes.code == code && $0.activityState == .stale }
+        Activity<RoomActivity>.activities.first { $0.attributes.code == code && ($0.activityState == .active || $0.activityState == .stale) }
     }
 
     /// One after the other, so that the system hears "done" only once everything is shown.

@@ -111,6 +111,41 @@ final class CloudPersonTests: XCTestCase {
         XCTAssertEqual(Person(cloud).it.ask(), id)
     }
 
+    func testTurningOffCancelsAWaitingLookupAndIgnoresAccountChanges() {
+        let cloud = Cloud(), phone = Person(cloud)
+        XCTAssertNil(phone.it.ask())
+        phone.it.stop()
+        phone.wait()
+        XCTAssertTrue(cloud.keys.isEmpty)
+        let other = String(repeating: "a", count: 32)
+        cloud.keys[CloudPerson.key] = ["id": other, "at": 5.0, "gen": 0]
+        phone.it.look(newAccount: true)
+        XCTAssertTrue(phone.heard.isEmpty)
+        XCTAssertEqual(phone.it.ask(), other)
+        phone.it.stop()
+        XCTAssertEqual(phone.heard, [nil])
+        phone.it.forget()   // deletion works with statistics off too
+        XCTAssertNil(cloud.keys[CloudPerson.key]?["id"])
+        XCTAssertEqual(cloud.keys[CloudPerson.key]?["gen"] as? Int, 1)
+    }
+
+    func testPendingRequestsCannotRecreateADeletedCodeOrUseTheNextAccount() {
+        let cloud = Cloud(), phone = Person(cloud), other = Person(cloud)
+        XCTAssertNil(phone.it.ask())
+        other.it.forget()
+        phone.it.look(newAccount: false)
+        phone.wait()
+        XCTAssertNil(cloud.keys[CloudPerson.key]?["id"])
+        XCTAssertNil(phone.it.ask())
+        let stale = phone.timers.removeFirst()
+        cloud.keys.removeAll()
+        phone.it.look(newAccount: true)
+        stale()
+        XCTAssertTrue(cloud.keys.isEmpty)
+        phone.wait()
+        XCTAssertNotNil(phone.it.ask())
+    }
+
     func testTheOlderOneWinsWhereTwoWereMade() {
         let here = Cloud(), phone = Person(here), old = String(repeating: "a", count: 32), new = String(repeating: "b", count: 32)
         _ = phone.it.ask(); phone.wait()
@@ -151,6 +186,8 @@ final class WaysInTests: XCTestCase {
         XCTAssertEqual(all.map(\.url.absoluteString), ["bkart://open/?room=BCDF", "bkart://open/?go=cup", "bkart://open/?go=trial&track=crypto-cove"])
         XCTAssertEqual(WayIn.current(["room": NSNull(), "cup": NSNull(), "track": NSNull()]), [.trial])
         XCTAssertEqual(WayIn.current(["room": ["code": "../x"], "track": ["id": "a&b", "name": "x"]]), [.trial])
+        let corrupt = WayIn.current(["cup": ["title": "Cup", "race": 1e50, "races": 4]])
+        XCTAssertEqual(corrupt.first?.detail, "Cup")
         let links = LinkRouter(liveOrigin: "https://site.test")
         for way in all + [.friends, .quick, .trial] { XCTAssertNotNil(links.translate(way.url), way.id) }
     }
@@ -179,15 +216,15 @@ final class WaysInTests: XCTestCase {
     }
 }
 
-@MainActor final class RoomCallTests: XCTestCase {
-    private func watch(_ phase: String = "lobby", members: Int = 1, start: Bool = false) -> RoomCall.Watch {
-        RoomCall.Watch(code: "BCDF", title: "Sam’s room", members: members, phase: phase, until: Date(timeIntervalSince1970: 2000), server: "https://site.test", token: "t", onlyStart: start)
+final class RoomCallTests: XCTestCase {
+    private func watch(_ phase: String = "lobby", members: Int = 1, start: Bool = false) -> RoomUpdate.Watch {
+        RoomUpdate.Watch(code: "BCDF", activityID: "test-room", members: members, phase: phase, until: Date(timeIntervalSince1970: 2000), server: "https://site.test", onlyStart: start)
     }
-    private func news(_ json: String) -> RoomCall.News { try! JSONDecoder().decode(RoomCall.News.self, from: Data(json.utf8)) }
+    private func news(_ json: String) -> RoomUpdate.News { try! JSONDecoder().decode(RoomUpdate.News.self, from: Data(json.utf8)) }
 
     func testWhatAnAnswerMeans() {
         let now = Date(timeIntervalSince1970: 1000)
-        func m(_ json: String, _ w: RoomCall.Watch, at: Date? = nil) -> RoomCall.Meaning { RoomCall.meaning(news(json), of: w, now: at ?? now) }
+        func m(_ json: String, _ w: RoomUpdate.Watch, at: Date? = nil) -> RoomUpdate.Meaning { RoomUpdate.meaning(news(json), of: w, now: at ?? now) }
         XCTAssertEqual(m(#"   {"members":2,"phase":"lobby","last":{"n":2,"name":"Sam"}}"#, watch()), .joined("Sam"))
         XCTAssertEqual(m(#"{"members":2,"phase":"lobby","last":null}"#, watch()), .joined(nil))
         XCTAssertEqual(m(#"{"members":2,"phase":"lobby"}"#, watch(start: true)), .nothing)
@@ -199,15 +236,24 @@ final class WaysInTests: XCTestCase {
         XCTAssertEqual(m(#"{"members":0,"phase":"","again":true}"#, watch(), at: Date(timeIntervalSince1970: 1999)), .over)
     }
 
-    func testTheCodeAndTheTokenStayOutOfTheAddress() {
-        let r = RoomCall.request(watch(start: true), now: Date(timeIntervalSince1970: 1000))!
+    func testTheCodeAndTheTokenStayOutOfTheAddress() throws {
+        let w = watch(start: true)
+        let r = try XCTUnwrap(RoomUpdate.request(w, token: "test-token", now: Date(timeIntervalSince1970: 1000)))
         XCTAssertEqual(r.url?.absoluteString, "https://site.test/api/rooms/news?members=1&phase=lobby&wait=1000&only=start")
         XCTAssertEqual(r.value(forHTTPHeaderField: "X-BK-Room"), "BCDF")
-        XCTAssertEqual(r.value(forHTTPHeaderField: "X-BK-Player"), "t")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "X-BK-Player"), "test-token")
+        let note = String(decoding: try JSONEncoder().encode(w), as: UTF8.self)
+        XCTAssertFalse(note.contains("test-token"))
+        XCTAssertEqual(RoomUpdate.watch(note), w)
+        XCTAssertNil(RoomUpdate.watch("not JSON"))
+        XCTAssertNil(RoomUpdate.request(w, token: nil, now: w.until))
+        let noPlayer = try XCTUnwrap(RoomUpdate.request(watch(), token: nil, now: Date(timeIntervalSince1970: 1000)))
+        XCTAssertNil(noPlayer.value(forHTTPHeaderField: "X-BK-Player"))
     }
 
     func testTheTokenComesFromTheSave() {
         let store = SaveStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("bk-token-\(UUID().uuidString)"))
+        defer { store.flush(); try? FileManager.default.removeItem(at: store.directory) }
         XCTAssertNil(store.playerToken)
         store.set(key: "billionaire-kart-v2:player", value: #"{"token":"abc"}"#, at: 1, base: 0)
         XCTAssertEqual(store.playerToken, "abc")

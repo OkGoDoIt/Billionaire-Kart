@@ -131,7 +131,8 @@ import CoreTelephony
         let p = ProcessInfo.processInfo
         var s: [String: Any] = ["lowPower": p.isLowPowerModeEnabled]
         s["thermal"] = DeviceInfo.word(for: p.thermalState)
-        s["account"] = account
+        // The page merges updates with the previous answer. An explicit null clears its old value.
+        s["account"] = account ?? NSNull()
         guard networkKnown, let path = network?.currentPath else { return s }
         var up = path.status == .satisfied
         #if DEBUG

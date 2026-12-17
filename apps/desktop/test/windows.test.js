@@ -65,3 +65,36 @@ test('who joined, and that the race starts: one at a time, and gone when the pla
   a.tell({ kind: 'joined', count: 1, who: 'Kim', title: 'Sam’s room' });
   assert.equal(shown.at(-1).title, 'Kim joined Sam’s room');
 });
+
+test('the Windows runner chooses only the open Share item after the picture, even when another window has the keyboard', t => {
+  const fs = require('node:fs'), { join } = require('node:path');
+  const { driveMenus } = require('../scripts/windows-check-app');
+  const profile = fs.mkdtempSync(join(require('node:os').tmpdir(), 'bk-menu-'));
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const win = { webContents: {} }, events = [];
+  class Menu extends require('node:events').EventEmitter {
+    popup(options) { assert.equal(options.window, win); }
+    closePopup(window) { assert.equal(window, win); events.push('closed'); this.emit('menu-will-close'); }
+  }
+  driveMenus(Menu, profile);
+  const menu = new Menu();
+  const share = { label: 'Share…', enabled: true, visible: true, click: (_, window, contents) => {
+    assert.equal(window, win); assert.equal(contents, win.webContents); events.push('share');
+  } };
+  menu.items = [{ label: 'Copy Link', click: () => assert.fail('wrong item') }, share];
+  menu.popup({ window: win });
+  const file = join(profile, 'share-menu');
+  assert.ok(!fs.existsSync(file + '.open'));
+  menu.emit('menu-will-show');
+  assert.ok(fs.existsSync(file + '.open'));
+  t.mock.timers.tick(5000);
+  assert.deepEqual(events, []);
+  fs.writeFileSync(file + '.choose', '');
+  t.mock.timers.tick(1000);
+  assert.deepEqual(events, ['share', 'closed']);
+  assert.ok(fs.existsSync(file + '.closed'));
+  share.enabled = false;
+  menu.popup({ window: win }); menu.emit('menu-will-show'); t.mock.timers.tick(1000);
+  assert.deepEqual(events, ['share', 'closed']);
+});

@@ -39,7 +39,6 @@ const ps = async (script, ms = 120000) => {
 const reg = (...a) => { const r = spawnSync('reg', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; };
 /** The whole screen, as a player would see it. */
 const picture = async name => note('picture', name, await ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${join(OUT, name + '.png')}'); "$($b.Width)x$($b.Height)"`));
-const keys = text => ps(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`);
 /* The installed app knows only the real server, which is not for tests: on this machine its name leads nowhere. */
 async function offline() {
   appendFileSync(join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts'), '\r\n127.0.0.1 billionaire-kart.okgodoit.com\r\n::1 billionaire-kart.okgodoit.com\r\n');
@@ -74,11 +73,11 @@ const readies = () => (log().match(/load: ready/g) || []).length;
 async function installer() {
   await offline();
   const setup = process.env.SETUP || join(DESKTOP, 'out', 'Billionaire-Kart-Setup.exe');
-  const run = extra => { const t = Date.now(), r = spawnSync(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ...extra, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
+  const run = args => { const t = Date.now(), r = spawnSync(setup, [...args, `/LOG=${join(OUT, 'setup.log')}`], { timeout: 300000 }); note('setup', r.status, `${Math.round((Date.now() - t) / 100) / 10} s`); return r.status; };
   // a save from an earlier time: it has to be found, and to outlive the app
   const saved = join(DATA, 'save', 'billionaire-kart-v2.json'), races = () => JSON.parse(JSON.parse(readFileSync(saved, 'utf8')).v).stats.races;
   mkdirSync(dirname(saved), { recursive: true }); writeFileSync(saved, JSON.stringify({ at: 1765900000000, v: JSON.stringify({ stats: { races: 7 } }) }));
-  ok(run([]) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
+  ok(run(['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']) === 0 && existsSync(EXE), 'it installs for this user alone, with nobody asked: ' + APP);
   ok(existsSync(LINK), 'the Start menu has it');
   note('Start menu:', await ps(`Get-StartApps | Where-Object Name -eq '${NAME}' | ForEach-Object AppID`) || 'not listed yet');
   ok((reg('query', 'HKCU\\Software\\Classes\\bkart\\shell\\open\\command', '/ve') || '').includes(EXE), 'invitations (bkart://) open it');
@@ -102,8 +101,15 @@ async function installer() {
   ok(/save folder.*\([1-9]\d* keys\)/.test(log().split('start: app').pop()) && races() === 7, 'with the player’s progress');
   note(log().split('\n').filter(l => /save folder|load:|no Windows helper|broken|page error/.test(l)).join('\n       '));
   ok(!/no Windows helper/.test(log()), 'the native helper loads in the installed app');
-  ok(run(['/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS']) === 0 && existsSync(EXE), 'a newer one installs over it while it runs');
-  await sleep(2000);
+  // Use the same arguments as the on-quit updater, with the game still running. A leftover from
+  // the previous install distinguishes a real replacement from finding the original executable.
+  const old = join(APP, 'resources', 'previous-build.txt');
+  writeFileSync(old, 'old');
+  ok(running(), 'the game is running before the upgrade');
+  const status = run(require('../win-update.js').QUIET);
+  ok(status === 0 && existsSync(EXE) && !existsSync(old), 'the installer replaced the game and removed old resources');
+  ok(await until(() => !running(), 20000), 'the old copy exited');
+  ok(races() === 7, 'the upgrade kept the save');
   play();
   ok(await until(() => readies() === 3, 120000), 'and starts');
   if (existsSync(LOG)) cpSync(LOG, join(OUT, 'installed.log'));
@@ -158,7 +164,15 @@ async function app() {
   rmSync(profile, { recursive: true, force: true });
   let child = null;
   const read = () => (existsSync(file) ? readFileSync(file, 'utf8') : '');
-  const launch = (...args) => spawn(electron, ['.', `--user-data-dir=${profile}`, ...SOFTWARE, ...args], { cwd: DESKTOP, env: { ...process.env, BK_GAME_UPDATES: '0', BK_LIVE_URL: 'http://localhost:5363' }, stdio: 'ignore' });
+  const launch = (...args) => spawn(electron, ['scripts/windows-check-app.js', `--user-data-dir=${profile}`, ...SOFTWARE, ...args], { cwd: DESKTOP, env: { ...process.env, BK_GAME_UPDATES: '0', BK_LIVE_URL: 'http://localhost:5363' }, stdio: 'ignore' });
+  const menu = async name => {
+    const file = join(profile, name);
+    if (!await until(() => existsSync(file + '.open'), 10000, 100)) return false;
+    await sleep(500);
+    await picture(name);
+    writeFileSync(file + '.choose', '');
+    return until(() => existsSync(file + '.closed'), 5000, 100);
+  };
   const begin = async () => { child = launch(`--remote-debugging-port=${port}`); const c = await connect(port); if (!await until(() => c.run(`!!window.BK?.app?.menus?.screen`), 120000)) throw new Error('the game did not start'); return c; };
   const tell = (c, cmd, args) => c.run(`BKShell.post(${JSON.stringify(JSON.stringify({ v: 1, cmd, args }))})`);
   try {
@@ -169,8 +183,8 @@ async function app() {
     ok(caps.includes('share') === h.canShare(), 'and Share where Windows has it');
     ok(!await c.run('BKShell.suggestedName') && !caps.includes('suggestedName'), 'the account name is never filled in');
 
-    await picture('window');
     await c.run(`window.__render = BK.gfx.render; BK.gfx.render = () => {}`);   // the software card would keep the whole machine busy
+    await picture('window');
 
     // the shortcuts of Sticky Keys
     const focused = await until(() => c.run('document.hasFocus()'), 5000);
@@ -199,19 +213,22 @@ async function app() {
     // the right mouse button in a text field
     await c.run(`(() => { const i = Object.assign(document.createElement('input'), { id: '__t', value: 'Sam', style: 'position:fixed;left:200px;top:200px;width:300px;height:50px;z-index:999' }); document.body.append(i); i.focus(); i.select(); })()`);
     for (const type of ['mousePressed', 'mouseReleased']) c.page('Input.dispatchMouseEvent', { type, button: 'right', x: 300, y: 225, clickCount: 1 });
-    await sleep(1500); await picture('text-field'); await keys('{ESC}');
+    if (!await menu('text-field')) note('no text menu appeared');
     await c.run(`document.getElementById('__t').remove()`);
 
     // the Share window
-    if (caps.includes('share') && await until(() => c.run('document.hasFocus()'), 5000)) {
+    if (caps.includes('share')) {
+      await c.page('Page.bringToFront');
+      if (!await until(() => c.run('document.hasFocus()'), 5000)) throw new Error('no game focus for Share');
       await c.run(`import('/src/platform/bridge.js').then(b => { window.__shared = null; b.request('share.open', { title: 'Sam’s room', url: 'https://billionaire-kart.okgodoit.com/r/BCDF', thumb: { mime: 'image/png', base64: ${JSON.stringify(readFileSync(join(DESKTOP, 'icons', 'msix', 'Square150x150Logo.png')).toString('base64'))} }, anchor: { x: 400, y: 300, w: 200, h: 50 } }).then(r => { window.__shared = r; }); })`);
-      await sleep(2000); await picture('share-menu');
-      await keys('{DOWN}{DOWN}{ENTER}');
+      if (!await menu('share-menu')) throw new Error('no enabled Share item in the game menu');
+      const opened = await until(() => /share: the Share window/.test(read()), 10000, 100);
+      ok(opened, 'the Share item asks Windows to share');
       await sleep(6000); await picture('share-window');
-      note('log', read().split('\n').filter(l => /share/.test(l)).join(' | '));
-      ok(/share: the Share window/.test(read()), 'Share opens Windows’ own window');
-      await keys('{ESC}'); await sleep(1500); await ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
-      ok(await until(() => c.run('!!window.__shared'), 60000), 'and the page hears how it ended: ' + JSON.stringify(await c.run('window.__shared')));
+      // Bring the game back without pressing Escape in some other window. A rejected native open returns a bridge error.
+      await ps(`(New-Object -ComObject WScript.Shell).AppActivate(${child.pid})`);
+      const answer = await until(() => c.run('window.__shared'), 60000);
+      ok(answer?.ok && answer.value?.result === 'cancelled', 'Windows accepted Share and the page heard it was cancelled');
     }
 
     // called back to the room

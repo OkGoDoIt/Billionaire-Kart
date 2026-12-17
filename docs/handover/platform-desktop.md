@@ -19,6 +19,14 @@ Test packages identify as development copies, use localhost, and skip automatic 
 - Built Linux x64, Windows x64, and Mac arm64 packages offline from cached Electron archives with a game stamped at `e8e02d12`. The Windows cross-build lacks the native Windows helper. The ad hoc Mac package reached the title and drove 5.1 seconds of a race in a temporary offline profile. The [title](../../screenshots/pr-desktop/title.png) and [race](../../screenshots/pr-desktop/race.png) are reduced copies from that run.
 - The inherited [desktop](../../screenshots/pr-windows/options-desktop.webp), [tablet](../../screenshots/pr-windows/options-tablet.webp), and [phone](../../screenshots/pr-windows/options-phone.webp) pictures show the Options layout. They do not establish that the installed Windows app draws.
 
+## Windows 11 ARM runner
+
+On the first integrated run at `47b8e41e`, Windows setup covered the desktop and received the test's Share keystrokes. The app cancelled before asking Windows to share. The unpackaged check now waits for the actual Electron menu to open and selects its enabled Share item inside the app. It checks both the request to Windows and the reply to the page. With setup on top, screenshots alone cannot confirm the Share window appeared. No setup prompts need answers.
+
+The download installed and kept its save on ARM, but replacing the running copy stopped with Setup code 5. Windows Restart Manager also found the system's x64 translation service using the executable files. The installer now [checks Electron data files](https://jrsoftware.org/inno-setup/documentation/topic_setup_closeapplicationsfilter.htm) when finding the running game. The check uses the real updater arguments and verifies that the running copy exits, the installer removes an obsolete resource, and progress survives.
+
+All 147 desktop unit tests passed locally, including the new menu check. Repeat the Windows run to check the native call and replacement of both running copies.
+
 ## Remaining checks
 
 Run the existing **Apps** workflow by hand on this revision. Choose `windows` for Windows x64, Windows 11 ARM, and the installed copy. Choose `desktop` for Ubuntu x64 and the universal Mac package. The Windows pictures and logs are in the Windows check artifacts. These checks are separate from releasing.

@@ -4,7 +4,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../content/tracks.js';
 import { CUPS, cupTracks } from '../content/cups.js';
 import { CLASSES } from '../race/kart.js';
-import { Input, DEVICE_LABEL, PAD_ACTIONS, buttonName, describePadBind, defaultPadBindings, applyPadBind, padFamily, rescueKey } from '../core/input.js';
+import { Input, DEVICE_LABEL, PAD_ACTIONS, buttonName, describePadBind, defaultPadBindings, applyPadBind, padFamily, rescueKey, gamepads } from '../core/input.js';
 import { handheldWord } from './touch.js';
 import { ITEMS } from '../race/items.js';
 import { itemIcon } from './hud.js';
@@ -21,7 +21,11 @@ import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
-import { joinScreen, pairScreen } from './join.js';
+import { joinScreen, pairScreen, addPhoneScreen, KINDS } from './join.js';
+import { outputRow, detailsRow } from './system-rows.js';
+import { newVersionRow } from './new-version.js';
+import { soundOutputRow, homeScreenButton, connectButton } from './phone-rows.js';
+import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -57,7 +61,7 @@ const PAD_SVG = `<svg class="pad-svg" viewBox="0 0 360 216" role="img" aria-labe
   <g class="pb" data-btn="14"><rect x="125" y="139" width="17" height="15" rx="2"/></g>
   <g class="pb" data-btn="15"><rect x="157" y="139" width="17" height="15" rx="2"/></g>
 </svg>`;
-const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
+const DIAGRAM_TEXT = { xb: { 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT' }, ps: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' }, nin: { 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR' }, deck: { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2' } };
 const STEER_CHOICES = [['stick', 'Left stick'], ['both', 'Stick + D-pad'], ['dpad', 'D-pad']];
 /** A touch screen is what this player drives with: not a phone whose game plays on a TV, where a controller does. */
 const touchHere = () => P.display.using !== 'external' && (P.native ? hasTouchScreen() : matchMedia('(pointer: coarse)').matches);
@@ -71,11 +75,21 @@ const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay
 const CC_LIST = [50, 100, 150, 200];
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
 
+/* Names that players typed, on the results and the standings: each is set a little smaller where it would not fit beside what
+   is there already. It is never cut. Run when the layout is settled. */
+function fitNames(root) {
+  const fit = (el, room) => { el.style.fontSize = ''; const { width } = el.getBoundingClientRect(), left = room(); if (width > left && left > 0) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) * left / width * 98) / 100 + 'px'; };
+  for (const em of root.querySelectorAll('.res-name em')) fit(em, () => em.parentElement.getBoundingClientRect().right - em.getBoundingClientRect().left);
+  const head = root.querySelector('.panel.results h1'), ink = document.createRange();
+  if (head) ink.selectNodeContents(head);
+  for (const b of root.querySelectorAll('.badges .badge')) fit(b, () => { const h = ink.getBoundingClientRect(), q = b.getBoundingClientRect(); return h.bottom <= q.top || h.top >= q.bottom ? Infinity : q.right - h.right - parseFloat(getComputedStyle(head).fontSize) / 2; });
+}
+
 /* The results screen's record callouts, as saved (App._finishRace): with several players racing, each names who set it.
    One player's new best time covers their best lap too. */
-function recordBadges(records) {
+function recordBadges(records, called) {
   if (!records || !(records.newBestRace || records.newBestLap)) return null;
-  const by = p => (records.players > 1 && p != null ? ` by P${p + 1}` : '');
+  const by = p => (records.players > 1 && p != null ? ` by ${called(p) || `P${p + 1}`}` : '');
   const lap = records.newBestLap && !(records.newBestRace && records.lapBy === records.raceBy);
   return h('div', { class: 'badges' }, records.newBestRace && h('div', { class: 'badge' }, 'New best time' + by(records.raceBy)), lap && h('div', { class: 'badge' }, 'New best lap' + by(records.lapBy)));
 }
@@ -144,7 +158,7 @@ export class Menus {
     this.app.audio?.ui('back');
     if (prev) this._mount(prev); else this.close();
   }
-  close() { if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
+  close() { this.cover?.close(); if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
   reset(name, params = {}) { this.stack.length = 0; this._mount({ name, params }); }
   _mount(spec) {
     // Screen changes in menu-land wear the checker wipe (#92) as a flourish over the
@@ -157,6 +171,7 @@ export class Menus {
     this._doMount(spec);
   }
   _doMount(spec) {
+    this.cover?.close();
     if (this.screen?.spec.name !== spec.name) track('screen', { name: spec.name, from: this.screen?.spec.name });
     P.state(P.native && this.app.services ? this.app.services.state(spec.name) : { screen: spec.name }); P.backHandling(spec.name !== 'title');   // an app hears which screen is up, and for which way of playing (nothing in a browser; a new screen in a flow joins FLOW_SCREENS in src/platform/services.js)
     if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); }
@@ -195,6 +210,7 @@ export class Menus {
   /** Input from keyboard or controller. */
   handle(action, device) {
     const s = this.screen; if (!s) return false;
+    if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
     if (s.onAction && s.onAction(action, device) === true) return true;
     if (action === 'back' || action === 'pause') {
       if (s.leaveBy) { if (action === 'back') this._leaveBy(s.leaveBy); return true; }
@@ -255,17 +271,27 @@ export class Menus {
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
+  /** A link as a QR code, big, over the screen that is up: for a phone, where this device has nothing of its own to send it
+      with (a TV, a Steam Deck). Any button closes it. */
+  showQr(svg) {
+    this.cover?.close();
+    const at = this.focusEl, el = h('button', { class: 'qr-big', 'data-back': true, 'aria-label': 'Close', onclick: () => cover.close() }, h('span', { class: 'qr-big-img', html: svg }), h('span', { class: 'qr-big-say' }, 'Point your phone’s camera at the code.'));
+    const cover = this.cover = { close: () => { this.cover = null; el.remove(); if (at?.isConnected) at.focus({ preventScroll: true }); this.app.audio?.ui('back'); } };
+    this.layer.appendChild(el); el.focus({ preventScroll: true }); this.app.audio?.ui('select');
+  }
   /** A Share button for a result. The words, the link, and the card are made as soon as the screen opens, so the tap
       itself can open the share sheet (Safari only allows that inside the tap). With the race server there, what is
       shared is one link whose preview is the card (see ui/share.js). */
   shareButtons(result) {
-    if (P.form === 'tv') return [];   // nothing to share from on a TV
     const A = this.app, base = A.onlineState === 'ok' || A.onlineState === 'old' ? siteOrigin() : null, ios = P.os === 'ios' || P.os === 'ipados';
+    // a TV and a Steam Deck send nothing themselves: the link goes to a phone. With no server there is no link
+    const byCode = P.form === 'tv' || P.form === 'handheld';
+    if (byCode && !base) return [];
     // a preparation that failed is tried again by the next tap, which says Try again for as long as it keeps failing
     let mod = null, p = null, pending = null, failed = false;
     const prepare = () => (pending ||= import('./share.js').then(m => { mod = m; p = m.prepareShare(result, { base }); failed = false; }).catch(() => { pending = null; failed = true; }));
     prepare();
-    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again' };
+    const SAY = { copied: 'Link copied', saved: P.platform === 'desktop' ? 'Saved to Downloads' : 'Picture saved', photos: ios ? 'Saved to Photos' : 'Picture saved', denied: ios ? 'Allow Photos in Settings' : 'Not saved', preparing: 'One moment…', again: 'Tap again to share', failed: 'Try again', picture: 'Picture copied' };
     const button = (word, act, sends = false) => {
       const b = this.btn(word, async () => {
         const label = b.querySelector('.btn-label');
@@ -280,7 +306,10 @@ export class Menus {
       b.classList.add('share');
       return b;
     };
+    if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
     const out = [button('Share', (q, el, code) => mod.sharePrepared(q, el, code), true)];
+    // a computer's chats take a picture from the clipboard
+    if (P.form === 'desktop' && navigator.clipboard?.write && globalThis.ClipboardItem && (ClipboardItem.supports?.('image/png') ?? true)) out.push(button('Copy picture', q => mod.copyPrepared(q)));
     // inside an app that can put a picture in the player's photos, the card can go there too
     if (P.has('saveImage')) out.push(button('Save picture', q => mod.savePrepared(q)));
     return out;
@@ -394,10 +423,13 @@ export class Menus {
     const onState = state => { if (onlineBtn.isConnected) drawOnline(state); };
     A.onOnlineState = onState;
     A.checkOnline().then(onState);
+    // a cup that was under way when the game was closed, or left for the menu
+    const kept = keptCup(), now = cupNow(kept), again = now && this.btn('Continue cup', () => A.continueCup(), { cls: 'big cup-on', def: true, icon: h('img', { src: kept.cup.emblem, alt: '' }),
+      sub: [now.title, now.over ? 'Final standings' : `Race ${now.race} of ${now.races}`, now.place && !now.over && `${now.place}${ordinalSuffix(now.place)}`].filter(Boolean).join(' · ') });
     const el = h('div', {},
       h('div', { class: 'logo small' }, h('div', { class: 'logo-top' }, 'BILLIONAIRE'), h('div', { class: 'logo-main' }, ...'KART'.split('').map((c, i) => h('span', { style: `--i:${i}` }, c)))),
-      h('nav', { class: 'main-nav' },
-        this.btn('Grand Prix', () => start('gp'), { cls: 'big c1', def: true, sub: 'Four races, one trophy' }),
+      h('nav', { class: 'main-nav' + (again ? ' has-cup' : '') }, again,
+        this.btn('Grand Prix', () => start('gp'), { cls: 'big c1', def: !again, sub: 'Four races, one trophy' }),
         this.btn('Quick Race', () => start('vs'), { cls: 'big c2', sub: 'Any track, your rules' }),
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
         onlineBtn,
@@ -413,7 +445,7 @@ export class Menus {
   s_quit() {
     const el = h('div', {}, h('div', { class: 'panel narrow' },
       h('h1', {}, 'Quit the game?'),
-      this.btn('Quit', () => P.quit(), { cls: 'danger' }),
+      this.btn('Quit', () => { forgetRoom(); P.quit(); }, { cls: 'danger' }),
       this.btn('Cancel', () => this.back(), { def: true, back: true })));
     return { el };
   }
@@ -467,15 +499,17 @@ export class Menus {
     return { el: h('div', {}, this.header('Phone controllers'), panel), onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; } };
   }
 
-  s_join({ n }) {
-    if (this.app.canPair()) return joinScreen(this, h, PLAYER_COLORS);   // phones can play too
+  s_phones() { return addPhoneScreen(this, h, PLAYER_COLORS); }
+  s_join({ n, cup = null }) {
+    if (this.app.canPair()) return joinScreen(this, h, PLAYER_COLORS, { cup });   // phones can play too
     const A = this.app, joined = [];
+    const on = () => { A.flow.devices = joined.slice(); if (cup) A.resumeCup(cup); else this.open('racers', { player: 0 }); };   // a cup that goes on has its racers
     const list = h('div', { class: 'join-list' });
     const draw = () => {
       const keys = d => {
         const k = A.input.keyBinds[d];
         if (k) return `${keyName(k.left[0])} / ${keyName(k.right[0])} steer · ${keyName(k.gas[0])} go · ${keyName(k.drift[0])} drift · ${keyName(k.item[0])} item`;
-        const family = padFamily(navigator.getGamepads?.()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
+        const family = padFamily(gamepads()[Number(d.slice(3))]?.id, Number(d.slice(3))), key = a => describePadBind(A.input.padBinds, a, family);
         return `${key('accelerate')} go · ${key('drift')} drift · ${key('item')} item`;
       };
       list.replaceChildren(...Array.from({ length: n }, (_, i) => h('div', { class: 'join-slot' + (joined[i] ? ' in' : ''), style: `--pc:${PLAYER_COLORS[i]}` }, h('b', {}, `P${i + 1}`), h('span', {}, joined[i] ? [DEVICE_LABEL[joined[i]] || joined[i], h('small', {}, keys(joined[i]))] : i === joined.length ? 'Press a button to join' : 'Waiting'))));
@@ -483,17 +517,17 @@ export class Menus {
     draw();
     // with no keyboard (a TV, or a phone or tablet in the app before any key was pressed) only controllers join
     const how = () => hasKeyboard() ? `Each player presses a driving key or their controller’s confirm button. Shared keyboard: ${keyName(A.input.keyBinds.kb1.gas[0])} for Player 1, ${keyName(A.input.keyBinds.kb2.gas[0])} for Player 2.` : 'Each player presses their controller’s confirm button.';
-    const head = this.header('Join the race', how()), el = h('div', {}, head, list);
+    const head = this.header(cup ? 'Continue cup' : 'Join the race', how()), connect = connectButton(this), el = h('div', {}, head, list, connect && h('div', { class: 'foot' }, connect));
     // the keyboard sentence appears with the first key press, as on the players screen
     return {
-      el, onClose: this._onHeld(() => { head.querySelector('p').textContent = how(); }), onAction: (a, dev) => {
+      el, onBack: () => { if (cup) A.gp = null; }, onClose: this._onHeld(() => { head.querySelector('p').textContent = how(); }), onAction: (a, dev) => {
         if (a === 'back') return false;
         if (a !== 'confirm' && a !== 'pause') return true;
         if (dev === 'kb') return true;
         const d = dev;
-        if (joined.includes(d) || joined.length >= n) { if (joined.length === n) { A.flow.devices = joined.slice(); this.open('racers', { player: 0 }); } return true; }
+        if (joined.includes(d) || joined.length >= n) { if (joined.length === n) on(); return true; }
         joined.push(d); A.audio?.ui('select'); draw();
-        if (joined.length === n) setTimeout(() => { if (this.screen?.spec.name === 'join') { A.flow.devices = joined.slice(); this.open('racers', { player: 0 }); } }, 500);
+        if (joined.length === n) setTimeout(() => { if (this.screen?.spec.name === 'join') on(); }, 500);
         return true;
       },
     };
@@ -600,10 +634,12 @@ export class Menus {
       const label = shareTrack.querySelector('.btn-label'), t = focused;
       const { trackShareUrl } = await import('./share.js');
       const code = newCode(), url = coded(trackShareUrl(t.id), code), told = how => track('share', { how, mode: 'track', track: t.id, code: code || undefined, via: how === 'shared' ? P.sharedWith : undefined });
+      if (P.form === 'handheld') { const { qrSvg } = await import('./qr.js'); this.showQr(await qrSvg(url)); return told('qr'); }   // a Steam Deck: for a phone
       if (P.has('share')) {   // inside an app: its own share sheet
         const how = await P.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url, anchor: shareTrack });
-        if (how === 'shared' || how === 'cancelled') return told(how);
-        label.textContent = 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
+        if (how === 'shared' || how === 'cancelled' || how === 'menu') return told(how === 'menu' ? 'cancelled' : how);
+        if (how === 'copied') told(how);
+        label.textContent = how === 'copied' ? 'Link copied' : 'Try again'; clearTimeout(shareTrack.t); shareTrack.t = setTimeout(nameShare, 2000);
         return;
       }
       if (navigator.share) { try { await navigator.share({ title: `Billionaire Kart — ${t.name}`, text: `${t.name} — ${t.tagline || 'Race it in Billionaire Kart.'}`, url }); return told('shared'); } catch (e) { if (e?.name === 'AbortError') return told('cancelled'); /* no share sheet after all: fall through to the clipboard */ } }
@@ -616,7 +652,8 @@ export class Menus {
     }, { cls: 'small' });
     const nameShare = () => { clearTimeout(shareTrack.t); shareTrack.querySelector('.btn-label').textContent = `Share ${focused.name}`; };
     nameShare();
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), P.form !== 'tv' && P.edition !== 'store' && h('div', { class: 'foot' }, shareTrack)) };   // a track's link opens the website's game, so the App Store's edition offers none
+    const foot = [P.form !== 'tv' && P.edition !== 'store' && shareTrack, homeScreenButton(this, () => focused)].filter(Boolean);   // a track's link opens the website's game, so the App Store's edition offers none
+    return { el: h('div', {}, head, h('div', { class: 'cards tracks' + (TRACKS.length > 8 ? ' many' : '') }, cards), foot.length > 0 && h('div', { class: 'foot' }, foot)) };
   }
 
   /* ---------- pause ---------- */
@@ -628,7 +665,7 @@ export class Menus {
         : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
-      this.btn('Restart race', () => A.restartRace()), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
+      this.btn('Restart race', () => A.restartRace()), A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
     return { el, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };
   }
 
@@ -664,7 +701,7 @@ export class Menus {
         ? h('span', { class: 'res-time dnf' }, h('b', {}, 'DNF'), h('small', { class: 'res-best' }, `${lapsDone ? `${lapsDone} lap${lapsDone > 1 ? 's' : ''} done` : 'on lap 1'} · est. ${fmtTime(r.time)}`))
         : h('span', { class: 'res-time' }, fmtTime(r.time), isFinite(r.bestLap) && h('small', { class: 'res-best' }, `Best lap ${fmtTime(r.bestLap).slice(0, -2)}`));
       return h('div', { class: 'res-row' + (r.isPlayer ? ' me' : '') + (r.estimated ? ' dnf' : ''), style: `--d:${i * 70}ms;--rc:${hex(r.racer.color)}` + (r.isPlayer ? `;--pc:${PLAYER_COLORS[r.playerIndex]}` : '') },
-        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, results.filter(x => x.isPlayer).length > 1 ? `P${r.playerIndex + 1}` : 'You')),
+        h('b', { class: 'res-rank' }, String(r.rank)), h('img', { src: r.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, r.racer.name, r.isPlayer && h('em', {}, results.filter(x => x.isPlayer).length > 1 ? A.playerName(r.playerIndex) || `P${r.playerIndex + 1}` : 'You')),
         time, gp && h('span', { class: 'res-pts' }, `+${r.points}`), gp && h('span', { class: 'res-total' }, String(total)));
     });
     // The payoff strip: each human's race in numbers, from the stats the race already kept (#143).
@@ -677,7 +714,7 @@ export class Menus {
       if (s.overtakes) parts.push(`Overtakes: ${s.overtakes}`);
       parts.push(`Top speed: ${speedShown(s.topSpeed || 0)} ${SPEED_UNIT}`, `Coins banked: ${s.coins || 0}`);
       return h('div', { class: 'res-strip', style: humans.length > 1 ? `--pc:${PLAYER_COLORS[r.playerIndex]}` : '' },
-        h('b', {}, humans.length > 1 ? `${r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
+        h('b', {}, humans.length > 1 ? `${A.playerName(r.playerIndex) || r.racer.name} in numbers` : 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     });
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
     const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
@@ -699,6 +736,9 @@ export class Menus {
         cc: trialCc || A.gp?.cc || A.flow?.cc || A.save.data.last?.cc, mode: trialCc ? 'trial' : gp ? 'gp' : 'race', trial, delta,
       }));
     }
+    // around a big screen, somebody may want to come in for the next race
+    if ((P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join' }));
+    const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
     const vsLine = vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text);
@@ -718,7 +758,7 @@ export class Menus {
           delta && h('div', { class: 'trial-compare' }, h('b', { class: improved ? 'faster' : '' }, delta), difference !== 0 && h('span', {}, `${improved ? 'Previous best' : 'Personal best'} ${fmtTime(trialBest)}`))),
         h('ol', { class: 'trial-laps' }, laps.map((lap, i) => h('li', { class: i === quickest ? 'fastest' : '' },
           h('span', {}, track.lapNames?.[i] ?? `Lap ${i + 1}`), h('b', {}, fmtTime(lap)), i === quickest && h('small', {}, records?.newBestLap && trialBest != null ? 'New best lap' : 'Fastest lap')))),
-        vsLine, ...strips, h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons))) };
+        vsLine, ...strips, h('div', { class: 'foot' + many }, buttons))) };
     }
     // A close finish is about the two karts that actually crossed. Estimates can't make a photo finish.
     const measured = results.filter(r => !r.estimated);
@@ -732,20 +772,20 @@ export class Menus {
         ? h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, track.name)))
         : h('h1', {}, track.name),
       gp && h('p', { class: 'res-sub' }, `Race ${gp.index + 1} of ${gp.count}`),
-      recordBadges(records),
+      recordBadges(records, i => A.playerName(i)),
       !gp && vsLine,
       h('div', { class: 'res-table' + (gp ? ' gp' : '') }, rows),
       strips.length && h('div', { class: 'res-strips' }, strips),
-      // the winner's line and the last finisher's: each stays in one piece, side by side when both fit
+      // the winner's line and the last finisher's: each stays in one piece, side by side when both fit (three and four players' numbers need the room)
       photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${photo.gap < 0.001 ? 'less than 0.001' : photo.gap.toFixed(3)} s`) :
-      h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
+      humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
         results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
-      h('div', { class: 'foot' + (buttons.length > 4 ? ' five' : '') }, buttons)));
+      h('div', { class: 'foot' + many }, buttons)));
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, leaveBy, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) }
-      : { el, leaveBy };
+      ? { el, leaveBy, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
+      : { el, leaveBy, onLayout: () => fitNames(el) };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -755,15 +795,16 @@ export class Menus {
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
     const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
+    const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one, if a phone said
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
       h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),
       vs && h('p', { class: 'res-vs' + (vs.beat ? ' beat' : '') }, vs.text),
-      h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name), h('span', { class: 'res-total' }, String(s.points))))),
+      h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name, s.isPlayer && called(s) && h('em', {}, called(s))), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
-    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)) };
+      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
+    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
   }
 
   /* ---------- options ---------- */
@@ -833,11 +874,14 @@ export class Menus {
     const store = P.edition === 'store';
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
     // the browser, or with none (a TV), the address to open elsewhere
-    const pageRow = (label, page) => P.has('openExternal')
+    // (in a Steam Deck's gaming mode a browser opens behind the game)
+    const pageRow = (label, page) => P.has('openExternal') && P.form !== 'handheld'
       ? h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.openExternal(`https://${SITE}/${page}/`); } }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, 'Open…')))
-      : P.form === 'tv' && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
+      : (P.form === 'tv' || P.form === 'handheld') && h('div', { class: 'opt address' }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, `${SITE}/${page}`)));
     const el = h('div', {}, this.header('Options'), h('div', { class: 'panel options' },
+      newVersionRow(A, offs),
       stepper('Music', 'music', pct), stepper('Sound effects', 'sfx', pct),
+      soundOutputRow(A), outputRow(A, offs),
       cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
       P.has('externalDisplay') && tvRow,
       P.fullscreen.supported && fullScreenRow(),
@@ -848,7 +892,7 @@ export class Menus {
       store && statsRow(),
       // only where there is something to delete, and not from a race's pause menu
       hasOnlineData() && (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…'))),
-      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support')));
+      P.native && pageRow('Privacy policy', 'privacy'), P.native && pageRow('Support', 'support'), detailsRow(A)));
     // a controller connecting or leaving, a first key press, or a TV attached or detached redraws those rows in place
     offs.push(this._onHeld(live), P.on('display', () => { if (P.display.using === using) live(); else A._redrawOptions(); }));
     return { el, onClose: () => offs.forEach(off => off()) };
@@ -988,6 +1032,7 @@ export class Menus {
       note.textContent = displayPad == null ? pedalNote : `Tap a button to identify it. Hold ${buttonName(0, f)} on a row to change it.`;
       fam = f; diagram.classList.add('fam-set'); diagram.classList.toggle('fam-ps', fam === 'ps');
       for (const [n, el] of txtEls) el.textContent = DIAGRAM_TEXT[fam][n] || el.textContent;
+      for (const n of [0, 1, 2, 3]) btnEls.get(n).querySelector('.tx').textContent = fam === 'ps' ? '' : buttonName(n, fam);   // the letters printed on it
       drawAll();
     };
     const startCapture = (id, pad = null) => {
@@ -1103,12 +1148,12 @@ export class Menus {
     // each action, and how to do it on each kind of control; the screen shows one kind at a time
     // the controller column is read from the live bindings, so it stays true after a remap
     const padRows = () => {
-      const B = input.padBinds, gp0 = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(g => g && g.connected), D = a => describePadBind(B, a, padFamily(gp0?.id, gp0?.index)), withTrig = (a, idx, word) => input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
+      const B = input.padBinds, gp0 = gamepads().find(Boolean), D = a => describePadBind(B, a, padFamily(gp0?.id, gp0?.index)), withTrig = (a, idx, word) => input.pedals[a].includes(idx) && !B[a].includes(idx) ? `${D(a)} or ${word}` : D(a);
       return [['Steer', input.padSteer === 'dpad' ? 'D-pad' : input.padSteer === 'stick' ? 'Left stick' : 'Left stick or D-pad'],
         ['Accelerate', withTrig('accelerate', 7, 'right trigger')], ['Drift and hop', D('drift')], ['Use item', D('item')],
         ['Brake and reverse', withTrig('brake', 6, 'left trigger')], ['Look behind', D('rear')], ['Rescue', D('rescue')], ['Pause', D('pause')]];
     };
-    const remoteRows = [['Steer', 'Left or Right'], ['Accelerate', 'Automatic'], ['Use item', 'Select'], ['Brake and reverse', 'Down'],
+    const remoteRows = [['Steer', 'Left or Right'], ['Accelerate', 'Automatic'], ['Tricks', 'Automatic'], ['Use item', 'Select'], ['Brake and reverse', 'Down'],
       ['Pause', P.os === 'tvos' ? 'Menu or Back' : 'Back']];   // Apple's older remote says Menu, its newer one has an arrow
     const keyboardHelp = layout => {
       const keys = input.keyBinds[layout], rescue = rescueKey(layout, input.keyBinds);
@@ -1125,7 +1170,7 @@ export class Menus {
       ['Collect coins', 'Each coin makes you faster, up to ten.'],
       ['Follow closely', 'Tuck in behind a kart to slingshot past.'],
     ].slice(kind === 'remote' ? 2 : 0);   // no button of a remote drifts or tricks
-    const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract;
+    const shared = this.app.session?.config?.players?.length > 1 && !this.app.attract && !input.assign.includes('kb');   // (one keyboard player among phones has the whole keyboard)
     const kinds = () => {
       const list = [touch && ['touch', 'Touch'], input.remoteAlone() && ['remote', 'Remote'],
         ...(!hasKeyboard() ? [] : shared ? [['kb1', 'Keyboard P1'], ['kb2', 'Keyboard P2']] : [['kb', 'Keyboard']]), input.hasPad() && ['pad', 'Controller']].filter(Boolean);

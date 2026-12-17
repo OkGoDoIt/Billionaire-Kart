@@ -172,7 +172,7 @@
   .panel.cupres .res-row { font-size: calc(var(--u) * 1.9); grid-template-columns: calc(var(--u) * 3.4) calc(var(--u) * 3.4) minmax(0, 1fr) calc(var(--u) * 5); }
   .panel.cupres .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 1); }
   .panel.cupres .foot .btn { width: 100%; min-width: 0; padding: calc(var(--u) * 1.5) calc(var(--u) * 1) calc(var(--u) * 1.1); }
-  .panel.cupres .foot.five .btn:last-child { grid-column: 1 / -1; }   /* an app's fifth button (Save picture): Main menu gets the last row */
+  .panel.cupres .foot.five:not(.six) .btn:last-child { grid-column: 1 / -1; }   /* an app's fifth button (Save picture): Main menu gets the last row */
 
   /* track intro card and first-race hint */
   .track-card { left: calc(var(--u) * 4 + var(--safe-l)); right: calc(var(--u) * 4 + var(--safe-r)); bottom: calc(var(--u) * 15 + var(--safe-b)); }

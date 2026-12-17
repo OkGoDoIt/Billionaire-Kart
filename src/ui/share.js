@@ -17,6 +17,7 @@ import { HEADLINES, headline, bucketFor } from '../content/snark.js';
 import { fmtTime, ordinal } from '../core/util.js';
 import P from '../platform/platform.js';
 import { api, openSession } from '../core/server.js';
+import { qrSvg } from './qr.js';
 
 const W = 1200, H = 630;                            // the link-preview shape every app shows uncropped
 const INK = '#12142b', GOLD = '#ffd23c', HOT = '#ff4d6d', SKY = '#38b6ff', MINT = '#2ee6a6';
@@ -254,13 +255,29 @@ export async function sharePrepared(p, anchor, code = null) {
   return 'saved';
 }
 
+/** For a screen that can send nothing itself: the link as a QR code (an SVG), for a phone to take. */
+export async function codePrepared(p, code = null) {
+  upload(p).catch(() => {});   // (the server holds whoever opens it until the card is there)
+  return qrSvg(coded(p.url, code));
+}
+/** Put the card on the clipboard as a picture. Call it straight from the tap: Safari takes a promise of the picture, and nothing later. 'picture' or 'failed'. */
+export async function copyPrepared(p) {
+  const png = drawCard(p.result, p.words).then(async ({ canvas }) => {
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    canvas.width = canvas.height = 1;
+    if (!blob?.size) throw new Error('The card could not be drawn');
+    return blob;
+  });
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); return 'picture'; } catch { return 'failed'; }
+}
+
 /** Inside an app: its share sheet gets the link (when the race server holds one) and the picture together.
     'shared', 'cancelled', 'preparing', or 'failed'. No tap's moment to keep here, so the picture is waited for. */
 async function shareInApp(p, anchor, url) {
   if (p.url) upload(p).catch(() => {});
   try { await card(p); } catch { if (!p.url) return 'failed'; }   // a link still goes without its picture
   const how = await P.share({ title: p.words.title, text: p.words.head, url: url || undefined, image: p.ready?.file, anchor });
-  return how === 'shared' || how === 'cancelled' ? how : 'failed';
+  return how === 'menu' ? 'cancelled' : ['shared', 'cancelled', 'copied'].includes(how) ? how : 'failed';   // 'menu': a menu was shown, and nobody can know what was picked
 }
 
 /** Save a prepared result's picture to the player's photos (an app with 'saveImage'). 'photos' (saved), 'denied'

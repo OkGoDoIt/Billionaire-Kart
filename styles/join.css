@@ -30,13 +30,17 @@
 .pj-seat:not(.in) { display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); text-align: center; background: rgba(18,20,43,0.8); border: var(--edge) dashed rgba(255,255,255,0.4); }
 .pj-seat:not(.in) .pj-n { color: rgba(255,255,255,0.4); font-size: calc(var(--u) * 6.4); } .pj-seat:not(.in) span { font: 600 calc(var(--u) * 2.3)/1.2 var(--body); color: rgba(255,255,255,0.75); text-wrap: balance; }
 .pj-seat.next { border-color: var(--gold); } .pj-seat.next .pj-n, .pj-seat.next span { color: #fff; }
+/* a name, and what its player has to do: a cup that goes on waits for them (App.continueCup) */
+.pj-seat:not(.in) .pj-name { align-self: stretch; padding-left: 0; opacity: 0.85; }
+/* a cup of two */
+.pj.two:not(.full) .pj-seats { grid-template-columns: minmax(0, calc(var(--u) * 44)); justify-content: center; }
 /* everyone is in: the code has done its job, and the four stand side by side like a starting grid */
 .pj.full { grid-template-columns: minmax(0, calc(var(--u) * 106)); grid-template-rows: auto; }
-.pj.full .pj-seats { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto; gap: calc(var(--u) * 1.7); }
+.pj.full .pj-seats { justify-content: center; grid-template-columns: repeat(var(--n, 4), minmax(0, calc(var(--u) * 25.4))); grid-template-rows: auto; gap: calc(var(--u) * 1.7); }
 .pj.full .pj-seat { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto; padding: calc(var(--u) * 1) calc(var(--u) * 1.1) calc(var(--u) * 1); row-gap: calc(var(--u) * 1); text-align: center; }
 .pj.full .pj-n { order: 1; text-align: left; padding-left: calc(var(--u) * 0.4); } .pj.full .pj-kind { order: 2; align-self: center; padding-right: calc(var(--u) * 0.4); } .pj.full .pj-kind svg { width: calc(var(--u) * 5.4); height: calc(var(--u) * 4); }
 .pj.full .pj-seat img { order: 3; grid-column: 1 / -1; justify-self: center; width: min(100%, calc(100cqh - var(--u) * 19)); border-radius: calc(var(--u) * 1.8); } .pj.full .pj-name { order: 4; padding-left: 0; } .pj.full .pj-n { font-size: min(calc(var(--u) * 7.4), 30cqw); }
-.pj-foot { align-self: stretch; flex: none; display: flex; justify-content: flex-end; margin-top: calc(var(--u) * 2); padding: 0 calc(var(--u) * 1) calc(var(--u) * 0.6); } .pj-foot.mid { justify-content: center; } .pj-foot .btn { min-width: calc(var(--u) * 34); } .pj-foot .btn.go:disabled { cursor: default; filter: saturate(0.25) brightness(0.8); box-shadow: none; transform: none; }
+.pj-foot { align-self: stretch; flex: none; display: flex; justify-content: flex-end; margin-top: calc(var(--u) * 2); padding: 0 calc(var(--u) * 1) calc(var(--u) * 0.6); } .pj-foot.mid { justify-content: center; } .pj-foot .btn { min-width: calc(var(--u) * 34); } .pj-foot { align-items: center; gap: calc(var(--u) * 2); } .pj-foot .btn.small { flex: none; order: -1; min-width: 0; padding-left: calc(var(--u) * 2.4); padding-right: calc(var(--u) * 2.4); } .pj-foot .btn.go:disabled { cursor: default; filter: saturate(0.25) brightness(0.8); box-shadow: none; transform: none; }
 .menu-layer .pj-head p { font-size: calc(var(--u) * 2.5); font-weight: 600; } .menu-layer .menu-head.pj-head { margin-bottom: calc(var(--u) * 1.4); }
 .menu-layer:not(.tv) .screen-join { padding-top: calc(var(--u) * 2 + var(--safe-t)); padding-bottom: calc(var(--u) * 1.6 + var(--safe-b)); }
 @media (orientation: portrait) {
@@ -44,7 +48,7 @@
   .pj:not(.full) .pj-seat.in .pj-n { font-size: min(calc(var(--u) * 8), 17cqw); }   /* clear of the icon beside it */
   .pj-seats { grid-template-rows: auto auto; } .pj-seat { min-height: calc(var(--u) * 17.5); } .pj-seat img { width: calc(var(--u) * 10); }
   .pj.full .pj-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pj.full .pj-seat img { width: min(100%, calc(50cqh - var(--u) * 19.5)); }
-  .pj-foot { justify-content: center; } .pj-foot .btn { width: 100%; }
+  .pj-foot { flex-direction: column; justify-content: center; } .pj-foot .btn { width: 100%; }
 }
 
 /* The screen hosting the race, and the phone that will drive it. */

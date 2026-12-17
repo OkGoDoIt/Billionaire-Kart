@@ -308,6 +308,12 @@
     max-width: calc(100cqw - var(--u) * 98 - var(--safe-l) - var(--safe-r));
   }
 }
+/* A pane of a shared screen (a Steam Deck's, a laptop's): its unit is small, but the screen is held as far away as ever. What a
+   player reads there is never smaller than this: capitals of 9 pixels, which tools/hud-check.mjs measures. (Panes too small
+   for that, of a phone, keep the layout's own sizes: there the screen is closer.) */
+@container (min-width: 600px) and (min-height: 340px) {
+  .hud:not(.hud-touch) :is(.hud-feed-row, .hud-item-info span) { font-size: max(14px, calc(var(--u) * 2.7)); }
+}
 /* an upright pane is narrow and has height to spare: a larger board below the top lane, and a larger card above the place */
 @container (aspect-ratio < 1) {
   .wa-board, .wa-card { --u: min(1cqh, 0.9cqw); }

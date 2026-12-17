@@ -15,3 +15,7 @@ The first group combines the [room links and nearby rooms](platform-rooms.md), [
 - After a graphics interruption during a local Datacenter Dash race, the game reloaded textures in a single sequence of small batches. No scene draw happened while graphics were unavailable or being restored. The test waited for two rendered frames after recovery. This covers the observed interruption, not iPhone memory pressure or a killed process.
 - Older Android shells can suggest a device name. A service may also supply an alias before it reports sign-in status. Only a first name actively selected or entered in the editor should reach a room or paired controller from these apps.
 - The room preview route was installed under the host configuration lock. The configuration matched the published version before the change, passed its syntax check, and was reloaded with no rooms open.
+
+### Reruns on the combined branch
+
+The full local run was split at failures. The version suite passed with an incompatible room opening its own message and retry. The platform reruns for title, rooms, and away all passed. The challenge now uses a reachable local server, the first links wait for the actual destination, and the dropped socket emits a close event as a browser does. The final Android unit suites passed 83 direct and 82 Play tests. The combined server passed 84 tests. The controller test covered 2,876 Chromium and 1,368 WebKit layouts. Real device audio, Game Center, nearby invitations, and the iPhone memory ceiling need device checks.

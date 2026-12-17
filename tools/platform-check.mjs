@@ -912,7 +912,7 @@ async function awayCases() {
           send(d) { const m = JSON.parse(d); this.sent.push(m); if (m.t === 'hello') setTimeout(() => window.__say({ t: 'welcome', you: me, now: 0 }), 10); }
           close() { this.readyState = 3; } };
         window.__say = m => socks.at(-1).onmessage?.({ data: JSON.stringify(m) });
-        window.__drop = () => { const s = socks.at(-1); s.readyState = 3; s.onclose?.(); };
+        window.__drop = () => { const s = socks.at(-1); s.readyState = 3; s.onclose?.(new CloseEvent('close', { code: 1006 })); };
         // the 30 seconds that a lost connection gets: kept here, so that the case can say when they are over
         const later = window.setTimeout; window.setTimeout = (fn, ms, ...a) => { if (ms === 30000) window.__lost = fn; return later(fn, ms, ...a); };
       }, ME);

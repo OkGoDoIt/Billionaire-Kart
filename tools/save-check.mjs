@@ -427,6 +427,21 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   const again = group();
   ok(seatName(again,0).endsWith(' #89') && seatName(again,1) !== 'Morgan' && seatName(again,2) === 'Casey',
     'clearing private names restores the public handle and seat preset without touching other names');
+  const tab = new Save();
+  saveNickname(again.save, 1, 'Pat');
+  saveNickname(tab, 3, 'Robin');
+  ok(privateNames() === 'Pat,Casey,Robin', 'editing private names in two tabs preserves all three seats');
+  function privateNames() { return Object.values(new Save().data.racerNames.private || {}).join(); }
+  const other = { flow: {}, save: new Save() };
+  localChoice(again, 1).save({ title: 1010, number: 78 });
+  again.save.roomName = null;
+  localChoice(other, 2).save({ title: 1011, number: 79 });
+  const after = new Save();
+  ok(!privateNames() && !after.data.racerNames.online && !after.roomName && after.data.racerNames[1].number === 78 && after.data.racerNames[2].number === 79,
+    'editing a different seat in another tab keeps both edits and does not restore forgotten names');
+  rememberPublic(after, { title: 6, number: 11 });
+  other.save.roomName = null;
+  ok(!new Save().data.racerNames.online, 'deletion forgets a public preset picked in a second tab');
 }
 
 console.log(fails ? `\nsave-check: ${fails} FAILED` : '\nsave-check: ok');

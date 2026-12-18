@@ -74,8 +74,8 @@ test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what t
   own(t).gp.click();
   assert.deepEqual(said, ['gp']);
   // the two Mac apps have one menu
-  const swift = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/Mac/MainMenu.swift'), 'utf8');
-  for (const i of Object.values(own(t)).filter(i => !i.role && i.id !== 'steamInvite')) assert.ok(swift.includes(`game("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
+  const swift = ['Mac/MainMenu', 'Shared/GameCommand'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/' + file + '.swift'), 'utf8')).join('\n');
+  for (const i of Object.values(own(t)).filter(i => !i.role && i.id !== 'steamInvite')) assert.ok(swift.includes(`("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
 });
 
 test('single-display Windows and Linux, including Steam, get native menus even without a second monitor', () => {

@@ -1013,6 +1013,41 @@ async function menubarCases() {
   const picking = [];
   for (const name of ['players', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await page.waitForFunction(() => !BK.app.wipe?.active, null, { timeout: 30000 }); picking.push(await can(page)); }
   ok(picking.every(p => p === MENUS), 'menu bar: while a racer, a cup, or a track is picked, every way to play stays');
+  // Drive the real Online screens with a local, already connected player. No messages leave this test.
+  await page.evaluate(async () => {
+    const A = BK.app, O = A.online = new (await import('/src/ui/online.js')).Online(A);
+    await O.css;
+    O.me = { id: 'm1', handle: { title: 148, number: 7135 }, rating: {} };
+    window.__sent = [];
+    O.conn = { you: 'm1', ready: true, opts: {}, now: () => performance.now(), send: m => window.__sent.push(m), close() {} };
+    O.state = 'ready';
+  });
+  await choose(page, 'join');
+  ok((await at(page)).startsWith('onlineJoin'), 'Game opens code entry on the connected account');
+  await choose(page, 'onlineName');
+  ok((await at(page)).startsWith('onlineName'), 'Player opens the connected account’s name editor');
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', capacity: 6, rules: { mode: 'single', cc: 150, cpus: true, level: 'normal' },
+      members: [{ id: 'm1', handle: O.me.handle, racer: 'elon', connected: true }] });
+  });
+  await wait(page, 800);
+  const lobby = (await told(page)).items;
+  ok(lobby.roomName && lobby.roomRacer && lobby.shareRoom && lobby.rules && !lobby.start && !lobby.gp, 'a room of one offers editing and invitations, and cannot start');
+  await choose(page, 'roomName');
+  await page.locator('.ol-name-in').fill('Morgan', { timeout: 5000 });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.route({ ...O.room, members: [...O.room.members, { id: 'm2', handle: { title: 1, number: 2 }, racer: 'bill', connected: true }] });
+  });
+  ok((await told(page)).items.start, 'a ready second player enables Start Race');
+  await choose(page, 'start');
+  ok(await page.evaluate(() => __sent.some(m => m.t === 'start') && __sent.some(m => m.t === 'name' && m.name === 'Morgan')), 'start and rename use the room’s own actions');
+  await choose(page, 'leaveRoom');
+  ok(await page.evaluate(() => !BK.app.online.room && BK.app.menus.screen.spec.name === 'online'), 'Leave Room returns to Online');
+  await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
+  await wait(page, 800);
   await page.evaluate(() => { BK.app.goOnline = opts => { window.__online = opts?.go || true; }; });
   await choose(page, 'onlineName');
   ok(await page.evaluate(() => window.__online === 'onlineName'), 'Player asks for the online name editor');

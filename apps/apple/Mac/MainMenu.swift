@@ -32,16 +32,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
         ])
         // Game takes the place of File in this single-window game.
-        menu("Game", [
-            game("cup", "Continue Cup"),
-            game("gp", "Grand Prix", "1"), game("quick", "Quick Race", "2"), game("trial", "Time Trial", "3"), game("online", "Online", "4"),
-            .separator(), game("create", "Race with Friends"), game("find", "Find a Race"), game("join", "Join with a Code…"),
-            game("watchMenu", "Watch a Race…"), game("playTogether", "Play Together"), game("addFriends", "Add Friends…"),
-            .separator(), game("shareRoom", "Share Room Link…"), game("qr", "Show Room Code"), game("gcInvite", "Invite Game Center Friends…"),
-            game("screens", "Choose Screen…"), game("rules", "Change Rules…"), game("watchOnly", "Watch Only"),
-            game("takeSeat", "Join as Racer"), game("start", "Start Race"), game("leaveRoom", "Leave Room"),
-            .separator(), item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
-        ])
+        menu("Game", sections(GameCommand.game) + [.separator(), item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         menu("Edit", [
             item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]),
             .separator(), item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
@@ -52,37 +43,18 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
-        menu("Player", [
-            game("onlineName", "Change Online Name…"), game("localName", "Change Local Name…"), game("roomName", "Change Name for Friends…"),
-            game("roomRacer", "Change Racer…"), .separator(),
-            game("keyboard", "Keyboard Settings…"), game("pad", "Controller Settings…"), game("pair", "Pair a Phone…"),
-            .separator(), game("records", "Records"), game("onlineBoard", "Rich List"), game("achievements", "Achievements"), game("leaderboards", "Leaderboards"),
-        ])
-        menu("Race", [
-            game("pause", "Pause"), game("rescue", "Rescue Kart"), game("phones", "Join with a Phone…"),
-            game("raceHelp", "How to Play"), game("raceSettings", "Settings…"),
-            .separator(), game("again", "Race Again"), game("tracks", "Change Track…"), game("next", "Next Race"),
-            game("standings", "Final Standings"), game("replayCup", "Replay Cup"), game("racers", "Change Racer…"),
-            game("shareResult", "Share Result…"), game("main", "Main Menu"),
-            .separator(), game("restart", "Restart Race"), game("leave", "Quit to Main Menu"),
-        ])
+        menu("Player", sections(GameCommand.player))
+        menu("Race", sections(GameCommand.race))
         NSApp?.windowsMenu = menu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:))),
             .separator(),
             item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
         ])
-        let help = game("howto", "How to Play", "/")
-        help.keyEquivalentModifierMask = [.command, .shift]
-        NSApp?.helpMenu = menu("Help", [
-            help, game("items", "Item Guide"), .separator(),
-            game("support", "Support"), game("privacy", "Privacy Policy"), game("website", "Billionaire Kart Website"),
-            .separator(), about(),
-        ])
-        for id in ["website", "cup", "addFriends", "playTogether", "roomName", "gcInvite", "watchOnly", "takeSeat",
-                   "screens", "again", "tracks", "next", "standings", "replayCup", "racers", "shareResult", "main"] {
-            items[id]?.isHidden = true
-        }
+        NSApp?.helpMenu = menu("Help", sections(GameCommand.help) + [.separator(), about()])
+        items["howto"]?.keyEquivalent = "/"
+        items["howto"]?.keyEquivalentModifierMask = [.command, .shift]
+        for id in GameCommand.optional { items[id]?.isHidden = true }
         let symbols = ["keyboard": "keyboard", "pad": "gamecontroller", "pair": "iphone", "gp": "trophy",
                        "quick": "flag.checkered", "trial": "stopwatch", "online": "globe", "records": "chart.bar",
                        "rescue": "lifepreserver", "restart": "arrow.clockwise", "shareResult": "square.and.arrow.up",
@@ -97,11 +69,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         let now = a?.object("items") ?? [:]
         can = items.keys.reduce(into: [:]) { $0[$1] = now.bool($1) }
         if a != nil { for (id, item) in items { item.isHidden = can[id] == nil } }
-        let paused = a?.bool("paused") == true, online = a?.bool("net") == true, watching = a?.bool("watching") == true
-        items["pause"]?.title = paused ? (watching ? "Resume Watching" : "Resume") : (online ? "Open Race Menu" : "Pause")
-        items["pause"]?.image = NSImage(systemSymbolName: paused ? "play" : online ? "list.bullet" : "pause", accessibilityDescription: nil)
-        items["leave"]?.title = watching ? "Stop Watching" : online ? "Leave Race" : "Quit to Main Menu"
-        items["leaveRoom"]?.title = watching ? "Stop Watching" : "Leave Room"
+        for id in ["pause", "leave", "leaveRoom"] {
+            if let title = GameCommand.title(id, state: a) { items[id]?.title = title }
+        }
+        let icon = a?.bool("paused") == true ? "play" : a?.bool("net") == true ? "list.bullet" : "pause"
+        items["pause"]?.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
         items["sound"]?.state = a?.bool("sound") == false ? .off : .on
     }
 
@@ -129,6 +101,15 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         top.submenu = m
         bar.addItem(top)
         return m
+    }
+
+    private func sections(_ groups: [[GameCommand]]) -> [NSMenuItem] {
+        var list: [NSMenuItem] = []
+        for group in groups {
+            if !list.isEmpty { list.append(.separator()) }
+            list += group.map { game($0.id, $0.title, $0.key) }
+        }
+        return list
     }
 
     private func game(_ id: String, _ title: String, _ key: String = "") -> NSMenuItem {

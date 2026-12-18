@@ -890,6 +890,9 @@ async function deviceCases() {
     await page.waitForFunction(() => BK.app.onlineState === 'ok', null, { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(16000);   // longer than statistics wait to be sent
     ok(!(await posts(page)).some(m => m.cmd === 'device.info'), 'an app without deviceInfo is never asked what the device is, statistics or not');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await wait(page, 200);
+    ok(!talk().includes('/api/handoff/claim'), 'the Store app never consumes a browser room on launch or return');
     ok(talk().includes('/api/tally') && !talk().some(p => p === '/api/app' || p === '/api/session'), 'store edition: a launch sends statistics, makes no player, and leaves no note that this device has the game: ' + [...new Set(talk())].join(' '));
     const row = label => page.evaluate(l => { const b = [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === l); b?.click(); return b?.innerText.replace(/\s+/g, ' '); }, label);
     await page.evaluate(() => BK.app.menus.open('options'));

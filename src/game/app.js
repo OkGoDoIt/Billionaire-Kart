@@ -109,18 +109,19 @@ export class App {
       const room = roomOf(url);
       if (room) this.openRoomLink(room, screenIn(new URL(url).searchParams));
     });
-    // the installed game: a room link opened in the browser a moment ago left its room for us (src/ui/install.js);
-    // look when the game starts and whenever it comes back to the front
-    // the App Store's app is a guest until it goes online: it leaves the server no note that this device has it
-    const claim = () => {
-      if (P.edition !== 'store') announceApp();
-      takeRoom().then(link => {
-        if (link && !roomOf(location.href) && !this.online?.room && !this.online?.pendingJoin && !this.online?.joining)
-          this.openRoomLink(link.room, link.screen);
-      });
-    };
-    claim();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
+    // The Store app gets its own universal links. A browser handoff can belong to
+    // another phone on the same Wi-Fi, even when the OS versions match.
+    if (P.edition !== 'store') {
+      const claim = () => {
+        announceApp();
+        takeRoom().then(link => {
+          if (link && !roomOf(location.href) && !this.online?.room && !this.online?.pendingJoin && !this.online?.joining)
+            this.openRoomLink(link.room, link.screen);
+        });
+      };
+      claim();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) claim(); });
+    }
     watchRoom(this);
   }
 
@@ -621,8 +622,11 @@ export class App {
   startChallenge() { const c = this.flow.challenge; if (c.mode === 'cup') this.startCup(c.cupDef); else this.startSingle(c.trackDef.id); }
   startCup(cup, grid = null) {
     if (this._askFlick(() => this.startCup(cup, grid))) return;
+    const tracks = cupTracks(cup);
+    // A failed start must not overwrite another cup's saved standings.
+    if (!trackReady(tracks[0])) return this._awaitTrack(tracks[0], () => this.startCup(cup, grid));
     if (!grid) { this.gp = null; this.input.phones?.lineup(); }
-    const f = this.flow, tracks = cupTracks(cup), humans = f.racers.map(id => RACER_BY_ID[id]);
+    const f = this.flow, humans = f.racers.map(id => RACER_BY_ID[id]);
     const rivals = grid || (f.cpus === false && humans.length > 1 ? [] : null) || this.rng.shuffle(RACERS.filter(r => !humans.includes(r))).slice(0, 8 - humans.length).map(r => r.id);
     const field = [...rivals, ...f.racers];
     // places: each racer's finish in every race so far, for the countback on a tie (cupOrder in content/cups.js)
@@ -656,6 +660,8 @@ export class App {
       leaves their racer to the CPU. */
   resumeCup(c) {
     if (this._askFlick(() => this.resumeCup(c))) return;
+    const next = c.tracks[c.next];
+    if (next && !trackReady(next)) return this._awaitTrack(next, () => this.resumeCup(c));
     const f = this.flow, here = f.devices.map(d => !!d), grid = [...c.grid, ...f.racers.filter((_, i) => !here[i])];
     if (f.players > 1) f.handles = lineup(this).filter((_, i) => here[i]);
     if (f.privateSeats) f.privateSeats = f.privateSeats.filter((_, i) => here[i]);
@@ -673,15 +679,15 @@ export class App {
   }
   /** A track picked before it has arrived (seconds after the first ever visit's title, on a slow connection): say so,
       and start the race when it is in, unless the player has moved on to something else. */
-  async _awaitTrack(config, cupLine) {
+  async _awaitTrack(trackId, start) {
     const from = this.menus.screen, waiting = this._waitingFor = {}, still = () => this._waitingFor === waiting && this.menus.screen === from;
     const slow = setTimeout(() => still() && this._note('Loading the track…'), 250);
-    const ok = await loadTrack(config.trackId).then(() => true, () => false);
+    const ok = await loadTrack(trackId).then(() => true, () => false);
     clearTimeout(slow);
     if (this._waitingFor !== waiting) return;
     this._waitingFor = null; this._note(null);
     if (this.menus.screen !== from) return;
-    if (ok) return this._race(config, cupLine);
+    if (ok) return start();
     this.menuNotice('The track didn’t load. Check your connection, then try again.');
   }
   /** A retry may clear its own message early, without erasing a newer one. */
@@ -706,7 +712,7 @@ export class App {
   }
 
   _race(config, cupLine = '') {
-    if (!trackReady(config.trackId)) return this._awaitTrack(config, cupLine);
+    if (!trackReady(config.trackId)) return this._awaitTrack(config.trackId, () => this._race(config, cupLine));
     this._waitingFor = null;
     this._note(null);
     this.lastConfig = config; this.lastCupLine = cupLine; this.flow.raced = true;
@@ -814,7 +820,12 @@ export class App {
   }
   gpNext() {
     const g = this.gp; if (!g) return;
-    if (g.index < g.tracks.length - 1) { g.index++; this.input.phones?.lineup(); this._gpRace(); return; }
+    const next = g.tracks[g.index + 1];
+    if (next) {
+      // Results stay interactive while loading. A retry must ask for the same race.
+      if (!trackReady(next)) return this._awaitTrack(next, () => this.gpNext());
+      g.index++; this.input.phones?.lineup(); this._gpRace(); return;
+    }
     // final standings and podium
     const standings = this.cupStandings();
     const playerRanks = standings.map((s, i) => (s.isPlayer ? i + 1 : 99)).filter(r => r < 99);

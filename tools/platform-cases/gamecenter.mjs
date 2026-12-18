@@ -45,6 +45,21 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
     const apple = 'tt150_apple-park';
     ok(JSON.stringify(r.asked) === JSON.stringify([['services.show', { view: 'leaderboard', board: apple }], ['services.challenge', { board: apple }], ['services.show', { view: 'leaderboard', board: apple }]]),
       'boards: each button asks the app for the right track: ' + JSON.stringify(r.asked));
+    // A signed-in device can lose its connection while Records is open. Stay on the same row for retry.
+    const trophy = c.page.locator('.rec-btn').first(), tap = () => phone ? trophy.tap() : trophy.click();
+    const shows = async () => (await posts(c.page)).filter(m => m.cmd === 'services.show').length;
+    const before = await shows();
+    // The app's files stay available on the device, including images still loading in the background.
+    await c.page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }));
+    await tap();
+    ok(await shows() === before && await c.page.evaluate(() => !!BK.app.note?.el.offsetHeight), 'offline: no system overlay and a visible explanation');
+    await c.page.evaluate(() => { delete navigator.onLine; });
+    await c.page.evaluate(() => { window.__replies = { 'services.show': { ok: false, error: { code: 'unavailable', message: 'offline' } } }; });
+    await tap(); await wait(c.page, 100);
+    ok(await shows() === before + 1 && await c.page.evaluate(() => !!BK.app.note?.el.offsetHeight), 'a native refusal also leaves Records usable');
+    await c.page.evaluate(() => { delete window.__replies; });
+    await tap(); await wait(c.page, 100);
+    ok(await shows() === before + 2 && await c.page.evaluate(() => !BK.app.note), 'reconnected: the same trophy opens without a stale warning');
     await clean(c, 'boards');
   }
   // signed out: the time still goes to the app, which keeps it; there is nothing to open

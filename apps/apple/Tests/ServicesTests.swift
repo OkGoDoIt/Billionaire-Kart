@@ -56,6 +56,29 @@ final class ServicesTests: XCTestCase {
         XCTAssertTrue(GameCenterIds.boardFloorMs.values.allSatisfy { $0 > 0 && $0 < GameCenterIds.boardMaxMs })
     }
 
+    #if DEBUG
+    @MainActor
+    func testOfflineBoardDoesNotReachGameCenter() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), host = ScreenController()
+        let services = Services.attach(to: bridge, host: host, fake: true, rooms: RoomWatch.attach(to: bridge),
+                                       invites: Invites.attach(to: bridge), open: { _ in })
+        func show() -> String {
+            var answer = ""
+            bridge.handle(#"{"v":1,"id":1,"cmd":"services.show","args":{"view":"leaderboard","board":"tt150_davos"}}"#,
+                          origin: "bkapp://game") { answer = $0 ?? "" }
+            return answer
+        }
+        withExtendedLifetime(host) {
+            services.offline = true
+            XCTAssertTrue(show().contains(#""message":"offline""#))
+            services.offline = false
+            // A headless test runner may be inactive, but the network must no longer veto the request.
+            let reply = show()
+            XCTAssertTrue(reply.contains(#""ok":true"#) || reply.contains(#""message":"busy""#), reply)
+        }
+    }
+    #endif
+
     func testLeaderboardIdsAndScores() {
         XCTAssertEqual(GameCenterIds.boardFloorMs.count, 13)
         XCTAssertEqual(ServiceIds.leaderboard("tt150_davos"), "bk.tt150_davos")

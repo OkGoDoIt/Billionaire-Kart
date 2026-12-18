@@ -648,9 +648,15 @@ export class App {
     this._waitingFor = null; this._note(null);
     if (this.menus.screen !== from) return;
     if (ok) return this._race(config, cupLine);
-    this._note('The track didn’t load. Check your connection, then try again.');
-    const note = this.note;
-    setTimeout(() => { if (this.note === note) this._note(null); }, 5000);
+    this.menuNotice('The track didn’t load. Check your connection, then try again.');
+  }
+  /** A retry may clear its own message early, without erasing a newer one. */
+  menuNotice(text) {
+    this._note(text);
+    let note = this.note;
+    const clear = () => { if (note && this.note === note) this._note(null); note = null; };
+    setTimeout(clear, 5000);
+    return clear;
   }
   /** One line on the menu screen that is up: under its heading, or at the top of a screen without one. null puts back what was there. */
   _note(text) {

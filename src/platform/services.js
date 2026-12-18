@@ -61,14 +61,24 @@ export class Services {
     if (this.signedIn && !was) this._report();   // everything recorded so far, once
   }
   _can(cap) { return this.native && this.signedIn && has('services') && has(cap); }
-  /** Open the service's own screen: 'dashboard', 'achievements', or 'leaderboard' (with a board id). True if it opened. */
+  /** Open the service's own screen: 'dashboard', 'achievements', or 'leaderboard' (with a board id). True if the app accepted the request. */
   async show(view = 'dashboard', board) {
     if (!this.native || !has('services')) return false;
     const friends = view === 'playTogether' || view === 'addFriends';
     if (friends && (P.multiplayerRestricted || !this._can('services.friends'))) return false;
     const args = { view: friends || ['dashboard', 'achievements', 'leaderboard'].includes(view) ? view : 'dashboard' };
-    if (args.view === 'leaderboard' && board) args.board = String(board);
-    return (await request('services.show', args)).ok;
+    if (args.view !== 'leaderboard') return (await request('services.show', args)).ok;
+    if (board) args.board = String(board);
+    // The system dashboard takes over the screen. Keep the local times usable when we know it can't open.
+    const app = this.app, screen = app.menus.screen;
+    this.clearBoardNote?.();
+    const result = navigator.onLine === false ? null : await request('services.show', args);
+    if (result?.ok) return true;
+    if (screen && screen === app.menus.screen) {
+      const offline = !result || result.error?.message === 'offline';
+      this.clearBoardNote = app.menuNotice(offline ? 'Connect to the internet to see leaderboards.' : 'Leaderboard unavailable. Try again.');
+    }
+    return false;
   }
   /** The board of a track at a class ('tt150_<track>'), when its times can be seen now; else null. */
   boardOf(trackId, cc = LEADERBOARD_CC) { return this._can('services.leaderboards') && cc === LEADERBOARD_CC && Number.isFinite(TRIAL_FLOOR_MS[trackId]) ? boardId(trackId) : null; }

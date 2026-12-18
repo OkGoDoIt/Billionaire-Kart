@@ -72,6 +72,7 @@ try {
       await page.keyboard.press('Enter');
     }
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 60000 });
+    await page.locator('#boot').waitFor({ state: 'detached', timeout: 30000 });
     await page.evaluate(install);
     await page.waitForFunction(() => !BK.app.wipe?.active);
     const button = page.locator('.ol-scan-btn');
@@ -123,6 +124,10 @@ try {
       if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
       assert.ok(await keypadFits(), form);
       if (touch) await settings.tap(); else await settings.click();
+      await page.evaluate(() => { deliver('app.pause', 'background'); deliver('app.resume', 'background'); });
+      assert.equal(await settings.count(), 1);
+      assert.equal(await page.evaluate(() => opens === 1 && !pending.length && !scanning()), true);
+      if (shots && form === 'phone') await page.screenshot({ path: join(shots, 'still-denied.png') });
       await page.evaluate(() => {
         deliver('app.pause', 'background'); window.access = 'granted'; deliver('app.resume', 'background');
       });

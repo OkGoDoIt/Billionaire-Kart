@@ -30,6 +30,8 @@ import { outputRow, detailsRow } from './system-rows.js';
 import { newVersionRow } from './new-version.js';
 import { soundOutputRow, homeScreenButton, pinTrack, connectButton } from './phone-rows.js';
 import { cupNow, keptCup, forgetRoom } from '../game/resume.js';
+import { colors } from './players.js';
+import { beginEvent, groupScreen, playerScreen, privateNameScreen, inputScreen, privateRoom, peopleButton, refreshPeople, settingsScreen, chooseMember, roomPeople, cupTitle, multiScreen } from './private.js';
 import { trialBoards, recordsBoard } from './boards.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -75,7 +77,7 @@ const trophyImg = rank => rank >= 1 && rank <= 3 ? h('img', { class: 'trophy', s
 const starRow = n => h('span', { class: 'star-row', role: 'img', 'aria-label': `${n} of 3 stars` }, [0, 1, 2].map(i => h('img', { class: i < n ? '' : 'off', src: 'assets/ui/star.webp', alt: '' })));
 /* The larger of the two areas a panel leaves free: beside it (landscape) or above it (portrait). The 3D scene is framed there. */
 const freeRect = (panel, { width: W, height: H }) => { const r = panel.getBoundingClientRect(); return r.left * H >= W * r.top ? { left: 0, top: 0, width: r.left, height: H } : { left: 0, top: 0, width: W, height: r.top }; };
-const LEVELS = [['easy', 'Relaxed', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'Competitive', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'Ruthless', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
+const LEVELS = [['easy', 'KartGPT Mini', 'Rivals cruise, sit on their items, and stay on the main road.'], ['normal', 'KartGPT Pro', 'Rivals race hard, use their items well, and know a shortcut or two.'], ['hard', 'KartGPT AGI', 'Rivals drive the perfect line, take every shortcut, and fire items the moment they land.']];
 const CC_LIST = [50, 100, 150, 200];
 // One set of line icons for mode buttons and section headings. All labels remain text.
 const icons = {
@@ -84,10 +86,14 @@ const icons = {
   clock: 'M12 6a8 8 0 1 1 0 16 8 8 0 1 1 0-16ZM9 2h6m-3 0v4m6 2 2-2m-8 8 3-4',
   globe: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
   track: 'M5 5h12a4 4 0 0 1 0 8H7a3 3 0 0 0 0 6h12M5 3v4m14 10v4',
+  qr: 'M3 3h6v6H3ZM15 3h6v6h-6ZM3 15h6v6H3ZM15 15h2v2h-2ZM21 15v1m0 4v1h-2m-4 0h-1',
   people: 'M10 4a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM2 20a8 6 0 0 1 16 0M17 5q5 3 0 6m2 4q3 1 3 5',
   speed: 'M3 18a10 10 0 1 1 18 0M12 15l5-6M6 12l1 1m4-6v1m1 6a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
   cpu: 'M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2ZM12 7V3m-1 0h2M8 12v3m8-3v3',
   sound: 'M3 9h4l6-5v16l-6-5H3ZM17 9q3 3 0 6m3-9q5 6 0 12',
+  phone: 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2Zm3 16.5h2',
+  tablet: 'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3Zm5 12.5h4',
+  tv: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm3 13-3 4m13-4 3 4',
   display: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm8 13v4m-4 0h8',
   edit: 'M4 16L16 4l4 4L8 20H4v-4ZM13 7l4 4',
   wheel: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM3 10q9-3 18 0M3 13q7 0 7 8m4 0q0-8 7-8M12 12v1',
@@ -215,6 +221,7 @@ export class Menus {
     const def = this['s_' + spec.name](spec.params || {});
     def.spec = spec; def.el.classList.add('menu-screen', 'screen-' + spec.name);
     this.layer.appendChild(def.el); this.screen = def; this.focusEl = null;
+    this.app.online?.near?.mountRequests(def);
     this._scrollHint(def);
     const was = spec.focusAt != null ? def.el.querySelectorAll('[data-f]')[spec.focusAt] : null;
     delete spec.focusAt;
@@ -250,7 +257,9 @@ export class Menus {
     const s = this.screen; if (!s) return false;
     this.layer.classList.remove('tapping');
     if (this.cover) { if (['confirm', 'back', 'pause'].includes(action)) this.cover.close(); return true; }
-    if (s.onAction && s.onAction(action, device) === true) return true;
+    // Confirming a nearby request with an unassigned pad must not add a racer.
+    const replying = action === 'confirm' && this.focusEl?.closest('.near-requests');
+    if (!replying && s.onAction && s.onAction(action, device) === true) return true;
     if (action === 'back' || action === 'pause') {
       if (s.leaveBy) { if (action === 'back') this._leaveBy(s.leaveBy); return true; }
       this.back(); if (this.screen !== s) this.app.haptics?.ui('uiBack');   // (a phone's Back gesture; a pressed Back button is felt in the constructor's click listener)
@@ -270,7 +279,7 @@ export class Menus {
     this.app.audio?.ui('back'); button.click();
   }
   _move(dir) {
-    const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled);
+    const all = [...this.screen.el.querySelectorAll('[data-f]')].filter(e => e.offsetParent !== null && !e.disabled && !e.closest('[inert]'));
     if (!all.length) return;
     if (!this.focusEl || !all.includes(this.focusEl)) return this.focus(all[0]);
     // value controls respond to left/right themselves
@@ -424,7 +433,21 @@ export class Menus {
   /* ---------- main menu ---------- */
   s_main() {
     const A = this.app;
-    const start = mode => { A.flow = { mode, players: 1 }; this.open('players'); };
+    const start = mode => this.beginEvent(mode);
+    if (A.online?.room?.unified || A.online?.waitingForGroup || A.online?.openingGroup) A.online.exit();
+    const discovery = h('div', { class:'pr-discovery' });
+    let stopLooking, looking = false;
+    const look = async () => {
+      if (looking || P.multiplayerRestricted || A.onlineState !== 'ok') return;
+      looking = true;
+      try {
+        const { discover } = await import('./discover.js');
+        if (discovery.isConnected) stopLooking = discover(A, discovery, hasNearby => {
+          join.querySelector('.btn-label').textContent = hasNearby ? 'Join by code' : 'Join a race';
+          join.querySelector('.btn-ico').replaceChildren(icon(hasNearby ? 'qr' : 'people'));
+        });
+      } catch { looking = false; }
+    };
     const row = h('div', { class: 'row' }, this.btn('How to play', () => this.open('howto'), { cls: 'small' }), this.btn('Options', () => this.open('options'), { cls: 'small' }), this.btn('Records', () => this.open('records'), { cls: 'small' }));
     // a desktop app (Windows, macOS, Linux, Steam Deck) can be left from here, after asking; a browser tab and a phone
     // have their own way out. Four small buttons go two by two on an upright window (styles/portrait.css).
@@ -444,17 +467,17 @@ export class Menus {
     };
     // In a browser Online shows only when the race server answers and speaks this build's protocol (App#checkOnline): some
     // copies have no server at all. An app always has one, so there it is always on the menu, and says so if it cannot get through
-    const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Friends, strangers, and CPUs' });
-    const mobile = ['phone', 'tablet'].includes(P.form) && P.display.using !== 'external';
-    const controller = h('button', { class: 'pj-controller', 'data-f': true, onclick: () => {
-      this.open(mobile || A.input.phones?.ids().length ? 'phoneOptions' : 'pair');
-    } });
+    const onlineBtn = this.btn('Online', () => A.goOnline(), { cls: 'big c4', sub: 'Public races' });
+    const join = this.btn('Join a race', () => A.goOnline({ go:'join' }), { cls:'small pr-join', icon:icon('people') });
+    const controller = this.btn('Phone controllers', () => this.open('phoneOptions'), { cls:'small pj-controller' });
     const drawOnline = state => {
       const n = A.input.phones?.ids().length || 0;
-      controller.hidden = !A.canPair() && !n;
-      controller.textContent = n ? (n === 1 ? '1 phone controller connected' : n + ' phone controllers connected') : mobile ? 'Phone controllers' : 'Pair a phone as a controller';
+      controller.hidden = !n;
+      controller.querySelector('.btn-label').textContent = n ? (n === 1 ? '1 phone controller connected' : n + ' phone controllers connected') : 'Phone controllers';
       onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
-      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Friends, strangers, and CPUs';
+      onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Public races';
+      join.hidden = onlineBtn.hidden;
+      if (state === 'ok' && discovery.isConnected) look();
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
@@ -472,7 +495,7 @@ export class Menus {
         this.btn('Grand Prix', () => start('gp'), { cls: 'big c1', def: !again, sub: 'Four races, one trophy' }),
         this.btn('Quick Race', () => start('vs'), { cls: 'big c2', sub: 'Any track, your rules' }),
         this.btn('Time Trial', () => { A.flow = { mode: 'timetrial', players: 1, devices: ['any'] }; this.open('racers', { player: 0 }); }, { cls: 'big c3', sub: 'Just you and the clock' }),
-        onlineBtn,
+        onlineBtn, discovery, join,
         row, controller));
     for (const [i, id] of ['trophy', 'flag', 'clock', 'globe'].entries()) el.querySelector('.c' + (i + 1)).append(icon(id));
     drawOnline(A.onlineState);
@@ -481,7 +504,7 @@ export class Menus {
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    return { el, onClose: () => { if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onOpen: look, onClose: () => { stopLooking?.(); if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {
@@ -492,43 +515,24 @@ export class Menus {
     return { el };
   }
 
-  /* ---------- how many players, and who holds what ---------- */
-  s_players() {
-    const A = this.app;
-    // one player with nothing to drive with here (a TV, and no controller) joins with a phone
-    const bare = () => !A.input.pads().length && !hasKeyboard() && !hasTouchScreen();
-    const pick = n => {
-      A.flow.players = n;
-      if (n === 1 && !(A.canPair() && bare())) { A.flow.devices = ['any']; this.open('racers', { player: 0 }); } else this.open('join', { n });
-    };
-    const cards = [1, 2, 3, 4].map(n => h('button', { class: 'card pcount', 'data-f': true, 'data-default': n === 1, onclick: () => pick(n) },
-      h('span', { class: 'split-preview', 'aria-hidden': 'true' }, PLAYER_COLORS.slice(0, n).map(color => h('i', { style: `--pc:${color}` }))),
-      h('div', { class: 'pcount-n' }, String(n)), h('div', { class: 'pcount-l' }, n === 1 ? 'Player' : 'Players')));
-    const head = this.header('How many players?', 'Up to four on one screen.');
-    const hint = head.querySelector('p');
-    // Bluetooth pairing has to be reachable even offline, before a second player can be selected.
-    const phone = this.btn('Pair a phone as a controller', () => this.open('join', { n: 1 }), { cls: 'small' }), connect = connectButton(this);
-    const pair = h('div', { class: 'pj-with' }, phone, connect);
-    const el = h('div', {}, head, h('div', { class: 'cards four' }, cards), pair);
-    // Update in place when a pad connects, including while a disabled card has focus.
-    const refresh = () => {
-      // one player only when nobody else has anything to hold: no controllers, and no keyboard
-      const touchOnly = !A.canPair() && !A.input.pads().length && !hasKeyboard();
-      cards.forEach((c, i) => { if (i > 0) c.disabled = touchOnly; });
-      phone.hidden = !A.canPair(); pair.hidden = phone.hidden && !connect; head.classList.toggle('pj-head', !pair.hidden);
-      if (hint) hint.textContent = touchOnly ? 'Connect controllers to race together on one screen.' : 'Up to four on one screen.';
-      if (this.focusEl?.disabled) this.focus(cards[0], false);
-    };
-    const offHeld = this._onHeld(refresh);
-    A.onOnlineState = refresh; A.checkOnline();
-    refresh();
-    return { el, onClose: () => { offHeld(); if (A.onOnlineState === refresh) A.onOnlineState = null; } };
-  }
+  beginEvent(mode) { beginEvent(this, mode); }
+  s_privateRoom(params) { return groupScreen(this, params); }
+  s_privateInputs(params) { return inputScreen(this, params); }
+  s_privatePlayer(params) { return playerScreen(this, params); }
 
-  s_localName({ seat, defaults = false }) {
-    // Changing the device default must never edit the lineup of a cup in progress.
-    const owner = defaults ? { save: this.app.save, flow: {} } : this.app;
-    return namePicker(this, h, localChoice(owner, seat));
+  s_privateName(params) { return privateNameScreen(this, params); }
+
+  s_localName({ seat, key, tag, defaults = false }) {
+    // A device default must not edit the lineup of a cup in progress.
+    if (defaults) return namePicker(this, h, localChoice({ save: this.app.save, flow: {} }, seat));
+    const A = this.app, choice = localChoice(A, seat);
+    if (tag) choice.heading = tag === 'You' ? 'Your name' : 'Player ' + tag.slice(1);
+    return namePicker(this, h, { ...choice, save(handle) {
+      choice.save(handle);
+      const O = A.online;
+      if (key && privateRoom(A)?.members.some(m => m.device === O.you && m.local === key))
+        O.conn.send({ t:'local', key, handle:A.flow.handles[seat] });
+    } });
   }
 
   s_pair() { return pairScreen(this, h); }
@@ -538,12 +542,12 @@ export class Menus {
     const panel = h('div', { class: 'panel narrow pj-options' });
     const refresh = () => {
       const n = phones?.ids().length;
-      const use = P.form === 'tablet' ? 'Use this tablet as a controller' : 'Use this phone as a controller';
+      const use = P.form === 'tablet' ? 'Use this tablet as a controller' : P.form === 'phone' ? 'Use this phone as a controller' : null;
       panel.replaceChildren(...(n ? [
         this.btn(n === 1 ? 'Disconnect phone' : 'Disconnect phones', () => { phones.close(); this.back(); }, { cls: 'danger' }),
       ] : [
-        this.btn(use, () => A.goOnline({ controller: true }), { cls: 'big c1', sub: 'Watch the race on another screen.', def: true }),
-        this.btn('Pair a phone as a controller', () => this.open('pair'), { cls: 'big c2', sub: 'Watch the race here.' }),
+        ...(use ? [this.btn(use, () => A.goOnline({ controller: true }), { cls: 'big c1', sub: 'Watch the race on another screen.', def: true })] : []),
+        this.btn('Pair a phone as a controller', () => this.open('pair'), { cls: 'big c2', def:!use, sub: 'Watch the race here.' }),
       ]));
     };
     refresh();
@@ -589,9 +593,15 @@ export class Menus {
   /* ---------- racer select ---------- */
   /* Online (src/ui/online.js) reuses this screen with: takenBy {racerId: color} for racers other members hold,
      a title, the racer to start on, and onChoose in place of moving on to the next player or the setup. */
-  s_racers({ player, takenBy = null, title: heading = null, current: startOn = null, onChoose = null }) {
+  s_racers({ player, takenBy = null, title: heading = null, identity = null, memberId = null, current: startOn = null, onChoose = null }) {
     const A = this.app, flow = A.flow, n = flow.players;
     flow.racers = flow.racers || [];
+    const ordinary = flow.privatePlay && !onChoose;
+    if (ordinary) {
+      startOn ||= flow.racers[player];
+      takenBy = Object.fromEntries(roomPeople(A).flatMap((p,i) =>
+        p.id === (privateRoom(A) ? A.online.you : player) ? [] : [[p.racer, colors[i]]]));
+    }
     const taken = takenBy ? Object.keys(takenBy) : flow.racers.slice(0, player);
     const chip = id => takenBy ? h('em', { style: `background:${takenBy[id]}` }, ' ') : h('em', { style: `background:${PLAYER_COLORS[taken.indexOf(id)]}` }, `P${taken.indexOf(id) + 1}`);
     let current = RACER_BY_ID[startOn] || RACER_BY_ID[A.save.data.last.racer[player]] || RACERS[player];
@@ -602,6 +612,10 @@ export class Menus {
       flow.racers[player] = r.id; A.save.data.last.racer[player] = r.id; A.save.write();
       A.audio?.racerPicked?.(r);
       if (onChoose) onChoose(r);
+      else if (ordinary) {
+        if (privateRoom(A)) A.online.conn.send({ t:'racer', id:r.id });
+        this.open('setup');
+      }
       else if (player + 1 < n) this.open('racers', { player: player + 1 });
       else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
@@ -622,28 +636,61 @@ export class Menus {
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
     const stage = h('div', { class: 'r-stage' });
-    const head = heading || n < 2 ? this.header(heading || 'Pick your racer') : this.header(`Player ${player + 1}`, 'Pick your racer');
-    if (!heading && n > 1) {
+    const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(`Player ${player + 1}`, 'Pick your racer');
+    if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
       head.append(h('button', { class: 'chip seat-edit', 'data-command': 'localName', 'data-f': true, onclick: () => {
         this.screen.spec.params.current = current.id;
-        this.open('localName', { seat: player });
+        this.open(flow.privatePlay && !P.communicationRestricted ? 'privateName' : 'localName', { seat:player, tag:'P' + (player + 1) });
       } }, seatName(A, player), icon('edit')));
     }
     const el = h('div', {}, head,
       h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
+    const remember = () => {
+      if (!privateRoom(A)) flow.racers[player] = current.id;
+      else if (A.online.mine()?.racer !== current.id) A.online.conn.send({ t:'racer', id:current.id });
+    };
+    if (ordinary) {
+      el.querySelector('.racer-layout').append(peopleButton(this, remember));
+      if (flow.cup) el.querySelector('.menu-head h1').after(h('p', {}, flow.cup.name));
+    }
     return {
-      el, onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
+      el, onRoom: () => {
+        if (ordinary) refreshPeople(this,el,remember);
+        if (!privateRoom(A) || (!ordinary && memberId == null)) return;
+        // Friends can change racers while this picker is open. Keep the
+        // current seat's choice, and update every other portrait in place.
+        const people = roomPeople(A), id = memberId ?? A.online.you;
+        const mine = people.find(p => p.id === id);
+        if (!mine) return;
+        takenBy = Object.fromEntries(people.flatMap((p,i) => p.id === id ? [] : [[p.racer, colors[i]]]));
+        for (const [key,tile] of tiles) {
+          tile.disabled = !!takenBy[key];
+          tile.classList.toggle('taken', tile.disabled);
+          tile.querySelector('em')?.remove();
+          if (tile.disabled) tile.append(chip(key));
+        }
+        if (takenBy[current.id]) {
+          const fallback = RACER_BY_ID[mine.racer] || RACERS.find(r => !takenBy[r.id]);
+          if (this.focusEl === tiles.get(current.id)) this.focus(tiles.get(fallback.id),false);
+          else show(fallback);
+        }
+      },
+      onOpen: () => { A.showRoomFor(flow.racers.slice(0, player).map(id => RACER_BY_ID[id]).concat([current])); show(current); },
       // on a short upright screen the portraits and the card take the height; the turntable steps aside rather than show as a sliver
       stage: true, onLayout: () => { const r = stage.getBoundingClientRect(), room = r.height >= 90 && r.width >= 90; A.showroom?.setShown(room); if (room) A.showroom?.setStage(r); },
-      onBack: () => { if (!onChoose) flow.racers.length = player; },
+      onBack: () => {
+        if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
+        else if (!onChoose) flow.racers.length = player;
+      },
     };
   }
 
   /* ---------- engine class and rivals ---------- */
-  s_setup() {
+  s_setup({ edit = false } = {}) {
     const A = this.app, flow = A.flow, last = A.save.data.last;
     const trial = flow.mode === 'timetrial';
     flow.cc = flow.cc || (trial ? last.trialCc : last.cc); flow.level = flow.level || last.level;
+    if (!trial && flow.privatePlay) return settingsScreen(this, edit);
     const ccBtns = CC_LIST.map(cc => {
       const b = engineCard(cc, () => {
         flow.cc = cc;
@@ -659,7 +706,7 @@ export class Menus {
     const mark = () => { for (const b of ccBtns) selected(b, +b.dataset.cc === flow.cc); for (const b of lvBtns) selected(b, b.dataset.lv === flow.level); lvDesc.textContent = LEVELS.find(l => l[0] === flow.level)[2]; };
     const next = this.btn(flow.mode === 'gp' ? 'Choose a cup' : 'Choose a track', () => { last.cc = flow.cc; last.level = flow.level; A.save.write(); this.open(flow.mode === 'gp' ? 'cups' : 'tracks'); }, { cls: 'go' });
     mark();
-    const el = h('div', {}, this.header('Engine class'), h('div', { class: 'cards four' }, ccBtns), sectionTitle('cpu', 'Rivals'), h('div', { class: 'chips' }, lvBtns), lvDesc, h('div', { class: 'foot' }, next));
+    const el = h('div', {}, this.header('Engine class'), h('div', { class: 'cards four' }, ccBtns), sectionTitle('cpu', 'AI racers'), h('div', { class: 'chips' }, lvBtns), lvDesc, h('div', { class: 'foot' }, next));
     return { el };
   }
 
@@ -668,13 +715,13 @@ export class Menus {
     const A = this.app, flow = A.flow;
     const cards = CUPS.map(cup => {
       const tracks = cupTracks(cup), t = A.save.trophy(cup.id, flow.cc);
-      return h('button', { class: 'card cup', 'data-f': true, 'data-default': cup.id === A.save.data.last.cup, disabled: !tracks.length, style: `--cc:${hex(cup.color)}`, onclick: () => { A.save.data.last.cup = cup.id; A.save.write(); A.startCup(cup); } },
+      return h('button', { class: 'card cup', 'data-f': true, 'data-default': cup.id === A.save.data.last.cup, disabled: !tracks.length, style: `--cc:${hex(cup.color)}`, onclick: () => { A.save.data.last.cup = cup.id; A.save.write(); if (flow.privatePlay) { flow.cup = cup; this.open('racers', { player:0 }); } else A.startCup(cup); } },
         h('img', { class: 'cup-emblem', src: cup.emblem, alt: '' }),
         h('h2', {}, cup.name), h('p', {}, cup.blurb),
         h('ol', {}, cup.tracks.map(id => h('li', { class: TRACK_BY_ID[id] ? '' : 'soon' }, TRACK_BY_ID[id]?.name || 'Coming soon'))),
         t && h('div', { class: 'cup-best' }, trophyImg(t.rank), h('span', {}, `${t.rank <= 3 ? '' : 'Best: '}${t.rank}${ordinalSuffix(t.rank)}, ${t.points} points`), t.rank === 1 && starRow(t.stars)));
     });
-    return { el: h('div', {}, this.header('Choose a cup', `${CLASSES[flow.cc].label} · ${LEVELS.find(l => l[0] === flow.level)[1]} rivals`), h('div', { class: 'cards cups' }, cards)) };
+    return { el: h('div', {}, this.header('Choose a cup', flow.privatePlay ? 'Four races, one trophy' : `${CLASSES[flow.cc].label} · ${LEVELS.find(l => l[0] === flow.level)[1]} rivals`), h('div', { class: 'cards cups' }, cards)) };
   }
 
   /* ---------- single track ---------- */
@@ -683,7 +730,15 @@ export class Menus {
     // Best times belong with the caption, leaving the entire image visible.
     const head = this.header(pin ? 'Add to Home Screen' : flow.mode === 'timetrial' ? `Time Trial · ${CLASSES[cc].label}` : 'Choose a track', '\u00a0'), sub = head.querySelector('p');
     const choose = async t => {
-      if (!pin) { A.save.data.last.track = t.id; A.save.write(); A.startSingle(t.id); return; }
+      if (!pin) {
+        A.save.data.last.track = t.id; A.save.write();
+        const r = privateRoom(A);
+        if (r) {
+          if (r.phase === 'track') A.online.conn.send({ t:'track', pick:'shared', id:t.id });
+          else { A.online.pendingTrack = t.id; A.online.conn.send({ t:'start' }); }
+        } else A.startSingle(t.id);
+        return;
+      }
       const screen = this.screen, asked = await pinTrack(t);
       if (screen !== this.screen) return;
       if (asked) this.back(); else sub.textContent = 'Try again';
@@ -697,7 +752,20 @@ export class Menus {
       return card;
     });
     const shortcut = !pin && homeScreenButton(this);
-    return { el: h('div', {}, head, h('div', { class: 'cards tracks many' }, cards, shortcut && h('div', { class: 'foot' }, shortcut))) };
+    const friends = !pin && flow.privatePlay;
+    const el = h('div', {}, head, h('div', { class: 'cards tracks many' }, cards, shortcut && h('div', { class: 'foot' }, shortcut)), friends && peopleButton(this));
+    // A room can be created from the solo picker. Return to the shared selection
+    // phase immediately, including when every controller shares this very screen.
+    let starting = false;
+    const resume = r => {
+      if (!friends || !r) return;
+      if (r.phase === 'lobby' && !starting && roomPeople(A).length) {
+        starting = true;
+        A.online.conn.send({ t:'start' });
+      }
+      refreshPeople(this, el);
+    };
+    return { el, onOpen: () => resume(privateRoom(A)), onRoom: resume };
   }
 
   /* ---------- pause ---------- */
@@ -709,7 +777,7 @@ export class Menus {
         : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })],
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
-      this.btn('Restart race', () => A.restartRace()), A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
+      this.btn('Restart race', () => A.restartRace()), !A.flow.privatePlay && A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
     return { el, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };
   }
 
@@ -794,7 +862,22 @@ export class Menus {
       }));
     }
     // around a big screen, somebody may want to come in for the next race
-    if ((P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
+    if ((!A.flow?.privatePlay || gp) && (P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
+    const privateResult = !gp && !trialCc && A.flow?.privatePlay;
+    if (privateResult) {
+      const next = this.btn('Next race', () => {
+        if (privateRoom(A)) A.online.conn.send({ t:'start' }); else A.backToTracks();
+      }, {cls:'go',def:true,command:'next'});
+      const replay = this.btn('Replay track', () => {
+        if (privateRoom(A)) { A.online.pendingTrack = track.id; A.online.conn.send({ t:'start' }); }
+        else A.startSingle(track.id);
+      }, { command:'again' });
+      const share = buttons.filter(b => b?.classList.contains('share'));
+      buttons.splice(0, buttons.length, next, peopleButton(this), replay, this.btn('Change racer', () => {
+        if (A.flow.players > 1) this.open('privateRoom');
+        else chooseMember(this, A.online?.mine());
+      }, {command:'racers'}), this.btn('Race rules', () => this.open('setup',{edit:true}), {command:'rules'}), ...share, leave);
+    }
     const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
@@ -837,12 +920,17 @@ export class Menus {
       photo ? h('p', { class: 'res-photo' }, h('b', {}, 'Photo finish'), ` ${photo.ahead.racer.name} edged ${photo.behind.racer.name} by ${fmtGap(photo.gap)}`) :
       humans.length < 3 && h('p', { class: 'res-quote' }, h('span', {}, h('b', {}, results[0].racer.name + ': '), `“${results[0].racer.barks.win}”`),
         results.length > 2 && h('span', {}, h('b', {}, results[results.length - 1].racer.name + ': '), `“${results[results.length - 1].racer.barks.lose}”`)),
-      h('div', { class: 'foot' + many }, buttons)));
+      h('div', { class: privateResult ? 'foot pr-results' : 'foot' + many }, buttons)));
+    const onRoom = privateResult ? r => {
+      refreshPeople(this,el);
+      buttons[2].hidden = multiScreen(r);
+    } : undefined;
+    if (onRoom && privateRoom(A)) onRoom(A.online.room);
     // With the podium framing, the showroom's three-kart podium stands behind this screen,
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
-      ? { el, leaveBy, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
-      : { el, leaveBy, onLayout: () => fitNames(el) };
+      ? { el, leaveBy, onRoom, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
+      : { el, leaveBy, onRoom, onLayout: () => fitNames(el) };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -913,7 +1001,7 @@ export class Menus {
     const tvShown = () => P.has('externalDisplay') && !!P.display.external && P.display.using !== 'external' && A.input.pads().length > 0;
     const tvRow = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.audio?.ui('select'); P.display.use('external'); } }, h('span', {}, 'Play on TV'));
     // the key and button mappings live on their own screens (below); these rows are the doors
-    const door = (label, what, screen) => h('button', { class: 'opt', 'data-f': true, onclick: () => this.open(screen) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
+    const door = (label, what, screen) => h('button', { class: screen === 'phoneOptions' ? 'opt pj-pair' : 'opt', 'data-f': true, onclick: () => this.open(screen) }, h('span', {}, label), h('div', { class: 'opt-ctl' }, h('b', {}, what)));
     const keyRow = door('Keyboard', 'Keys…', 'keyboard'), padRow = door('Controller', 'Buttons…', 'pad');
     // on a phone, tricks are a flick of the phone or automatic; with no motion sensor there they are always automatic, so
     // only a controller has the plain switch, as everywhere else
@@ -953,7 +1041,8 @@ export class Menus {
           cycle('Graphics', 'quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]),
           P.has('externalDisplay') && tvRow, P.fullscreen.supported && fullScreenRow(), cycle('Camera shake', 'shake', onoff))),
       h('div', { class: 'opt-column' },
-        group('wheel', 'Driving', keyRow, padRow, vibRow, tricksRow,
+        group('wheel', 'Driving', keyRow, padRow,
+          !session && !A.online?.room && A.canPair() && door('Phone controllers', 'Pair', 'phoneOptions'), vibRow, tricksRow,
           session?.config?.mode !== 'timetrial' && cycle('Steering assist', touchSteering ? 'touchSteer' : 'smartSteer', onoff),
           touch && cycle('Automatic accelerate', 'autoGo', onoff), touch && cycle('Tilt to steer', 'tilt', onoff),
           touch && door('Gas pedal', S.gasLeft ? 'Left' : 'Right', 'gasPedal')),
@@ -1074,7 +1163,7 @@ export class Menus {
   s_pad() {
     const A = this.app, S = A.save.settings, input = A.input;
     const persist = () => { S.padBinds = JSON.parse(JSON.stringify(input.padBinds)); S.padSteer = input.padSteer; A.save.write(); A.applySettings(); };
-    let fam = 'xb';   // naming family of the connected pad; Xbox-style until a PlayStation pad shows up
+    let fam;
     const idlePrompt = 'Choose an action to change its button.';
     const readout = h('div', { class: 'pad-readout', role: 'status' }, idlePrompt);
     const diagram = h('div', { class: 'pad-diagram-wrap', html: PAD_SVG });
@@ -1188,7 +1277,12 @@ export class Menus {
       h('div', { class: 'panel pad' }, diagram, readout, list, steerRow,
         note,
         h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go', back: true }))));
-    drawAll(); drawSteer();
+    // Draw the right labels immediately, even if the first input poll is delayed.
+    // Leave button edges to poll so opening the menu cannot capture a held press.
+    const pads = gamepads(), first = pads[displayPad] || pads.find(Boolean);
+    displayPad = first?.index ?? null;
+    setFamily(padFamily(first?.id, first?.index), true);
+    drawSteer();
     return {
       el,
       onOpen: () => { input.padEditor = { poll, exclusive: () => !!capturing || releasePad != null }; },

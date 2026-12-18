@@ -1,7 +1,7 @@
 /* Playing together, from the page's side (docs/native/amendments-rooms.md): what an app hears of the room, its own invite
    buttons, the name it suggests, the links that start something (?go=, /r/CODE, party codes), and what its menus can offer.
    Run by tools/platform-check.mjs (--only rooms), which hands over its tools. */
-export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored, save, KEY, racing }) {
+export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored, save, KEY, racing }, nearbyOnly = false) {
   /* the game's own online screens over a connection that only notes what is sent */
   const online = page => page.evaluate(async () => {
     const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A);
@@ -15,6 +15,161 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   const at = page => page.evaluate(() => ({ screen: BK.app.menus.screen?.spec.name, flow: BK.app.flow && { mode: BK.app.flow.mode, track: BK.app.flow.track, cc: BK.app.flow.cc } }));
   const deliver = (page, ev, data) => page.evaluate(([ev, data]) => { if (data.url) data.url = data.url.replace('SITE', location.origin); window.__deliver({ v: 1, ev, data }); }, [ev, data]);
   const link = (page, url) => deliver(page, 'link.open', { url, source: 'test' });
+
+  // A private invite is visible only while someone is showing it. Reading the
+  // list must not create a player or transmit a stored player token.
+  {
+    const shell = { mode: 'bundled', player: 'known-player', caps: ['store', 'links'] };
+    const flag = { id: 'fresh', label: 'Roger', mode: 'cup' };
+    const reads = [];
+    const api = async ctx => {
+      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
+      await ctx.route('**/api/nearby', r => {
+        reads.push(r.request().headers());
+        return r.fulfill({ json: { rooms: [flag, { code: 'BCDF', name: 'Private name' }] } });
+      });
+    };
+    const guest = await open({ shell, route: api });
+    const g = guest.page;
+    await toMain(g);
+    const ask = g.locator('.near-race');
+    await ask.waitFor();
+    ok(reads.length && reads.every(h => !h.cookie && !h['x-bk-player']) && await g.evaluate(() => !BK.app.online) &&
+      /Grand Prix.*Roger’s room.*Ask to join/.test(await ask.textContent()) &&
+      !/Private name|BCDF/.test(await g.locator('.pr-discovery').textContent()), 'the main menu finds a private race anonymously');
+    await online(g);
+    await wait(g, 700); await ask.click();
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look && m.unified));
+    await g.evaluate(f => BK.app.online.near.heard([f]), flag);
+    const request = await sent(g);
+    ok(request.some(m => m.t === 'near' && m.ask === 'fresh') && !request.some(m => ['preview', 'join'].includes(m.t)), 'choosing a room only asks permission');
+    const reply = (id, status) => g.evaluate(([id, status]) => BK.app.online.near.knock({ id, status, label: 'Maya', code: status === 'accepted' ? 'BCDF' : undefined }), [id, status]);
+    await reply('request1', 'pending');
+    await reply('stale', 'accepted');
+    ok(!(await sent(g)).length && /Maya/.test(await g.locator('.near-pending').textContent()), 'an old reply leaves the active request pending');
+    await g.keyboard.type('BCDF');
+    await g.evaluate(() => BK.app.menus.screen.take('BCDF', { how:'paste' }));
+    ok(!(await sent(g)).length && !await g.locator('.ol-key,.ol-boxes,.ol-scan-btn').first().isVisible() &&
+      /Roger’s room/.test(await g.locator('.near-pending').textContent()), 'waiting for approval shows the destination and prevents entering a different code');
+    await g.getByRole('button', {name:'Cancel'}).click();
+    await reply('request1', 'accepted');
+    const cancelled = await sent(g);
+    ok(cancelled.some(m => m.cancel === 'request1') && !cancelled.some(m => m.t === 'preview') &&
+      await g.locator('.ol-key').first().isVisible(), 'cancelling restores code entry and ignores late approval');
+    await deliver(g, 'device.changed', { network:'cellular' });
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look === false));
+    await g.evaluate(f => BK.app.online.near.heard([f]), flag);
+    ok(!await ask.isVisible(), 'switching to cellular clears nearby listings and ignores delayed replies');
+    await deliver(g, 'device.changed', { network:'wifi' });
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.look));
+    await g.evaluate(f => BK.app.online.near.heard([f, { ...f, id:'other', label:'Jules' }]), flag);
+    await g.evaluate(() => BK.app.online.near.ask('other'));
+    await g.getByRole('button', {name:'Cancel'}).click();
+    await g.evaluate(() => BK.app.online.near.ask('fresh'));
+    ok((await sent(g)).filter(m => m.ask).length === 1, 'a second request waits for cancellation on the same connection');
+    await reply('abandoned', 'pending');
+    await reply('abandoned', 'accepted');
+    const retry = await sent(g);
+    ok(retry[0]?.cancel === 'abandoned' && retry[1]?.ask === 'fresh' && !retry.some(m => m.t === 'preview'),
+      'cancel before acknowledgement cannot redirect the next request to the previous room');
+    await reply('request2', 'pending');
+    await reply('request2', 'accepted');
+    const accepted = await sent(g);
+    ok(accepted.some(m => m.t === 'preview' && m.code === 'BCDF') && !accepted.some(m => m.t === 'join'), 'acceptance checks for available karts before joining');
+    await g.evaluate(() => BK.app.online._joinInvitation({ code:'BCDF', phase:'lobby', unified:true, members:[] }));
+    ok((await sent(g)).some(m => m.t === 'join' && m.code === 'BCDF' && m.screen === 'own'), 'an accepted guest automatically races on their own device');
+    const group = { unified: true, host: 'm2' };
+    await route(g, { ...group, members: [
+      { id:'m2', screen:'m2', kind:'TV', label:'Blue TV', racer:'elon', name:'Robin', connected:true },
+      { id:'m1', screen:'m1', kind:'phone', label:'Red phone', racer:'sam', name:'Alex', connected:true },
+    ] });
+    const toggle = g.locator('.near-switch'), prompt = g.locator('.near-requests');
+    const knock = (id, label) => g.evaluate(([id, label]) => BK.app.online.near.knock({ id, label }), [id, label]);
+    ok(await toggle.getAttribute('aria-checked') === 'false' && !(await sent(g)).some(m => m.t === 'near' && m.show), 'joining a friend does not advertise on another network');
+    await knock('one', 'Maya'); await knock('two', 'Jules');
+    await toggle.click();
+    await g.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
+    await toggle.click();
+    ok((await sent(g)).some(m => m.t === 'near' && m.show === false) && /Maya/.test(await prompt.textContent()), 'opting out stops this device advertising without discarding other invitations');
+    await reply('one', 'declined');
+    ok(/Jules/.test(await prompt.textContent()), 'the first reply anywhere in the room advances everyone to the next request');
+    await g.locator('.pr-foot .go').click();
+    await g.locator('.screen-setup .near-requests').waitFor();
+    await g.evaluate(() => BK.app.menus.focus(document.querySelector('.near-requests .go'), false));
+    await g.keyboard.press('Enter');
+    ok((await sent(g)).some(m => m.t === 'near' && m.reply === 'two' && m.accept), 'a guest can accept on the rules screen with the keyboard');
+    await g.locator('.players-button').click();
+    ok(await toggle.getAttribute('aria-checked') === 'false' && !(await sent(g)).some(m => m.t === 'near' && m.show), 'opening Players for settings keeps guest discovery off');
+    const seats = { ...group, members: [
+      { id:'m2', screen:'m2', racer:'elon', name:'Robin', connected:true },
+      { id:'m1', screen:'m1', racer:'sam', name:'Alex', connected:true },
+      { id:'m3', device:'m1', screen:'m1', local:'p2', racer:'zuck', name:'Lynn', connected:true }
+    ] };
+    await route(g, seats);
+    await sent(g);
+    await g.evaluate(() => {
+      const O = BK.app.online;
+      O.conn.ready = false;
+      O.renameSeat('p1', 'Ali'); O.renameSeat('p2', '');
+      O.conn.ready = true;
+      O.resumingSeats = true;
+    });
+    await route(g, seats);
+    const edits = await sent(g);
+    ok(edits.some(m => m.t === 'name' && m.name === 'Ali') && edits.some(m => m.t === 'local' && m.key === 'p2' && m.name === ''),
+      'edits and clears made while reconnecting reach their own seats');
+    seats.members[1].name = 'Ali'; seats.members[2].name = null;
+    await route(g, seats);
+    await g.evaluate(() => { BK.app.online.resumingSeats = true; });
+    await route(g, seats);
+    ok(!(await sent(g)).some(m => m.t === 'local' || m.t === 'name'), 'acknowledged edits are not repeated');
+    await route(g, { ...group, watching:true }, [['m2', 'elon']]);
+    await knock('three', 'Green Kart');
+    await g.getByRole('button', { name: 'Accept' }).click();
+    ok((await sent(g)).some(m => m.t === 'near' && m.reply === 'three' && m.accept), 'a spectator can accept a request without advertising or taking a kart');
+    await knock('four', 'Orange Kart');
+    await g.evaluate(() => BK.app.online.near.disconnected());
+    ok(await prompt.isHidden(), 'disconnect clears any unanswered requests');
+    await clean(guest, 'private nearby request');
+
+    const host = async local => {
+      const c = await open({ shell, local, route: api }), p = c.page;
+      await toMain(p); await online(p);
+      await p.locator('.main-nav .c1').click();
+      await p.locator('.card.cup').first().click();
+      ok(!(await sent(p)).some(m => m.t === 'create' || m.t === 'near' && m.show) && await p.evaluate(() => !BK.app.online.room && !document.querySelector('.ol-qr')), 'choosing a cup and racer never offers a room');
+      await p.locator('.players-button').click();
+      await p.waitForFunction(() => __sent.some(m => m.t === 'create' && m.unified && m.rules.mode === 'cup'));
+      await route(p, { unified: true, rules: { mode: 'cup', cup: 'seed', cc: 150, cpus: true, level: 'normal', pick: 'vote' } });
+      await p.locator('.near-switch').waitFor();
+      return c;
+    };
+    const c = await host({}), p = c.page;
+    await p.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
+    ok(await p.locator('.near-switch').getAttribute('aria-checked') === 'true', 'show nearby starts on when Add players opens');
+    await p.evaluate(() => BK.app.online.near.knock({ id: 'request1', label: 'Maya' }));
+    await p.getByRole('button', { name: 'Accept' }).click();
+    ok((await sent(p)).some(m => m.t === 'near' && m.reply === 'request1' && m.accept), 'accepting a nearby guest answers only their request');
+    await p.locator('.pr-foot .go').click();
+    ok((await sent(p)).some(m => m.t === 'near' && m.show === false), 'returning to racers withdraws the invitation');
+    await p.locator('.players-button').click();
+    await p.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
+    await p.locator('.near-switch').click();
+    const saved = await stored(p, KEY);
+    ok((await sent(p)).some(m => m.t === 'near' && m.show === false) && saved.settings.nearby === false, 'turning off nearby persists on the device');
+    await p.locator('.near-switch').click();
+    await p.waitForFunction(() => __sent.some(m => m.t === 'near' && m.show));
+    await route(p, { unified:true, watching:true, host:'m2' }, [['m2','sam']]);
+    await sent(p);
+    await route(p, { unified:true, host:'m2' }, [['m2','sam'], ['m1','elon']]);
+    ok(await p.locator('.near-switch').getAttribute('aria-checked') === 'false' && !(await sent(p)).some(m => m.t === 'near' && m.show),
+      'returning from Watch does not automatically reopen a former invitation');
+    await clean(c, 'private nearby host');
+    const again = await host({ [KEY]: save(saved) });
+    ok(await again.page.locator('.near-switch').getAttribute('aria-checked') === 'false' && !(await sent(again.page)).some(m => m.t === 'near' && m.show), 'a new launch honors the saved preference');
+    await clean(again, 'private nearby disabled');
+  }
+  if (nearbyOnly) return;
 
   // what the app is told, its invite buttons, and the name it suggests
   {
@@ -120,16 +275,22 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   {
     const c = await open({ shell: {} });
     const { page } = c;
-    for (const [url, want] of [['SITE/play?go=gp', 'players:gp'], ['bkart://open/?go=quick', 'players:vs'], ['SITE/?go=trial&track=davos&cc=50', 'racers:timetrial:davos:50'], ['SITE/?go=trial&track=nowhere', 'racers:timetrial::'], ['SITE/?go=howto', 'howto'], ['SITE/?go=cup', 'main'], ['SITE/?go=nonsense', 'main']]) {
+    for (const [url, want] of [['SITE/play?go=gp', 'cups:gp'], ['bkart://open/?go=quick', 'racers:vs'], ['SITE/play?go=friends', 'privateRoom:vs'], ['SITE/play?go=create', 'privateRoom:vs'], ['SITE/?go=trial&track=davos&cc=50', 'racers:timetrial:davos:50'], ['SITE/?go=trial&track=nowhere', 'racers:timetrial::'], ['SITE/?go=howto', 'howto'], ['SITE/?go=cup', 'main'], ['SITE/?go=nonsense', 'main']]) {
       await page.evaluate(() => BK.app.menus.reset('main')); await link(page, url);
       // The first link may be queued behind the title's shaders and the deferred links module.
       if (want === 'main') await wait(page, 500);
       else await page.waitForFunction(name => BK.app.menus.screen?.spec.name === name, want.split(':')[0], { timeout: 20000 });
-      const s = await at(page), f = s.flow, got = s.screen === 'players' ? `players:${f.mode}` : s.screen === 'racers' ? `racers:${f.mode}:${f.track || ''}:${f.cc || ''}` : s.screen;
+      const { screen, flow } = await at(page);
+      const got = screen === 'racers' && flow.mode === 'timetrial' ? `racers:timetrial:${flow.track || ''}:${flow.cc || ''}`
+        : ['cups', 'racers', 'privateRoom'].includes(screen) ? `${screen}:${flow.mode}` : screen;
       ok(got === want, `${url}: ${got}`);
     }
     await page.evaluate(() => { BK.app.goOnline = o => (window.__online = o); BK.app.openPad = c => (window.__pad = c, true); BK.app.continueCup = () => (window.__cup = true); });
-    for (const [url, want] of [['SITE/play?go=friends', { go: 'create' }], ['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }], ['SITE/play?a=bk.activity.friends&c=000-443', { room: 'BCDF', how: 'gamecenter' }], ['SITE/play?a=bk.activity.friends&c=2CF-GHJ', { go: 'create', party: '2CF-GHJ', how: 'gamecenter' }]]) {
+    for (const [url, want] of [['SITE/play?go=find', { go: 'find' }], ['SITE/play?go=join', { go: 'join' }], ['SITE/r/bcdf?i=abcdefgh', { room: 'BCDF' }],
+      ['SITE/r/BCDF?screen=Blue%20Mac&i=abcdefgh', { room: 'BCDF', screen: 'Blue Mac' }],
+      ['bkart://open/play?room=BCDF&screen=Gold+TV', { room: 'BCDF', screen: 'Gold TV' }],
+      ['SITE/play?go=join&room=BCDF&screen=Red+iPad', { go: 'join', room: 'BCDF', screen: 'Red iPad' }],
+      ['SITE/play?room=BCDF&screen=bad%2Flabel', { room:'BCDF' }], ['SITE/?room=BCDF', { room: 'BCDF' }], ['SITE/?c=000-443', { room: 'BCDF' }], ['SITE/?c=2CF-GHJ', { go: 'create', party: '2CF-GHJ' }], ['SITE/play?a=bk.activity.friends&c=000-443', { room: 'BCDF', how: 'gamecenter' }], ['SITE/play?a=bk.activity.friends&c=2CF-GHJ', { go: 'create', party: '2CF-GHJ', how: 'gamecenter' }]]) {
       await page.evaluate(() => { window.__online = null; BK.app.menus.reset('main'); }); await link(page, url); await wait(page, 300);
       const got = await page.evaluate(() => window.__online);
       ok(JSON.stringify(got) === JSON.stringify(want), `${url}: ${JSON.stringify(got)}`);
@@ -151,9 +312,13 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const cold = await open({ shell: { launchUrl: '/play?go=trial&track=davos' }, first: ['racers'] });
     ok((await at(cold.page)).screen === 'racers' && (await at(cold.page)).flow.track === 'davos', 'the link that opened the app: straight to the Time Trial');
     await clean(cold, 'cold go link');
-    const room = await open({ shell: { launchUrl: '/r/BCDF' }, first: ['title', 'online'] }); await room.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 20000 }).catch(() => {});
-    ok(await room.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF'), 'an app opened by a room link goes straight in, with no tap at the title');
+    const room = await open({ shell: { launchUrl: '/r/BCDF?screen=Blue%20Mac' }, first: ['title', 'online'] }); await room.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout: 20000 }).catch(() => {});
+    ok(await room.page.evaluate(() => BK.app.menus.screen?.spec.name === 'online' && BK.app.online?.pendingJoin === 'BCDF' && BK.app.online.hint === 'Blue Mac'), 'an app opened by a room QR keeps the screen and skips the title tap');
     await clean(room, 'cold room link');
+    const resume = await open({ shell: {}, local: { 'bk-room': save({ at:Date.now(), hold:120000, code:'BCDF' }) }, first:['title','online'] });
+    await resume.page.waitForFunction(() => BK.app.online?.pendingJoin === 'BCDF', null, { timeout:20000 }).catch(() => {});
+    ok(await resume.page.evaluate(() => BK.app.online?.back && BK.app.online.pendingJoin === 'BCDF'), 'a browser handoff check preserves the seat saved by a native app');
+    await clean(resume, 'cold room resume');
   }
   // the same in a browser's address
   for (const [query, want] of [['?go=trial&track=davos&cc=200', 'racers:davos:200'], ['?go=howto', 'howto::'], ['?c=000-443', 'title::?room=BCDF']]) {
@@ -163,6 +328,21 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const s = await at(c.page), got = `${s.screen}:${s.flow?.track || ''}:${s.screen === 'title' ? await c.page.evaluate(() => location.search) : s.flow?.cc || ''}`;
     ok(got === want, `${query} in a browser: ${got}`);
     await clean(c, query);
+  }
+  // An installed browser can take a scanned screen locally.
+  {
+    const c = await open({});
+    await c.page.waitForFunction(() => !document.getElementById('boot'));
+    const got = await c.page.evaluate(async () => {
+      const { takeRoom, rememberRoom } = await import('/src/ui/install.js');
+      history.replaceState(null, '', '/?room=BCDF&screen=Blue+Mac');
+      rememberRoom('BCDF');
+      history.replaceState(null, '', '/?install=standalone');
+      const link = await takeRoom();
+      return { link, consumed: !localStorage.getItem('bk-room') && !document.cookie.includes('bk-room=') };
+    });
+    ok(got.link?.room === 'BCDF' && got.link.screen === 'Blue Mac' && got.consumed, 'a QR handoff preserves the target screen locally once');
+    await clean(c, 'installed room QR');
   }
   // pasting, a room that cannot be joined, and rooms nearby
   {
@@ -177,7 +357,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const got = []; for (const [t] of said) got.push(await read(t));
     ok(got.join() === said.map(x => x[1]).join(), 'a room in a pasted message: ' + got.join());
     await paste('Race me: https://billionaire-kart.okgodoit.com/r/BCDF?i=abcdefgh'); await wait(page, 500);
-    ok((await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'pasted on the main menu: it joins');
+    ok((await sent(page)).some(m => m.t === 'preview' && m.code === 'BCDF'), 'pasting on the main menu previews the invitation');
     for (const [code, want] of [['no_room', 'That room has closed|Open your own room,Back'], ['full', 'That room is full|Watch instead,Open your own room,Back'], ['version', 'That room is on a different version of the game|Try again,Open your own room,Back']]) {
       await page.evaluate(() => BK.app.online.join('BCDF')); await err(code); await wait(page, 200);
       ok(await heading() === 'onlineNoRoom|' + want, `${code}, after a link, a paste, or a room nearby: ${await heading()}`);
@@ -186,16 +366,23 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
         ok((await sent(page)).some(m => m.t === 'watch' && m.code === 'BCDF'), 'a full room can still be watched by code');
       }
     }
-    await sent(page); await page.locator('.ol-state .btn', { hasText: 'Open your own room' }).click(); await wait(page, 100);
-    ok((await sent(page)).some(m => m.t === 'create'), 'and a room of one’s own opens from there');
-    await page.evaluate(() => { const O = BK.app.online; O.joining = null; O.show('onlineJoin'); }); await wait(page, 200);
+    await sent(page);
+    await page.locator('.ol-state .btn', { hasText: 'Try again' }).click();
+    ok((await sent(page)).some(m => m.t === 'preview' && m.code === 'BCDF'), 'retry checks the private invitation again before taking a seat');
+    await err('no_room');
+    await page.evaluate(() => { BK.app.checkOnline = async () => 'ok'; });
+    await page.locator('.ol-state .btn', { hasText: 'Open your own room' }).click();
+    await page.waitForFunction(() => __sent.some(m => m.t === 'create'));
+    ok((await at(page)).screen === 'privateRoom' && (await sent(page)).some(m => m.t === 'create' && m.unified && m.rules.mode === 'single'),
+      'a closed invitation can open a private Quick Race in Players');
+    await page.evaluate(() => { const O = BK.app.online; O.leaveRoom(); O.leaving = false; O.show('onlineJoin'); }); await wait(page, 200);
     await paste('QKKN'); await wait(page, 100);
     const boxes = () => page.evaluate(() => [...document.querySelectorAll('.ol-box')].map(b => b.textContent).join('') + '|' + document.querySelector('.ol-err').textContent);
-    ok(await boxes() === 'QKKN|' && (await sent(page)).some(m => m.t === 'join' && m.code === 'QKKN'), 'pasted on the Join screen: it fills the boxes and joins');
+    ok(await boxes() === 'QKKN|' && (await sent(page)).some(m => m.t === 'preview' && m.code === 'QKKN'), 'pasting on the Join screen fills the boxes and previews the invitation');
     await err('no_room'); ok(await boxes() === 'QKKN|No room has that code.', 'a wrong code there says so beside the boxes');
     await page.evaluate(() => BK.app.menus.open('onlineJoin', { controller: true }));
     await paste('QKKN');
-    ok(await boxes() === '|' && !(await sent(page)).some(m => m.t === 'join'), 'a room pasted on the controller keypad cannot pair a phone');
+    ok(await boxes() === '|' && !(await sent(page)).some(m => ['preview', 'join'].includes(m.t)), 'a room pasted on the controller keypad cannot pair a phone');
     // rooms nearby
     await page.evaluate(() => BK.app.online.show('online')); await wait(page, 200);
     ok((await sent(page)).filter(m => m.t === 'near').at(-1)?.look === true, 'nearby: the Online screen looks');

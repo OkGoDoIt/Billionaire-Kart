@@ -49,6 +49,8 @@ public sealed class Connection(WebSocket ws, PlayerInfo player, ILogger log, str
     public string? Network { get; } = network;
     /// <summary>It shows a list of the rooms near it now, and what it was last told of them.</summary>
     public bool LooksNear { get; set; }
+    public bool SupportsKnocks { get; set; }
+    internal volatile Room? Knocked;
     public string? NearTold { get; set; }
     /// <summary>The race version its hello named ("" from a page that names none). It cannot change without a new page.</summary>
     public string Version { get; set; } = "";

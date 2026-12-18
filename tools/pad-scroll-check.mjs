@@ -128,6 +128,112 @@ for (const size of SIZES) {
       log.push(`${label}: last row in view after ${downs} down, first row back after ${ups} up`);
     } catch (e) { fails.push(`${label}: ${e.message.split('\n')[0]}`); }
   }
+  // A short landscape roster mixes editable and read-only cards. The
+  // controller must reach every driver without clicking a scroll control.
+  if (sizeName === 'phone') {
+    await page.setViewportSize({ width:568, height:320 });
+    await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      A.flow = { mode:'vs', privatePlay:true, players:1, devices:['pad0'], racers:['zuck'] };
+      O.me = { id:1 };
+      O.localDevices.set('p1','pad0');
+      const members = window.__content.RACERS.slice(0,8).map((r, i) => {
+        const id = i + 1, screen = i < 3 ? 1 : i < 7 ? 4 : 8;
+        O.names.set(id, {name:'Driver ' + id});
+        return {id, screen, racer:r.id, connected:true, kind:id===1?'Mac':id===4?'TV':'phone',
+          label:id===1?'Blue Mac':id===4?'Gold TV':null};
+      });
+      O.room = {unified:true, code:'RQST', phase:'lobby', rules:{mode:'single'}, members};
+      A.menus.open('privateRoom');
+      O.near.knock({ id:'friend', label:'Jordan' });
+    });
+    await page.waitForTimeout(850);
+    const list = page.locator('.pr-roster');
+    const atTop = () => list.evaluate(e => e.scrollTop <= 1);
+    const atBottom = () => list.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop <= 1);
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-start.png')});
+    for (let i=0; i<6 && !(await atBottom()); i++) await press(13);
+    if (!await atBottom()) fails.push('Players: D-pad down never reached the last racer');
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-end.png')});
+    for (let i=0; i<6 && !(await atTop()); i++) await press(12);
+    if (!await atTop()) fails.push('Players: D-pad up never returned to the first racer');
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(450);
+    if (!await atBottom() && await atTop()) fails.push('Players: keyboard did not scroll the roster');
+    await page.keyboard.press('ArrowUp'); await page.waitForTimeout(450);
+    if (!await atTop()) fails.push('Players: keyboard did not scroll back up');
+    await list.hover(); await page.mouse.wheel(0,500); await page.waitForTimeout(450);
+    if (!await atBottom()) fails.push('Players: wheel never reached the last racer');
+    log.push('Players: D-pad, keyboard, and scroll wheel exercised');
+
+    // With the request resolved and three people driving independently,
+    // spare height should not let the larger type split a word in half.
+    await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      O.near.knock({ id:'friend', status:'accepted' });
+      O.room.members = O.room.members.slice(0,3).map(m => ({ ...m, screen:m.id, kind:'phone' }));
+      ['Corporate Billionaire #9999', 'Self-Made Billionaire #9999', 'Leveraged Billionaire #9999']
+        .forEach((name,i) => O.names.set(i+1,{name}));
+      A.menus.open('privateRoom', {guest:true}, {replace:true});
+    });
+    await page.waitForTimeout(500);
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-preset.png')});
+    const whole = await list.evaluate(el => {
+      const names = [...el.querySelectorAll('.pr-pane strong')];
+      return names.length === 3 && el.scrollHeight <= el.clientHeight + 1 && names.every(e => {
+        const r = document.createRange();
+        r.selectNodeContents(e.firstChild);
+        for (const word of e.textContent.matchAll(/[a-z]+/gi)) {
+          r.setStart(e.firstChild, word.index);
+          r.setEnd(e.firstChild, word.index + word[0].length);
+          if (r.getClientRects().length > 1) return false;
+        }
+        return true;
+      });
+    });
+    if (!whole) fails.push('Players: long preset names break inside a word or require scrolling');
+
+    // Every distribution of up to eight drivers, changing which group is
+    // using this screen. Remote group order doesn't change the seat counts.
+    const layouts = await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      const groups = (n, max = 4) => n === 0 ? [[]] : Array.from({length:Math.min(n,max)}, (_,i) =>
+        groups(n-i-1,i+1).map(rest => [i+1,...rest])).flat();
+      const kinds = ['phone','iPad','Mac','TV','tablet','phone','PC','TV'];
+      const colors = ['Blue','Green','Gold','Red','Purple','Pink','Silver','Orange'];
+      const errors = [];
+      let count = 0;
+      for (let n = 1; n <= 8; n++) for (const seats of groups(n)) for (const here of new Set(seats)) {
+        const sizes = seats.slice();
+        sizes.splice(sizes.indexOf(here),1);
+        sizes.unshift(here);
+        const members = [];
+        for (const [i,size] of sizes.entries()) {
+          const screen = members.length + 1, kind = kinds[i];
+          for (let j=0; j<size; j++) {
+            const id = members.length + 1;
+            O.names.set(id, {name:'Driver ' + id});
+            members.push({id, screen, kind:j ? 'phone' : kind, racer:window.__content.RACERS[id-1].id,
+              connected:true, label:colors[i] + ' ' + kind});
+          }
+        }
+        O.room.members = members;
+        A.menus.screen.onRoom(O.room);
+        const roster = document.querySelector('.pr-roster');
+        const cards = [...roster.querySelectorAll('.pr-pane')];
+        const labels = roster.querySelectorAll('.pr-label.named');
+        const withIndividuals = sizes.some(n => n > 1) && sizes.slice(1).includes(1);
+        if (!!roster.querySelector('.pr-others') !== withIndividuals) errors.push('group ' + sizes.join('+'));
+        if (cards.length !== n || new Set(cards.map(c => c.dataset.id)).size !== n ||
+            labels.length !== sizes.filter(s => s > 1).length ||
+            roster.scrollWidth > roster.clientWidth + 1 || cards.some(c => c.scrollWidth > c.clientWidth + 1))
+          errors.push(sizes.join('+'));
+        count++;
+      }
+      return { count, errors };
+    });
+    if (layouts.errors.length) fails.push('Players: missing or overflowing seats in ' + layouts.errors.join(', '));
+    log.push('Players: checked ' + layouts.count + ' screen arrangements');
+  }
   if (errors.length) fails.push(`${sizeName}: page errors: ${[...new Set(errors)].join(' | ')}`);
   await ctx.close();
 }

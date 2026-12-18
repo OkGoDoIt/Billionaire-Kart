@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Draws the Android TV banner (res/drawable-xhdpi/banner.png 320x180, res/drawable-xxxhdpi/banner.png 640x360) from
-   the game's own art: the app icon on the left, the title screen's logo (styles/menu.css .logo) on the right, on the
+   the game's own art: the app icon on the left, the title screen's logo (styles/menu-parts.css .logo) on the right, on the
    icon's own blue-to-purple. Run from the repository root after the icon or the logo changes:
      node apps/android/tools/make-banner.mjs            (BK_CHROMIUM=<path> to use a particular Chromium build)
    Needs the repository's Playwright; then `sips -z 180 320` makes the xhdpi copy from the 640x360 one (macOS).
@@ -17,7 +17,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const res = path.join(root, 'apps/android/app/src/main/res');
 const f = p => 'file://' + path.join(root, p);
 const html = `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="${f('styles/main.css')}"><link rel="stylesheet" href="${f('styles/menu.css')}">
+<link rel="stylesheet" href="${f('styles/main.css')}"><link rel="stylesheet" href="${f('styles/menu-parts.css')}">
 <style>
 html,body{margin:0;width:320px;height:180px;overflow:hidden}
 .b{position:relative;width:320px;height:180px;overflow:hidden;--u:2.25px;background:linear-gradient(170deg,#096cfc 0%,#4d5cfc 50%,#9a2cfd 100%)}

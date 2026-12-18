@@ -72,7 +72,7 @@ public static class Story
             if (Num(start, "cc") is double cc) facts.Add($"{cc:0}cc");
             if (online) facts.Add(Num(start, "humans") is > 1 and var people ? $"online with {people - 1:0} other{(people > 2 ? "s" : "")}" : "online");
             else if (trial) facts.Add("Time Trial");
-            else if (Str(start, "level") is { } level) facts.Add(Dimension.ByKey["level"].NameOf(level) + " CPUs");
+            else if (Str(start, "level") is { } level) facts.Add(Dimension.ByKey["level"].NameOf(level) + " AI racers");
             if (!over) { Add(at, $"Left in the middle of a race at {track}", "bad", List(facts, " · "), id); return; }
             if (Num(end, "time") is double time) facts.Add(Clock(time));
             if (Num(end, "rescues") is >= 1 and var falls) facts.Add(falls == 1 ? "1 fall" : $"{falls:0} falls");

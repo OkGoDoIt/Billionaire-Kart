@@ -157,7 +157,8 @@ try {
   await press(A, '.back'); await waitScreen(A, 'online');
 
   const openFriends = async () => {
-    await press(A, '.ol-modes .btn.c4');
+    // Legacy rooms remain available to older clients and party links. The hub now offers public races.
+    await A.evaluate(() => BK.app.online.create());
     await waitScreen(A, 'onlineRoom');
     return A.evaluate(() => BK.app.online.room.code);
   };

@@ -7,6 +7,14 @@ const GAP = 8, NO_KEYBOARD_MS = 1200;
     reason to scroll the page itself. Returns { release() }. */
 export function keepInView(field, row) {
   const screen = field.closest('.menu-screen'), stage = document.getElementById('stage');
+  // the mouse passing over a button moves the menu's focus there: not away from a field
+  const still = e => { if (document.activeElement === field) e.stopPropagation(); };
+  screen.addEventListener('pointermove', still);
+  // A dedicated editor sizes itself to the visible area in CSS. Only the
+  // older inline row needs the scroll spacer and an estimated starting point.
+  if (screen.classList.contains('screen-privateName')) {
+    return { release() { screen.removeEventListener('pointermove', still); } };
+  }
   const was = screen.scrollTop, touch = matchMedia('(pointer: coarse)').matches;
   const room = Object.assign(document.createElement('div'), { className: 'typing-room' });   // something to scroll by, however short the screen
   let guessing = touch;
@@ -26,10 +34,7 @@ export function keepInView(field, row) {
   const back = () => { room.remove(); screen.scrollTop = was; };
   // (Android can put its keyboard away and leave the field as it is)
   const moved = () => { if (covered()) { guessing = false; place(); } else if (!guessing) back(); };
-  // the mouse passing over a button moves the menu's focus there: not away from a field
-  const still = e => { if (document.activeElement === field) e.stopPropagation(); };
   stage.addEventListener('keyboard', moved);
-  screen.addEventListener('pointermove', still);
   const sizes = new ResizeObserver(() => requestAnimationFrame(() => room.isConnected && place()));
   for (const part of screen.children) sizes.observe(part);
   // a tablet with a keyboard of its own: nothing is covered after all

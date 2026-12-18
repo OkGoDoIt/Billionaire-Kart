@@ -45,8 +45,13 @@ export class WatchPanel {
         this.cardKey = key; this.cardDriver = target.who;
         if ($.face.dataset.src !== target.kart.racer.portrait) { $.face.src = $.face.dataset.src = target.kart.racer.portrait; }
         this.card.style.setProperty('--wc', target.who.color);
-        $.label.textContent = target.me ? 'Your kart' : 'Watching';
-        $.name.innerHTML = target.me ? 'You' : nameHtml(target.who, true);
+        if (state.privateRace && target.me) {
+          $.label.textContent = target.who.first;
+          $.name.textContent = target.kart.racer.name;
+        } else {
+          $.label.textContent = target.me ? 'Your kart' : 'Watching';
+          $.name.innerHTML = target.me ? 'You' : nameHtml(target.who, true);
+        }
         $.line.innerHTML = line;
       }
     }
@@ -57,10 +62,11 @@ export class WatchPanel {
       const shape = rows.map(r => `${r.kart.slot}${r.finished ? 'f' : ''}${r === target ? 'w' : ''}${r.who.symbol}${r.who.first}${r.who.second}`).join(',');
       if (shape !== this.shape) {
         this.shape = shape;
+        this.list.classList.toggle('wa-private', !!state.privateRace);
         this.list.replaceChildren(...rows.map((r, i) => {
           const li = el('li', 'wa-row' + (r.finished ? ' done' : '') + (r === target ? ' on' : '') + (r.me ? ' me' : ''));
           li.dataset.i = i; li.style.setProperty('--wc', r.who.color); li.style.setProperty('--laps', r.laps);
-          li.innerHTML = `<i class="wa-rank"></i><img alt="" src="${esc(r.kart.racer.portrait)}"><b>${r.me ? 'You' : nameHtml(r.who, true)}</b>`
+          li.innerHTML = `<i class="wa-rank"></i><img alt="" src="${esc(r.kart.racer.portrait)}"><b>${r.me && !state.privateRace ? 'You' : nameHtml(r.who, true)}</b>`
             + (r.finished ? `<span class="wa-time"></span>` : `<span class="wa-bar"><i></i><em></em></span>`);
           return li;
         }));

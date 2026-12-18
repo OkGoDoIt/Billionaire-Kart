@@ -22,7 +22,7 @@ const RACE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'race' && CHECKS[a.id]).map
 const ONLINE_ROWS = ACHIEVEMENTS.filter(a => a.src === 'online').map(a => a.id);
 /* screens that belong to one way of playing: the app hears which (app.state mode). A new screen in a flow
    (src/ui/menus.js) belongs in this list too, or its app.state has no mode. */
-const FLOW_SCREENS = new Set(['players', 'join', 'localName', 'phones', 'racers', 'setup', 'cups', 'tracks', 'flick', 'results', 'cupResults']);
+const FLOW_SCREENS = new Set(['players', 'privateRoom', 'privateInputs', 'privatePlayer', 'privateName', 'privateScreens', 'localName', 'join', 'phones', 'racers', 'setup', 'cups', 'tracks', 'flick', 'results', 'cupResults']);
 const FLOW_MODE = { gp: 'grandprix', vs: 'quick', timetrial: 'timetrial', online: 'online' };
 
 /** One per game (app.services, P.services). */
@@ -232,16 +232,14 @@ export class Services {
   _mode(screen) {
     const A = this.app, s = A.session && !A.attract ? A.session : null;
     if (s) return s.net ? 'online' : A.gp ? 'grandprix' : s.config.mode === 'timetrial' ? 'timetrial' : 'quick';
-    if (screen.startsWith('online')) return 'online';
+    if (screen.startsWith('online') || A.online?.room?.unified) return 'online';
     return FLOW_SCREENS.has(screen) ? FLOW_MODE[A.flow?.mode] : undefined;
   }
-  /** The room the player is in: joinable when it is a friends' room with space; its code only then. Space is
-      measured against 8, the most the server ever allows; the room does not say its own cap (the admin setting
-      MaxMembersPerRoom, 1 to 8), so under a lower setting a full room can read as joinable and a join is refused. */
+  /** The server accounts for room limits, reserved karts, and display-only devices. */
   _room() {
     const o = this.app.online, room = o?.room;
     if (!room || !o.mine?.(room)) return null;
-    const joinable = !room.public && Array.isArray(room.members) && room.members.length < 8;
+    const joinable = !room.public && Array.isArray(room.members) && !(room.full ?? (room.members.length >= (room.capacity || 8)));
     return joinable ? { joinable, code: String(room.code) } : { joinable };
   }
 }

@@ -42,6 +42,10 @@ public static class InviteApi
 
         var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
         var sent = LinkPage.SentCode(ctx.Request);
+        // The scanned screen is a hint. The game resolves it against the current private roster.
+        var screen = ctx.Request.Query["screen"].ToString();
+        var hint = screen.Length is > 0 and <= 40 && screen.All(c => char.IsAsciiLetterOrDigit(c) || c == ' ')
+            ? "&screen=" + Uri.EscapeDataString(screen) : "";
         ctx.Response.Headers.CacheControl = "no-cache";
         return Results.Content(new LinkPage
         {
@@ -54,7 +58,7 @@ public static class InviteApi
             },
             Description = invite == null ? "Open one of your own in Billionaire Kart." : invite.Public ? $"Race in room {code}. Anyone can join." : $"Join room {code} in Billionaire Kart.",
             Image = origin + (drawn ? $"/r/{code}.jpg?v={InviteCard.Version(code, invite!.Name!, invite.Racer)}" : PlainPicture),
-            Game = $"/play?room={code}{(sent != null ? "&i=" + sent : "")}",
+            Game = $"/play?room={code}{hint}{(sent != null ? "&i=" + sent : "")}",
             Button = invite != null ? "Join the race" : "Play now",
             Redirect = !previewer,
         }.Html(), "text/html; charset=utf-8");

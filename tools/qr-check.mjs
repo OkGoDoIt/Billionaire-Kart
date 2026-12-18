@@ -155,9 +155,9 @@ try {
       assert.equal(await page.evaluate(() => released() && state.scanning === false), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-after.png') });
       await press();
-      await page.evaluate(() => feed(location.origin + '/r/BCDF?i=abcdefghij'));
+      await page.evaluate(() => feed(location.origin + '/r/BCDF?screen=04AC13BD02&i=abcdefghij'));
       await page.waitForFunction(() => taken.length > 0);
-      assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF');
+      assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF 04AC13BD02');
       if (form === 'phone') await page.evaluate(edgeCases);
       else {
         await press();
@@ -215,7 +215,7 @@ async function install() {
   }
   const O = A.online = new Online(A);
   await O.css;
-  O.join = c => taken.push('join ' + c);
+  O.preview = (c, hint) => taken.push('join ' + c + (hint ? ' ' + hint : ''));
   O.watch = c => taken.push('watch ' + c);
   const mount = async params => { M.reset('onlineJoin', params); await new Promise(r => setTimeout(r, 100)); };
   Object.assign(window, { pending, streams, taken, video, scanning, released, press, feed, mount });
@@ -236,7 +236,6 @@ async function edgeCases() {
     await until(() => taken.length, url);
     check(taken.shift() === result && released(), result);
   }
-  A.openPad = original;
   await mount({ scan: true });
   const late = pending.shift();
   press(); press();
@@ -280,8 +279,9 @@ async function edgeCases() {
   track.stop(); track.dispatchEvent(new Event('ended'));
   await until(() => pending.length, 'retry ended');
   feed(location.origin + '/pad/#LMNP');
-  await until(() => document.querySelector('.ol-err').textContent.includes('Controller code'), 'wrong type');
-  press();
+  await until(() => taken.length, 'controller QR from general join');
+  check(taken.shift() === 'pad LMNP' && released(), 'controller code goes directly to the pad');
+  A.openPad = original;
   window.hang = true; press(); feed();
   await until(() => !scanning(), 'silent worker');
   window.hang = false;

@@ -404,7 +404,8 @@ export class Hud {
    it is the board, with the running order beside the map. With no empty cell it is the hub: just the map and the
    clock, small, where the panes meet (splitlayout.js fieldHub), as Mario Kart puts its one map mid-screen. */
 export class FieldBoard {
-  constructor(parent, race, who = whoIs) {
+  constructor(parent, race, who = whoIs, panes = race.players) {
+    this.panes = panes;
     this.race = race; this.t = 0; this.order = ''; this.clockT = -1; this.size = 0;
     const root = this.root = el('div', 'board hidden');
     const canvas = this.canvas = el('canvas', 'board-map');
@@ -475,8 +476,8 @@ export class FieldBoard {
     this.t -= dt; if (this.t > 0 || !(this.rect || this.hub)) return; this.t = 0.05;
     const race = this.race, order = race.order;
     // the race clock; once every player on this screen is home it stops on the last of their times
-    const done = race.players.length && race.players.every(k => k.finished);
-    const time = done ? Math.max(...race.players.map(k => k.finishTime)) : race.time, tt = Math.round(time * 10);
+    const done = this.panes.length && this.panes.every(k => k.finished);
+    const time = done ? Math.max(...this.panes.map(k => k.finishTime)) : race.time, tt = Math.round(time * 10);
     if (tt !== this.clockT) { this.clockT = tt; this.clock.textContent = fmtTime(time); }
     const sig = order.map(k => race.net && k.finished ? k.id + 'f' : k.id).join();
     if (sig !== this.order) { this.order = sig; order.forEach((k, i) => { const r = this.rows.get(k); if (r) { r.li.style.order = i; r.rank.textContent = race.net && k.finished ? '–' : i + 1; } }); }

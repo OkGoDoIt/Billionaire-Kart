@@ -728,6 +728,15 @@ const USE_SOUND = { leak: 'leak', pinkslip: 'lob', subpoena: 'serve', subpoena3:
 /* Synthesized versions of every effect, used until a generated sample exists (and as a fallback offline). */
 const SYNTH = {
   ui_move: a => a.tone({ type: 'triangle', f: 660, f1: 880, dur: 0.06, vol: 0.12 }),
+  // Short, then long. The two reeds bend together like a toy horn.
+  ui_honk: (a, v) => {
+    for (const [delay, dur] of [[0, .22], [.19, .43]]) {
+      for (const f of [392, 494]) {
+        a.tone({ type:'triangle', f, f1:f * .91, dur, delay, attack:.016, vol:.22 * v });
+        a.tone({ type:'square', f, f1:f * .91, dur, delay, attack:.016, vol:.045 * v });
+      }
+    }
+  },
   ui_select: a => { a.tone({ type: 'triangle', f: 660, dur: 0.08, vol: 0.16 }); a.tone({ type: 'triangle', f: 990, dur: 0.14, vol: 0.16, delay: 0.07 }); },
   // checker wipe: a rising rush as the tiles flip in, a softer falling one as they flip away
   wipe_cover: a => { a.noise({ dur: 0.32, vol: 0.13, type: 'bandpass', f: 500, f1: 3200, q: 1.2, attack: 0.05 }); a.tone({ type: 'triangle', f: 220, f1: 520, dur: 0.28, vol: 0.05, attack: 0.04 }); },

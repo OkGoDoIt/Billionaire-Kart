@@ -116,7 +116,9 @@ try {
   execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('createdb', [DB]);
   await startServer();
-  browser = await launchBrowser();
+  // The quick checks read controller layouts and input. On software GL, drawing the TV's 3D
+  // scene can take longer than a button press. Keep drawing for pictures and latency measurements.
+  browser = await launchBrowser({ draw: !QUICK || args.includes('--shots') });
   if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
   safari = await webkit.launch().catch(() => null);
   if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });
@@ -134,11 +136,19 @@ try {
   await title();
   ok(await tv.evaluate(() => !BK.app.input.phones && !performance.getEntriesByType('resource').some(e => /\/src\/pad\//.test(e.name))), 'a game nobody pairs a phone with loads nothing for phones');
   const screen = () => tv.evaluate(() => BK.app.menus.screen?.spec.name || null), on = (name, ms) => until(tv, n => BK.app.menus.screen?.spec.name === n, name, ms);
-  /** Quick Race, then this many players, as a player gets there. */
-  const join4 = async n => { await tv.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, cc: 100, level: 'easy' }; A.menus.reset('main'); A.menus.open('players'); }); await sleep(150); await tv.evaluate(n => document.querySelectorAll('.pcount')[n - 1].click(), n); return on('join'); };
+  // The legacy controller link is also used to reclaim local seats when resuming a cup.
+  // Exercise its protocol here. The private room entry is covered by private-check.mjs.
+  const join4 = async n => {
+    await tv.evaluate(n => {
+      const A = BK.app;
+      A.flow = { mode:'vs', players:n, cc:100, level:'easy' };
+      A.menus.reset('main'); A.menus.open('join',{n});
+    }, n);
+    return on('join');
+  };
   await until(tv, () => BK.app.onlineState === 'ok');
   ok(await tv.evaluate(() => {
-    const A = BK.app, look = state => { A.onlineState = state; A.flow = { mode: 'vs', players: 1 }; A.menus.reset('main'); A.onlineState = state; A.menus.open('players'); return [!document.querySelector('.pj-with').hidden, (A.menus.open('join', { n: 2 }), !!document.querySelector('.join-list'))]; };
+    const A = BK.app, look = state => { A.onlineState = state; A.flow = { mode: 'vs', players: 1 }; A.menus.reset('main'); A.onlineState = state; A.menus.open('options'); return [!!document.querySelector('.pj-pair'), state === 'down' && (A.menus.open('join', { n: 2 }), !!document.querySelector('.join-list'))]; };
     const down = look('down'), up = look('ok'); A.onlineState = 'ok'; return !down[0] && down[1] && up[0] && !up[1];
   }), 'with no connection to the server there is no phone choice, and controllers join as before');
   await join4(2);
@@ -461,22 +471,25 @@ try {
   await E.evaluate(c => BKPad.join(c), again);
   ok(await E.ended('no_code'), 'and the code no longer works');
 
-  // Pairing from the main menu gives the phone control of the existing player before a mode is chosen.
+  // Pairing from Options gives the phone control of the existing player before a mode is chosen.
   await tv.evaluate(() => BK.app.quitToMenu()); await on('main');
-  await tv.locator('.pj-controller').click();
+  await tv.locator('.main-nav .row .btn').filter({ hasText:'Options' }).click();
+  await tv.locator('.pj-pair').click();
+  await tv.locator('.pj-options .btn').last().click();
   await tv.waitForSelector('.pj-qr svg');
   const single = await tv.evaluate(() => BK.app.input.phones.code);
   await E.route('**/version.txt', route => route.fulfill({ body: 'development' })); // packaged by build-site
   await E.goto(E.net.url + 'play?q=low');
   await until(E, () => window.BK?.app?.onlineState === 'ok' && ['main', 'title'].includes(BK.app.menus.screen?.spec.name), null, 120000);
   await E.evaluate(() => BK.app.menus.reset('main'));
-  await E.locator('.pj-controller').click();
+  await E.locator('.main-nav .row .btn').filter({ hasText:'Options' }).click();
+  await E.locator('.pj-pair').click();
   await E.locator('.pj-options .btn').first().click();
   for (const key of single) await E.locator('.ol-key').filter({ hasText: key }).first().click();
   await E.waitForSelector('.pad.nav');
   ok(await on('main') && await tv.evaluate(() => BK.app.flow.players === 1 && BK.app.input.phones.ids().length === 1), 'the phone in the app operates the main menu without adding a player');
   await E.locator('.pad-ok').click();
-  ok(await on('players'), 'the paired phone can pick a mode');
+  ok(await on('cups'), 'the paired phone can pick Grand Prix directly');
   await tv.evaluate(() => BK.app.input.phones.close());
   await E.ended('ended');
   // The web host can change its roster and item boxes while an installed app stays on its own edition.

@@ -77,13 +77,19 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     await clean(d, 'cup, after');
 
     // The same race 2, with the tablet itself as player 2. No phone pairing server on this visit.
-    const key = KEY + ':cup', local = { ...copy, [key]: JSON.stringify({ ...JSON.parse(copy[key]), devices: ['pad0', 'touch'] }) };
+    const key = KEY + ':cup', local = { ...copy, [key]: JSON.stringify({ ...JSON.parse(copy[key]), devices: ['pad0', 'touch'], privateSeats: [0, 2] }) };
     const tablet = await open({ phone: true, viewport: { width: 1024, height: 768 }, shell: { form: 'tablet', os: 'ipados' }, init: pads, local }), t = tablet.page;
     await t.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120000 });
     await t.locator('.screen-title').tap();
     await t.evaluate(() => window.__pad(0, 'Xbox Wireless Controller'));
     await t.locator('.cup-on').tap();
     ok(await on(t, 'join') && await t.evaluate(() => !BK.app.canPair() && !BK.app._phones && BK.app.flow.devices.join() === 'pad0,touch'), 'cup offline: a controller and touch keep their seats without opening phone pairing');
+    // Player 2 used to be in seat 3, before another player left the cup.
+    await t.locator('.pj-seat.in').nth(1).tap();
+    await t.getByLabel('Your name', { exact: true }).fill('Jules');
+    await t.locator('.ol-name-btn').tap();
+    await t.waitForFunction(() => BK.app.menus.screen.spec.name === 'join');
+    ok(await t.evaluate(() => BK.app.save.data.racerNames.private[2] === 'Jules' && BK.app.playerName(1) === 'Jules'), 'cup offline: edit the returning player’s private nickname in the original seat');
     const touch = t.locator('.pj-foot .small').first();
     await touch.tap();
     ok(await t.evaluate(() => BK.app.flow.devices.join() === 'pad0,'), 'cup offline: the touch player can sit out');
@@ -145,7 +151,13 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     const named = {};
     for (const [what, id, family] of [['xbox', 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'], ['switch', 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'], ['deck', 'Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', 'deck'], ['dualsense', 'Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', 'ps']]) {
       await page.evaluate(id => window.__pad(0, id), id); await deliver(page, 'pads.changed', { pads: family ? [{ slot: 0, name: 'Microsoft X-Box 360 pad 0', family }] : [] }); await wait(page, 150);
-      named[what] = await page.evaluate(() => { const M = BK.app.menus; M.reset('main'); M.open('pad'); return new Promise(r => setTimeout(() => r([...document.querySelectorAll('.bind-name')].slice(0, 4).map(e => e.textContent).join() + ' ' + [...document.querySelectorAll('.pad-svg .tx')].map(e => e.textContent).join('')), 250)); });
+      // Check the first paint, before the input loop has a chance to repair the diagram.
+      named[what] = await page.evaluate(() => {
+        const M = BK.app.menus;
+        M.reset('main'); M.open('pad');
+        return [...document.querySelectorAll('.bind-name')].slice(0, 4).map(e => e.textContent).join() +
+          ' ' + [...document.querySelectorAll('.pad-svg .tx')].map(e => e.textContent).join('');
+      });
     }
     ok(named.xbox === 'A,B,RB,LB YXBA' && named.switch === 'B,A,R,L XYAB' && named.deck === 'A,B,R1,L1 YXBA' && named.dualsense.startsWith('Cross,Circle,R1,L1'), 'controllers: the names printed on each: ' + JSON.stringify(named));
     // Steam shows each controller twice: one press counts once, and only while its double is there
@@ -183,14 +195,14 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
   // sharing a result: a computer can copy the picture, a TV and a Deck show the link for a phone, a phone shares as ever
   const results = page => page.evaluate(async () => {
     const { RACERS } = await import('/src/content/racers.js'), { TRACKS } = await import('/src/content/tracks.js'), A = BK.app; A.onlineState = 'ok';
-    A.flow = { mode: 'vs', players: 1, racers: ['elon'], devices: ['any'], cc: 100 };
+    A.flow = { mode: 'vs', privatePlay: true, players: 1, racers: ['elon'], devices: ['any'], cc: 100 };
     const kart = { lapTimes: [40, 39, 41] }, rows = RACERS.slice(0, 8).map((racer, i) => ({ kart, racer, rank: i + 1, time: 120 + i, bestLap: 39, points: 0, isPlayer: !i, playerIndex: i ? -1 : 0, estimated: false, stats: {} }));
     A.menus.reset('results', { results: rows, gp: null, track: TRACKS[0], records: null, best: 1 });
     return [...document.querySelectorAll('.foot .btn')].map(b => b.textContent);
   });
   {
     const c = await open({ quiet: true, init: () => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async items => { const b = await items[0].getType('image/png'); window.__copied = [b.type, b.size]; }, writeText: async () => {} } }); } }), { page } = c;
-    const labels = await results(page); ok(labels.join() === 'Race again,Share,Copy picture,Change track,Main menu', 'a computer: ' + labels.join());
+    const labels = await results(page); ok(labels.join() === 'Next race,Add players,Replay track,Change racer,Race rules,Share,Copy picture,Main menu', 'a computer: ' + labels.join());
     await wait(page, 800); await page.evaluate(() => [...document.querySelectorAll('.foot .btn')].find(b => b.textContent === 'Copy picture').click());
     ok(await page.waitForFunction(() => window.__copied && /Picture copied/.test(document.querySelector('.foot').textContent), null, { timeout: 15000 }).then(() => true, () => false) && await page.evaluate(() => window.__copied[0] === 'image/png' && window.__copied[1] > 50000), 'Copy picture puts the card on the clipboard: ' + JSON.stringify(await page.evaluate(() => window.__copied)));
     await clean(c, 'copy picture');
@@ -198,7 +210,7 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
   }
   for (const form of ['tv', 'handheld']) {
     const c = await open({ quiet: true, shell: { form, platform: form === 'tv' ? 'android' : 'linux', os: form === 'tv' ? 'android' : 'linux', caps: ['store', 'links'], mode: 'bundled' } }), { page } = c;
-    const labels = await results(page); ok(labels.join().startsWith('Race again,Share,Change track,Main menu'), `${form}: ` + labels.join());
+    const labels = await results(page); ok(labels.join().startsWith('Next race,Add players,Replay track,Change racer,Race rules,Share,Main menu'), `${form}: ` + labels.join());
     await wait(page, 500); await page.evaluate(() => { const b = [...document.querySelectorAll('.foot .btn')].find(b => b.textContent === 'Share'); BK.app.menus.focus(b); b.click(); });
     const shown = await page.waitForFunction(() => { const r = document.querySelector('.qr-big svg')?.getBoundingClientRect(); return r && r.height > innerHeight * 0.5; }, null, { timeout: 10000 }).then(() => true, () => false);
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await wait(page, 150);
@@ -215,7 +227,7 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     const small = await page.evaluate(async () => {
       await document.fonts.ready; const A = BK.app, M = A.menus, out = [], ctx = document.createElement('canvas').getContext('2d');
       A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 100, level: 'normal' };
-      for (const [name, params] of [['main'], ['players'], ['join', { n: 4 }], ['racers', { player: 0 }], ['setup'], ['cups'], ['tracks'], ['options'], ['howto'], ['items'], ['records'], ['keyboard'], ['pad'], ['quit']]) {
+      for (const [name, params] of [['main'], ['privateRoom'], ['privateInputs'], ['join', { n: 4 }], ['racers', { player: 0 }], ['setup'], ['cups'], ['tracks'], ['options'], ['howto'], ['items'], ['records'], ['keyboard'], ['pad'], ['quit']]) {
         M.reset(name, params); await new Promise(r => setTimeout(r, 60));
         const walk = document.createTreeWalker(M.screen.el, NodeFilter.SHOW_TEXT);
         for (let n; (n = walk.nextNode());) {

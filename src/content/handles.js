@@ -1,8 +1,5 @@
-/* Online names. A player's handle is one of these titles plus a number the server hands out
-   ("Thought Leader 4821"). The only names in public rooms and on the Rich List,
-   so there is nothing to moderate there; in a friends' room a player may type one of their own (online.js).
-   The server stores only the title's INDEX: never reorder or delete entries, only append
-   (the server accepts indexes 0 to 199; raise its limit before going past 200). */
+/* The public vocabulary. The server embeds these same three arrays (Handles.cs).
+   IDs are persistent: append titles only. Never reorder the word banks or change the pair stride. */
 export const HANDLE_TITLES = [
   'Thought Leader', 'Serial Founder', 'Angel Investor', 'Growth Hacker', 'Chief Vibes Officer',
   'Unpaid Intern', 'Stealth Founder', 'Board Observer', 'Pivot Artist', 'Disruptor',
@@ -44,12 +41,72 @@ export const HANDLE_TITLES = [
   'Hockey Stick', 'Up and to the Right', 'North Star', 'Moat', 'Flywheel',
   'Network Effect', 'Land Grab', 'Walled Garden', 'Platform Tax', 'Lock-In',
   'Surge Pricing', 'Gig Economy', 'Contractor', 'Side Hustle', 'Passive Income',
+  'Too Big to Brake','Pole Acquisition','Drift Capital','Laps of Luxury','Pit Boss',
+    'Exit Ramp','Insider Traction','Tire Tycoon','Lap Dividend','Brake Check',
+  'Hostile Takeover','Unpaid CEO','Board Hoarder','Majority Owner','Golden Handcuffs',
+    'Corner Office','Silent Partner','Founder Emeritus','Proxy Fight','Interim Genius',
+  'Write-Off Artist','Offshore Yacht','Private Terminal','Second Jet','Company Car',
+    'Yacht Money','First Class Only','Corporate Card','Self-Made Heir','Tax Dodge',
+  'Token Billionaire','GPU Landlord','Prompt Baron','Free Trial','Vibe Coder',
+    'Bot Whisperer','Agent of Chaos','Model Citizen','Infinite Compute','Training Data',
 ];
-if (HANDLE_TITLES.length !== 200 || new Set(HANDLE_TITLES).size !== 200) throw new Error('handles.js: expected 200 distinct titles, found ' + HANDLE_TITLES.length);
+export const HANDLE_FIRST = [
+  'Stealth', 'Serial', 'Angel', 'Seed', 'Solo', 'Indie', 'Early', 'Lean', 'Growth', 'Bootleg',
+  'Broke', 'Liquid', 'Offshore', 'Golden', 'Private', 'Paper', 'Tax-Free', 'Loaded', 'Cashless', 'Venture',
+  'Unpaid', 'Interim', 'Hostile', 'Silent', 'Chief', 'Senior', 'Junior', 'Acting', 'Remote', 'Corporate',
+  'Turbo', 'Nitro', 'Rapid', 'Racing', 'Drifting', 'Flat-Out', 'Late', 'Speedy', 'Reckless', 'Runaway',
+  'Nepo', 'Luxury', 'Elite', 'Posh', 'Royal', 'Self-Made', 'Famous', 'Verified', 'Legacy', 'Secret',
+  'Crypto', 'Viral', 'Cloud', 'Quantum', 'Cyber', 'AI', 'Beta', 'Virtual', 'Open', 'Digital',
+  'Feral', 'Rogue', 'Zombie', 'Mega', 'Flashy', 'Wild', 'Petty', 'Chaotic', 'Frosty', 'Shady',
+  'Insider', 'Shadow', 'Phantom', 'Shell', 'Blind', 'Hidden', 'Leveraged', 'Subprime', 'Public', 'Passive',
+  'Rebel', 'Premium', 'Infinite', 'Ultra', 'Hype', 'Peak', 'Future', 'Moonbound', 'Ten-X', 'Radical',
+  'Burnt-Out', 'Sleepy', 'Cold', 'Fasting', 'Offline', 'On-Call', 'Hybrid', 'Wired', 'Freelance', 'Weekend',
+];
+export const HANDLE_LAST = [
+  'Founder', 'Investor', 'Intern', 'CEO', 'Startup', 'Unicorn', 'Hacker', 'Disruptor', 'Scout', 'Pitch',
+  'Baron', 'Boss', 'Chair', 'Donor', 'Dropout', 'Genius', 'Guru', 'Heir', 'Mogul', 'Tycoon',
+  'Pilot', 'Racer', 'Drifter', 'Rookie', 'Driver', 'Champion', 'Kart', 'Turbojet', 'Speedster', 'Pitstop',
+  'Yacht', 'Jet', 'Bunker', 'Island', 'Mansion', 'Whale', 'Collector', 'Tourist', 'Landlord', 'Billionaire',
+  'Broker', 'Shark', 'Trader', 'Banker', 'Fund', 'Lender', 'Magnate', 'Raider', 'Buyer', 'Dealer',
+  'Bot', 'Clone', 'Coder', 'Engineer', 'Wizard', 'Glitch', 'Server', 'Algorithm', 'Model', 'Robot',
+  'Lobbyist', 'Lawyer', 'Senator', 'Mayor', 'Judge', 'King', 'Queen', 'Monarch', 'Sheriff', 'Diplomat',
+  'Visionary', 'Speaker', 'Oracle', 'Host', 'Author', 'Artist', 'Legend', 'Idol', 'Star', 'Icon',
+  'Manager', 'Recruiter', 'Assistant', 'Director', 'Analyst', 'Partner', 'Consultant', 'Advisor', 'Coach', 'Observer',
+  'Astronaut', 'Colonist', 'Martian', 'Rocket', 'Cyborg', 'Pioneer', 'Miner', 'Doomer', 'Alien', 'Captain',
+];
 
-/** "Thought Leader 4821". An unknown title index falls back to a plain word rather than breaking the screen. */
+export const words = { title: HANDLE_TITLES, first: HANDLE_FIRST, last: HANDLE_LAST };
+const PAIRS = 1000, STRIDE = 100;
+export function handleId(name) {
+  const id = HANDLE_TITLES.indexOf(name);
+  if (id >= 0) return id;
+  const [first, last, more] = name.split(' ');
+  const a = HANDLE_FIRST.indexOf(first), b = HANDLE_LAST.indexOf(last);
+  return more || a < 0 || b < 0 ? -1 : PAIRS + a * STRIDE + b;
+}
+export function handleTitle(id) {
+  if (!Number.isInteger(id)) return null;
+  if (id < PAIRS) return HANDLE_TITLES[id] || null;
+  const a = HANDLE_FIRST[Math.floor((id - PAIRS) / STRIDE)], b = HANDLE_LAST[(id - PAIRS) % STRIDE];
+  return a && b ? a + ' ' + b : null;
+}
+export function validHandle(h) {
+  const name = handleTitle(h?.title);
+  return !!name && handleId(name) === h.title && Number.isInteger(h.number) && h.number >= 1 && h.number <= 9999;
+}
 export function handleName(handle) {
-  if (!handle) return 'Racer';
-  const title = HANDLE_TITLES[handle.title] || 'Racer';
-  return Number.isInteger(handle.number) && handle.number >= 0 ? `${title} ${String(handle.number).padStart(4, '0')}` : title;
+  const title = handleTitle(handle?.title) || 'Racer';
+  return Number.isInteger(handle?.number) && handle.number > 0 ? title + ' #' + handle.number : title;
+}
+
+// Availability belongs to the visible title, including titles assembled one word at a time.
+// Prefer short numbers. If a range fills up, keep looking in the next range.
+export function numberFor(current, occupied, reroll = false) {
+  if (!reroll && !occupied.has(current)) return current;
+  for (const [start, end] of [[1, 99], [100, 999], [1000, 9999]]) {
+    const free = [];
+    for (let n = start; n <= end; n++) if (n !== current && !occupied.has(n)) free.push(n);
+    if (free.length) return free[Math.floor(Math.random() * free.length)];
+  }
+  return occupied.has(current) ? null : current;
 }

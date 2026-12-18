@@ -28,7 +28,7 @@
           <td class="num">@r.Rank</td>
           <td>@r.Racer</td>
           <td>
-            @if (p != null) { <a href="/admin/players?number=@p.HandleNumber">@Model.Book.Of(p).Text</a> }
+            @if (p != null) { <a href="/admin/players?playerId=@p.Id">@Model.Book.Of(p).Text</a> }
             else if (r.CpuLevel is { } lvl) { <span class="sub">AI (@Fmt.Level(lvl).ToLowerInvariant())</span> }
             else { <span class="sub">Deleted player</span> }
             @if (r.Absent) { <span class="tag">Left</span> }

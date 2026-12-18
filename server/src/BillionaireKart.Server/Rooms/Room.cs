@@ -420,11 +420,12 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     Guid? PickHost() =>
         Members.Where(m => m.Local == null).OrderBy(m => m.Connected ? 0 : 1).ThenBy(m => m.ConnectedSince).ThenBy(m => m.JoinedAt).FirstOrDefault()?.Id;
 
-    public void UpdateHandle(Guid id, int title)
+    public void UpdateHandle(Guid id, int title, int number)
     {
         var m = Find(id);
         if (m == null) return;
         m.Player.HandleTitle = title;
+        m.Player.HandleNumber = number;
         Broadcast();
     }
 

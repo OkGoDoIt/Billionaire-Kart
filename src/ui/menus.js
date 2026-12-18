@@ -21,6 +21,8 @@ import { siteOrigin, SITE } from '../core/server.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { canVibrate, padCanRumble } from '../platform/haptics.js';
 import { hasOnlineData, deleteOnlineData } from '../core/erase.js';
+import { namePicker } from './name-picker.js';
+import { localChoice, seatName } from '../game/local-names.js';
 import { joinScreen, pairScreen, addPhoneScreen } from './join.js';
 import { KINDS } from './symbols.js';
 import { PLAYER_COLORS } from '../game/who.js';
@@ -93,6 +95,7 @@ const icons = {
   tablet: 'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3Zm5 12.5h4',
   tv: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm3 13-3 4m13-4 3 4',
   display: 'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm8 13v4m-4 0h8',
+  edit: 'M4 16L16 4l4 4L8 20H4v-4ZM13 7l4 4',
   wheel: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM3 10q9-3 18 0M3 13q7 0 7 8m4 0q0-8 7-8M12 12v1',
   info: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM12 7v.2M11 11h1v6m-1 0h2',
 };
@@ -111,7 +114,7 @@ export function engineCard(cc, onclick, description = null) {
 }
 const STAT_LABELS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
 
-/* Names that players typed, on the results and the standings: each is set a little smaller where it would not fit beside what
+/* Player names, on the results and the standings: each is set a little smaller where it would not fit beside what
    is there already. It is never cut. Run when the layout is settled. */
 function fitNames(root) {
   const fit = (el, room) => { el.style.fontSize = ''; const { width } = el.getBoundingClientRect(), left = room(); if (width > left && left > 0) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) * left / width * 98) / 100 + 'px'; };
@@ -516,6 +519,17 @@ export class Menus {
   s_privateInputs(params) { return inputScreen(this, params); }
   s_privatePlayer(params) { return playerScreen(this, params); }
 
+  s_localName({ seat, key, tag }) {
+    const A = this.app, choice = localChoice(A, seat);
+    if (tag) choice.heading = tag === 'You' ? 'Your name' : 'Player ' + tag.slice(1);
+    return namePicker(this, h, { ...choice, save(handle) {
+      choice.save(handle);
+      const O = A.online;
+      if (key && privateRoom(A)?.members.some(m => m.device === O.you && m.local === key))
+        O.conn.send({ t:'local', key, handle:A.flow.handles[seat] });
+    } });
+  }
+
   s_pair() { return pairScreen(this, h); }
 
   s_phoneOptions() {
@@ -539,7 +553,7 @@ export class Menus {
   s_phones() { return addPhoneScreen(this, h, PLAYER_COLORS); }
   s_join({ n, cup = null }) {
     // A returning touch player needs their seat even without the phone pairing server.
-    if (this.app.canPair() || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup });
+    if (this.app.canPair() || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
     const A = this.app, joined = [];
     const on = () => { A.flow.devices = joined.slice(); if (cup) A.resumeCup(cup); else this.open('racers', { player: 0 }); };   // a cup that goes on has its racers
     const list = h('div', { class: 'join-list' });
@@ -579,7 +593,7 @@ export class Menus {
     flow.racers = flow.racers || [];
     const ordinary = flow.privatePlay && !onChoose;
     if (ordinary) {
-      startOn = flow.racers[player] || startOn;
+      startOn ||= flow.racers[player];
       takenBy = Object.fromEntries(roomPeople(A).flatMap((p,i) =>
         p.id === (privateRoom(A) ? A.online.you : player) ? [] : [[p.racer, colors[i]]]));
     }
@@ -617,7 +631,14 @@ export class Menus {
       t.addEventListener('menufocus', () => show(r)); tiles.set(r.id, t); return t;
     }));
     const stage = h('div', { class: 'r-stage' });
-    const el = h('div', {}, ...(heading || n < 2 ? [this.header(heading || 'Pick your racer', identity || undefined)] : [this.header(`Player ${player + 1}`, 'Pick your racer')]),   // who, and then what: on one line it ran over the racer on the turntable
+    const head = heading || n < 2 ? this.header(heading || 'Pick your racer', identity || undefined) : this.header(`Player ${player + 1}`, 'Pick your racer');
+    if (!heading && n > 1 && !privateRoom(A) && !A.input.phones?.nameOf(flow.devices?.[player])) {
+      head.append(h('button', { class: 'chip seat-edit', 'data-f': true, onclick: () => {
+        this.screen.spec.params.current = current.id;
+        this.open('localName', { seat: player });
+      } }, seatName(A, player), icon('edit')));
+    }
+    const el = h('div', {}, head,
       h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
     const remember = () => {
       if (!privateRoom(A)) flow.racers[player] = current.id;
@@ -914,7 +935,7 @@ export class Menus {
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
     const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
-    const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one, if a phone said
+    const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
       h('div', { class: 'cupres-head' }, trophyImg(best), h('div', {}, h('h1', {}, head), h('p', { class: 'res-sub' }, cup.name), best === 1 && starRow(stars))),

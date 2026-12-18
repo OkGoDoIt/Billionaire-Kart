@@ -204,8 +204,10 @@ try {
     await byPlayer[i].evaluate(id => { const t = document.querySelector(`.racer-tile[data-id="${id}"]`); if (t.disabled) throw new Error(id + ' is taken'); t.click(); document.querySelector('.pad .btn.go').click(); }, id).catch(e => ok(false, e.message));
     await until(tv, ([i, id]) => BK.app.flow.racers[i] === id, [i, id]);
   }
-  ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].map(e => e.textContent).join() === 'Dario,Bezos,Jensen,Larry & Sergey'), 'each picks a racer on the phone, and the screen shows it');
+  ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].every(e => / #\d+$/.test(e.textContent)) && new Set([...document.querySelectorAll('.pj-name')].map(e => e.textContent)).size === 4), 'each phone keeps its chosen racer and has a distinct preset name on the shared screen');
   ok(await byPlayer[1].sees(/Waiting for Player 1 to start/i) && await byPlayer[1].evaluate(() => document.querySelector('.pad .btn').textContent === 'Change racer'), 'the others wait, and can change their racer');
+  const seatName = await tv.evaluate(() => document.querySelectorAll('.pj-name')[1].textContent);
+  ok(await until(byPlayer[1], text => document.querySelector('.pad-name')?.textContent === text, seatName), 'the waiting phone shows the same full preset name as its seat');
   await byPlayer[1].press('Change racer');
   ok(await until(byPlayer[1], () => document.querySelector('.racer-tile[data-id="dario"]')?.disabled && document.querySelector('.racer-tile[data-id="dario"] em').textContent === 'P1', null, 4000), 'a racer somebody has is marked with their number');
   await byPlayer[1].press('Choose Bezos');
@@ -266,7 +268,11 @@ try {
   await me.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
   me.net.held = true;   // a locked phone does not say goodbye
   ok(await inputIs(mine, 'v.throttle === 0 && v.steer === 0 && !v.away', 1500), `a phone that locks: its kart coasts after ${Date.now() - lockTime} ms`);
-  ok(await until(tv, n => document.querySelector('.pj-pill')?.textContent === `Reconnecting to Player ${n}’s phone` && parseFloat(getComputedStyle(document.querySelector('.pj-pill')).fontSize) >= 13, mine + 1), 'and its pane says so');
+  ok(await until(tv, i => {
+    const s = BK.app.session, pill = s.huds[i].root.querySelector('.pj-pill');
+    const name = s.config.players[i].name;
+    return name && pill?.textContent === `Reconnecting to ${name}’s phone` && parseFloat(getComputedStyle(pill).fontSize) >= 13;
+  }, mine), 'the right pane identifies the disconnected phone by its racer name');
   ok(await inputIs(mine, 'v.throttle === 0 || v.away', 6000) && await until(tv, i => BK.app.input.states[i].away && BK.app.session.stoodIn?.has(i), mine, 6000), `the stand-in drives after ${((Date.now() - lockTime) / 1000).toFixed(1)} s`);
   await tv.screenshot({ path: join(out, 'dropped-out.png') });
   ok(await tv.evaluate(() => !BK.app.session.paused), 'and the race goes on for everybody');

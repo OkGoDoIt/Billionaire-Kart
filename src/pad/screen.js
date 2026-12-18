@@ -208,7 +208,7 @@ export class Phones {
     const A = this.app, f = A.flow, g = A.gp;
     if (!f.racers?.length || f.mode === 'timetrial') return;
     const here = this.seats.filter(s => s?.real), guests = here.filter(s => s.guest), alone = this._alone();
-    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any' }));
+    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any', handle: f.handles?.[i] }));
     const extra = alone ? guests : here;
     // the one player who had the screen alone needs a device of their own now
     if (alone && extra.length) {
@@ -229,6 +229,10 @@ export class Phones {
       }
     }
     this.settle();
+    if (f.handles) {
+      const spare = f.handles.filter(h => !list.some(entry => entry.handle === h));
+      f.handles = list.map(entry => entry.handle || spare.shift()).concat(spare);
+    }
     delete f.joined; f.racers = list.map(p => p.racer); f.devices = list.length > 1 ? list.map(p => p.device) : ['any']; f.players = list.length;
   }
 
@@ -362,7 +366,12 @@ export class Phones {
     g.next = !!name;                         // the screen waits for somebody's choice
     g.chosen = s.chosen; g.fixed = !!r?.net || !!name?.startsWith('online') || (!!A.gp && p > 0) || (g.out && !s.guest);   // within a cup everybody keeps their racer
     if (A.gp && !p) g.only = A.gp.grid;         // and somebody new takes over one of the rivals
-    if (!g.lead) g.first = A.playerName(0) || undefined;   // who the others wait for
+    // Keep the instruction about P1 short. Send a preset separately from the optional private name.
+    if (!g.lead) g.first = this.nameOf(A.flow.devices?.[0]) || undefined;
+    if (!r?.net && !name?.startsWith('online') && p && A.flow.devices?.[p - 1] === s.device && !this.nameOf(s.device)) {
+      const h = A.flow.handles?.[p - 1];
+      if (h) g.handle = { title: h.title, number: h.number };
+    }
     g.taken = this.taken(s.device);
     if (g.lead) { const acts = this._acts(); if (acts.length) g.acts = acts.map(b => b.querySelector('.btn-label').textContent); else g.nav = name ? name !== 'join' : !!(r?.net && k?.finished); }
     g.start = name === 'join';

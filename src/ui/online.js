@@ -14,12 +14,14 @@ import { CLASSES } from '../race/kart.js';
 import { RaceSession } from '../game/session.js';
 import { itemIcon } from './hud.js';
 import { fmtTime } from '../core/util.js';
-import { HANDLE_TITLES, handleName } from '../content/handles.js';
+import { namePicker } from './name-picker.js';
+import { rememberPublic } from '../game/local-names.js';
+import { handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
 import { roomName } from './room-name.js';
-import { syncLocal, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
+import { syncLocal, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
 import { directSeat, noSeat, screenChoices, changeName, privateName, privateFinish } from './private-guest.js';
 import { hasCamera, observeCamera, scanQR } from './qr-scanner.js';
 import { Nearby } from './nearby.js';
@@ -237,7 +239,7 @@ export class Online {
     this.localDevices = new Map(f.devices.map((d,i) => ['p' + (i+1),d]));
     this.conn.send({ t:'create', unified:true, nearby:false, rules:privateRules(f), kind:roomKind(),
       name:roomNameOf(this.app.save) || undefined, racer:first, displayOnly:!first });
-    others.forEach((racer,i) => this.conn.send({ t:'local', key:'p'+(i+2), racer, name:'Player '+(i+2) }));
+    others.forEach((racer,i) => addLocalSeat(this, 'p' + (i+2), racer));
   }
   // Inspect the invitation in the background. Only the resulting room or watch appears.
   preview(code, hint = null) {
@@ -278,6 +280,7 @@ export class Online {
       const me = await openSession(CONNECT_MS);
       if (attempt !== this.attempt) return;
       this.me = me;
+      rememberPublic(this.app.save, me.handle);
     } catch {
       this.unreachable(attempt);
       return;
@@ -371,6 +374,13 @@ export class Online {
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
     const localSetup = !racing && (this.waitingForGroup || this.openingGroup || this.room?.unified && !this.room.watching);
     const current = this.menus.screen;
+    if (localSetup && this.room?.unified && !this.room.watching) {
+      // Local play indexes presets by driver order. A network seat can have
+      // gaps when someone leaves or the first controller becomes a display.
+      const f = this.app.flow;
+      f.handles = drivers(this.room).filter(m => localSeat(this, m))
+        .map(m => m.handle ?? f.handles?.[m.local ? Number(m.local.slice(1)) - 1 : 0]);
+    }
     if (this.room || localSetup || this.pendingSeat || this.previewing) this.leaveRoom();
     this.bye = this.byeClosed = false;
     this.conn?.close(); this.conn = null; this.state = state; this.setPresence(null);
@@ -763,7 +773,7 @@ export class Online {
       // Also works with a server that predates clearName.
       if ((n || P.communicationRestricted || this.app.save.nameTouched) && (me.name || '') !== n) this._sendName();
     }
-    if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
+    if (me && this.me) { this.me.handle = me.handle; rememberPublic(this.app.save, me.handle); if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
@@ -784,7 +794,7 @@ export class Online {
       this.rememberDevices();
       if (room.phase === 'lobby') {
         if (this.inRace()) { this.toScene(() => { if (this.room) this.route(this.room); }); return; }
-        if ((opening || !first) && ['privateRoom','setup','tracks','racers','privateInputs','privatePlayer','privateName','privateScreens','results'].includes(name)) {
+        if ((opening || !first) && ['privateRoom','setup','tracks','racers','privateInputs','privatePlayer','privateName','localName','privateScreens','results'].includes(name)) {
           s.onRoom?.(room);
         } else if (name === 'onlineTrack' && prev?.phase === 'track') {
           M.reset('setup'); M.stack.push({name:'privateRoom',params:{guest:true}});
@@ -796,7 +806,7 @@ export class Online {
         this.editGroup = false; this.showResults(); M.open('privateRoom'); return;
       }
       if (room.phase==='results' && !first && prev?.phase==='results' &&
-        ['privateRoom','setup','racers','privateInputs','privatePlayer','privateName','privateScreens'].includes(name)) { s.onRoom?.(room); return; }
+        ['privateRoom','setup','racers','privateInputs','privatePlayer','privateName','localName','privateScreens'].includes(name)) { s.onRoom?.(room); return; }
       if (room.phase==='track' && this.pendingTrack) {
         const id=this.pendingTrack; this.pendingTrack=null;
         if (!multiScreen(room)) this.conn.send({t:'track',pick:'shared',id});
@@ -1171,25 +1181,28 @@ export class Online {
     return () => clearInterval(timer);
   }
 
-  /** Change name: one of the 200 titles; the number never changes. */
   s_onlineName() {
-    const M = this.menus, cur = this.me?.handle?.title;
-    let busy = false;
-    const pick = async i => {
-      if (busy) return; busy = true;
-      let done = false;
-      try {
-        const res = await api('/api/handle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: i }), signal: AbortSignal.timeout(ASK_MS) });
-        if (res.ok) { this.me = { ...this.me, ...(await res.json()) }; done = true; }
-      } catch { /* unchanged */ }
-      busy = false;
-      if (M.screen?.el !== el) return;
-      if (done) M.back(); else sub.textContent = `${UNREACHABLE}. Try again.`;
-    };
-    const chips = HANDLE_TITLES.map((t, i) => h('button', { class: 'chip' + (i === cur ? ' sel' : ''), 'data-f': true, 'data-default': i === cur, onclick: () => pick(i) }, t));
-    const head = M.header('Pick your title', 'Your number stays yours.'), sub = head.querySelector('p');
-    const el = h('div', {}, head, h('div', { class: 'panel ol-names' }, chips));
-    return { el, onClose: this.room?.public ? this.pickerStatus(head) : null };
+    const owner = this.me?.id;
+    return namePicker(this.menus, h, {
+      initial: this.me?.handle,
+      clock: this.room?.public ? head => this.pickerStatus(head) : null,
+      taken: async title => {
+        const res = await api('/api/handle?title=' + title, { signal: AbortSignal.timeout(ASK_MS) });
+        if (!res.ok) throw new Error('handle preview');
+        return res.json();
+      },
+      save: async handle => {
+        const res = await api('/api/handle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(handle), signal: AbortSignal.timeout(ASK_MS) });
+        if (res.status === 409) return false;
+        if (!res.ok) throw new Error('handle save');
+        const saved = await res.json();
+        if (this.me && this.me.id === owner && saved.id === owner) {
+          this.me.handle = saved.handle;
+          rememberPublic(this.app.save, saved.handle);
+        }
+        return true;
+      },
+    });
   }
 
   /** Join with a code: four boxes, twenty letters, and a delete key; typing works too. Or the camera: point it at

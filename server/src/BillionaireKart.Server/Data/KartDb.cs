@@ -244,6 +244,7 @@ public sealed class KartDb(DbContextOptions<KartDb> options) : DbContext(options
         {
             e.ToTable("players");
             e.HasIndex(p => p.HandleNumber);
+            e.HasIndex(p => new { p.HandleTitle, p.HandleNumber }).IsUnique();
         });
         b.Entity<Race>(e =>
         {

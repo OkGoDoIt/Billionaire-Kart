@@ -2,6 +2,7 @@
    (src/pad/app.js): one view for each thing the screen says is going on (PadPhone's
    state.game, made by `_picture` in src/pad/screen.js). A view is built when it changes; what moves inside it (place,
    item, the count) is updated in place, so a thumb never loses the control under it. Styles: styles/pad.css. */
+import { validHandle, handleName } from '../content/handles.js';
 import { PadPhone, codeFrom } from './phone.js';
 import { thumbTravel } from '../ui/touch.js';
 import { ordinalSuffix } from '../core/util.js';
@@ -48,7 +49,9 @@ const portrait = id => { const i = h('img'); i.alt = ''; i.draggable = false; i.
 /** The seat the Join screen shows for this player: number, portrait, and name, and while racing the place. */
 const card = () => {
   const r = me(), kind = h('span', 'pad-kind'), face = portrait(r.id); kind.innerHTML = PHONE; face.className = 'pad-face';
-  return h('div', 'pad-card', h('b', 'pad-pn pad-out', `P${r.p}`), kind, face, h('b', 'pad-name' + long(r.name), r.name));
+  const preset = phone.state.game.handle;
+  const label = validHandle(preset) ? h('b', 'pad-name preset', handleName(preset)) : h('b', 'pad-name' + long(r.name), r.name);
+  return h('div', 'pad-card', h('b', 'pad-pn pad-out', `P${r.p}`), kind, face, label);
 };
 /** The race screen's item slot (src/ui/hud.js), here by the thumb that uses it. update() fills it. */
 const slot = () => { const i = h('img'); i.alt = ''; return h('div', 'pad-item empty', i); };
@@ -151,7 +154,7 @@ function draw(s = phone.state) {
   const [name, over = false, front = ''] = choose(s), g = s.game, r = me();
   if (name === 'name' && view.startsWith('name|')) return;   // nothing moves under the keyboard
   // everything a view is built from; the rest is update()'s
-  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank].join('|');
+  const key = [name, over, over && driven(s), front, r.p, name === 'pick' ? innerWidth > innerHeight : r.id, r.name, g.handle?.title, g.handle?.number, g.lead, g.start, g.out, g.next, g.fixed, g.first, name === 'wait' && !!phone.name, g.acts, name === 'done' && g.rank].join('|');
   if (key !== view || (name === 'pick' && roster !== s.roster)) {
     view = key; roster = s.roster;
     P.chrome(name === 'road' && !front);

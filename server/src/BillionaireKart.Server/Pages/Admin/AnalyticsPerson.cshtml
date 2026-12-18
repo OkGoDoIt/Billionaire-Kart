@@ -89,7 +89,7 @@
         @if (Model.OtherPlayers.Count > 0) { <dt>Also plays as</dt><dd>@string.Join(", ", Model.OtherPlayers.Select(x => Fmt.Handle(x.HandleTitle, x.HandleNumber)))</dd> }
         <dt>Valuation</dt><dd>@Fmt.Money(Model.Valuation) from @p.Races rated @(p.Races == 1 ? "race" : "races")</dd>
         <dt>Joined</dt><dd>@p.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", us)</dd>
-        <dt>Manage</dt><dd><a href="/admin/players?number=@p.HandleNumber">Reset, ban, or delete this player</a></dd>
+        <dt>Manage</dt><dd><a href="/admin/players?playerId=@p.Id">Reset, ban, or delete this player</a></dd>
       </dl>
       <h3 class="in-card">Results they shared</h3>
       @if (Model.Shares.Count == 0) { <p class="empty">None in the last 60 days.</p> }

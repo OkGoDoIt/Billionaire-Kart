@@ -14,7 +14,7 @@
       <h2>@s.Title</h2>
       <p>@s.Description</p>
       <p class="sub">@Fmt.When(s.CreatedAt) · @(s.TrackId ?? s.CupId) · @s.Racer · @s.Cc cc · @(s.Bytes / 1024) KB
-        @if (p != null) { <text> · </text><a href="/admin/players?number=@p.HandleNumber">@Model.Book.Of(p).Text</a> }</p>
+        @if (p != null) { <text> · </text><a href="/admin/players?playerId=@p.Id">@Model.Book.Of(p).Text</a> }</p>
       <form method="post" asp-page-handler="Delete"><input type="hidden" name="id" value="@s.Id"><button type="submit" class="danger">Delete</button></form>
     </div>
   </article>

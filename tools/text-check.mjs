@@ -110,7 +110,7 @@ function fakeShell(cfg) {
    each screen. A value that only one racer or track has today is given to all, so whoever is in a slot fills it. */
 async function fillWithLongest() {
   const load = p => import(p), A = BK.app, M = A.menus;
-  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }, { tagArt }, { nameHtml }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js', '/src/render/kartview.js', '/src/ui/symbols.js'].map(load));
+  const [{ RACERS }, { TRACKS, loadTrack, TRACK_BY_ID }, { CUPS }, { HANDLE_TITLES, words, handleId }, { Online }, { RaceSession }, { WatchPanel }, share, { ITEMS }, { handleName }, { PAD_ACTIONS }, { KEY_ACTIONS }, { CLASSES }, { default: P }, { tagArt }, { nameHtml }] = await Promise.all(['/src/content/racers.js', '/src/content/tracks.js', '/src/content/cups.js', '/src/content/handles.js', '/src/ui/online.js', '/src/game/session.js', '/src/ui/watch.js', '/src/ui/share.js', '/src/race/items.js', '/src/content/handles.js', '/src/core/input.js', '/src/core/keyboard.js', '/src/race/kart.js', '/src/platform/platform.js', '/src/render/kartview.js', '/src/ui/symbols.js'].map(load));
   await Promise.all(TRACKS.map(t => loadTrack(t.id)));
   // nothing that moves or fades is measured half way, and the race behind the menus stands still
   document.head.append(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { animation: none !important; transition: none !important; } .wipe { display: none !important; }' }));
@@ -141,7 +141,9 @@ async function fillWithLongest() {
   for (const layout of Object.values(A.input.keyBinds)) for (const a of Object.keys(layout)) layout[a] = keys.slice();
 
   /* a made-up room: the longest player name the game gives out, and typed names of sixteen wide letters */
-  const numbers = 8888, handle = { title: HANDLE_TITLES.indexOf(widest(HANDLE_TITLES)), number: numbers };
+  const pair = widest(words.first) + ' ' + widest(words.last);
+  const numbers = 8888, handle = { title: handleId(widest([...HANDLE_TITLES, pair])), number: numbers };
+  D.racerNames = Object.fromEntries([0, 1, 2, 3].map(i => [i, { title:handleId(pair), number:numbers+i }]));
   const typed = ['W'.repeat(16), 'WWWW MMMM WWW MM', null];   // one word, several, and none (the handle)
   const O = A.online = new Online(A); await O.css; await O.qr;
   const conn = { you: 'm0', ready: true, opts: {}, now: () => 0, send() {}, close() {}, on() {} };
@@ -268,7 +270,7 @@ async function fillWithLongest() {
     'pause-pads': ['Controllers disconnected for Player 1, Player 2, Player 3, and Player 4', '=Resume', 'Quit to menu'], results: [...racersIn(8), def.name, 'You win!', ...exits()], 'results-4': [...racersIn(8), def.name, '8th place', '=P1', '=P2', '=P3', '=P4', 'Race stats', ['Hostile takeovers', 1], ['=88', 24], ...exits()],
     'results-photo': [...racersIn(8), 'Photo finish', `${names[0]} edged ${names[1]} by 100 ms`, ...exits()], 'results-cup': [...racersIn(8), def.name, 'Race 3 of 4', ['=+15', 8], 'See final standings'], 'results-trial': [def.name, 'New personal best', 'Lap 1', 'Lap 2', 'Lap 3', ...exits()],
     'cup-results': [...racersIn(8), cup.name, 'Champion!', 'Replay cup', 'Change racer', 'Main menu'], online: [person, 'Change name', 'Find a Race', 'Join with a code', 'Rich List', 'Every room is taken right now.'],
-    'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': HANDLE_TITLES, 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
+    'online-failed': ['Can’t reach the online server', 'Try again', '=Back'], 'online-updating': ['Updating the game', ' MB'], 'online-store': ['Update needed', '=Back'], 'online-name': [...person.split(' #')[0].split(' '), '#8888', '=Shuffle', '=Save'], 'online-join': [['=W', 3], ['=M', 3], '=B', '=Z', 'Type the code instead.'],
     'room-1': [...roomOf(1), 'Type their code', 'Change rules', 'Waiting for friends to join.'], 'room-4': [...roomOf(4), 'Change rules', '=Start', 'Reconnecting'], 'room-8': [...roomOf(8), cup.name, 'Change rules', '=Start', 'Reconnecting'],
     'room-race': [...roomOf(8), 'You’re racing next'],
     'room-waiting': ['WMWM', ...people(8), 'Choosing a racer', 'Waiting for everyone to pick a racer'], 'room-standings': [`${cup.name} · Final standings`, ...racersIn(8).map(([t, n]) => [t, n * 2]), ['=60', 8], '=Done', ...people(8).map(([t, n]) => [t, n * 2])],
@@ -276,7 +278,7 @@ async function fillWithLongest() {
     'public-estimate': [...publicRoom(1), '13 online', 'Typical wait', '25 sec'],
     'public-6': [...publicRoom(6), '2 seats open'], 'public-7': [...publicRoom(7), '1 seat open'],
     'public-full': [...people(8, true), ...racersIn(8), 'Grid full'],
-    'public-name': [...HANDLE_TITLES, '0:18'], 'public-racers': [...grid, '0:18'],
+    'public-name': [...person.split(' #')[0].split(' '), '#8888', '=Shuffle', '=Save', '0:18'], 'public-racers': [...grid, '0:18'],
     'public-2': [...publicRoom(2), 'Track vote in', '0:18'], 'public-8': [...publicRoom(8), 'Reconnecting'],
     watch: ['Watch live', 'Watch friends', 'Find a race', '88 players'], 'watch-empty': ['No public races live', 'Watch friends', 'Find a race'],
     watching: [...people(4), ...racersIn(4), 'Racers are voting', 'Join as racer', 'Stop watching'],
@@ -340,7 +342,7 @@ async function fillWithLongest() {
   window.__canvases = async () => {
     window.__textLog.length = 0;
     race(1);
-    for (const name of [...typed.filter(Boolean), '雪のきつね🦊', 'الصقر', '🏎️'.repeat(16), ...HANDLE_TITLES.map(t => `${t} ${numbers}`)]) for (const symbol of ['person', 'kb', null]) for (const [first, second] of [[name, names[0]], [names[0], name]]) tagArt({ person: true, symbol, first, second, color: '#ff4d6d' });
+    for (const name of [...typed.filter(Boolean), '雪のきつね🦊', 'الصقر', '🏎️'.repeat(16), ...[...HANDLE_TITLES, pair].map(t => `${t} #${numbers}`)]) for (const symbol of ['person', 'kb', null]) for (const [first, second] of [[name, names[0]], [names[0], name]]) tagArt({ person: true, symbol, first, second, color: '#ff4d6d' });
     const tags = window.__textLog.splice(0).filter(r => r.ch <= 160 && r.text.trim().length > 2).map(r => ({ ...r, where: 'name tag' }));
     for (const t of trackNames) for (const racer of RACERS.slice(0, 3)) for (const o of [{ mode: 'race' }, { mode: 'race', estimated: true }, { mode: 'cup', cup, points: 60 }])
       await share.drawCard({ racer, rank: 8, fieldSize: 8, track: { id: trackId, name: t }, time, cc: 200, ...o });
@@ -355,7 +357,7 @@ function measure(wants) {
   const ui = [...document.querySelectorAll('#ui, .install-overlay')].at(-1);
   // words that end in an ellipsis by themselves; any other is a name somebody cut short
   const OWN = /(Reconnecting|Connecting|Updating the game|Loading the track|Buttons|Keys|Delete|Press a button|One moment)…$/;
-  const SKIP = '.logo, .scroll-fade, .hud-ink, .hud-warm, .hud-banner, .hud-wrong, .hud-coin-pop, .tc-zone > :not(.pedal-guide), kbd + kbd:empty, [hidden]';
+  const SKIP = '.name-picker .sr, .logo, .scroll-fade, .hud-ink, .hud-warm, .hud-banner, .hud-wrong, .hud-coin-pop, .tc-zone > :not(.pedal-guide), kbd + kbd:empty, [hidden]';
   const name = e => (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : e.tagName.toLowerCase());
   const where = e => (name(e.parentElement) + ' ' + name(e)).trim();
   const walk = document.createTreeWalker(ui, NodeFilter.SHOW_TEXT), seen = [];

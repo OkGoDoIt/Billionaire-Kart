@@ -343,6 +343,59 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task Local_presets_follow_the_same_seat_across_devices_reconnects_and_cup_rounds()
+    {
+        await app.UseSettings();
+        await using var host = await app.NewGamer();
+        await using var friend = await app.NewGamer();
+        await host.Send(new { t = "create", unified = true, racer = "sam", rules = new { mode = "cup", cup = "seed", cpus = false } });
+        var initial = await host.Room(_ => true);
+        var code = initial.Str("code");
+        foreach (var handle in new object[] { new { title = 1000, number = 7 }, new { title = 6, number = 0 },
+                     new { title = 6, number = 10000 }, new { title = "6", number = 1 }, new { title = 6 } })
+        {
+            await host.Send(new { t = "local", key = "bad", handle });
+            Assert.Equal("bad", (await host.Next("err")).Str("code"));
+        }
+        await host.Send(new { t = "local", key = "pad", racer = "elon", handle = new { title = 0, number = 1 } });
+        var lobby = await host.Room(r => r.Arr("members").Any(x => x.Str("local") == "pad"));
+        Assert.Equal(2, lobby.Arr("members").Count());
+        var seat = lobby.Arr("members").Single(x => x.Str("local") == "pad");
+        var id = seat.GetProperty("id").GetGuid();
+        Assert.True(seat.IsNull("name"));
+        Assert.Equal(1, seat.GetProperty("handle").Int("number"));
+        await host.Send(new { t = "local", key = "pad", name = "Kit" });
+        await host.Room(r => r.MemberOf(id).Str("name") == "Kit");
+
+        // The same input key on another device addresses a different seat.
+        await friend.Send(new { t = "join", code });
+        await friend.Send(new { t = "local", key = "pad", handle = new { title = 6, number = 42 } });
+        var group = await friend.Room(r => r.Arr("members").Count() == 4);
+        Assert.Equal(1, group.MemberOf(id).GetProperty("handle").Int("number"));
+        Assert.Equal(42, group.Arr("members").Single(x => x.Str("local") == "pad" && x.Str("device") == friend.Id.ToString()).GetProperty("handle").Int("number"));
+        await host.Send(new { t = "start" });
+        var first = await host.Room(r => r.Str("phase") == "race");
+        foreach (var slot in first.GetProperty("race").Arr("slots"))
+            await (slot.Str("owner") == host.Id.ToString() ? host : friend).Send(new { t = "finish", slot = slot.Int("slot"), time = 0.5 });
+        await host.Room(r => r.Str("phase") == "results");
+        await host.Send(new { t = "local", key = "pad", handle = new { title = 1098, number = 9999 } });
+        var edited = await friend.Room(r => r.MemberOf(id).GetProperty("handle").Int("number") == 9999);
+        Assert.Equal("Kit", edited.MemberOf(id).Str("name"));
+        Assert.Equal("elon", edited.MemberOf(id).Str("racer"));
+        Assert.Equal(initial.MemberOf(host.Id).GetProperty("handle").GetRawText(), edited.MemberOf(host.Id).GetProperty("handle").GetRawText());
+        await host.Send(new { t = "local", key = "pad", name = "" });
+        await friend.Room(r => r.MemberOf(id).IsNull("name"));
+        await using var back = await app.NewGamer(host.Cookie);
+        await back.Room(_ => true);
+        await back.Send(new { t = "ready" });
+        var next = await friend.Room(r => r.Str("phase") == "race");
+        Assert.Equal("elon", next.SlotOf(id).Str("racer"));
+        Assert.True(next.MemberOf(id).IsNull("name"));
+        Assert.Equal(1098, next.MemberOf(id).GetProperty("handle").Int("title"));
+        Assert.Equal(9999, next.MemberOf(id).GetProperty("handle").Int("number"));
+    }
+
+    [Fact]
     public async Task A_shared_screen_cup_runs_all_four_rounds_without_CPUs_and_keeps_its_viewer()
     {
         await app.UseSettings();

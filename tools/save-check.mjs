@@ -389,5 +389,29 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   }
 }
 
+// Public presets, offline seats, and the private friends' name have separate lifetimes.
+{
+  const { handleId, handleTitle, validHandle, numberFor, words } = await import('../src/content/handles.js');
+  const { lineup, localChoice, rememberPublic } = await import('../src/game/local-names.js');
+  const all = new Set([...words.title, ...words.first.flatMap(a => words.last.map(b => a + ' ' + b))]);
+  ok(all.size === 10225 && handleId('Stealth Founder') === 6 && [...all].every(t => handleTitle(handleId(t)) === t), 'each visible title has one stable ID, including overlaps');
+  const full = new Set(Array.from({ length:9999 }, (_, i) => i + 1));
+  ok(numberFor(1, full, true) === null, 'no duplicate when a title fills');
+  full.delete(9999);
+  ok(numberFor(1, full, true) === 9999, 'a full short range falls back to the last free number');
+  store.set(KEY, JSON.stringify({ racerNames: { online:{ title:1000, number:42 }, 3:{ title:'freeform', number:4 } } }));
+  const app = { flow:{}, save:new Save() };
+  app.save.roomName = 'Private';
+  const guests = lineup(app);
+  ok(guests.every(validHandle) && new Set(guests.map(x => x.title)).size === 4, 'bad local data is replaced with four distinct presets');
+  rememberPublic(app.save, { title:1098, number:89 });
+  app.flow = {};
+  ok(lineup(app)[0].title === 1098, 'a confirmed public name defaults to P1');
+  localChoice(app, 1).save({ title:1098, number:89 });
+  localChoice(app, 0).save({ title:6, number:77 });
+  const reload = { flow:{}, save:new Save() }, seats = lineup(reload);
+  ok(seats[0].title === 6 && seats[1].title === 1098 && seats[1].number !== 89 && reload.save.data.racerNames.online.number === 89 && reload.save.roomName === 'Private', 'offline edits survive reload, resolve a collision, and stay off both online names');
+}
+
 console.log(fails ? `\nsave-check: ${fails} FAILED` : '\nsave-check: ok');
 process.exit(fails ? 1 : 0);

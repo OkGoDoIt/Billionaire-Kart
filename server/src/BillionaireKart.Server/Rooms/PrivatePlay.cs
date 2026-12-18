@@ -171,6 +171,19 @@ public sealed partial class Room
             Broadcast();
             return;
         }
+        // A preset belongs to this seat only. Validate it before reclaiming a place
+        // and never reserve a public handle or change the device owner's identity.
+        (int Title, int Number)? preset = null;
+        if (request.TryGetProperty("handle", out var handle))
+        {
+            if (handle.ValueKind != JsonValueKind.Object ||
+                !handle.TryGetProperty("title", out var t) || t.ValueKind != JsonValueKind.Number ||
+                !t.TryGetInt32(out var title) || Data.Handles.Title(title) == null ||
+                !handle.TryGetProperty("number", out var n) || n.ValueKind != JsonValueKind.Number ||
+                !n.TryGetInt32(out var number) || number is < 1 or > 9999)
+            { Err(parent, "bad"); return; }
+            preset = (title, number);
+        }
         if (m == null)
         {
             if (BetweenRounds && !AvailableKarts!.Any()) { Err(parent, "full"); return; }
@@ -185,8 +198,9 @@ public sealed partial class Room
             Members.Add(m);
             (Came, Latest) = (Came + 1, m.Id);
         }
+        if (preset is { } chosen) (m.Player.HandleTitle, m.Player.HandleNumber) = chosen;
         if (request.TryGetProperty("name", out _)) m.Name = CleanName(Str(request, "name"));
-        if (!BetweenRounds || m.Racer == null) m.Racer = FreeRacer(Str(request, "racer"), m);
+        if (m.Racer == null || !BetweenRounds && request.TryGetProperty("racer", out _)) m.Racer = FreeRacer(Str(request, "racer"), m);
         Broadcast();
     }
 

@@ -52,7 +52,7 @@ Here the Mac has two keyboard drivers, one phone controller, and a gamepad. The 
 
 A colored portrait belongs to a racer. A single driver’s card shows a neutral device symbol. A shared or dedicated display gets a name like **Blue Mac** so everyone can match it to the right screen. A solid heading marks the shared screen in front of you. Other shared screens use white text and a colored icon. The [dashed space](../screenshots/private-play/open-seat.png) lets another driver join here.
 
-On a short screen the game first reduces gaps and optional details. Compare [seven racers on a small screen](../screenshots/private-play/small-rooms.png), [two groups of four](../screenshots/private-play/small-players.png), and [the same groups on a larger screen](../screenshots/private-play/eight-players.png). When the roster still needs more room, a [fade and chevron](../screenshots/private-play/scroll-hint.png) mark the edge. Swipe, scroll with the mouse or trackpad, or press up or down on the D-pad or keyboard. The code and bottom controls stay in reach.
+On a short screen the game first reduces gaps and optional details. Compare [seven racers on a small screen](../screenshots/private-play/small-rooms.png), [two groups of four](../screenshots/private-play/small-players.png), and [the same groups on a larger screen](../screenshots/private-play/eight-players.png). When the roster still needs more room, a [fade and chevron](../screenshots/private-play/scroll-hint.png) mark the edge. Swipe, scroll with the mouse or trackpad, or press up or down on the D-pad or keyboard. The chevron never takes focus. The code and bottom controls stay in reach.
 
 ### When someone asks to join
 
@@ -67,6 +67,7 @@ Compare [a small landscape phone](../screenshots/private-play/request-568.png), 
 - **Shared keyboard.** Use WASD for one person and the arrow keys for another. In **Players**, press the unused layout’s accelerator, normally W or ↑, or choose **Add a player here**. Remapped keys work too.
 - **Wired or Bluetooth gamepads.** Connect each pad to the device showing the race. Press confirm on an unused pad in **Players** or pick it from **Add a player here**.
 - **Touch and other controls.** A phone or tablet can use touch for one driver. Add a supported keyboard, gamepads, or phones for the others. Each driver needs their own controls. [Two people sharing a tablet](../screenshots/private-play/split-tablet-grid.png) see separate views.
+- **Names and controls.** Choose your card to change your racer, controls, or name. [Edit a local driver’s name](../screenshots/private-play/local-name.png) with the same picker used in public races. This changes only that seat’s preset. A private nickname takes priority in the room. Switching from a named phone controller to a gamepad restores that seat’s preset.
 - **Without a connection.** Local controls still work if the game cannot get a room code. Inviting other devices and watching remotely require access to the race server.
 
 ### Join from another device

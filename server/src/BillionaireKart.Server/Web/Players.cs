@@ -108,27 +108,39 @@ public static class PlayerApi
                 p = new Player
                 {
                     Id = Guid.CreateVersion7(),
-                    HandleTitle = Random.Shared.Next(0, 200),
-                    HandleNumber = Random.Shared.Next(1, 10000),
                     Mu = OpenSkill.Mu, Sigma = OpenSkill.Sigma, CreatedAt = now, LastSeenAt = now,
                 };
                 db.Players.Add(p);
+                if (!await Handles.Claim(db, p, Random.Shared.Next(Handles.TitleCount), null))
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
-            else p.LastSeenAt = now;
-            await db.SaveChangesAsync();
+            else
+            {
+                p.LastSeenAt = now;
+                await db.SaveChangesAsync();
+            }
             if (OriginPolicy.IsApp(ctx.Request.Headers.Origin)) return Results.Json(SessionView(p, settings.Current, cookie.Token(p.Id)));
             cookie.Write(ctx, p.Id);
             return Results.Json(SessionView(p, settings.Current));
+        });
+
+        api.MapGet("/handle", async (HttpContext ctx, int title, KartDb db, PlayerCookie cookie) =>
+        {
+            if (cookie.Read(ctx.Request) is not Guid id || !await db.Players.AnyAsync(p => p.Id == id && p.BannedAt == null))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (Handles.Title(title) == null) return Results.BadRequest();
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.Json(await Handles.Taken(db, id, title));
         });
 
         api.MapPost("/handle", async (HttpContext ctx, HandleRequest body, KartDb db, PlayerCookie cookie, SettingsService settings, RoomManager rooms) =>
         {
             if (cookie.Read(ctx.Request) is not Guid id || await db.Players.FindAsync(id) is not { } p || p.BannedAt != null)
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
-            if (body.Title is not (>= 0 and <= 199)) return Results.BadRequest(new { error = "title must be 0 to 199" });
-            p.HandleTitle = body.Title.Value;
-            await db.SaveChangesAsync();
-            await rooms.UpdateHandleAsync(id, p.HandleTitle);
+            if (body.Title is not int title || Handles.Title(title) == null || body.Number is < 1 or > 9999 || body.Avoid is < 1 or > 9999)
+                return Results.BadRequest();
+            if (!await Handles.Claim(db, p, title, body.Number ?? p.HandleNumber, body.Avoid)) return Results.Conflict();
+            await rooms.UpdateHandleAsync(id, p.HandleTitle, p.HandleNumber);
             return Results.Json(SessionView(p, settings.Current));
         });
 
@@ -158,7 +170,7 @@ public static class PlayerApi
             {
                 rows = players.Select(p => { var v = s.Valuation(p.Mu, p.Sigma); return (p.Id, p.HandleTitle, p.HandleNumber, v, p.Races, v); }).ToList();
             }
-            rows = rows.OrderByDescending(r => r.Value).ThenBy(r => r.Number).ToList();
+            rows = rows.OrderByDescending(r => r.Value).ThenBy(r => r.Id).ToList();
 
             object? mine = null;
             if (me is Guid mid)
@@ -240,7 +252,7 @@ public static class PlayerApi
         rating = new { valuation = s.Valuation(p.Mu, p.Sigma), races = p.Races },
     };
 
-    public sealed record HandleRequest(int? Title);
+    public sealed record HandleRequest(int? Title, int? Number, int? Avoid);
     public sealed record HandoffRequest(string? Code);
 
     /// <summary>The WebSocket handshake: an allowed origin, a valid player cookie (or an app's token), and no ban.</summary>

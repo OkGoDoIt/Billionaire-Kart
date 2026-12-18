@@ -435,6 +435,7 @@ export class FieldBoard {
     li.classList.toggle('me', driver.person);
     li.style.setProperty('--pc', driver.color);
     if (k.isPlayer && !k.human) {
+      name.classList.toggle('board-local', driver.first.length > 15);
       const pn = `P${k.playerIndex + 1}`;
       name.textContent = driver.first === pn ? k.racer.name : driver.first;
       name.append(el('em', '', (driver.symbol ? `<i class="who-sym">${SYMBOLS[driver.symbol]}</i>` : '') + pn));

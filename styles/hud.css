@@ -239,7 +239,7 @@
 .board-list img { width: calc(var(--u) * 6.4); height: calc(var(--u) * 6.4); border-radius: 50%; object-fit: cover; object-position: 50% 20%; border: calc(var(--u) * 0.45) solid var(--ink); background: var(--rc); }
 .board-list li:not(.me) img { border-color: var(--rc); }
 .board-list span { white-space: normal; text-wrap: balance; }   /* a long name takes two lines of its row */
-.board-list .board-friend { min-width: 0; overflow-wrap: anywhere; font-size: calc(var(--u) * 2.9); }
+.board-list .board-local, .board-list .board-friend { min-width: 0; overflow-wrap: anywhere; font-size: calc(var(--u) * 2.9); }
 .board-friend small { display: block; font-weight: 500; font-size: 0.8em; }
 .board-list em { display: inline-block; font-style: normal; font-family: var(--display); font-size: 0.8em; margin-left: 0.6em; background: var(--ink); color: #fff; border-radius: 1em; padding: 0.2em 0.7em 0.05em; }
 /* an upright cell: the map on top, the order under it */

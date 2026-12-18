@@ -86,7 +86,8 @@ All under `/api`, JSON, same origin. The pages of the native apps may also call 
 | Route | Does |
 |---|---|
 | `POST /api/session` | Creates the guest player if there is no valid cookie and sets `bk_player` (HttpOnly, Secure, SameSite=Lax, 400 days). Returns `{ id, handle: {title, number}, rating: {valuation, races} }`. For an app's origin it sets no cookie and adds `token`, the same value. |
-| `POST /api/handle` `{title}` | Sets the handle's title index (0 to 199). The number is assigned by the server and never changes. |
+| `GET /api/handle?title=6` | Occupied numbers for this title, excluding the signed-in player. This preview doesn't reserve a name. |
+| `POST /api/handle` `{title, number?, avoid?}` | Saves a preset title and number and returns the updated session. Omitting the number keeps the current one if free. A collision rolls another free number, avoiding the previous roll when possible. Only a completely full title returns 409. |
 | `GET /api/leaderboard?board=all\|week&limit=50` | `{ rows: [{rank, handle, valuation, current, races, me}], me: {rank, valuation} }`. On the week board `valuation` is the gain over the last 7 days; `current` is always the valuation itself (for the tier name). |
 | `POST /api/handoff` `{code}` | Safari, opened from a room link, leaves the room code for the installed game. 204; 400 if it is not a room code; 404 if no such room is open (then say nothing about the installed game). Replaces any earlier code for this device and expires after HandoffMinutes. |
 | `POST /api/handoff/claim` | The installed game, on start, asks for a code left by the same device. 200 `{code}` once, then 204; also 204 when nothing is waiting or the room has closed. |
@@ -104,6 +105,14 @@ An app keeps the player's token in its own store, beside the save (`billionaire-
 The handoff exists because on iPhone a link always opens in Safari, never in the Home Screen game, and the two keep separate cookies. So the handoff routes take no player cookie: "the same device" means the same network address (an IPv6 address by its /64) and the same hardware and OS version from the User-Agent (`iPhone 18_6`, `iPad 18_6`, `Android 14 Pixel 8`; anything else is a hash of the whole UA), which Safari and the installed game share. Codes wait in memory only and are lost on restart. `/api/app` uses the same device key; since iOS 17.2, adding the game to the Home Screen copies Safari's cookies into it, so the player cookie also ties the two, across networks and restarts.
 
 A handle is `{title: int, number: int}`. The words live in the client (`src/content/handles.js`); the server stores and relays only the two numbers, so there is no free text to moderate.
+
+### Racer names
+
+`src/content/handles.js` is embedded in the server. Titles 0–199 keep their original IDs. The 40 new titles follow them. A custom pair uses `1000 + firstIndex * 100 + lastIndex`, except when the same words already form an authored title. In that case both pickers use the original title ID and the server rejects the alias. Keep both banks in order. Older clients show “Racer” for an unknown ID.
+
+New rolls favor 1–99, then 100–999, then 1000–9999. The unique key covers the title and number together. During migration the player with the most rated races keeps an existing duplicate, then the earliest signup and ID break ties. Changing the number has no effect on leaderboard order.
+
+The local roster starts with the last confirmed public name on this device. A seat edit is local. A saved cup keeps its lineup, and solo play keeps “You.” Joining locally never claims a public name. A phone's typed name and a private room's name remain separate from these presets.
 
 ## Text messages
 
@@ -156,7 +165,7 @@ Only `create` with `unified:true` opts in. Starting either mode alone never crea
 **Local drivers and screens**
 
 - `members[].device` identifies the authenticated socket that controls this driver's kart. The primary member has `local:null` and `id === device`. Extra keyboard layouts, gamepads, and touch inputs share the connection. Each gets a unique member id, its own racer, and a `local` key scoped to this device. `members[].kind` describes their device. A display gets a `label` when it starts sharing or becomes display-only. Personal devices omit the label in the UI. When a held seat becomes `reclaimable`, a new driver can use it if needed. `members[].screen` identifies where they see the kart.
-- → `{t:"local", key, name?, racer?}` adds or edits a local driver in the lobby or at results. `{t:"local", key, remove:true}` removes one. Repeating an existing key never takes another seat. A reconnect restores the group. Explicitly leaving removes that device's local seats. They do not create separate accounts or ratings.
+- → `{t:"local", key, name?, handle?, racer?}` adds or edits a local driver in the lobby or at results. A preset contains both `handle.title` and `handle.number`. Changing it keeps the kart. A paired phone’s nickname overrides it until the input changes and the client sends an empty `name`. `{t:"local", key, remove:true}` removes one. Repeating an existing key never takes another seat. A reconnect restores the group. Explicitly leaving removes that device's local seats. They do not create separate accounts or ratings.
 - → `{t:"screen", id, racer?}` switches an existing driver in the lobby or at results. `"own"` makes this an independent driving screen. `"display"` releases the kart, sets `displayOnly:true`, and leaves all four views available to others. Choosing another screen by id keeps the driver's own controls. Only an independent display can host others. A full, unavailable, or chained destination returns `screen` without losing the previous assignment. Only a fifth driver needs another screen. Unoccupied displays and spectators use no grid seats.
 - `race.slots[].member` is the racer’s seat. `device` is its original controlling device. `owner` is the device currently responsible for simulating that kart. The server receives one stream per socket and sends each event and snapshot once to each other device. A pause applies to all of the device's local drivers. The shared view goes live after `loaded` with `showing:true` and needs that signal again on reconnect.
 

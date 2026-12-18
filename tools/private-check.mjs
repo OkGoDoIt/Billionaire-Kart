@@ -149,9 +149,50 @@ async function lateJoin() {
   await screenshot(mac, 'shared-track');
   await button(mac, /Players/i).click();
   await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom');
+  console.log('PASS  adding a phone from solo track selection resumes a shared cursor');
+
+  // A paired controller's nickname follows that input. An additional keyboard
+  // driver and a gamepad stay local even if this screen loses its connection.
+  await mac.waitForFunction(() => !BK.app.wipe.active);
+  await mac.keyboard.press('ArrowUp');
+  await kartCount(mac, 3);
+  await pad(mac, true);
+  await kartCount(mac, 4);
+  await pad(mac, false);
+  await mac.evaluate(async () => {
+    const { Phones } = await import('/src/pad/screen.js');
+    const paired = new Phones(BK.app);
+    paired.ids = () => ['phone0'];
+    paired.nameOf = d => d === 'phone0' ? 'Nora' : '';
+    BK.app.input.phones = paired;
+  });
+  const localName = () => mac.evaluate(() => {
+    const O = BK.app.online;
+    return O.nameOf(O.room.members.find(m => m.local === 'p3').id);
+  });
+  const preset = await localName();
+  const pass = mac.locator('button.pr-pane');
+  await pass.nth(2).click();
+  await button(mac, /Change controls/i).click();
+  await button(mac, /^Phone$/i).click();
+  await phone.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && m.name === 'Nora'));
+  await button(mac, /Change controls/i).click();
+  await button(mac, /^Gamepad 1$/i).click();
+  for (const p of [phone, mac]) await p.waitForFunction(() => BK.app.online.room.members.some(m => m.local === 'p3' && !m.name));
+  assert.equal(await localName(), preset);
+  await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
+  await mac.keyboard.press('Escape');
+  await pass.nth(1).click();
+  await button(mac, /Remove player/i).click();
+  await kartCount(mac, 3);
+  await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.wipe.active);
+  await mac.evaluate(() => BK.app.online.unreachable());
+  await mac.waitForFunction(() => !BK.app.online.room && document.querySelectorAll('.pr-pane').length === 2);
+  assert.equal(await pass.nth(1).locator('strong').textContent(), preset);
+  assert.deepEqual(await mac.evaluate(() => BK.app.flow.devices), ['kb1','pad0']);
+  console.log('PASS  paired phone names follow controls and local seats keep their names offline');
   for (const p of [mac, phone]) await p.context().close();
   pages.clear();
-  console.log('PASS  adding a phone from solo track selection resumes a shared cursor');
 }
 
 // The same QR should do the opposite of lateJoin when both devices
@@ -175,6 +216,18 @@ async function separatePhones() {
         seats.length === 3 && seats[0].dataset.id === String(you) &&
         document.querySelectorAll('button.pr-pane').length === 1;
     }), 'one screen per driver and my own racer first');
+  }
+  // A nickname entered on a guest phone takes precedence in this room.
+  for (const [p, name] of [[second,'Maya'], [third,'Leo']]) {
+    await p.locator('button.pr-pane').tap();
+    await button(p, /Change name/i).tap();
+    await p.getByLabel('Your name').fill(name);
+    await p.keyboard.press('Enter');
+    await host.waitForFunction(n => BK.app.online.room.members.some(m => m.name === n), name);
+    await button(p, /Back to player/i).tap();
+    await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.wipe.active);
   }
   await screenshot(second, 'three-phones');
   await button(second, /Change screen/i).tap();
@@ -204,7 +257,16 @@ async function separatePhones() {
       const list = document.querySelector('.pr-roster');
       return innerWidth === w && list?.scrollHeight <= list?.clientHeight + 1;
     }, width);
-    if (width === 844) await screenshot(host, 'request-landscape');
+    if (width === 844) {
+      await host.waitForFunction(() => {
+        const cards = [...document.querySelectorAll('.pr-pane,.pr-open')].map(e => e.getBoundingClientRect());
+        if (cards.length !== 4) return false;
+        const [a,b,c,d] = cards;
+        return a.top === b.top && c.top === d.top && a.left === c.left && b.left === d.left &&
+          b.left > a.left && c.top > a.top && cards.every(rect => Math.abs(rect.width - a.width) < 1);
+      });
+      await screenshot(host, 'request-landscape');
+    }
   }
   await button(third, /watch only/i).tap();
   await host.waitForFunction(() => BK.app.online.room.watchers === 1);
@@ -255,6 +317,32 @@ async function race() {
   await kartCount(host, 4);
   await host.locator('.pr-open').waitFor({ state:'detached' });
   await pad(host, false);
+
+  // A local player can change both parts of their preset without changing
+  // their kart, the phone driver's private nickname, or the other controls.
+  const seat = p => p.evaluate(() => {
+    const m = BK.app.online.room.members.find(m => m.local === 'p2');
+    return { id:m.id, racer:m.racer, handle:m.handle };
+  });
+  const before = await seat(host);
+  assert(before.handle.number > 0);
+  await host.locator('button.pr-pane').nth(1).click();
+  await button(host, /Change name/i).click();
+  await host.locator('.name-picker [data-id=all]').click();
+  await screenshot(host, 'local-name');
+  await host.locator('.name-picker [data-id=save]').click();
+  await phone.waitForFunction(old => {
+    const h = BK.app.online.room.members.find(m => m.id === old.id)?.handle;
+    return h && (h.title !== old.handle.title || h.number !== old.handle.number);
+  }, before);
+  const changed = await seat(phone);
+  assert(changed.handle.number > 0);
+  assert.equal(changed.racer, before.racer);
+  await host.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privatePlayer' && !BK.app.wipe.active);
+  assert.deepEqual(await seat(host), changed);
+  await host.keyboard.press('Escape');
+  await host.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom' && !BK.app.wipe.active);
+  console.log('PASS  keyboard seat edits reach the other players and preserve the kart');
   const tablet = await device('tablet', 820, 1180, true, qr);
   await kartCount(host, 5);
   assert(await tablet.evaluate(() => BK.app.online.mine().screen === BK.app.online.you), 'a full screen sends the guest straight to their own');
@@ -360,6 +448,7 @@ async function race() {
   await racing(host);
   await host.waitForFunction(() => BK.app.session.race.players.every(k => !k.puppet));
   await check(host, 3, 4);
+  assert.deepEqual(await seat(host), changed);
   assert.deepEqual(await host.evaluate(() => BK.app.input.assign), ['kb1', 'kb2', 'pad0']);
   await pad(host, true);
   await host.waitForFunction(() => BK.app.inputs[2]?.throttle === 1);
@@ -414,6 +503,7 @@ async function race() {
   }
   assert.deepEqual(await host.evaluate(() => BK.app.input.assign), ['kb1', 'kb2', 'pad0']);
   assert.deepEqual(await host.evaluate(() => BK.app.session.playerPanes), [0, 2, 3]);
+  assert.deepEqual(await seat(host), changed);
   console.log('PASS  the last screen replays with the same controls and no extra race vote');
 }
 

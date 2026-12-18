@@ -341,7 +341,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     const rows = () => page.evaluate(() => [...document.querySelectorAll('.ol-near:not([hidden]) .ol-near-row')].map(r => r.querySelector('b').textContent + ': ' + r.querySelector('small').textContent).join('|'));
     ok(await rows() === '', 'nearby: nothing shows while there is nobody');
     await near([{ code: 'BCDF', name: 'Sam', racer: 'elon', members: 1, phase: 'lobby' }, { code: 'QKKN', name: null, handle: { title: 148, number: 7135 }, racer: null, members: 3, phase: 'race' }]);
-    ok(/^Race with Sam: Elon · 1 player\|Race with .+ 7135: 3 players · Racing now$/.test(await rows()), 'nearby: ' + await rows());
+    ok(/^Race with Sam: Elon · 1 player\|Race with .+ #7135: 3 players · Racing now$/.test(await rows()), 'nearby: ' + await rows());
     await page.locator('.ol-near-row').first().click(); const early = await sent(page);
     await wait(page, 700); await page.locator('.ol-near-row').first().click();
     ok(!early.some(m => m.t === 'join') && (await sent(page)).some(m => m.t === 'join' && m.code === 'BCDF'), 'nearby: one tap joins, but not the tap that a new row got in the way of');

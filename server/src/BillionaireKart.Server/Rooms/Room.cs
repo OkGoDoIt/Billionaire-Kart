@@ -86,7 +86,7 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     // no way to vote when it is selected. Never carry the setting over to a different game.
     string? _hostPicksOn;
     public bool HostPicks => _hostPicksOn != null && _hostPicksOn == Version;
-    static bool OffersHostPick(string? version) => version is
+    static bool LegacyRules(string? version) => version is
         "1e659166ae77b1" or "1ccb0af5f6e5ba" or "0e6d1272d19cb9" or "1c511d25c70005" or "096146514c5162"
         or "074efe70bc9db3" or "138aa968b1666d" or "1f24e177c03643" or "1a87474db3da67";
 
@@ -156,10 +156,22 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
     /// <summary>The network that this friends' room shows itself on (Nearby.cs), as its host said. Another host says it again.</summary>
     public string? NearNetwork { get; private set; }
     Guid? _nearBy;
+    Guid? _legacyHiddenBy;
 
-    public void ShowNear(Guid id, string? network)
+    public void ShowNear(Connection conn, bool show)
     {
-        if (!IsPublic && Host == id) (NearNetwork, _nearBy) = (network, id);
+        var id = conn.PlayerId;
+        if (IsPublic || Host != id || Find(id)?.Conn != conn) return;
+        (NearNetwork, _nearBy) = (show ? conn.Network : null, id);
+        // Through 1986, Invited only and a cellular connection both sent show:false.
+        // Keep either private through a handoff. A new host sends its own default
+        // automatically, so accept show:true only from the host who turned it off.
+        if (!LegacyRules(conn.Version)) return;
+        if (!show && (Rules.Nearby || _legacyHiddenBy != null)) _legacyHiddenBy = id;
+        if (_legacyHiddenBy != id || Rules.Nearby == show) return;
+        if (show) _legacyHiddenBy = null;
+        Rules.Nearby = show;
+        Broadcast();
     }
 
     /// <summary>The host of a room that shows itself nearby. One who is out of the game only to invite somebody is still
@@ -210,8 +222,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         return null;
     }
 
-    public void Attach(Member m, Connection conn, long now)
+    public void Attach(Member m, Connection conn, long now, bool clearName = false)
     {
+        if (clearName) m.Name = null;
         var old = m.Conn;
         m.Conn = conn;
         m.Idle = false;
@@ -513,8 +526,9 @@ public sealed class Room(string code, bool isPublic, RoomManager manager, long n
         if (mode == RaceMode.Cup && (cup == null || !S.Cups.ContainsKey(cup))) ok = false;
         if (!ok) { Err(m, "bad"); return; }
 
-        if (Host == id && OffersHostPick(m.Version) && rules.TryGetProperty("pick", out var pick))
+        if (Host == id && LegacyRules(m.Version) && rules.TryGetProperty("pick", out var pick))
             _hostPicksOn = pick.ValueKind == JsonValueKind.String && pick.GetString() == "host" ? m.Version : null;
+        if (rules.TryGetProperty("nearby", out _)) _legacyHiddenBy = null;
         Rules.Mode = mode; Rules.Cup = mode == RaceMode.Cup ? cup : null; Rules.Cc = cc; Rules.Level = level; Rules.Cpus = cpus; Rules.Nearby = nearby;
         Cup = null;
         Broadcast();

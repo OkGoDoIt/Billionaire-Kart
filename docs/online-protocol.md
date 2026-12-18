@@ -111,7 +111,7 @@ Client to server is marked →, server to client ←.
 
 ### Connecting
 
-- → `{t:"hello", proto, build, race, move?, to?}` first message.
+- → `{t:"hello", proto, build, race, move?, to?, clearName?}` first message. A client can send `clearName:true` to remove a nickname from a held seat before the room sees the player reconnect. Omission preserves the old name.
 - ← `{t:"welcome", you: playerId, now}` or `{t:"old", race?, at?}`.
 - → `{t:"ping", c: localMs}` ← `{t:"pong", c, now}`.
 - ← `{t:"presence", online, waiting, racing, available, waitSeconds, waitSamples}` in the Online menu and public lobby, on change (checked once a second) and about every five seconds otherwise. Missing fields on older servers mean unknown.

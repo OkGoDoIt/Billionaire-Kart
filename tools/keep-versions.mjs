@@ -2,12 +2,12 @@
 /* The versions of the game that store builds carry, kept beside the site so that everyone can race with them
    (docs/native/offline-updates.md, "The list and the deploy"). A deploy runs this on the site it has just built:
 
-     node tools/keep-versions.mjs <site folder> [<git ref> …]
+     node tools/keep-versions.mjs <site folder> [<git ref> …] [--live-server]
 
    It takes the list, apps/store-versions.json, from each ref named (default: HEAD) and from origin/main when there is one,
    builds every commit on it with that commit's own lockfile and builder, and puts the files that an app of that version
    runs into <site folder>/v/<race version>/. A file that the site, or another kept version, has already is a hard link.
-   With nothing on the list it does nothing at all.
+   With --live-server the site will change without the service. Compare clients to the running server instead.
 
    A build that does not come out with the race version the list names would be of no use to the store build, so it stops the
    deploy. Other uses:
@@ -80,11 +80,16 @@ export function keep(site, built) {
 }
 
 function ensureCommit(commit) {
-  try { git('cat-file', '-e', `${commit}^{commit}`); } catch { git('fetch', '-q', '--depth=1', 'origin', commit); }   // CI has the newest commit only
+  try { git('cat-file', '-e', `${commit}^{commit}`); } catch {
+    // CI has the newest commit only. Keep developers' history complete for Apple build numbers.
+    const depth = git('rev-parse', '--is-shallow-repository') === 'true' ? ['--depth=1'] : [];
+    git('fetch', '-q', ...depth, 'origin', commit);
+  }
 }
 // The health probe lives outside the race hash. Check every app before sharing a copy.
-export function checkProtocols(entries, server) {
-  for (const e of new Map(entries.map(e => [e.commit, e])).values()) {
+export function checkProtocols(entries, server, website) {
+  const clients = [...entries, { store: 'website', version: website.slice(0, 8), commit: website }];
+  for (const e of new Map(clients.map(e => [e.commit, e])).values()) {
     ensureCommit(e.commit);
     speaks(e, git('show', `${e.commit}:src/game/app.js`), server, git('show', `${e.commit}:src/net/conn.js`));
   }
@@ -148,14 +153,22 @@ async function main(args) {
       console.log(`keep-versions: ${store} ${version} is ${commit.slice(0, 7)}, race version ${race}. Commit ${LIST}, and deploy before the app is released.`);
       return;
     }
+    const live = args.at(-1) === '--live-server';
+    if (live) args.pop();
     const check = args[0] === '--check', site = check ? null : args[0] && resolve(args[0]);
     if (!check && !(site && existsSync(join(site, 'index.html')))) throw new Error('usage: node tools/keep-versions.mjs <site folder> [<git ref> …]');
     // the list is about the apps in people's hands, not about the commit being deployed: an older commit, deployed to take
     // a bad one back, must not forget the apps released since. One build does for every entry with the same race version.
     const refs = check || args.length < 2 ? ['HEAD'] : args.slice(1);
     const entries = [...registered(refs[0]), ...refs.slice(1).flatMap(listAt)];
+    let server;
+    if (live) {
+      const res = await fetch('https://billionaire-kart.okgodoit.com/healthz', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+      server = res.ok && await res.json();
+      if (!server?.ok) throw new Error('Cannot confirm the running server is healthy');
+    } else server = git('show', refs[0] + ':server/src/BillionaireKart.Server/Rooms/Model.cs');
+    checkProtocols(entries, server, git('rev-parse', refs[0]));
     if (!entries.length) return;
-    checkProtocols(entries, git('show', refs[0] + ':server/src/BillionaireKart.Server/Rooms/Model.cs'));
     await checkControllers(entries, refs[0]);
     const kept = new Map(entries.map(e => [e.race, e]));
     for (const e of kept.values()) {

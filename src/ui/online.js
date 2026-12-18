@@ -226,7 +226,10 @@ export class Online {
       return;
     }
     deadline();
-    const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
+    // A seat can outlive a name change or a new communication limit. Clear
+    // the old nickname before the server tells other players we are back.
+    const clearName = () => P.communicationRestricted || (this.app.save.nameTouched && !this.app.save.roomName);
+    const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('presence', m => { if (conn === this.conn && !this.bye) this.setPresence(m); });
     conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
@@ -585,7 +588,12 @@ export class Online {
     if (cs && Array.isArray(cs.tracks) && !cs.ended && cs.index < cs.tracks.length - 1) this.standingsSeen = null;
     const me = this.mine(room);
     // a friends' room: the name this player typed last time goes with them, once per room
-    if (me && !room.public && this.nameSentFor !== room.code) { this.nameSentFor = room.code; const n = roomNameOf(this.app.save); if (n && me.name !== n) this._sendName(); }
+    if (me && !room.public && this.nameSentFor !== room.code) {
+      this.nameSentFor = room.code;
+      const n = roomNameOf(this.app.save);
+      // Also works with a server that predates clearName.
+      if ((n || P.communicationRestricted || this.app.save.nameTouched) && (me.name || '') !== n) this._sendName();
+    }
     if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it

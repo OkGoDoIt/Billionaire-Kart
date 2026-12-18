@@ -43,7 +43,7 @@ export class Conn {
   /**
    * opts: { transport: () => transport, build, race (this copy's race version, src/core/version.js), move (which others it
    *         can load, src/core/server.js canMove), to (the room or the race it is headed for), clock: () => localMs, schedule: (fn, ms) => cancel,
-   *         reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
+   *         clearName: () => bool (remove the old nickname on return), reconnect: bool (default true), pings: 8, pingEvery: 5000, openTimeout: OPEN_TIMEOUT }
    */
   constructor(opts) {
     this.opts = opts;
@@ -124,7 +124,7 @@ export class Conn {
 
   _connect() {
     const t = this.t = this.opts.transport();
-    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, drive: this.clock() - this.droveAt < DRIVING_MS }));
+    t.onopen = () => t.send(JSON.stringify({ t: 'hello', proto: PROTO, build: this.opts.build || '', race: this.opts.race || '', move: this.opts.move, to: this.opts.to, clearName: this.opts.clearName?.() || undefined, drive: this.clock() - this.droveAt < DRIVING_MS }));
     t.onmessage = data => this._message(data);
     t.onclose = why => this._closed(t, why);
     // a socket that neither opens nor fails (a proxy holding the upgrade) or is never welcomed is given up on, so

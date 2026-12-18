@@ -66,7 +66,11 @@ else
 fi
 # The versions that store builds carry, under /v/: the ones on this commit's list and on main's, so that deploying an older
 # commit forgets none of them. With an empty list this does nothing.
-node tools/keep-versions.mjs "$WORK/up/site" "$SHA"
+if [[ $MODE == site ]]; then
+  node tools/keep-versions.mjs "$WORK/up/site" "$SHA" --live-server
+else
+  node tools/keep-versions.mjs "$WORK/up/site" "$SHA"
+fi
 LINKS=(); if [[ -d $WORK/up/site/v ]]; then LINKS=(-H); fi   # files they share with the site go up once
 if [[ $MODE == full ]]; then
   ( cd "$WORK/tree" && node tools/with-slot.mjs dotnet publish server/src/BillionaireKart.Server -c Release -o "$WORK/up/server" --nologo -v quiet )

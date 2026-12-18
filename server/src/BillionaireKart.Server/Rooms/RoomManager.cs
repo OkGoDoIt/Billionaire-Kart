@@ -256,7 +256,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             Volatile.Write(ref conn.HeardAt, now);
             if (_draining) SendBye(conn, now);
             if (MemberOf.TryGetValue(id, out var seat))
-                await WithRoom(seat, r => { if (r.Find(id) is Member m) r.Attach(m, conn, now); return Task.CompletedTask; });
+                await WithRoom(seat, r => { if (r.Find(id) is Member m) r.Attach(m, conn, now, clearName: Flag(msg, "clearName") == true); return Task.CompletedTask; });
             return;
         }
 
@@ -312,7 +312,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             case "near":   // Nearby.cs
                 if (Flag(msg, "look") is bool look) { conn.LooksNear = look; conn.NearTold = null; if (look) await Nearby.TellAsync(this, conn, now); }
                 if (Flag(msg, "show") is bool show && MemberOf.TryGetValue(id, out var shown))
-                    await WithRoom(shown, r => { r.ShowNear(id, show ? conn.Network : null); return Task.CompletedTask; });
+                    await WithRoom(shown, r => { r.ShowNear(conn, show); return Task.CompletedTask; });
                 return;
         }
 

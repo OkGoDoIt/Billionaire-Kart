@@ -743,14 +743,16 @@ function checkConn() {
   result(early === 1 && made === 2 && closed === 1, 'conn: a socket that never opens is closed after 10 s and another is tried', `${made} sockets, ${closed} closed`);
   conn.close(); sched.until(120000);
   result(made === 2 && closed === 2, 'conn: close() stops the retrying, and no timer fires later', `${made} sockets, ${closed} closed`);
-  let t = null, shut = 0, silent = false;
+  let t = null, shut = 0, silent = false, clearName = true;
+  const greetings = [];
   const live = () => (t = { open: true, onopen: null, onmessage: null, onclose: null, close() { shut++; },
     send(d) {
       const m = JSON.parse(d);
+      if (m.t === 'hello') greetings.push(m);
       if (m.t === 'hello') sched.after(80, () => this.onmessage?.(JSON.stringify({ t: 'welcome', you: 'A', now: 0 })));
       else if (!silent) sched.after(80, () => this.onmessage?.(JSON.stringify({ t: 'pong', c: m.c, now: sched.t })));
     } });
-  const ok = new Conn({ transport: live, clock: () => sched.t, schedule });
+  const ok = new Conn({ transport: live, clearName: () => clearName, clock: () => sched.t, schedule });
   sched.until(sched.t + 40000);
   result(ok.ready && shut === 0, 'conn: a welcomed socket answering pings stays open', `ready ${ok.ready}, closed ${shut} times`);
   silent = true;
@@ -760,7 +762,10 @@ function checkConn() {
   silent = false; sched.until(sched.t + 6000);
   result(ok.ready && shut === 0, 'conn: a sleeping lobby gives the socket a chance to answer when it wakes');
   const first = t;
+  clearName = false;   // the player has since chosen a nickname
   silent = true; sched.until(sched.t + 17000);
+  result(greetings.length === 2 && greetings[0].clearName === true && !('clearName' in greetings[1]),
+    'conn: a held nickname can be cleared before rejoining, without clearing a later choice on reconnect');
   result(ok.ready && t !== first && shut === 1, 'conn: a silent lobby socket reconnects even without race frames');
   ok.close();
   // a page's clock stops while its device sleeps: the next pong puts the estimate right, whatever the best one before it said

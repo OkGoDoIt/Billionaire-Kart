@@ -67,10 +67,14 @@ const until = (p, fn, arg, ms = 60000) => p.waitForFunction(fn, arg, { timeout: 
 /** From nothing to Online, as a player does it: the title, the main menu, Online. Both karts drive themselves (?netauto=1). */
 async function online(p) {
   await p.goto(new URL('/play?netauto=1', BASE).href, { waitUntil: 'load' });
-  await until(p, () => window.BK?.app?.menus?.screen?.spec.name === 'title' && !document.getElementById('boot'));
-  await p.keyboard.press('Enter');
-  await until(p, () => BK.app.menus.screen?.spec.name === 'main'); await p.waitForTimeout(300);
-  await p.evaluate(() => { BK.app.goOnline(); });   // what the Online button does, on any port
+  // comeBack() can bypass the title on a return to a live seat. Let it finish
+  // without sending a second Join or pressing Enter in the middle of the race.
+  await until(p, () => !document.getElementById('boot') && (window.BK?.app?.menus?.screen?.spec.name === 'title' || !!window.BK?.app?.online));
+  if (!await p.evaluate(() => !!BK.app.online)) {
+    await p.keyboard.press('Enter');
+    await until(p, () => BK.app.menus.screen?.spec.name === 'main'); await p.waitForTimeout(300);
+    await p.evaluate(() => { BK.app.goOnline(); });   // what the Online button does, on any port
+  }
   await until(p, () => BK.app.online?.state === 'ready');
 }
 const racing = (p, t) => until(p, t => BK.app.session?.net && !BK.app.attract && BK.app.session.race.time > t, t);
@@ -154,7 +158,8 @@ async function run(name, pages) {
   await Promise.all([p.screenshot({ path: join(out, `${name}-back.jpg`), type: 'jpeg', quality: 80 }), seer.screenshot({ path: join(out, `${name}-other.jpg`), type: 'jpeg', quality: 80 })]);
   await sleep(6000);
   const after = await state(p), seen = await seer.evaluate(() => { clearInterval(seenTimer); return seen; });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ name, own, slots, left, got, shown, after, seen }));
+  const { host, other } = await seer.evaluate(() => ({ host: BK.app.online.room.host, other: BK.app.online.you }));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ name, own, slots, me, other, host, left, got, shown, after, seen }));
   const s = study(seen, slots, await seer.evaluate(() => BK.app.session.race.track.length)), worst = Math.max(0, ...s.stills.map(x => x.for));
   const times = [...new Set(s.stills.map(x => `${f1(x.at)} s (${f1(x.for)} s)`))];
   console.log(`\n${name}: ${slots.length} kart${slots.length > 1 ? 's' : ''} recorded on the other screen, ${seen.length} samples`);
@@ -166,7 +171,17 @@ async function run(name, pages) {
   ok(got.rd > left.rd && got.lap >= left.lap && Math.abs(got.rd - shown.rd) < 25 && got.v > 3, `${name}: the player carries on from where the kart had got to`);
   ok(after.rd > got.rd + 60, `${name}: and drives on`);
   if (name === 'host-stall') ok(p.sockets === sockets && !p.errs.some(e => e.includes('rate')), `${name}: the server keeps the connection`);
-  else ok(s.moves === slots.length * 2, `${name}: every kart changes hands twice, out and back`);
+  else {
+    // On a disconnect, hosting passes to the remaining driver. The human takes
+    // back their own kart, while the new host continues to drive the CPUs.
+    if (name === 'host-reload' && !opt.server) ok(host === other, 'the guest takes over hosting after a dropped host');
+    const correct = slots.every(i => {
+      const owners = seen.map(x => x.o[i]).filter((v, n, a) => !n || v !== a[n - 1]);
+      const expected = i === own || host === me ? [me, other, me] : [me, other];
+      return owners.length === expected.length && owners.every((v, n) => v === expected[n]);
+    });
+    ok(correct, `${name}: the player gets their kart back and each CPU stays with the current host`);
+  }
 }
 
 /* ---------- nobody there to stand in ---------- */

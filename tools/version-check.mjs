@@ -345,6 +345,37 @@ try {
   ok(await pal.evaluate(c => location.search === `?go=online&room=${c}` && document.querySelector('link[rel=manifest]').href === location.origin + '/manifest.webmanifest', code), 'its address holds the way back, and installing it would install the game itself');
   await pal.waitForFunction(() => !document.getElementById('boot') && !BK.app.wipe.active);
   await shot(pal, 'kept-room-friend'); await shot(shop, 'kept-room-store');
+  // The current page may know Watch links
+  // while the web archive corresponding to an older store release does not.
+  const supportsWatch = site => JSON.parse(readFileSync(join(site.dir, 'bundle.json'), 'utf8')).watchLinks;
+  if (apple && supportsWatch(N)) {
+    const viewer = await player('spectator', null, true);
+    await title(viewer); await screen(viewer, 'main');
+    await viewer.waitForFunction(() => BK.app.onlineState === 'ok');
+    await press(viewer, 'Online'); await ready(viewer);
+    await press(viewer, 'Watch a race'); await screen(viewer, 'onlineWatch');
+    await press(viewer, 'Watch friends'); await screen(viewer, 'onlineJoin');
+    for (const key of code) await viewer.locator('.ol-key').filter({ hasText: key }).first().tap();
+    if (supportsWatch(K)) {
+      const unseated = () => viewer.evaluate(c => {
+        const o = BK.app.online;
+        return o.room?.watching && !o.mine() && o.room.code === c && o.room.members.length === 2 && location.search === '?go=online&watch=' + c;
+      }, code);
+      ok(await moved(viewer, K.race, folder) && await screen(viewer, 'onlineWatching') && await unseated(), 'the viewer moves to the store game without taking a seat');
+      await viewer.reload();
+      ok(await screen(viewer, 'onlineWatching') && await unseated(), 'a reload keeps the same spectator role');
+      await viewer.getByRole('button', { name: 'Stop watching', exact: true }).tap();
+      ok(await screen(viewer, 'online') && await viewer.evaluate(() => !BK.app.online.room && !location.search.includes('watch=')), 'leaving clears the watch link');
+      await viewer.keyboard.press('Escape');
+      await viewer.waitForFunction(() => location.pathname === '/play' && window.BK?.app?.menus?.screen?.spec.name === 'main');
+      ok(await version(viewer) === N.race, 'Back goes to the current game');
+    } else {
+      await viewer.waitForFunction(() => BK.app.online?.state === 'ready' && !!BK.app.online.notice);
+      ok(at(viewer) === '/play' && viewer.loads === 0 && await screen(viewer, 'online'), 'an older archive without watch links cannot turn a viewer into a driver');
+    }
+    ok(shop.loads === 0 && await others(shop, 2), 'watching leaves the store room and its drivers in place');
+    await viewer.context().close();
+  }
   // K26
   pal.loads = 0; await pal.reload();
   ok(await inRoom(pal, code, 'onlineRoom') && at(pal) === folder && pal.loads === 1, 'K26: a reload there is back in the room, with no tap');

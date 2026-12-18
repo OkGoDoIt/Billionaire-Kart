@@ -24,7 +24,10 @@ async function verify() {
   const current = (await get('/race.txt')).toString().trim();
   if (!h.ok || !/^[0-9a-f]{14}$/.test(current) || current !== h.race || (site && current !== readFileSync(join(site, 'race.txt'), 'utf8').trim()))
     throw new Error(`server race ${h.race} does not match the deployed game ${current}`);
-  checkProtocols(entries, h);
+  const version = (await get('/version.txt')).toString().trim();
+  if (!/^[0-9a-f]{40}$/.test(version) || (site && version !== readFileSync(join(site, 'version.txt'), 'utf8').trim()))
+    throw new Error('The website changed while checking the deployed game');
+  checkProtocols(entries, h, version);
   for (const race of races) {
     const folder = '/v/' + race + '/';
     if (!h.kept?.includes(race)) throw new Error('Missing from the server’s list of playable races: ' + race);

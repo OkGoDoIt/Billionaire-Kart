@@ -186,18 +186,20 @@ export class RaceView {
     step('built', { track: this.def.id, tv: this.tv || undefined });
   }
 
+  /** Give the menu a turn between pieces once we have used half a 60 Hz frame.
+      Dispose closes the iterator, so an abandoned demo cannot touch a later scene. */
+  async buildDemo(pause) {
+    let start = performance.now();
+    while (!this.disposed && !this.pending.next().done) {
+      if (performance.now() - start < 8) continue;
+      await pause();
+      start = performance.now();
+    }
+    this.pending = null;
+  }
+
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
   async warm() {
-    if (this.pending) {
-      let start = performance.now();
-      while (!this.disposed && !this.pending.next().done) {
-        if (performance.now() - start < 8) continue;
-        await new Promise(resolve => setTimeout(resolve, 0));
-        start = performance.now();
-      }
-      this.pending = null;
-      if (this.disposed) return;
-    }
     const pass = this.warming = {};
     const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
     if (gone()) return;

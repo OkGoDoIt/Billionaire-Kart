@@ -253,16 +253,13 @@ async function titleCases() {
         Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
         const app = value.app, attract = app._attractRace.bind(app);
         app._attractRace = (...args) => {
-          const session = attract(...args), def = session.def, decorate = def.decorate;
-          def.decorate = function* (ctx) {
-            def.decorate = decorate;
-            for (const part of decorate.call(def, ctx)) {
-              window.partial = ctx.view;
-              const until = performance.now() + 10000;
-              while (!window.resumeBuild && performance.now() < until) yield;
-              yield part;
-            }
-          };
+          const session = attract(...args), view = session.view;
+          const build = view.buildDemo.bind(view);
+          view.buildDemo = pause => build(() => {
+            if (!view.sky.uniforms.uDomeOn.value) return pause();
+            window.partial = view;
+            return new Promise(resolve => { window.resumeBuild = resolve; });
+          });
           return session;
         };
       } });
@@ -270,11 +267,11 @@ async function titleCases() {
     const { page } = c;
     await page.waitForFunction(() => window.partial && BK.app.menus.screen?.spec.name === 'main');
     await page.evaluate(() => {
-      for (const ev of ['pause', 'resume']) window.__deliver({ v: 1, ev, data: { reason: 'background' } });
+      for (const ev of ['app.pause', 'app.resume']) window.__deliver({ v: 1, ev, data: { reason: 'background' } });
     });
     await page.getByRole('button', { name: /Time Trial/ }).tap();
     await page.waitForFunction(() => BK.app.showroom && !BK.gfx.cover);
-    await page.evaluate(() => { window.resumeBuild = true; });
+    await page.evaluate(() => { window.resumeBuild(); });
     await wait(page, 300);
     ok(await page.evaluate(() => partial.disposed && !partial.root.parent && !partial.karts.length &&
       !BK.session && !BK.app.staging && !BK.gfx.restoreHooks.size && BK.app.menus.screen.spec.name === 'racers'),

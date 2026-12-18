@@ -446,6 +446,10 @@ export class App {
       if (!session) return null;
       await breath();
       if (this.staging !== turn) return null;
+      if (session.view.pending) {
+        await session.view.buildDemo(breath);
+        if (this.staging !== turn) return null;
+      }
       await session.view.warm();
       if (this.staging !== turn) return null;
       if (session.touch) this.haptics.prepare();

@@ -93,7 +93,7 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
     ok((await sent(g)).some(m => m.t === 'near' && m.show === false) && /Maya/.test(await prompt.textContent()), 'opting out stops this device advertising without discarding other invitations');
     await reply('one', 'declined');
     ok(/Jules/.test(await prompt.textContent()), 'the first reply anywhere in the room advances everyone to the next request');
-    await g.locator('.pr-foot .go').click();
+    await g.getByRole('button', { name: /Engine class/i }).click();
     await g.locator('.screen-setup .near-requests').waitFor();
     await g.evaluate(() => BK.app.menus.focus(document.querySelector('.near-requests .go'), false));
     await g.keyboard.press('Enter');

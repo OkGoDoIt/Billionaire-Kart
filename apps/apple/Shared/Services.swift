@@ -181,6 +181,9 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private var signInScreen: ScreenController?
     private var screen: String?
     private var accessPointOn = false
+    #if os(iOS)
+    private var dashboardButton: UIButton?
+    #endif
     private var started = false
     /// Only an explicitly unsatisfied path rules out opening a board. GameKit can still sign in offline.
     var offline = false
@@ -346,7 +349,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private func setSignedIn(_ on: Bool, player: String?) {
         let changed = on != signedIn || playerID != player
         if !on { ledger.reset() }
-        if changed { scoreSession = UUID() }
+        if changed {
+            scoreSession = UUID()
+            #if os(iOS)
+            dashboardButton?.removeFromSuperview()
+            dashboardButton = nil
+            accessPointOn = false
+            #endif
+        }
         signedIn = on
         playerID = on ? player : nil
         if on, let player {
@@ -394,17 +404,59 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         let on = signedIn && overlaysAllowed() && Services.accessPointScreens.contains(screen ?? "")
         guard on != accessPointOn else { return }
         accessPointOn = on
-        #if DEBUG
-        if fake { return BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none")) [stand-in, not drawn]") }
-        #endif
         BKLog.say("services: access point \(on ? "on" : "off") (screen \(screen ?? "none"))")
-        // the other corner has the logo, and an iPad window's own buttons
-        if on { GKAccessPoint.shared.location = .topTrailing }
         #if os(macOS)
-        GKAccessPoint.shared.parentWindow = host?.view.window
+        #if DEBUG
+        if fake { return }
         #endif
+        if on { GKAccessPoint.shared.location = .topTrailing }
+        GKAccessPoint.shared.parentWindow = host?.view.window
         GKAccessPoint.shared.isActive = on
+        #else
+        // GameOverlayUI can keep the camera classified as backgrounded even after isActive
+        // goes back to false. Keep the shortcut in our own window. Only a tap opens GameKit.
+        if on, dashboardButton == nil, let view = host?.view { installDashboardButton(in: view) }
+        dashboardButton?.isHidden = !on
+        #endif
     }
+
+    #if os(iOS)
+    private func installDashboardButton(in view: UIView) {
+        let button = UIButton(type: .custom)
+        button.accessibilityLabel = "Game Center"
+        button.accessibilityIdentifier = "gameCenterDashboard"
+        button.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        button.tintColor = .white
+        button.layer.cornerRadius = 22
+        button.layer.borderWidth = 2
+        button.layer.borderColor = UIColor.white.cgColor
+        button.clipsToBounds = true
+        button.setImage(UIImage(systemName: "gamecontroller.fill"), for: .normal)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self, self.accessPointOn else { return }
+            self.show(["view": "dashboard"]) { _ in }
+        }, for: .touchUpInside)
+        view.addSubview(button)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalTo: button.widthAnchor),
+            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            button.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12)
+        ])
+        dashboardButton = button
+        #if DEBUG
+        if fake { return }
+        #endif
+        GKLocalPlayer.local.loadPhoto(for: .small) { [weak self, weak button] photo, _ in
+            DispatchQueue.main.async {
+                guard let button, self?.dashboardButton === button, let photo else { return }
+                button.setImage(nil, for: .normal)
+                button.setBackgroundImage(photo, for: .normal)
+            }
+        }
+    }
+    #endif
 
     // MARK: achievements and scores
 

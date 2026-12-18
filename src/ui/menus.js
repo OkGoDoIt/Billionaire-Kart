@@ -192,7 +192,7 @@ export class Menus {
     this.app.audio?.ui('back');
     if (prev) this._mount(prev); else this.close();
   }
-  close() { this.cover?.close(); if (this.screen) { this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
+  close() { this.cover?.close(); if (this.screen) { this.screen.stopScan?.(); this.screen.el.remove(); this.screen.onClose?.(); } this.screen = null; this.focusEl = null; this.stack.length = 0; }
   reset(name, params = {}) { this.stack.length = 0; this._mount({ name, params }); }
   _mount(spec) {
     // Screen changes in menu-land wear the checker wipe (#92) as a flourish over the

@@ -134,6 +134,7 @@ let booted = false;           // the current document has its BKShell snapshot: 
                               // queues them until the page listens)
 let docLaunch = null;         // the launchUrl the current document's snapshot carried
 let lastScreen = null;        // from the current document's app.state
+let scanSession = null;       // an outstanding macOS answer belongs only to this scan
 let lastExternal = 0;
 let launchUrl = SMOKE ? null : links.fromArgv(process.argv, liveOrigin);   // a link that started the app; delivered once
 let windowCtl = null;
@@ -311,7 +312,7 @@ function ready() {
   wc.on('render-process-gone', (_e, d) => {
     log('renderer gone', d.reason, d.exitCode);
     const gone = lastScreen;
-    booted = false; lastScreen = null; keepAwake(false);
+    booted = false; lastScreen = null; scanSession = null; keepAwake(false);
     if (smoke) return smoke.onGone(d.reason);
     if (d.reason === 'clean-exit') return;
     problems.pageEnded({ by: 'render_process', reason: d.reason, code: d.exitCode, away: ctl.hidden, screen: gone });   // before the next page is loaded, which is told
@@ -337,7 +338,7 @@ function ready() {
     const from = senderOrigin(e, 'bk:boot');
     if (!from) { e.returnValue = null; return; }
     // a new document, before any of its scripts: it starts with no screen, and the current launchUrl is its own
-    booted = true; docLaunch = launchUrl; lastScreen = null; keepAwake(false); device.page(); if (!smoke) windowCtl.setGame(null);
+    booted = true; docLaunch = launchUrl; lastScreen = null; scanSession = null; keepAwake(false); device.page(); if (!smoke) windowCtl.setGame(null);
     if (DEV) log('page snapshot', from, launchUrl ? 'with launchUrl' : '');
     e.returnValue = bootData();
   });
@@ -418,7 +419,14 @@ function onMessage(from, raw) {
     case 'window.setMode':
       if (CAPS.includes('window') && !smoke) windowCtl.setMode(args.mode, 'page');
       return;
-    case 'app.state': if (typeof args.screen === 'string') { lastScreen = args.screen.slice(0, 40); ctl.onScreen(lastScreen); } return;
+    case 'app.state':
+      if (typeof args.screen === 'string') {
+        lastScreen = args.screen.slice(0, 40);
+        // Older game copies only tell us the screen.
+        scanSession = lastScreen === 'onlineJoin' && args.scanning !== false ? scanSession || {} : null;
+        ctl.onScreen(lastScreen);
+      }
+      return;
     case 'screen.keepAwake': return keepAwake(args.on === true);
     case 'menubar.state': if (CAPS.includes('menubar') && !smoke) windowCtl.setGame(args); return;
     case 'app.setBackHandling': return;
@@ -576,15 +584,19 @@ function guardNavigation(e) {
    writes, and fullscreen. Everything else is refused (the race keeps the display awake through screen.keepAwake). */
 function permissionOk(perm, url, isMainFrame, mediaTypes) {
   if (!isMainFrame || !ALLOWED.has(origin(url))) return false;
-  if (perm === 'media') return lastScreen === 'onlineJoin' && mediaTypes.includes('video') && !mediaTypes.includes('audio');
+  if (perm === 'media') return !!scanSession && mediaTypes.length === 1 && mediaTypes[0] === 'video';
   return perm === 'clipboard-sanitized-write' || perm === 'fullscreen';
 }
 
 function setPermissions(ses) {
-  ses.setPermissionRequestHandler((_wc, perm, cb, d) => {
-    const ok = permissionOk(perm, d.requestingUrl, d.isMainFrame, d.mediaTypes || []);
+  ses.setPermissionRequestHandler((wc, perm, cb, d) => {
+    const session = scanSession;
+    const allowed = () => permissionOk(perm, d.requestingUrl, d.isMainFrame, d.mediaTypes || [])
+      && (perm !== 'media' || (session === scanSession && booted && !ctl.hidden && wc && !wc.isDestroyed()
+        && win?.webContents === wc && origin(wc.getURL()) === origin(d.requestingUrl)));
+    const ok = allowed();
     if (!ok) logOnce('permission refused:', perm, origin(d.requestingUrl) || '');
-    if (ok && perm === 'media' && process.platform === 'darwin') return systemPreferences.askForMediaAccess('camera').then(cb, () => cb(false));
+    if (ok && perm === 'media' && process.platform === 'darwin') return systemPreferences.askForMediaAccess('camera').then(granted => cb(granted && allowed()), () => cb(false));
     cb(ok);
   });
   ses.setPermissionCheckHandler((_wc, perm, requestingOrigin, d) =>

@@ -99,12 +99,36 @@ document.getElementById('flick').onclick = () => {
   S.save[MAIN] = { v: JSON.stringify(data), at };
   row('wrote the main save with motionAsked and flickTrick at ' + at);
 };
-document.getElementById('camera').onclick = async () => {
+document.getElementById('camera').onclick = async e => {
+  const button = e.target;
+  button.disabled = true;
+  const video = document.createElement('video');
+  video.muted = video.playsInline = true;
+  video.width = 180;
+  out.before(video);
+  let close, timer;
+  function finish(text, ok) {
+    clearTimeout(timer);
+    close?.();
+    video.remove();
+    notify('app.state', { screen: 'onlineJoin', scanning: false });
+    button.disabled = false;
+    row('camera: ' + text, ok);
+  }
   try {
-    const st = await navigator.mediaDevices.getUserMedia({ video: true });
-    row('camera: stream with ' + st.getVideoTracks().length + ' video track(s)', true);
-    st.getTracks().forEach(t => t.stop());
-  } catch (e) { row('camera: ' + e.name + ' ' + e.message); }
+    const { scanQR } = await import('/src/ui/qr-scanner.js');
+    notify('app.state', { screen: 'onlineJoin', scanning: true });
+    close = scanQR(video, {
+      starting: () => row('camera: starting'),
+      ready: () => {
+        row('camera: first frame, show a test QR code', true);
+        clearTimeout(timer);
+        timer = setTimeout(() => finish('no code read', false), 15000);
+      },
+      read: () => finish('QR decoded', true),
+      failed: reason => finish(reason, false),
+    });
+  } catch (error) { finish(error.name, false); }
 };
 document.getElementById('share').onclick = async e => {
   const r = await request('share.open', { title: 'Capability test', text: 'Shared from the capability test', url: 'https://example.com/',

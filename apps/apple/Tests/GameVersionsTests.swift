@@ -48,6 +48,38 @@ final class GameVersionsTests: XCTestCase {
         try b.bundle.write(to: root.appendingPathComponent("bundle.json"))
     }
 
+    @MainActor func testCameraRequiresCurrentScanInTrustedForegroundPage() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: launch())
+        func state(_ screen: String, scanning: Bool) {
+            let message = #"{"v":1,"cmd":"app.state","args":{"screen":"\#(screen)","scanning":\#(scanning)}}"#
+            bridge.handle(message, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        func permits(_ type: WKMediaCaptureType = .camera, main: Bool = true, foreground: Bool = true,
+                     origin: String = ShellConfig.bundledOrigin) -> Bool {
+            loader.allowsCamera(origin: origin, mainFrame: main, type: type, foreground: foreground)
+        }
+        state("main", scanning: true)
+        XCTAssertFalse(permits())
+        state("onlineJoin", scanning: false)
+        XCTAssertFalse(permits())
+        state("onlineJoin", scanning: true)
+        XCTAssertTrue(permits())
+        XCTAssertFalse(permits(.microphone))
+        XCTAssertFalse(permits(.cameraAndMicrophone))
+        XCTAssertFalse(permits(main: false))
+        XCTAssertFalse(permits(origin: "https://example.com"))
+        XCTAssertFalse(permits(foreground: false))
+        loader.wentToBackground()
+        XCTAssertFalse(permits())
+        loader.cameToForeground(after: 2)
+        state("onlineJoin", scanning: false)
+        XCTAssertFalse(permits())
+        state("onlineJoin", scanning: true)
+        loader.didCommit()
+        XCTAssertFalse(permits())
+    }
+
     private func launch() -> GameVersions {
         let v = GameVersions(shipped: root, dir: home.appendingPathComponent("game"), origin: "https://site")
         v.now = { [unowned self] in self.time }

@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var committed = false
     /** The web page's camera request, while the system asks the player for the camera (3.6.9). */
     private var pendingCamera: PermissionRequest? = null
+    private var askingCamera = false
+    private var scanning = false
     private var racing = false
     private var networkRace = false
     /** What the page last asked of `screen.orientation`: a phone that is unfolded and closed again gets it back. */
@@ -382,6 +384,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             back.isEnabled = false
             keepSplash = false
             committed = true
+            scanning = false
             denyCamera("new page")
             screenDefaults()
             Log.i(TAG, "page committed: $currentOrigin")
@@ -427,6 +430,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             committed = false
             createWebView() // empty until the controller loads into it
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
+            scanning = false
             denyCamera("renderer gone")
             screenDefaults()
             race.stop()
@@ -583,6 +587,9 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             }
             "app.state" -> {
                 shell.lastScreen = args.optString("screen").ifEmpty { null }
+                // Older game copies only reported the screen, without a scanning flag.
+                scanning = shell.lastScreen == "onlineJoin" && args.optBoolean("scanning", true)
+                if (!scanning) denyCamera("left the scanner")
                 // over the network: other players, or phones that steer a race on the TV
                 networkRace = args.opt("mode") == "online" || form == "tv"
                 if (started) race.screen(shell.lastScreen, networkRace)
@@ -816,37 +823,46 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     // ---- Camera (3.6.9): only for the QR scan on the online join screen -------------------------------------------
 
-    private fun cameraRequest(request: PermissionRequest) {
+    private fun canGrantCamera(request: PermissionRequest): Boolean {
         val origin = Origins.of(request.origin?.toString())
-        val ok = request.resources.toList() == listOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+        return request.resources.toList() == listOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
             origin != null && origin in cfg.allowedOrigins && origin == currentOrigin &&
-            shell.lastScreen == "onlineJoin" && form != "tv" && foreground
-        if (!ok) {
+            scanning && shell.lastScreen == "onlineJoin" && form != "tv" && foreground && webView != null
+    }
+
+    private fun cameraRequest(request: PermissionRequest) {
+        if (!canGrantCamera(request)) {
             Log.i(TAG, "denied web permission ${request.resources.joinToString()} for ${request.origin} (screen ${shell.lastScreen})")
             request.deny()
             return
         }
+        denyCamera("a newer request")
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             Log.i(TAG, "camera granted to the join screen")
             request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
             return
         }
-        denyCamera("a newer request")
         pendingCamera = request
+        if (askingCamera) return
+        askingCamera = true
         Log.i(TAG, "camera: asking the player")
         cameraAsk.launch(Manifest.permission.CAMERA)
     }
 
     private fun cameraAnswered(granted: Boolean) {
-        val r = pendingCamera ?: return
+        askingCamera = false
+        if (!granted) return denyCamera("the player said no")
+        // The permission activity may deliver its answer just before onResume.
+        if (foreground) finishCameraRequest()
+    }
+
+    private fun finishCameraRequest() {
+        val request = pendingCamera ?: return
+        if (askingCamera) return
+        if (!canGrantCamera(request) || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+            return denyCamera("no longer allowed")
         pendingCamera = null
-        if (granted && shell.lastScreen == "onlineJoin" && webView != null) {
-            Log.i(TAG, "camera granted to the join screen (the player allowed it)")
-            r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
-        } else {
-            Log.i(TAG, "camera denied (${if (granted) "left the join screen" else "the player said no"})")
-            r.deny()
-        }
+        request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
     }
 
     private fun denyCamera(why: String) {
@@ -1002,6 +1018,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onResume() {
         super.onResume()
         foreground = true
+        finishCameraRequest()
         if (::power.isInitialized) power.resumed()
         if (::shell.isInitialized && shell.onMenu) edition.screen()
         if (askForNotices) {
@@ -1039,6 +1056,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
 
     override fun onStop() {
         started = false
+        denyCamera("backgrounded")
         if (::pads.isInitialized) pads.visible(false)
         watchScreenshots(false)
         webView?.let {

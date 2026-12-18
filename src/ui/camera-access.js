@@ -15,17 +15,17 @@ function websiteHelp() {
   const ua = navigator.userAgent;
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   if (P.os === 'ios') {
-    if (standalone) return 'To scan, you can reopen the web app and allow camera access, or try Safari.';
+    if (standalone) return 'To scan, reopen the web app and allow camera access, or try your browser.';
     if (/CriOS/.test(ua)) return 'To scan, check the camera icon by the address bar or Settings › Apps › Chrome › Camera.';
     if (/FxiOS|EdgiOS|OPiOS/.test(ua) || !/Safari/.test(ua))
       return 'Scanning needs camera access for this site and your browser in Settings › Apps.';
-    return 'To scan, you can allow camera access in Safari’s Page Menu › Website Settings › Camera.';
+    return 'To scan, you can allow camera access in Page Menu › Website Settings › Camera.';
   }
   if (standalone) return 'To scan, you can allow this site in your browser’s camera settings and reopen the game.';
   if (/Firefox\//.test(ua)) return 'To scan, you can clear the camera block beside the address bar and try again.';
   if (P.os === 'android') return 'To scan, check this site’s Camera permission and Settings › Apps › your browser › Permissions.';
   if (/Version\/.*Safari\//.test(ua) && !/Chrom/.test(ua))
-    return 'To scan, you can allow this site in Safari › Settings › Websites › Camera.';
+    return 'To scan, you can allow this site in Settings › Websites › Camera.';
   return 'To scan, check Camera beside the address bar and browser access in system settings.';
 }
 

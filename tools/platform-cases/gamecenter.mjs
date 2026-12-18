@@ -129,6 +129,37 @@ export default async function gamecenterCases({ open, ok, posts, wait, toMain, c
       'a change in restrictions closes an active connection without deleting the saved name');
     await clean(c, 'Screen Time');
   }
+  // With no nickname of our own the offer and our public handle stay identical.
+  // A later restriction must still replace the other player's name on the open menu.
+  {
+    let polls = 0;
+    const route = async ctx => {
+      await ctx.route('**/healthz', r => r.fulfill({ json: { ok: true, protocol: 1 } }));
+      await ctx.route('**/api/nearby', r => {
+        polls++;
+        return r.fulfill({ json: { rooms: [{ id: 'offer', label: 'Maya', mode: 'single' }] } });
+      });
+    };
+    const c = await open({ phone: true, shell: { mode: 'bundled', caps: CAPS, replies: IN }, route });
+    await toMain(c.page);
+    const row = c.page.locator('.pr-discovery .near-race');
+    await row.filter({ hasText: 'Maya' }).waitFor();
+    const before = polls;
+    const changes = await c.page.evaluate(async () => {
+      const apply = async (multiplayerRestricted, communicationRestricted) => {
+        window.__deliver({ v: 1, ev: 'services.changed', data: { multiplayerRestricted, communicationRestricted } });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return document.querySelector('.pr-discovery .near-race')?.textContent || '';
+      };
+      return [await apply(false, true), await apply(false, false), await apply(true, true)];
+    });
+    ok(changes[0].includes('Nearby') && !changes[0].includes('Maya') && changes[1].includes('Maya') &&
+      !changes[2] && polls === before, 'Screen Time updates an existing nearby row without another discovery request');
+    await c.page.evaluate(() => window.__deliver({ v: 1, ev: 'services.changed', data: { multiplayerRestricted: false, communicationRestricted: false } }));
+    await row.filter({ hasText: 'Maya' }).waitFor();
+    ok(polls === before + 1 && await row.count() === 1, 'lifting multiplayer restrictions resumes discovery once');
+    await clean(c, 'Screen Time nearby');
+  }
   // a browser has none of it
   {
     const c = await open({});

@@ -31,13 +31,14 @@ export function askButton(r, ask, name) {
 
 export function discover(A, node, onNearby) {
   const M = A.menus;
-  let current, timer, signature;
+  let current, timer, signature, latest = [];
   node.classList.add('near-races');
   node.setAttribute('aria-label', 'Nearby races');
   node.setAttribute('role', 'group');
   const show = rooms => {
+    latest = rooms;
     const name = rooms.length && askingAs(A);
-    const key = JSON.stringify([name, rooms]);
+    const key = JSON.stringify([P.communicationRestricted, name, rooms]);
     if (signature === key) return;
     signature = key;
     const focus = node.contains(M.focusEl) && M.focusEl.dataset.near;
@@ -53,7 +54,7 @@ export function discover(A, node, onNearby) {
   const stop = () => { clearTimeout(timer); current?.abort(); current = null; };
   const scan = async () => {
     stop();
-    if (document.hidden || !node.isConnected || P.multiplayerRestricted) { show([]); return; }
+    if (document.hidden || !node.isConnected || P.multiplayerRestricted || A.onlineState !== 'ok') { show([]); return; }
     const request = current = new AbortController();
     try {
       const mobile = await onMobile();
@@ -74,9 +75,18 @@ export function discover(A, node, onNearby) {
   const off = P.on('device', scan);
   document.addEventListener('visibilitychange', scan);
   navigator.connection?.addEventListener('change', scan);
-  return () => {
-    stop(); off(); document.removeEventListener('visibilitychange', scan);
-    navigator.connection?.removeEventListener('change', scan);
-    show([]);
+  return {
+    // Screen Time can change while this menu is open. Redraw even an unchanged
+    // listing immediately, and keep the existing poll while multiplayer is allowed.
+    refresh() {
+      if (P.multiplayerRestricted || A.onlineState !== 'ok') { stop(); show([]); }
+      else if (current) show(latest);
+      else scan();
+    },
+    close() {
+      stop(); off(); document.removeEventListener('visibilitychange', scan);
+      navigator.connection?.removeEventListener('change', scan);
+      show([]);
+    },
   };
 }

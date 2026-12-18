@@ -435,13 +435,13 @@ export class Menus {
     const start = mode => this.beginEvent(mode);
     if (A.online?.room?.unified || A.online?.waitingForGroup || A.online?.openingGroup) A.online.exit();
     const discovery = h('div', { class:'pr-discovery' });
-    let stopLooking, looking = false;
+    let nearby, looking = false;
     const look = async () => {
       if (looking || P.multiplayerRestricted || A.onlineState !== 'ok') return;
       looking = true;
       try {
         const { discover } = await import('./discover.js');
-        if (discovery.isConnected) stopLooking = discover(A, discovery, hasNearby => {
+        if (discovery.isConnected) nearby = discover(A, discovery, hasNearby => {
           join.querySelector('.btn-label').textContent = hasNearby ? 'Join by code' : 'Join a race';
           join.querySelector('.btn-ico').replaceChildren(icon(hasNearby ? 'qr' : 'people'));
         });
@@ -476,7 +476,8 @@ export class Menus {
       onlineBtn.hidden = P.multiplayerRestricted || (!P.native && state !== 'ok' && state !== 'old');
       onlineBtn.querySelector('.btn-sub').textContent = state === 'old' ? (P.native ? 'A new version is ready.' : 'A new version is ready. Reload.') : 'Public races';
       join.hidden = onlineBtn.hidden;
-      if (state === 'ok' && discovery.isConnected) look();
+      if (nearby) nearby.refresh();
+      else if (state === 'ok' && discovery.isConnected) look();
       const nav = onlineBtn.closest('.main-nav');
       nav?.classList.toggle('no-online', onlineBtn.hidden);
       if (onlineBtn.hidden && this.focusEl === onlineBtn) this.focus(onlineBtn.parentNode.querySelector('[data-f]'), false);
@@ -503,7 +504,7 @@ export class Menus {
     const offInstall = onInstallChange(drawInstall);
     const refresh = () => drawOnline(A.onlineState), phones = A.input.phones;
     if (phones) phones.onChange = refresh;
-    return { el, onOpen: look, onClose: () => { stopLooking?.(); if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
+    return { el, onOpen: look, onClose: () => { nearby?.close(); if (phones?.onChange === refresh) phones.onChange = null; offInstall(); shortLandscape.removeEventListener('change', drawInstall); if (A.onOnlineState === onState) A.onOnlineState = null; }, onBack: () => { this.reset('title'); return false; } };
   }
   /** A desktop app's Quit asks first (the game's question card: a heading, then the two answers). */
   s_quit() {

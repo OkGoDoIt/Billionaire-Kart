@@ -418,6 +418,34 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_private_preview_keeps_screen_routing_but_withholds_nicknames_until_join_or_watch()
+    {
+        await app.UseSettings();
+        await using var host = await app.NewGamer();
+        await using var guest = await app.NewGamer();
+        await host.Send(new { t = "create", unified = true, kind = "Mac", name = "Maya" });
+        await host.Send(new { t = "local", key = "pad", name = "Jules" });
+        var room = await host.Room(r => r.Arr("members").Count() == 2);
+        var code = room.Str("code");
+        await guest.Send(new { t = "preview", code });
+        var preview = (await guest.Next("preview")).GetProperty("room");
+        Assert.Equal(2, preview.Arr("members").Count());
+        Assert.All(preview.Arr("members"), m => Assert.True(m.IsNull("name")));
+        Assert.Equal(room.MemberOf(host.Id).Str("screenHint"), preview.MemberOf(host.Id).Str("screenHint"));
+        Assert.False(app.Factory.Services.GetRequiredService<RoomManager>().MemberOf.ContainsKey(guest.Id));
+
+        await guest.Send(new { t = "watch", code });
+        var watching = await guest.Room(r => r.GetProperty("watching").GetBoolean());
+        Assert.Equal("Maya", watching.MemberOf(host.Id).Str("name"));
+        Assert.Equal("Jules", watching.Arr("members").Single(m => m.Str("local") == "pad").Str("name"));
+        await guest.Send(new { t = "join", code, screen = host.Id });
+        var joined = await guest.Room(r => !r.GetProperty("watching").GetBoolean());
+        Assert.Equal(host.Id.ToString(), joined.MemberOf(guest.Id).Str("screen"));
+        Assert.Equal("Maya", joined.MemberOf(host.Id).Str("name"));
+        Assert.Equal("Jules", joined.Arr("members").Single(m => m.Str("local") == "pad").Str("name"));
+    }
+
+    [Fact]
     public async Task Preview_routes_legacy_codes_without_claiming_a_kart_or_disclosing_the_roster()
     {
         await app.UseSettings();

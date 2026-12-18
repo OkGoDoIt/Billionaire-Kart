@@ -45,7 +45,7 @@ public static class RoomView
             displayOnly = m.DisplayOnly,
             reclaimable = r.Reclaimable(m, at ?? Clock.Now),
             handle = new { title = m.Player.HandleTitle, number = m.Player.HandleNumber },
-            name = r.IsPublic ? null : m.Name,   // public races always use the account handle
+            name = r.IsPublic || preview ? null : m.Name,   // only private room participants receive these nicknames
             racer = m.Racer,
             screen = m.Screen,
             showing = m.Showing,

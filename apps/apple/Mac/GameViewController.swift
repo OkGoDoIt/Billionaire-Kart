@@ -168,6 +168,8 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
 
     func willQuit() {
         problems.state("ended")
+        problems.flush()
+        services?.flushScores()
         control.save()
         store.flush()
         system.flush()
@@ -368,6 +370,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
         if let url, let origin = ShellConfig.origin(of: url), config.isAllowed(origin: origin), action.targetFrame != nil, !action.shouldPerformDownload {
+            if action.targetFrame?.isMainFrame == true { bridge.prepareForNavigation() }
             return decisionHandler(.allow)
         }
         decisionHandler(.cancel)

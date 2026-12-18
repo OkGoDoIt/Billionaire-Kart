@@ -40,7 +40,7 @@ final class SaveStore {
     /// Keys whose file could not be read, and whether the folder itself could not be: no writes to them this session.
     private(set) var unreadable: Set<String> = []
     private(set) var allUnreadable = false
-    private let io = DispatchQueue(label: "com.okgodoit.billionairekart.save")
+    private let io: DispatchQueue
 
     /// `Application Support/save/` (backed up with the device; not in UserDefaults).
     static func defaultDirectory() -> URL {
@@ -48,7 +48,8 @@ final class SaveStore {
         return base.appendingPathComponent("save", isDirectory: true)
     }
 
-    init(directory: URL = SaveStore.defaultDirectory()) {
+    init(directory: URL = SaveStore.defaultDirectory(), io: DispatchQueue = DispatchQueue(label: "com.okgodoit.billionairekart.save")) {
+        self.io = io
         self.directory = directory
         load()
     }
@@ -93,12 +94,14 @@ final class SaveStore {
         entries[key] = entry
         totalBytes = newTotal
         let file = directory.appendingPathComponent(SaveStore.fileName(for: key))
-        let data = SaveStore.encode(entry)
-        io.async { SaveStore.writeDurably(data, to: file) }
+        io.async { SaveStore.writeDurably(SaveStore.encode(entry), to: file) }
         return .written
     }
 
-    /// Waits for every queued disk write (tests, and before the app is suspended).
+    /// A marker behind the writes already accepted, including the directory fsync.
+    func finishWrites(in group: DispatchGroup) { io.async(group: group) {} }
+
+    /// For tests and termination on the Mac.
     func flush() { io.sync {} }
 
     /// `{"<key>":{"v":"…","at":<ms>}}` for `BKShell.save`.

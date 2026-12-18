@@ -20,7 +20,7 @@ final class ProblemLog {
     private let address: URL?
     /// What the app is, for a report that goes without a page.
     private let facts: () -> [String: Any]
-    private let disk = DispatchQueue(label: "com.okgodoit.billionairekart.problems")
+    private let disk: DispatchQueue
     private(set) var sharing = true
     /// Stop any delayed device lookup when the player switches off statistics.
     var onSharingOff: (() -> Void)?
@@ -36,7 +36,9 @@ final class ProblemLog {
     /// The system's last word that memory is short.
     private var warnedAt: Date?
 
-    init(folder: URL, server: String, save: String? = nil, facts: @escaping () -> [String: Any]) {
+    init(folder: URL, server: String, save: String? = nil,
+         disk: DispatchQueue = DispatchQueue(label: "com.okgodoit.billionairekart.problems"), facts: @escaping () -> [String: Any]) {
+        self.disk = disk
         file = folder.appendingPathComponent("problems.json")
         run = folder.appendingPathComponent("run.json")
         trailFile = folder.appendingPathComponent("trail.txt")
@@ -69,8 +71,12 @@ final class ProblemLog {
     func state(_ state: String) {
         guard sharing else { return }
         let data = try? JSONSerialization.data(withJSONObject: ["state": state, "at": ProblemLog.ms(Date())])
-        disk.sync { try? data?.write(to: run, options: .atomic) }
+        // A permission prompt or an app switch must never wait behind trail writes.
+        disk.async { [run] in try? data?.write(to: run, options: .atomic) }
     }
+
+    func finishWrites(in group: DispatchGroup) { disk.async(group: group) {} }
+    func flush() { disk.sync {} }
 
     /// An app that was in use, and did not say that it was being put away, was ended: by a crash, or by the system (in the
     /// foreground that is memory), or the whole device went off. MetricKit may name it later. One that was off the screen was
@@ -141,7 +147,7 @@ final class ProblemLog {
             waiting?.cancel()
         }
         save()
-        if !on { disk.sync {} }   // persist the switch before a subsequent launch can read the last run
+        if !on { flush() }   // persist the switch before a subsequent launch can read the last run
         onChange()
     }
 

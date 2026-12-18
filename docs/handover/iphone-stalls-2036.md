@@ -39,3 +39,20 @@ Phase elapsed times include yields. The menu measurement is the first observed s
 MetricKit gives a payload interval. Its end cannot tie a hang to a visit. System offsets from the first path of a potentially aggregated call tree do not identify the blocked thread. The app now records the interval start, per-thread flag when available, stack count, whether a thread was attributed, and how often the selected path branched. Follow the most sampled child at each fork, still capped at 24 offset lines. Even that path may be unrelated to the main thread.
 
 Manual join-key entry with a stubbed destination, scanner cancellation, retry, simulated denial, and an actual simulator app switch produced no matching hang. The page trail writes asynchronously. The native run-state file uses a synchronous queue, but no trace implicated it. Game Center presentation, camera prompts on hardware, and an SE 2 on 27.3 remain unverified. Collect a matching Organizer tree with system symbols or an Instruments Hangs and Time Profiler trace showing the main thread and waits. For the long delay, capture a cold SE 2 WebContent trace with frame, input, and WebGL timestamps across preview, construction, and warmup.
+
+### Follow-up audit (#550)
+
+A prompt, app switch, or other interruption can drive the scene inactive and active again. Previously the run-state write waited synchronously behind the whole trail queue. Entering the background also waited for all pending game saves, including file and directory syncs. Neither wait requires the camera to open.
+
+In a standalone Mac Swift probe using the production storage methods, hold each queue separately for 1.5 seconds, issue inactive and background state changes with a save pending, and measure until the caller returns. One sample per case, in milliseconds.
+
+| Queue held | Previous caller time | New caller time | New completion time |
+| --- | ---: | ---: | ---: |
+| Problem log | 1,575.63 | 0.09 | 1,575.50 |
+| Game save | 1,575.54 | 0.04 | 1,578.25 |
+
+This intentionally creates a queue backlog. It measures the storage calls alone, excluding UIKit, and gives no evidence that storage was slow on the reported phone. The iOS shell now requests background time to finish ordered writes. If the request is denied it still drains progress and pending scores synchronously to protect player data. Explicit erasure, statistics opt-out, and Mac termination also retain durability barriers.
+
+Save encoding, Game Center score writes, and encoding the delayed WebKit document-start script run on serial queues. Preparing a reload with pending changes still takes a fresh snapshot immediately. A synthetic 20 MiB save took 20–22 ms to encode and interpolate on the Mac over three runs. Normal saves can be much smaller. Foreground audio logging now reuses the answer already needed for mixing.
+
+Regression coverage includes a stalled disk queue and a reload racing a deferred script in the Apple unit suites. On iOS 27.2 Simulator, a debug shell with stand-in Game Center and camera responses switched to Settings and back twice, exercised manual code entry and scanner retry, and restored the latest of two writes after a page reload. No matching native hang was captured. Real camera authorization, the Game Center overlay, and device storage latency still need a physical trace to assign a cause.

@@ -37,6 +37,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     static let parseLimit = 3 * 2_621_440 + 4096
 
     weak var webView: WKWebView?
+    private weak var userContent: WKUserContentController?
     let isAllowedOrigin: (String) -> Bool
     /// Static BKShell fields except `mode` and the functions; called at every rebuild.
     var shellFields: () -> Args = { [:] }
@@ -56,6 +57,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     private var rateWindows: [String: (start: Date, count: Int)] = [:]
     private var loggedDrops = Set<String>()
     private var rebuildWork: DispatchWorkItem?
+    private let scripts = DispatchQueue(label: "com.okgodoit.billionairekart.scripts")
 
     init(isAllowedOrigin: @escaping (String) -> Bool) {
         self.isAllowedOrigin = isAllowedOrigin
@@ -85,6 +87,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func install(in controller: WKUserContentController) {
+        userContent = controller
         controller.addScriptMessageHandler(self, contentWorld: .page, name: BridgeHost.messageName)
     }
 
@@ -93,23 +96,51 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     func rebuildScripts() {
         rebuildWork?.cancel()
         rebuildWork = nil
-        guard let ucc = webView?.configuration.userContentController else { return }
-        ucc.removeAllUserScripts()
-        ucc.addUserScript(WKUserScript(source: script(), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        if userContent != nil { installScript(script()) }
     }
 
-    /// Rebuild after a quiet second (store writes come in bursts).
+    /// A reload started by the page can race a pending save or restriction change.
+    func prepareForNavigation() {
+        if rebuildWork != nil { rebuildScripts() }
+    }
+
+    private func installScript(_ source: String) {
+        guard let ucc = userContent else { return }
+        ucc.removeAllUserScripts()
+        ucc.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+    }
+
+    /// Snapshot on main after a quiet second. Encoding up to 20 MB of saves
+    /// should not stall a menu. Only the latest snapshot can reach WebKit.
     func scheduleRebuild() {
         rebuildWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.rebuildScripts() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.userContent != nil, let ticket = self.rebuildWork else { return }
+            let fields = self.snapshot(), origins = self.allowedOriginsForScript
+            self.scripts.async { [weak self] in
+                guard !ticket.isCancelled else { return }
+                let source = BridgeHost.script(fields, origins)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.rebuildWork === ticket else { return }
+                    self.rebuildWork = nil
+                    self.installScript(source)
+                }
+            }
+        }
         rebuildWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
-    func script() -> String {
+    private func snapshot() -> Args {
         var fields = shellFields()
         fields["v"] = 1
         fields["caps"] = caps
+        return fields
+    }
+
+    func script() -> String { BridgeHost.script(snapshot(), allowedOriginsForScript) }
+
+    private static func script(_ fields: Args, _ allowedOriginsForScript: [String]) -> String {
         let json = BridgeHost.json(fields) ?? "{}"
         let allowed = BridgeHost.jsonArray(allowedOriginsForScript) ?? "[]"
         return """

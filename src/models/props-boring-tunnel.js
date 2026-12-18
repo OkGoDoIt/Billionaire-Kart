@@ -1176,8 +1176,10 @@ export function autonomousBar(signTex) {
   tb.add(0xff8a00, tube([[4.6, 1.55, 1.1], [4.3, 0.6, 1.8], [4.0, 0.22, 2.3], [2.5, 0.22, 2.55], [0.5, 0.22, 2.4], [-1.5, 0.22, 2.25]], 0.07, 30, 6));
   stick.add(0x30323a, cyl(0.05, 0.05, 0.55, 8), { p: [0, 0.27, 0] });
   stick.add(0xe0262f, sphere(0.13, 12, 8), { p: [0, 0.58, 0] });
-  // the sign over the bar
-  for (const sx of [-1, 1]) tb.add(black, cyl(0.04, 0.04, 1.4, 6), { p: [sx * 5.2, 7.0, -0.07] });
+  // The curved lining is lower at the left hanger. Sink both rods into the frame behind the lettering.
+  for (const [x, top] of [[-5.2, 8.3], [5.2, 9.8]]) {
+    tb.add(black, cyl(0.04, 0.04, top - 6.9, 6), { p: [x, (top + 6.9) / 2, -0.07] });
+  }
   const sign = gagSign(tb, signTex, 12.6, 3.0, [0, 5.25, 0.1], 0x12131a);
   const puppet = hands.build(), joy = stick.build();
   joy.position.set(4.85, 1.72, 1.05);

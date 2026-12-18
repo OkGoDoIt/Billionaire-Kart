@@ -1,5 +1,5 @@
 {
-  "commit": "6a0f7035cf4abf35098b887d17a7abebc6fdb45d",
+  "commit": "39f978c16a4667c23bdf30b37624533d68f19c32",
   "inputs": {
     "styles/main.css": "2244ba764ebd8efd",
     "styles/menu.css": "8b1ec9b31eeb7d41",
@@ -14,14 +14,14 @@
     "src/ui/private.js": "7b92c5609c6c4693",
     "styles/players.css": "ee4c88f8f3b51c2c",
     "styles/join.css": "624e61d68aca3a1f",
-    "src/ui/touch.js": "201783ea4dcf7ef0",
+    "src/ui/touch.js": "b4d7d896a4af8c9e",
     "src/core/save.js": "ed8c19f3c19295c6",
     "styles/touch.css": "de5639c92b3a81ab"
   },
   "images": {
-    "menu": "d8fb16968709a2e2",
-    "players": "4a440dc0600f9df0",
-    "controller": "42c20713ebd8cc93",
-    "touch": "d0e237d91b7083e1"
+    "menu": "63664a8d2b456aa6",
+    "players": "f75604cbe3257e9d",
+    "controller": "58efa5cf36c12f86",
+    "touch": "0945383d29003d62"
   }
 }

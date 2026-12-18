@@ -35,8 +35,17 @@ p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offse
 .sheet details[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
 .sheet details[open] { padding-bottom: 18px; }
 .sheet details a { font-weight: 600; }
-.sheet details img { display: block; margin: 14px auto 0; width: min(100%, 390px); height: auto; border-radius: 16px; }
-.sheet details img + p { margin-top: 14px; }
+.sheet details > img { display: block; margin: 14px auto 0; width: min(100%, 390px); height: auto; border-radius: 16px; }
+.sheet details > img + p { margin-top: 14px; }
+.item-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px 26px; margin-top: 20px; }
+.sheet .item-guide p { margin: 0; display: flex; align-items: flex-start; gap: 12px; line-height: 1.35; }
+.item-guide img { flex: none; border-radius: 50%; }
+.item-guide .triple { position: relative; }
+.item-guide .triple::after {
+  content: "×3"; position: absolute; left: 30px; top: 34px; color: var(--gold); font: 19px/1 var(--display);
+  paint-order: stroke fill; -webkit-text-stroke: 4px var(--ink);
+}
+.item-guide b { display: block; }
 #contact.ask a { font-size: clamp(14px, 4.5vw, 18px); }
 /* the short version, for someone who reads one thing */
 .gist { background: #d6f8ea; border: 3px solid var(--ink); border-radius: 18px; padding: 18px 24px 20px; margin-top: 26px; font-weight: 500; }

@@ -61,7 +61,7 @@ if (sha && (!/^[0-9a-f]{40}$/.test(sha) || !(at > 1e9))) usage('--commit needs a
 if (MAPS && !EDITION) usage('--maps goes with --edition');
 if (EDITION !== null && !/^[a-z]+$/.test(EDITION || '')) usage('--edition needs a name');
 const OUT = resolve(out || join(ROOT, '_site'));
-const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
+const FILES = ['index.html', 'home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'offline-shell.js', 'manifest.webmanifest', 'vendor/three/LICENSE'];   // three.js's MIT notice ships with its files
 const DIRS = ['src', 'styles', 'assets', 't', 'pad', 'privacy', 'support', 'download', 'vendor/three/build', 'vendor/three/addons', 'vendor/uqr', 'vendor/jsqr', '.well-known',
   'editions/store/files/assets/portraits'];   // for a phone that steers a game from the App Store (src/pad/page.js)
 /** The bridge contract version (window.BKShell.v) this copy of the game speaks. */
@@ -83,7 +83,7 @@ const RACE_ALONE = ['src/game/session.js', 'src/ui/online.js'];
 const APP_PATH = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/, APP_FILE_BYTES = 20 << 20, APP_FILES = 5000, APP_BYTES = 300 << 20;
 /* On the site, but nothing an app runs: the website's own pages and films (docs/website.md), link pages, the service
    worker, the association file, alternate portraits, and source maps. Both halves of phone pairing ship in the app. */
-const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
+const SITE_ONLY = ['home.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'sw.js', 'styles/home.css', 'styles/site.css'], SITE_DIRS = ['t/', 'privacy/', 'support/', 'download/', 'src/site/', 'assets/site/', '.well-known/', 'editions/'];
 const NOT_IN_APP = p => p.endsWith('.map') || SITE_ONLY.includes(p) || SITE_DIRS.some(d => p.startsWith(d));
 
 const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();

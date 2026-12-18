@@ -35,7 +35,7 @@ for (const id of ids) {
   await page.goto(`http://127.0.0.1:${port}/?track=${id}&auto=1&q=ultra&seed=4${hero ? '' : '&intro=0&fly=1'}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.waitForFunction(hero ? 'window.BK && BK.race' : 'window.BK && BK.fly && BK.race', null, { timeout: 90000 });
   if (hero) {
-    await page.addStyleTag({ content: '#ui { visibility: hidden !important; }' });
+    await page.addStyleTag({ content: '#boot, #ui { visibility: hidden !important; }' });
     await page.evaluate('BK.gfx.fixedScale = true');
     await page.waitForTimeout(Math.min(1500, (def.intro[0].dur ?? 3) * 450));
   } else {

@@ -833,8 +833,7 @@ of the merge differs from the canonical form of the cloud value; this stops two 
 ### 5.6 Deep links
 
 URL forms the game reads today [V note 01 F6]: `/?room=XXXX` (4 of `BCDFGHJKLMNPQRSTVWXZ`), `/?c=<10-16 alnum>`,
-`/s/<id>` (server redirects humans to `/?c=<id>`), `/t/<id>/` (static forwarder to `/?track=`, the development race loop
-with no menu: must never load in an app).
+`/s/<id>` (server redirects humans to `/?c=<id>`), `/t/<id>/` (opens the driver picker via `/play?race=` in a browser. Explicit development options can still request the `/?track=` race loop).
 
 `parseGameLink(url)` (links.js) returns one of:
 `{room:'BCDF'}` (`?room=` matching `ROOM_RE`), `{challenge:'<id>'}` (`?c=` or `/s/<id>`), `{track:'<id>'}` (`/t/<id>/`

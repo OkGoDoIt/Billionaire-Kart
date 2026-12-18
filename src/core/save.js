@@ -189,15 +189,21 @@ export class Save {
     const read = s => { try { return cleanSave(JSON.parse(s)); } catch { return cleanSave(null); } }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const d = this.data, theirs = read(stored), before = read(this.seen);
     this.seen = stored;
-    for (const part of ['settings', 'last', 'drivingGuide']) {
-      const ours = d[part], now = theirs[part], was = before[part];
+    // Each seat changes independently. Editing one must not restore a forgotten online handle.
+    function takeChanges(ours, now = {}, was = {}) {
       for (const k of new Set([...Object.keys(now), ...Object.keys(was)])) {
         if (same(now[k], was[k]) || !same(ours[k], was[k])) continue;
         if (now[k] === undefined) delete ours[k]; else ours[k] = now[k];
       }
     }
-    if (same(d.racerNames, before.racerNames) && !same(theirs.racerNames, before.racerNames)) {
-      d.racerNames = theirs.racerNames || {};
+    for (const part of ['settings', 'last', 'drivingGuide']) takeChanges(d[part], theirs[part], before[part]);
+    if (d.racerNames || theirs.racerNames) {
+      const names = d.racerNames ||= {};
+      takeChanges(names, theirs.racerNames, before.racerNames);
+      if (names.private) {
+        takeChanges(names.private, theirs.racerNames?.private, before.racerNames?.private);
+        if (!Object.keys(names.private).length) delete names.private;
+      }
     }
     laterName(d, theirs, true);
     globalThis.BKSaveMerge?.better(d, theirs);
@@ -205,10 +211,14 @@ export class Save {
   }
   // inside an app the write also goes to the app, even when this browser storage is full
   write() { this._catchUp(); let json; try { json = JSON.stringify(this.data); localStorage.setItem(KEY, json); this.seen = json; } catch { /* storage unavailable */ } mirrorSet(KEY, json); }
-  /** The name typed for friends' rooms: '' for none (cleared, so the preset one), null to forget that there ever was one. */
+  /** The name typed for friends' rooms: '' for none (cleared, so the preset one), null on data deletion to forget all online names. */
   get roomName() { this._catchUp(); return this.data.online?.name || ''; }
   set roomName(name) {
     this._catchUp();
+    if (name === null && this.data.racerNames) {
+      delete this.data.racerNames.online;
+      delete this.data.racerNames.private;
+    }
     const { name: _, ...rest } = this.data.online || {};
     this.data.online = { ...rest, ...(name !== null && { name }), nameAt: Math.max(Date.now(), (rest.nameAt || 0) + 1) };
     this.write();

@@ -33,7 +33,10 @@ function appHelp(state) {
   if (state === 'restricted') return P.platform === 'ios' ? 'Screen Time or device management restricts camera access.'
     : 'Your device restricts camera access.';
   if (state === 'prompt') return 'If you’d like to scan instead, try again and allow camera access.';
-  if (P.platform === 'ios') return 'For QR scanning, you can turn on Camera in Settings › Apps › Billionaire Kart.';
+  if (P.platform === 'ios') {
+    const apps = /OS 17[_\d]/.test(navigator.userAgent) ? '' : 'Apps › ';
+    return 'To scan, you can turn on Camera in Settings › ' + apps + 'Billionaire Kart.';
+  }
   if (P.platform === 'android') return 'For QR scanning, you can allow camera access in app settings under Permissions › Camera.';
   if (P.os === 'windows') return 'Scanning needs desktop app access in Settings › Privacy & security › Camera.';
   if (P.os === 'macos') return 'To scan, allow the game in System Settings › Privacy & Security › Camera, then quit and reopen it.';
@@ -49,10 +52,10 @@ export function cameraHelp(reason, render) {
     return () => {};
   }
   const events = new AbortController(), { signal } = events;
-  let revision = 0, permission, blocked = false, opening = false, manual = false;
+  let revision = 0, permission, blocked = false, opening = false, manual = false, triedSettings = false;
   const open = async () => {
     if (signal.aborted || opening) return;
-    opening = true;
+    opening = triedSettings = true;
     const result = await request('camera.openSettings');
     opening = false;
     if (!result.ok && !signal.aborted) { manual = true; refresh(); }
@@ -92,15 +95,19 @@ export function cameraHelp(reason, render) {
       return render(typeHere + ' ' + websiteHelp());
     }
     const canOpen = state === 'denied' && !manual;
-    if (P.platform === 'ios' && canOpen)
+    if (P.platform === 'ios' && canOpen && !triedSettings)
       return render('Camera access is off. You can type the code or turn on Camera in Settings to scan it.', open);
     render(typeHere + ' ' + appHelp(state), canOpen ? open : null);
   };
   render(reason === 'permission' ? 'Camera unavailable. You can type the code.' : unavailable);
-  addEventListener('focus', refresh, { signal });
-  addEventListener('pageshow', refresh, { signal });
-  document.addEventListener('visibilitychange', refresh, { signal });
-  const off = P.on('resume', refresh);
+  // Phones already report the app's lifecycle. A single trip to Settings can
+  // also cause focus, visibility, and page events in the same WebView.
+  if (!P.native || P.platform === 'desktop') {
+    addEventListener('focus', refresh, { signal });
+    addEventListener('pageshow', refresh, { signal });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, { signal });
+  }
+  const off = P.on('resume', () => { if (!P.audioHeld) refresh(); });
   refresh();
   return () => { events.abort(); off(); permission?.removeEventListener?.('change', refresh); };
 }

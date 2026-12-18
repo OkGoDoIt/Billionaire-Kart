@@ -359,9 +359,16 @@ function measure(wants) {
   // Check its bounds before hiding it for the text visibility checks below.
   const fade = ui.querySelector('.scroll-fade');
   if (fade?.getClientRects().length && +getComputedStyle(fade).opacity > 0) {
-    const { left, right, bottom } = fade.getBoundingClientRect();
-    if (Math.max(Math.abs(left), Math.abs(right - W), Math.abs(bottom - H)) > 1)
-      faults.push({ at: 'scroll fade', text: '', what: 'does not span the bottom edge' });
+    const screen = ui.querySelector('.menu-screen'), top = screen.scrollTop;
+    const aligned = () => {
+      const { left, right, bottom } = fade.getBoundingClientRect();
+      return Math.max(Math.abs(left), Math.abs(right - W), Math.abs(bottom - H)) <= 1;
+    };
+    const initial = aligned();
+    screen.scrollTop = (screen.scrollHeight - screen.clientHeight) / 2;
+    const halfway = aligned();
+    screen.scrollTop = top;
+    if (!initial || !halfway) faults.push({ at: 'scroll fade', text: '', what: 'does not span the bottom edge' });
   }
   // words that end in an ellipsis by themselves; any other is a name somebody cut short
   const OWN = /(Reconnecting|Connecting|Updating the game|Loading the track|Buttons|Keys|Delete|Press a button|One moment)…$/;

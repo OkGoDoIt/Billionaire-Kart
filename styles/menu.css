@@ -7,8 +7,8 @@
 .menu-layer.tv .menu-screen { padding-top: calc(var(--u) + var(--safe-t)); padding-bottom: calc(var(--u) + var(--safe-b)); }
 /* Keep the hint out of the scrollable content. Even a few pixels of overflow
    should paint the fade right up to the viewport edge, regardless of menu padding. */
-.scroll-fade { position: fixed; inset: auto 0 0; height: calc(var(--u) * 7); background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.85)); pointer-events: none; opacity: 0; transition: opacity 0.25s; z-index: 5; }
-.menu-screen.more-below .scroll-fade { opacity: 1; }
+.scroll-fade { position: absolute; inset: auto 0 0; height: calc(var(--u) * 7); background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.85)); pointer-events: none; opacity: 0; transition: opacity 0.25s; z-index: 5; }
+.menu-screen.more-below + .scroll-fade { opacity: 1; }
 .menu-screen h1, .menu-screen h2, .menu-screen h3 { font-family: var(--display); font-weight: normal; margin: 0; letter-spacing: 0.02em; paint-order: stroke fill; -webkit-text-stroke: 0.14em var(--ink); }
 .menu-screen h1 { font-size: calc(var(--u) * 5); line-height: 1.05; }
 .menu-screen p { margin: 0; }
@@ -393,7 +393,7 @@
 }
 .menu-layer.tv .screen-pad { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) * 0.0157)); }
 .screen-pad .menu-head { margin: 0; }
-.screen-pad .scroll-fade { display: none; }
+.screen-pad + .scroll-fade { display: none; }
 .screen-pad .panel.pad {
   width: min(100%, 70em);
   display: grid;

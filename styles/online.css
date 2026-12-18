@@ -445,7 +445,7 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-member.typing .btn.focus { outline: none; }   /* while typing it is on the field */
 /* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
 .menu-screen:has(> .typing-room) { scrollbar-width: none; }
-.menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
+.menu-screen:has(> .typing-room) + .scroll-fade { opacity: 0; transition: none; }
 .typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }
 /* a TV: the room's QR code larger, for the phones across the room (src/ui/online.js) */
 .ol-room .ol-code-card.tv .ol-qr { width: calc(var(--u) * 24); }

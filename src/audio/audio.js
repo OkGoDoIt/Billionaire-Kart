@@ -319,6 +319,8 @@ export class AudioEngine {
 
   /** Per rendered frame during a race. */
   frame(dt, race, view) {
+    // The track keeps rendering behind results. Do not rebuild the engines we just stopped.
+    if (race.state === 'done' && !this.loops.length && !this.rivalPool) return;
     const players = race.players, chapters = THEMES[this.baseMusicId]?.chapters;
     if (chapters && this.baseMusicId === race.track.id) {
       // Split screen has one soundtrack. Follow the furthest local racer and never rewind it.
@@ -615,7 +617,12 @@ export class AudioEngine {
   /** Ask for a theme (a track id, 'menu', 'results', or 'star' via setStarTheme).
       The request is remembered even before the audio context exists. */
   music(id) {
-    if (id === 'menu') { this.pendingTrack = null; if (this.ctx) this._pauseMix(false); this._crowdMode('off'); }   // back in the menus, the grandstand goes home (#163)
+    if (id === 'menu') {
+      this.pendingTrack = null;
+      this.stopLoops();   // a paused race can leave its motors and the rival voices' karts behind
+      if (this.ctx) this._pauseMix(false);
+      this._crowdMode('off');
+    }
     if (id && id !== 'star') this.baseMusicId = id;   // the music the race/menu asked for; the star theme borrows the slot, it does not replace this (#134)
     const restart = !!THEMES[id]?.chapters;
     if (restart) this.scoreChapter = 0;

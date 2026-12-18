@@ -98,6 +98,18 @@ try {
       if (engine.voice?.source.buffer !== engine.buffers.get(won ? 'voice:winner' : 'voice:finish') || engine.cool.has('finish_good') !== won)
         throw Error(mode + ' played the wrong finish announcement or fanfare');
     }
+    // Leaving at the grid must release both the motors and any rival karts held by the mix.
+    const me = { isPlayer: true, x: 0, z: 0, yaw: 0, s: 0, speed: 0, baseTop: 40, lap: 0, rescueT: 0, driftTier: 0 };
+    const rival = { ...me, isPlayer: false, z: 5 };
+    const grid = { track: { length: 500 }, players: [me], karts: [me, rival], frozen: true, state: 'countdown', laps: 3 };
+    engine.frame(1 / 60, grid);
+    if (!engine.loops.length || engine.rivalPool[0].kart !== rival) throw Error('missing engines on grid');
+    engine.event('pause'); engine.music('menu');
+    if (engine.loops.length || engine.rivalPool) throw Error('return to menu kept engines or rivals');
+    engine.event('countdownStart', { id: 'davos' }); engine.frame(1 / 60, grid);
+    engine.event('results', 2); engine.music('results');
+    engine.frame(1 / 60, { ...grid, state: 'done' });
+    if (engine.loops.length || engine.rivalPool) throw Error('a results frame restarted the engines');
     engine.music(null); engine.stopLoops(); await engine.ctx.close();
   });
   // WebKit without navigator.audioSession uses a silent media element to claim playback.

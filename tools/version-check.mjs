@@ -32,7 +32,7 @@
    Usage: node tools/version-check.mjs [--out dir] [--kept: only the second part]
    --apple runs against the registered App Store edition and its actual web counterpart, with a later site deploy and a restart. */
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, openSync, symlinkSync, renameSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, symlinkSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -43,17 +43,20 @@ import { build, keep, readList } from './keep-versions.mjs';
 
 await takeSlot('version check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const i = process.argv.indexOf('--out'), out = resolve(i > 0 ? process.argv[i + 1] : join(tmpdir(), 'bk-version-check'));
-rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
+const apple = process.argv.includes('--apple');
+const i = process.argv.indexOf('--out'), out = resolve(i > 0 ? process.argv[i + 1] : join(tmpdir(), apple ? 'bk-version-check-apple' : 'bk-version-check'));
+// --out is for evidence. Never recursively delete a caller's directory, or another run's game.
+mkdirSync(out, { recursive: true });
+const scratch = mkdtempSync(join(tmpdir(), 'bk-version-sites-'));
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
 const PORT = +process.env.BK_PORT || 5213, DB = `billionaire_kart_version_check_${process.pid}`, BASE = `http://localhost:${PORT}/`, PROJECT = join(ROOT, 'server/src/BillionaireKart.Server');
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.error(`FAIL ${msg}`); } else console.log(`ok   ${msg}`); };
 
-const apple = process.argv.includes('--apple');
-const make = siteMaker(join(out, 'sites'));
+const make = siteMaker(join(scratch, 'sites'));
 const A = make('a', 'same'), B = make('b', 'race', 10), C = make('c', 'words', 20), D = make('d', 'fit', 30);
 ok(A.race !== B.race && A.race === C.race, `a change to race code changes the race version, a change to words does not (${A.race}, ${B.race}, ${C.race})`);
-const current = join(out, 'current');
+const current = join(scratch, 'current');
 const deploy = site => { symlinkSync(site.dir, current + '.new'); renameSync(current + '.new', current); };
 
 let server = null, browser = null, safari = null;
@@ -68,7 +71,7 @@ try {
   deploy(A);
   const log = openSync(join(out, 'server.log'), 'w');
   const startServer = () => spawn('dotnet', [join(PROJECT, 'bin/Debug/net10.0/BillionaireKart.Server.dll'), '--urls', BASE], { cwd: PROJECT, stdio: ['ignore', log, log],
-    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: current, Kart__SiteRoot: '', Kart__KeyDirectory: join(out, 'keys') } });
+    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ConnectionStrings__Kart: `Host=localhost;Database=${DB}`, Kart__StaticRoot: current, Kart__SiteRoot: '', Kart__KeyDirectory: join(scratch, 'keys') } });
   server = startServer();
   const health = () => fetch(BASE + 'healthz').then(r => r.json()).catch(() => null);
   const serverUp = async () => { for (let n = 0; !(await health()); n++) { if (n > 120 || server.exitCode != null) throw new Error(`the server did not start; see ${join(out, 'server.log')}`); await new Promise(r => setTimeout(r, 250)); } };
@@ -269,7 +272,7 @@ try {
     const ios = list.findLast(e => e.store === 'appstore'), mac = list.findLast(e => e.store === 'macappstore');
     if (!ios || !mac || ios.commit !== mac.commit || ios.race !== mac.race) throw new Error('Expected one Apple release commit across iPhone, iPad, and Mac');
     const frozen = store => {
-      const dir = build(ios.commit, join(out, store ? 'apple' : 'web'), store);
+      const dir = build(ios.commit, join(scratch, store ? 'apple' : 'web'), store);
       const manifest = JSON.parse(readFileSync(join(dir, 'bundle.json'), 'utf8'));
       if (manifest.race !== ios.race || (manifest.edition === 'store') !== store) throw new Error('Wrong frozen game or edition');
       return { dir, race: manifest.race, sha: manifest.sha };

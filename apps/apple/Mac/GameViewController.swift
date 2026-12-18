@@ -169,7 +169,6 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
     func willQuit() {
         problems.state("ended")
         problems.flush()
-        services?.flushScores()
         control.save()
         store.flush()
         system.flush()

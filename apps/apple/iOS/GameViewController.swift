@@ -359,12 +359,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard task != .invalid else {
             // No extra time. Keep the original durability guarantee for player progress.
             store.flush()
-            services.flushScores()
             return
         }
         let group = DispatchGroup()
         store.finishWrites(in: group)
-        services.finishWrites(in: group)
         problems.finishWrites(in: group)
         group.notify(queue: .main, execute: finish)
     }

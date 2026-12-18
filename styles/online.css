@@ -88,6 +88,10 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
 .ol-join .btn.ol-scan-btn { align-self: stretch; min-width: 0; margin-top: calc(var(--u) * 0.8); font-size: calc(var(--u) * 2.6); padding: calc(var(--u) * 1.2) calc(var(--u) * 2) calc(var(--u) * 0.9); }
 /* on a wide screen the scan button is a tall tile beside the keys (or the camera), so nothing goes below them */
 @media (orientation: landscape) {
+  /* Keep all three rows of letters visible alongside the optional Settings action. */
+  .screen-onlineJoin:has(.ol-err .ol-camera-settings) { --u: min(1vw, calc((var(--vh) * 100 - var(--safe-t) - var(--safe-b)) / 62)); }
+  .ol-join > .ol-err:has(.ol-camera-settings) { flex-wrap: nowrap; max-width: calc(var(--u) * 82); }
+  .ol-join .ol-camera-settings.btn { flex: none; }
   .ol-join { display: grid; grid-template-columns: auto auto; grid-template-areas: "near near" "boxes boxes" "err err" "keys scan"; justify-items: center; column-gap: calc(var(--u) * 1.6); }
   /* A host and nearby friends share a row. Keep the keypad and scan button in view even on a phone's side. */
   .ol-hub:has(.ol-near:not([hidden])) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }

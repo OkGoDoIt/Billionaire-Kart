@@ -66,6 +66,11 @@ try {
       };
     }, form);
     await page.goto('http://127.0.0.1:' + server.address().port + '/');
+    if (form === 'browser') {
+      await page.waitForFunction(() => !!window.BK?.app?.menus?.screen, null, { timeout: 60000 });
+      await page.waitForTimeout(600);
+      await page.keyboard.press('Enter');
+    }
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 60000 });
     await page.evaluate(install);
     await page.waitForFunction(() => !BK.app.wipe?.active);
@@ -82,10 +87,15 @@ try {
         if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
         await page.close(); continue;
       }
+      const keypadFits = () => page.evaluate(() => {
+        const keys = document.querySelector('.ol-keys').getBoundingClientRect();
+        return keys.top >= 0 && keys.bottom <= innerHeight && keys.left >= 0 && keys.right <= innerWidth;
+      });
       if (form === 'browser') {
         await page.waitForFunction(() => !scanning() && document.querySelector('.ol-err').textContent.includes('address bar'));
         if (shots) await page.screenshot({ path: join(shots, 'browser-denied.png') });
         assert.equal(await settings.count(), 0);
+        assert.ok(await keypadFits(), form);
         await page.evaluate(() => {
           statusCamera.state = 'granted';
           statusCamera.dispatchEvent(new Event('change'));
@@ -109,6 +119,7 @@ try {
       await settings.waitFor({ timeout: 5000 });
       assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
+      assert.ok(await keypadFits(), form);
       if (touch) await settings.tap(); else await settings.click();
       await page.evaluate(() => {
         deliver('app.pause', 'background'); window.access = 'granted'; deliver('app.resume', 'background');

@@ -7,7 +7,9 @@ const TYPES = { js: 'script', css: 'style', woff2: 'font', webp: 'image', png: '
 // asked for this way, Chrome and its relatives use a file without asking the server about it again. The others ask, and are told that nothing changed
 const prefetches = (() => { try { return document.createElement('link').relList.supports('prefetch'); } catch { return false; } })();
 function get(path) {
-  if (!prefetches) return fetch(path, { priority: 'low', credentials: 'same-origin' }).then(r => r.arrayBuffer()).catch(() => {});
+  // WebKit cancels outstanding fetches as the page closes. Let warm's catch
+  // stop the next batch before it requests portraits or tracks from a detached page.
+  if (!prefetches) return fetch(path, { priority: 'low', credentials: 'same-origin' }).then(r => r.arrayBuffer());
   return new Promise(done => {
     const type = TYPES[path.split('.').pop()], link = Object.assign(document.createElement('link'), { rel: 'prefetch', href: path, onload: done, onerror: done });
     if (type) link.as = type;

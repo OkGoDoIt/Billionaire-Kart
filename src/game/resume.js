@@ -34,6 +34,19 @@ export function keepCup(app, raced) {
     ...(c?.mode === 'cup' && { challenge: { id: c.id, mode: c.mode, cup: c.cup, points: c.points, cc: c.cc } }),
   });
 }
+// Delete my online data must also clear the Join screen's snapshot of a private
+// lineup. Read the latest stored cup in case another tab advanced it.
+export function forgetCupNames() {
+  let c = kept;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CUP));
+    if (isObj(saved) && (!c || saved.at >= c.at)) c = saved;
+  } catch { /* only the in-memory cup is available */ }
+  if (!isObj(c) || !c.privateSeats || (!c.names && !c.handles)) return;
+  delete c.names; delete c.handles;
+  put(c);
+}
+
 /** The cup has ended, or its player left before there was anything to come back to. */
 export function dropCup() { if (keptCup()) put({ at: Date.now(), over: true }); }
 

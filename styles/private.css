@@ -194,7 +194,7 @@ button.pr-pane:active, .near-race:active {
   .private-screen .pr-foot { grid-area: done; margin-top: var(--space); }
   .private-screen .pr-foot .btn { font-size: max(17px,var(--u) * 2.5); }
   .private-screen .pr-tools:not(:has(.btn:not([hidden]))) ~ .pr-foot { grid-column: 1/-1; }
-  .private-screen:has(.pr-body) .scroll-fade { display: none; }
+  .private-screen:has(.pr-body) + .scroll-fade { display: none; }
   .private-screen .pr-invite:has(.near-switch) .ol-qr {
     width: min(100%,100cqh - var(--u) * 8.9 - max(44px,var(--u) * 5.8) - max(44px,var(--u) * 4.5));
   }
@@ -539,7 +539,7 @@ button.pr-pane:active, .near-race:active {
 :is(.ol-member,.pr-edit-name).typing .btn.focus { outline: none; }   /* while typing it is on the field */
 /* (the fade at the foot of a screen that scrolls would lie over what is next to the row) */
 .menu-screen:has(> .typing-room) { scrollbar-width: none; }
-.menu-screen:has(> .typing-room) > .scroll-fade { opacity: 0; transition: none; }
+.menu-screen:has(> .typing-room) + .scroll-fade { opacity: 0; transition: none; }
 .typing-room { position: absolute; top: 0; width: 1px; visibility: hidden; pointer-events: none; }
 
 .private-screen .pr-edit-name {

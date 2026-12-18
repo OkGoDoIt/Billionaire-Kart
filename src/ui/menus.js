@@ -237,15 +237,21 @@ export class Menus {
      the screen wears a fade at its bottom edge; at the end of the scroll, the fade is gone. */
   _scrollHint(def) {
     const sc = def.el;
-    sc.appendChild(h('div', { class: 'scroll-fade', 'aria-hidden': 'true' }));
-    const check = () => sc.classList.toggle('more-below', sc.scrollHeight - sc.scrollTop - sc.clientHeight > 4);
+    // The pause screen's backdrop blur makes even fixed descendants scroll with it.
+    const fade = h('div', { class: 'scroll-fade', 'aria-hidden': 'true' });
+    sc.after(fade);
+    const check = () => {
+      // Don't dim the last row when only the menu's bottom padding is offscreen.
+      const remaining = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+      sc.classList.toggle('more-below', remaining > 4 + parseFloat(getComputedStyle(sc).paddingBottom));
+    };
     check(); requestAnimationFrame(check);
     sc.addEventListener('scroll', check, { passive: true });
     const observer = new ResizeObserver(check);
     observer.observe(sc);
     for (const child of sc.children) observer.observe(child);
     const prevClose = def.onClose;
-    def.onClose = () => { observer.disconnect(); prevClose?.(); };
+    def.onClose = () => { observer.disconnect(); fade.remove(); prevClose?.(); };
   }
   focus(el, sound = true) {
     if (this.focusEl === el) return;

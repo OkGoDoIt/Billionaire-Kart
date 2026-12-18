@@ -16,7 +16,7 @@
      - two phones and a controller; one player alone with a phone
      - a phone that comes during one player's race, with a name: in the next one, and a cup's newcomer and leaver
      - the delay from thumb to kart: here, with 13 ms each way, and with 2% loss and up to 10 ms of jitter as well
-   Builds and starts the server itself, with port 5235 for the screen and a database of its own, and removes both.
+   Builds and starts the server itself, with a free port from 5235 for the screen and a database of its own, and removes both.
    Usage: node tools/pad-check.mjs [--out dir] [--quick] [--samples 150] [--only looks] [--shots]
      --quick: no delay measurements; --no-looks: not every screen either; --shots: pictures of every screen, in --out */
 import { spawn, execFileSync } from 'node:child_process';
@@ -35,7 +35,8 @@ import { looks } from './pad-looks.mjs';
 await takeSlot('phone controller check');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2);
 const arg = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
-const out = resolve(arg('out', join(tmpdir(), 'bk-pad-check'))), QUICK = args.includes('--quick'), SAMPLES = +arg('samples', 150), LOOKS = arg('only') === 'looks';
+// Another run must not erase this server's pairing keys between shutdown and restart.
+const out = resolve(arg('out', join(tmpdir(), 'bk-pad-check-' + process.pid))), QUICK = args.includes('--quick'), SAMPLES = +arg('samples', 150), LOOKS = arg('only') === 'looks';
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 /* The game asks for a server only at the addresses it knows (src/core/server.js), and the screen reaches it through a proxy:
    so the proxy has the known port, and the server any free one. */
@@ -87,7 +88,12 @@ async function network(port = 0) {
     from.on('close', end); from.on('error', end);
   };
   const server = createServer(a => { a.setNoDelay(); const b = connect(PORT, '127.0.0.1'); b.setNoDelay(); net.socks.add(a); pipe(a, b); pipe(b, a); });
-  await new Promise((r, no) => { server.once('error', no); server.listen(port, '127.0.0.1', r); });
+  try { await new Promise((r, no) => { server.once('error', no); server.listen(port, '127.0.0.1', r); }); }
+  catch (e) {
+    // The screen needs a development origin recognized by src/core/server.js. Phones take any free port.
+    if (e.code === 'EADDRINUSE' && port >= SCREEN_PORT && port < 5399) return network(port + 1);
+    throw e;
+  }
   net.url = `http://127.0.0.1:${server.address().port}/`;
   net.cut = () => { for (const s of net.socks) s.destroy(); };
   net.close = () => { net.cut(); server.close(); };

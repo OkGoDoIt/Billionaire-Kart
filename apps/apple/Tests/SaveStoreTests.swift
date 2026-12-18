@@ -14,7 +14,12 @@ final class SaveStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    private func reopen() -> SaveStore { SaveStore(directory: dir) }
+    private func reopen() -> SaveStore {
+        let store = SaveStore(directory: dir)
+        // Drain asynchronous writes before tearDown removes the fixture directory.
+        addTeardownBlock { store.flush() }
+        return store
+    }
 
     func testFirstWriteNeedsBaseZeroAndSurvivesReopen() {
         let s = reopen()

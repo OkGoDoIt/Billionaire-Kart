@@ -399,7 +399,9 @@ function measure(wants) {
       const l = q.left + bl - box.left, rr = box.right - (q.right - br), t = q.top + bt - box.top, b = box.bottom - (q.bottom - bb);
       if (l > T || rr > T) { say(`${Math.round(Math.max(l, rr))} px ${clips ? 'cut off by' : 'wider than'} ${name(a)}`); cut = true; break; }
       if (scrolls) { if (!tall && t > a.scrollTop + T) { say(`above the top of ${name(a)}, where no scroll reaches`); cut = true; break; } if (t > 0 || b > 0) hidden = true; tall = true; }
-      else if (!tall && (t > T || b > T)) { say(`${Math.round(Math.max(t, b))} px ${clips ? 'cut off by' : 'taller than'} ${name(a)}`); cut = true; break; }
+      // A cap-trimmed line excludes the font margins in Range's rectangle. If the
+      // ink can overhang its own line, still check every parent, clip, and neighbor.
+      else if (!tall && !(a === e && !clips && s.textBoxTrim === 'trim-both') && (t > T || b > T)) { say(`${Math.round(Math.max(t, b))} px ${clips ? 'cut off by' : 'taller than'} ${name(a)}`); cut = true; break; }
       if (s.position === 'absolute' || s.position === 'fixed') inside = false;   // placed by hand: from here up only what clips it matters
     }
     if (!cut && (box.left < -T || box.right > W + T || (!tall && (box.top < -T || box.bottom > H + T)))) say('off the screen');

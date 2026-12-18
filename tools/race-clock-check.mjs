@@ -26,10 +26,12 @@ const noop = () => {};
 // A second transition can arrive while the first one is still releasing its track.
 {
   const app = Object.create(App.prototype);
-  let release, built = 0;
+  let release, built = 0, pendingTap = true;
+  app.resetFlyoverTaps = () => { pendingTap = false; };
   app.session = { dispose: () => new Promise(resolve => { release = resolve; }) };
   const start = () => app._stage(() => { built++; return { view: { warm: noop } }; });
   const first = start(), second = start();
+  assert.equal(pendingTap, false, 'a double tap cannot carry across a scene change');
   assert.equal(built, 0, 'a replacement waits for the original disposal');
   release();
   assert.equal(await first, null);

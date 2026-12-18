@@ -1,7 +1,7 @@
 #!/bin/bash
 # Only the Store edition ships a switch. A downloaded copy of the game can predate it.
 set -euo pipefail
-[[ "$BK_EDITION" == store ]] || exit 0
+[[ "${BK_EDITION:-}" == store ]] || exit 0
 resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
 root="$resources/Settings.bundle/Root.plist"
 mkdir -p "$(dirname "$root")"

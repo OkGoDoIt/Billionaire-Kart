@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser } from './browser.mjs';
 import { takeSlot } from './slot.mjs';
+import { ITEMS } from '../src/race/items.js';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const pageFile = 'support/index.html', inventory = 'docs/support-shots.json';
@@ -25,7 +26,11 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 
 const inputs = Object.fromEntries([...new Set([...common, ...Object.values(shots).flatMap(s => s.files)])].map(f => [f, hash(readFileSync(f))]));
 let html = readFileSync(pageFile, 'utf8');
 const images = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map(m => m[1]);
-assert.deepEqual(images.sort(), Object.keys(shots).map(k => k + '.jpg').sort(), 'List every support screenshot in tools/support-shots.mjs');
+// Item art comes straight from the game. Make sure each name still has the right picture.
+const icons = Object.values(ITEMS).map(item => '../assets/items/' + item.img + '.webp');
+const guide = [...html.matchAll(/<img [^>]*src="(\.\.\/assets\/items\/[^"]+)"[^>]*><span><b>([^<]+)<\/b>/g)];
+assert.deepEqual(guide.map(m => [m[2], m[1]]).sort(), Object.values(ITEMS).map((item, i) => [item.name, icons[i]]).sort(), 'Refresh the support item guide');
+assert.deepEqual(images.filter(src => !icons.includes(src)).sort(), Object.keys(shots).map(k => k + '.jpg').sort(), 'List every support screenshot in tools/support-shots.mjs');
 
 if (process.argv.includes('--check')) {
   const saved = JSON.parse(readFileSync(inventory, 'utf8'));

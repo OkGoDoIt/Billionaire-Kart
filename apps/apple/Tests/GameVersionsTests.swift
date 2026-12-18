@@ -1,5 +1,6 @@
 import AVFoundation
 import CryptoKit
+import PhotosUI
 import UIKit
 import WebKit
 import XCTest
@@ -62,6 +63,10 @@ final class GameVersionsTests: XCTestCase {
                      origin: String = ShellConfig.bundledOrigin) -> Bool {
             loader.allowsCamera(origin: origin, mainFrame: main, type: type, foreground: foreground)
         }
+        XCTAssertTrue(LoadController.mayRequestCamera(.notDetermined))
+        XCTAssertTrue(LoadController.mayRequestCamera(.authorized))
+        XCTAssertFalse(LoadController.mayRequestCamera(.denied))
+        XCTAssertFalse(LoadController.mayRequestCamera(.restricted))
         state("main", scanning: true)
         XCTAssertFalse(permits())
         state("onlineJoin", scanning: false)
@@ -119,6 +124,65 @@ final class GameVersionsTests: XCTestCase {
         bridge.isForeground = { true }
         send()
         XCTAssertEqual(opened.map(\.absoluteString), [UIApplication.openSettingsURLString])
+    }
+
+    @MainActor func testQRPhotoNeedsAnIdleJoinKeypadAndOnlyOnePickerAtATime() {
+        let bridge = BridgeHost(isAllowedOrigin: { $0 == ShellConfig.bundledOrigin })
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: launch())
+        let photo = QRPhoto()
+        var sheets: [PHPickerViewController] = [], answers: [String] = []
+        photo.register(on: loader) { sheets.append($0); return true }
+        func keypad(scanning: Bool) {
+            let msg = #"{"v":1,"cmd":"app.state","args":{"screen":"onlineJoin","scanning":\#(scanning)}}"#
+            bridge.handle(msg, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        func send(_ args: String = "{}") {
+            let msg = #"{"v":1,"id":1,"cmd":"qr.photo","args":\#(args)}"#
+            bridge.handle(msg, origin: ShellConfig.bundledOrigin) { answers.append($0 ?? "") }
+        }
+        send()
+        keypad(scanning: true)
+        send()
+        keypad(scanning: false)
+        send(#"{"url":"file:///tmp/picture.png"}"#)
+        bridge.isForeground = { false }
+        send()
+        XCTAssertEqual(answers.count, 4)
+        XCTAssertTrue(sheets.isEmpty)
+        bridge.isForeground = { true }
+        send()
+        send()
+        guard sheets.count == 1 else { return XCTFail("Expected a single picker") }
+        XCTAssertTrue(answers.last?.contains("unavailable") == true)
+        photo.picker(sheets[0], didFinishPicking: [])
+        XCTAssertTrue(answers.last?.contains("cancelled") == true)
+        send()
+        guard sheets.count == 2 else { return XCTFail("Expected a fresh picker after cancellation") }
+        photo.picker(sheets[0], didFinishPicking: []) // a late callback from the previous picker
+        XCTAssertEqual(answers.count, 6)
+        let dismissal = UIPresentationController(presentedViewController: sheets[1], presenting: nil)
+        photo.presentationControllerDidDismiss(dismissal)
+        XCTAssertEqual(answers.count, 7)
+        send()
+        guard sheets.count == 3 else { return XCTFail("Expected a fresh picker after a swipe") }
+        // Pick again before the first file's asynchronous reply gets to the main queue.
+        let provider = NSItemProvider(item: NSData(), typeIdentifier: "public.image")
+        photo.load(provider, for: sheets[2])
+        photo.checkPresentation(of: sheets[2]) // a download outlives its sheet
+        XCTAssertEqual(answers.count, 7)
+        send()
+        XCTAssertEqual(sheets.count, 4)
+        XCTAssertEqual(answers.count, 8)
+        XCTAssertTrue(answers.last?.contains("cancelled") == true)
+        photo.checkPresentation(of: sheets[2])
+        XCTAssertEqual(answers.count, 8)
+        photo.checkPresentation(of: sheets[3]) // UIKit rejected presentation during an overlay
+        XCTAssertEqual(answers.count, 9)
+        XCTAssertTrue(answers.last?.contains("unavailable") == true)
+        send()
+        XCTAssertEqual(sheets.count, 5)
+        photo.cancel()
+        XCTAssertEqual(answers.count, 10)
     }
 
     private func launch() -> GameVersions {

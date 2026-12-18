@@ -124,8 +124,16 @@ player, and nothing is used for tracking:
 interactions, Crash logs, Diagnostics (model, maker, Android version, memory, screen, kind of connection, heat, and
 what installed the app), and Approximate location (the city).
 
+The Google Play distribution also uses [Google Code Scanner](https://developers.google.com/ml-kit/vision/barcode-scanning/code-scanner)
+when available after a camera refusal. Review [Google's SDK data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)
+for diagnostics, usage, and identifiers when completing Data safety. Auto-zoom is off. Neither the chosen image nor
+camera frames are sent to the game server. The direct distribution does not include this SDK.
+Before a Play release, include the [applicable disclosure](https://developers.google.com/ml-kit/terms) about
+Google processing scanner metrics in the Play distribution. Google processes the QR on the device and
+receives scanner usage and performance metrics. The app does not need permission to read the photo library.
+
 **Permission texts** (`Info.plist`): the camera reads room and controller codes, and Photos is asked only to add a picture. iOS
-asks each when it is first used. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
+asks each when it is first used. Choosing a QR screenshot uses the system picker without requesting library access. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
 flick for a trick); the question itself is the game's and WebKit's.
 
 ## The app

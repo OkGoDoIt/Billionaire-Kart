@@ -438,6 +438,11 @@ Camera (QR scan on `onlineJoin`), every shell:
   access. Only a denial offers `camera.openSettings {}`, a foreground, rate-limited request that rechecks the
   denial and opens the app's settings or the system camera pane. The caller cannot choose a URL. Returning
   refreshes help only. Scanning requires another press. Older shells and browsers give manual directions.
+- [QR alternatives after a refusal](qr-fallbacks.md) are optional on the foreground join keypad.
+  Capability `qrPhoto` accepts `qr.photo {}` on iOS and non-TV Android. Play can also advertise `qrSystem`
+  and return `scanner: true` from `camera.status` when `qr.scan {}` can use Google's scanner. Both requests
+  return `{text}`, `{cancelled: true}`, or `{reason: "missing" | "multiple" | "unreadable" | "unavailable"}`.
+  The app never passes a file path, URI, or image through this bridge. A picker never sets `app.state.scanning`.
 - Review notes state the 4.7.3 position: the game is the app's own first-party content; camera and motion are never
   given to it without the player's own answer.
 

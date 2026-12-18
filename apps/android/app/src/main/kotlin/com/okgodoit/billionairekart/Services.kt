@@ -72,6 +72,12 @@ class FakeGameServices : GameServices {
  * that a player followed through the store (a friend's room). All of them need an app that Google Play installed.
  */
 interface StorePieces {
+    /** Optional QR scanner supplied by the store's system services. Checking never launches it. */
+    interface Scanner {
+        fun available(done: (Boolean) -> Unit)
+        fun scan(done: (JSONObject) -> Unit)
+    }
+
     /** A newer version is in the store: [ready] runs with its name when it has been fetched and wants a restart. */
     fun update(ready: (String) -> Unit)
     fun finishUpdate()

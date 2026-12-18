@@ -8,8 +8,6 @@
   /* a tablet is wider: the content keeps a phone's proportions, centered */
   .menu-screen > * { width: 100%; max-width: calc(var(--u) * 64); align-self: center; }
 
-  /* the scroll fade spans the whole screen here too, not just the centered content column */
-  .menu-screen > .scroll-fade { width: auto; max-width: none; align-self: stretch; margin-left: calc(var(--u) * -3 - var(--safe-l)); margin-right: calc(var(--u) * -3 - var(--safe-r)); }
   .menu-head { margin-bottom: calc(var(--u) * 2); gap: calc(var(--u) * 1.6); }
   .menu-head h1 { font-size: calc(var(--u) * 4.4); }
   .menu-head p { font-size: calc(var(--u) * 1.9); }
@@ -150,9 +148,6 @@
 
   /* results: the panel at the bottom, the race shows above */
   .screen-results, .screen-cupResults { align-items: center; justify-content: flex-end; justify-content: safe flex-end; background: linear-gradient(180deg, rgba(11,13,32,0), rgba(11,13,32,0.3) 40%, rgba(11,13,32,0.6)); padding-left: calc(var(--u) * 2 + var(--safe-l)); padding-right: calc(var(--u) * 2 + var(--safe-r)); }
-  /* these two screens pad their sides at 2u, so their scroll fade bleeds 2u too — at the
-     generic 3u it overshot the screen by 1u a side and let both screens scroll sideways */
-  .screen-results .scroll-fade, .screen-cupResults .scroll-fade { margin-left: calc(var(--u) * -2 - var(--safe-l)); margin-right: calc(var(--u) * -2 - var(--safe-r)); }
   .panel.results, .panel.cupres { width: 100%; margin: auto 0 0; }
   .panel.results { padding: calc(var(--u) * 1.8) calc(var(--u) * 1.8); }
   .panel.results .badges { position: static; flex-direction: row; flex-wrap: wrap; align-items: flex-start; margin-top: calc(var(--u) * 0.8); }

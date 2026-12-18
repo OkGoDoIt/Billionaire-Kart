@@ -21,6 +21,11 @@ public sealed class TestApp : IAsyncLifetime
     public const string AdminToken = "test-admin-token";
     public const string Origin = "http://game.test";
 
+    // One authenticated session per fixture. Test the sign-in form separately without
+    // consuming a new login attempt for every page exercised on the same test server.
+    Task<HttpClient>? admin;
+    public Task<HttpClient> Admin => admin ??= AdminTests.SignedIn(this);
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     /// <summary>Fast timers for tests. Each test starts from these plus its own changes.</summary>

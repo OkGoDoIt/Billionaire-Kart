@@ -14,6 +14,9 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
     /// <summary>The longest value a dimension has: a city with its region and country.</summary>
     public const int MaxValue = 200;
 
+    // Older race starts have no field or human count. Only exclude races known to have no AI.
+    internal const string WithAi = "r.mode <> 'timetrial' AND coalesce(r.field > r.humans, true)";
+
     public static readonly IReadOnlyList<Dimension> All =
     [
         new("track", "Track", true, "r.track", Names.Track, Picture: "tracks"),
@@ -21,7 +24,7 @@ public sealed record Dimension(string Key, string Label, bool OfRace, string Sql
         new("mode", "Mode", true, "r.mode", v => v switch { "race" => "Single race", "cup" => "Cup", "timetrial" => "Time Trial", _ => v }),
         new("online", "Online", true, "r.online", v => v == "yes" ? "Online" : "On this device"),
         new("cc", "Engine class", true, "r.cc", v => v + "cc"),
-        new("level", "AI skill", true, "r.level", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
+        new("level", "AI skill", true, $"CASE WHEN {WithAi} THEN r.level END", v => v switch { "easy" => "Relaxed", "normal" => "Competitive", "hard" => "Ruthless", _ => v }),
         new("players", "Players", true, "r.players", v => v == "1" ? "1 player" : v + " players"),
         new("controls", "Controls", true, "r.controls", v => v switch { "touch" => "Touch screen", "keyboard" => "Keyboard", "pad" => "Controller", "phone" => "Phone", _ => v }),
         new("device", "Device", false, "v.device", v => v switch { "phone" => "Phone", "tablet" => "Tablet", "desktop" => "Computer", "tv" => "TV", "handheld" => "Handheld", _ => v }),

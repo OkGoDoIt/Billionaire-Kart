@@ -17,7 +17,6 @@ public sealed class SamePersonTests(TestApp app)
     const string Safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
     const string Sydney = "1.128.0.5";   // Telstra in the test files
     async Task<T> Db<T>(Func<KartDb, Task<T>> ask) { using var scope = app.Factory.Services.CreateScope(); return await ask(scope.ServiceProvider.GetRequiredService<KartDb>()); }
-    static HttpClient? _admin;   // one sign-in for all of these: there is a limit on them
     Task Do(Func<KartDb, Task> act) => Db(async db => { await act(db); return true; });
 
     /// <summary>One visit by an iPhone that says <paramref name="more"/> of itself. Returns the browser's cookie, as the browser would keep it.</summary>
@@ -100,7 +99,7 @@ public sealed class SamePersonTests(TestApp app)
         await using var one = await app.NewGamer(); await using var two = await app.NewGamer();
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), a2 = Guid.NewGuid();
         await Visit(a, 400, cookies: one.Cookie); await Visit(b, 300, new { screen = new[] { 1800, 1169 }, dpr = 2 }, cookies: two.Cookie); await Visit(c, 200, new { screen = new[] { 820, 1180 } });
-        var admin = _admin ??= await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         async Task<string> Page(string q) { var res = await admin.GetAsync("/admin/analytics" + q); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, q + "\n" + html); return html; }
         async Task Post(string path, params (string, string)[] fields)
         {
@@ -216,7 +215,7 @@ public sealed class SamePersonTests(TestApp app)
         using var ordinary = JsonDocument.Parse("{}");
         Assert.False(Testing.Is(ordinary.RootElement, Chrome, "Internet Archive"));
 
-        var admin = _admin ??= await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         async Task Mark(Guid who, bool on)
         {
             var token = Regex.Match(await admin.GetStringAsync($"/admin/analytics/person?id={who}"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;

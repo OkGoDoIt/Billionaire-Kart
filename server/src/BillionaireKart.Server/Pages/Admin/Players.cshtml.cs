@@ -14,6 +14,7 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
     [BindProperty(SupportsGet = true)] public Guid? PlayerId { get; set; }
     [BindProperty(SupportsGet = true)] public int? Number { get; set; }
     public List<Player> Rows { get; private set; } = [];
+    public HashSet<Guid> Profiles { get; private set; } = [];
 
     public long Valuation(Player p) => settings.Current.Valuation(p.Mu, p.Sigma);
 
@@ -27,6 +28,9 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
             ? await q.Where(p => p.HandleNumber == n).OrderByDescending(p => p.LastSeenAt).ToListAsync()
             : await q.Where(p => p.Races > 0 || db.AnalyticsVisits.Any(v => v.PlayerId == p.Id && !v.Automated)).OrderByDescending(p => p.LastSeenAt)   // players the tests made can still be found by number
                 .Take(25).ToListAsync();
+        var ids = Rows.Select(p => p.Id).ToArray();
+        Profiles = await db.AnalyticsVisits.Where(v => v.PlayerId != null && ids.Contains(v.PlayerId.Value))
+            .Select(v => v.PlayerId!.Value).Distinct().ToHashSetAsync();
     }
 
     public async Task<IActionResult> OnPostResetAsync(Guid id)

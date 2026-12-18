@@ -108,7 +108,7 @@ public sealed class NetworkTests(TestApp app)
 
         // The admin's pages say so, and whatever is asked, they answer.
         app.Factory.Services.GetRequiredService<Networks>().Forget();
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         async Task<string> Page(string q) { var res = await admin.GetAsync("/admin/analytics" + q); var html = WebUtility.HtmlDecode(await res.Content.ReadAsStringAsync()); Assert.True(res.IsSuccessStatusCode, q + "\n" + html); return html; }
         var section = await Page("?days=7&view=network");
         foreach (var shown in new[] { h.Name, f.Name, "WhatsApp", "A friend’s room", h.Id.ToString() }) Assert.Contains(shown, section);

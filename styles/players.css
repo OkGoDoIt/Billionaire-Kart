@@ -126,6 +126,8 @@
     --side: max(calc(var(--u) * 4.6), min(var(--wide), calc(var(--u) * 9.2), (100cqh - var(--gap-r) * 3) / 4 - var(--plate)));
     grid-template-columns: repeat(4, min(var(--wide), max(var(--side), var(--u) * 8.5)));
   }
+  /* On short phones keep the wide tap target without zooming into the middle of a face. */
+  .racer-layout:has(> .players-button) .racer-tile img { max-width: calc(var(--side) * 1.18); align-self: center; object-position: 50% 20%; }
   .racer-layout:has(> .players-button) .racer-tile span { font-size: calc(var(--u) * 1.54); }
   .racer-layout:has(> .players-button) .racer-tile.long span { font-size: calc(var(--u) * 1.16); }
   .screen-tracks > .players-button { width: 100%; max-width: calc(var(--u) * 79); }

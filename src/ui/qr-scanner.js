@@ -1,6 +1,7 @@
 /* One viewfinder, with at most one live capture. A permission answer can arrive after
    anything else, even after the player has opened a second scan on the same screen. */
 import P from '../platform/platform.js';
+import { ROOM_RE, SITE, roomOf, screenIn, siteOrigin } from '../core/server.js';
 import { browserCameraPermission } from './camera-access.js';
 
 const FRAME_MS = 3000, DECODE_MS = 2500, OPEN_MS = 30000;
@@ -11,6 +12,32 @@ const stop = stream => stream?.getTracks().forEach(t => t.stop());
 export function hasCamera() {
   return P.form !== 'tv' && P.platform !== 'macos' && window.isSecureContext
     && (!!navigator.mediaDevices?.getUserMedia || P.has('cameraAccess'));
+}
+
+// Neither a camera nor a selected image can navigate to a URL. Recognize only
+// game invitations, including legacy room and Game Center party links.
+export function readInvitation(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  const text = value.trim();
+  if (ROOM_RE.test(text.toUpperCase())) return { room: text.toUpperCase() };
+  let u;
+  try { u = new URL(text.replace(/^bkart:\/\/open\//i, 'https://' + SITE + '/')); } catch { return null; }
+  if (u.username || u.password || (u.origin !== siteOrigin() && u.origin !== 'https://' + SITE)) return null;
+  const q = u.searchParams, path = u.pathname;
+  const fields = q.getAll('room').length + q.getAll('c').length;
+  if (path === '/pad/') {
+    const pad = u.hash.slice(1).toUpperCase();
+    return !fields && ROOM_RE.test(pad) ? { pad } : null;
+  }
+  if (u.hash || (fields === 0 ? !/^\/r\/[a-z]{4}\/?$/i.test(path) :
+    fields !== 1 || !/^\/(play\/?)?$/.test(path))) return null;
+  const room = roomOf(u.href);
+  return room ? { room, screen: screenIn(q) } : null;
+}
+
+function allBlack(pixels) {
+  for (let i = 0; i < pixels.length; i += 4) if (pixels[i] || pixels[i + 1] || pixels[i + 2]) return false;
+  return true;
 }
 
 export function scanQR(video, { starting, ready, read, failed }) {
@@ -47,7 +74,7 @@ export function scanQR(video, { starting, ready, read, failed }) {
     };
     // An OS permission sheet can make the app inactive for as long as the player wants.
     let since = performance.now(), busy = false, sent = 0, muted = false, live = false;
-    let fresh = false, lastTime = 0, discard = false;
+    let fresh = false, lastTime = 0, discard = false, blackSince = 0;
     const usable = () => active() && !muted && !run.track.muted && run.track.enabled
       && run.track.readyState === 'live' && run.stream.active && !video.paused && video.readyState >= 2;
     const frame = () => {
@@ -58,7 +85,7 @@ export function scanQR(video, { starting, ready, read, failed }) {
     const grab = () => {
       if (current !== run) return;
       const now = performance.now();
-      if (!active()) { since = sent = now; fresh = false; discard = busy; return; }
+      if (!active()) { since = sent = now; blackSince = 0; fresh = false; discard = busy; return; }
       if (!run.stream) { if (now - since > OPEN_MS) fail('interrupted'); return; }
       if (!run.stream.active || run.track.readyState === 'ended') return interrupted();
       if (busy && now - sent > DECODE_MS) return fail('reader');
@@ -66,6 +93,7 @@ export function scanQR(video, { starting, ready, read, failed }) {
       if (!video.requestVideoFrameCallback) fresh = video.currentTime !== lastTime;
       const w = video.videoWidth, h = video.videoHeight, side = Math.min(w, h);
       if (!fresh || !usable() || !side) {
+        if (!usable()) blackSince = 0;
         if (now - since > FRAME_MS) interrupted();
         return;
       }
@@ -78,7 +106,16 @@ export function scanQR(video, { starting, ready, read, failed }) {
       try {
         if (canvas.width !== n || canvas.height !== n) canvas.width = canvas.height = n;
         context.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, n, n);
-        const { buffer } = context.getImageData(0, 0, n, n).data;
+        const pixels = context.getImageData(0, 0, n, n).data;
+        // A privacy switch or a stalled preview can keep delivering frames.
+        // Check for pure black, not a dark scene, and don't reopen the camera.
+        if (allBlack(pixels)) {
+          blackSince ||= now;
+          if (now - blackSince > FRAME_MS) fail('blank');
+          return;
+        }
+        blackSince = 0;
+        const { buffer } = pixels;
         busy = true; sent = now; discard = false;
         run.worker.postMessage({ data: buffer, width: n, height: n }, [buffer]);
       } catch { fail('reader'); }

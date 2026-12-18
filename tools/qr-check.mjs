@@ -49,15 +49,22 @@ try {
       }
       window.access = 'denied'; window.opens = 0;
       window.BKShell = {
-        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: form === 'desktop' ? 'desktop' : 'ios', os: form === 'desktop' ? 'windows' : 'ios', caps: ['cameraAccess'],
+        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: form === 'desktop' ? 'desktop' : form === 'tablet' ? 'android' : 'ios',
+        os: form === 'desktop' ? 'windows' : form === 'tablet' ? 'android' : 'ios',
+        caps: ['cameraAccess', ...(form === 'desktop' ? [] : ['qrPhoto']), ...(form === 'tablet' ? ['qrSystem'] : [])],
         listen(fn) { window.reply = fn; window.deliver = (ev, reason) => fn({ ev, data: { reason } }); },
         post(text) {
           const m = JSON.parse(text);
           if (m.cmd === 'app.state') window.state = m.args;
+          if (m.cmd.startsWith('qr.')) {
+            if (state.screen !== 'onlineJoin' || state.scanning || Object.keys(m.args).length || window.picker) console.error('bad QR request');
+            window.picker = { cmd: m.cmd, finish(value) { window.picker = null; reply({ re: m.id, ok: true, value }); } };
+            return;
+          }
           if (!m.cmd.startsWith('camera.')) return;
           if (state.screen !== 'onlineJoin' || state.scanning || Object.keys(m.args).length) console.error('bad camera request');
           if (m.cmd === 'camera.status') {
-            const send = () => reply({ re: m.id, ok: true, value: { state: access } });
+            const send = () => reply({ re: m.id, ok: true, value: { state: access, scanner: !!window.google } });
             if (window.defer) window.late = send; else send();
           } else if (m.cmd === 'camera.openSettings') {
             opens++; reply({ re: m.id, ok: !window.refuseOpen });
@@ -96,6 +103,7 @@ try {
         await page.waitForFunction(() => !scanning() && document.querySelector('.ol-err').textContent.includes('address bar'));
         if (shots) await page.screenshot({ path: join(shots, 'browser-denied.png') });
         assert.equal(await settings.count(), 0);
+        await checkFiles(page);
         assert.ok(await keypadFits(), form);
         await page.evaluate(() => {
           statusCamera.state = 'granted';
@@ -123,6 +131,24 @@ try {
       assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
       assert.ok(await keypadFits(), form);
+      await checkActions(page);
+      if (shots && form === 'phone') {
+        for (const [w, h] of [[320, 568], [768, 1024], [874, 402], [402, 874]]) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: join(shots, 'denied-' + w + '.png') });
+          await checkActions(page);
+        }
+      }
+      if (touch) {
+        await page.locator('.ol-photo-btn').tap();
+        await page.evaluate(() => {
+          if (picker.cmd !== 'qr.photo') throw Error('not the photo picker');
+          picker.finish({ cancelled: true });
+        });
+        assert.equal(await page.locator('.ol-boxes').textContent(), 'BC');
+        assert.equal(await settings.count(), 1);
+      }
       if (touch) await settings.tap(); else await settings.click();
       await page.evaluate(() => { deliver('app.pause', 'background'); deliver('app.resume', 'background'); });
       assert.equal(await settings.count(), 1);
@@ -158,7 +184,23 @@ try {
       await page.evaluate(() => feed(location.origin + '/r/BCDF?screen=04AC13BD02&i=abcdefghij'));
       await page.waitForFunction(() => taken.length > 0);
       assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF 04AC13BD02');
-      if (form === 'phone') await page.evaluate(edgeCases);
+      if (form === 'phone') {
+        await page.evaluate(photoCases);
+        await page.evaluate(edgeCases);
+      } else if (form === 'tablet') {
+        if (shots) {
+          await page.setViewportSize({ width: 360, height: 760 });
+          await page.evaluate(async () => {
+            window.google = true; window.access = 'prompt';
+            await mount({ code: 'BC' }); press();
+            pending.shift().reject(new DOMException('blocked', 'NotAllowedError'));
+          });
+          await page.waitForTimeout(350);
+          await page.screenshot({ path: join(shots, 'google.png') });
+          await page.setViewportSize({ width, height });
+        }
+        await page.evaluate(systemScanner);
+      }
       else {
         await press();
         await page.keyboard.type('ghjk');
@@ -180,7 +222,10 @@ async function install() {
   const released = () => !workers.size && streams.every(s => !s.active) && !video()?.srcObject;
   const press = () => document.querySelector('.ol-scan-btn').click();
   window.Worker = class extends Worker {
-    constructor(...args) { super(...args); workers.add(this); }
+    constructor(...args) {
+      super(...args); workers.add(this);
+      this.addEventListener('message', e => { if (e.data?.reason) window.lastPhoto = e.data; });
+    }
     terminate() { workers.delete(this); super.terminate(); }
     postMessage(...args) { if (!window.hang) super.postMessage(...args); }
   };
@@ -199,7 +244,7 @@ async function install() {
     let i = 0;
     function draw() {
       if (!s.active) return;
-      ctx.fillStyle = muted ? 'black' : i++ % 2 ? '#eeeeee' : '#ffffff';
+      ctx.fillStyle = muted || window.black ? 'black' : i++ % 2 ? '#eeeeee' : '#ffffff';
       ctx.fillRect(0, 0, 720, 1280);
       if (qr) {
         const k = Math.floor((i % 12 < 6 ? 438 : 372) / qr.size);
@@ -252,6 +297,12 @@ async function edgeCases() {
   check(!scanning() && !pending.length && released(), 'denied');
   const settings = () => document.querySelector('.ol-camera-settings');
   const deny = () => pending.shift().reject(new DOMException('denied', 'NotAllowedError'));
+  window.access = 'granted'; window.black = true;
+  press(); feed();
+  await until(() => !scanning(), 'black preview despite authorization');
+  window.black = false;
+  check(released() && !pending.length && !settings() && !document.querySelector('.ol-photo-btn').hidden,
+    'black preview should offer a photo without starting another capture');
   window.access = 'restricted';
   press(); deny(); await wait(100);
   check(!settings() && !scanning(), 'restricted');
@@ -299,4 +350,127 @@ async function edgeCases() {
   await until(() => video().videoWidth, 'open before pad');
   A.openPad('LMNP');
   check(released() && !scanning(), 'controller link hides scanner');
+}
+
+async function checkActions(page) {
+  const layout = await page.evaluate(() => {
+    const screen = document.querySelector('.screen-onlineJoin');
+    const rect = q => screen.querySelector(q).getBoundingClientRect();
+    const keys = rect('.ol-keys'), msg = rect('.ol-err'), actions = rect('.ol-qr-actions');
+    return {
+      fits: screen.scrollHeight <= screen.clientHeight + 1 && actions.left >= 0 && actions.right <= innerWidth,
+      adjacent: innerWidth > innerHeight ? msg.bottom <= keys.top : keys.bottom <= msg.top && msg.bottom <= actions.top,
+    };
+  });
+  assert.deepEqual(layout, { fits: true, adjacent: true }, JSON.stringify(page.viewportSize()));
+}
+
+async function checkFiles(page) {
+  const image = await page.evaluate(async () => {
+    const { encode } = await import('/vendor/uqr/uqr.js');
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 2160;
+    const g = c.getContext('2d');
+    const draw = (url, y) => {
+      const qr = encode(url, { ecc: 'M', border: 4 });
+      g.fillStyle = '#12142b';
+      qr.data.forEach((row, i) => row.forEach((v, j) => { if (v) g.fillRect(30 + j * 9, y + i * 9, 9, 9); }));
+    };
+    const save = () => c.toDataURL().split(',')[1];
+    draw(location.origin + '/r/BCDF?screen=TV', 60);
+    const single = save();
+    draw(location.origin + '/r/GHJK', 1560);
+    return { single, both: save() };
+  });
+  const photo = page.locator('.ol-photo-btn');
+  const choose = async base64 => {
+    const chooser = page.waitForEvent('filechooser');
+    await photo.click();
+    await (await chooser).setFiles({ name: 'invite.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+  };
+  // A browser that never sends a cancel event must still allow another choice.
+  await Promise.all([page.waitForEvent('filechooser'), photo.click()]);
+  await choose(image.both);
+  assert.equal(await page.locator('input[type=file]').count(), 0);
+  await page.waitForFunction(() => window.lastPhoto?.reason === 'multiple');
+  assert.ok(await page.evaluate(() => !taken.length && !pending.length && released()));
+  await choose(image.single);
+  await page.waitForFunction(() => taken.length);
+  assert.equal(await page.evaluate(() => taken.shift()), 'join BCDF TV');
+  await page.evaluate(async () => { await mount({ code: 'BC' }); press(); pending.shift().reject(new DOMException('', 'NotAllowedError')); });
+  await photo.waitFor();
+}
+
+async function photoCases() {
+  const check = (ok, why) => { if (!ok) throw Error(why); };
+  const wait = () => new Promise(r => setTimeout(r, 100));
+  const open = async params => {
+    window.access = 'denied';
+    await mount({ code: 'BC', ...params }); press();
+    pending.shift().reject(new DOMException('blocked', 'NotAllowedError')); await wait();
+    document.querySelector('.ol-photo-btn').click();
+    check(picker?.cmd === 'qr.photo' && !pending.length && released(), 'photo with camera off');
+  };
+  await open({});
+  window.access = 'granted';
+  deliver('app.resume', 'background'); await wait();
+  picker.finish({ cancelled: true }); await wait();
+  check(!pending.length && !window.picker && !document.querySelector('.ol-camera-settings') &&
+    document.querySelector('.ol-err.ok') && document.querySelector('.ol-photo-btn').hidden, 'grant during picker');
+  await open({ watch: true });
+  for (const text of ['https://example.org/r/BCDF', location.origin + '/pad/?room=BCDF#LMNP', location.origin + '/pad/#LMNP']) {
+    picker.finish({ text }); await wait();
+    check(!taken.length && !pending.length && document.querySelector('.ol-boxes').textContent === 'BC', 'unexpected photo destination');
+    document.querySelector('.ol-photo-btn').click();
+  }
+  picker.finish({ text: location.origin + '/r/GHJK' }); await wait();
+  check(taken.shift() === 'watch GHJK', 'watch from photo');
+  await open({});
+  document.querySelector('.ol-key').click();
+  picker.finish({ text: location.origin + '/r/GHJK' }); await wait();
+  check(!taken.length && document.querySelector('.ol-boxes').textContent === 'BCB', 'late photo after typing');
+  await open({});
+  await mount({}); picker.finish({ text: 'GHJK' }); await wait();
+  check(!taken.length && !pending.length, 'late photo after navigation');
+  const app = BK.app, original = app.openPad;
+  app.openPad = code => { taken.push('pad ' + code); return true; };
+  await open({ controller: true });
+  picker.finish({ text: location.origin + '/pad/#LMNP' }); await wait();
+  check(taken.shift() === 'pad LMNP', 'controller from photo');
+  app.openPad = original;
+  await open({});
+  picker.finish({ text: location.origin + '/?c=000-443' }); await wait();
+  check(taken.shift() === 'join BCDF', 'party invitation');
+  window.access = 'granted';
+}
+
+async function systemScanner() {
+  const wait = () => new Promise(r => setTimeout(r, 100));
+  window.access = 'granted';
+  await mount({ code: 'BC' });
+  window.black = true;
+  press(); feed();
+  for (let i = 0; i < 85 && scanning(); i++) await wait();
+  window.black = false;
+  if (scanning() || pending.length || !released() || document.querySelector('.ol-photo-btn').hidden) throw Error('blank camera');
+  window.google = true; window.access = 'prompt';
+  await mount({ code: 'BC' }); press();
+  pending.shift().reject(new DOMException('blocked', 'NotAllowedError')); await wait(); press();
+  picker.finish({ cancelled: true }); await wait();
+  if (pending.length || taken.length || document.querySelector('.ol-boxes').textContent !== 'BC') throw Error('scanner cancel');
+  press();
+  if (pending.length !== 1 || window.picker) throw Error('retry after scanner cancel');
+  press(); pending.shift().reject(new DOMException('blocked', 'NotAllowedError'));
+  window.access = 'denied';
+  await mount({ code: 'BC' }); press();
+  pending.shift().reject(new DOMException('blocked', 'NotAllowedError')); await wait();
+  if (window.picker || pending.length) throw Error('automatic fallback');
+  press();
+  if (picker?.cmd !== 'qr.scan' || pending.length) throw Error('expected delegated scan');
+  deliver('app.pause', 'background'); deliver('app.resume', 'background');
+  picker.finish({ text: location.origin + '/r/BCDF?screen=TV' }); await wait();
+  if (taken.shift() !== 'join BCDF TV' || pending.length) throw Error('delegated scan route');
+  await mount({}); press();
+  pending.shift().reject(new DOMException('blocked', 'NotAllowedError')); await wait(); press();
+  picker.finish({ reason: 'unavailable' }); await wait();
+  if (!document.querySelector('.ol-camera-settings') || pending.length || taken.length) throw Error('delegated scan failure');
 }

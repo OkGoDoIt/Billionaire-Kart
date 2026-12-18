@@ -2,6 +2,12 @@ import AVFoundation
 import UIKit
 
 extension LoadController {
+    /// A denied or restricted device should go straight back to the keypad, even if WebKit
+    /// could deliver a simulated or blank feed. Leave the first authorization prompt to iOS.
+    static func mayRequestCamera(_ status: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)) -> Bool {
+        status == .notDetermined || status == .authorized
+    }
+
     func registerCameraAccess(status: @escaping () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .video) },
                               open: @escaping (URL, @escaping (Bool) -> Void) -> Void = { UIApplication.shared.open($0, completionHandler: $1) }) {
         bridge.addCaps(["cameraAccess"])

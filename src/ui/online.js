@@ -24,7 +24,8 @@ import { roomName } from './room-name.js';
 import { syncLocal, localNickname, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
 import { directSeat, noSeat, screenChoices, privateFinish, voteProgress } from './private-guest.js';
 import { cameraHelp } from './camera-access.js';
-import { hasCamera, scanQR } from './qr-scanner.js';
+import { hasCamera, readInvitation, scanQR } from './qr-scanner.js';
+import { hasQRPhoto, choosePhoto, nativeQR } from './qr-photo.js';
 import { Nearby } from './nearby.js';
 import { startFriends } from '../platform/go.js';
 import { roomTitle, tellRoom, invites, onInvites, openInvite, roomNameOf, onSuggestedName } from '../platform/rooms.js';
@@ -38,6 +39,7 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const QS = new URLSearchParams(location.search);
 const BACKSPACE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="m12 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+const PHOTO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="17" rx="3"/><path d="m3 18 5-5 3 3 5-6 5 6"/><circle cx="8" cy="9" r="1" fill="currentColor"/></svg>';
 const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 2.8 1.5.6 2.5-1.5 2.8 2.8-1.5 2.5.6 1.5 2.5.5v3.6l-2.5.5-.6 1.5 1.5 2.5-2.8 2.8-2.5-1.5-1.5.6L14 23h-4l-.6-2.8-1.5-.6-2.5 1.5-2.8-2.8 1.5-2.5-.6-1.5-2.5-.5v-3.6l2.5-.5.6-1.5-1.5-2.5 2.8-2.8 2.5 1.5 1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg>';
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
@@ -1243,16 +1245,22 @@ export class Online {
     const M = this.menus;
     let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false, waiting = false;
     const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': controller ? 'Controller code' : 'Room code' }, boxes);
-    let offHelp, openSettings = null;
+    const photos = hasQRPhoto();
+    let offHelp, help, picking, pickError, systemFailed = false;
     const err = h('p', { class: 'ol-err', role: 'status' }, error);
-    const show = (msg, open = null, ok) => {
+    const message = (msg, ok = false) => {
       if (err.textContent !== msg) err.textContent = msg || '';
-      err.classList.toggle('ok', !!ok);
-      if (openSettings === open) return;
-      openSettings = open;
-      updateAction();
+      err.classList.toggle('ok', ok);
     };
-    const say = (msg, bad = true) => { offHelp?.(); offHelp = null; show(msg, null, !bad); };
+    const cancelPick = () => {
+      if (!picking) return;
+      picking.abort(); picking = null; refreshHelp();
+    };
+    const say = (msg, bad = true) => {
+      cancelPick();
+      offHelp?.(); offHelp = help = pickError = null;
+      message(msg, !bad); updateAction();
+    };
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
     const submit = (c, by = { how: 'typed' }) => {
       if (waiting || closed) return;
@@ -1265,17 +1273,22 @@ export class Online {
       this.joinedBy = source;
       if (watch) this.watch(c); else this.preview(c, screen);
     };
+    const edit = () => {
+      cancelPick();
+      if (stale || help?.checking || help?.restored || (!help && !text)) say('');
+      else if (pickError) { pickError = null; refreshHelp(); }
+    };
     const add = c => {
       if (waiting || closed) return;
       scan = false;
       if (scanning) setScan(false);
-      if (!openSettings && (!text || offHelp)) say('');
-      if (stale) { text = ''; stale = false; say(''); }
+      edit();
+      if (stale) { text = ''; stale = false; }
       if (text.length >= 4) return;
       text += c; draw(); this.app.audio?.ui('move');
       if (text.length === 4) { say(''); submit(text); }
     };
-    const del = () => { if (stale || (offHelp && !openSettings)) { stale = false; say(''); } text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
+    const del = () => { edit(); stale = false; text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
     const keys = [...CODE_LETTERS].map((c, i) => h('button', { class: 'ol-key', 'data-f': true, 'data-default': i === 0, onclick: () => add(c) }, c));
     keys.push(h('button', { class: 'ol-key ol-del', 'data-f': true, 'aria-label': 'Delete a letter', onclick: del, html: BACKSPACE_SVG }));
     const keyGrid = h('div', { class: 'ol-keys' }, keys);
@@ -1286,22 +1299,21 @@ export class Online {
     const finder = h('div', { class: 'ol-scan', hidden: true }, video, h('span', { class: 'ol-finder' }));
     let stopCam;
     const read = found => {
-      if (!scanning || waiting || closed) return;
-      const pad = controllerFromText(found);
-      const c = controller ? pad : roomFromText(found);
+      if (waiting || closed || this.app.pad) return;
+      const invitation = readInvitation(found);
+      if (!invitation || (watch && invitation.pad)) {
+        pickError = controller ? 'That isn’t a controller code.' : 'That isn’t a room code.';
+        message(pickError);
+        return;
+      }
+      const { room, pad, screen } = invitation;
       if (!controller && pad) {
-        setScan(false);
+        setScan(false); say('');
         this._openController(pad, say);
-        return;
-      }
-      let screen;
-      try { screen = screenIn(new URL(found).searchParams); } catch { /* plain code */ }
-      if (!c) {
-        if (controller && roomFromText(found)) { setScan(false); this.enter({room:roomFromText(found), how:'scan', screen}); }
-        else say(controller ? 'That isn’t a controller code.' : 'That isn’t a room code.');
-        return;
-      }
-      take(c, { how:'scan', code:codeIn(found), screen });
+      } else if (controller && room) {
+        setScan(false); say('');
+        this.enter({ room, how: 'scan', screen });
+      } else take(pad || room, { how: 'scan', code: codeIn(found), screen });
     };
     /* a whole code at once: scanned, or pasted (src/platform/paste.js) */
     const take = (c, by) => {
@@ -1310,21 +1322,87 @@ export class Online {
       setScan(false); text = c; stale = false; say(''); draw(); this.app.audio?.ui('select');
       submit(c, by);
     };
+    const systemReady = () => help?.system && !systemFailed;
+    const refreshHelp = () => {
+      if (picking?.reading) return message('Reading photo…', true);
+      const msg = systemReady() ? 'Camera access is off for the game. You can type the code or use Google’s scanner.' : help?.msg;
+      message(pickError || msg, !pickError && help?.restored);
+      updateAction();
+    };
     const failed = reason => {
       if (!scanning || waiting || closed) return;
       setScan(false);
-      if (reason === 'reader') say('Can’t read QR codes. Try again or type the code.');
-      else offHelp = cameraHelp(reason, show);
+      if (reason === 'reader') {
+        help = { msg: 'Can’t read QR codes. Try again or type the code.', reader: true };
+        return refreshHelp();
+      }
+      offHelp = cameraHelp(reason, (msg, options) => {
+        if (options?.restored && !help?.restored) { pickError = null; systemFailed = false; }
+        help = { msg, ...options };
+        refreshHelp();
+      });
     };
-    const scanBtn = M.btn('Scan a QR code', () => openSettings ? openSettings() : setScan(!scanning), { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });
+    // Picking never counts as a live scan. A back press, a nearby invitation,
+    // or editing the code invalidates any result still on its way from the OS.
+    const pick = async system => {
+      if (closed || waiting || scanning || this.app.pad) return;
+      // Some browsers dismiss their file chooser without a cancel event.
+      // A fresh tap can replace that chooser, never a running decoder or native sheet.
+      if (picking && !picking.choosing) return;
+      cancelPick();
+      pickError = null;
+      const op = picking = new AbortController();
+      op.choosing = !system && !P.has('qrPhoto');
+      let timer;
+      const reading = () => {
+        op.choosing = false;
+        timer = setTimeout(() => { op.reading = true; refreshHelp(); }, 700);
+      };
+      op.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      const result = await (system ? nativeQR('qr.scan') : choosePhoto(op.signal, reading));
+      clearTimeout(timer);
+      if (op.signal.aborted) return;
+      picking = null;
+      if (closed || waiting || this.app.pad) return;
+      if (result.text) { updateAction(); return read(result.text); }
+      // Dismissing the delegated scanner restores the game's camera action.
+      // A first refusal can be retried. A lasting denial needs Settings.
+      if (system) systemFailed = true;
+      if (!result.cancelled) {
+        pickError = system ? 'Google’s scanner is unavailable. You can type the code instead.'
+          : result.reason === 'multiple' ? 'More than one QR code. Choose a photo with just one.'
+          : result.reason === 'missing' ? 'No QR code found. Try another photo or type the code.'
+          : result.reason === 'gesture' ? 'Tap or click Use photo to choose a picture.'
+          : 'Couldn’t read that photo. Try another or type the code.';
+      }
+      refreshHelp();
+    };
+    const scanBtn = M.btn('Scan a QR code', () => {
+      if (help?.open && !systemReady()) { cancelPick(); return help.open(); }
+      if (systemReady()) return pick(true);
+      setScan(!scanning);
+    }, { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });
+    const photoBtn = M.btn('Use photo', () => pick(false), { cls: 'ol-photo-btn', icon: h('span', { html: PHOTO_SVG }) });
+    const actions = h('div', { class: 'ol-qr-actions' }, scanBtn, photoBtn);
     const scanLabel = scanBtn.querySelector('.btn-label'), scanIcon = scanBtn.querySelector('.btn-ico > span');
-    // One action in a stable position for touch, keyboard, and controller users.
+    // Keep one camera action. Settings takes its place on a lasting refusal.
     const updateAction = () => {
-      scanBtn.classList.toggle('ol-camera-settings', !!openSettings);
-      scanLabel.textContent = openSettings ? 'Open Settings' : scanning ? 'Type the code' : 'Scan a QR code';
-      scanIcon.innerHTML = openSettings ? SETTINGS_SVG : scanning ? KEYS_SVG : CAMERA_SVG;
+      const system = systemReady(), settings = !system && !!help?.open;
+      const camera = hasCamera(), recovery = help && !help.restored;
+      scanBtn.hidden = !camera || !!(photos && help?.blocked && !settings && !system);
+      photoBtn.hidden = !photos || (camera && !recovery) || (help?.reader && !P.has('qrPhoto'));
+      actions.hidden = photoBtn.hidden && scanBtn.hidden;
+      actions.classList.toggle('ol-recovery', !!help);
+      actions.classList.toggle('ol-paired', !scanBtn.hidden && !photoBtn.hidden);
+      scanBtn.disabled = !!help?.checking;
+      photoBtn.classList.toggle('c1', scanBtn.hidden);
+      scanBtn.classList.toggle('ol-camera-settings', settings);
+      scanLabel.textContent = settings ? 'Open Settings' : system ? 'Scan with Google' : scanning ? 'Type the code' : 'Scan a QR code';
+      scanIcon.innerHTML = settings ? SETTINGS_SVG : scanning ? KEYS_SVG : CAMERA_SVG;
+      if ((M.focusEl === photoBtn && photoBtn.hidden) || (M.focusEl === scanBtn && scanBtn.hidden))
+        M.focus(!scanBtn.hidden ? scanBtn : !photoBtn.hidden ? photoBtn : keys[0], false);
     };
-    scanBtn.hidden = !hasCamera();
+    updateAction();
     const setScan = on => {
       scan = false;
       if (closed || on === scanning || (on && (waiting || this.app.pad))) return;
@@ -1338,7 +1416,7 @@ export class Online {
         stopCam = scanQR(video, {
           starting: retry => say(retry ? 'Restarting camera…' : 'Starting camera…', false),
           ready: () => say(controller ? 'Point your camera at the code on the other screen.' : 'Point your camera at your friend’s room code.', false),
-          read, failed,
+          read: found => { if (scanning) read(found); }, failed,
         });
         M.focus(scanBtn, false);
       } else {
@@ -1364,14 +1442,14 @@ export class Online {
     addEventListener('keydown', onKey, true);
     draw();
     const head = M.header(controller ? 'Controller code' : watch ? 'Watch friends' : 'Join a room', controller ? 'Drive on the other screen.' : watch ? 'Enter a room code to watch without racing.' : 'Scan or enter a code to race or watch.');
-    const entry = [boxRow, err, keyGrid, finder, scanBtn];
+    const entry = [boxRow, err, keyGrid, finder, actions];
     const form = h('div', { class:'ol-join' }, ...entry), el = h('div', {}, head, form);
     const near = controller ? null : this.near.list(watch, !watch, on => {
       if (on === waiting || closed) return;
       waiting = on;
       head.hidden = waiting;
       if (waiting) {
-        setScan(false);
+        cancelPick(); setScan(false);
         form.replaceChildren(near.el);
       } else form.append(...entry);
       form.classList.toggle('ol-asking', waiting);
@@ -1379,11 +1457,11 @@ export class Online {
     });
     if (near) form.prepend(near.el);
     return {
-      el, take, isScanning: () => scanning, stopScan: () => { setScan(false); if (offHelp) say(''); }, onBack: () => {
+      el, take, isScanning: () => scanning, stopScan: () => { cancelPick(); setScan(false); if (offHelp) say(''); }, onBack: () => {
         if (waiting) { near.dismiss(); return false; }
         this.previewing = this.pendingSeat = this.joining = null; if (watch) this.cancelWatch(); if (direct) this.exit();
       },
-      onClose: () => { closed = true; offHelp?.(); stopCam?.(); near?.close(); removeEventListener('keydown', onKey, true); },
+      onClose: () => { closed = true; cancelPick(); offHelp?.(); stopCam?.(); near?.close(); removeEventListener('keydown', onKey, true); },
       onError: msg => { if (waiting) near.dismiss(); setScan(false); say(msg); stale = true; draw(); },
     };
   }

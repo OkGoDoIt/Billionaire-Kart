@@ -9,7 +9,8 @@ const stop = stream => stream?.getTracks().forEach(t => t.stop());
 // Device lists may be empty until permission is restored. Keep Scan reachable
 // even after a refusal or a USB camera change. Only a scan can confirm hardware.
 export function hasCamera() {
-  return !!navigator.mediaDevices?.getUserMedia && window.isSecureContext && P.form !== 'tv' && P.platform !== 'macos';
+  return P.form !== 'tv' && P.platform !== 'macos' && window.isSecureContext
+    && (!!navigator.mediaDevices?.getUserMedia || P.has('cameraAccess'));
 }
 
 export function scanQR(video, { starting, ready, read, failed }) {
@@ -84,6 +85,7 @@ export function scanQR(video, { starting, ready, read, failed }) {
     };
     run.timer = setInterval(grab, 150);
     let stream;
+    if (!navigator.mediaDevices?.getUserMedia) return fail('missing');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 },

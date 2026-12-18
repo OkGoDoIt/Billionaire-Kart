@@ -9,35 +9,35 @@ export async function browserCameraPermission() {
   catch { return null; } // Not every browser implements this permission.
 }
 
+const typeHere = 'You can type the code here.';
+
 function websiteHelp() {
   const ua = navigator.userAgent;
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   if (P.os === 'ios') {
-    if (standalone) return 'Camera blocked. Reopen the web app and allow access, or open the game in Safari.';
-    if (/CriOS/.test(ua)) return 'Camera blocked. Tap the camera by the address bar, or turn on Camera in Settings › Apps › Chrome.';
+    if (standalone) return 'To scan, you can reopen the web app and allow camera access, or try Safari.';
+    if (/CriOS/.test(ua)) return 'To scan, check the camera icon by the address bar or Settings › Apps › Chrome › Camera.';
     if (/FxiOS|EdgiOS|OPiOS/.test(ua) || !/Safari/.test(ua))
-      return 'Camera blocked. Allow this site and turn on Camera for your browser in Settings › Apps.';
-    return 'Camera blocked. In Safari, choose Page Menu › Website Settings › Camera › Allow.';
+      return 'Scanning needs camera access for this site and your browser in Settings › Apps.';
+    return 'To scan, you can allow camera access in Safari’s Page Menu › Website Settings › Camera.';
   }
-  if (standalone) return 'Camera blocked. Allow this site in your browser’s camera settings, then reopen the game.';
-  if (/Firefox\//.test(ua)) return 'Camera blocked. Clear the camera block beside the address bar, then scan again.';
-  if (P.os === 'android') return 'Camera blocked. Check this site’s permissions and your browser’s Camera permission in Android Settings.';
+  if (standalone) return 'To scan, you can allow this site in your browser’s camera settings and reopen the game.';
+  if (/Firefox\//.test(ua)) return 'To scan, you can clear the camera block beside the address bar and try again.';
+  if (P.os === 'android') return 'To scan, check this site’s Camera permission and Settings › Apps › your browser › Permissions.';
   if (/Version\/.*Safari\//.test(ua) && !/Chrom/.test(ua))
-    return 'Camera blocked. In Safari › Settings › Websites › Camera, allow this site.';
-  return 'Camera blocked. Allow Camera beside the address bar. If already allowed, check your browser’s camera access in system settings.';
+    return 'To scan, you can allow this site in Safari › Settings › Websites › Camera.';
+  return 'To scan, check Camera beside the address bar and browser access in system settings.';
 }
 
 function appHelp(state) {
-  const canOpen = state === 'denied';
-  if (state === 'restricted') return [P.platform === 'ios' ? 'Camera restricted by Screen Time or device management. Type the code.'
-    : 'Camera restricted by device policy. Type the code.'];
-  if (state === 'prompt') return ['To scan, try again and allow camera access, or type the code.'];
-  if (P.platform === 'ios') return [canOpen ? 'Camera access is off. Turn on Camera for Billionaire Kart.'
-    : 'Check Settings › Apps › Billionaire Kart › Camera, or type the code.', canOpen];
-  if (P.platform === 'android') return ['Camera access is off. In app settings, choose Permissions › Camera › Allow.', canOpen];
-  if (P.os === 'windows') return ['In Settings › Privacy & security › Camera, allow desktop apps to access your camera.', canOpen];
-  if (P.os === 'macos') return ['Allow Billionaire Kart in System Settings › Privacy & Security › Camera, then quit and reopen the game.', canOpen];
-  return ['Check camera access in system privacy settings and the camera’s privacy switch, or type the code.'];
+  if (state === 'restricted') return P.platform === 'ios' ? 'Screen Time or device management restricts camera access.'
+    : 'Your device restricts camera access.';
+  if (state === 'prompt') return 'If you’d like to scan instead, try again and allow camera access.';
+  if (P.platform === 'ios') return 'For QR scanning, you can turn on Camera in Settings › Apps › Billionaire Kart.';
+  if (P.platform === 'android') return 'For QR scanning, you can allow camera access in app settings under Permissions › Camera.';
+  if (P.os === 'windows') return 'Scanning needs desktop app access in Settings › Privacy & security › Camera.';
+  if (P.os === 'macos') return 'To scan, allow the game in System Settings › Privacy & Security › Camera, then quit and reopen it.';
+  return 'To scan, check your camera’s privacy switch and system privacy settings.';
 }
 
 export function cameraHelp(reason, render) {
@@ -45,8 +45,8 @@ export function cameraHelp(reason, render) {
     : 'Camera unavailable. Try again or type the code.';
   const policy = document.permissionsPolicy || document.featurePolicy;
   if (!P.native && policy?.allowsFeature?.('camera') === false) {
-    render('Camera blocked on this page. Open the game directly in your browser or type the code.');
-    return;
+    render(typeHere + ' This page blocks the camera. To scan, try opening the game directly in your browser.');
+    return () => {};
   }
   const events = new AbortController(), { signal } = events;
   let revision = 0, permission, blocked = false, opening = false, manual = false;
@@ -78,19 +78,23 @@ export function cameraHelp(reason, render) {
     // A capture that fails despite a grant (busy device, shutter, privacy
     // switch) isn't a refusal. A *new* grant after denial is a reason to retry.
     if (state === 'granted') {
-      if (blocked) return render(P.native && P.os === 'macos' ? 'Quit and reopen the game to use the camera.'
-        : 'Camera allowed. Scan again when ready.', null, true);
-      if (P.os === 'android' && reason !== 'missing') return render('Camera unavailable. Check Camera access in Quick Settings, or type the code.');
+      if (blocked) return render(P.native && P.os === 'macos' ? 'You can type the code now or reopen the game to scan.'
+        : 'Camera access is on. You can scan now.', null, true);
+      if (!P.native && reason === 'permission')
+        return render(typeHere + ' This site has permission. To scan, check your browser’s camera access in system settings.');
+      if (P.platform === 'android' && reason !== 'missing') return render(typeHere + ' To scan, check Camera access in Quick Settings.');
       return render(unavailable);
     }
     if (state === 'denied' || state === 'restricted') blocked = true;
     if (reason !== 'permission' && !blocked) return render(unavailable);
     if (!P.native) {
-      if (state === 'prompt' && P.os !== 'ios') return render('Scan again and allow Camera. If no prompt appears, check this site’s camera permissions.');
-      return render(websiteHelp());
+      if (state === 'prompt' && P.os !== 'ios') return render(typeHere + ' To scan, try again and allow camera access when asked.');
+      return render(typeHere + ' ' + websiteHelp());
     }
-    const [message, settings] = appHelp(manual && state === 'denied' ? null : state);
-    render(message, settings ? open : null);
+    const canOpen = state === 'denied' && !manual;
+    if (P.platform === 'ios' && canOpen)
+      return render('Camera access is off. You can type the code or turn on Camera in Settings to scan it.', open);
+    render(typeHere + ' ' + appHelp(state), canOpen ? open : null);
   };
   render(reason === 'permission' ? 'Camera unavailable. You can type the code.' : unavailable);
   addEventListener('focus', refresh, { signal });

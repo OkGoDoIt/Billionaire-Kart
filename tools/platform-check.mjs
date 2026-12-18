@@ -813,11 +813,13 @@ async function deviceCases() {
     await page.waitForTimeout(16000);   // longer than statistics wait to be sent
     ok(!(await posts(page)).some(m => m.cmd === 'device.info'), 'an app without deviceInfo is never asked what the device is, statistics or not');
     ok(talk().includes('/api/tally') && !talk().some(p => p === '/api/app' || p === '/api/session'), 'store edition: a launch sends statistics, makes no player, and leaves no note that this device has the game: ' + [...new Set(talk())].join(' '));
-    const row = label => page.evaluate(l => { const b = [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.firstChild?.textContent === l); b?.click(); return b?.innerText.replace(/\s+/g, ' '); }, label);
+    const row = label => page.evaluate(l => { const b = [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.textContent === l); b?.click(); return b?.innerText.replace(/\s+/g, ' '); }, label);
     await page.evaluate(() => BK.app.menus.open('options'));
     await row('Privacy policy'); await row('Support');
     ok((await posts(page)).filter(m => m.cmd === 'app.openExternal').map(m => m.args.url).join(' ') === 'https://billionaire-kart.okgodoit.com/privacy/ https://billionaire-kart.okgodoit.com/support/', 'store edition: Options opens the privacy policy and support outside the game');
-    ok(/ Off$/.test(await row('Share diagnostics') || '') && await ids() === 'billionaire-kart-tally-on', 'store edition: one switch turns statistics off, and the id and everything unsent are gone: ' + await ids());
+    const sharing = page.locator('.opt-info button[aria-pressed]');
+    await sharing.click();
+    ok(await sharing.getAttribute('aria-pressed') === 'false' && await ids() === 'billionaire-kart-tally-on', 'store edition: one switch turns statistics off, and the id and everything unsent are gone: ' + await ids());
     await page.waitForTimeout(1000);   // a batch that was already on its way
     const sent = talk().filter(p => p === '/api/tally').length;
     await page.evaluate(() => { BK.app.menus.back(); BK.app.goOnline(); });
@@ -841,8 +843,9 @@ async function deviceCases() {
     ok(talk().filter(p => p === '/api/tally').length === sent && await ids() === 'billionaire-kart-tally-on', 'store edition: nothing more is sent once statistics are off');
     await page.evaluate(() => localStorage.removeItem('billionaire-kart-tally-on'));   // the web view's storage was emptied; the app still has the save
     await page.reload(); await toMain(page); await page.waitForTimeout(16000);
-    ok(talk().filter(p => p === '/api/tally').length === sent && await page.evaluate(() => BK.app.menus.open('options') || /Share diagnostics[\s\S]*?Off/.test(document.querySelector('.panel.options').innerText)), 'store edition: the save remembers that they are off');
-    await page.evaluate(() => [...document.querySelectorAll('.panel.options .opt')].find(x => x.firstChild.firstChild?.textContent === 'Share diagnostics').click());
+    await page.evaluate(() => BK.app.menus.open('options'));
+    ok(talk().filter(p => p === '/api/tally').length === sent && await sharing.getAttribute('aria-pressed') === 'false', 'store edition: the save remembers that they are off');
+    await sharing.click();
     await page.evaluate(() => BK.app.menus.back()); await page.waitForTimeout(16000);
     ok(talk().filter(p => p === '/api/tally').length > sent, 'store edition: and on again when the player says so');
     await clean(c, 'store edition');

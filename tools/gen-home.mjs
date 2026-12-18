@@ -11,7 +11,7 @@ import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
 import { CUPS } from '../src/content/cups.js';
 import { ITEMS } from '../src/race/items.js';
-import { portraitClips } from './portrait-clips.mjs';
+import { portraitClips } from '../src/ui/portrait-clips.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

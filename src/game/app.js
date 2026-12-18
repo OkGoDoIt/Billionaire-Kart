@@ -3,7 +3,7 @@
 import { seatName, lineup } from './local-names.js';
 import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
-import { isTouchDevice } from '../ui/touch.js';
+import { isTouchDevice, watchFlyoverTaps } from '../ui/touch.js';
 import { keyboardBindings, readLayout } from '../core/keyboard.js';
 import { Save, trialKey } from '../core/save.js';
 import { Menus } from '../ui/menus.js';
@@ -64,6 +64,12 @@ export class App {
     this.wipe.onSound = k => this.audio?.play?.('wipe_' + k);
     this.rng = makeRng(Date.now() & 0xffff);
     this.input.onMenu = (a, d) => this.onMenu(a, d);
+    // One local race clock, even with paired phones. Nearby rooms still use the online clock.
+    this.resetFlyoverTaps = watchFlyoverTaps(canvas, () => {
+      const s = this.session;
+      return s?.phase === 'intro' && !s.net && !s.config.auto && !s.view.intro.done && !s.paused &&
+        !this.attract && !this.staging && !this.wipe.active && !this.menus.visible && !this.pad;
+    }, () => this.session.skipIntro());
     this.input.onSystemKey = e => this._systemKey(e);
     this.input.onJoinKey = (device, code) => (this.menus.screen?.joinKey || this.menus.screen?.spec.name === 'join') && device !== 'kb' && (this.menus.screen.joinKey ? this.menus.screen.joinKey(device, code) : this.menus.handle('confirm', device));
     this.input.onAnyInput = () => { if (!this.pad) this.audio?.unlock?.(); };
@@ -432,6 +438,7 @@ export class App {
   async transition(fn) { await this.wipe.through(fn, { sound: true }); }
   /** Take down what is on the stage. Its memory is free when `this.freed` resolves. */
   _clearScene() {
+    this.resetFlyoverTaps();
     this.staging = null;
     if (this.session || this.showroom) {
       // A second change can supersede one still releasing its scene. Wait for both,

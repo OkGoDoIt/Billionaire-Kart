@@ -13,7 +13,9 @@ export function goTo(app, link) {
   if (M.screen?.spec.name !== 'main') M.reset('main');
   if (ONLINE[go]) { app.goOnline({ ...link, go: ONLINE[go] }); return; }
   if (go === 'cup') app.continueCup?.();   // the cup that was left half way; with none, the main menu is the place
-  else if (go === 'howto') M.open('howto');
+  else if (go === 'howto' || go === 'options' || go === 'records') M.open(go);
+  else if (go === 'items') { M.open('howto'); M.open('items'); }
+  else if (go === 'pair') M.open(app.input.phones?.ids().length ? 'phoneOptions' : 'pair');
   else if (go === 'gp' || go === 'quick') { app.flow = { mode: go === 'quick' ? 'vs' : 'gp', players: 1 }; M.open('players'); }
   else if (go === 'trial') {
     const track = TRACKS.find(t => t.id === link.track)?.id;   // with a track: choose a racer, then race it, in the class named or the one last raced

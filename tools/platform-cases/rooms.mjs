@@ -120,7 +120,8 @@ export async function roomsCases({ open, ok, posts, wait, toMain, clean, stored,
   {
     const c = await open({ shell: {} });
     const { page } = c;
-    for (const [url, want] of [['SITE/play?go=gp', 'players:gp'], ['bkart://open/?go=quick', 'players:vs'], ['SITE/?go=trial&track=davos&cc=50', 'racers:timetrial:davos:50'], ['SITE/?go=trial&track=nowhere', 'racers:timetrial::'], ['SITE/?go=howto', 'howto'], ['SITE/?go=cup', 'main'], ['SITE/?go=nonsense', 'main']]) {
+    for (const [url, want] of [['SITE/play?go=gp', 'players:gp'], ['bkart://open/?go=quick', 'players:vs'], ['SITE/?go=trial&track=davos&cc=50', 'racers:timetrial:davos:50'], ['SITE/?go=trial&track=nowhere', 'racers:timetrial::'], ['SITE/?go=howto', 'howto'],
+      ['SITE/play?go=options', 'options'], ['SITE/play?go=records', 'records'], ['SITE/play?go=items', 'items'], ['SITE/play?go=pair', 'pair'], ['SITE/?go=cup', 'main'], ['SITE/?go=nonsense', 'main']]) {
       await page.evaluate(() => BK.app.menus.reset('main')); await link(page, url);
       // The first link may be queued behind the title's shaders and the deferred links module.
       if (want === 'main') await wait(page, 500);

@@ -1,9 +1,41 @@
 import XCTest
+import WebKit
 
 /// The bridge's inbound rules (3.2): a request is answered exactly once, whatever its handler does.
 final class BridgeHostTests: XCTestCase {
     private func host() -> BridgeHost {
         BridgeHost(isAllowedOrigin: { _ in true })
+    }
+
+    @MainActor func testReloadSupersedesBackgroundScriptAndLaterSavesStillReachWebKit() async throws {
+        let bridge = host(), controller = WKUserContentController()
+        bridge.install(in: controller)
+        bridge.allowedOriginsForScript = ["bkapp://game"]
+        var value = "first"
+        let captured = expectation(description: "first snapshot")
+        bridge.shellFields = {
+            XCTAssertTrue(Thread.isMainThread)
+            if value == "first" {
+                // Run before the encoder can post its result to main.
+                DispatchQueue.main.async {
+                    value = "reload"
+                    bridge.prepareForNavigation()
+                    captured.fulfill()
+                }
+            }
+            return ["save": ["key": ["v": value]]]
+        }
+        bridge.scheduleRebuild()
+        await fulfillment(of: [captured], timeout: 5)
+        XCTAssertTrue(controller.userScripts.first?.source.contains(#""v":"reload""#) == true)
+        value = "last"
+        bridge.scheduleRebuild()
+        for _ in 0..<100 {
+            if controller.userScripts.first?.source.contains(#""v":"last""#) == true { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(controller.userScripts.count, 1)
+        XCTAssertTrue(controller.userScripts.first?.source.contains(#""v":"last""#) == true)
     }
 
     func testARequestIsAnsweredOnceEvenWhenItsHandlerRepliesTwice() {

@@ -1,28 +1,16 @@
 /* One viewfinder, with at most one live capture. A permission answer can arrive after
    anything else, even after the player has opened a second scan on the same screen. */
 import P from '../platform/platform.js';
+import { browserCameraPermission } from './camera-access.js';
 
 const FRAME_MS = 3000, DECODE_MS = 2500, OPEN_MS = 30000;
 const stop = stream => stream?.getTracks().forEach(t => t.stop());
 
-export async function hasCamera() {
-  const media = navigator.mediaDevices;
-  if (!media?.getUserMedia || !window.isSecureContext || P.form === 'tv' || P.platform === 'macos') return false;
-  if (matchMedia('(pointer: coarse)').matches || !media.enumerateDevices) return true;
-  try { return (await media.enumerateDevices()).some(d => d.kind === 'videoinput'); }
-  catch { return true; } // Some browsers hide device details until the player asks to scan.
-}
-
-// The menu can stay open while a USB camera is connected or removed.
-export function observeCamera(show) {
-  let revision = 0;
-  const check = async () => {
-    const id = ++revision, ok = await hasCamera();
-    if (id === revision) show(ok);
-  };
-  check();
-  navigator.mediaDevices?.addEventListener?.('devicechange', check);
-  return () => { revision++; navigator.mediaDevices?.removeEventListener?.('devicechange', check); };
+// Device lists may be empty until permission is restored. Keep Scan reachable
+// even after a refusal or a USB camera change. Only a scan can confirm hardware.
+export function hasCamera() {
+  return P.form !== 'tv' && P.platform !== 'macos' && window.isSecureContext
+    && (!!navigator.mediaDevices?.getUserMedia || P.has('cameraAccess'));
 }
 
 export function scanQR(video, { starting, ready, read, failed }) {
@@ -49,6 +37,8 @@ export function scanQR(video, { starting, ready, read, failed }) {
     starting(retried);
     const interrupted = () => {
       if (current !== run) return;
+      // Revoking access can end the track before the permission change event.
+      if (run.permission?.state === 'denied') return fail('permission');
       release();
       if (!active()) return; // foregrounding will open a new capture
       if (retried) return fail('interrupted');
@@ -95,6 +85,7 @@ export function scanQR(video, { starting, ready, read, failed }) {
     };
     run.timer = setInterval(grab, 150);
     let stream;
+    if (!navigator.mediaDevices?.getUserMedia) return fail('missing');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 },
@@ -113,6 +104,15 @@ export function scanQR(video, { starting, ready, read, failed }) {
     const [track] = stream.getVideoTracks();
     if (!track || track.readyState === 'ended') return interrupted();
     run.track = track;
+    if (!P.native) browserCameraPermission().then(status => {
+      if (current !== run || !status) return;
+      run.permission = status;
+      const changed = () => {
+        if (current === run && status.state !== 'granted') fail('permission');
+      };
+      status.addEventListener?.('change', changed, { signal });
+      if (status.state === 'denied') changed();
+    });
     track.addEventListener('ended', interrupted, { signal });
     stream.addEventListener('inactive', interrupted, { signal });
     track.addEventListener('mute', () => { muted = true; fresh = false; discard = busy; }, { signal });
@@ -135,13 +135,16 @@ export function scanQR(video, { starting, ready, read, failed }) {
     } catch { interrupted(); }
   };
 
-  const sync = () => { if (hidden()) release(); else if (active()) start(); };
+  // A browser can hide the tab for its permission sheet. Keep the pending
+  // answer so a refusal can't cause a second request on return.
+  const hide = () => { if (current?.stream) release(); };
+  const sync = () => { if (hidden()) hide(); else if (active()) start(); };
   const events = new AbortController(), { signal } = events;
   document.addEventListener('visibilitychange', sync, { signal });
   addEventListener('pagehide', () => { away = true; release(); }, { signal });
   addEventListener('pageshow', () => { away = false; sync(); }, { signal });
   const pause = P.on('pause', d => {
-    if (d.reason === 'background' || d.reason === 'suspend') { suspended = true; release(); }
+    if (d.reason === 'background' || d.reason === 'suspend') { suspended = true; hide(); }
   });
   const resume = P.on('resume', d => {
     if (d.reason === 'background' || d.reason === 'suspend') suspended = false;

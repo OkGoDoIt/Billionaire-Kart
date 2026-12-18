@@ -76,26 +76,45 @@ function finishBatch(mesh, count) {
 }
 
 export class RaceView {
-  constructor(gfx, race, def, { players = race.players, onEvent = null, tv = false, trialBest = null, who } = {}) {
-    this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
+  constructor(gfx, race, def, { staged = false, players = race.players, onEvent = null, tv = false, trialBest = null, who } = {}) {
+    this.staged = staged; this.gfx = gfx; this.race = race; this.def = def; this.onEvent = onEvent; this.tv = tv; this.trialBest = trialBest;
     const scene = gfx.scene, track = race.track;
     gfx.settle();   // a quality tier lowered mid-race last time is finished now, while the screen is covered
     this.root = new THREE.Group(); this.root.name = 'race'; scene.add(this.root);
     this.sky = gfx.setSky(def.sky || 'day', def.skyOverrides || {});
     if (def.backdrop) loadTexture(def.backdrop.img, tex => { if (gfx.sky === this.sky) this.sky.setPanorama(tex, def.backdrop); });
+    this.owned = [];                         // see own()
+    this.anim = [];                          // per-frame callbacks from scenery
+    this.karts = [];
+    const parts = this._build(players, who);
+    // Only the TV demo has an interactive menu over it. A live race needs all
+    // its colliders and karts before the session can be handed to its driver.
+    if (tv && staged) this.pending = parts;
+    else while (!parts.next().done) { /* synchronous */ }
+    this.cams = players.map((k, i) => new ChaseCam(k, track, i));
+    this.intro = null; this.time = 0; this.flash = 0;
+    this.layout();
+    // a resize while paused has no update() to catch it, so listen for it as well
+    this._onResize = () => this.relayout(); gfx.resizeHooks?.add(this._onResize);
+  }
+
+  // Stop only between complete pieces. A track can yield between its own
+  // passes, keeping its seeded random stream and all local state in order.
+  *_build(players, who) {
+    const { gfx, race, def, tv } = this, track = race.track;
     const building = at => step('build', { at, track: def.id, tv: tv || undefined });   // for the trail (src/core/flight.js): the heaviest seconds of the game
     building('track');
     this.trackMesh = buildTrackMesh(track, def.look); this.root.add(this.trackMesh);
     if (track.water != null) this._water(track, def);
     this.fx = new Particles(this.root, gfx.q.particles);
-    this.owned = [];                         // see own()
-    this.anim = [];                          // per-frame callbacks from scenery
     track.clearColliders();
+    yield;
     building('scenery');
-    if (def.decorate) def.decorate({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: players.length > 2 ? 0.5 : players.length === 2 ? 0.75 : 1 });
-
+    const sections = def.decorate?.({ THREE, track, group: this.root, gfx, anim: this.anim, look: def.look, view: this, densityScale: players.length > 2 ? 0.5 : players.length === 2 ? 0.75 : 1 });
+    if (sections) yield* sections;
     if (players.length > 1) { simplifyScenery(this.root); this.cull = splitScenery(this.root); }
 
+    yield;
     building('karts');
     // pickups
     this.boxes = race.items.boxes.map(b => ({ b, x: 0.5, y: Math.random() * 6, pop: 1, scale: 1, height: b.y }));
@@ -129,7 +148,10 @@ export class RaceView {
 
     // karts and cameras
     // Rivals share the batched rig so a full grid still fits the draw budget (#361).
-    this.karts = race.karts.map(k => new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this, who }));
+    for (const k of race.karts) {
+      yield;
+      this.karts.push(new KartView(k, this.root, this.fx, { shadow: gfx.q.shadow > 0, batch: batchRaceMeshes || !k.isPlayer, items: this, who }));
+    }
     // The camera hides the label on its own kart, even for a guest who is driving from another device.
     players.forEach((kart, i) => this.karts[kart.slot].tag.layers.set(TAG_LAYER + 1 + i));
     // real shadows cost one extra pass per view: with three or four views, use contact shadows instead
@@ -139,11 +161,6 @@ export class RaceView {
     this._shadowsOn = gfx.shadowsOn;
     for (const v of this.karts) v.blob.visible = !this._shadowsOn;
     this.viewOf = new Map(this.karts.map(v => [v.kart, v]));
-    this.cams = players.map((k, i) => new ChaseCam(k, track, i));
-    this.intro = null; this.time = 0; this.flash = 0;
-    this.layout();
-    // a resize while paused has no update() to catch it, so listen for it as well
-    this._onResize = () => this.relayout(); gfx.resizeHooks?.add(this._onResize);
     // Recovery has the same texture memory peak as a new race. Upload in batches before the first draw.
     this._onRestore = () => this.warm(); gfx.restoreHooks?.add(this._onRestore);
   }
@@ -169,13 +186,26 @@ export class RaceView {
     step('built', { track: this.def.id, tv: this.tv || undefined });
   }
 
+  /** Give the menu a turn between pieces once we have used half a 60 Hz frame.
+      Dispose closes the iterator, so an abandoned demo cannot touch a later scene. */
+  async buildDemo(pause) {
+    let start = performance.now();
+    while (!this.disposed && !this.pending.next().done) {
+      if (performance.now() - start < 8) continue;
+      await pause();
+      start = performance.now();
+    }
+    this.pending = null;
+  }
+
   /** prewarm() with the textures sent first, in steps: for a race that is made while the screen is covered (App#_stage). */
   async warm() {
     const pass = this.warming = {};
     const gone = () => this.disposed || this.gfx.contextLost || this.warming !== pass;
     if (gone()) return;
     step('build', { at: 'shaders', track: this.def.id, tv: this.tv || undefined });
-    await this.gfx.warmScene(this.root, gone);
+    if (this.skyReady) await this.skyReady;
+    if (!gone()) await this.gfx.warmScene(this.root, gone);
     if (!gone()) this._finishWarm();
   }
 
@@ -611,6 +641,7 @@ export class RaceView {
   dispose() {
     const scene = this.gfx.scene;
     this.disposed = true; this.gfx.resizeHooks?.delete(this._onResize); this.gfx.restoreHooks?.delete(this._onRestore); this.onLayout = null;
+    if (this.pending) { this.pending.return(); this.pending = null; this.race.track.clearColliders(); }
     scene.remove(this.root);
     this.cull?.dispose();
     pace(false);

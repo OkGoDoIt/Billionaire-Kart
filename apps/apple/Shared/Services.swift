@@ -159,15 +159,24 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     var fakeRestrictions = GameRestrictions()
     #endif
     private var ledger = ServiceLedger()
-    private var unsentFile: URL? {
+    private lazy var unsentFile: URL? = {
         #if DEBUG
         if fake { return nil }
         #endif
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("unsent-times.json")
-    }
+    }()
+    // A foreground retry can complete a whole set of boards together. Write
+    // snapshots in callback order, without making GameKit's UI wait for disk.
+    private let scoreWrites = DispatchQueue(label: "com.okgodoit.billionairekart.scores")
     private lazy var unsent = unsentFile.map(UnsentScores.read) ?? UnsentScores() {
-        didSet { if unsent != oldValue, let unsentFile { unsent.write(unsentFile) } }
+        didSet {
+            guard unsent != oldValue, let unsentFile else { return }
+            scoreWrites.async { [unsent] in unsent.write(unsentFile) }
+        }
     }
+    func finishWrites(in group: DispatchGroup) { scoreWrites.async(group: group) {} }
+    func flushScores() { scoreWrites.sync {} }
+
     /// Ignore replies from before a sign-out or erase even if the same player has signed back in.
     private var scoreSession = UUID()
     private let rooms: RoomWatch, invites: Invites
@@ -223,6 +232,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             s?.scoreSession = UUID()
             s?.ledger.clearScores()
             s?.unsent.forget()
+            s?.flushScores()   // erasure must outlast an immediate quit
         }
         bridge.onRequest("services.show", cap: "services", sideEffect: true, gap: 0) { [weak s] a, reply in
             guard let s else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "gone"))) }

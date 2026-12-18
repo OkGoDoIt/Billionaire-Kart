@@ -33,23 +33,116 @@ try {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   browser = await launchBrowser();
   const problems = [];
-  for (const [form, width, height] of [['phone', 402, 874], ['tablet', 1024, 768], ['desktop', 1366, 768]]) {
-    const touch = form !== 'desktop';
+  for (const [form, width, height] of [['phone', 402, 874], ['tablet', 1024, 768], ['desktop', 1366, 768], ['browser', 1366, 768]]) {
+    const touch = form === 'phone' || form === 'tablet';
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, serviceWorkers: 'block' });
     page.on('pageerror', e => problems.push(e.message));
     page.on('console', e => { if (e.type() === 'error') problems.push(e.text()); });
     await page.addInitScript(form => {
+      if (form === 'browser') {
+        window.statusCamera = Object.assign(new EventTarget(), { state: 'denied' });
+        navigator.permissions.query = async ({ name }) => {
+          if (name !== 'camera') throw new TypeError();
+          return statusCamera;
+        };
+        return;
+      }
+      window.access = 'denied'; window.opens = 0;
       window.BKShell = {
-        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: 'ios', os: 'ios', caps: [],
-        listen(fn) { window.deliver = (ev, reason) => fn({ ev, data: { reason } }); },
-        post(text) { const m = JSON.parse(text); if (m.cmd === 'app.state') window.state = m.args; },
+        v: 1, mode: 'bundled', liveOrigin: location.origin, form, platform: form === 'desktop' ? 'desktop' : 'ios', os: form === 'desktop' ? 'windows' : 'ios', caps: ['cameraAccess'],
+        listen(fn) { window.reply = fn; window.deliver = (ev, reason) => fn({ ev, data: { reason } }); },
+        post(text) {
+          const m = JSON.parse(text);
+          if (m.cmd === 'app.state') window.state = m.args;
+          if (!m.cmd.startsWith('camera.')) return;
+          if (state.screen !== 'onlineJoin' || state.scanning || Object.keys(m.args).length) console.error('bad camera request');
+          if (m.cmd === 'camera.status') {
+            const send = () => reply({ re: m.id, ok: true, value: { state: access } });
+            if (window.defer) window.late = send; else send();
+          } else if (m.cmd === 'camera.openSettings') {
+            opens++; reply({ re: m.id, ok: !window.refuseOpen });
+          }
+        },
       };
     }, form);
     await page.goto('http://127.0.0.1:' + server.address().port + '/');
+    if (form === 'browser') {
+      await page.waitForFunction(() => !!window.BK?.app?.menus?.screen, null, { timeout: 60000 });
+      await page.waitForTimeout(600);
+      await page.keyboard.press('Enter');
+    }
     await page.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'main', null, { timeout: 60000 });
+    await page.locator('#boot').waitFor({ state: 'detached', timeout: 30000 });
     await page.evaluate(install);
+    await page.waitForFunction(() => !BK.app.wipe?.active);
     const button = page.locator('.ol-scan-btn');
     const press = () => touch ? button.tap() : button.click();
+    if (form === 'browser' && option('--before')) { await page.close(); continue; }
+    if (!option('--before')) {
+      await page.keyboard.type('bc');
+      await press();
+      await page.evaluate(() => pending.shift().reject(new DOMException('blocked', 'NotAllowedError')));
+      const settings = page.locator('.ol-camera-settings');
+      if (process.argv.includes('--old-help')) {
+        await page.waitForTimeout(300);
+        if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
+        await page.close(); continue;
+      }
+      const keypadFits = () => page.evaluate(() => {
+        const keys = document.querySelector('.ol-keys').getBoundingClientRect();
+        return keys.top >= 0 && keys.bottom <= innerHeight && keys.left >= 0 && keys.right <= innerWidth;
+      });
+      if (form === 'browser') {
+        await page.waitForFunction(() => !scanning() && document.querySelector('.ol-err').textContent.includes('address bar'));
+        if (shots) await page.screenshot({ path: join(shots, 'browser-denied.png') });
+        assert.equal(await settings.count(), 0);
+        assert.ok(await keypadFits(), form);
+        await page.evaluate(() => {
+          statusCamera.state = 'granted';
+          statusCamera.dispatchEvent(new Event('change'));
+        });
+        await page.waitForSelector('.ol-err.ok');
+        assert.equal(await page.evaluate(() => !pending.length && !scanning()), true);
+        await press();
+        await page.evaluate(() => feed());
+        await page.waitForFunction(() => video().videoWidth);
+        await page.evaluate(() => {
+          statusCamera.state = 'denied';
+          statusCamera.dispatchEvent(new Event('change'));
+        });
+        await page.waitForFunction(() => released() && !scanning());
+        assert.equal(await page.evaluate(() => !pending.length), true);
+        await page.keyboard.type('df');
+        assert.equal(await page.evaluate(() => taken.shift()), 'join BCDF');
+        console.log('ok browser denial, restored access, mid-scan revocation, and typing');
+        await page.close(); continue;
+      }
+      await settings.waitFor({ timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: 'Scan a QR code' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Open Settings' }).count(), 1);
+      assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
+      if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
+      assert.ok(await keypadFits(), form);
+      if (touch) await settings.tap(); else await settings.click();
+      await page.evaluate(() => { deliver('app.pause', 'background'); deliver('app.resume', 'background'); });
+      assert.equal(await settings.count(), 1);
+      assert.equal(await page.evaluate(() => opens === 1 && !pending.length && !scanning()), true);
+      if (shots && form === 'phone') await page.screenshot({ path: join(shots, 'still-denied.png') });
+      await page.evaluate(() => {
+        deliver('app.pause', 'background'); window.access = 'granted'; deliver('app.resume', 'background');
+      });
+      await settings.waitFor({ state: 'detached', timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: 'Scan a QR code' }).count(), 1);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      assert.equal(await page.evaluate(() => opens === 1 && !pending.length && !scanning() && document.querySelector('.ol-boxes').textContent === 'BC'), true);
+      if (shots) await page.screenshot({ path: join(shots, form + '-returned.png') });
+      await press();
+      await page.evaluate(() => feed(location.origin + '/r/BCDF'));
+      await page.waitForFunction(() => taken.length > 0);
+      assert.equal(await page.evaluate(() => released() && taken.shift()), 'join BCDF');
+      await page.evaluate(() => mount({}));
+    }
+    if (process.argv.includes('--help-only')) { await page.close(); continue; }
     await press();
     await page.evaluate(() => window.feed('', true));
     if (option('--before')) {
@@ -92,7 +185,7 @@ async function install() {
     postMessage(...args) { if (!window.hang) super.postMessage(...args); }
   };
   const media = navigator.mediaDevices;
-  media.enumerateDevices = async () => [{ kind: 'videoinput' }];
+  media.enumerateDevices = async () => window.BKShell || !window.statusCamera ? [{ kind: 'videoinput' }] : [];
   media.getUserMedia = options => new Promise((resolve, reject) => {
     if (options.audio !== false || !options.video) throw Error('video only');
     pending.push({ resolve, reject });
@@ -157,6 +250,22 @@ async function edgeCases() {
   press(); check(released(), 'cancel');
   press(); pending.shift().reject(new DOMException('denied', 'NotAllowedError')); await wait(100);
   check(!scanning() && !pending.length && released(), 'denied');
+  const settings = () => document.querySelector('.ol-camera-settings');
+  const deny = () => pending.shift().reject(new DOMException('denied', 'NotAllowedError'));
+  window.access = 'restricted';
+  press(); deny(); await wait(100);
+  check(!settings() && !scanning(), 'restricted');
+  window.access = 'denied';
+  press(); deliver('app.pause', 'background'); deliver('app.resume', 'background');
+  check(pending.length === 1, 'pending prompt on return');
+  deny(); await until(settings, 'settings');
+  window.refuseOpen = true;
+  settings().click(); await until(() => !settings(), 'manual fallback');
+  check(!pending.length && !scanning(), 'no automatic retry');
+  window.defer = true; press(); deny(); await until(() => window.late, 'pending status');
+  document.querySelector('.ol-key').click(); window.late(); await wait(100);
+  check(!settings() && !document.querySelector('.ol-err').textContent, 'late Settings advice after typing');
+  window.defer = false; window.access = 'granted';
   press(); deliver('app.pause', 'inactive'); feed(); deliver('app.resume', 'inactive');
   await until(() => video().videoWidth, 'permission sheet');
   check(!pending.length, 'single prompt');

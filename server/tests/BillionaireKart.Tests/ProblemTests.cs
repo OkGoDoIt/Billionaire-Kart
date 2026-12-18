@@ -133,6 +133,11 @@ public sealed class ProblemTests(TestApp app)
         Assert.Contains("karts", steps[2].Text);
         var native = ReportData.Clean("app_problem", """{"kind":"app_crash","message":"EXC_BAD_ACCESS Example Handle","stack":"Example Handle\nBillionaireKart +123","top":"BCDF"}""");
         Assert.Contains("BillionaireKart", native);
+        var hang = ReportData.Clean("app_problem", """{"kind":"app_hang","per_thread":false,"attributed":false,"stack_count":1,"branch_points":2,"callStacks":["secret"]}""");
+        Assert.Contains("\"attributed\":false", hang);
+        Assert.Contains("\"branch_points\":2", hang);
+        Assert.DoesNotContain("secret", hang);
+        Assert.DoesNotContain("attributed", ReportData.Summary("app_problem", hang));
         Assert.Contains("EXC_BAD_ACCESS", ReportData.Clean("app_problem", """{"message":"EXC_BAD_ACCESS SIGSEGV"}"""));
         foreach (var data in new[] { error, native, ReportData.Summary("error", error), ReportData.Summary("app_problem", native) })
             foreach (var forbidden in new[] { "BCDF", "Example Handle", "https://", "secret", "nested" }) Assert.DoesNotContain(forbidden, data);

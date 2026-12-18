@@ -629,46 +629,65 @@ export default {
     { pos: [115, 43, 187], look: [-20, 23, 107], pos1: [142, 40, 154], look1: [32, 24, 106], fov: 46, dur: 2.1 },
     { pos: [-145, 9, 279], look: [17, 5, 253], pos1: [-123, 4.9, 270], look1: [-54, 2.9, 265], fov: 52, dur: 2.1 },
   ],
-  decorate(ctx) {
+  *decorate(ctx) {
     const sc = new Scenery(ctx);
     const trackName = ctx.track.name.toUpperCase();
-    decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...BILLBOARDS, ...CLEAR_FURNITURE]);
+    yield* decorateCampus(ctx, [...EXHIBITS, ...LABS, ...DETAILS, ...PLAZA_PARODY, ...GALLERY_PARODY, ...BILLBOARDS, ...CLEAR_FURNITURE]);
+    yield;
     decorateVisionTheater(ctx);
     decorateAntennagate(ctx);
+    yield;
     plazaGallery(ctx, sc);
     solarCableCrossing(ctx, sc);
+    yield;
     solarPitLanes(ctx, sc);
     checkout(ctx, sc);
+    yield;
     foldableGate(ctx, sc);
     unboxingGate(ctx, UNBOXING);
+    yield;
     decorateSideload(ctx);
     decorateSnowLeopardExit(ctx);
     miniPowerGate(ctx, MINI_POWER);
     faceScannerGate(ctx, FACE_SCANNER);
+    yield;
     appleParkBarrierNotes(ctx);
     appleParkMapsRoad(ctx);
     chapterTurnBoards(ctx, sc);
+    yield;
     messagingGarden(ctx);
     liquidGlassDemo(ctx);
+    yield;
     decorateRoofHeadliners(ctx);
     decorateTitanTest(ctx);
+    yield;
     gate(ctx, 0, trackName, 0x5ff0b5, { lights: true });
     gate(ctx, STAIR_LINE, '2   DESIGN GALLERY', 0x57e9c4);
     gate(ctx, ROOF_LINE, '3   ROOF ACCESS', 0xffc152);
     gate(ctx, 40.84, 'EMERGENCY EXIT', 0xffb364, { doors: true });
+    yield;
     keynoteFinish(ctx, FINISH_LINE);
     stairRails(ctx, 22.0, 24.0, 0xbcc9c4);
     stairRails(ctx, 39.55, 42.05, 0xa4adac);
+    yield;
     decorateGags(ctx, EXHIBITS);
+    yield;
     decorateGags(ctx, LABS, appleParkLab);
+    yield;
     decorateGags(ctx, DETAILS, appleParkDetail);
+    yield;
     decorateGags(ctx, PLAZA_PARODY, appleParkPlazaParody);
+    yield;
     decorateGags(ctx, GALLERY_PARODY, appleParkGalleryParody);
+    yield;
     decorateGags(ctx, ROOF_PARODY, appleParkRoofParody);
+    yield;
     decorateGags(ctx, ROOF_EGGS, appleParkRoofEggs);
+    yield;
     decorateGags(ctx, BILLBOARDS, id => appleParkBillboard(id, trackName));
     const cones = sc.along({ from: 1.23, to: 3.68, side: -1, offset: 2.8, spacing: 13 });
     sc.instances(partsOf(cone3d()), cones, { scale: 1.18 });
+    yield;
     joinSolids(ctx.group);   // sixty exhibits in up to ten colors each: draw each one at once
   },
 };

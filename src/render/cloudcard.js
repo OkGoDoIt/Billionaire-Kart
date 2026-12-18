@@ -89,7 +89,7 @@ const SHADE = /* glsl */`
  * cover: { cell, rows: strings of digits 0-9 } from the top of the picture.
  * Returns what Sky.setDome takes: { frame, frameRect, pano, el, tan, dispose }.
  */
-export function bakeSkyDome(renderer, { sky, cover, fov = 40, aspect = 16 / 9, small = false }) {
+export function bakeSkyDome(renderer, { sky, cover, fov = 40, aspect = 16 / 9, small = false, staged = false }) {
   const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * aspect;
   const cw = cover.rows[0].length, ch = cover.rows.length, cdata = new Uint8Array(cw * ch);
   for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) cdata[j * cw + i] = Math.round(Math.min(1, Math.max(0, (+cover.rows[j][i] - 1.2) / 7.6)) * 255);
@@ -99,28 +99,53 @@ export function bakeSkyDome(renderer, { sky, cover, fov = 40, aspect = 16 / 9, s
   const skyTex = new THREE.DataTexture(sdata, sc, sr, THREE.RGBAFormat); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.magFilter = skyTex.minFilter = THREE.LinearFilter; skyTex.needsUpdate = true;
   const uniforms = { uCover: { value: coverTex }, uSky: { value: skyTex }, uTan: { value: new THREE.Vector2(tanH, tanV) }, uCoverSize: { value: new THREE.Vector2(cw * cover.cell, ch * cover.cell) }, uCoverRows: { value: ch * cover.cell }, uSkySize: { value: new THREE.Vector2(sc * sky.cell[0], sr * sky.cell[1]) } };
   const vertexShader = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-  const bake = (w, h, extra, main, opts = {}) => {
-    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...uniforms, ...extra }, vertexShader, fragmentShader: SHADE + main });
-    const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...opts });
-    const quad = new FullScreenQuad(mat), prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(rt); renderer.clear(); quad.render(renderer); renderer.setRenderTarget(prev);
-    quad.dispose(); mat.dispose();
-    return rt;
+  // The two directions use the same expensive cloud shader. Compile once,
+  // while the track is built, before the first draw asks for the link log.
+  const frameRect = [-180, -280, 2100, 560], el = [-3 * Math.PI / 180, 56 * Math.PI / 180];
+  const options = { depthBuffer: false, type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false };
+  const frame = new THREE.WebGLRenderTarget(small ? 2048 : 4096, small ? 756 : 1512, options);
+  const pano = new THREE.WebGLRenderTarget(small ? 2048 : 4096, small ? 330 : 660, { ...options, wrapS: THREE.RepeatWrapping });
+  uniforms.uRect = { value: new THREE.Vector4(...frameRect) };
+  uniforms.uEl = { value: new THREE.Vector2(...el) };
+  uniforms.uPano = { value: false };
+  const fragmentShader = SHADE + /* glsl */`
+    uniform vec4 uRect; uniform vec2 uEl; uniform bool uPano; varying vec2 vUv;
+    void main() {
+      vec3 dir;
+      if (uPano) {
+        float az = (vUv.x - 0.5) * 6.28318530718, e = mix(uEl.x, uEl.y, vUv.y);
+        dir = vec3(cos(e) * cos(az), sin(e), cos(e) * sin(az));
+      } else {
+        vec2 p = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
+        dir = normalize(vec3(1.0, (540.0 - p.y) / 1080.0 * 2.0 * uTan.y, (p.x - 960.0) / 1920.0 * 2.0 * uTan.x));
+      }
+      gl_FragColor = vec4(shade(dir), 1.0);
+    }`;
+  const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader, fragmentShader });
+  let quad = new FullScreenQuad(mat);
+  const release = () => {
+    if (!quad) return;
+    quad.dispose(); quad = null; mat.dispose(); coverTex.dispose(); skyTex.dispose();
   };
-  // the picture's own patch of sky, sharp: a little wider and taller than the frame, in the picture's pixels
-  const frameRect = [-180, -280, 2100, 560];
-  const frame = bake(small ? 2048 : 4096, small ? 756 : 1512, { uRect: { value: new THREE.Vector4(...frameRect) } }, /* glsl */`
-    uniform vec4 uRect; varying vec2 vUv;
-    void main() { vec2 p = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
-      gl_FragColor = vec4(shade(normalize(vec3(1.0, (540.0 - p.y) / 1080.0 * 2.0 * uTan.y, (p.x - 960.0) / 1920.0 * 2.0 * uTan.x))), 1.0); }`);
-  // everything else: all the way round, from just under the horizon to well up the sky
-  const el = [-3 * Math.PI / 180, 56 * Math.PI / 180];
-  const pano = bake(small ? 2048 : 4096, small ? 330 : 660, { uEl: { value: new THREE.Vector2(...el) } }, /* glsl */`
-    uniform vec2 uEl; varying vec2 vUv;
-    void main() { float az = (vUv.x - 0.5) * 6.28318530718, e = mix(uEl.x, uEl.y, vUv.y);
-      gl_FragColor = vec4(shade(vec3(cos(e) * cos(az), sin(e), cos(e) * sin(az))), 1.0); }`, { wrapS: THREE.RepeatWrapping });
-  coverTex.dispose(); skyTex.dispose();
-  return { frame: frame.texture, frameRect, pano: pano.texture, el, tan: [tanH, tanV], dispose: () => { frame.dispose(); pano.dispose(); } };
+  const draw = () => {
+    if (!quad) return;   // the scene was abandoned while linking
+    const prev = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(frame); renderer.clear(); quad.render(renderer);
+      uniforms.uPano.value = true;
+      renderer.setRenderTarget(pano); renderer.clear(); quad.render(renderer);
+    } finally { renderer.setRenderTarget(prev); release(); }
+  };
+  let ready;
+  if (staged && renderer.extensions.has('KHR_parallel_shader_compile')) {
+    const prev = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(frame);
+      quad.render({ render: (object, camera) => { ready = renderer.compileAsync(object, camera).then(draw); } });
+    } finally { renderer.setRenderTarget(prev); }
+  } else draw();
+  return { frame: frame.texture, frameRect, pano: pano.texture, el, tan: [tanH, tanV], ready,
+    dispose() { release(); frame.dispose(); pano.dispose(); } };
 }
 
 /** A flat silhouette of far hills on the same picture plane: skyline points in picture pixels, colored top to bottom. */

@@ -20,6 +20,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.provider.Settings
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
@@ -506,7 +507,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun caps(): JSONArray {
         val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems")
         if (versions.enabled) caps.put("updates").put("updates.kept")
-        if (form != "tv") caps.put("openExternal").put("share").put("chrome").put("firstName")
+        if (form != "tv") caps.put("openExternal").put("cameraAccess").put("share").put("chrome").put("firstName")
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
             caps.put("orientation")
@@ -710,6 +711,23 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (args.has("url") && link == null) Log.w(TAG, "update.use ignored: not a game link")
                 else if (!shell.use { if (link != null) launchUrl = link }) Log.i(TAG, "update.use: no other version is ready")
             }
+            "camera.status", "camera.openSettings" -> {
+                if (form == "tv") return false
+                val reply = bridge.current ?: return true
+                when {
+                    id == null -> {}
+                    args.length() != 0 || shell.lastScreen != "onlineJoin" || scanning ->
+                        bridge.error(reply, id, "invalid", cmd)
+                    cmd == "camera.status" -> bridge.reply(reply, id, JSONObject().put("state", cameraState()))
+                    cameraState() != "denied" || !sideEffectAllowed(cmd) -> bridge.error(reply, id, "denied", cmd)
+                    else -> try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                        bridge.reply(reply, id, JSONObject())
+                    } catch (_: Exception) {
+                        bridge.error(reply, id, "failed", cmd)
+                    }
+                }
+            }
             "app.openExternal" -> {
                 if (form == "tv") return false
                 val reply = bridge.current ?: return true
@@ -849,8 +867,24 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         cameraAsk.launch(Manifest.permission.CAMERA)
     }
 
+    // A false rationale flag can also mean "never asked". Only offer Settings after an actual refusal.
+    private var cameraRefused = false
+    private fun cameraState(): String {
+        val permission = Manifest.permission.CAMERA
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            cameraRefused = false
+            return "granted"
+        }
+        return when {
+            packageManager.isPermissionRevokedByPolicy(permission, packageName) -> "restricted"
+            !cameraRefused || shouldShowRequestPermissionRationale(permission) -> "prompt"
+            else -> "denied"
+        }
+    }
+
     private fun cameraAnswered(granted: Boolean) {
         askingCamera = false
+        cameraRefused = !granted
         if (!granted) return denyCamera("the player said no")
         // The permission activity may deliver its answer just before onResume.
         if (foreground) finishCameraRequest()

@@ -45,8 +45,9 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     ok(kept === 1, 'cup: the app holds it too, at the start of race 2');
     const copy = await page.evaluate(() => ({ ...localStorage }));
     await clean(c, 'cup, before');
-    // the app starts again; only one of the two controllers is there
-    const d = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'links', 'shortcuts'] }, init: pads, local: copy }), p = d.page;
+    // A private cup on an offline TV. Only one controller is there when the game returns.
+    const tv = { ...copy, [KEY + ':cup']: JSON.stringify({ ...JSON.parse(copy[KEY + ':cup']), privateSeats: [0, 1] }) };
+    const d = await open({ shell: { form: 'tv', platform: 'android', os: 'android', caps: ['store', 'links', 'shortcuts'] }, init: pads, local: tv }), p = d.page;
     // On a cold TV the title DOM can exist before the game polls controller buttons.
     await p.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 120000 });
     await toMain(p);
@@ -54,9 +55,10 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     ok(/Continue cup Seed Round Cup · Race 2 of 4 · [1-8](st|nd|rd|th)$/i.test(words) && await p.evaluate(() => BK.app.menus.focusEl.classList.contains('cup-on')), 'cup: first on the main menu, and chosen: ' + words);
     await p.evaluate(() => { window.__pad(0, 'Xbox Wireless Controller'); }); await wait(p, 200);
     await p.evaluate(() => BK.app.menus.focusEl.click());
-    ok(await on(p, 'join') && await p.evaluate(() => document.querySelectorAll('.join-slot').length === 2), 'cup: two players, so they take their places first');
+    ok(await on(p, 'join') && await p.evaluate(() => !BK.app.canPair() && BK.app.flow.devices.join() === 'pad0,' &&
+      document.querySelector('.pj-foot .go')?.disabled === false), 'cup: one returning controller can start offline without the second player');
     await p.evaluate(() => { window.__pad(1, 'Xbox Wireless Controller'); }); await wait(p, 200);
-    await p.evaluate(() => window.__press(0, 0)); await p.evaluate(() => window.__press(1, 0)); await scene(p);
+    await p.evaluate(() => window.__press(1, 0)); await p.evaluate(() => window.__press(0, 9)); await scene(p);
     ok(await standings(p) === was && await p.evaluate(g => BK.app.gp.grid.join() === g && BK.app.gp.index === 1 && BK.race.players.map(k => k.racer.id).join() === 'dario,bezos' && BK.app.session.config.trackId === BK.app.gp.tracks[1], grid), 'cup: the same standings, rivals, and players, and race 2 from its grid');
     await p.evaluate(() => BK.app.quitToMenu()); await on(p, 'main');
     ok(await p.evaluate(() => !!document.querySelector('.cup-on')), 'cup: left for the menu after a race, it can still be continued');

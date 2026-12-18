@@ -554,8 +554,8 @@ export class Menus {
 
   s_phones() { return addPhoneScreen(this, h, PLAYER_COLORS); }
   s_join({ n, cup = null }) {
-    // A returning touch player needs their seat even without the phone pairing server.
-    if (this.app.canPair() || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
+    // A private cup can continue with missing controllers even when pairing is offline.
+    if (this.app.canPair() || cup?.privateSeats || (cup && hasTouchScreen() && P.display.using !== 'external')) return joinScreen(this, h, PLAYER_COLORS, { cup, icon });
     const A = this.app, joined = [];
     const on = () => { A.flow.devices = joined.slice(); if (cup) A.resumeCup(cup); else this.open('racers', { player: 0 }); };   // a cup that goes on has its racers
     const list = h('div', { class: 'join-list' });

@@ -201,7 +201,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     const plate = '<i class="mini"></i>';
     return `<div class="shifter ${joined ? 'joined' : 'pair'}" role="group" aria-label="Choose how to edit your name">
       ${button('title', plate + 'Pick a title', 'gear', 'aria-pressed="' + joined + '"')}
-      ${button('pair', '<i class="mini two"></i>Pick each word', 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
+      ${button('pair', '<i class="mini two"></i>Customize', 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
   }
   function draw(focus, effect = '') {
     clearTimeout(timer);

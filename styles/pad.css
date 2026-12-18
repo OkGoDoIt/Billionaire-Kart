@@ -24,6 +24,7 @@
 .pad-kind { color: var(--ink); padding-right: calc(var(--k) * 0.4); } .pad-kind svg { display: block; width: calc(var(--k) * 5.4); height: calc(var(--k) * 4); }
 /* (stretched, not a height of 100%: Safari takes that of the whole card) */
 .pad-face { grid-column: 1 / -1; align-self: stretch; width: 100%; height: auto; min-height: 0; box-sizing: border-box; object-fit: cover; object-position: 50% 24%; border-radius: calc(var(--k) * 1.8); border: calc(var(--k) * 0.5) solid var(--ink); background: var(--rc); box-shadow: 0 calc(var(--k) * 0.5) 0 rgba(0,0,0,0.3); }
+.pad-name.preset { font: 650 calc(var(--k) * 1.92)/1.08 var(--body); white-space: normal; text-align: center; text-wrap: balance; color: var(--ink); -webkit-text-stroke: 0; }
 .pad-name { grid-column: 1 / -1; justify-self: center; font-size: calc(var(--k) * 5.2); line-height: calc(var(--k) * 4.8); padding-top: 0.14em; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke: 0.15em var(--ink); } .pad-name.long { font-size: calc(var(--k) * 2.95); -webkit-text-stroke-width: 0.17em; }
 .pad-rank { white-space: nowrap; font-size: calc(var(--k) * 6.6); line-height: 0.9; padding-right: calc(var(--k) * 0.4); } .pad-rank span { font-size: 0.46em; margin-left: 0.08em; }
 .pad-rank[data-r="1"] { color: var(--gold); } .pad-rank[data-r="2"] { color: #e6edf7; } .pad-rank[data-r="3"] { color: #ffbf80; }

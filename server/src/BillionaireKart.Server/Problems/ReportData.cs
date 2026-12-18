@@ -48,7 +48,7 @@ public static partial class ReportData
         return null;
     }
 
-    static readonly HashSet<string> Screens = Words("front pad title main players racers setup cups tracks options howto items records pause results cupResults race online onlineRoom onlineRacers onlineTrack onlineRules onlineBoard onlineJoin onlineName onlinePause onlinePublic onlineResults install credits challenge");
+    static readonly HashSet<string> Screens = Words("front pad title main players localName racers setup cups tracks options howto items records pause results cupResults race online onlineRoom onlineRacers onlineTrack onlineRules onlineBoard onlineJoin onlineName onlinePause onlinePublic onlineResults install credits challenge");
     static readonly HashSet<string> Steps = Words("app_problem away back boot boot_fail build built challenge_open challenge_result crash cup_end cup_start device error freeze gl_back gl_gone gl_lost install_open install_prompt installed invite lap link_open load_fail online_back online_connect online_lost online_refused online_update pad_join page page_ended press qr quality_drop race race_end race_late race_start racing restart room_enter screen screenshot shader_fail share vanished");
     static readonly HashSet<string> Counts = Words("geometries textures shaders heap normal memory access abnormal instruction watchdog pressure cpu");
     static HashSet<string> Words(string words) => new(words.Split(' '), StringComparer.Ordinal);

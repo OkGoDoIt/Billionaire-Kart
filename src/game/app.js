@@ -1,5 +1,6 @@
 /* The app shell: owns the renderer, input, saved data, and menus, and moves
    between the title's attract race, the showroom, races, and results. */
+import { seatName, lineup } from './local-names.js';
 import { Gfx, detectQuality, breath } from '../render/gfx.js';
 import { Input } from '../core/input.js';
 import { isTouchDevice } from '../ui/touch.js';
@@ -345,8 +346,11 @@ export class App {
     const f = this.flow, s = this.attract ? null : this.session;
     return this.canPair() && !s?.net && !f.challenge && f.mode !== 'timetrial' && !!f.racers?.length && f.racers.length + (this.input.phones?.waiting().length || 0) < 4;
   }
-  /** What one local player is called: the name typed on their phone, or ''. */
-  playerName(i) { return this.input.phones?.nameOf(this.flow.devices?.[i]) || ''; }
+  /** A phone can supply a private name. Otherwise use the local preset in split screen and leave solo as You. */
+  playerName(i) {
+    if (this.flow.players > 1) return seatName(this, i);
+    return this.input.phones?.nameOf(this.flow.devices?.[i]) || '';
+  }
   /** A race starts or ends: the screen's turning, and inside an app the system's bars out of the way. */
   _lockLandscape(on) { this._racing = on; this._turnScreen(); P.chrome(on); }
   /** A race goes either way up, and the screen turns with the phone. It is held sideways, where the app or the browser can
@@ -579,7 +583,7 @@ export class App {
   /* ---------- starting races ---------- */
   _players() {
     const f = this.flow;
-    return f.racers.map((racerId, i) => ({ racerId, device: f.devices[i] || 'any', autoTrick: this.save.settings.autoTrick || this.input.touch.active, smartSteer: this.save.settings.smartSteer }));
+    return f.racers.map((racerId, i) => ({ racerId, device: f.devices[i] || 'any', name: this.playerName(i), autoTrick: this.save.settings.autoTrick || this.input.touch.active, smartSteer: this.save.settings.smartSteer }));
   }
   startSingle(trackId) {
     if (this._askFlick(() => this.startSingle(trackId))) return;
@@ -613,7 +617,7 @@ export class App {
     if (!c) return false;
     const M = this.menus, n = c.racers.length;
     if (M.screen?.spec.name === 'title') M.reset('main');
-    this.flow = { mode: 'gp', players: n, racers: [...c.racers], devices: n > 1 ? [...c.devices] : ['any'], cc: c.cc, level: c.level };
+    this.flow = { mode: 'gp', players: n, handles: c.handles, racers: [...c.racers], devices: n > 1 ? [...c.devices] : ['any'], cc: c.cc, level: c.level };
     const ch = c.challenge;
     if (ch && ch.cup === c.cup.id && Number.isFinite(ch.points)) this.flow.challenge = { ...ch, cupDef: c.cup };
     const there = d => (d.startsWith('phone') ? this.input.phones?.seat(d) : d.startsWith('pad') ? this.input.pads().includes(d) : d.startsWith('kb') && hasKeyboard());
@@ -626,6 +630,7 @@ export class App {
   resumeCup(c) {
     if (this._askFlick(() => this.resumeCup(c))) return;
     const f = this.flow, here = f.devices.map(d => !!d), grid = [...c.grid, ...f.racers.filter((_, i) => !here[i])];
+    if (f.players > 1) f.handles = lineup(this).filter((_, i) => here[i]);
     f.racers = f.racers.filter((_, i) => here[i]); f.devices = f.devices.filter(Boolean); f.players = f.racers.length;
     if (f.devices.length === 1) f.devices = ['any'];
     this.gp = this._cupOf(c, grid);

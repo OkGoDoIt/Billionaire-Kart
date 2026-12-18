@@ -144,8 +144,10 @@ try {
   await shoot(A, '01-hub');
   await press(A, 'button:has-text("Change name")'); await waitScreen(A, 'onlineName'); await shoot(A, '02-change-name');
   const before = await A.evaluate(() => BK.app.online.me.handle.title);
-  await press(A, '.ol-names .chip', 7); await waitScreen(A, 'online');
-  if (await A.evaluate(() => BK.app.online.me.handle.title) !== 7 || before === 7 && false) fail('A: choosing a title did not change the handle');
+  await press(A, '.name-picker .piece');
+  await A.keyboard.press('ArrowDown');
+  await press(A, '.name-picker [data-id=save]'); await waitScreen(A, 'online');
+  if (await A.evaluate(() => BK.app.online.me.handle.title) === before) fail('A: choosing a title did not change the handle');
   await press(A, 'button:has-text("Join with a code")'); await waitScreen(A, 'onlineJoin');
   for (const k of ['Z', 'Z', 'Z', 'Z']) await A.keyboard.press(k);   // typing works, and no room has this code
   await A.waitForFunction(() => document.querySelector('.ol-err')?.textContent.includes('No room has that code.'), null, { timeout: 8000 }).catch(() => fail('A: a wrong code did not say "No room has that code."'));
@@ -369,8 +371,10 @@ try {
     await shoot(A, '20-public-lobby');
     const publicCode = await A.evaluate(() => BK.app.online.room.code);
     await press(A, '.ol-lobby .mine button:has-text("Change name")'); await waitScreen(A, 'onlineName');
-    await press(A, '.ol-names .chip', 8); await lobby(1);
-    await A.waitForFunction(code => BK.app.online.room.code === code && BK.app.online.mine().handle.title === 8, publicCode, { timeout: 8000 });
+    const old = await A.evaluate(() => BK.app.online.mine().handle.number);
+    await press(A, '.name-picker .number');
+    await press(A, '.name-picker [data-id=save]'); await lobby(1);
+    await A.waitForFunction(([code, number]) => BK.app.online.room.code === code && BK.app.online.mine().handle.number !== number, [publicCode, old], { timeout: 8000 });
     await press(A, '.ol-lobby .mine button:has-text("Change racer")'); await waitScreen(A, 'onlineRacers');
     await press(A, '.back'); await lobby(1);
     const tip = await text(A, '.ol-tip p');

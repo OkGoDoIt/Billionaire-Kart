@@ -3,6 +3,7 @@
    players resume a cup. For controllers and keys alone the menus keep their own join list (Menus.s_join).
    The players are kept in app.flow as they come, devices and racers side by side, so a phone can say who it is at once
    (src/pad/screen.js). Phones pick their racer on the phone; everyone else picks here, after Start. */
+import { seatName } from '../game/local-names.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { keyName } from '../core/keyboard.js';
 import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
@@ -67,7 +68,7 @@ function table(h, colors, full = 4) {
       seats.replaceChildren(...list.map((s, i) => {
         const r = RACER_BY_ID[s.racer], name = s.name || r?.name;
         return r
-          ? h('div', { class: 'pj-seat in', style: `--pc:${colors[i]}` }, h('img', { src: r.portrait, alt: '', style: `--rc:${hex(r.color)}`, draggable: 'false' }), h('b', { class: 'pj-n' }, `P${i + 1}`), h('span', { class: 'pj-kind', html: kindOf(s.device) }), h('b', { class: 'pj-name' + long(name) }, name))
+          ? h(s.edit ? 'button' : 'div', { class: 'pj-seat in', ...(s.edit && { 'data-f': true, 'aria-label': `Change Player ${i + 1} name, ${name}`, onclick: s.edit }), style: `--pc:${colors[i]}` }, h('img', { src: r.portrait, alt: '', style: `--rc:${hex(r.color)}`, draggable: 'false' }), h('b', { class: 'pj-n' }, `P${i + 1}`), h('span', { class: 'pj-kind', html: kindOf(s.device) }), h('b', { class: 'pj-name' + long(name) }, s.pencil, name))
           : h('div', { class: 'pj-seat' + (s.next ? ' next' : '') }, h('b', { class: 'pj-n' }, `P${i + 1}`), s.name && h('b', { class: 'pj-name' + long(s.name) }, s.name), h('span', {}, s.note));
       }));
       for (const b of seats.querySelectorAll('.pj-name')) fitName(b);
@@ -77,13 +78,19 @@ function table(h, colors, full = 4) {
 /** A name somebody typed may be of any letters: set smaller, so that it keeps to its one line. (A racer's is sized by the stylesheet.) */
 export function fitName(el) {
   el.style.fontSize = '';
+  if (!el.clientWidth) return;
+  if (el.closest('button.pj-seat')) {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (size > 9 && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > size * 2.25 + 1)) el.style.fontSize = --size + 'px';
+    return;
+  }
   const over = el.scrollWidth / el.clientWidth;
   if (over > 1) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) / over * 10) / 10 + 'px';
 }
 
 /** cup: the one that goes on (App.continueCup). Its players take their places again: the racers are settled, each device goes
     to the place it had, and whoever does not come leaves their racer to the CPU. */
-export function joinScreen(M, h, colors, { cup = null } = {}) {
+export function joinScreen(M, h, colors, { cup = null, icon } = {}) {
   const A = M.app, f = A.flow, phones = () => A.input.phones, places = cup ? cup.racers.length : 4;
   const t = table(h, colors, places), pj = t.el;
   const start = M.btn('Start', () => go(), { cls: 'go', def: true }), foot = h('div', { class: 'pj-foot' }, start, connectButton(M));
@@ -91,7 +98,7 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
     const i = f.devices.indexOf('touch');
     if (i < 0) join('touch');
     else if (cup) { f.devices[i] = null; draw(); }
-    else { f.devices.splice(i, 1); f.racers.splice(i, 1); draw(); }
+    else { f.devices.splice(i, 1); f.racers.splice(i, 1); if (f.handles) f.handles.push(...f.handles.splice(i, 1)); draw(); }
   }, { cls: 'small' }) : null;
   if (touch) foot.prepend(touch);
   const head = M.header(cup ? 'Continue cup' : 'Join the race', ' '), say = head.querySelector('p'), el = h('div', {}, head, pj, foot);
@@ -100,6 +107,10 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
   // whoever is still there from before (Back from a racer's screen, or a phone that never left)
   const there = d => (d === 'touch' ? !!touch : d.startsWith('phone') ? !!phones()?.seat(d) : d.startsWith('pad') ? A.input.pads().includes(d) : !cup || hasKeyboard());
   const before = (f.joined || f.devices || []).map((device, i) => ({ device, racer: f.racers?.[i] })).filter(p => p.device && p.device !== 'any' && there(p.device));
+  if (!cup && f.handles) {
+    const order = before.map(p => (f.joined || f.devices).indexOf(p.device));
+    f.handles = [...order.map(i => f.handles[i]), ...f.handles.filter((_, i) => !order.includes(i))];
+  }
   if (cup) { f.devices = cup.racers.map(() => null); f.racers = [...cup.racers]; } else { f.devices = []; f.racers = []; }
   delete f.joined;
   const count = () => f.devices.filter(Boolean).length, next = () => (cup ? f.devices.indexOf(null) : f.devices.length < 4 ? f.devices.length : -1);
@@ -123,8 +134,9 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
     const K = A.input.keyBinds, keys = hasKeyboard() ? `press ${keyName(K.kb1.gas[0])} or ${keyName(K.kb2.gas[0])}` : '';
     say.textContent = url ? `Scan to drive here${keys && `, or ${keys}`}.` : keys ? `On a keyboard, ${keys}.` : ' '; say.hidden = full;
     const how = !url ? 'Press a button to join' : remote() ? 'Scan the code' : 'Scan the code or press a button';
-    t.seats(Array.from({ length: places }, (_, i) => (f.devices[i] ? { racer: f.racers[i], device: f.devices[i], name: phones()?.nameOf(f.devices[i]) }
-      : { next: i === open, name: cup && (cup.names[i] || RACER_BY_ID[cup.racers[i]].name), note: i !== open || (remote() && !url) ? (cup ? '' : 'Open') : how })));
+    t.seats(Array.from({ length: places }, (_, i) => (f.devices[i] ? { racer: f.racers[i], device: f.devices[i], name: seatName(A, i),
+      ...(phones()?.nameOf(f.devices[i]) ? {} : { pencil: icon('edit'), edit: () => M.open('localName', { seat:i }) }) }
+      : { next: i === open, name: cup && ((!P.communicationRestricted && cup.names[i]) || seatName(A, i)), note: i !== open || (remote() && !url) ? (cup ? '' : 'Open') : how })));
     if (touch) {
       const i = f.devices.indexOf('touch');
       touch.disabled = full && i < 0;
@@ -139,7 +151,7 @@ export function joinScreen(M, h, colors, { cup = null } = {}) {
   const sync = () => {
     if (M.screen?.el !== el) return;
     const p = phones();
-    for (let i = f.devices.length - 1; i >= 0; i--) if (f.devices[i] && !there(f.devices[i])) { if (cup) f.devices[i] = null; else { f.devices.splice(i, 1); f.racers.splice(i, 1); } }
+    for (let i = f.devices.length - 1; i >= 0; i--) if (f.devices[i] && !there(f.devices[i])) { if (cup) f.devices[i] = null; else { f.devices.splice(i, 1); f.racers.splice(i, 1); if (f.handles) f.handles.push(...f.handles.splice(i, 1)); } }
     for (const d of p?.ids() || []) if (!f.devices.includes(d) && (!cup || p.seat(d).real)) { if (add(d)) A.audio?.ui('select'); }
     draw();
   };
@@ -209,10 +221,10 @@ export function addPhoneScreen(M, h, colors) {
   let was = -1;
   const draw = () => {
     if (M.screen?.el !== el) return;
-    const p = phones(), coming = p?.waiting() || [], seats = f.racers.map((racer, i) => ({ racer, device: held(i), name: A.playerName(i) }));
-    for (const s of coming) if (seats.length < 4) seats.push({ racer: s.racer, device: s.device, name: s.name });
+    const p = phones(), coming = p?.waiting() || [], seats = f.racers.map((racer, i) => ({ racer, device: held(i), name: seatName(A, i) }));
+    for (const s of coming) if (seats.length < 4) seats.push({ racer: s.racer, device: s.device, name: p.nameOf(s.device) || seatName(A, seats.length) });
     p?.limit(Math.max(0, 4 - seats.length + p.ids().length));
-    const url = t.code(p, seats.length < 4), names = coming.map(s => s.name || `Player ${p._number(s)}`), list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
+    const url = t.code(p, seats.length < 4), names = coming.map(s => p.nameOf(s.device) || `Player ${p._number(s)}`), list = names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
     say.textContent = names.length ? `${list} will be in the next race.` : url ? 'Point your phone’s camera at the code.' : ' ';
     foot.classList.toggle('mid', !url);
     t.seats([0, 1, 2, 3].map(i => seats[i] || { next: i === seats.length, note: i === seats.length && url ? 'Scan the code' : 'Open' }));

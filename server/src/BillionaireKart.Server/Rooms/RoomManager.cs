@@ -548,10 +548,10 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         finally { _findGate.Release(); }
     }
 
-    public async Task UpdateHandleAsync(Guid id, int title)
+    public async Task UpdateHandleAsync(Guid id, int title, int number)
     {
-        if (Connections.TryGetValue(id, out var c)) c.Player.HandleTitle = title;
-        if (MemberOf.TryGetValue(id, out var room)) await WithRoom(room, r => { r.UpdateHandle(id, title); return Task.CompletedTask; });
+        if (Connections.TryGetValue(id, out var c)) { c.Player.HandleTitle = title; c.Player.HandleNumber = number; }
+        if (MemberOf.TryGetValue(id, out var room)) await WithRoom(room, r => { r.UpdateHandle(id, title, number); return Task.CompletedTask; });
     }
 
     public void Kick(Guid id)

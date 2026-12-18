@@ -430,6 +430,10 @@ namespace BillionaireKart.Server.Data.Migrations
                     b.HasIndex("HandleNumber")
                         .HasDatabaseName("ix_players_handle_number");
 
+                    b.HasIndex("HandleTitle", "HandleNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_players_handle_title_handle_number");
+
                     b.ToTable("players", (string)null);
                 });
 

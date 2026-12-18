@@ -8,7 +8,7 @@
             <key>Type</key>
             <string>PSGroupSpecifier</string>
             <key>FooterText</key>
-            <string>Play stats and crash reports help me fix bugs. To delete online data, open Options in the game’s main menu and choose My online data when available.</string>
+            <string>Play stats and crash reports help me fix bugs. To delete online data, open Options in the game’s main menu and choose My online data. If you don’t see My online data, there’s nothing we can delete from this device.</string>
         </dict>
         <dict>
             <key>Type</key>

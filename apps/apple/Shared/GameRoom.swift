@@ -43,6 +43,9 @@ final class RoomWatch {
 
     static func attach(to bridge: BridgeHost) -> RoomWatch {
         let w = RoomWatch()
+        // A fresh title can start without ever opening Online. Only a confirmed
+        // rejoin may restore the old room in SharePlay, Game Center, or a Live Activity.
+        bridge.onPageChanged = { [weak w] in w?.heard(["room": NSNull()]) }
         bridge.addCaps(["rooms"])
         bridge.onNotice("room.state", cap: "rooms") { [weak w] a in w?.heard(a) }
         return w

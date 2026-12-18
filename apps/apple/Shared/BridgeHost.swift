@@ -45,6 +45,8 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     var isForeground: () -> Bool = { true }
     /// Called when the current page says app.hello.
     var onHello: (() -> Void)?
+    /// The old page can no longer announce its departure (including a web process crash).
+    var onPageChanged: (() -> Void)?
 
     private(set) var caps: [String] = []
     private var handlers: [String: Handler] = [:]
@@ -199,6 +201,7 @@ final class BridgeHost: NSObject, WKScriptMessageHandlerWithReply {
     func pageChanged() {
         helloSeen = false
         pending.removeAll { $0.ev != "link.open" }
+        onPageChanged?()
     }
 
     private func helloReceived() {

@@ -155,10 +155,14 @@ final class LoadController {
             gaveUp = false
             expect()
         }
-        scanning = false
-        lastScreen = nil   // a new document has not said where it is yet
-        onScreen?(nil)
+        clearScreen()
         BKLog.say("load: page committed at \(elapsed)")
+    }
+
+    private func clearScreen() {
+        scanning = false
+        lastScreen = nil
+        onScreen?(nil)
     }
 
     func didFailProvisional(_ error: Error) {
@@ -196,6 +200,7 @@ final class LoadController {
         // While in the background a replacement page can be minutes away. Keep links until its app.hello.
         bridge.pageChanged()
         onPageEnded?(away)
+        clearScreen()   // the replacement page may not arrive until the player returns or retries
         if away {
             // the system takes memory back from apps nobody is looking at: the page loads again on return
             endedWhileAway = true

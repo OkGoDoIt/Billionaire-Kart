@@ -305,8 +305,8 @@ export class Menus {
     return false;
   }
   _scrollBy(e, top) { e.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-  btn(label, onClick, { cls = '', def = false, sub = null, icon = null, back = false } = {}) {   // back: it only leaves what is open (Back, Cancel, Done)
-    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, 'data-back': back, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
+  btn(label, onClick, { cls = '', def = false, sub = null, icon = null, back = false, command = null } = {}) {   // back: it only leaves what is open (Back, Cancel, Done)
+    return h('button', { class: 'btn ' + cls, 'data-f': true, 'data-default': def, 'data-back': back, 'data-command': command, onclick: () => onClick() }, icon && h('span', { class: 'btn-ico' }, icon), h('span', { class: 'btn-label' }, label), sub && h('span', { class: 'btn-sub' }, sub));
   }
   header(title, sub) { return h('header', { class: 'menu-head' }, h('button', { class: 'back', 'data-f': true, 'aria-label': 'Back', onclick: () => this.back(), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }), h('div', {}, h('h1', {}, title), sub && h('p', {}, sub))); }
 
@@ -343,6 +343,7 @@ export class Menus {
         }
       });
       b.classList.add('share');
+      if (sends) b.dataset.command = 'shareResult';
       return b;
     };
     if (byCode) return [button('Share', async (q, el, code) => { this.showQr(await mod.codePrepared(q, code)); return 'qr'; }, true)];
@@ -524,7 +525,11 @@ export class Menus {
     return { el, onClose: () => { offHeld(); if (A.onOnlineState === refresh) A.onOnlineState = null; } };
   }
 
-  s_localName({ seat }) { return namePicker(this, h, localChoice(this.app, seat)); }
+  s_localName({ seat, defaults = false }) {
+    // Changing the device default must never edit the lineup of a cup in progress.
+    const owner = defaults ? { save: this.app.save, flow: {} } : this.app;
+    return namePicker(this, h, localChoice(owner, seat));
+  }
 
   s_pair() { return pairScreen(this, h); }
 
@@ -619,7 +624,7 @@ export class Menus {
     const stage = h('div', { class: 'r-stage' });
     const head = heading || n < 2 ? this.header(heading || 'Pick your racer') : this.header(`Player ${player + 1}`, 'Pick your racer');
     if (!heading && n > 1) {
-      head.append(h('button', { class: 'chip seat-edit', 'data-f': true, onclick: () => {
+      head.append(h('button', { class: 'chip seat-edit', 'data-command': 'localName', 'data-f': true, onclick: () => {
         this.screen.spec.params.current = current.id;
         this.open('localName', { seat: player });
       } }, seatName(A, player), icon('edit')));
@@ -769,10 +774,10 @@ export class Menus {
         h('b', {}, 'Your race in numbers'), h('span', {}, parts.join(' · ')));
     }
     // between a cup's races there is a way out only where Back is the device's own button, for it to lead to
-    const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu());
+    const leave = gp && (gp.last || !P.systemBack) ? null : this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
     const buttons = gp
-      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true }), leave].filter(Boolean)
-      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true }), this.btn('Change track', () => A.backToTracks()), leave];
+      ? [this.btn(gp.last ? 'See final standings' : 'Next race', () => A.gpNext(), { cls: 'go', def: true, command: gp.last ? 'standings' : 'next' }), leave].filter(Boolean)
+      : [this.btn('Race again', () => A.restartRace(), { cls: 'go', def: true, command: 'again' }), this.btn('Change track', () => A.backToTracks(), { command: 'tracks' }), leave];
     const leaveBy = { button: leave || buttons[0], ask: !!gp };
     // Share: the best human finish as a poster with a headline, ready before the tap (see ui/share.js)
     const me = humans.slice().sort((a, b) => a.rank - b.rank)[0];
@@ -789,7 +794,7 @@ export class Menus {
       }));
     }
     // around a big screen, somebody may want to come in for the next race
-    if ((P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join' }));
+    if ((P.form === 'tv' || P.display.using === 'external' || humans.length > 1 || A.input.phones) && !gp?.last && A.canAddPhone()) buttons.push(this.btn('Join with a phone', () => this.open('phones'), { cls: 'join', command: 'phones' }));
     const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
@@ -846,7 +851,7 @@ export class Menus {
     const vs = mine && verdict(A.flow?.challenge, { cupId: cup.id, points: mine.points });
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
-    const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu());
+    const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
     const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
@@ -855,7 +860,7 @@ export class Menus {
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name, s.isPlayer && called(s) && h('em', {}, called(s))), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true }), share, this.btn('Change racer', () => A.backToRacers()), leave)));
+      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true, command: 'replayCup' }), share, this.btn('Change racer', () => A.backToRacers(), { command: 'racers' }), leave)));
     return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
   }
 

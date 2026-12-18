@@ -20,7 +20,7 @@ export function roomName(M, { row, save, send }) {
      part of one ("name", the City in Charter City), whatever autocomplete says. A search field is never part of one. */
   const field = h('input', { class: 'ol-name-in', type: 'search', name: 'search', maxlength: MAX, autocomplete: 'off', autocorrect: 'off', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false', placeholder: ' ', 'data-1p-ignore': true, 'data-lpignore': 'true', 'aria-label': 'Your name' });
   const box = h('span', { class: 'ol-name-box' }, field);   // it shows the preset name behind an empty field
-  const btn = M.btn('Change name', () => { if (pressed) { pressed = false; done(); } else if (typing) done(); else open(); }, { cls: 'small ol-name-btn' });
+  const btn = M.btn('Change name', () => { if (pressed) { pressed = false; done(); } else if (typing) done(); else open(); }, { cls: 'small ol-name-btn', command: 'roomName' });
   const label = btn.querySelector('.btn-label');
   // the press that takes the keyboard from the field ends the typing; it must not start it again
   btn.addEventListener('pointerdown', () => { pressed = typing; });

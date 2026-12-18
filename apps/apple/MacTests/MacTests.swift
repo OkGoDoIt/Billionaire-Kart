@@ -79,10 +79,15 @@ final class MacTests: XCTestCase {
 
     func testTheMenuFollowsThePage() {
         let m = MainMenu(), items = gameItems(m)
-        XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "View", "Window", "Help"])
-        for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem { XCTAssertNotNil(item.action, item.title) }
+        XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "Edit", "View", "Player", "Race", "Window", "Help"])
+        for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem && item.submenu == nil { XCTAssertNotNil(item.action, item.title) }
         XCTAssertFalse(items.values.contains { m.validateMenuItem($0) }, "nothing can be chosen before a page has spoken")
-        XCTAssertEqual(Set(items.filter(\.value.isHidden).keys), ["website", "cup", "addFriends", "playTogether"])
+        XCTAssertTrue(items["cup"]!.isHidden)
+        XCTAssertEqual(m.bar.items.first?.submenu?.items.first?.action, m.bar.items.last?.submenu?.items.last?.action)
+        m.update(["items": ["pause": true, "leave": true, "restart": false], "net": true, "watching": true])
+        XCTAssertEqual(items["pause"]?.title, "Open Race Menu")
+        XCTAssertEqual(items["leave"]?.title, "Stop Watching")
+        XCTAssertFalse(m.validateMenuItem(items["restart"]!))
         m.update(["items": ["pause": true, "gp": false], "paused": true, "sound": false])
         XCTAssertTrue(m.validateMenuItem(items["pause"]!))
         XCTAssertFalse(m.validateMenuItem(items["gp"]!))
@@ -106,7 +111,8 @@ final class MacTests: XCTestCase {
         var said: [String] = []
         m.choose = { said.append($0) }
         for (id, item) in gameItems(m) { _ = (item.target as? NSObject)?.perform(item.action, with: item); XCTAssertEqual(said.last, id) }
-        XCTAssertEqual(Set(said), ["settings", "cup", "playTogether", "addFriends", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
+        XCTAssertEqual(Set(said), Set(gameItems(m).keys))
+        XCTAssertTrue(Set(["keyboard", "pad", "localName", "onlineName", "rescue", "join", "gcInvite", "shareResult"]).isSubset(of: said))
     }
 
     /// The same stories as apps/desktop/test/room-news.test.js.

@@ -183,7 +183,7 @@ export class Online {
     this.pendingWatch = watch;
     this.pendingJoin = code && !watch ? roomFromText(code) : null;
     this.joinedBy = code ? { how: go || back ? 'back' : how } : party ? { how } : null;   // how they came to the room, for the tally
-    this.pendingGo = !code && ['find', 'create', 'join'].includes(go) ? go : null;   // what the website's link said, or what was asked for before an update
+    this.pendingGo = !code && ['find', 'create', 'join', 'watchMenu', 'onlineName', 'onlineBoard'].includes(go) ? go : null;   // what the website's link said, or what was asked for before an update
     this.back = back;          // back to a room after the game was started again: it may have closed meanwhile
     this.party = party;        // Apple's Games app began it: every friend who comes with it gets the same room
     this.orFind = !!code && go === 'find';   // back to a race with strangers: if it has gone meanwhile, any other will do
@@ -197,6 +197,8 @@ export class Online {
     this.pendingWatch = this.pendingJoin = this.pendingGo = null;
     if (watch) { this.watch(watch); return true; }
     if (code) this.join(code); else if (go === 'find') this.find(); else if (go === 'create') this.create(); else if (go === 'join') this.menus.open('onlineJoin');
+    else if (go === 'watchMenu') this.menus.open('onlineWatch');
+    else if (go === 'onlineName' || go === 'onlineBoard') this.menus.open(go);
     return !!(code || go);
   }
 
@@ -890,7 +892,7 @@ export class Online {
     const M = this.menus, room = this.room;
     if (!room?.watching) return this.s_online();
     const list = this.memberList(), title = h('h2'), line = h('p');
-    const join = M.btn('Join as racer', () => this.join(room.code), { cls: 'go small', def: true });
+    const join = M.btn('Join as racer', () => this.join(room.code), { command: 'takeSeat', cls: 'go small', def: true });
     const leave = M.btn('Stop watching', () => M.back(), { cls: 'small' });
     const panel = h('div', { class: 'panel ol-match ol-broadcast' },
       h('div', { role: 'status' }, h('div', { class: 'ol-deadline' }, title), line), join);
@@ -1103,12 +1105,12 @@ export class Online {
         row.el.style.setProperty('--pc', color); row.el.classList.toggle('away', away);
         const card = me && changeRacer;
         row.el.classList.toggle('mine', card); row.el.toggleAttribute('data-row', card && P.form === 'tv');   // (Menus._move)
-        if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small' }); row.acts = h('div', { class: 'ol-acts' }, row.btn); row.el.appendChild(row.acts); }
+        if (card && !row.btn) { row.btn = M.btn(racer ? 'Change racer' : 'Pick a racer', () => this.openRacers(), { cls: 'small', command: 'roomRacer' }); row.acts = h('div', { class: 'ol-acts' }, row.btn); row.el.appendChild(row.acts); }
         if (row.btn) row.btn.querySelector('.btn-label').textContent = racer ? 'Change racer' : 'Pick a racer';
         const face = racer ? h('img', { class: 'ol-face', src: racer.portrait, alt: '', style: `--rc:${hex(racer.color)}` }) : h('span', { class: 'ol-face empty' });
         if (row.faceKey !== m.racer) { row.face.replaceWith(face); row.face = face; row.faceKey = m.racer; }
         if (card && room.public && !row.rename) {
-          row.rename = M.btn('Change name', () => M.open('onlineName'), { cls: 'small' });
+          row.rename = M.btn('Change name', () => M.open('onlineName'), { cls: 'small', command: 'onlineName' });
           row.acts.prepend(row.rename);
         }
         if (card && !room.public && !P.communicationRestricted) {
@@ -1214,10 +1216,10 @@ export class Online {
       }
       if (copied) track('invite', { room: code, code: i || undefined, how: 'copied', members: room.members.length });
       say(copied ? 'Link copied' : 'Try again');
-    }, { cls: 'small' }), say = (text, b = share, word = 'Share link') => { const l = b.querySelector('.btn-label'); l.textContent = text; clearTimeout(b.t); b.t = setTimeout(() => { l.textContent = word; }, 2000); };
+    }, { cls: 'small', command: 'shareRoom' }), say = (text, b = share, word = 'Share link') => { const l = b.querySelector('.btn-label'); l.textContent = text; clearTimeout(b.t); b.t = setTimeout(() => { l.textContent = word; }, 2000); };
     /* the code as a QR code, for a friend in the same room to scan from the join screen (or their camera app);
        a tap shows it big, for scanning from across the table */
-    const qr = h('button', { class: 'ol-qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
+    const qr = h('button', { class: 'ol-qr', 'data-command': 'qr', 'data-f': true, 'aria-label': 'Show the QR code bigger', onclick: () => setBig(true) });
     const big = h('button', { class: 'ol-qr-big', hidden: true, 'data-back': true, 'aria-label': 'Close', onclick: () => setBig(false) }, h('span', { class: 'ol-qr-img' }), h('span', { class: 'ol-code' }, code));
     const setBig = on => { big.hidden = !on; M.focus(on ? big : qr, false); };
     this.qr.then(encode => { if (!encode) { qr.hidden = true; return; } const svg = qrSvg(encode, code, this._qrCode(code)); qr.innerHTML = svg; big.firstChild.innerHTML = svg; });
@@ -1237,7 +1239,7 @@ export class Online {
           const how = await openInvite(kind, b);
           track('invite', { room: code, how: how === 'sent' ? 'shared' : how === 'menu' ? 'menu' : 'cancelled', via: kind, members: this.room?.members.length });
           if (how === 'failed') say('Try again', b, label);
-        }, { cls: 'small' });
+        }, { cls: 'small', command: kind === 'steam' ? 'steamInvite' : kind === 'gamecenter' ? 'gcInvite' : null });
         return b;
       }));
       if (had) M.focus(ways.querySelector('[data-f]') || share, false);
@@ -1253,15 +1255,15 @@ export class Online {
     // the grid: your code and, while you are alone, the way into a friend's room beside it; who is here below
     // on a TV there is nothing to share from: the code and a larger QR code, for the phones in the room
     const tv = P.form === 'tv';
-    const watch = M.btn('Watch only', () => this.watch(code), { cls: 'small' });
+    const watch = M.btn('Watch only', () => this.watch(code), { cls: 'small', command: 'watchOnly' });
     const grid = h('div', { class: 'ol-room' },
       h('div', { class: 'panel ol-code-card' + (tv ? ' tv' : '') }, qr, h('div', { class: 'ol-code-side' }, h('div', { class: 'ol-code', 'aria-label': `Room code ${code.split('').join(' ')}` }, code), !tv && share, ways, watch)),
       instead, members);
     const rules = h('span', { class: 'ol-line' });
     const display = this.screenButton();
-    const rulesBtn = M.btn('Change rules', () => M.open('onlineRules'), { cls: 'small' });
+    const rulesBtn = M.btn('Change rules', () => M.open('onlineRules'), { cls: 'small', command: 'rules' });
     const foot = h('div', { class: 'foot ol-foot' });
-    const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go' }), startLabel = start.querySelector('.btn-label');
+    const start = M.btn('Start', () => this.conn.send({ t: 'start' }), { cls: 'go', command: 'start' }), startLabel = start.querySelector('.btn-label');
     const standings = h('div', { style: 'display:contents' });
     const tip = this.raceTip();
     let footShown;   // the line in place of Start, null for Start itself
@@ -1580,11 +1582,11 @@ export class Online {
     const lastOfCup = inCup && cs.index >= cs.tracks.length - 1;
     const next = M.btn(room.watching ? 'Race next' : lastOfCup ? 'See final standings' : 'Next race', () => {
       if (room.watching) { this.join(room.code); return; }
-      if (this.mine()?.ready) return; this.conn.send({ t: 'ready' }); const me = this.mine(); if (me) me.ready = true; update(this.room); }, { cls: 'go', def: true, sub: '0:00' });
+      if (this.mine()?.ready) return; this.conn.send({ t: 'ready' }); const me = this.mine(); if (me) me.ready = true; update(this.room); }, { cls: 'go', def: true, sub: '0:00', command: room.watching ? 'takeSeat' : lastOfCup ? 'standings' : 'next' });
     const display = this.screenButton();
     const nextLabel = next.querySelector('.btn-label'), nextSub = next.querySelector('.btn-sub');
     nextSub.hidden = true;
-    const leave = M.btn(room.watching ? 'Stop watching' : 'Leave', () => { this.leaveRoom(); this.toScene(() => this.show('online')); });
+    const leave = M.btn(room.watching ? 'Stop watching' : 'Leave', () => { this.leaveRoom(); this.toScene(() => this.show('online')); }, { command: 'leaveRoom' });
     const update = r => {
       display.update(r);
       if (r.watching) {

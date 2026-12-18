@@ -164,7 +164,12 @@ ${ways}
 <section class="tracks" aria-labelledby="tracks">
 <h2 id="tracks">${Word(TRACKS.length)} tracks, and none of them are zoned for this</h2>
 ${CUPS.map(cup).join('\n')}
-${loose.length ? `<section class="cup solo" style="--cc:#c7ccd4" aria-label="Outside the cups"><div class="grid">${loose.map(track).join('')}</div></section>` : ''}
+${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
+<header><img src="assets/ui/star.webp" width="128" height="128" alt="" loading="lazy" decoding="async"><div><h3 id="bonus">Bonus tracks</h3><p>Off the Grand Prix circuit. Still on the company card.</p></div></header>
+<div class="grid">${loose.map(track).join('')}
+<div class="next"><div class="mystery" aria-hidden="true">?</div><h4>More tracks on the way</h4><p>Permits pending.</p></div>
+</div>
+</section>` : ''}
 </section>
 <section class="together" aria-labelledby="together">
 <h2 id="together">Better with rivals</h2>

@@ -11,6 +11,12 @@ The page at https://billionaire-kart.okgodoit.com/ is a website about the game. 
 
 The front page only knows about the game what the game's own lists say. **After changing a racer, a track, a cup, or an item, run `node tools/gen-home.mjs`** and commit `home.html` and `sitemap.xml`. `tools/home-check.mjs` fails until you do.
 
+## Track grid and motion
+
+Tracks outside the cups go under **Bonus tracks**, with the gold star and a sky-blue heading. Use the same 16:9 previews and grid as the cups. The mystery box follows the last playable track, beside it when a column is free or below a completed row. It announces more tracks, so it has no play button or race link. When every track belongs to a cup, the section disappears.
+
+On hover or keyboard focus, the portrait leans in and the kart lifts. Keep the names and stats aligned. The checkers and cup emblems move once as they come into view. With reduced motion, keep the color and focus cues and leave the art still.
+
 ## A game already on someone's Home Screen
 
 A copy installed before the front page existed opens `/`. The first script in `home.html` sees that it was opened as an app and goes to `/play` before anything shows. It works offline too, because the game's offline copy covers both addresses. New installs open `/?app=1`, which the server answers with the game. `id` in `manifest.webmanifest` keeps old and new installs the same app.

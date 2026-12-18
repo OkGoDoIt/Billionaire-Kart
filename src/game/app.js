@@ -660,6 +660,8 @@ export class App {
       leaves their racer to the CPU. */
   resumeCup(c) {
     if (this._askFlick(() => this.resumeCup(c))) return;
+    // The last driver can leave the Join screen while the track is arriving.
+    if (!this.flow.devices.some(Boolean)) return;
     const next = c.tracks[c.next];
     if (next && !trackReady(next)) return this._awaitTrack(next, () => this.resumeCup(c));
     const f = this.flow, here = f.devices.map(d => !!d), grid = [...c.grid, ...f.racers.filter((_, i) => !here[i])];

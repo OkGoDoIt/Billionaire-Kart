@@ -676,6 +676,44 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_recent_drop_keeps_the_network_grid_but_older_seats_can_rejoin_a_local_race_at_the_finish()
+    {
+        await app.UseSettings(new() { ["SeatHoldSeconds"] = "10" });
+        await using var host = await app.NewGamer();
+        await using var friend = await app.NewGamer();
+        await using var tv = await app.NewGamer();
+        await host.Send(new { t = "create", unified = true });
+        var code = (await host.Room(_ => true)).Str("code")!;
+        await friend.Send(new { t = "join", code, name = "Maya" });
+        await tv.Send(new { t = "join", code, displayOnly = true });
+        await host.Room(r => r.Arr("members").Count() == 3);
+        friend.Abort();
+        tv.Abort();
+        await host.Room(r => r.Arr("members").Count(m => m.GetProperty("connected").GetBoolean()) == 1);
+        await host.Send(new { t = "start", solo = true });
+        await host.Send(new { t = "track", id = "davos", pick = "shared", solo = true });
+        var grid = (await host.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        foreach (var slot in grid.Arr("slots"))
+            await host.Send(new { t = "finish", slot = slot.Int("slot"), time = 0.5 });
+        await host.Room(r => r.Str("phase") == "results");
+
+        var room = app.Factory.Services.GetRequiredService<RoomManager>().Rooms[code];
+        await RoomManager.WithRoom(room, r =>
+        {
+            foreach (var m in r.Members.Where(m => !m.Connected)) m.DisconnectedAt -= 11_000;
+            return r.TickAsync(Clock.Now);
+        });
+        await host.Send(new { t = "ready", replay = true, solo = true });
+        await host.Next("solo");
+        await using var back = await app.NewGamer(friend.Cookie);
+        var waiting = await back.Room(r => !r.IsNull("solo"));
+        Assert.Equal(3, waiting.Arr("members").Count());
+        Assert.Equal("Maya", waiting.MemberOf(friend.Id).Str("name"));
+        await host.Send(new { t = "soloDone" });
+        await back.Room(r => r.Str("phase") == "lobby" && r.IsNull("solo"));
+    }
+
+    [Fact]
     public async Task A_local_cup_can_move_courses_reconnect_and_free_the_lobby_after_a_drop()
     {
         await app.UseSettings();

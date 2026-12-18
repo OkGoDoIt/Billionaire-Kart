@@ -651,7 +651,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             case RaceMode.Cup:
                 if (Rules.Cup == null || !S.Cups.TryGetValue(Rules.Cup, out var tracks)) { Err(m, "bad"); return; }
                 Cup = new CupState { Index = 0, Tracks = tracks.ToList() };
-                StartRace(Cup.Tracks[0], now, solo);
+                StartRace(Cup.Tracks[0], now, solo ? m : null);
                 break;
             case RaceMode.Single:
                 Cup = null;
@@ -681,7 +681,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (SharedPick)
         {
             if (WaitingForUpdate(now)) { SendUpdateWait(m); return; }
-            if (!manager.Draining) StartRace(trackId!, now, solo);
+            if (!manager.Draining) StartRace(trackId!, now, solo ? m : null);
             return;
         }
         // In a private room the picker advances to the next local racer
@@ -704,7 +704,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             if (UpdateMembers(now)) Broadcast();
             if (manager.Draining || !Present(m) || !Members.Any(Driving) || WaitingForUpdate(now)) return;
             StopOffering();
-            if (replay && SharedPick && Last != null) StartRace(Last.TrackId, now, solo);
+            if (replay && SharedPick && Last != null) StartRace(Last.TrackId, now, solo ? m : null);
             else AfterResults(now);
             return;
         }
@@ -742,7 +742,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
     // ---------- race ----------
 
-    void StartRace(string pick, long now, bool solo = false)
+    void StartRace(string pick, long now, Member? soloRequester = null)
     {
         var s = S;
         var trackId = Resolve(pick);
@@ -756,9 +756,12 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             return;
         }
         // Decide under the same lock as join and watch, before assigning a grid or a clock.
-        // Local seats, dedicated displays and held seats for reconnects all count.
+        // Only hand off to the primary driver who opted in. Keep recent drops on
+        // the network grid. Older detached seats can return to this waiting lobby.
         // Continuing cups never request this handoff: their points belong to the room.
-        if (solo && Unified && Watchers == 0 && Members is [var driver] && Driving(driver))
+        if (soloRequester is { Local: null } driver && Unified && Watchers == 0 && Driving(driver) &&
+            (manager.Version.Current is not { } current || driver.Version == current) &&
+            Members.All(m => m == driver || AwayTooLong(m, now)))
         {
             Last = null;
             Cup = null;

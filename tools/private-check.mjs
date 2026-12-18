@@ -206,6 +206,12 @@ async function soloAfterInvite() {
   const second = await device('second', 1024, 768, true, url + '/r/' + code);
   for (const p of [first, second]) await p.waitForFunction(() => BK.app.online?.room?.solo?.paused && BK.app.online.room.members.length === 3);
   await screenshot(second, 'waiting-paused');
+  // A brief loss of the host's connection can't start another race or
+  // close the picker on a waiting guest.
+  await phone.evaluate(() => { window.localRace = BK.session; BK.app.online.conn.t.close(); });
+  await first.waitForFunction(() => !BK.app.online.room.members.find(m => m.id === BK.app.online.room.solo.owner).connected);
+  await first.waitForFunction(() => BK.app.online.room.members.find(m => m.id === BK.app.online.room.solo.owner).connected);
+  assert(await phone.evaluate(() => BK.session === window.localRace && BK.session.paused && BK.app.online.solo));
   await button(second, /^Change racer$/i).tap();
   for (const p of [first, second]) {
     const previous = await p.evaluate(() => BK.app.online.mine().racer);
@@ -228,6 +234,14 @@ async function soloAfterInvite() {
   await screenshot(phone, 'together');
   assert.equal(await phone.evaluate(() => BK.app.save.data.stats.races), 1, 'leaving a race records no false finish');
   assert.equal(frames, 0);
+  await button(first, /Engine class/i).tap();
+  await button(first, /Choose a track/i).tap();
+  for (const p of [phone, first, second]) await button(p, /Silicon Valley Circuit/i).tap();
+  for (const p of [phone, first, second]) {
+    await p.waitForFunction(() => BK.session?.net && BK.session.race.time > 0, null, { timeout:60000 });
+    assert.equal(await p.evaluate(() => BK.session.race.players[0].racer.id === BK.app.online.mine().racer), true);
+  }
+  await screenshot(first, 'friends-racing');
   for (const p of [phone, first, second]) await p.context().close();
   pages.clear();
   console.log('PASS  multiple guests pick racers, see progress, and join from pause');

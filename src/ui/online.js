@@ -339,7 +339,9 @@ export class Online {
       if (m.waitingForUpdate) this.app.menuNotice('Another player is updating. Try again shortly.');
     });
     conn.on('solo', m => {
-      if (conn !== this.conn || this.room?.code !== m.code || !this.alone() || this.solo) return;
+      // The server checked the roster under the room lock. A disconnected seat
+      // may have become reclaimable just after our last snapshot.
+      if (conn !== this.conn || this.room?.code !== m.code || !this.room.unified || this.room.watching || this.solo) return;
       this.solo = true;
       this.startSolo(m.trackId);
     });
@@ -389,7 +391,13 @@ export class Online {
     conn.on('watchMove', m => {
       if (conn !== this.conn || this.asked !== 'watch' || this.room || this.updating || this.followCode == null || (this.followCode && this.followCode !== m.code)) return;
       if (!ROOM_RE.test(m.code) || !/^[0-9a-f]{14}$/.test(m.race)) { this._err('version'); return; }
-      this._old(m.race, '/v/' + m.race + '/', m.code);
+      // A race invitation temporarily watches, but across a version change
+      // it must still follow the invite (including its shared-screen hint).
+      if (this.pendingSeat?.queue) {
+        this.asked = null;
+        this.joining = m.code;
+        this._old(m.race, '/v/' + m.race + '/');
+      } else this._old(m.race, '/v/' + m.race + '/', m.code);
     });
   }
 
@@ -710,11 +718,12 @@ export class Online {
       track pick and the results in the place those screens keep for it (noteAt); while watching, below the banner.
       The lobby and the racer picker show who is there themselves. */
   tell(id, what) {
-    const words = () => [h('b', {}, this.nameOf(id)), ' ' + what], s = this.app.session, M = this.menus;
+    const words = () => id ? [h('b', {}, this.nameOf(id)), ' ' + what] : [what];
+    const s = this.app.session, M = this.menus, key = id || 'waiting';
     if ((this.inRace() || this.solo) && s && !s.reported && s.huds.length && s.phase !== 'intro' && !M.visible) {
       for (const hud of s.huds) {
-        for (const old of [...hud.$.feed.children]) if (old.dataset.who === id) old.remove();   // "is back" takes the place of "is reconnecting"
-        const row = hud.feed('', NOTE_MS); row.dataset.who = id; row.append(...words());
+        for (const old of [...hud.$.feed.children]) if (old.dataset.who === key) old.remove();   // "is back" takes the place of "is reconnecting"
+        const row = hud.feed('', NOTE_MS); row.dataset.who = key; row.append(...words());
       }
       return;
     }
@@ -736,9 +745,9 @@ export class Online {
           this.tell(m.id, m.displayOnly ? 'joined the room' : 'is ready to race');
       }
     }
-    if (room.queuedCount > (prev.queuedCount || 0) && this.inRace() && !room.watching) {
+    if (room.queuedCount > (prev.queuedCount || 0) && (this.solo || this.inRace()) && !room.watching) {
       const n = room.queuedCount;
-      for (const hud of this.app.session.huds) hud.feed(n === 1 ? 'A friend is waiting to race' : n + ' friends are waiting to race', NOTE_MS);
+      this.tell(null, n === 1 ? 'A friend is waiting to race' : n + ' friends are waiting to race');
     }
     for (const { id } of prev.members) if (id !== this.you && !here.has(id)) { clearTimeout(gone.get(id)); gone.set(id, 'left'); this.tell(id, 'left'); }
     for (const { id, connected } of room.members) {
@@ -1072,7 +1081,7 @@ export class Online {
 
   alone() {
     const r = this.room;
-    return !!(r?.unified && !r.watching && !r.watchers && r.members.length === 1 && this.mine()?.racer);
+    return !!(r?.unified && !r.watching && !r.watchers && this.mine()?.racer && r.members.every(m => m.id === this.you || m.reclaimable));
   }
 
   // Keep the invitation live through track selection. The server checks who actually

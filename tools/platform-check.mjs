@@ -1140,11 +1140,14 @@ async function menubarCases() {
   await choose(page, 'create');
   ok((await at(page)) === 'privateRoom:vs', 'Race with Friends opens Players for a new quick race');
   await page.evaluate(() => BK.app.menus.reset('main'));
+  await page.waitForFunction(() => !BK.app.wipe?.active);
   await choose(page, 'quick');
+  await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'racers' && !BK.app.wipe?.active);
   await page.evaluate(() => { window.__lineup = BK.app.flow; });
   await choose(page, 'create');
   ok((await at(page)) === 'privateRoom:vs' && await page.evaluate(() => BK.app.flow === window.__lineup), 'adding friends from the racer picker keeps the lineup');
   await page.evaluate(() => BK.app.menus.reset('main'));
+  await page.waitForFunction(() => !BK.app.wipe?.active);
   // Drive the real Online screens with a local, already connected player. No messages leave this test.
   await page.evaluate(async () => {
     const A = BK.app, O = A.online = new (await import('/src/ui/online.js')).Online(A);

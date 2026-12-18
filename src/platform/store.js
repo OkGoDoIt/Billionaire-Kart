@@ -44,9 +44,10 @@ const better = (a, b) => globalThis.BKSaveMerge.better(a, b);
 /** A later stamp than any this page has used for the key, so consecutive writes always chain. */
 const stampAfter = (stamps, key) => Math.max(Date.now(), (stamps[key] || 0) + 1);
 const send = (key, value, at, base) => notify('store.set', { key, value, at, base });
-/** Of two ghosts (time-trial best runs), the faster; a tie goes to `tie`. */
+/** Prefer a playable ghost to a damaged one, then the faster time. As in
+    Save.ghost, older runs need no sample interval. A tie goes to `tie`. */
 const faster = (a, b, tie) => {
-  const ta = Number.isFinite(a?.time) ? a.time : Infinity, tb = Number.isFinite(b?.time) ? b.time : Infinity;
+  const ta = isGhost(a, true) ? a.time : Infinity, tb = isGhost(b, true) ? b.time : Infinity;
   return ta < tb ? a : tb < ta ? b : tie;
 };
 
@@ -223,7 +224,7 @@ export function importMoved(game, packed, known = {}) {
   if (!game) return out;
   if (theirs) { game.data = mergedWith(game, theirs); game.write(); }
   for (const [key, value] of ghosts) {
-    if (parse(get(key))) continue;   // a ghost already here stays
+    if (isGhost(parse(get(key)), true)) continue;   // a playable ghost already here stays
     put(key, value); mirrorSet(key, value);
   }
   return out;
@@ -234,6 +235,6 @@ export function movedChanges(game, packed, known = {}) {
   if (!game || typeof globalThis.BKSaveMerge?.better !== 'function') return false;
   const read = readMoved(packed, known);
   if (!read) return false;
-  if (read.ghosts.some(([key]) => !parse(get(key)))) return true;
+  if (read.ghosts.some(([key]) => !isGhost(parse(get(key)), true))) return true;
   return !!read.theirs && canonical(mergedWith(game, read.theirs)) !== canonical(game.data);
 }

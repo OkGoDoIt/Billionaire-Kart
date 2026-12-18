@@ -119,6 +119,7 @@
   color:white; background:var(--ink); font:400 max(10px,.68em)/1 var(--display); text-align:center;
 }
 .pr-pane > span { flex:1; min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
+.pr-roster.measuring .pr-pane strong { min-width:min-content; overflow-wrap:normal; }
 .pr-pane strong { display:block; font:400 1em/1.06 var(--display); padding-top:.16em; }
 .pr-pane small { display:block; color:#233152; font-size:max(12px,.77em); margin-top:.23em; }
 .pr-pane small i { font-style:normal; display:inline-flex; gap:.32em; align-items:center; vertical-align:bottom; }
@@ -352,7 +353,7 @@ button.pr-pane:active, .near-race:active {
    proportions while reducing the scale within the space left for the list. */
 @media (orientation:landscape) and (min-width:740px) {
   .pr-viewport { container-type:size; --base-unit:var(--u); }
-  .pr-roster.dense { --u:min(var(--base-unit),max(6.8px,3cqh)); }
+  .pr-roster.dense { --u:min(var(--base-unit),max(6.8px,2.7cqh)); }
 }
 /* Fit the character beside the name only if both fit on one line. */
 .pr-roster.dense:not(.fold) .away .pr-pane:not(.reconnecting) span { display:flex; align-items:baseline; gap:.78em; }
@@ -470,6 +471,12 @@ button.pr-pane:active, .near-race:active {
 .pr-roster:not(.strip) .pr-singles:not(.wide) > .pr-open span { font-size:1.18em; }
 .pr-roster.snug .pr-singles { gap:max(6px,var(--u) * .88); }
 .pr-roster.compact .pr-singles .pr-pane { --portrait:max(30px,var(--u) * 4); min-height:max(48px,var(--u) * 6.6); }
+@media (orientation:portrait) {
+  .pr-roster.compact .pr-singles .pr-pane, .pr-roster.compact .pr-panes:not(.away) .pr-pane:only-child {
+    --gap:max(10px,var(--u) * 1.6); --inset:max(4px,var(--u) * .72);
+    padding-inline:var(--inset); font-size:max(12px,var(--u) * 1.9);
+  }
+}
 /* Three independent drivers and the next seat make a square. Prefer
    the grid when each pass has room, or before shrinking to fit a request. */
 .pr-singles.wide, .pr-roster.strip .pr-singles:has(> .pr-pane:nth-child(3)) { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -493,7 +500,7 @@ button.pr-pane:active, .near-race:active {
   }
 }
 @media (max-height:360px) and (orientation:landscape), (max-width:365px) and (orientation:portrait) {
-  .pr-singles .pr-pane { --portrait:30px; --gap:13px; font-size:14px; min-height:50px; }
+  .pr-singles .pr-pane { --portrait:30px; --gap:11px; font-size:13px; min-height:50px; padding-right:6px; }
   .pr-panes > .pr-open:nth-child(3), .pr-singles + .pr-open { padding-block:.25em; font-size:13px; margin-top:0; }
   .pr-roster.compact .pr-singles .pr-pane { --portrait:26px; --gap:10px; font-size:12px; min-height:44px; padding:5px 4px; }
   .pr-roster.dense .pr-singles .pr-pane { padding-block:2px; }

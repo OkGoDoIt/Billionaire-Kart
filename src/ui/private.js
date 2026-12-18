@@ -183,10 +183,15 @@ export function groupScreen(M, { guest = false } = {}) {
     roster.style.removeProperty('--room-gap');
     const topBefore = roster.scrollTop;
     roster.classList.remove(...steps, 'overflowing');
+    // A card can fit vertically only because a long word was broken.
+    // Try the next arrangement before resorting to that for a nickname.
+    const names = [...roster.querySelectorAll('.pr-pane strong')];
+    roster.classList.add('measuring');
     for (const step of steps) {
-      if (remaining() <= 1) break;
+      if (remaining() <= 1 && names.every(n => n.getBoundingClientRect().width <= n.parentElement.getBoundingClientRect().width)) break;
       roster.classList.add(step);
     }
+    roster.classList.remove('measuring');
     // Once scrolling is necessary, give the names and faces their space back.
     if (remaining() > 1) {
       roster.classList.remove('dense', 'fold');

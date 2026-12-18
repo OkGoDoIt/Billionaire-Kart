@@ -164,6 +164,33 @@ for (const size of SIZES) {
     await list.hover(); await page.mouse.wheel(0,500); await page.waitForTimeout(450);
     if (!await atBottom()) fails.push('Players: wheel never reached the last racer');
     log.push('Players: D-pad, keyboard, and scroll wheel exercised');
+
+    // With the request resolved and three people driving independently,
+    // spare height should not let the larger type split a word in half.
+    await page.evaluate(() => {
+      const A = BK.app, O = A.online;
+      O.near.knock({ id:'friend', status:'accepted' });
+      O.room.members = O.room.members.slice(0,3).map(m => ({ ...m, screen:m.id, kind:'phone' }));
+      ['Corporate Billionaire #9999', 'Self-Made Billionaire #9999', 'Leveraged Billionaire #9999']
+        .forEach((name,i) => O.names.set(i+1,{name}));
+      A.menus.open('privateRoom', {guest:true}, {replace:true});
+    });
+    await page.waitForTimeout(500);
+    if (opt.shots) await page.screenshot({path:join(opt.shots,'players-preset.png')});
+    const whole = await list.evaluate(el => {
+      const names = [...el.querySelectorAll('.pr-pane strong')];
+      return names.length === 3 && el.scrollHeight <= el.clientHeight + 1 && names.every(e => {
+        const r = document.createRange();
+        r.selectNodeContents(e.firstChild);
+        for (const word of e.textContent.matchAll(/[a-z]+/gi)) {
+          r.setStart(e.firstChild, word.index);
+          r.setEnd(e.firstChild, word.index + word[0].length);
+          if (r.getClientRects().length > 1) return false;
+        }
+        return true;
+      });
+    });
+    if (!whole) fails.push('Players: long preset names break inside a word or require scrolling');
   }
   if (errors.length) fails.push(`${sizeName}: page errors: ${[...new Set(errors)].join(' | ')}`);
   await ctx.close();

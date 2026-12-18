@@ -166,7 +166,7 @@ public sealed class EraseTests(TestApp app)
         Assert.NotEqual(leaver.Id, afresh.Id);
 
         // The admin sees the races still, and can do the same for someone who wrote in.
-        var admin = await AdminTests.SignedIn(app);
+        var admin = await app.Admin;
         Assert.Contains("Deleted player", await admin.GetStringAsync("/admin/races"));
         var token = Regex.Match(await admin.GetStringAsync("/admin/players"), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
         var asked = await admin.PostAsync("/admin/players?handler=Delete", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = keeper.Id.ToString(), ["__RequestVerificationToken"] = token }));

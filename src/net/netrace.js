@@ -79,7 +79,7 @@ export class NetRace {
       const s = this.slots[k.slot];
       k.human = s.member != null;
       if (k.human) race.humans.push(k);
-      k.isPlayer = s.member === me;                 // local players only: the view and HUD are for them
+      k.isPlayer = k.human && (s.device ?? s.member) === me;   // control belongs to the device, even when another device temporarily steps the kart
       if (!k.isPlayer) k.playerIndex = -1;
       if (k.human && !k.isPlayer) k.ai = null;
       k.puppet = true;
@@ -102,11 +102,32 @@ export class NetRace {
     } else for (const k of race.karts) if (this.slots[k.slot].owner === me) this._adopt(k, true);
     this.off = [
       conn.on('pong', m => { this.answered = m.c; }),
-      conn.on('welcome', () => { this.asked = null; }),   // a new connection: what was asked on the old one may be lost
+      conn.on('welcome', () => { this.asked = null; this.sentScreen = false; }),   // a new connection: what was asked on the old one may be lost
       conn.on('snap', b => this._snap(b)),
       conn.on('ev', m => this.inbox.push(m)),
       conn.on('room', m => this._roomArrived(m.room)),
     ];
+  }
+
+  /** A shared keyboard, pads, and touch all use this connection. Keep seats in lobby order even
+      when a cup changes the starting grid. A remote phone on our screen keeps its own input. */
+  static localSlots(room, me) {
+    const mine = room.race.slots.filter(s => s.member != null && (s.device ?? s.member) === me);
+    const order = room.members?.map(m => m.id);
+    return mine.sort((a, b) => order ? order.indexOf(a.member) - order.indexOf(b.member) : a.slot - b.slot);
+  }
+
+  /** The racing views on this device. A screen may show phones only, even with no driver of
+      its own. A controller keeps its own camera for 'Show race here' and display failures. */
+  static screenSlots(room, me) {
+    const local = NetRace.localSlots(room, me);
+    if (!me || room.public || room.members?.find(m => m.id === me)?.screen !== me) return local;
+    // A reconnecting phone with a place on the grid keeps its pane, even if this display reloads.
+    const showing = room.members.filter(m => m.screen === me && (room.unified || m.connected) && !m.displayOnly)
+      .map(m => room.race.slots.find(s => s.member === m.id)).filter(Boolean);
+    if (room.unified && local.every(s => showing.includes(s))) return showing.slice(0, 4);
+    // Older rooms always put their host first.
+    return [...local, ...showing.filter(s => !local.includes(s))].slice(0, 4);
   }
 
   /** Race entries for a room, in slot (grid) order. Every device builds the same field: humans are
@@ -115,11 +136,13 @@ export class NetRace {
   static entries(room, me, racerById) {
     const level = room.rules?.level || 'normal';
     const slots = room.race.slots.slice().sort((a, b) => a.slot - b.slot);
-    let local = 0, remote = slots.filter(s => s.member != null && s.member === me).length;
+    const local = NetRace.localSlots(room, me).map(s => s.slot);
+    let remote = local.length;
     return slots.map(s => {
       const racer = racerById[s.racer];
       if (s.member == null) return { racer, player: -1, level: s.level || level };
-      return { racer, player: s.member === me ? local++ : remote++, assist: {} };
+      const player = local.indexOf(s.slot);
+      return { racer, player: player >= 0 ? player : remote++, assist: {} };
     });
   }
   /** Options for new Race(...) from a room. getTrack: the track registry's getTrack. */
@@ -273,7 +296,7 @@ export class NetRace {
   /** Called on arrival (not in pre): snapshots that follow an ownership change belong to the new owner. */
   _roomArrived(room) {
     if (room?.race && room.race.n === this.raceN) {
-      for (const s of room.race.slots) if (s.slot < this.heard.length && this.heard[s.slot] !== s.owner) { this.fresh[s.slot] = true; this.heard[s.slot] = s.owner; if (s.member === this.me) this.takenAt = this.conn.now(); }
+      for (const s of room.race.slots) if (s.slot < this.heard.length && this.heard[s.slot] !== s.owner) { this.fresh[s.slot] = true; this.heard[s.slot] = s.owner; if (this.race.karts[s.slot].isPlayer) this.takenAt = this.conn.now(); }
       // a device that drives nothing now was late because it stopped: if it comes back, that says nothing about its link
       for (const id of this.lag.keys()) if (!this.heard.includes(id)) this.lag.delete(id);
     }
@@ -301,7 +324,12 @@ export class NetRace {
     const race = this.race, listed = [];
     for (const f of [...list].sort((a, b) => a.rank - b.rank)) {
       const k = race.karts[f.slot]; if (!k) continue;
-      if (!k.finished) { k.finished = true; k.endDrift(false); k.emit('finish', f.rank); race.emit('finish', k); }
+      if (!k.finished) {
+        k.finished = true; k.endDrift(false); k.emit('finish', f.rank);
+        // A rejoining device can regain the kart in this very step. Show the finish
+        // locally, but never send a server-confirmed finish back as another result.
+        race.events.push({ type: 'finish', data: k, net: 1 });
+      }
       k.finishRank = f.rank; k.finishTime = f.time; k.rank = f.rank;
       listed.push(k);
     }
@@ -419,17 +447,24 @@ export class NetRace {
 
   /** Back and caught up, with this device's kart still in other hands: ask for it, once its driver has been heard from. */
   _claim() {
-    const s = this.slots.find(s => s.member === this.me), now = this.conn.now();
-    // a kart that finished here while the server could not be heard is brought home by whoever has it
-    if (!s || this.ended || this.race.karts[s.slot].finished || this.heard[s.slot] === this.me || !this.pp[s.slot].raw || now - this.claimedAt < CLAIM_MS) return;
-    if (this.fresh[s.slot] && now - this.takenAt < CLAIM_MS) return;   // what is shown is still this device's own old copy
+    const now = this.conn.now();
+    if (this.ended || now - this.claimedAt < CLAIM_MS) return;
+    // One ping reclaims the entire device. Do not let a finished first driver strand a teammate,
+    // or reclaim a kart still showing its own old copy before the stand-in's snapshot arrives.
+    let missing = false;
+    for (const k of this.race.players) {
+      if (k.finished || this.heard[k.slot] === this.me) continue;
+      if (!this.pp[k.slot].raw || (this.fresh[k.slot] && now - this.takenAt < CLAIM_MS)) return;
+      missing = true;
+    }
+    if (!missing) return;
     this.claimedAt = now; this.conn.ping(true);
   }
 
   _adopt(k, initial = false) {
     k.puppet = false; this.mine.add(k.slot);
     const s = this.slots[k.slot];
-    if (s.member === this.me) k.ai = null;
+    if (k.isPlayer) k.ai = null;
     else if (s.member != null) k.ai = k.heldAi || (k.heldAi = new AIDriver(k, s.level || this.room.rules?.level || 'normal', makeRng(((this.room.race.seed | 0) ^ (k.slot * 7919)) >>> 0 || 1)));
     if (initial) return;
     // carry on from the puppet exactly where it is on this screen, with its last known velocity
@@ -629,6 +664,7 @@ export class NetRace {
   /** Kart events the view and audio expect, read off the change between two samples. */
   _events(k, d, p) {
     if (!p) return;
+    if (this.shared?.has(k) && !k.finished && d.lap > p.lap && d.lap > 1 && d.lap <= this.race.laps) k.emit('lap', d.lap);
     if (d.drifting && !p.drifting) k.emit('driftStart', d.driftDir);
     if (d.drifting && d.driftTier > p.driftTier) k.emit('driftTier', d.driftTier);
     if (p.drifting && !d.drifting && p.driftTier > 0 && d.boostKind === 'mini') k.emit('miniTurbo', p.driftTier);

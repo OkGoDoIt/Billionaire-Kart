@@ -27,7 +27,9 @@ export function webSocketTransport(url, protocols) {
     const ws = new WebSocket(url, protocols);
     ws.binaryType = 'arraybuffer';
     const t = {
-      send: d => ws.send(d), close: () => ws.close(),
+      // The socket can start closing between a welcome and its scheduled
+      // pings. A browser discards writes in this window and logs an error.
+      send: d => { if (t.open) ws.send(d); }, close: () => ws.close(),
       onopen: null, onmessage: null, onclose: null,
       get open() { return ws.readyState === 1; },
     };

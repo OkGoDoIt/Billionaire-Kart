@@ -3,6 +3,7 @@
 <!-- What the Mac app may do, and no more:
        app-sandbox            the Mac App Store asks for it
        network.client         online races and the statistics; without it a web view stays empty, even offline
+       network.server         Game Center in a sandboxed Mac app
        files.downloads        Save picture puts the result in Downloads, with no dialog
        game-center            achievements and the Time Trial boards
        associated-domains     a room or result link on the game's site opens the app
@@ -16,6 +17,8 @@
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
 	<true/>
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>

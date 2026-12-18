@@ -45,7 +45,6 @@
 
   /* players: two by two */
   .cards.four { grid-template-columns: repeat(2, 1fr); margin-top: calc(var(--u) * 3); }
-  .pcount { padding: calc(var(--u) * 6) 0; }
 
   /* racer select: header, the turntable, who this is, then everyone. All of it fits the visible height, Safari's toolbars
      included: the portraits get first claim on the room under the card (up to 10u square, or the width allows), the
@@ -257,9 +256,12 @@
   .hud.hud-solo:not(.hud-after) .hud-talk div > span { font-size: max(14px, 4 * var(--u)); }
   /* A rival can speak in the empty item's space, clear of the start lights. */
   .hud.hud-solo:not(.hud-after):has(.hud-talk.show) .hud-item:not(.has,.rolling) { visibility: hidden; }
+  /* Ignore the hidden warm-up items during the private countdown. The view switch needs the next row. */
+  .hud.hud-solo.ol-grid:not(.hud-after) > .hud-talk,
   .hud.hud-solo:not(.hud-after):not(:has(.hud-item.has,.hud-item.rolling)) .hud-talk { grid-area: 2 / 1 / 3 / 3; max-width: 100%; margin-top: 0; }
   .hud.hud-solo:not(.hud-after) .hud-banner { grid-area: 5 / 1 / 6 / -1; position: relative; max-width: 100%; top: 50%; left: 50%; margin-top: 6px; }
   .hud.hud-solo:not(.hud-after) .hud-banner:is(.count,.go) { grid-area: auto; position: absolute; top: var(--banner-y); margin: 0; }
+  .hud.hud-solo.ol-grid:not(.hud-after) .hud-banner:is(.count,.go) { top: max(var(--banner-y), var(--below-heading, 0px)); }
   .hud.hud-solo:not(.hud-after) .hud-wrong { grid-area: 6 / 1 / 7 / -1; justify-self: center; transform: none; margin-top: 8px; }
   .hud.hud-solo:not(.hud-after) .hint-card { font-size: max(13px, 3.5 * var(--u)); max-width: 85%; }
   .hud.hud-solo:not(.hud-after).hud-trial .trial-clock { grid-area: 1 / 1 / 2 / 3; position: relative; inset: auto; justify-items: start; }

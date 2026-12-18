@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace BillionaireKart.Server.Rooms;
 
 /// <summary>What a kept version of the game has in it: the site's newer tracks and racers are not among them.</summary>
-public sealed record KeptVersion(IReadOnlySet<string> Tracks, IReadOnlySet<string> Racers);
+public sealed record KeptVersion(IReadOnlySet<string> Tracks, IReadOnlySet<string> Racers, bool PrivatePlay);
 
 /// <summary>
 /// The race versions the site has (docs/native/offline-updates.md): the one it serves now, and the ones it keeps for the
@@ -78,7 +78,8 @@ public sealed partial class RaceVersion(IConfiguration config, IHostEnvironment 
             if (Named(dir.FullName) != dir.Name || !File.Exists(Path.Combine(dir.FullName, "index.html"))) continue;
             IReadOnlySet<string> Names(string sub, string ext) => Directory.Exists(Path.Combine(dir.FullName, sub))
                 ? Directory.EnumerateFiles(Path.Combine(dir.FullName, sub), "*" + ext).Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet() : new HashSet<string>();
-            var has = new KeptVersion(Names("src/tracks", ".js"), Names("assets/portraits", ".webp"));
+            var has = new KeptVersion(Names("src/tracks", ".js"), Names("assets/portraits", ".webp"),
+                File.Exists(Path.Combine(dir.FullName, "src", "ui", "private.js")));
             if (has.Tracks.Count > 0 && has.Racers.Count > 0) kept[dir.Name] = has;
         }
         return kept;

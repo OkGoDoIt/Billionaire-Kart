@@ -175,6 +175,10 @@
       ["name: 'WeWork Memorial'", "name: 'WeWere Memorial'"],
       ["'WEWORK MEMORIAL'", "'WEWERE MEMORIAL'"]
     ],
+    "src/ui/private.js": [
+      ["(/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet')", "'tablet'"],
+      ["/Mac/.test(navigator.platform) ? 'Mac' : 'PC'", "'computer'"]
+    ],
     "src/ui/online.js": [
       ["'Google Play'", "''"]
     ],

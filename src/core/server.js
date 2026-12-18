@@ -103,6 +103,8 @@ async function session(ms) {
 export const ROOM_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}$/;
 /** The room an address names, as ?room=BCDF or as a party code (?c=000-443, party-code.js), or ''. */
 export const roomIn = q => { const room = (q.get('room') || '').trim().toUpperCase(); return ROOM_RE.test(room) ? room : readParty(q.get('c'))?.room || ''; };
+/** Only a generated screen label can suggest where to show a scanned kart. */
+export const screenIn = q => { const label = q.get('screen'); return label && /^[A-Za-z0-9 ]{1,40}$/.test(label) ? label : null; };
 /** How a link came about, where its address says so: Game Center's invitations carry the activity they are for (?a=). */
 export const howIn = q => (q.get('a') === 'bk.activity.friends' ? 'gamecenter' : undefined);
 /** The room an address or a scanned code names: https://…/r/BCDF (what Share sends), or one that roomIn reads. Any site's: the
@@ -111,7 +113,7 @@ export function roomOf(url) {
   try { const u = new URL(url), m = /^\/r\/([^/]+)\/?$/.exec(u.pathname), code = m ? m[1].toUpperCase() : ''; return ROOM_RE.test(code) ? code : roomIn(u.searchParams); } catch { return ''; }
 }
 /** Every place a ?go= link can name; src/platform/go.js opens them. 'create' is the website's word for 'friends'. */
-const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
+const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'items', 'options', 'records', 'pair', 'friends', 'find', 'join', 'online', 'create', 'menu'];
 /** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
     a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
     Apple's Games app began (?c=) is a room to open. { go, room, watch, party, how, track, cc } or null. */
@@ -125,11 +127,12 @@ export function goLink(q) {
     const watch = q.get('watch');
     return { go, ...(keptAt && P.mode === 'web' && ROOM_RE.test(watch) && { watch }) };
   }
-  return { go, ...(room && { room }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
+  const screen = room && screenIn(q);
+  return { go, ...(room && { room }), ...(screen && { screen }), ...(party && ['friends', 'create'].includes(go) && { party, ...(how && { how }) }),
     ...(go === 'trial' && /^[a-z0-9-]{1,60}$/.test(track) && { track }), ...(go === 'trial' && [50, 100, 150, 200].includes(cc) && { cc }) };
 }
 /** The address goLink reads. */
-export const goQuery = ({ go, room, party, watch } = {}) => '?' + new URLSearchParams(watch ? { go: 'online', watch } : { go: go || 'online', ...(room && { room }), ...(party && { c: party }) });
+export const goQuery = ({ go, room, screen, party, watch } = {}) => '?' + new URLSearchParams(watch ? { go: 'online', watch } : { go: go || 'online', ...(room && { room }), ...(room && screen && { screen }), ...(party && { c: party }) });
 
 /** A kept version keeps its way back into the room in the address, so a reload carries on there. */
 export const keepAddress = (room, watch) => { if (keptAt) history.replaceState(history.state, '', keptAt + goQuery({ room, watch })); };

@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.UiModeManager
+import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var haptics: Haptics
     private lateinit var pads: Pads
     private lateinit var share: Share
+    private lateinit var qr: QrPicker
     private lateinit var device: DeviceInfo
     private lateinit var problems: ProblemLog
     private lateinit var power: Power
@@ -104,7 +106,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private lateinit var rooms: RoomKeeper
     private lateinit var shortcuts: Shortcuts
     private lateinit var edition: Distribution
-    private lateinit var cameraAsk: ActivityResultLauncher<String>
+    private lateinit var cameraAsk: ActivityResultLauncher<Array<String>>
     private lateinit var noticesAsk: ActivityResultLauncher<String>
     private var webView: WebView? = null
     /** Reload, on its screen while the load controller is stopped after repeated crashes (amendment 4). */
@@ -168,7 +170,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         splash.setKeepOnScreenCondition { keepSplash }
         super.onCreate(savedInstanceState)
         cfg = ShellConfig.from(intent)
-        cameraAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> cameraAnswered(granted) }
+        // An interrupted permission dialog returns an empty result, distinct from an actual refusal.
+        cameraAsk = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            cameraAnswered(it[Manifest.permission.CAMERA])
+        }
         noticesAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Log.i(TAG, "notices ${if (it) "allowed" else "not allowed"}") }
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -203,6 +208,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         pads = Pads(this, BuildConfig.DEBUG) { table -> if (webView != null) bridge.event("pads.changed", table) }
         pads.start()
         share = Share(this, BuildConfig.DEBUG)
+        qr = QrPicker(this) { foreground && !destroyed }
         rooms = RoomKeeper(applicationContext)
         // Capture this before onStart cancels the room notices. A launcher restart after Android reclaimed
         // the process can lack both a saved activity and the WebView's last localStorage write.
@@ -387,6 +393,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             committed = true
             scanning = false
             denyCamera("new page")
+            qr.discard()
             screenDefaults()
             Log.i(TAG, "page committed: $currentOrigin")
         }
@@ -433,6 +440,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             // The dead page's race settings go with it: free to turn, may sleep, no gesture strips, no camera ask.
             scanning = false
             denyCamera("renderer gone")
+            qr.discard()
             screenDefaults()
             race.stop()
             race.newView()
@@ -507,7 +515,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private fun caps(): JSONArray {
         val caps = JSONArray().put("store").put("insets").put("motionGranted").put("links").put("keepAwake").put("deviceInfo").put("problems")
         if (versions.enabled) caps.put("updates").put("updates.kept")
-        if (form != "tv") caps.put("openExternal").put("cameraAccess").put("share").put("chrome").put("firstName")
+        if (form != "tv") {
+            caps.put("openExternal").put("cameraAccess").put("share").put("chrome").put("firstName").put("qrPhoto")
+            if (edition.scanner != null) caps.put("qrSystem")
+        }
         if (form != "tv" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.put("saveImage")
         if (form == "phone" || form == "tablet") {
             caps.put("orientation")
@@ -591,6 +602,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 // Older game copies only reported the screen, without a scanning flag.
                 scanning = shell.lastScreen == "onlineJoin" && args.optBoolean("scanning", true)
                 if (!scanning) denyCamera("left the scanner")
+                if (shell.lastScreen != "onlineJoin" || scanning) qr.discard()
                 // over the network: other players, or phones that steer a race on the TV
                 networkRace = args.opt("mode") == "online" || form == "tv"
                 if (started) race.screen(shell.lastScreen, networkRace)
@@ -711,16 +723,24 @@ class MainActivity : ComponentActivity(), Bridge.Host {
                 if (args.has("url") && link == null) Log.w(TAG, "update.use ignored: not a game link")
                 else if (!shell.use { if (link != null) launchUrl = link }) Log.i(TAG, "update.use: no other version is ready")
             }
-            "camera.status", "camera.openSettings" -> {
-                if (form == "tv") return false
+            "camera.status", "camera.openSettings", "qr.photo", "qr.scan" -> {
+                if (form == "tv" || (cmd == "qr.scan" && edition.scanner == null)) return false
                 val reply = bridge.current ?: return true
                 when {
                     id == null -> {}
-                    args.length() != 0 || shell.lastScreen != "onlineJoin" || scanning ->
+                    args.length() != 0 || origin != currentOrigin || shell.lastScreen != "onlineJoin" || scanning ->
                         bridge.error(reply, id, "invalid", cmd)
-                    cmd == "camera.status" -> bridge.reply(reply, id, JSONObject().put("state", cameraState()))
-                    cameraState() != "denied" || !sideEffectAllowed(cmd) -> bridge.error(reply, id, "denied", cmd)
+                    cmd == "camera.status" -> cameraStatus { bridge.reply(reply, id, it) }
+                    askingCamera || !hasWindowFocus() || !sideEffectAllowed(cmd) ->
+                        bridge.error(reply, id, "denied", cmd)
+                    cmd == "qr.scan" && !mayDelegate(cameraState()) -> bridge.reply(reply, id, QrPicker.failed("unavailable"))
+                    cmd == "qr.photo" || cmd == "qr.scan" -> {
+                        val scanner = if (cmd == "qr.scan") edition.scanner else null
+                        qr.open(scanner) { bridge.reply(reply, id, it) }
+                    }
+                    cameraState() != "denied" -> bridge.error(reply, id, "denied", cmd)
                     else -> try {
+                        qr.discard()
                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                         bridge.reply(reply, id, JSONObject())
                     } catch (_: Exception) {
@@ -855,6 +875,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
             return
         }
         denyCamera("a newer request")
+        if (cameraState() == "restricted") return request.deny()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             Log.i(TAG, "camera granted to the join screen")
             request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
@@ -864,28 +885,45 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         if (askingCamera) return
         askingCamera = true
         Log.i(TAG, "camera: asking the player")
-        cameraAsk.launch(Manifest.permission.CAMERA)
+        try { cameraAsk.launch(arrayOf(Manifest.permission.CAMERA)) }
+        catch (_: ActivityNotFoundException) { cameraAnswered(null) }
     }
 
     // A false rationale flag can also mean "never asked". Only offer Settings after an actual refusal.
     private var cameraRefused = false
     private fun cameraState(): String {
         val permission = Manifest.permission.CAMERA
+        try {
+            if (packageManager.isPermissionRevokedByPolicy(permission, packageName) ||
+                getSystemService(DevicePolicyManager::class.java)?.getCameraDisabled(null) == true) return "restricted"
+        } catch (_: SecurityException) { return "unknown" }
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             cameraRefused = false
             return "granted"
         }
-        return when {
-            packageManager.isPermissionRevokedByPolicy(permission, packageName) -> "restricted"
-            !cameraRefused || shouldShowRequestPermissionRationale(permission) -> "prompt"
-            else -> "denied"
+        return if (!cameraRefused || shouldShowRequestPermissionRationale(permission)) "prompt" else "denied"
+    }
+
+    private fun mayDelegate(state: String) = !askingCamera && cameraRefused && (state == "prompt" || state == "denied")
+
+    private fun cameraStatus(reply: (JSONObject) -> Unit) {
+        val state = cameraState()
+        val scanner = edition.scanner
+        if (scanner == null || !mayDelegate(state)) return reply(JSONObject().put("state", state))
+        scanner.available { available ->
+            if (!destroyed) {
+                val now = cameraState()
+                val answer = JSONObject().put("state", now)
+                if (available && mayDelegate(now)) answer.put("scanner", true)
+                reply(answer)
+            }
         }
     }
 
-    private fun cameraAnswered(granted: Boolean) {
+    private fun cameraAnswered(granted: Boolean?) {
         askingCamera = false
-        cameraRefused = !granted
-        if (!granted) return denyCamera("the player said no")
+        cameraRefused = granted == false
+        if (granted != true) return denyCamera(if (cameraRefused) "the player said no" else "request interrupted")
         // The permission activity may deliver its answer just before onResume.
         if (foreground) finishCameraRequest()
     }
@@ -1053,6 +1091,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         super.onResume()
         foreground = true
         finishCameraRequest()
+        if (::qr.isInitialized) qr.resume()
         if (::power.isInitialized) power.resumed()
         if (::shell.isInitialized && shell.onMenu) edition.screen()
         if (askForNotices) {
@@ -1118,6 +1157,7 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     override fun onDestroy() {
         destroyed = true
         if (::share.isInitialized) share.close()
+        if (::qr.isInitialized) qr.discard()
         if (::device.isInitialized) device.close()
         pendingCamera = null
         networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }

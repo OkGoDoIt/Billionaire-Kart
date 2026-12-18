@@ -124,12 +124,16 @@ export class Phones {
     // store: the phone's page is the website's, and this tells it to show the App Store edition's pictures
     if (on) this.relay.text({ t: 'fx', seat: i, m: { roster: RACERS.map(r => [r.id, r.name, hex(r.color)]), rolls: ROULETTE.map(id => ITEMS[id].img), store: P.edition === 'store' || undefined } });
     if (known) return;
-    track('pad_join', { pad: this.code, seat: i });
-    this.gone.delete(s.device); this.touchedAt = this.clock;
     const A = this.app, f = A.flow, at = f.devices?.indexOf(s.device) ?? -1;
     s.guest = at < 0 && !!f.raced && !A.online?.room && !A.padsLost.length && (!this._alone() || this._driverHere());
-    s.racer = (at >= 0 && f.racers?.[at]) || this.freeRacer();   // a place given up mid-race, and taken by the next phone: that kart
-    if (at >= 0 || (f.devices?.[0] === 'any' && !s.guest) || A.menus.screen?.spec.name === 'pair') s.chosen = true;
+    // A remembered code can outlive the last available kart in a humans-only cup.
+    // Joining a saved cup or replacing a lost controller takes over an existing seat.
+    const seat = at >= 0 ? at : A.padsLost[0] ?? (A.menus.screen?.spec?.name === 'join' ? f.devices?.indexOf(null) : -1);
+    s.racer = f.racers?.[seat] || this.freeRacer();
+    if (!s.racer) { this.seats[i] = null; this.relay.text({ t: 'drop', seat: i }); return; }
+    track('pad_join', { pad: this.code, seat: i });
+    this.gone.delete(s.device); this.touchedAt = this.clock;
+    if (at >= 0 || (f.devices?.[0] === 'any' && !s.guest) || A.menus.screen?.spec?.name === 'pair') s.chosen = true;
     A._padFound(s.device);   // a player whose controller is gone gets this phone
   }
   /** One player has this screen to themselves: whatever they hold drives. */
@@ -174,7 +178,15 @@ export class Phones {
   _said(s, m) {
     const A = this.app, g = this._picture(s);
     s.shown = ''; this.touchedAt = this.clock;
-    if (typeof m.name === 'string') { const name = tidy(m.name); if (name !== s.name) { s.name = name; this.onChange?.(this); } return; }
+    if (typeof m.name === 'string') {
+      const name = tidy(m.name);
+      if (name !== s.name) {
+        s.name = name;
+        A.online?.controllerRenamed?.(s.device);
+        this.onChange?.(this);
+      }
+      return;
+    }
     if (typeof m.racer === 'string' && RACER_BY_ID[m.racer] && !g.fixed && (!g.only || g.only.includes(m.racer)) && (g.phase === 'menu' || g.phase === 'done') && !this.taken(s.device)[m.racer]) {
       const i = this._player(s.device) - 1, from = A.flow.racers?.indexOf(m.racer) ?? -1, held = this.seats.find(q => q && q !== s && q.racer === m.racer);
       // somebody only started out with it: they get this one's in exchange
@@ -208,7 +220,7 @@ export class Phones {
     const A = this.app, f = A.flow, g = A.gp;
     if (!f.racers?.length || f.mode === 'timetrial') return;
     const here = this.seats.filter(s => s?.real), guests = here.filter(s => s.guest), alone = this._alone();
-    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any', handle: f.handles?.[i] }));
+    let list = f.racers.map((racer, i) => ({ racer, device: f.devices?.[i] || 'any', handle: f.handles?.[i], seat: f.privateSeats?.[i] ?? i }));
     const extra = alone ? guests : here;
     // the one player who had the screen alone needs a device of their own now
     if (alone && extra.length) {
@@ -222,6 +234,8 @@ export class Phones {
         if (g) for (const p of left) g.grid.push(p.racer);
         for (const s of extra) {
           if (stay.length >= 4 || stay.some(p => p.device === s.device)) continue;
+          // A late phone can only take over an existing kart in a cup.
+          if (g && !g.grid.length) break;
           if (g) { if (!g.grid.includes(s.racer)) s.racer = g.grid[0]; g.grid.splice(g.grid.indexOf(s.racer), 1); s.chosen = true; }
           stay.push({ racer: s.racer, device: s.device });
         }
@@ -232,6 +246,10 @@ export class Phones {
     if (f.handles) {
       const spare = f.handles.filter(h => !list.some(entry => entry.handle === h));
       f.handles = list.map(entry => entry.handle || spare.shift()).concat(spare);
+    }
+    if (f.privatePlay) {
+      const free = [0, 1, 2, 3].filter(i => !list.some(p => p.seat === i));
+      f.privateSeats = list.map(p => p.seat ?? free.shift());
     }
     delete f.joined; f.racers = list.map(p => p.racer); f.devices = list.length > 1 ? list.map(p => p.device) : ['any']; f.players = list.length;
   }
@@ -311,7 +329,8 @@ export class Phones {
   _pills(players) {
     for (const [p, pill] of this.pills) if (!players.includes(p) || !pill.isConnected) { pill.remove(); this.pills.delete(p); }
     for (const p of players) {
-      const hud = !this.pills.has(p) && this.app.session?.huds[p];
+      const session = this.app.session;
+      const hud = !this.pills.has(p) && session?.huds[session.playerPanes?.[p] ?? p];
       if (!hud) continue;
       const pill = Object.assign(document.createElement('div'), { className: 'pj-pill', textContent: `Reconnecting to ${this.app.playerName(p) || `Player ${p + 1}`}’s phone` });
       hud.root.append(pill); this.pills.set(p, pill);

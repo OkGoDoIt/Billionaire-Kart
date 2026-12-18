@@ -59,11 +59,10 @@ enum ServiceIds {
 }
 
 /// What this app has already told Game Center for the signed-in player (the reported-set of 3.6.12): an unlock once,
-/// progress only forward, and a score only when it beats the last one submitted.
+/// and progress only forward. Game Center itself keeps the best score across challenge attempts.
 struct ServiceLedger {
     private(set) var unlocked = Set<String>()
     private(set) var progress: [String: Double] = [:]
-    private(set) var best: [String: Int] = [:]
 
     /// Game Center's own record for the player, read at sign-in: web id to percent complete.
     mutating func seed(_ percents: [String: Double]) {
@@ -101,41 +100,7 @@ struct ServiceLedger {
         return true
     }
 
-    /// Lower is better.
-    mutating func shouldSubmit(_ board: String, _ score: Int) -> Bool {
-        if let b = best[board], b <= score { return false }
-        best[board] = score
-        return true
-    }
-    mutating func forgetScore(_ board: String, _ score: Int) { if best[board] == score { best[board] = nil } }
-
-    mutating func clearScores() { best.removeAll() }
     mutating func reset() { self = ServiceLedger() }
-}
-
-/// Time Trial bests that Game Center does not have yet: set while signed out, or refused. They are kept in a file and sent
-/// after the next sign-in. They belong to whoever was signed in last, or to the first player who is.
-struct UnsentScores: Codable, Equatable {
-    private(set) var player: String?
-    private(set) var scores: [String: Int] = [:]
-
-    /// Lower is better.
-    mutating func add(_ board: String, _ score: Int) { scores[board] = min(score, scores[board] ?? score) }
-    mutating func sent(_ board: String, _ score: Int) { if scores[board] == score { scores[board] = nil } }
-    mutating func signedIn(_ id: String) {
-        if let player, player != id { scores = [:] }
-        player = id
-    }
-
-    mutating func forget() { self = UnsentScores() }
-
-    static func read(_ file: URL) -> UnsentScores {
-        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(UnsentScores.self, from: $0) } ?? UnsentScores()
-    }
-    func write(_ file: URL) {
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        do { try JSONEncoder().encode(self).write(to: file, options: .atomic) } catch { BKLog.say("services: the unsent times were not kept (\((error as NSError).code))") }
-    }
 }
 
 /// Game Center (architecture 3.6.12, 7.2): sign-in at launch with its screen shown only on the title or main menu
@@ -157,26 +122,15 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     #if DEBUG
     private let fake: Bool
     var fakeRestrictions = GameRestrictions()
+    var onFakeScore: ((String, Int) -> Void)?
+    func fakeAccount(_ id: String?, loadingAchievements: Bool = false) {
+        guard fake else { return }
+        setSignedIn(false, player: nil)
+        if loadingAchievements { playerID = id }
+        else if let id { setSignedIn(true, player: id) }
+    }
     #endif
     private var ledger = ServiceLedger()
-    private lazy var unsentFile: URL? = {
-        #if DEBUG
-        if fake { return nil }
-        #endif
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("unsent-times.json")
-    }()
-    // A foreground retry can complete a whole set of boards together. Write
-    // snapshots in callback order, without making GameKit's UI wait for disk.
-    private let scoreWrites = DispatchQueue(label: "com.okgodoit.billionairekart.scores")
-    private lazy var unsent = unsentFile.map(UnsentScores.read) ?? UnsentScores() {
-        didSet {
-            guard unsent != oldValue, let unsentFile else { return }
-            scoreWrites.async { [unsent] in unsent.write(unsentFile) }
-        }
-    }
-    func finishWrites(in group: DispatchGroup) { scoreWrites.async(group: group) {} }
-    func flushScores() { scoreWrites.sync {} }
-
     /// Ignore replies from before a sign-out or erase even if the same player has signed back in.
     private var scoreSession = UUID()
     private let rooms: RoomWatch, invites: Invites
@@ -184,7 +138,7 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     /// `GameActivities`, where the system has them.
     private var activities: NSObject?
     private(set) var signedIn = false
-    /// Game Center's id for the signed-in player (`gamePlayerID`): another id is another player.
+    /// The authenticated player, including while the first achievement read is pending.
     private var playerID: String?
     /// Game Center's sign-in screen, waiting for the title or main menu.
     private var signInScreen: ScreenController?
@@ -229,10 +183,15 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         bridge.onNotice("achievement.progress", cap: "services.achievements", perSecond: 100) { [weak s] a in s?.progress(a) }
         bridge.onNotice("leaderboard.submit", cap: "services.leaderboards", perSecond: 5) { [weak s] a in s?.submit(a) }
         bridge.onNotice("services.forget", cap: "services.forget") { [weak s] _ in
-            s?.scoreSession = UUID()
-            s?.ledger.clearScores()
-            s?.unsent.forget()
-            s?.flushScores()   // erasure must outlast an immediate quit
+            guard let s else { return }
+            s.scoreSession = UUID()
+            #if DEBUG
+            if s.fake { return }
+            #endif
+            // A previous installation may still have a queue containing the Game Center ID.
+            // It is never replayed. Delete it along with the player's other online data.
+            let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("unsent-times.json"))
         }
         bridge.onRequest("services.show", cap: "services", sideEffect: true, gap: 0) { [weak s] a, reply in
             guard let s else { return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "gone"))) }
@@ -326,11 +285,14 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
             setSignedIn(false, player: nil)
         }
         BKLog.say("services: signed in to Game Center")
+        // Time trials can finish before GameKit returns the achievements. Record the
+        // authenticated account now, but keep achievement sync behind the preload.
+        playerID = id
         // Read what Game Center already holds first, so nothing earned before shows its banner again.
         GKAchievement.loadAchievements { [weak self] list, error in
             DispatchQueue.main.async {
                 // a later callback for another player has started its own read
-                guard let self, GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == id else { return }
+                guard let self, self.authenticatedPlayer == id else { return }
                 var percents: [String: Double] = [:]
                 for a in list ?? [] where a.identifier.hasPrefix("bk.ach.") {
                     percents[String(a.identifier.dropFirst("bk.ach.".count))] = a.percentComplete
@@ -369,10 +331,6 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         }
         signedIn = on
         playerID = on ? player : nil
-        if on, let player {
-            unsent.signedIn(player)
-            sendScores()
-        }
         updateAccessPoint()
         guard changed else { return }
         bridge?.send(event: "services.changed", data: statusData)
@@ -406,7 +364,6 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         refreshRestrictions()
         updateAccessPoint()
         presentSignInIfOnMenu()
-        sendScores()
         if #available(iOS 26.0, macOS 26.0, *), signedIn { activity?.load() }
     }
 
@@ -518,8 +475,8 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     }
 
     /// A change of account can happen before GameKit's callback reaches us.
-    private var currentPlayer: String? {
-        guard signedIn, let playerID else { return nil }
+    private var authenticatedPlayer: String? {
+        guard let playerID else { return nil }
         #if DEBUG
         if fake { return playerID }
         #endif
@@ -527,49 +484,24 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         return local.isAuthenticated && local.gamePlayerID == playerID ? playerID : nil
     }
 
+    private var currentPlayer: String? { signedIn ? authenticatedPlayer : nil }
+
     private func submit(_ a: [String: Any]) {
         guard let board = a.string("board", max: 100), let lid = ServiceIds.leaderboard(board), let value = a.number("value"),
               let score = ServiceIds.score(board: board, value: value) else {
             return BKLog.say("services: leaderboard.submit with bad arguments or an impossible time, dropped")
         }
-        // A challenge counts each attempt. Keep only the best unsent time for a retry.
-        if let player = currentPlayer {
-            unsent.signedIn(player)
-            if (ledger.best[board] ?? Int.max) <= score || (unsent.scores[board] ?? Int.max) < score {
-                if challengeBoards.contains(board) { send(board, lid, score, retry: false) }
-                return
-            }
-        }
-        unsent.add(board, score)
-        sendScores()
-    }
-
-    /// Retry on sign-in and return to the foreground. Skip a time that is in flight.
-    private func sendScores() {
-        guard let player = currentPlayer, player == unsent.player else { return }
-        for (board, score) in unsent.scores {
-            guard let lid = ServiceIds.leaderboard(board) else { unsent.sent(board, score); continue }
-            guard ledger.shouldSubmit(board, score) else { continue }
-            send(board, lid, score, retry: true)
-        }
-    }
-
-    private func send(_ board: String, _ lid: String, _ score: Int, retry: Bool) {
+        // Each board backs a challenge. A submission can consume an attempt, even on a
+        // later sign-in. GameKit handles offline delivery and tracks the personal best.
+        guard authenticatedPlayer != nil else { return }
         #if DEBUG
         if fake {
-            if retry { unsent.sent(board, score) }
+            onFakeScore?(lid, score)
             return BKLog.say("services: submit \(lid) \(score) hundredths [stand-in, not sent]")
         }
         #endif
-        let session = scoreSession
-        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { [weak self] error in
-            DispatchQueue.main.async {
-                guard let self, self.scoreSession == session, self.currentPlayer != nil else { return }
-                if let error {
-                    if retry { self.ledger.forgetScore(board, score) }
-                    BKLog.say("services: submit \(lid) failed (\((error as NSError).code))")
-                } else if retry { self.unsent.sent(board, score) }
-            }
+        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [lid]) { error in
+            if let error { BKLog.say("services: submit \(lid) failed (\((error as NSError).code))") }
         }
     }
 

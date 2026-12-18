@@ -64,7 +64,8 @@ export async function androidCases({ open, ok, posts, wait, toMain, clean, racin
   await page.evaluate(() => BK.app.menus.back());
 
   // Real taps: controller setup must be reachable even with no controller and no server.
-  await page.evaluate(() => { BK.app.flow = { mode: 'vs', players: 1, cc: 100 }; BK.app.menus.open('players'); });
+  await page.getByRole('button', { name: /^Quick Race/ }).tap();
+  await page.getByRole('button', { name: 'Add players' }).tap();
   await page.getByRole('button', { name: 'Connect a controller' }).tap();
   await page.evaluate(() => BK.app.menus.open('options'));
   await page.getByRole('button', { name: /^Sound output/ }).tap();

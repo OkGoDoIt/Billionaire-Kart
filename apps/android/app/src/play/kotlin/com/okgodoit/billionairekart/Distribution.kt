@@ -6,11 +6,11 @@ import org.json.JSONObject
 
 /**
  * The build for Google Play: the store updates it, so it never updates itself, neither the app nor the game in it.
- * Google's libraries belong in this flavor only (`playImplementation`), behind [GameServices] and [StorePieces]. They need
- * the ids of a Play Console account, and an app that Google Play installed; until then a debug build has stand-ins, and a
- * release build offers nothing.
+ * Only this flavor uses Google libraries. The scanner needs Play services but no game account.
+ * Game services and the other store features still use stand-ins in debug until Play Console setup.
  */
 class Distribution(private val activity: ComponentActivity, private val host: DistributionHost) {
+    val scanner: StorePieces.Scanner? = GoogleScanner(activity.applicationContext)
     private val pretend = BuildConfig.DEBUG && activity.intent.getBooleanExtra("bkFakePlayGames", false)
     private val services: GameServices? = if (pretend) FakeGameServices() else null
     private val pieces: StorePieces? = if (pretend) FakeStorePieces(activity.intent.getStringExtra("bkFakeReferrerRoom")) else null

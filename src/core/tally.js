@@ -66,6 +66,10 @@ function uuid() {
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 /** A code for a link (src/core/links.js): ten letters and digits, none easily taken for another. Null while nothing is recorded. */
 export const newCode = () => (on ? makeCode() : null);
+// Codes already visible in an invitation belong to the previous visit.
+const codeListeners = new Set();
+export function onCodesChanged(fn) { codeListeners.add(fn); return () => codeListeners.delete(fn); }
+function refreshCodes() { for (const fn of codeListeners) fn(); }
 function makeCode() {
   const b = new Uint8Array(10);
   try { crypto.getRandomValues(b); } catch { for (let i = 0; i < 10; i++) b[i] = Math.random() * 256; }
@@ -152,6 +156,7 @@ export function share(yes) {
   declined = !yes;
   try { if (yes) localStorage.removeItem(CHOICE); else localStorage.setItem(CHOICE, '0'); } catch { /* as above */ }
   try { if (yes) start(); else forget(); } catch { on = false; }
+  refreshCodes();
 }
 /** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
 function forget() {
@@ -523,6 +528,7 @@ export async function eraseVisitor(ask) {
   try { await ask(visitor); } catch (error) { if (ctx === visit) on = was; throw error; }
   eraseOnly = null;
   forget();
+  refreshCodes();
 }
 
 // An app can still have the player's saved switch after WebKit has emptied its localStorage.

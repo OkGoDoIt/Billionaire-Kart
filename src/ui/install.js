@@ -25,7 +25,7 @@
    does anyone playing in one of the game's own apps (src/platform/): the app is the installed game. */
 
 import { track } from '../core/tally.js';
-import { api } from '../core/server.js';
+import { api, roomIn, screenIn } from '../core/server.js';
 import P from '../platform/platform.js';
 
 const STORE_KEY = 'bk-install';
@@ -52,7 +52,10 @@ const server = (method, path, body) => api(path, { method, headers: body ? { 'Co
 /** Remember a room link for the installed game: cookie, localStorage, and the server's note. */
 export function rememberRoom(code) {
   if (!ROOM_RE.test(code)) return;
-  const v = `${code}.${Date.now()}`;
+  const q = new URLSearchParams(location.search);
+  const screen = roomIn(q) === code && screenIn(q);
+  // A local handoff can preserve the scanned display. The server still takes only a room code.
+  const v = `${code}.${Date.now()}` + (screen ? '.' + screen.replaceAll(' ', '+') : '');
   try { document.cookie = `${ROOM_KEY}=${v}; Max-Age=${ROOM_MS / 1000}; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; } catch { /* cookies off */ }
   try { localStorage.setItem(ROOM_KEY, v); } catch { /* private mode */ }
   server('POST', '/api/handoff', { code }).catch(() => {});
@@ -64,9 +67,14 @@ export function forgetRoom() {
 }
 function clearRoom() {
   try { document.cookie = `${ROOM_KEY}=; Max-Age=0; Path=/; SameSite=Lax`; } catch { /* cookies off */ }
-  try { localStorage.removeItem(ROOM_KEY); } catch { /* private mode */ }
+  // The native app uses this localStorage key for its held racing seat (game/resume.js).
+  if (!P.native) try { localStorage.removeItem(ROOM_KEY); } catch { /* private mode */ }
 }
-const fresh = v => { const [code, at] = String(v || '').split('.'); return ROOM_RE.test(code) && Date.now() - +at < ROOM_MS ? code : null; };
+const fresh = v => {
+  const [room, at, label] = String(v || '').split('.'), age = Date.now() - Number(at);
+  if (!ROOM_RE.test(room) || !(age >= 0 && age < ROOM_MS)) return null;
+  return { room, screen: label && screenIn(new URLSearchParams({ screen: label.replaceAll('+', ' ') })) };
+};
 /* ---------- does this phone have the game installed? ---------- */
 /** In the installed game, at every launch and return: say so, where the browser can find out. localStorage is
     shared with Chrome on Android; the race server remembers this player (whose cookie an iPhone copies from
@@ -93,14 +101,17 @@ export async function likelyHasApp() {
 /** In the installed game: the room a link left for it, if any (each is used once), else null. */
 export async function takeRoom() {
   if (!installContext().standalone) return null;
-  let code = null;
-  try { code = fresh(document.cookie.split('; ').find(c => c.startsWith(ROOM_KEY + '='))?.slice(ROOM_KEY.length + 1)); } catch { /* cookies off */ }
-  try { code ||= fresh(localStorage.getItem(ROOM_KEY)); } catch { /* private mode */ }
+  let link = null;
+  try { link = fresh(document.cookie.split('; ').find(c => c.startsWith(ROOM_KEY + '='))?.slice(ROOM_KEY.length + 1)); } catch { /* cookies off */ }
+  if (!P.native) try { link ||= fresh(localStorage.getItem(ROOM_KEY)); } catch { /* private mode */ }
   clearRoom();
-  if (!code) {
-    try { const r = await server('POST', '/api/handoff/claim'); if (r.status === 200) code = (await r.json()).code; } catch { /* offline, or no race server */ }
-  }
-  return ROOM_RE.test(code || '') ? code : null;
+  if (link) return link;
+  try {
+    const r = await server('POST', '/api/handoff/claim');
+    const room = r.status === 200 && (await r.json()).code;
+    if (ROOM_RE.test(room)) return { room };
+  } catch { /* offline, or no race server */ }
+  return null;
 }
 
 /* ---------- the deferred Chromium prompt ---------- */
@@ -249,7 +260,7 @@ export function openInstall(trigger = document.activeElement, { room = null, onP
     rememberRoom(room);
     sheet.replaceChildren(
       el('h2', {}, 'Open the app'),
-      el('p', { class: 'install-blurb' }, 'Open Billionaire Kart from your Home Screen and it goes straight to this room. If it doesn\u2019t, tap Online, then Join with a code:'),
+      el('p', { class: 'install-blurb' }, 'Open Billionaire Kart from your Home Screen and it goes straight to this room. If it doesn\u2019t, tap Join a race and enter this code:'),
       el('div', { class: 'install-code', 'aria-label': 'Room code ' + room.split('').join(' ') }, room),
       el('div', { class: 'install-row' }, el('button', { class: 'btn install-back', onclick: () => main() }, 'I don\u2019t have the app'), play));
     focusFirst();
@@ -313,4 +324,4 @@ export function installPanel() {
   return el('div', { class: 'panel install-panel' }, kids);
 }
 
-window.BKInstall = { context: installContext, offer: installOffer, open: openInstall, takeRoom, likelyHasApp };   // dev/debug handle, used by the screenshot tools
+window.BKInstall = { context: installContext, offer: installOffer, open: openInstall, takeRoom: async () => (await takeRoom())?.room || null, likelyHasApp };   // dev/debug handle, used by the screenshot tools

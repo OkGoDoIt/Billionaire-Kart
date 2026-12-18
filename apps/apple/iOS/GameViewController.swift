@@ -64,6 +64,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     /// iCloud, the ways in from outside, and SharePlay.
     private var system: SystemFeatures!
 
+    private let qrPhoto = QRPhoto()
     private var webView: WKWebView!
     private let splash = UIView()
     private let pathMonitor = NWPathMonitor()
@@ -162,6 +163,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         loader.onProblem = { [weak self] in self?.problems.note($0, $1) }
         loader.onPageEnded = { [weak self] away in
             guard let self else { return }
+            self.qrPhoto.cancel()
             self.problems.pageEnded(away: away, phase: self.loader.phase.rawValue, screen: self.loader.lastScreen)
         }
         problems.onChange = { [weak self] in self?.bridge.scheduleRebuild() }
@@ -174,6 +176,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         display?.onChange = { [weak self] in self?.displayMoved() }
         services.overlaysAllowed = { [weak self] in self?.onTV != true }
         loader.onScreen = { [weak self] screen in
+            if screen != "onlineJoin" || self?.loader.scanning == true { self?.qrPhoto.cancel() }
             self?.services.screenChanged(screen)
             self?.display?.screenChanged(screen)
         }
@@ -327,6 +330,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
+    @objc func showAbout(_ sender: UICommand) {
+        guard presentedViewController == nil else { return }
+        let about = UIAlertController(title: "Billionaire Kart", message: "Version \(shellVersion) (Build \(shellBuild))", preferredStyle: .alert)
+        about.addAction(UIAlertAction(title: "Visit Homepage", style: .default) { _ in
+            if let url = URL(string: ShellConfig.releaseLiveOrigin + "/") { UIApplication.shared.open(url) }
+        })
+        about.addAction(UIAlertAction(title: "Done", style: .cancel))
+        present(about, animated: true)
+    }
+
     @objc func menuChosen(_ sender: UICommand) { MenuBar.shared.chosen(sender) }
 
     override func validate(_ command: UICommand) {
@@ -376,12 +389,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard task != .invalid else {
             // No extra time. Keep the original durability guarantee for player progress.
             store.flush()
-            services.flushScores()
             return
         }
         let group = DispatchGroup()
         store.finishWrites(in: group)
-        services.finishWrites(in: group)
         problems.finishWrites(in: group)
         group.notify(queue: .main, execute: finish)
     }
@@ -454,6 +465,19 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             self.device.answer(screen: self.webView.window?.screen) { reply(.success($0)) }
         }
         loader.registerCameraAccess()
+        qrPhoto.register(on: loader) { [weak self] picker in
+            guard let self, self.presentedViewController == nil,
+                  self.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive else { return false }
+            // UIKit can defer presentation. Checking presentingViewController immediately
+            // would detach the delegate and leave a sheet that can't be closed.
+            self.present(picker, animated: true) { [weak self, weak picker] in
+                guard let picker, !picker.isBeingDismissed else { return }
+                // The player may have left the keypad while the sheet was coming up.
+                guard picker.delegate != nil else { return picker.dismiss(animated: true) }
+                picker.presentationController?.delegate = self?.qrPhoto
+            }
+            return true
+        }
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {
                 return reply(.failure(.invalid("url")))
@@ -838,6 +862,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let grant = loader.allowsCamera(origin: origin.originString, mainFrame: frame.isMainFrame, type: type,
                                         foreground: webView === self.webView && UIApplication.shared.applicationState != .background)
+            && LoadController.mayRequestCamera()
         BKLog.say("permission: capture \(type.rawValue) for \(origin.originString): \(grant ? "grant" : "deny")")
         decisionHandler(grant ? .grant : .deny)
     }

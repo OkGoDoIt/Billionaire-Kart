@@ -19,7 +19,10 @@ else
     @foreach (var p in Model.Rows)
     {
       <tr class="@(p.BannedAt != null ? "banned" : "")">
-        <td><a href="/admin/analytics/person?player=@p.Id">@Model.Book.Of(p).Text</a>@if (Model.Book.Of(p).Also is { } also) { <span class="sub"> @also</span> }
+        <td>
+          @if (Model.Profiles.Contains(p.Id)) { <a href="/admin/analytics/person?player=@p.Id">@Model.Book.Of(p).Text</a> }
+          else { <span>@Model.Book.Of(p).Text</span> }
+          @if (Model.Book.Of(p).Also is { } also) { <span class="sub"> @also</span> }
           @if (p.BannedAt != null) { <span class="tag bad">Banned</span> }
           <div class="sub mono">@p.Id</div>
         </td>

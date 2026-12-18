@@ -74,12 +74,61 @@ if (!process.argv.includes('--app')) {
   // the numbers of 6.3, through the session's own calls: a tumble for player 1, a tier 3 mini-turbo for player 2
   const settings = { rumble: true };
   const app = { input, save: { settings }, attract: false, session: null };
+  const { NetRace } = await import('../src/net/netrace.js');
+  // Lost seat bindings on a reload must not invent keyboards for an app without one.
+  {
+    const members = [{ id: 'a' }, { id: 'b', device: 'a', local: 'p2' }];
+    const slots = members.map(({ id }, slot) => ({ slot, member: id, device: 'a', racer: 'r' + slot }));
+    const room = { unified: true, members, race: { slots, startAt: 0 } };
+    const recover = devices => {
+      const config = { net: { room, me: 'a', NetRace, devices, conn: { now: () => 0 } } };
+      RaceSession.prototype._onlineConfig.call({ app }, config);
+      return config.players.map(p => p.device);
+    };
+    assert.deepEqual(recover(), ['touch', 'pad0']);
+    window.BKShell.form = 'tv';
+    assert.deepEqual(recover(), ['pad0', 'pad1']);
+    assert.deepEqual(recover(new Map([['p2', 'pad0']])), ['pad1', 'pad0']);
+    window.BKShell.form = 'phone';
+  }
   app.haptics = new Haptics(app);
   const kart = (p, extra = {}) => ({ playerIndex: p, isPlayer: true, finished: false, ...extra });
   const karts = [kart(0), kart(1), kart(2)];
   const hud = { onKartEvent() {}, feed() {}, talk() {}, countdown() {}, banner() {} };
   const fake = { app, config: {}, tally: null, hudOf: new Map(karts.map(k => [k, hud])), guides: [], autopilots: null, menuOpen: false, routeCues: null, race: { time: 0, order: [], laps: 3, karts }, def: {}, huds: [hud], _hitStop() {}, _slowMo() {} };
   app.session = fake;
+  // A remote driver can occupy a pane without owning any local input.
+  {
+    const { RACERS } = await import('../src/content/racers.js');
+    const guest = kart(-1, { isPlayer: false, human: true, racer: RACERS[0], x: 1, z: 0 });
+    const rival = kart(-1, { isPlayer: false, racer: RACERS[1], x: 3, z: 0 });
+    const local = kart(0, { racer: RACERS[2], x: 10, z: 0 });
+    const warnings = [], feed = [], speakers = [], effects = [];
+    const effect = () => effects.push('unexpected local effect');
+    const screen = { ...hud, kart: guest, onKartEvent: e => warnings.push(e.type), feed: line => feed.push(line), talk: r => speakers.push(r) };
+    const s = Object.assign(Object.create(RaceSession.prototype), fake, {
+      app: { input: { rumble: effect, stopRumble: effect }, haptics: { native: true, kart: effect, race() {} } },
+      race: { ...fake.race, karts: [guest, local, rival], players: [local] }, names: new Map(),
+      huds: [screen, hud], hudOf: new Map([[guest, screen], [local, hud]]), who: k => ({ first: k.racer.name }),
+      _hitStop: effect, _slowMo: effect,
+    });
+    s._onEvent('race', { type: 'count', data: 3 });
+    assert.deepEqual(speakers, [rival.racer], 'no driver should greet themselves on the grid');
+    s._onEvent('race', { type: 'blueArrive', data: { target: guest, shot: {} } });
+    s._onEvent('race', { type: 'steal', data: { by: guest, from: local, id: 'boost' } });
+    s._onEvent('race', { type: 'kartHit', data: { by: guest, victim: local, with: 'tweet' } });
+    assert.ok(screen.suitNotice && feed.length === 3, 'shared pane receives the suit, theft, and hit');
+    // Remote progress comes from snapshots, so no local kart crosses the stripe.
+    const net = Object.assign(Object.create(NetRace.prototype), { race: s.race, shared: new Set([guest]) });
+    guest.emit = (type, data) => s._onEvent('kart', { type, data }, guest);
+    net._events(guest, { lap: 2 }, null);
+    net._events(guest, { lap: 3 }, { lap: 2 });
+    net._events(guest, { lap: 3 }, { lap: 3 });
+    net._events(guest, { lap: 4, finished: true }, { lap: 3 });
+    for (const e of [{ type: 'incoming' }, { type: 'hit', data: { kind: 'tumble' } }, { type: 'finish' }]) s._onEvent('kart', e, guest);
+    assert.deepEqual(warnings, ['lap', 'incoming', 'hit', 'finish']);
+    assert.deepEqual(effects, [], 'a guest cannot vibrate or stop a local controller');
+  }
   assert.equal(typeof input.rumbleOn, 'function', 'the Vibration setting reaches the controllers (set once by app.haptics)');
   const ev = (k, type, data) => RaceSession.prototype._onEvent.call(fake, 'kart', { type, data }, k);
   ev(karts[0], 'hit', { kind: 'tumble' });

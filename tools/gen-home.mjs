@@ -57,7 +57,7 @@ const cup = c => `
 /** The tracks with a painted backdrop, the biggest picture the title waits for (src/site/warm.js). */
 const painted = new Set((await readdir(join(ROOT, 'assets/backdrops'))).map(f => f.replace(/\.webp$/, ''))), backdrops = TRACKS.map(t => t.id).filter(id => painted.has(id));
 const logo = (tag, cls, attrs = '') => `<${tag} class="logo ${cls}"${attrs}><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></${tag}>`;
-const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a><a class="btn gold friends" href="play?go=create">Race with friends<small>Opens a room and gives you a link</small></a></div><p class="also" hidden></p>`;
+const ways = `<div class="ways"><a class="btn go big play" href="play">Play now<small>Free, in your browser</small></a><a class="btn gold friends" href="play?go=create">Race with friends<small>Start a private Quick Race</small></a></div><p class="also" hidden></p>`;
 
 /* ---------- for search engines and link previews ---------- */
 const data = {
@@ -179,9 +179,9 @@ ${loose.length ? `<section class="cup bonus" aria-labelledby="bonus">
 <section class="together" aria-labelledby="together">
 <h2 id="together">Better with rivals</h2>
 <div class="pair"><div class="film frame" data-film="assets/site/split.mp4"><img src="assets/site/split.webp" width="1120" height="630" alt="Four players racing on one screen" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of four players on one screen"><i></i></button></div>
-<div><h3>Four on one couch</h3><p>Connect controllers, split the screen, and find out who your friends are.</p></div></div>
+<div><h3>Four on one couch</h3><p>Choose Add players in Quick Race or Grand Prix. Share a keyboard, grab a gamepad, or scan the big screen’s QR code to steer with your phone.</p></div></div>
 <div class="pair flip"><div class="phone"><img src="assets/site/phone.webp" width="1200" height="555" alt="The game on a phone held sideways" loading="lazy" decoding="async"></div>
-<div><h3>Eight online</h3><p>Send a link and they’re in, on a phone, a tablet, or a computer. Empty seats go to CPUs with opinions.</p><a class="btn gold" href="play?go=create">Race with friends</a></div></div>
+<div><h3>Eight in a race</h3><p>Send one link to friends on the couch or across the world. They join on their own screens and can switch to yours or watch. Let AI racers fill the grid or keep it between friends.</p><a class="btn gold" href="play?go=create">Race with friends</a></div></div>
 </section>
 <section class="rich" aria-labelledby="rich">
 <div class="pair"><div><h2 id="rich">The Rich List</h2><p>Win public races and your valuation goes up. Lose, and it’s a learning experience.</p>

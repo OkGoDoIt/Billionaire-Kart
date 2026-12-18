@@ -438,6 +438,11 @@ Camera (QR scan on `onlineJoin`), every shell:
   access. Only a denial offers `camera.openSettings {}`, a foreground, rate-limited request that rechecks the
   denial and opens the app's settings or the system camera pane. The caller cannot choose a URL. Returning
   refreshes help only. Scanning requires another press. Older shells and browsers give manual directions.
+- [QR alternatives after a refusal](qr-fallbacks.md) are optional on the foreground join keypad.
+  Capability `qrPhoto` accepts `qr.photo {}` on iOS and non-TV Android. Play can also advertise `qrSystem`
+  and return `scanner: true` from `camera.status` when `qr.scan {}` can use Google's scanner. Both requests
+  return `{text}`, `{cancelled: true}`, or `{reason: "missing" | "multiple" | "unreadable" | "unavailable"}`.
+  The app never passes a file path, URI, or image through this bridge. A picker never sets `app.state.scanning`.
 - Review notes state the 4.7.3 position: the game is the app's own first-party content; camera and motion are never
   given to it without the player's own answer.
 
@@ -1075,7 +1080,7 @@ any text. `connect` = `+bkroom <code>` only while `room.joinable`.
 | beat_ghost | race | TT finish beating an existing best | 20 | Previous Record Holder: You | Beat your own ghost in Time Trial. |
 | rocket_start | race | kart `rocketStart` with data ≥ 1 | 15 | Liftoff | Nail a perfect rocket start. |
 | stalled | race | kart `burnout` | 5 | Failure to Launch | Rev too early and stall on the grid. |
-| purple_sparks | race | kart `miniTurbo` with data 3 | 15 | Hockey Stick | Hold a drift until the sparks turn purple. |
+| purple_sparks | race | kart `driftTier` or `miniTurbo` with data 3 | 15 | Hockey Stick | Hold a drift until the sparks turn purple. |
 | clean_audit | race | own finish rank 1, not TT, that kart's `kart.stats.hitsTaken === 0` (the race's own counter, not the save's total) | 40 | Clean Audit | Win a race without taking a single hit. |
 | monopoly | race | rank 1 at every `lap` > 1 and finish rank 1 | 40 | Monopoly | Lead at the end of every lap and win. |
 | case_dismissed | race | kart `dodged` 'antitrust' | 25 | Case Dismissed | Beat an Antitrust Suit with a funding boost. |
@@ -1366,11 +1371,12 @@ archived, never uploaded, never in CI upload lanes, and the owner is told it is 
   `process.resourcesPath/game` with path normalisation (403 outside), 404 logging; `app.commandLine.appendSwitch(
   'force_high_performance_gpu')`; `requestSingleInstanceLock`; `setAsDefaultProtocolClient('bkart')`;
   `second-instance` and `open-url` take links only per 3.6.3.
-- `BrowserWindow`: `show:false`, `backgroundColor:'#0b1026'`, `autoHideMenuBar:true`, webPreferences
+- `BrowserWindow`: `show:false`, `backgroundColor:'#0b1026'`, a visible desktop menu bar, webPreferences
   `{preload, contextIsolation:true, sandbox:true, nodeIntegration:false, webSecurity:true, spellcheck:false,
   backgroundThrottling:true, autoplayPolicy:'no-user-gesture-required'}`; `setVisualZoomLevelLimits(1,1)`;
-  `Menu.setApplicationMenu(null)` on Windows/Linux; on macOS an app menu with `role:'quit'`, `togglefullscreen`, and an
-  Edit menu (paste into the name field).
+  Game, Edit, View, Player, Race, and Help menus on all desktops, plus app and Window menus on macOS.
+  Windows and Linux hide the bar in full screen until Alt. Handheld mode keeps the game full screen without a menu bar.
+  See [amendment 63](amendments.md) for enabled actions.
 - Overrides: `BK_LIVE_URL` (must match `^http://localhost:\d{2,5}$`), `BK_FORCE_BUNDLED`, `BK_START_PATH` (watchdog
   off), and `--remote-debugging-port` are honoured only when `app.isPackaged === false`. A packaged app ignores them, and
   exits at once if `remote-debugging-port`, `inspect`, or `inspect-brk` appears in `process.argv` or

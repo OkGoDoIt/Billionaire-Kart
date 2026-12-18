@@ -4,6 +4,7 @@
 import { eraseVisitor, hasVisitor } from './tally.js';
 import { api, playerToken, erasePlayer } from './server.js';
 import P from '../platform/platform.js';
+import { forgetCupNames, forgetRoom } from '../game/resume.js';
 import { has, notify } from '../platform/bridge.js';
 
 /** Whether the server may hold anything of this player's. */
@@ -20,6 +21,7 @@ export async function deleteOnlineData(app) {
   if (has('services.forget')) notify('services.forget');   // no more retries for this player's outstanding scores
   if (has('cloudSave')) notify('cloud.forget');   // what says that this player's devices are one person's, on all of them
   if (app.online) app.online.me = null;
-  if (app.save.data?.racerNames) delete app.save.data.racerNames.online;
-  app.save.roomName = null;   // the name typed for friends' rooms
+  forgetRoom();
+  forgetCupNames();
+  app.save.roomName = null;   // forget the public handle and private names after reading the latest save
 }

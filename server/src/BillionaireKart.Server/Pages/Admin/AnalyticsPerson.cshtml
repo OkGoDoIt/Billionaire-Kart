@@ -123,7 +123,7 @@
         <dl class="facts-list">
           @if (Model.Favorite(r => r.Racer) is { } racer) { <dt>Racer</dt><dd>@if (Names.IsRacer(racer)) { <img class="face" src="/assets/portraits/@(racer).webp" alt=""> }@Names.Racer(racer)</dd> }
           @if (Model.Favorite(r => r.Cc) is { } speed) { <dt>Engine class</dt><dd>@(speed)cc</dd> }
-          @if (Model.Favorite(r => r.Online == "yes" ? null : r.Level) is { } skill) { <dt>CPU skill</dt><dd>@Dimension.ByKey["level"].NameOf(skill)</dd> }
+          @if (Model.Favorite(r => r.Online == "yes" ? null : r.Level) is { } skill) { <dt>AI skill</dt><dd>@Dimension.ByKey["level"].NameOf(skill)</dd> }
           @if (Model.Favorite(r => r.Mode) is { } mode) { <dt>Mode</dt><dd>@Dimension.ByKey["mode"].NameOf(mode)</dd> }
           @if (Model.Favorite(r => r.Controls) is { } hands) { <dt>Drives with</dt><dd>@Dimension.ByKey["controls"].NameOf(hands)</dd> }
           <dt>Online races</dt><dd>@Fmt.Count(Model.Races.Count(r => r.Online == "yes"))</dd>

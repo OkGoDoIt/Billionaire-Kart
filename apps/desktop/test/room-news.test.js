@@ -20,6 +20,11 @@ test('a friend who comes in while the player is away is news, with how many are 
   assert.deepEqual(play([room('lobby', 1), 'away', room('lobby', 2, { joined: 'Ann' }), room('lobby', 1, { joined: 'Ann' })]), ['joined 1 Ann', 'clear 0']);
 });
 
+test('the first driver calls an empty display back, and taking a seat locally adds no friend', () => {
+  assert.deepEqual(play([room('lobby', 0, { displayOnly: true }), 'away', room('lobby', 1, { displayOnly: true, joined: 'Ann' }),
+    room('lobby', 2), room('lobby', 1)]), ['joined 1 Ann', 'clear 0']);
+});
+
 test('the race that starts without the player calls once, and stops calling when it is over or the room is gone', () => {
   assert.deepEqual(play(['away', room('lobby', 2), room('track', 2), room('racing', 2), room('results', 2), room('track', 2), null]), ['starting 1', 'clear 0', 'starting 1', 'clear 0']);
   assert.deepEqual(play([room('track', 2), 'away', room('racing', 2)]), ['starting 1'], 'left while the track was picked');

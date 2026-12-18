@@ -6,7 +6,6 @@ import { RACER_BY_ID } from '../content/racers.js';
 import { ITEMS } from '../race/items.js';
 import { ROULETTE } from '../ui/hud.js';
 import { track } from '../core/tally.js';
-import { roomNameOf } from '../platform/rooms.js';
 import P from '../platform/platform.js';
 
 let css = null;
@@ -42,7 +41,7 @@ export function showPad(app, code, closed) {
   styles().then(() => {
     if (over) return;
     pad = open({
-      el, code: want, gasLeft: save.settings.gasLeft, name: roomNameOf(save), onName: name => { save.roomName = name; },
+      el, code: want, gasLeft: save.settings.gasLeft, name: P.communicationRestricted ? '' : save.roomName, onName: name => { save.roomName = name; },
       home: close, input, haptics: app.haptics,
       names: {
         racer: id => { const r = RACER_BY_ID[id]; return r && r.id === id && [id, r.name, '#' + r.color.toString(16).padStart(6, '0')]; },

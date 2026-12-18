@@ -392,7 +392,7 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
 // Public presets, offline seats, and the private friends' name have separate lifetimes.
 {
   const { handleId, handleTitle, validHandle, numberFor, words } = await import('../src/content/handles.js');
-  const { lineup, localChoice, rememberPublic } = await import('../src/game/local-names.js');
+  const { lineup, localChoice, rememberPublic, saveNickname, seatName } = await import('../src/game/local-names.js');
   const all = new Set([...words.title, ...words.first.flatMap(a => words.last.map(b => a + ' ' + b))]);
   ok(all.size === 10225 && handleId('Stealth Founder') === 6 && [...all].every(t => handleTitle(handleId(t)) === t), 'each visible title has one stable ID, including overlaps');
   const full = new Set(Array.from({ length:9999 }, (_, i) => i + 1));
@@ -411,6 +411,37 @@ const merge = (newer, older) => cleanSave(better(JSON.parse(JSON.stringify(newer
   localChoice(app, 0).save({ title:6, number:77 });
   const reload = { flow:{}, save:new Save() }, seats = lineup(reload);
   ok(seats[0].title === 6 && seats[1].title === 1098 && seats[1].number !== 89 && reload.save.data.racerNames.online.number === 89 && reload.save.roomName === 'Private', 'offline edits survive reload, resolve a collision, and stay off both online names');
+  saveNickname(reload.save, 1, 'Morgan');
+  saveNickname(reload.save, 2, 'Casey');
+  const group = () => ({ save:new Save(), flow:{ privatePlay:true }, input:{} });
+  const next = group();
+  ok([0,1,2].map(i => seatName(next,i)).join() === 'Private,Morgan,Casey', 'private names survive a new game on all three seats');
+  const { default:platform } = await import('../src/platform/platform.js');
+  platform.communicationRestricted = true;
+  ok(seatName(next,0).endsWith(' #89') && seatName(next,1) !== 'Morgan', 'restricted play uses presets without displaying saved private names');
+  platform.communicationRestricted = false;
+  next.flow.privateSeats = [0,2];
+  ok(seatName(next,1) === 'Casey', 'removing the middle seat keeps the remaining names');
+  saveNickname(next.save, 0, '');
+  saveNickname(next.save, 1, '');
+  const again = group();
+  ok(seatName(again,0).endsWith(' #89') && seatName(again,1) !== 'Morgan' && seatName(again,2) === 'Casey',
+    'clearing private names restores the public handle and seat preset without touching other names');
+  const tab = new Save();
+  saveNickname(again.save, 1, 'Pat');
+  saveNickname(tab, 3, 'Robin');
+  ok(privateNames() === 'Pat,Casey,Robin', 'editing private names in two tabs preserves all three seats');
+  function privateNames() { return Object.values(new Save().data.racerNames.private || {}).join(); }
+  const other = { flow: {}, save: new Save() };
+  localChoice(again, 1).save({ title: 1010, number: 78 });
+  again.save.roomName = null;
+  localChoice(other, 2).save({ title: 1011, number: 79 });
+  const after = new Save();
+  ok(!privateNames() && !after.data.racerNames.online && !after.roomName && after.data.racerNames[1].number === 78 && after.data.racerNames[2].number === 79,
+    'editing a different seat in another tab keeps both edits and does not restore forgotten names');
+  rememberPublic(after, { title: 6, number: 11 });
+  other.save.roomName = null;
+  ok(!new Save().data.racerNames.online, 'deletion forgets a public preset picked in a second tab');
 }
 
 console.log(fails ? `\nsave-check: ${fails} FAILED` : '\nsave-check: ok');

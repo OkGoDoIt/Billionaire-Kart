@@ -17,9 +17,9 @@ It is a parody. It is not affiliated with, or endorsed by, anyone in it.
 ## What is in it
 
 - **Twelve tracks in three cups**, each with its own signature moment, soundtrack, and hazards.
-- **Grand Prix, Quick Race, and Time Trial** (with a ghost of your best run in the same engine class), four engine classes (50cc, 100cc, 150cc, and 200cc), and three levels of rivals.
-- **One to four players** on one screen.
-- **Online**: race friends in a private room with a code or a link, or find a public race and build your valuation on the Rich List.
+- **Grand Prix, Quick Race, and Time Trial** (with a ghost of your best run in the same engine class), four engine classes (50cc, 100cc, 150cc, and 200cc), and three difficulty levels for AI racers.
+- **[Add players](docs/private-play.md)** in Quick Race or Grand Prix to race with friends. Use a keyboard, gamepads, or phones. Up to eight people can race, four per screen. Share one QR code, room code, or link to race or watch.
+- **Online** for public races and a chance to build your valuation on the Rich List.
 - **Sixteen racers** with their own stats, signature karts, and things to say when they hit you, and a special of their own that changes how they drive.
 - **Sixteen items**, weighted by position. Leaders get defense; the back of the pack gets the comeback kit.
 - **Real kart-racer driving**: hop into a drift and hold it for a blue, orange, or purple mini-turbo; trick off ramps; slipstream; collect coins for top speed; nail the rocket start.

@@ -10,7 +10,7 @@
     <header>
       <div>
         <h2><span class="mono">@race.TrackId</span></h2>
-        <p class="sub">@Fmt.When(race.EndedAt) · room <span class="mono">@race.RoomCode</span> · @race.Cc cc · @Fmt.Level(race.Level) CPUs · race @race.Id</p>
+        <p class="sub">@Fmt.When(race.EndedAt) · room <span class="mono">@race.RoomCode</span> · @race.Cc cc · @Fmt.Level(race.Level) AI racers · race @race.Id</p>
       </div>
       @if (race.VoidedAt == null)
       {
@@ -29,7 +29,7 @@
           <td>@r.Racer</td>
           <td>
             @if (p != null) { <a href="/admin/players?playerId=@p.Id">@Model.Book.Of(p).Text</a> }
-            else if (r.CpuLevel is { } lvl) { <span class="sub">CPU (@Fmt.Level(lvl).ToLowerInvariant())</span> }
+            else if (r.CpuLevel is { } lvl) { <span class="sub">AI (@Fmt.Level(lvl).ToLowerInvariant())</span> }
             else { <span class="sub">Deleted player</span> }
             @if (r.Absent) { <span class="tag">Left</span> }
             @if (r.Voided) { <span class="tag bad">Too fast</span> }

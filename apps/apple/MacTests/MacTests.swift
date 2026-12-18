@@ -79,10 +79,15 @@ final class MacTests: XCTestCase {
 
     func testTheMenuFollowsThePage() {
         let m = MainMenu(), items = gameItems(m)
-        XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "View", "Window", "Help"])
-        for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem { XCTAssertNotNil(item.action, item.title) }
+        XCTAssertEqual(m.bar.items.map { $0.submenu?.title }, ["Billionaire Kart", "Game", "Edit", "View", "Player", "Race", "Window", "Help"])
+        for item in m.bar.items.flatMap({ $0.submenu?.items ?? [] }) where !item.isSeparatorItem && item.submenu == nil { XCTAssertNotNil(item.action, item.title) }
         XCTAssertFalse(items.values.contains { m.validateMenuItem($0) }, "nothing can be chosen before a page has spoken")
-        XCTAssertEqual(Set(items.filter(\.value.isHidden).keys), ["website", "cup", "addFriends", "playTogether"])
+        XCTAssertTrue(items["cup"]!.isHidden)
+        XCTAssertEqual(m.bar.items.first?.submenu?.items.first?.action, m.bar.items.last?.submenu?.items.last?.action)
+        m.update(["items": ["pause": true, "leave": true, "restart": false], "net": true, "watching": true])
+        XCTAssertEqual(items["pause"]?.title, "Open Race Menu")
+        XCTAssertEqual(items["leave"]?.title, "Stop Watching")
+        XCTAssertFalse(m.validateMenuItem(items["restart"]!))
         m.update(["items": ["pause": true, "gp": false], "paused": true, "sound": false])
         XCTAssertTrue(m.validateMenuItem(items["pause"]!))
         XCTAssertFalse(m.validateMenuItem(items["gp"]!))
@@ -106,7 +111,8 @@ final class MacTests: XCTestCase {
         var said: [String] = []
         m.choose = { said.append($0) }
         for (id, item) in gameItems(m) { _ = (item.target as? NSObject)?.perform(item.action, with: item); XCTAssertEqual(said.last, id) }
-        XCTAssertEqual(Set(said), ["settings", "cup", "playTogether", "addFriends", "gp", "quick", "trial", "online", "pause", "restart", "leave", "records", "achievements", "leaderboards", "sound", "howto", "support", "privacy", "website"])
+        XCTAssertEqual(Set(said), Set(gameItems(m).keys))
+        XCTAssertTrue(Set(["keyboard", "pad", "localName", "onlineName", "rescue", "join", "gcInvite", "shareResult"]).isSubset(of: said))
     }
 
     /// The same stories as apps/desktop/test/room-news.test.js.
@@ -124,6 +130,39 @@ final class MacTests: XCTestCase {
         var n = RoomNews()
         _ = n.room(code: "BCDF", phase: "lobby", isPublic: false, members: 1, away: true)
         XCTAssertNil(n.room(code: "GHJK", phase: "racing", isPublic: false, members: 4, away: true), "another room")
+    }
+
+    func testTheFirstDriverCallsAnEmptyDisplayBack() {
+        var n = RoomNews()
+        func room(_ members: Int, displayOnly: Bool = true) -> RoomNews.Call? {
+            n.room(code: "BCDF", phase: "lobby", isPublic: false, members: members, displayOnly: displayOnly, away: true)
+        }
+        XCTAssertNil(room(0))
+        XCTAssertEqual(room(1), .friends(1, bounce: true))
+        XCTAssertNil(room(2, displayOnly: false))  // taking a seat here adds no friend
+        XCTAssertEqual(room(1, displayOnly: false), .clear)
+    }
+
+    func testPageLossWithdrawsBothTheRoomAndControllerHandoff() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true })
+        let rooms = RoomWatch.attach(to: bridge), pads = PadOffer.attach(to: bridge) { _ in true }
+        var offers = 0
+        pads.activate = { _ in offers += 1 }  // no real Handoff in tests
+        let url = "https://site.test/pad/#BCDF"
+        func offer() {
+            let message = BridgeHost.json(["v": 1, "cmd": "pad.offer", "args": ["url": url]])!
+            bridge.handle(message, origin: ShellConfig.bundledOrigin) { _ in }
+        }
+        rooms.heard(["room": ["code": "GHJK", "url": "https://site.test/r/GHJK"]])
+        XCTAssertNotNil(rooms.room)
+        offer()
+        offer()
+        XCTAssertEqual(offers, 1)
+        bridge.pageChanged()
+        XCTAssertNil(rooms.room)
+        offer()
+        XCTAssertEqual(offers, 2, "A replacement page can offer the same code again")
+        withExtendedLifetime(pads) {}
     }
 
     func testTheSuggestedNameIsAPersonsFirstName() {

@@ -190,6 +190,7 @@ targets:
       - path: Shared/Pads.swift
       - path: Shared/CrashLimit.swift
       - path: Shared/LoadController.swift
+      - path: iOS/QRPhoto.swift
       - path: iOS/CameraAccess.swift
       - path: iOS/DiagnosticSettings.swift
       - path: Shared/GameVersions.swift

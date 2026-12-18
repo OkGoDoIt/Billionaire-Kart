@@ -29,9 +29,26 @@ export function keepCup(app, raced) {
   put({
     at: Date.now(), cup: g.cup.id, index: g.index, raced: !!raced, cc: g.cc, level: g.level, grid: g.grid, order: g.order, totals: g.totals, places: g.places,
     racers: f.racers, devices: f.devices, handles: f.handles?.slice(0, f.racers.length), names: f.racers.map((_, i) => app.playerName(i)),
+    // Keep the connection to each private name even when a middle seat has left.
+    ...(f.privatePlay && { privateSeats: f.racers.map((_, i) => f.privateSeats?.[i] ?? i) }),
     ...(c?.mode === 'cup' && { challenge: { id: c.id, mode: c.mode, cup: c.cup, points: c.points, cc: c.cc } }),
   });
 }
+// Delete my online data must also clear the Join screen's snapshot of a private
+// lineup. Read the latest stored cup in case another tab advanced it.
+export function forgetCupNames() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CUP));
+    if (isObj(saved) && (!kept || saved.at >= kept.at)) kept = saved;
+  } catch { /* only the in-memory cup is available */ }
+  const c = kept;
+  if (!isObj(c) || !c.privateSeats || (!c.names && !c.handles)) return;
+  delete c.names; delete c.handles;
+  // An unplayable, deeply nested save can parse but fail to serialize. The old
+  // names must not remain on disk or prevent the rest of the deletion.
+  try { put(c); } catch { put({ at: Date.now(), over: true }); }
+}
+
 /** The cup has ended, or its player left before there was anything to come back to. */
 export function dropCup() { if (keptCup()) put({ at: Date.now(), over: true }); }
 
@@ -47,8 +64,12 @@ export function keptCup() {
   if (age < 0 || age >= CUP_MS || !Number.isInteger(c.index) || c.index < 0 || c.index >= tracks.length || !Number.isInteger(c.cc) || !Object.hasOwn(CLASSES, c.cc)) return null;
   if (c.raced !== undefined && typeof c.raced !== 'boolean') return null;
   if (!racers(c.racers) || !racers(c.grid) || !c.racers.length || c.racers.length > 4 || (c.order && !racers(c.order))) return null;
+  if (c.privateSeats !== undefined && (!Array.isArray(c.privateSeats) || c.privateSeats.length !== c.racers.length ||
+    !c.privateSeats.every(i => Number.isInteger(i) && i >= 0 && i < 4) || new Set(c.privateSeats).size !== c.racers.length)) return null;
   const field = [...c.grid, ...c.racers], n = c.index + (c.raced ? 1 : 0);
-  if (field.length !== 8 || new Set(field).size !== 8 || !isObj(c.totals) || !isObj(c.places)) return null;
+  // A humans-only cup has two to four karts. If a player leaves, that kart moves to the AI grid.
+  const shortCup = field.length >= 2 && field.length <= 4 && (!c.grid.length || !!c.privateSeats);
+  if ((field.length !== 8 && !shortCup) || new Set(field).size !== field.length || !isObj(c.totals) || !isObj(c.places)) return null;
   if (Object.keys(c.totals).length !== field.length || (c.order && (c.order.length !== field.length || new Set(c.order).size !== field.length || c.order.some(id => !field.includes(id))))) return null;
   if (!field.every(id => Number.isFinite(c.totals[id]) && Array.isArray(c.places[id]) && c.places[id].every(p => Number.isInteger(p) && p >= 0 && p <= field.length))) return null;
   const list = v => c.racers.map((_, i) => text(v?.[i]));

@@ -10,10 +10,11 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    |---|---|
    | `code`, `url` | The room's code, and its https address to share. Pass the address on as it is: do not build one. |
    | `public` | A race with strangers. Never show its code, and it is no reason for a notice. |
-   | `host` | `true` when this player is the host. |
-   | `members`, `capacity` | How many have a seat, this player included, and how many may. |
+   | `host` | Legacy host flag. It grants no extra privileges in a unified room. |
+   | `members`, `capacity` | How many drivers have a seat and how many may. A shared display can have zero drivers. |
+   | `displayOnly` | Present and true when this device displays the race without a seat of its own. |
    | `phase` | `lobby`, `track`, `racing`, or `results` |
-   | `title` | "Sam’s room", after the host, or "Public race" |
+   | `title` | “Sam’s room” for the first connected participant in a unified room, “Room BCDF” in a legacy room, or “Public race” |
    | `joined` | The name of the last player who came in since this player did, or null. It stays until somebody else comes in, so somebody has just come in when `members` grew. |
    | `holdMs` | How long the server keeps this player's seat while the app is away |
 
@@ -21,7 +22,7 @@ Written on 16 December 2026. The page's side is in `src/platform/rooms.js`, `go.
    link. A press sends the request `invite.open {kind, anchor: {x, y, w, h}}`; the answer is `{result: 'sent' | 'cancelled'}` within a minute. An
    error makes the button say "Try again". Event `invites.changed {invites}` replaces the list.
 3. **Capability `suggestedName`**: `BKShell.suggestedName`, a string or null, and the event `identity.changed {suggestedName}`. The page makes it one
-   line of 16 characters at most. It is the player's name in friends' rooms until they type one or clear it. It is never
+   line of 16 characters at most. Only legacy friends’ rooms use it automatically. Unified rooms use a typed private name or the public handle. The suggestion is never
    saved as their own, and never sent in a public room. Android and shells with game services ignore these suggestions, even before the service reports its status.
    An optional `firstName` capability supplies `identity.firstName` on opening the empty editor. Its reply, `{name: string | null}`, is
    a local choice that the player must select to use. Never suggest a Game Center or Steam alias. Players may still type any name they choose.

@@ -264,14 +264,14 @@ public sealed partial class Slice
                                     WHERE w.person_id = v.person_id AND NOT w.automated
                                       AND (prior.at, prior.visit_id, prior.seq) < (r.at, r.visit_id, r.seq)) THEN 'first' ELSE 'later' END AS k, count(*) AS n,
                avg((r.outcome = 'finished')::int) AS a, {Won} AS b, {AvgPlace} AS c, avg((r.outcome = 'quit')::int) AS d, avg((nx.track IS NOT NULL)::int) AS e
-        FROM {RaceFrom} {Next} WHERE {RaceWhere} AND r.online = 'no' GROUP BY 1
+        FROM {RaceFrom} {Next} WHERE {RaceWhere} AND r.online = 'no' AND {Dimension.WithAi} GROUP BY 1
         """);
 
     /// <summary>Races against the computer by engine class (k) and CPU skill (k2): n races, a share won, b average place, c share quit, d restarted.</summary>
     public Task<List<Cut>> Difficulty(KartDb db) => Cuts(db, $"""
         SELECT coalesce(r.cc, '') AS k, coalesce(r.level, '') AS k2, count(*) AS n, {Won} AS a, {AvgPlace} AS b,
                avg((r.outcome = 'quit')::int) AS c, avg((r.outcome = 'restart')::int) AS d
-        FROM {RaceFrom} WHERE {RaceWhere} AND r.mode <> 'timetrial' AND r.online = 'no' GROUP BY 1, 2
+        FROM {RaceFrom} WHERE {RaceWhere} AND r.online = 'no' AND {Dimension.WithAi} GROUP BY 1, 2
         """);
 
     /// <summary>Per track (k): n races, a share finished, b quit, c restarted, d median and h fastest-tenth finishing

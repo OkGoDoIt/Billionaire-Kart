@@ -157,7 +157,8 @@ try {
   await press(A, '.back'); await waitScreen(A, 'online');
 
   const openFriends = async () => {
-    await press(A, '.ol-modes .btn.c4');
+    // Legacy rooms remain available to older clients and party links. The hub now offers public races.
+    await A.evaluate(() => BK.app.online.create());
     await waitScreen(A, 'onlineRoom');
     return A.evaluate(() => BK.app.online.room.code);
   };
@@ -243,6 +244,11 @@ try {
   log('racing on', trackA);
   await Promise.all([A, B].map(flyover));
   await A.screenshot({ path: join(out, '14b-flyover.jpg'), type: 'jpeg', quality: 80 });
+  if (touch) {
+    await B.touchscreen.tap(300, 150);
+    await B.touchscreen.tap(305, 150);
+    if (await B.evaluate(() => BK.app.session.view.intro.done)) fail('B: double-tap skipped an online flyover');
+  }
   await A.keyboard.press('Enter');
   await A.waitForFunction(() => BK.app.session.phase === 'countdown' && !BK.app.session.net.n, null, { timeout: 1500 })
     .catch(() => fail('A: skipping should go to the grid and wait for the room'));

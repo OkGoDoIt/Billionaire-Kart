@@ -93,8 +93,7 @@ try {
   }
   // Quick Race
   if (mobile) await page.locator('.main-nav .btn.c2').tap(); else { await key('ArrowDown'); await key('Enter'); }
-  await page.waitForTimeout(400); await expect('players', 'quick race'); await shot('03-players');
-  await tapOrKey('.pcount', 'Enter');
+  // A race starts as solo. Opening the invitation is always a deliberate choice.
   await page.waitForTimeout(900); await expect('racers', 'one player'); await shot('04-racers');
   if (!mobile) { await key('ArrowRight'); await key('ArrowDown'); await page.waitForTimeout(700); await shot('05-racers-moved'); }
   if (mobile) {
@@ -108,10 +107,25 @@ try {
   if (mobile) await page.locator('.foot .btn.go').tap(); else { await key('Enter'); await key('Enter'); }
   await page.waitForTimeout(500); await expect('tracks', 'setup done'); await shot('07-tracks');
   await tapOrKey('.card.track', 'Enter');
+  if (mobile) {
+    // Fresh touch installs can offer motion controls before the first race.
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'flick' || (BK.race && !BK.app.attract), null, { timeout: 20000 });
+    if (await screen() === 'flick') {
+      await shot('07b-motion');
+      await page.getByRole('button', { name: 'Not now', exact: true }).tap();
+      if (!(await page.evaluate(() => BK.app.save.settings.motionAsked && !BK.app.save.settings.flickTrick))) fails.push('touch: declining motion was not remembered');
+    }
+  }
   await page.waitForFunction('BK.race && !BK.app.attract', null, { timeout: 20000 });
   await page.waitForTimeout(1500); await shot('08-intro');
   // skip the flyover, hand the kart to the autopilot, shorten to one lap
-  await page.evaluate('BK.session.skipIntro()');
+  if (mobile) {
+    await page.waitForFunction(() => !BK.app.wipe.active);
+    await page.touchscreen.tap(300, 150);
+    if (await page.evaluate(() => BK.session.view.intro.done)) throw new Error('one tap skipped the flyover');
+    await page.touchscreen.tap(305, 150);
+    if (!await page.evaluate(() => BK.session.view.intro.done)) throw new Error('double-tap did not skip the flyover');
+  } else await page.evaluate('BK.session.skipIntro()');
   await page.waitForFunction('BK.session.phase !== "intro"', null, { timeout: 10000 });
   // From here to the flag, nothing may be compiled: a shader made mid-race freezes that frame (issue #434).
   await page.evaluate(`(() => { const info = BK.gfx.renderer.info, r = BK.race, n0 = info.programs.length; const t = setInterval(() => { if (r.players[0].finished || BK.race !== r) { clearInterval(t); window.__midRace = info.programs.slice(n0).map(p => p.name || p.cacheKey.split(',')[0]); } }, 100); })()`);
@@ -134,8 +148,16 @@ try {
   } catch (err) { fails.push('starting controls did not appear: ' + err.message.split('\n')[0]); }
   await page.waitForTimeout(1200); await shot('09-countdown');
   await page.waitForFunction('!BK.race.frozen', null, { timeout: 15000 });
-  if (!mobile) { await page.keyboard.down('KeyW'); await page.waitForTimeout(2500); await shot('10-driving'); await page.keyboard.down('KeyD'); await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(1300); await shot('11-drifting'); await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW'); }
-  else {
+  if (!mobile) {
+    await page.keyboard.down('KeyW');
+    // Check acceleration before we steer into the barrier. The speed after a
+    // blind right drift depends on exactly when the kart hits it.
+    await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('keyboard: holding W does not produce speed'));
+    await page.waitForTimeout(2500); await shot('10-driving');
+    await page.keyboard.down('KeyD'); await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(1300); await shot('11-drifting');
+    await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW');
+  } else {
     // touch: the right half is the pedal and the left half steers; nothing moves until the pedal is held
     const touch = (sel, type, id, x, y) => page.dispatchEvent(sel, type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true, cancelable: true });
     const vw = page.viewportSize(), T = 'BK.app.input.touch';
@@ -232,8 +254,6 @@ try {
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6);
     await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating'));
   }
-  const moved = await page.evaluate('BK.race.players[0].speed');
-  if (!(moved > 3)) fails.push(`player kart is not moving (speed ${moved})`);
   // every kart boosts at once: flames, speed lines, and bloom all on screen, and the picture must still be there
   await page.evaluate("for (const k of BK.race.karts) k.boost('pad', 1.2, 1.3)"); await page.waitForTimeout(450);
   const bright = await luma(); await shot('10b-boost');
@@ -312,7 +332,7 @@ try {
     // a whole Grand Prix on autopilot with one-lap races, through to the podium
     const autopilot = `(async () => { const { AIDriver } = await import('./src/race/ai.js'); const { makeRng } = await import('./src/core/util.js'); const s = BK.session; s.skipIntro(); s.race.laps = 1; s.autopilots = s.race.players.map(k => new AIDriver(k, 'hard', makeRng(5))); })()`;
     await page.evaluate(`BK.app.quitToMenu()`); await page.waitForFunction('BK.app.menus.screen?.spec.name === "main"', null, { timeout: 15000 }); await page.waitForTimeout(600);
-    await page.evaluate(`(() => { const a = BK.app; a.flow = { mode: 'gp', players: 1, devices: ['any'], racers: ['jensen'], cc: 150, level: 'easy' }; a.menus.open('cups'); })()`);
+    await page.locator('.main-nav .c1').click();
     await page.waitForTimeout(700); await expect('cups', 'grand prix cups'); await shot('20-cups');
     const enabledCups = page.locator('.card.cup:enabled');
     const card = typeof opt.gp === 'string'
@@ -321,6 +341,10 @@ try {
     const listed = await card.locator('li').allTextContents();
     if (listed.length !== 4) throw new Error('Expected four races on the selected cup card');
     if (mobile) await card.tap(); else await card.click();
+    await page.locator('.r-go').click();
+    await page.locator('.engine-picker [data-cc="150"]').click();
+    await page.locator('.engine-picker [data-lv="easy"]').click();
+    await page.locator('.engine-actions .go').click();
     for (let r = 0; r < listed.length; r++) {
       await page.waitForFunction(`BK.race && !BK.app.attract && BK.app.gp && BK.app.gp.index === ${r} && BK.session.phase`, null, { timeout: 30000 });
       await page.waitForFunction(name => BK.session?.def.name === name && BK.app.audio.musicId === (BK.session.def.music || BK.session.def.id), listed[r], { timeout: 15000 });
@@ -335,7 +359,7 @@ try {
     console.log('cup totals:', await page.evaluate('JSON.stringify(BK.app.gp.totals)'));
     // the podium screen offers a way back in, not just a way out (#146): the default button runs the same cup again from race 1
     const exits = await page.evaluate(`[...document.querySelectorAll('.screen-cupResults .foot .btn .btn-label')].map(e => e.textContent)`);
-    if (JSON.stringify(exits) !== JSON.stringify(['Replay cup', 'Share', 'Change racer', 'Main menu'])) fails.push(`cup results exits: ${exits.join(' / ')}`);
+    if (JSON.stringify(exits.filter(label => label !== 'Copy picture')) !== JSON.stringify(['Replay cup', 'Share', 'Change racer', 'Main menu'])) fails.push(`cup results exits: ${exits.join(' / ')}`);
     await key('Enter', 1200);
     await page.waitForFunction('BK.app.gp && BK.app.gp.index === 0 && BK.session && !BK.app.menus.screen', null, { timeout: 30000 }).catch(() => fails.push('Race this cup again did not start a fresh cup'));
     const fresh = await page.evaluate('JSON.stringify(BK.app.gp.totals)');
@@ -346,8 +370,8 @@ try {
     // every menu screen with the phone upright: nothing may spill off the sides, and nothing may be left unrendered
     await page.evaluate('BK.app.quitToMenu()'); await page.waitForFunction('BK.app.menus.screen?.spec.name === "main"', null, { timeout: 15000 });
     await resize({ width: 390, height: 844 }); await page.waitForTimeout(800);
-    const flow = "BK.app.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['zuck'], cc: 100, level: 'normal' };";
-    for (const [name, open] of [['main', "BK.app.menus.reset('main')"], ['players', "BK.app.menus.open('players')"], ['racers', "BK.app.flow.racers = []; BK.app.menus.open('racers', { player: 0 })"], ['setup', "BK.app.menus.open('setup')"], ['cups', "BK.app.menus.open('cups')"], ['tracks', "BK.app.menus.open('tracks')"], ['options', "BK.app.menus.open('options')"], ['howto', "BK.app.menus.open('howto')"], ['items', "BK.app.menus.open('items')"], ['records', "BK.app.menus.open('records')"]]) {
+    const flow = "BK.app.flow = { mode: 'vs', privatePlay: true, players: 1, devices: ['any'], racers: ['zuck'], cc: 100, level: 'normal' };";
+    for (const [name, open] of [['main', "BK.app.menus.reset('main')"], ['privateRoom', "BK.app.menus.open('privateRoom')"], ['racers', "BK.app.menus.open('racers', { player: 0 })"], ['setup', "BK.app.menus.open('setup')"], ['cups', "BK.app.menus.open('cups')"], ['tracks', "BK.app.menus.open('tracks')"], ['options', "BK.app.menus.open('options')"], ['howto', "BK.app.menus.open('howto')"], ['items', "BK.app.menus.open('items')"], ['records', "BK.app.menus.open('records')"]]) {
       await page.evaluate(`${flow} BK.app.menus.reset('main'); ${open}`); await page.waitForTimeout(600);
       const bad = await page.evaluate(() => { const e = document.querySelector('.menu-screen'), w = innerWidth; if (!e) return 'no screen'; const wide = [...e.querySelectorAll('*')].filter(n => n.offsetParent && (n.getBoundingClientRect().right > w + 2 || n.getBoundingClientRect().left < -2)).length; return (/\[object |undefined|NaN/.test(e.textContent) ? 'unrendered value in the text; ' : '') + (wide ? `${wide} elements reach past the sides; ` : '') + (e.scrollWidth > e.clientWidth + 2 ? 'scrolls sideways' : ''); });
       if (bad) fails.push(`upright phone, screen "${name}": ${bad}`);

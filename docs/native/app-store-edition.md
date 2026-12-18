@@ -99,7 +99,7 @@ What the edition does differently, all of it through `P.edition`:
 | The share sheet for a room | Its header shows the game's icon and the edition's title. By itself iOS fetches the website's title and picture for a link. | `SharedLink` in `GameViewController.swift` (`STORE_EDITION`) |
 | A phone as a controller | The app carries its own `/pad/` and portraits. Scanning with the system camera opens the website’s `/pad/`, which uses the screen’s edition for portraits. Racer labels come from the screen. | `store` in `src/pad/` |
 
-**No way to the website's game.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
+**The game runs locally.** The app's web view loads `bkapp://game` and nothing else, whatever a page asks for
 (`decidePolicyFor` in `GameViewController.swift`), and a room or challenge link that opens the app is played from the app's
 own files. Two kinds of shared link lead to the website, for a friend who does not have the app: a room's and a result's. A chat
 app's preview of a room link shows the website's title and picture, and a result's shows the edition's own picture. The
@@ -124,8 +124,16 @@ player, and nothing is used for tracking:
 interactions, Crash logs, Diagnostics (model, maker, Android version, memory, screen, kind of connection, heat, and
 what installed the app), and Approximate location (the city).
 
+The Google Play distribution also uses [Google Code Scanner](https://developers.google.com/ml-kit/vision/barcode-scanning/code-scanner)
+when available after a camera refusal. Review [Google's SDK data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)
+for diagnostics, usage, and identifiers when completing Data safety. Auto-zoom is off. Neither the chosen image nor
+camera frames are sent to the game server. The direct distribution does not include this SDK.
+Before a Play release, include the [applicable disclosure](https://developers.google.com/ml-kit/terms) about
+Google processing scanner metrics in the Play distribution. Google processes the QR on the device and
+receives scanner usage and performance metrics. The app does not need permission to read the photo library.
+
 **Permission texts** (`Info.plist`): the camera reads room and controller codes, and Photos is asked only to add a picture. iOS
-asks each when it is first used. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
+asks each when it is first used. Choosing a QR screenshot uses the system picker without requesting library access. The motion text is there because Apple wants one wherever motion is read (tilt to steer,
 flick for a trick); the question itself is the game's and WebKit's.
 
 ## The app
@@ -137,8 +145,7 @@ flick for a trick); the question itself is the game's and WebKit's.
 | `Store` | the archive that is uploaded | `BK_EDITION=store`, `BK_GAME_UPDATES=NO` |
 | `Store Debug` | trying the edition, with the debug switches | the same |
 
-The Mac app has the same two configurations, in the scheme **Billionaire Kart (Mac App Store)**. Its Help menu leaves out the link to the
-website (`src/platform/menubar.js`).
+The Mac app has the same two configurations, in the scheme **Billionaire Kart (Mac App Store)**. The Mac and iPad omit the in-game website command. Their native About panels link to the homepage in the system browser. The web view still loads only the bundled game.
 
 `scripts/build-game.sh` builds the edition when `BK_EDITION` is set. It refuses one in an app that may update itself, and
 an archive also has to pass the quick check. The scheme `BillionaireKart-iOS` is unchanged.

@@ -27,6 +27,47 @@ final class GameRoomTests: XCTestCase {
         XCTAssertEqual(two, [2, 3, nil])
     }
 
+    func testAnInvitationCanHaveDisplaysAndNoDrivers() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
+        rooms.heard(room(["members": 0, "displayOnly": true]))
+        XCTAssertEqual(rooms.room?.members, 0)
+        XCTAssertEqual(rooms.room?.displayOnly, true)
+        rooms.heard(room(["members": 1, "displayOnly": true]))
+        XCTAssertEqual(rooms.room?.members, 1)
+        rooms.heard(room(["members": 2]))
+        XCTAssertEqual(rooms.room?.displayOnly, false)
+    }
+
+    @MainActor func testNewDocumentCannotAdvertiseTheLastPagesRoom() {
+        let bridge = BridgeHost(isAllowedOrigin: { _ in true }), rooms = RoomWatch.attach(to: bridge)
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let versions = GameVersions(shipped: home, dir: home.appendingPathComponent("game"), origin: "https://site.test")
+        let loader = LoadController(config: ShellConfig(), bridge: bridge, versions: versions)
+        var codes: [String?] = [], screen: String?, endedOn: String?
+        rooms.observe { codes.append($0?.code) }
+        loader.onScreen = { screen = $0 }
+        loader.onPageEnded = { [weak loader] _ in endedOn = loader?.lastScreen }
+        rooms.heard(room())
+        bridge.handle(#"{"v":1,"cmd":"app.state","args":{"screen":"onlineJoin","scanning":true}}"#,
+                      origin: ShellConfig.bundledOrigin) { _ in }
+        XCTAssertTrue(loader.scanning)
+        loader.wentToBackground()
+        loader.webContentCrashed()
+        XCTAssertEqual(endedOn, "onlineJoin")  // diagnostics keep the old screen
+        XCTAssertNil(screen)
+        XCTAssertFalse(loader.scanning)
+        XCTAssertNil(rooms.room)
+        loader.cameToForeground(after: 10)
+        bridge.pageChanged()  // replacement document committed
+        loader.didCommit()
+        XCTAssertEqual(codes, [nil, "BCDF", nil])
+        rooms.heard(room())   // server restored the seat
+        XCTAssertEqual(codes, [nil, "BCDF", nil, "BCDF"])
+        bridge.pageChanged()  // a direct reload, without a crash
+        XCTAssertNil(rooms.room)
+    }
+
     func testWaysToInviteKeepTheirOrderAndAnswer() {
         let bridge = BridgeHost(isAllowedOrigin: { _ in true }), i = Invites.attach(to: bridge)
         bridge.shellFields = { i.shellFields }

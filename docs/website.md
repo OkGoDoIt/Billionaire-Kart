@@ -46,3 +46,22 @@ The closing picture (`assets/site/bridge.webp`) and panorama (`assets/bridge-wid
 The landing page and game title begin fading into gameplay after one second unless the player prefers reduced motion. It accepts a tap, key, or controller immediately. Challenge links keep their original title. The panorama ships in the game and the offline startup cache.
 
 The film at the top is in `home.html` itself, so it starts with the page. A browser may refuse to start it or break it off, so `src/site/home.js` asks again when the page is shown again and at the first touch. An iPhone in Low Power Mode refuses every film until it is touched: there, Safari shows `hero-small.mp4` as a moving picture instead. Someone who asked for less motion gets the still picture.
+
+## Screenshots players see
+
+| Published picture | Review when this changes | How to refresh |
+| --- | --- | --- |
+| [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names and icons. |
+| [Main menu](../support/menu.jpg) | Quick Race, Grand Prix, Online, nearby races, or Join a race | Support capture below |
+| [Add players](../support/players.jpg) | Racer picker, private races, shared screens, or the Players button | Support capture below |
+| [Phone controllers](../support/controller.jpg) | Phone controllers menu, pairing roles, or button labels | Support capture below |
+| [Touch controls](../support/touch.jpg) | How to play, steering or pedal gestures, default touch settings, or tricks | Support capture below |
+| Landing page phone, split screen, items, trailer, and track previews | Driving controls, HUD, camera, splits, racer or track art | See the shot list in [site-media.mjs](../tools/site-media.mjs). Run `node tools/site-media.mjs phone` or substitute the affected shot name. |
+
+The support page uses real menu crops from a phone at 390 × 844. The list of selectors and watched files lives in [support-shots.mjs](../tools/support-shots.mjs). Shared menu styles and fonts affect all four. For a new screenshot, add its image tag, selectors, source files, and capture step together. Keep player names, live counts, links, and scannable codes outside the crop.
+
+1. Run `node tools/support-shots.mjs --check`. CI runs the same check. Changed inputs produce a reminder naming the affected images. Missing, unlisted, or altered pictures fail the check. Changes elsewhere in a watched file can cause a reminder even when the picture still matches.
+2. Commit the game changes on a branch containing both the latest merged main and the multiplayer and menu changes in the actual release candidate. Check the release branch with the person preparing the build first. Main alone can lag behind it. Run `node tools/support-shots.mjs --capture` from the repo. It fetches main, checks ancestry, builds the committed site, checks its version, and runs it against a temporary local Postgres database. It uses the same .NET and Playwright setup as the game checks and needs port 5360 free.
+3. Inspect each picture individually and check the answers, links, and crops on the support page. Commit the JPEGs, HTML, and generated [capture record](support-shots.json) together. The record identifies the exact game commit and fingerprints the sources and images. Repeat the check before merging.
+
+The pictures in `screenshots/` are evidence for individual pull requests. Leave them as they were when the change was made.

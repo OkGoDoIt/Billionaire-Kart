@@ -85,6 +85,7 @@ export class Counters {
       switch (e.type) {
         case 'rocketStart': if (e.data >= 1) p.rocket = true; break;
         case 'burnout': p.stalled = true; break;
+        case 'driftTier':   // reaching purple counts even if a hit or the finish line cancels the drift
         case 'miniTurbo': if (e.data === 3) p.purple = true; break;
         case 'dodged': if (e.data === 'antitrust') p.dodged = true; break;
         case 'rescue': p.rescues++; break;

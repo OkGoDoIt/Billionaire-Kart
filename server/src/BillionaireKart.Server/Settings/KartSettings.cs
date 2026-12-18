@@ -10,6 +10,7 @@ public sealed record KartSettings
     public int MaxMembersPerRoom { get; init; }
     public int NearbyRoomsMax { get; init; }
     public double TrackPickSeconds { get; init; }
+    public double PrivateTrackPickSeconds { get; init; }
     public double ResultsSeconds { get; init; }
     public double PublicWaitSeconds { get; init; }
     public int PublicTrackOfferCount { get; init; }
@@ -97,25 +98,26 @@ public sealed record SettingDef(
         new("HandoffMinutes", "Rooms", "Room link handoff", "A room link opened in Safari waits this long for the game on the Home Screen to pick it up.", SettingKind.Number, "10", 0, 1440, Unit: "minutes"),
         new("AppSeenDays", "Rooms", "Installed game memory", "A room link opened in the browser offers to open the installed game, not to install it, if the game was opened on that phone within this long.", SettingKind.Number, "30", 0, 3650, Unit: "days"),
 
-        new("TrackPickSeconds", "Timers", "Track pick time", "How long everyone has to pick a track.", SettingKind.Number, "20", 0, 300, Unit: "seconds"),
+        new("PrivateTrackPickSeconds", "Timers", "Private track vote", "Time after the first pick in a private race on multiple screens.", SettingKind.Number, "45", 0, 300, Unit: "seconds"),
+        new("TrackPickSeconds", "Timers", "Track pick time", "How long everyone has to pick in public and legacy rooms.", SettingKind.Number, "20", 0, 300, Unit: "seconds"),
         new("ResultsSeconds", "Timers", "Results time", "How long the results stay up before the next race.", SettingKind.Number, "25", 0, 300, Unit: "seconds"),
         new("RaceStartLeadSeconds", "Timers", "Time before the countdown", "Time for the track vote result, loading, and the opening flyover.", SettingKind.Number, "12", 0, 60, Unit: "seconds"),
         new("FinishGraceSeconds", "Timers", "Time after the first finish", "The race ends this long after the first person crosses the line.", SettingKind.Number, "30", 0, 600, Unit: "seconds"),
         new("RaceMaxSeconds", "Timers", "Longest race", "A race ends this long after its start, whoever has finished.", SettingKind.Number, "480", 1, 3600, Unit: "seconds"),
         new("ShutdownDrainSeconds", "Timers", "Wait for races before an update", "When the server restarts for an update, races in progress get this long to finish first.", SettingKind.Number, "25", 0, MaxShutdownDrainSeconds, Unit: "seconds"),
-        new("OwnerSilenceSeconds", "Timers", "Silence before a CPU takes over", "A kart whose device has been quiet this long is driven by a CPU until it comes back.", SettingKind.Number, "2", 0.1, 60, Unit: "seconds"),
+        new("OwnerSilenceSeconds", "Timers", "Silence before an AI racer takes over", "A kart whose device has been quiet this long is driven by an AI racer until it comes back.", SettingKind.Number, "2", 0.1, 60, Unit: "seconds"),
 
         new("PublicWaitSeconds", "Public races", "Maximum wait for more racers", "Once two players are here, wait up to this long before the track vote. A full room votes right away.", SettingKind.Number, "30", 0.1, 600, Unit: "seconds"),
         new("PublicTrackOfferCount", "Public races", "Tracks on offer", "How many tracks a public room votes between.", SettingKind.Integer, "3", 1, 12),
         new("PublicCc", "Public races", "Engine class", "The engine class for public races.", SettingKind.Choice, "150", Choices: ["50", "100", "150", "200"], Unit: "cc"),
-        new("PublicLevel", "Public races", "CPU skill", "How well the CPUs drive in public races.", SettingKind.Choice, "normal", Choices: ["easy", "normal", "hard"]),
+        new("PublicLevel", "Public races", "AI skill", "How well the AI racers drive in public races.", SettingKind.Choice, "normal", Choices: ["easy", "normal", "hard"]),
 
         new("ValuationBaseDollars", "Ratings", "Starting valuation", "The valuation of a brand-new player.", SettingKind.Number, "1000000", 1, 1e12, Unit: "dollars"),
         new("ValuationDoublingPoints", "Ratings", "Points per doubling", "How many rating points double a valuation.", SettingKind.Number, "4", 0.1, 100, Unit: "points"),
-        new("CpuMuEasy", "Ratings", "Easy CPU rating", "The fixed skill an easy CPU counts as.", SettingKind.Number, "20", 0, 50),
-        new("CpuMuNormal", "Ratings", "Normal CPU rating", "The fixed skill a normal CPU counts as.", SettingKind.Number, "24", 0, 50),
-        new("CpuMuHard", "Ratings", "Hard CPU rating", "The fixed skill a hard CPU counts as.", SettingKind.Number, "27", 0, 50),
-        new("CpuSigma", "Ratings", "CPU uncertainty", "How unsure the rating is about a CPU. Smaller is surer.", SettingKind.Number, "1.5", 0.1, 10),
+        new("CpuMuEasy", "Ratings", "Easy AI rating", "The fixed skill an easy AI racer counts as.", SettingKind.Number, "20", 0, 50),
+        new("CpuMuNormal", "Ratings", "Normal AI rating", "The fixed skill a normal AI racer counts as.", SettingKind.Number, "24", 0, 50),
+        new("CpuMuHard", "Ratings", "Hard AI rating", "The fixed skill a hard AI racer counts as.", SettingKind.Number, "27", 0, 50),
+        new("CpuSigma", "Ratings", "AI uncertainty", "How unsure the rating is about an AI racer. Smaller is surer.", SettingKind.Number, "1.5", 0.1, 10),
         new("TrackMinRaceSeconds", "Ratings", "Fastest believable race", "A finish faster than this on a track is left out of the rating. Leave a track empty for no check.", SettingKind.TrackSeconds, "", Unit: "seconds"),
 
         new("MaxPairings", "Phone controllers", "Most screens at once", "New screens are refused once this many have phones paired or a code showing.", SettingKind.Integer, "300", 1, 10000),
@@ -235,6 +237,7 @@ public sealed record SettingDef(
             MaxMembersPerRoom = I("MaxMembersPerRoom"),
             NearbyRoomsMax = I("NearbyRoomsMax"),
             TrackPickSeconds = D("TrackPickSeconds"),
+            PrivateTrackPickSeconds = D("PrivateTrackPickSeconds"),
             ResultsSeconds = D("ResultsSeconds"),
             PublicWaitSeconds = D("PublicWaitSeconds"),
             PublicTrackOfferCount = I("PublicTrackOfferCount"),

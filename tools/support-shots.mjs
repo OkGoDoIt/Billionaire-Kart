@@ -18,7 +18,7 @@ const common = ['styles/main.css', 'styles/menu.css', 'styles/menu-parts.css', '
 // Only the controls shown in the crop matter. Never capture a QR code, a real name, or live player counts.
 const shots = {
   menu: { controls: ['.main-nav .c1', '.pr-join'], files: ['src/ui/menus.js', 'src/ui/discover.js', 'styles/private.css'] },
-  players: { controls: ['.screen-racers .players-button'], files: ['src/ui/players.js', 'src/ui/private.js', 'src/ui/menus.js', 'styles/players.css', 'styles/private.css', 'styles/racers.css'] },
+  players: { controls: ['.screen-racers .players-button', '.screen-racers .r-go'], files: ['src/ui/players.js', 'src/ui/private.js', 'src/ui/menus.js', 'styles/players.css', 'styles/private.css', 'styles/racers.css'] },
   controller: { controls: ['.pj-options'], files: ['src/ui/menus.js', 'styles/join.css'] },
   touch: { controls: ['.pad-diagram'], files: ['src/ui/menus.js', 'src/ui/touch.js', 'src/core/save.js', 'styles/touch.css'] },
 };

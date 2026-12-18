@@ -11,6 +11,7 @@ import { RACERS } from '../src/content/racers.js';
 import { TRACKS, TRACK_BY_ID } from '../src/content/tracks.js';
 import { CUPS } from '../src/content/cups.js';
 import { ITEMS } from '../src/race/items.js';
+import { portraitClips } from './portrait-clips.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), ORIGIN = 'https://billionaire-kart.okgodoit.com';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -31,9 +32,12 @@ const DESC = `A free parody kart racer that plays in your browser. ${Word(RACERS
 
 /* ---------- pieces ---------- */
 const STATS = [['speed', 'Speed'], ['accel', 'Acceleration'], ['handling', 'Handling'], ['weight', 'Weight']];
+// Scale the traced 320 px outlines to the responsive image box.
+const clips = grid.filter(r => portraitClips[r.id]).map(r =>
+  `<clipPath id="portrait-${r.id}" clipPathUnits="objectBoundingBox"><path transform="scale(.003125)" d="${portraitClips[r.id]}"/></clipPath>`).join('\n');
 const racer = (r, i) => `
 <li><a class="racer" id="racer-${r.id}" href="play?racer=${r.id}" style="--rc:${hex(r.color)}">
-<div class="driver-art"><img class="driver" src="${r.portrait}" width="320" height="320" alt=""${i < 4 ? '' : ' loading="lazy"'} decoding="async">
+<div class="driver-art"><img class="driver"${portraitClips[r.id] ? ` style="clip-path:url(#portrait-${r.id})"` : ''} src="${r.portrait}" width="320" height="320" alt=""${i < 4 ? '' : ' loading="lazy"'} decoding="async">
 <img class="kart" src="assets/site/kart-${r.id}.webp" width="${dims(r.id)[0]}" height="${dims(r.id)[1]}" alt="${esc(r.name)}’s kart"${i < 4 ? '' : ' loading="lazy"'} decoding="async"></div>
 <h3>${esc(r.name)}</h3><p class="title">${esc(r.title)}</p>
 <q>${esc(r.quote)}</q>
@@ -151,6 +155,7 @@ ${ways}
 <main>
 <section class="racers" aria-labelledby="racers">
 <h2 id="racers">Pick your billionaire</h2>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>${clips}</defs></svg>
 <ul class="lineup">${grid.map(racer).join('')}
 </ul>
 </section>
@@ -158,7 +163,7 @@ ${ways}
 <div class="pair"><div class="film frame" data-film="assets/site/items.mp4"><img src="assets/site/items.webp" width="960" height="540" alt="A race on Burning Circuit, three karts side by side heading for a jump" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of a race"><i></i></button></div>
 <div><h2 id="chaos">Nobody plays fair</h2><p>Drift through the corners for a boost, then throw whatever you find. ${Word(items.length)} items, most of them legal.</p></div></div>
 <ul class="items">${items.map(i => `
-<li><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p></li>`).join('')}
+<li data-item="${i.id}"><button type="button" class="pickup" aria-label="Animate ${esc(i.name)}"><span><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"></span></button><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p></li>`).join('')}
 </ul>
 </section>
 <section class="tracks" aria-labelledby="tracks">

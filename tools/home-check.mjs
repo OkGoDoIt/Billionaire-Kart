@@ -136,6 +136,16 @@ try {
     ok(!/app store|google play|steam/i.test(seen.text) && !seen.links.some(h => !h || h === '#'), 'no store without a link, and no dead links');
     ok(seen.ld['@graph'].some(g => [g['@type']].flat().includes('VideoGame') && g.offers.price === '0'), 'search engines are told what it is');
 
+    const first = page.locator('.racer').first();
+    await first.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    const layout = () => first.evaluate(el => ['.driver', '.kart', 'dl'].map(sel => el.querySelector(sel).getBoundingClientRect().toJSON()));
+    const [portrait, kart, stats] = await layout();
+    await first.hover();
+    await first.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
+    const [grown, parked, bars] = await layout();
+    ok(grown.top < (await first.boundingBox()).y && Math.abs(grown.bottom - portrait.bottom) < 1 &&
+      JSON.stringify([kart, stats]) === JSON.stringify([parked, bars]), 'the portrait clears the top of the card while its base, kart, and stats stay put');
+
     // Exercise the actual hit targets. A video once covered its button after the first press.
     if (!await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"'))) console.log('skip films: this browser (plain Chromium, on CI) has no H.264');
     else {
@@ -188,6 +198,9 @@ try {
     const racer = c.page.locator('.racer').first();
     await racer.hover();
     ok(await racer.evaluate(el => [...el.querySelectorAll('img')].every(i => getComputedStyle(i).transform === 'none')), 'hover leaves the artwork still with reduced motion');
+    const item = c.page.locator('.pickup').first();
+    await item.click();
+    ok(await item.evaluate(el => !el.getAnimations({ subtree: true }).length), 'pressing an item leaves the art still with reduced motion');
     await c.page.locator('.track').first().hover();
     await c.page.waitForTimeout(350);
     ok(!await c.page.locator('.track video').count(), 'hover does not play a film with reduced motion');

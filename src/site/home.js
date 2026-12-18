@@ -8,6 +8,7 @@ import { warm } from './warm.js';
 
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const hover = matchMedia('(hover: hover)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, thrifty = !!navigator.connection?.saveData;
 
 /* Who sent this visitor: the game's own statistics would otherwise see every visit come from this page (src/core/tally.js). */
@@ -80,7 +81,7 @@ function films() {
     if (!card || calm || thrifty) continue;
     // A mouse resting on a track plays it, and leaving puts the picture back.
     card.addEventListener('pointerenter', e => {
-      if (e.pointerType === 'mouse') wait = setTimeout(() => { if (!playing.has(frame)) only(frame); }, 140);
+      if (hover.matches && e.pointerType === 'mouse') wait = setTimeout(() => { if (!playing.has(frame)) only(frame); }, 140);
     });
     card.addEventListener('pointerleave', e => {
       if (e.pointerType !== 'mouse') return;
@@ -173,6 +174,22 @@ async function numbers() {
 waysIn();
 films();
 ahead();
+// Play once on mouse entry. A tap, click, or keyboard press can replay the pickup.
+for (const button of $$('.items .pickup')) {
+  const item = button.closest('li');
+  let timer;
+  const fire = () => {
+    // A click while the hover animation is running starts it over.
+    if (item.classList.contains('firing')) for (const animation of button.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSAnimation) animation.currentTime = 0;
+    }
+    item.classList.add('firing');
+    clearTimeout(timer);
+    timer = setTimeout(() => item.classList.remove('firing'), 600);
+  };
+  item.addEventListener('pointerenter', e => { if (hover.matches && e.pointerType === 'mouse') fire(); });
+  button.addEventListener('click', fire);
+}
 // A single flourish as a heading comes into view. Content never waits for the animation.
 if (!calm) {
   const arrivals = new IntersectionObserver((entries, observer) => {

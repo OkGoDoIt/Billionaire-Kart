@@ -327,7 +327,11 @@ export class Online {
     const conn = this.conn = this.Conn.open({ build: '', race: raceVersion(), move: canMove(), clearName, to: this.pendingJoin || (this.pendingGo === 'find' ? 'find' : undefined), ...socket() });
     conn.on('welcome', () => this._welcome(conn));
     conn.on('presence', m => { if (conn === this.conn && !this.bye) this.setPresence(m); });
-    conn.on('room', m => { if (conn === this.conn) this.route(m.room); });
+    conn.on('room', m => {
+      if (conn !== this.conn) return;
+      this.route(m.room);
+      if (m.waitingForUpdate) this.app.menuNotice('Another player is updating. Try again shortly.');
+    });
     conn.on('preview', m => { if (conn===this.conn) this._joinInvitation(m.room); });
     conn.on('nearHost', m => { if (conn===this.conn) this.near.host(m); });
     conn.on('knock', m => { if (conn===this.conn) this.near.knock(m); });

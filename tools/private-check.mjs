@@ -153,6 +153,15 @@ async function lateJoin() {
   assert(active, 'a movement on the Mac sets a shared selection');
   await phone.waitForFunction(id => BK.app.online.room.highlight === id, active);
   await screenshot(mac, 'shared-track');
+  // A returning player can temporarily block a direct pick. The requester needs a
+  // visible answer, even though the rest of the snapshot is unchanged.
+  await mac.evaluate(() => {
+    const O = BK.app.online;
+    O.conn.emit('room', { t: 'room', room: O.room, waitingForUpdate: true });
+  });
+  await mac.locator('.menu-head [role=status].noted').waitFor({ state: 'visible' });
+  assert.equal(await mac.evaluate(() => BK.app.online.room.phase), 'track');
+  await screenshot(mac, 'update-wait');
   await button(mac, /Players/i).click();
   await mac.waitForFunction(() => BK.app.menus.screen?.spec.name === 'privateRoom');
   console.log('PASS  adding a phone from solo track selection resumes a shared cursor');

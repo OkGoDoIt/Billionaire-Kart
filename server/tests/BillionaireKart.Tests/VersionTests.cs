@@ -164,8 +164,7 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
             return;
         }
 
-        await host.Send(new { t = "ping", c = 1 });
-        await host.Next("pong");
+        await host.Next("room", m => m.TryGetProperty("waitingForUpdate", out var waiting) && waiting.GetBoolean());
         Assert.Equal(cup ? "lobby" : "track", host.LastRoom.Str("phase"));
         await using var guest = await Back(second, B);
         await host.Room(r => r.Arr("members").All(m => m.GetProperty("connected").GetBoolean()));

@@ -613,7 +613,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (IsPublic || Phase != Phase.Lobby) { Err(m, "bad"); return; }
         if (UpdateMembers(now)) Broadcast();   // a friend may have gone silent since the last tick
         if (manager.Draining || !Present(m)) return;   // the device has been told "bye" or "old"
-        if (Unified && Rules.Mode == RaceMode.Cup && WaitingForUpdate(now)) { SendRoom(m); return; }
+        if (Unified && Rules.Mode == RaceMode.Cup && WaitingForUpdate(now)) { SendUpdateWait(m); return; }
         if (Members.Count(Driving) < Minimum || Members.Any(x => Driving(x) && x.Racer == null)) { Err(m, "bad"); return; }
 
         StopOffering();
@@ -652,7 +652,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!valid) { manager.Refused(trackId, Version); Err(m, "bad"); return; }
         if (SharedPick)
         {
-            if (WaitingForUpdate(now)) { SendRoom(m); return; }
+            if (WaitingForUpdate(now)) { SendUpdateWait(m); return; }
             if (!manager.Draining) StartRace(trackId!, now);
             return;
         }
@@ -1133,6 +1133,11 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     void Err(Member m, string code) => m.Conn?.SendText($$"""{"t":"err","code":"{{code}}"}""");
 
     public void SendRoom(Member m) => m.Conn?.SendText(RoomJson());
+
+    // A blocked Start or direct track choice needs feedback on the device that tapped it.
+    // Keep the normal room snapshot for earlier clients. Do not queue a race for later.
+    void SendUpdateWait(Member m) => m.Conn?.SendText(JsonSerializer.Serialize(
+        new { t = "room", room = View(), waitingForUpdate = true }, RoomView.Json));
 
     public void Broadcast(long? at = null)
     {

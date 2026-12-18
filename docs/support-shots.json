@@ -1,5 +1,5 @@
 {
-  "commit": "39f978c16a4667c23bdf30b37624533d68f19c32",
+  "commit": "b8ea0c9a5ac99bd1560bfc3fb23970d886d2d19e",
   "inputs": {
     "styles/main.css": "2244ba764ebd8efd",
     "styles/menu.css": "8b1ec9b31eeb7d41",
@@ -9,7 +9,7 @@
     "assets/fonts/luckiestguy-latin.woff2": "3877b522181765ad",
     "src/ui/menus.js": "03cdff2cf11ab3fc",
     "src/ui/discover.js": "b6e0a97c40a71943",
-    "styles/private.css": "54ac6fd6af018d70",
+    "styles/private.css": "f2adc6b70070e3ba",
     "src/ui/players.js": "156c69fe95f1381a",
     "src/ui/private.js": "7b92c5609c6c4693",
     "styles/players.css": "ee4c88f8f3b51c2c",
@@ -19,7 +19,7 @@
     "styles/touch.css": "de5639c92b3a81ab"
   },
   "images": {
-    "menu": "63664a8d2b456aa6",
+    "menu": "c5c449864c0477ca",
     "players": "f75604cbe3257e9d",
     "controller": "58efa5cf36c12f86",
     "touch": "0945383d29003d62"

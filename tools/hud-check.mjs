@@ -211,6 +211,7 @@ const stress = async () => {
   // driving the wrong way (never shown once a kart has finished, so not together with the finish banner)
   huds.forEach(h => { h.$.feed.replaceChildren(); }); load(nameItem, true, ['FINAL LAP!', 'final']); huds.forEach((h, i) => { BK.race.players[i].wrongWayT = 3; }); await settle('wrong way');
   huds.forEach((h, i) => { BK.race.players[i].wrongWayT = 0; h.$.feed.replaceChildren(); }); load(nameItem, true, 'finish'); await settle('feed + WINNER!');
+  if (huds.some(h => !h.$.banner.classList.contains('win') || h.$.rank.hidden)) faults.add('offline winner lost their celebration');
   // issue #132, behavioural half: every item, loaded for real into player 1's HUD, must show its name and its
   // FULL description — rendered, opaque, unclipped — and (on the flagged cases) the longest description must
   // survive a 7-second hold, outlasting the old 6-second fold, with a feed row and a wide banner over it.
@@ -248,6 +249,23 @@ const stress = async () => {
       await window.bkShot?.('desc-hold');
     }
   }
+  // The same crossing can be first on two devices until the server reconciles them.
+  // Exercise the actual panes synchronously, restoring the race before its next step.
+  const race = BK.race, finish = { type: 'finish', data: 1 }, mode = race.mode, net = race.net;
+  race.mode = 'timetrial';
+  huds[0].onKartEvent(finish);
+  if (huds[0].$.banner.textContent !== 'FINISH!') faults.add('time trial announced a winner');
+  race.mode = mode; race.net = { shared: new Set(huds.slice(1).map(h => h.kart)) };
+  for (const [i, h] of huds.entries()) {
+    const k = h.kart, before = k.finished;
+    k.finished = true;
+    if (!i) h.onKartEvent(finish);   // shared panes can receive only a snapshot
+    h.update(0);
+    if (!h.$.rank.hidden || (!i && (h.$.banner.textContent !== 'FINISH!' || h.$.banner.classList.contains('win'))))
+      faults.add(`online pane ${i + 1} claimed a provisional finish`);
+    k.finished = before; h.$.rank.hidden = false;
+  }
+  race.net = net;
   return { panes: huds.length, faults: [...faults] };
 };
 

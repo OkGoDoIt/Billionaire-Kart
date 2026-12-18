@@ -2,12 +2,21 @@
 
 December 17, 2026 · iPhone, iPad, Mac, mobile web, and the online service
 
+## Close finishes and build 2025
+
+Use the matching iOS and Mac pair from `df041684` for the next device pass. The race stays at `152a27300bc3d0`. Keep TestFlight 2022 and the earlier games registered while the website moves ahead.
+
+- A private race between the game from the signed 2022 iOS archive in a simulated shell and a mobile browser on the live service reproduced two problems. A kart directly behind the player could hide the driver's view. Both players could hear or see a win when their finish times were close. The two clients agreed on the final results and continued through voting to Datacenter Dash without reloading.
+- The chase camera now checks for a blocking kart separately in each pane. Check a rival [directly behind before](../screenshots/app-store-audit/before-phone-direct.png), [behind after](../screenshots/app-store-audit/after-phone-direct.png), and [passing](../screenshots/app-store-audit/after-phone-passing.png).
+- Live positions can differ briefly as a close opponent's movement arrives. The screen, announcer, and paired phone now wait for confirmed online results before declaring a winner. Check [the old finish](../screenshots/app-store-audit/finish-before.png), [the corrected finish](../screenshots/app-store-audit/finish-after.png), and an eight-player field [before](../screenshots/app-store-audit/finish-tablet-before.png) and [after](../screenshots/app-store-audit/finish-tablet-after.png). These are controlled local reproductions.
+- Test with [two Game Center accounts](../apps/apple/AppStore/game-center.md#trying-it-with-two-real-accounts) on the newest matching pair. Verify that a player who finishes early can watch, choose Next race, and keep playing with a paired phone. Test a local win separately to confirm the immediate celebration still plays.
+
 ## Release follow-up after [#533](https://github.com/OkGoDoIt/Billionaire-Kart/pull/533)
 
-**Build 2022 is selected for both platforms.** The signed iOS and Mac archives contain the same 616 game files from `f958f20b`, race `152a27300bc3d0`. Both passed Apple processing and entered internal TestFlight testing. Both Store records remain on manual release. Nothing has been sent to public App Review.
+**Build 2022 was selected for both platforms in this pass.** The signed iOS and Mac archives contain the same 616 game files from `f958f20b`, race `152a27300bc3d0`. Both passed Apple processing and entered internal TestFlight testing. Both Store records remain on manual release. Nothing has been sent to public App Review.
 
 - **Compatibility.** The registry includes both Store platforms and TestFlight 2022, preserving all ten earlier race hashes. The live game and service reached the matching version. The default network comparison passed after the physics changes landed. The 30 Apple compatibility checks exercised 2022 against two later web builds locally. [Store room settings](../screenshots/app-store-audit/rules-2022.png) · [Phone browser in the race](../screenshots/app-store-audit/mobile-2022.png)
-- **Game Center.** Both platforms list each other for multiplayer. The unsent iOS draft contains the 32 achievements, 13 leaderboards, two activities, and 13 challenges. The activity and challenge images finished processing. All 13 challenges link to their corresponding boards. Use [two Game Center accounts](../apps/apple/AppStore/game-center.md#trying-it-with-two-real-accounts) on 2022 for the device checks.
+- **Game Center.** Both platforms list each other for multiplayer. The unsent iOS draft contains the 32 achievements, 13 leaderboards, two activities, and 13 challenges. The activity and challenge images finished processing. All 13 challenges link to their corresponding boards.
 - **Before submission.** Apple blocked adding either app version to review pending the [China mainland declarations](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information/) under General → App Compliance. After resolving both forms, add the iOS version to the **same** draft as the 60 components, and the Mac version to its own draft. Keep the drafts unsent until device testing and owner decisions are complete. The review notes now cover two-player setup and deletion, and the iOS listing no longer links to the standard edition as its marketing page.
 
 The [review checklist with sources and developer experiences](app-store-review-research.md) and the [compatibility procedure](native/offline-updates.md#keeping-an-apple-submission-playable-through-review) cover ongoing checks. The initial audit below records the earlier selection and the issues found before this follow-up.

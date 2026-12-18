@@ -298,6 +298,18 @@ try {
   ok(await tv.evaluate(c => BK.app.input.phones.code === c && !BK.app.session.paused, code), 'under the same code');
 
   /* ---------- the race ends ---------- */
+  ok(await tv.evaluate(() => {
+    const A = BK.app, control = A.input.phones, seat = control.seat(A.input.assign[0]);
+    const phone = Object.create(control), player = { ...A.session.race.players[0], rank: 1, finished: true };
+    const race = { players: [player], state: 'racing' };
+    phone.app = { ...A, menus: { screen: null }, session: { net: {}, race } };
+    const testSeat = { ...seat, place: 1 };
+    const atLine = phone._picture(testSeat);
+    race.state = 'done';
+    phone.app.menus.screen = { spec: { name: 'onlineResults' } };
+    const results = phone._picture(testSeat);
+    return [atLine, results].every(g => g.phase === 'menu' && !g.rank && g.nav && g.fixed);
+  }), 'an online photo finish leaves the phone in control without announcing an unconfirmed winner');
   const finish = () => tv.evaluate(async () => {
     const { AIDriver } = await import('/src/race/ai.js'), { makeRng } = await import('/src/core/util.js'), r = BK.race, ai = r.players.map((k, i) => new AIDriver(k, 'hard', makeRng(i + 1)));
     for (let i = 0; i < 60 * 600 && r.state !== 'done'; i++) { r.step(1 / 60, ai.map(a => (a.kart.finished ? undefined : a.think(1 / 60)))); for (const k of r.karts) k.events.length = 0; r.events.length = 0; }

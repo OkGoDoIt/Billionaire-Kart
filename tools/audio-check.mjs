@@ -82,6 +82,22 @@ try {
   releaseNew();
   await page.waitForFunction(() => !engine.seq && engine.musicNode?.id === 'crypto-cove');
   await page.evaluate(async () => {
+    // Both clients can think they crossed first. Only the results may confirm that.
+    const race = { time: 60, net: {}, players: [{ x: 0, z: 0 }] }, kart = { race, finished: true, x: 0, z: 0 };
+    const finish = { type: 'finish', data: 1 };
+    engine.kartEvent({ type: 'rankUp', data: 1 }, kart, true);
+    if (engine.cool.has('rank_first')) throw Error('the last step called first place online');
+    const before = engine.voiceRequest;
+    engine.kartEvent(finish, kart, false);
+    if (engine.voiceRequest !== before) throw Error('a shared-screen rival called the finish');
+    for (const mode of ['online', 'race', 'timetrial']) {
+      race.net = mode === 'online' ? {} : null; race.mode = mode === 'timetrial' ? mode : 'race';
+      engine.cool.clear();
+      engine.kartEvent(finish, kart, true);
+      const won = mode === 'race';
+      if (engine.voice?.source.buffer !== engine.buffers.get(won ? 'voice:winner' : 'voice:finish') || engine.cool.has('finish_good') !== won)
+        throw Error(mode + ' played the wrong finish announcement or fanfare');
+    }
     engine.music(null); engine.stopLoops(); await engine.ctx.close();
   });
   // WebKit without navigator.audioSession uses a silent media element to claim playback.

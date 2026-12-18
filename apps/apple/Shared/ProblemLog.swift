@@ -72,7 +72,7 @@ final class ProblemLog {
 
     /// How the app stands, written down at each change: the next launch reads what the last one was.
     func state(_ state: String) {
-        guard sharing else { return }
+        guard sharing, allowed() else { return }
         let data = try? JSONSerialization.data(withJSONObject: ["state": state, "at": ProblemLog.ms(Date())])
         // A permission prompt or an app switch must never wait behind trail writes.
         disk.async { [run] in try? data?.write(to: run, options: .atomic) }
@@ -140,7 +140,8 @@ final class ProblemLog {
     }
 
     func share(_ on: Bool) {
-        guard (!on || allowed()), on != sharing || (!on && (!pending.isEmpty || lastTrail != nil)) else { return }
+        if on && !allowed() { return }
+        guard on != sharing || (!on && (!pending.isEmpty || lastTrail != nil)) else { return }
         sharing = on
         if !on {
             onSharingOff?()

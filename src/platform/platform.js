@@ -246,6 +246,7 @@ const P = {
   },
 };
 if (shell) {
+  onEvent('statistics.changed', d => { if (typeof d.on === 'boolean') P.statistics = d.on; });
   onEvent('display.changed', d => {
     external = d.external && typeof d.external === 'object' ? d.external : null;
     displayUsing = external && d.using === 'external' ? 'external' : 'device';

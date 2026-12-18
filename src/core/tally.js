@@ -528,7 +528,7 @@ export async function eraseVisitor(ask) {
 // An app can still have the player's saved switch after WebKit has emptied its localStorage.
 // Resolve it before we take *or send* a report from a prior launch, including a trail from the shell.
 export function savedChoice(enabled) {
-  if (mayChoose && enabled === false) share(false);
+  if (mayChoose && enabled === false && sharing()) return share(false);
   if (!on) { try { start(); } catch { on = false; } }
 }
 if (!mayChoose || P.mode !== 'bundled') savedChoice();
@@ -537,21 +537,15 @@ if (!mayChoose || P.mode !== 'bundled') savedChoice();
     A choice in iOS Settings wins over both older copies. Until one exists, honor either legacy opt-out. */
 export function bindStatistics(save, enabled) {
   if (!P.has('statistics')) return savedChoice(save.settings.statistics);
-  let initial = P.statistics;
-  let ready = false;
+  const yes = P.statistics ?? (sharing() && save.settings.statistics !== false);
+  if (P.statistics == null && !yes) P.setStatistics(false, true);
+  if (!yes) eraseOnly = visitorToErase();
+  if (yes === sharing()) savedChoice(yes); else share(yes);
+  if (save.settings.statistics !== yes && (P.statistics != null || !yes)) save.set('statistics', yes);
   P.on('statistics', ({ on }) => {
-    if (typeof on !== 'boolean') return;
-    if (!ready) { initial = on; return; }   // latest change delivered during page load
-    if (on === sharing()) return;
+    if (typeof on !== 'boolean' || on === sharing()) return;
     share(on);
     save.set('statistics', on);
     if (on) enabled?.();
   });
-  const yes = initial ?? (sharing() && save.settings.statistics !== false);
-  if (initial == null && !yes) P.setStatistics(false, true);
-  if (!yes) eraseOnly = visitorToErase();
-  share(yes);
-  if (!on) savedChoice(yes);
-  if (save.settings.statistics !== yes && (initial != null || !yes)) save.set('statistics', yes);
-  ready = true;
 }

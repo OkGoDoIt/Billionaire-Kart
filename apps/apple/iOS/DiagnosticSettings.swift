@@ -1,6 +1,5 @@
 import Foundation
 
-
 private extension UserDefaults {
     @objc dynamic var shareDiagnostics: Bool { object(forKey: #keyPath(UserDefaults.shareDiagnostics)) as? Bool ?? true }
 }

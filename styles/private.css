@@ -495,7 +495,8 @@ button.pr-pane:active, .near-race:active {
 @media (max-height:360px) and (orientation:landscape), (max-width:365px) and (orientation:portrait) {
   .pr-singles .pr-pane { --portrait:30px; --gap:13px; font-size:14px; min-height:50px; }
   .pr-panes > .pr-open:nth-child(3), .pr-singles + .pr-open { padding-block:.25em; font-size:13px; margin-top:0; }
-  .pr-roster.compact .pr-singles .pr-pane { --portrait:26px; --gap:10px; font-size:12px; min-height:44px; padding:1px 4px; }
+  .pr-roster.compact .pr-singles .pr-pane { --portrait:26px; --gap:10px; font-size:12px; min-height:44px; padding:5px 4px; }
+  .pr-roster.dense .pr-singles .pr-pane { padding-block:2px; }
   .pr-roster.compact .pr-singles strong { line-height:1; padding-top:0; }
   .pr-roster.compact .pr-singles small { font-size:11px; line-height:1; }
   .pr-roster.compact .pr-singles { gap:5px; }

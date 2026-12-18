@@ -60,7 +60,7 @@ The [old layout](../screenshots/private-play/before-request-grid.png) hid a driv
 
 ![Three racers, a join request, and an open spot in landscape](../screenshots/private-play/request-844.png)
 
-Compare [a small landscape phone](../screenshots/private-play/request-568.png), [a portrait tablet](../screenshots/private-play/request-820.png), and [a desktop window](../screenshots/private-play/request-1280.png). These examples use sample names and room codes and show both native sharing options.
+Compare long names on a small phone in [landscape](../screenshots/private-play/request-568.png) and [portrait](../screenshots/private-play/request-320.png), [a portrait tablet](../screenshots/private-play/request-820.png), and [a desktop window](../screenshots/private-play/request-1280.png). These examples use sample names and room codes and show both native sharing options.
 
 ### Join on the same device
 

@@ -253,6 +253,7 @@ async function titleCases() {
         Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
         const app = value.app, attract = app._attractRace.bind(app);
         app._attractRace = (...args) => {
+          app._attractRace = attract;
           const session = attract(...args), view = session.view;
           const build = view.buildDemo.bind(view);
           view.buildDemo = pause => build(() => {
@@ -275,7 +276,24 @@ async function titleCases() {
     await wait(page, 300);
     ok(await page.evaluate(() => partial.disposed && !partial.root.parent && !partial.karts.length &&
       !BK.session && !BK.app.staging && !BK.gfx.restoreHooks.size && BK.app.menus.screen.spec.name === 'racers'),
-    'Bliss Hills: leaving mid-decoration releases the partial demo without finishing the grid');
+      'Bliss Hills: leaving mid-decoration releases the partial demo without finishing the grid');
+    // Reuse the cached course with the same grid. Release the abandoned view
+    // before comparing two fully drawn scenes, including the dome textures.
+    const builds = await page.evaluate(async () => {
+      const { app, gfx } = BK, grid = partial.race.karts.map(k => k.racer.id), samples = [];
+      window.partial = null;
+      for (let i = 0; i < 3; i++) {
+        const session = await app.toTitle(grid, 'bliss-hills');
+        await new Promise(requestAnimationFrame);
+        samples.push({ ...gfx.renderer.info.memory, hooks: gfx.restoreHooks.size,
+          scenes: gfx.scene.children.filter(o => o.name === 'race').length, karts: session.view.karts.length,
+          colliders: session.race.track.colliderCount });
+      }
+      return samples;
+    });
+    const [, a, b] = builds;
+    ok(builds.every(s => s.scenes === 1 && s.hooks === 2 && s.karts === 8 && s.colliders === a.colliders) &&
+      b.textures <= a.textures && b.geometries <= a.geometries, 'Bliss Hills: rebuilding the same grid stays flat: ' + JSON.stringify(builds));
     await clean(c, 'iPhone interrupted demo');
   }
   for (const [label, shell, phone, on, words] of [

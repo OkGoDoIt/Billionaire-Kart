@@ -1,0 +1,22 @@
+{
+  "commit": "4b24c142dabd97928c786b1eb177784d89dfa63b",
+  "inputs": {
+    "styles/main.css": "2244ba764ebd8efd",
+    "styles/menu.css": "e3370d42474f3a57",
+    "styles/portrait.css": "64b2c27997c5991e",
+    "assets/fonts/fredoka-latin.woff2": "99d6c78e043710d4",
+    "assets/fonts/luckiestguy-latin.woff2": "3877b522181765ad",
+    "src/ui/online.js": "173584c57139be12",
+    "styles/online.css": "d082cb4817a3b809",
+    "src/ui/menus.js": "92c5c87c079731a7",
+    "styles/join.css": "3e954dafc9a0051f",
+    "src/ui/touch.js": "201783ea4dcf7ef0",
+    "src/core/save.js": "f993b12cf23e7bb7",
+    "styles/touch.css": "de5639c92b3a81ab"
+  },
+  "images": {
+    "online": "619c3eb72416bf0d",
+    "controller": "58efa5cf36c12f86",
+    "touch": "0945383d29003d62"
+  }
+}

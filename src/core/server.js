@@ -113,7 +113,7 @@ export function roomOf(url) {
   try { const u = new URL(url), m = /^\/r\/([^/]+)\/?$/.exec(u.pathname), code = m ? m[1].toUpperCase() : ''; return ROOM_RE.test(code) ? code : roomIn(u.searchParams); } catch { return ''; }
 }
 /** Every place a ?go= link can name; src/platform/go.js opens them. 'create' is the website's word for 'friends'. */
-const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'friends', 'find', 'join', 'online', 'create', 'menu'];
+const PLACES = ['gp', 'quick', 'trial', 'cup', 'howto', 'items', 'options', 'records', 'pair', 'friends', 'find', 'join', 'online', 'create', 'menu'];
 /** Straight on to one place in the game, with no tap at the title: from the website's buttons and an app's icon menu, and how
     a page carries on after it changed version (src/ui/online.js _old, exit), with the room to go back to. A party that
     Apple's Games app began (?c=) is a room to open. { go, room, watch, party, how, track, cc } or null. */

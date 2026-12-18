@@ -22,6 +22,10 @@ This repo is built by Roger and a team of AI agents. These are the working rules
 
 On a shared machine, never run more than four builds, browser tests, or simulation runs at once, counting everyone's. Too many at once crashed Roger's computer. The tools below take a slot before they start (`tools/slot.mjs`) and wait when four are already running, so run them as they are and never bypass the slot. A script that opens a browser must close it, including when it fails.
 
+## Screenshots players see
+
+When you change a screen or control, check the [website screenshot list](docs/website.md#screenshots-players-see). Run `node tools/support-shots.mjs --check` to see which support pictures need a look. Update the picture and its answer together when the controls, labels, or layout change.
+
 ## Before you open a pull request
 
 ```bash

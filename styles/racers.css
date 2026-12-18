@@ -193,7 +193,7 @@
   .r-quote { font-size:.81em; } .r-bio,.r-special { font-size:.76em; }
 }
 @media (min-aspect-ratio: 3/2) and (max-height:539px) {
-  .menu-screen.screen-racers[data-iphone] {
+  .menu-screen.screen-racers:where([data-iphone]) {
     --unit:min(var(--rw) / 49,var(--rh) / 24);
     grid-template-columns:minmax(0,20em) minmax(0,26em);
     padding-bottom:calc(var(--safe-b) + .45em);

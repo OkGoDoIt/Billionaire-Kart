@@ -199,11 +199,19 @@ try {
     await racer.hover();
     ok(await racer.evaluate(el => [...el.querySelectorAll('img')].every(i => getComputedStyle(i).transform === 'none')), 'hover leaves the artwork still with reduced motion');
     const item = c.page.locator('.pickup').first();
-    await item.click();
-    ok(await item.evaluate(el => !el.getAnimations({ subtree: true }).length), 'pressing an item leaves the art still with reduced motion');
+    await item.hover();
+    ok(await c.page.locator('.item-tip:visible').count() === 1, 'hover reveals just one pickup hint');
+    await c.page.keyboard.press('Escape');
+    ok(!await c.page.locator('.item-tip:visible').count(), 'Escape dismisses the hint');
+    ok(await item.evaluate(el => !el.getAnimations({ subtree: true }).length), 'hovering over an item leaves the art still with reduced motion');
     await c.page.locator('.track').first().hover();
     await c.page.waitForTimeout(350);
     ok(!await c.page.locator('.track video').count(), 'hover does not play a film with reduced motion');
+    await item.click();
+    await c.page.waitForURL('**/support/#item-*');
+    const tip = c.page.locator('.item-guide details[open]');
+    ok(await tip.locator('p').isVisible() && await tip.locator('b').textContent() === ITEMS.boost.name,
+      'an item opens its full tip on Support, including the enclosing question');
     await c.ctx.close();
   }
 

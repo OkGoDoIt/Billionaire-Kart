@@ -26,6 +26,17 @@ p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offse
 .sheet p + p { margin-top: 14px; }
 .sheet ul { padding-left: 1.25em; margin-top: 12px; } .sheet li { margin-top: 8px; } .sheet li::marker { color: #0a8a5c; }
 .sheet a { text-decoration-color: #0a8a5c; text-decoration-thickness: 2px; }
+.support-topics { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 12px; }
+.support-topics a { padding: 8px 0; font-weight: 500; }
+.sheet details { border-bottom: 2px solid rgba(18,20,43,0.14); }
+.sheet summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font: 600 19px/1.35 var(--body); padding-block: 14px; list-style: none; }
+.sheet summary::-webkit-details-marker { display: none; }
+.sheet summary::after { content: ""; flex: none; margin: -4px 5px 0 auto; width: 9px; height: 9px; border: solid #0a8a5c; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.sheet details[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
+.sheet details[open] { padding-bottom: 18px; }
+.sheet details a { font-weight: 600; }
+.sheet details img { display: block; margin: 14px auto 0; width: min(100%, 390px); height: auto; border-radius: 16px; }
+.sheet details img + p { margin-top: 14px; }
 /* the short version, for someone who reads one thing */
 .gist { background: #d6f8ea; border: 3px solid var(--ink); border-radius: 18px; padding: 18px 24px 20px; margin-top: 26px; font-weight: 500; }
 .gist ul { margin-top: 0; } .gist li:first-child { margin-top: 0; }

@@ -43,15 +43,29 @@ const pitch = {
   bailout: 'Your private rocket. Everybody else’s taxes.',
   dividend: 'Two coins for all your hard work owning things.',
 };
-// Keep the short advice in one place. Only the hint travels to the front page.
+// Hover and keyboard focus explain the effect. Strategies live on Support.
+const effect = {
+  boost: 'Gives your kart one short burst of speed.',
+  golden: 'For a few seconds, each tap gives you another speed boost.',
+  leak: 'Leaves a puddle behind your kart that spins out anyone who drives through it.',
+  subpoena: 'Fires a straight shot that bounces off walls and spins out the kart it hits.',
+  tweet: 'Chases the next racer ahead of you and spins them out on impact.',
+  antitrust: 'Targets the race leader and explodes, hitting nearby karts too.',
+  star: 'Makes you faster and invincible for a few seconds. Karts you bump spin out.',
+  crash: 'Shrinks and slows rival karts and makes them drop their items.',
+  pr: 'Sends out a shockwave that spins out nearby racers and clears shots and traps.',
+  pinkslip: 'Throws a bomb that explodes on contact or after a short delay.',
+  smear: 'Splashes ink across the screens of racers ahead of you, blocking part of their view.',
+  insider: 'Lets you pass through other karts and steals an item from a rival.',
+  bailout: 'A rocket steers your kart at high speed and knocks rivals out of the way.',
+  dividend: 'Gives you two coins, raising your top speed.',
+};
 const support = await readFile(join(ROOT, 'support/index.html'), 'utf8');
 const items = Object.values(ITEMS).filter(item => !item.base).map(item => {
   const anchor = 'item-' + item.name.toLowerCase().replaceAll(' ', '-');
-  const row = support.split(`<details id="${anchor}">`)[1]?.split('</details>')[0];
-  const hint = row?.match(/<span class="item-hint">([^<]+)<\/span>/)?.[1];
-  if (!hint) throw Error(`Missing Support hint for ${item.name}`);
-  if (!pitch[item.id]) throw Error(`Missing front-page line for ${item.name}`);
-  return { ...item, anchor, hint };
+  if (!support.includes(`id="${anchor}"`)) throw Error(`Missing Support entry for ${item.name}`);
+  if (!pitch[item.id] || !effect[item.id]) throw Error(`Missing front-page copy for ${item.name}`);
+  return { ...item, anchor };
 });
 const TITLE = 'Billionaire Kart: a free kart racer starring tech’s biggest egos';
 const DESC = `A free parody kart racer that plays in your browser. ${Word(RACERS.length)} tech moguls, ${word(TRACKS.length)} tracks, and no account. Race online, or four on one screen.`;
@@ -189,7 +203,7 @@ ${ways}
 <div class="pair"><div class="film frame" data-film="assets/site/items.mp4"><img src="assets/site/items.webp" width="960" height="540" alt="A race on Burning Circuit, three karts side by side heading for a jump" loading="lazy" decoding="async"><button type="button" aria-label="Play a film of a race"><i></i></button></div>
 <div><h2 id="chaos">Nobody plays fair</h2><p>Drift through the corners for a boost, then throw whatever you find. ${Word(items.length)} items, most of them legal.</p></div></div>
 <ul class="items">${items.map(i => `
-<li data-item="${i.id}"><a href="support/#${i.anchor}"><span class="pickup"><span><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"></span></span><h3>${esc(i.name)}</h3><p>${esc(pitch[i.id])}</p><span class="item-tip" hidden>${i.hint}</span></a></li>`).join('')}
+<li data-item="${i.id}"><a href="support/#${i.anchor}"><span class="pickup"><span><img src="assets/items/${i.img}.webp" width="256" height="256" alt="" loading="lazy" decoding="async"></span></span><h3>${esc(i.name)}</h3><p>${esc(pitch[i.id])}</p><span class="item-tip" hidden>${esc(effect[i.id])}</span></a></li>`).join('')}
 </ul>
 </section>
 <section class="tracks" aria-labelledby="tracks">

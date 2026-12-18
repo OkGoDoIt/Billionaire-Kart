@@ -689,6 +689,7 @@ export class Menus {
       h('div', { class: 'r-power' }, h('i', { 'aria-hidden': true }), special.el));
     const actions = h('div', { class: 'r-actions' }, go);
     const el = h('div', {}, head, clips, grid, card, actions);
+    if (P.os === 'ios' && P.form === 'phone') el.dataset.iphone = P.edition || 'web';
     const remember = () => {
       if (!privateRoom(A)) flow.racers[player] = current.id;
       else if (A.online.mine()?.racer !== current.id) A.online.conn.send({ t:'racer', id:current.id });

@@ -349,7 +349,10 @@ function* decorate(ctx) {
     // the overhead sign, one panel per lane
     const ig = I(FORK.from - 0.45), yaw = facing(ig), UP = 10.8, hl = FORK.lat + 13.2, hr = tr.hwR[ig] + 2.5;
     for (const lat of [hl + 3, -hr - 3]) { const c = at(ig, lat, UP / 2); fixed.add('beam', box(0.9, UP + 3.4, 0.9, 0.2, 1), { p: [c.x, c.y + 0.4, c.z], r: [0, yaw, 0] }); }
-    const cb = at(ig, (hl - hr) / 2, UP + 2.4); fixed.add('beam', box(hl + hr + 7, 0.7, 0.7, 0.15, 1), { p: [cb.x, cb.y, cb.z], r: [0, yaw, 0] });
+    // The uphill road normal leans toward the driver. Keep the crossbeam on the uprights,
+    // behind the vertical panels, instead of following that normal through the lettering.
+    const cb = at(ig, (hl - hr) / 2, UP / 2);
+    fixed.add('beam', box(hl + hr + 7, 0.7, 0.7, 0.15, 1), { p: [cb.x, cb.y + UP / 2 + 2.4, cb.z], r: [0, yaw, 0] });
     const lane = (latL, latR, title, sub, bg, fg, arrow) => {
       const w = latL - latR - 1.2, c = at(ig, (latL + latR) / 2, UP);
       const r = atlas.add(1200, 420, g => {
@@ -1131,7 +1134,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
       fitText(g, '(ALL SCORES SELF-REPORTED)', w / 2, 230, w - 120, 70, SANS, '#ffffff', { lines: 1 });
     });
     atlas.place(title, W(0, TY, 0), yaw, 36, 7.7); backer(fixed, W(0, TY, 0), yaw, 36, 7.7);
-    for (const s of [-1, 1]) { const q = W(s * 17, 3 + (TY - 3.5) / 2, -0.3); fixed.add('pole', cyl(0.35, 0.35, TY - 3.5, 8), { p: q }); }
+    for (const s of [-1, 1]) { const q = W(s * 17, 3 + (TY - 3.5) / 2, -0.45); fixed.add('pole', cyl(0.35, 0.35, TY - 3.5, 8), { p: q }); }
     anchors.push({ x: p.x, z: p.z, r: 40 });
   }
 
@@ -1163,7 +1166,7 @@ function landmarks({ THREE, ctx, tr, I, at, edge, boardYaw, facing, atlas, fixed
 
   /* --- the neon chicane: a CAPTCHA over the road --- */
   {
-    const i = I(19.15), yaw = facing(i), hl = tr.hwL[i] + 1.4, hr = tr.hwR[i] + 1.4, PH = 9.2, PW = 21.4, UP = 13.2;
+    const i = I(19.15), yaw = facing(i), hl = tr.hwL[i] + 2.6, hr = tr.hwR[i] + 2.6, PH = 9.2, PW = 21.4, UP = 13.2;
     for (const lat of [hl, -hr]) { const q = at(i, lat, 4); fixed.add('beam', box(1.0, 26, 1.0, 0.2, 1), { p: [q.x, q.y, q.z], r: [0, yaw, 0] }); }
     const c0 = at(i, (hl - hr) / 2, UP - PH / 2 - 0.5); fixed.add('pink', box(hl + hr + 1.2, 0.5, 0.6, 0.1, 1), { p: [c0.x, c0.y, c0.z], r: [0, yaw, 0] });
     const c1 = at(i, (hl - hr) / 2, UP + PH / 2 + 0.5); fixed.add('pink', box(hl + hr + 1.2, 0.5, 0.6, 0.1, 1), { p: [c1.x, c1.y, c1.z], r: [0, yaw, 0] });

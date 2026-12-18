@@ -137,7 +137,7 @@ export function chevronBoard(color = 0xe23b3b) {
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.5), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide }));
   panel.position.y = 1.55; grp.add(panel);
   const b = new ModelBuilder();
-  for (const sx of [1, -1]) b.add('post', cyl(0.07, 0.07, 1.7, 6), { p: [sx * 1.9, 0.75, -0.06] });
+  for (const sx of [1, -1]) b.add('post', cyl(0.07, 0.07, 0.88, 6), { p: [sx * 1.9, 0.34, -0.06] });
   b.add('post', box(4.3, 1.6, 0.06, 0.02, 1), { p: [0, 1.55, -0.04] });
   grp.add(b.build({ post: MAT.dark }));
   return grp;
@@ -156,19 +156,29 @@ export function cone3d() {
 }
 
 /** Big billboard on legs. `map` is any texture (2:1). */
-export function billboard(map, { w = 14, h = 7, legs = 7, frame = 0x23252c } = {}) {
+export function billboard(map, { w = 14, h = 7, legs = 7, frame = 0x23252c, footY = () => 0 } = {}) {
   if (map?.userData?.boardAspect) h = w / map.userData.boardAspect;   // sponsor boards keep their shape
   const grp = new THREE.Group(), b = new ModelBuilder();
   // Seat the posts in the lower frame, below the lettering on both faces.
-  const postHeight = legs - 0.1;
-  for (const sx of [1, -1]) { b.add('f', cyl(0.28, 0.34, postHeight, 8), { p: [sx * w * 0.32, postHeight / 2, -0.3] }); }
+  for (const x of [-w * 0.32, w * 0.32]) {
+    const base = footY(x, -0.3), height = legs - 0.1 - base;
+    b.add('f', cyl(0.28, 0.34, height, 8), { p: [x, base + height / 2, -0.3] });
+  }
   b.add('f', box(w + 0.6, h + 0.6, 0.4, 0.1, 2), { p: [0, legs + h / 2, -0.22] });
   b.add('f', box(w * 0.8, 0.2, 1.0, 0.05, 1), { p: [0, legs - 0.3, 0.2] });
   for (let i = 0; i < 4; i++) b.add('lamp', box(0.5, 0.16, 0.5, 0.04, 1), { p: [(i - 1.5) * w * 0.24, legs + h + 0.5, 0.75] });
   grp.add(b.build({ f: plastic(frame, 0.6, 0.3), lamp: glow(0xfff0c8, 1.2) }));
+  if (!map) return grp;   // track atlases supply their own panels
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12 }));
   panel.position.set(0, legs + h / 2, 0.0); grp.add(panel);
   return grp;
+}
+
+// Keep the atlas faces at their existing height, extending each downhill foot to the terrain.
+export function roadsideFrame(sc, p, yaw, { frame, scale = 1, cast = true } = {}) {
+  const footY = sc.footY(p.x, p.y, p.z, yaw, scale);
+  const model = billboard(null, { w: 15, h: 5, legs: 6, frame, footY });
+  return sc.place(model, p.x, p.z, { yaw, y: p.y, scale, cast });
 }
 
 /** Start/finish gantry spanning `span` metres, with a sign and start lights. */

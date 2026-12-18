@@ -125,6 +125,8 @@ function routeClearance(track) {
   return {
     safe(sector, inner, outer, low, high, architecturalSlab = false) {
       const slot = mod(sector, SECTORS);
+      // Cut the outer mezzanine back where it passes through the Pippin and pawn shop displays.
+      if (architecturalSlab && high === 6.05 && inner >= OUTER - 9 && ((slot >= 59 && slot <= 60) || (slot >= 154 && slot <= 156))) return false;
       const [cutIn, cutOut] = cutouts[slot];
       if (low >= ROOF - 0.45 && high <= ROOF + 0.65 && (inner < cutIn || outer > cutOut)) return false;
       return !samples[slot].some(
@@ -709,7 +711,9 @@ function addRoomBackdrops(ctx) {
       const edge = side > 0 ? track.hwL[i] : track.hwR[i];
       const ceiling = (from < 22 ? LOWER_CEILING_SLAB : GALLERY_CEILING_SLAB) - 0.57;
       const base = track.py[i] - 0.33;
-      const lat = side * (edge + offset);
+      // Recess the visitor wall and its uprights behind the ice cream counter.
+      const recess = chapter === 'visitor' && Math.abs(track.cp[i] - 6.27) < 0.19 ? 4 : 0;
+      const lat = side * (edge + offset + recess);
       const [x, , z] = pathPoint(track, i, lat, base);
       const radius = Math.hypot(x, z);
       if (radius < INNER + 0.55 || radius > OUTER - 0.55 || (stage && track.cp[i] > 30.24 && track.cp[i] < 30.82 && side > 0)) {

@@ -112,8 +112,9 @@ export function loopRing(tex) {
   b.add('ring', torus(8.6, 0.55, 10, 44), { p: [0, 0.3, 0] });
   b.add('foot', box(1.7, 2.0, 1.7, 0.15, 1), { p: [-8.6, -0.7, 0] });
   b.add('foot', box(1.7, 2.0, 1.7, 0.15, 1), { p: [8.6, -0.7, 0] });
-  b.add('rod', cyl(0.07, 0.07, 1.1, 6), { p: [-2.6, 8.15, 0] });
-  b.add('rod', cyl(0.07, 0.07, 1.1, 6), { p: [2.6, 8.15, 0] });
+  // Hang the top corners inside the hoop's inner radius, clear of the curved tube.
+  const top = 7.35;
+  for (const x of [-2.6, 2.6]) b.add('rod', cyl(0.07, 0.07, 8.6 - top, 6), { p: [x, (top + 8.6) / 2, 0] });
   grp.add(b.build({
     ring: paint(YELLOW, { rough: 0.38, metal: 0.2 }),
     foot: MAT.dark,
@@ -124,7 +125,10 @@ export function loopRing(tex) {
       new THREE.BoxGeometry(6.8, 1.6, 0.22),
       new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6 }),
     );
-    sign.position.set(0, 7.35, 0);
+    // Only the two broad faces carry lettering. Sample the background on the thin edges.
+    const { normal, uv } = sign.geometry.attributes;
+    for (let i = 0; i < uv.count; i++) if (!normal.getZ(i)) uv.setXY(i, 0, 0);
+    sign.position.set(0, top - 0.8, 0);
     grp.add(sign);
   }
   return grp;
@@ -1173,7 +1177,7 @@ export function autonomousBar(signTex) {
   stick.add(0x30323a, cyl(0.05, 0.05, 0.55, 8), { p: [0, 0.27, 0] });
   stick.add(0xe0262f, sphere(0.13, 12, 8), { p: [0, 0.58, 0] });
   // the sign over the bar
-  for (const sx of [-1, 1]) tb.add(black, cyl(0.04, 0.04, 1.4, 6), { p: [sx * 5.2, 7.0, 0.1] });
+  for (const sx of [-1, 1]) tb.add(black, cyl(0.04, 0.04, 1.4, 6), { p: [sx * 5.2, 7.0, -0.07] });
   const sign = gagSign(tb, signTex, 12.6, 3.0, [0, 5.25, 0.1], 0x12131a);
   const puppet = hands.build(), joy = stick.build();
   joy.position.set(4.85, 1.72, 1.05);

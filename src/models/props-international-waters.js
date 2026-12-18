@@ -114,13 +114,13 @@ export function customsBooth() {
   b.add('glass', box(3.2, 1.3, 2.4, 0.05, 1), { p: [0, 1.75, 0] });
   b.add('roof', box(4.1, 0.35, 3.3, 0.12, 2), { p: [0, 2.6, 0] });
   b.add('stripe', box(3.45, 0.3, 2.65, 0.05, 1), { p: [0, 1.02, 0] });
-  b.add('dark', box(0.3, 0.55, 0.3, 0.05, 1), { p: [0, 2.95, 0] });
+  b.add('dark', box(0.3, 0.4, 0.3, 0.05, 1), { p: [0, 2.85, 1.42] });
   grp.add(b.build({
     base: paint(0xe8e4da, { rough: 0.6 }), glass: plastic(0x1d3346, 0.15, 0.6),
     roof: paint(0x1d5c46, { rough: 0.5 }), stripe: paint(0xe8b64c, { rough: 0.5 }), dark: MAT.dark,
   }));
   const sign = boardMesh(['CUSTOMS'], 3.6, 0.95);
-  sign.position.set(0, 3.55, 0); grp.add(sign);
+  sign.position.set(0, 3.55, 1.42); grp.add(sign);
   return grp;
 }
 

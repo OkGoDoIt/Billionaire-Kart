@@ -506,9 +506,8 @@ export default {
     }
 
     // big billboards where you are looking anyway
-    const frame = P.billboard(null, { w: 15, h: 5, legs: 6 }); frame.remove(frame.children[frame.children.length - 1]);   // the frame, without its blank panel
     boardSpots.forEach(([[, , , text, bg, fg], p]) => {
-      const yaw = p.yaw + rng.range(-0.12, 0.12), f = frame.clone(); sc.place(f, p.x, p.z, { yaw }); bake.add(f);
+      const yaw = p.yaw + rng.range(-0.12, 0.12), f = P.roadsideFrame(sc, p, yaw); bake.add(f);
       atlas.place(board(text, { bg, fg, size: 118 }), [p.x + Math.sin(yaw) * 0.03, p.y + 8.5, p.z + Math.cos(yaw) * 0.03], yaw, 15, 5);
       atlas.place(board(text, { bg, fg, size: 118 }), [p.x - Math.sin(yaw) * 0.46, p.y + 8.5, p.z - Math.cos(yaw) * 0.46], yaw + Math.PI, 15, 5);   // and on the back
     });
@@ -742,7 +741,8 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
       const beat = kart.s >= entry && kart.s <= exit ? Math.floor(time * 2) % marks.length : -1;
       if (beat !== highlighted) { highlighted = beat; tex.redraw(); }
     });
-    const pos = [], uv = [];
+    // A single flat quad cuts into the crests, hiding the numbers.
+    const pos = [], uv = [], indices = [], steps = 6;
     for (let j = 1; j < path.length; j++) {
       const [x0, z0] = path[j - 1], [x1, z1] = path[j];
       const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 5.5));
@@ -751,7 +751,12 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
         const t = (k + 0.5) / n, cx = x0 + (x1 - x0) * t, cz = z0 + (z1 - z0) * t;
         if (track.roadDistance(cx, cz) < 3.5) continue;
         const type = (j + k) % marks.length;
-        for (const [u, v] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]]) {
+        for (let row = 0; row <= steps; row++) for (let col = 0; col <= steps; col++) {
+          const u = col / steps, v = row / steps;
+          if (row && col) {
+            const c = pos.length / 3, a = c - steps - 2;
+            indices.push(a, c - 1, c, a, c, a + 1);
+          }
           const along = (v - 0.5) * (len / n - 0.6), across = (u - 0.5) * 5.1;
           const x = cx + tx * along + tz * across, z = cz + tz * along - tx * across;
           pos.push(x, sc.y(x, z) + 0.09, z);
@@ -760,6 +765,7 @@ function gags({ THREE, track, group, sc, rng, atlas, bake, startYard, taken, fre
       }
     }
     const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(indices);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })));

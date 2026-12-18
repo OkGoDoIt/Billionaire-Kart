@@ -117,10 +117,11 @@ function jobs() {
       block(b, 'cyan', [0.17, 0.30, 0.05], [side * (x - 0.66), 2.9, z + 0.28], 0.022);
     }
   }
-  block(b, 'ink', [13.6, 1.94, 1.12], [0, 6.37, 4.73], 0.12);
+  // The round roof reaches 6.22 m. Mount the sign face beyond its rim.
+  block(b, 'ink', [13.6, 1.94, 1.12], [0, 6.37, 5.72], 0.12);
   const group = model(b);
   group.add(surfaceLabel('JOBS MAUSOLEUM', '', {
-    w: 13.35, h: 1.77, pos: [0, 6.37, 5.31], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
+    w: 13.35, h: 1.77, pos: [0, 6.37, 6.3], paper: '#22262b', foreground: '#ffecad', accent: '#ebbe64', stripe: true,
   }));
   group.add(surfaceLabel('ONE MORE THING', '', {
     w: 5.4, h: 0.92, pos: [0, 2.38, 1.006], paper: '#182031', foreground: '#ffdc8a',

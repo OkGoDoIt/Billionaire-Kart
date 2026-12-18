@@ -433,7 +433,8 @@ export function founderStatue({ h = 44, pitch = 0.75 } = {}) {
   b.add('bronze', sphere(0.36 * s, 10, 8), { p: [ex, ey, ez] });
   const fl = 1.0 * s; b.add('bronze', cyl(0.11 * s, 0.13 * s, fl, 6), { p: [ex, ey + Math.sin(pitch) * fl * 0.5, ez + Math.cos(pitch) * fl * 0.5], r: [Math.PI / 2 - pitch, 0, 0] });
   const g = b.build({ stone: plastic(0xe8e2d6, 0.7), trim: RUST, bronze: BRONZE, gold: paint(0xe8b923, { rough: 0.25, metal: 0.9 }), cape: new THREE.MeshStandardMaterial({ color: 0xb01828, roughness: 0.7, side: THREE.DoubleSide }) });
-  g.userData.plinth = { y: (P - 1.2) / 2, z: 1.4 * s + 0.06, w: 2.6 * s, h: P - 2.2 };
+  // The crater floor rises through the lower corners. Fit the plaques on the exposed stone below the trim.
+  g.userData.plinth = { y: P - 3.2, z: 1.4 * s + 0.06, w: 1.8 * s, h: 3.6 };
   return g;
 }
 

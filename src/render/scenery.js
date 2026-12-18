@@ -30,6 +30,16 @@ export class Scenery {
     return h.y < -1e3 ? this.track.py[h.i] : h.y;
   }
 
+  /** Local Y at each foot of a prop. Beyond a wall, y() follows the road plane above the terrain. */
+  footY(x, y, z, yaw, scale = 1) {
+    if (!this.track.hasTerrain) return () => 0;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return (u, v) => {
+      const ground = this.track.terrainHeight(x + scale * (u * c + v * s), z + scale * (v * c - u * s));
+      return Math.min(0, (ground - y - 0.3) / scale);
+    };
+  }
+
   /**
    * Evenly spaced placements beside the road.
    * from/to: control-point params. side: 1 left, -1 right. offset: metres beyond the road edge.
@@ -81,7 +91,7 @@ export class Scenery {
   }
 
   /**
-   * Draw one prop many times. parts: from partsOf(). placements: [{x,y,z,yaw}].
+   * Draw one prop many times. parts: from partsOf(). placements: [{x,y,z,yaw,sizeFactor?}].
    * opts: { scale: [min,max] | number, yaw: 'random' | 'keep', sink, tint: [colors], tilt }
    */
   instances(parts, placements, { scale = 1, yaw = 'keep', sink = 0, tints = null, tilt = 0, cast = true, solid = 0 } = {}) {
@@ -89,7 +99,7 @@ export class Scenery {
     if (solid) for (const p of placements) this.track.addCollider(p.x, p.z, solid);   // karts bounce off these
     const n = placements.length, meshes = [];
     const xf = placements.map(p => {
-      const s = Array.isArray(scale) ? this.rng.range(scale[0], scale[1]) : scale;
+      const s = (Array.isArray(scale) ? this.rng.range(scale[0], scale[1]) : scale) * (p.sizeFactor ?? 1);
       return { s, yaw: yaw === 'random' ? this.rng() * Math.PI * 2 : p.yaw || 0, tx: tilt ? this.rng.range(-tilt, tilt) : 0, tz: tilt ? this.rng.range(-tilt, tilt) : 0, tint: tints ? tints[Math.floor(this.rng() * tints.length)] : null };
     });
     for (const part of parts) {

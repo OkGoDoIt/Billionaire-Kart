@@ -327,7 +327,10 @@ function decorate(ctx) {
   const jA = plant(P.roundTree(21, { h: 8, leafA: 0x3f9e3a, leafB: 0x5dbb45 })), jB = plant(P.roundTree(22, { h: 6.5, leafA: 0x57b548, leafB: 0x86d16a })), jP = plant(P.palm(13, { h: 11 }));
   sc.instances(jA, jungle.filter((_, i) => i % 3 === 0), { scale: [0.9, 1.6], cast: false, yaw: 'random', tilt: 0.05 });
   sc.instances(jB, jungle.filter((_, i) => i % 3 === 1), { scale: [0.9, 1.5], cast: false, yaw: 'random', tilt: 0.05 });
-  sc.instances(jP, jungle.filter((_, i) => i % 3 === 2), { scale: [0.8, 1.3], cast: false, yaw: 'random' });
+  const hillPalms = jungle.filter((_, i) => i % 3 === 2);
+  // Keep the palm behind the stage, but its fronds must not pierce the banner.
+  for (const p of hillPalms) if (Math.hypot(p.x - listing.x, p.z - listing.z) < 8) p.sy = 0.5;
+  sc.instances(jP, hillPalms, { scale: [0.8, 1.3], cast: false, yaw: 'random' });
   const low = sc.scatter({ count: 220, min: 12.5, max: 60, maxSlope: 0.7, minGap: 2.5, where: (x, z, h) => h > 2 && clear(x, z) });
   sc.instances(plant(P.bush(31, { color: 0x4fae3f, flower: 0xff5fa2 })), low.filter((_, i) => i % 3 === 0), { scale: [0.9, 1.8], cast: false, yaw: 'random' });
   sc.instances(plant(P.bush(32, { color: 0x6cc24f, flower: 0xffd23c })), low.filter((_, i) => i % 3 === 1), { scale: [0.9, 1.7], cast: false, yaw: 'random' });
@@ -645,7 +648,8 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     }
     exchange.add('brass', box(width + 1.4, faceH + 0.45, 0.85, 0.2), { p: toWorld(frame, [0, height, 0]), r: [0, yaw, 0] });
     const sign = atlas.add(900, 170, signDraw(label, { bg: '#10242c', fg: palette, size: 142, lines: 1 }));
-    atlas.place2(sign, toWorld(frame, [0, height, 0.49]), yaw, width, faceH);
+    // Put one face on each side of the brass beam.
+    atlas.place2(sign, toWorld(frame, [0, height, 0]), yaw, width, faceH, 0.49);
     return frame;
   }
   const mint = loadTexture('assets/tracks/crypto-cove/mint.webp');
@@ -683,7 +687,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
   // the ceremony's banner stands behind the stage, over the dog, big enough to read up the climb
   const value = atlas.add(1024, 300, signDraw('FUNDAMENTALS: ONE DOG', { bg: '#123744', fg: '#fff1cb', size: 150, lines: 2, pad: 0.05 }));
   atlas.place2(value, toWorld(listing, [0, 9.6, -2.6]), listing.yaw, 15, 4.4);
-  for (const x of [-6.2, 6.2]) { const q = toWorld(listing, [x, 0, -2.75]); pole(q[0], q[2], listing.y - 0.5, listing.y + 11.6, 0.26); }
+  for (const x of [-6.2, 6.2]) { const q = toWorld(listing, [x, 0, -2.6]); pole(q[0], q[2], listing.y - 0.5, listing.y + 7.4, 0.26); }
   const utility = atlas.add(384, 96, signDraw('UTILITY', { bg: '#f4d5a2', fg: '#42291e', size: 76, lines: 1 }));
   atlas.place(utility, toWorld(listing, [3.8, 3.38, 1.14]), listing.yaw, 2.7, 0.68);
   const dog = C.listingBalloon();
@@ -725,7 +729,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     const o = { x: TOWER.x, y, z: TOWER.z, yaw };
     const s = atlas.add(768, 360, (g, w, h) => { g.fillStyle = '#ef4444'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(14, 14, w - 28, h - 28); fitText(g, 'HODL', w / 2, h * 0.4, w * 0.8, 230, F, '#ef4444', { lines: 1 }); fitText(g, 'LIFEGUARD SOLD THE BOTTOM', w / 2, h * 0.8, w * 0.86, 52, SANS, '#1a1d29', { lines: 1 }); });
     atlas.place2(s, toWorld(o, [0, 10.9, 0.6]), yaw, 9, 4.2);   // its bottom edge clears the hut's roof (at 10.2 it ran through it)
-    const sp = new ModelBuilder(); for (const x of [-2.6, 2.6]) sp.add('p', cyl(0.12, 0.12, 2.0, 6), { p: toWorld(o, [x, 9.3, 0.4]) }); bake.builder(sp, { p: plastic(0xf4f4f0, 0.6) }, true);
+    const sp = new ModelBuilder(); for (const x of [-1.8, 1.8]) sp.add('p', cyl(0.12, 0.12, 0.55, 6), { p: toWorld(o, [x, 8.55, 0.6]) }); bake.builder(sp, { p: plastic(0xf4f4f0, 0.6) }, true);
     bake.flush();
   }
 
@@ -735,7 +739,7 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#ffd23c'; g.fillRect(0, 0, w, h); for (let x = -h; x < w; x += 70) { g.fillStyle = '#1a1d29'; g.beginPath(); g.moveTo(x, h); g.lineTo(x + 35, h); g.lineTo(x + 35 + h * 0.18, h * 0.82); g.lineTo(x + h * 0.18, h * 0.82); g.fill(); g.beginPath(); g.moveTo(x, h * 0.18); g.lineTo(x + 35, h * 0.18); g.lineTo(x + 35 + h * 0.18, 0); g.lineTo(x + h * 0.18, 0); g.fill(); } fitText(g, 'CUSTOMER FUNDS WERE HERE', w / 2, h * 0.5, w * 0.92, 120, F, '#1a1d29'); });
     const c = toWorld(o, [0, 16.5, 0]);
     atlas.place2(s, c, yaw, 20, 5.9);
-    for (const d of [-7, 7]) { const p = [c[0] + Math.cos(yaw) * d, c[2] - Math.sin(yaw) * d]; pole(p[0], p[1], 10.5, 13.6, 0.25); }
+    for (const d of [-7, 7]) { const p = [c[0] + Math.cos(yaw) * d, c[2] - Math.sin(yaw) * d]; pole(p[0], p[1], o.y + 6.8, c[1] - 5.9 / 2, 0.25); }
     // police tape round the whole place
     const tape = new ModelBuilder(), ring = [[-14, -11], [14, -11], [14, 14], [-14, 14], [-14, -11]];
     for (let k = 0; k < 4; k++) {
@@ -793,7 +797,8 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
     const syG = sc.y(signAt.x, signAt.z);
     // high enough that the tents bucking on the rug never cover IN PROGRESS from the road (#376)
     atlas.place2(s, [signAt.x, syG + 12.4, signAt.z], sy, 21, 7);
-    for (const d of [-7, 7]) pole(signAt.x + Math.cos(sy) * d, signAt.z - Math.sin(sy) * d, syG - 0.5, syG + 9.2, 0.3);
+    const foot = sc.footY(signAt.x, syG - 0.5, signAt.z, sy);
+    for (const d of [-7, 7]) pole(signAt.x + Math.cos(sy) * d, signAt.z - Math.sin(sy) * d, syG - 0.5 + foot(d, 0), syG + 9.2, 0.3);
     return (dt, time) => {
       for (let k = 0; k < base.length; k++) { const b = base[k]; pos[k * 3] = b[0]; pos[k * 3 + 1] = b[1] + wave(k, time); pos[k * 3 + 2] = b[2]; }
       geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
@@ -891,8 +896,8 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
         const back = spots[n - 1 - k].ch, y = Math.max(base, sp.g + 0.5), uv = ch => { const u = chars.indexOf(ch); return [u / chars.length, 0, (u + 1) / chars.length, 1]; };
         if (sp.ch === ' ' && back === ' ') return;
         if (sp.ch !== ' ') q.panel([sp.x, y + LH / 2, sp.z], yaw, LW, LH, uv(sp.ch));
-        if (back !== ' ') q.panel([sp.x - fx * 0.06, y + LH / 2, sp.z - fz * 0.06], yaw + Math.PI, LW, LH, uv(back));
-        for (const o of [-1.5, 1.5]) pole(sp.x + rx * o - fx * 0.5, sp.z + rz * o - fz * 0.5, sp.g - 1, y + LH * 0.8, 0.14);
+        if (back !== ' ') q.panel([sp.x - fx * 0.4, y + LH / 2, sp.z - fz * 0.4], yaw + Math.PI, LW, LH, uv(back));
+        for (const o of [-1.5, 1.5]) pole(sp.x + rx * o - fx * 0.2, sp.z + rz * o - fz * 0.2, sp.g - 1, y + LH * 0.8, 0.14);
       });
     }
     const m = new THREE.Mesh(q.geometry(), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.6, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25 }));
@@ -908,11 +913,10 @@ function jokes(ctx, sc, { standSpots, seats, gantryAt, listing, stands }) {
   });
 
   /* ---- 11. the boards ---- */
-  const frame = P.billboard(null, { w: 15, h: 5, legs: 6, frame: 0x2a1b10 }); frame.remove(frame.children[frame.children.length - 1]);
   BOARDS.forEach(([cp, side, off, text, bg, fg]) => {
     const p = sc.beside(cp, side, off); if (p.y < W + 0.5 || !clear(p.x, p.z, 1)) return;
     const i = p.i, fx = Math.sin(p.yaw) - 0.75 * track.tx[i], fz = Math.cos(p.yaw) - 0.75 * track.tz[i], yaw = Math.atan2(fx, fz);   // turned a little toward oncoming karts
-    const f = frame.clone(); sc.place(f, p.x, p.z, { yaw }); wide.add(f);
+    const f = P.roadsideFrame(sc, p, yaw, { frame: 0x2a1b10 }); wide.add(f);
     const r = atlas.add(768, 256, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       fitText(g, text, w / 2 + 3, h / 2 + 7, w - 56, 110, F, 'rgba(0,0,0,0.25)', { maxH: h * 0.9 }); fitText(g, text, w / 2, h / 2 + 4, w - 56, 110, F, fg, { maxH: h * 0.9 });

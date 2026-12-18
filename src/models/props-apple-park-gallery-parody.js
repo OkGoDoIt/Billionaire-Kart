@@ -276,9 +276,11 @@ export function appleParkMapsRoad(ctx) {
   }, { repeat: false });
   const stencil = new THREE.Mesh(new PlaneGeometry(5.6, 2.4), new MeshBasicMaterial({ map: runway, toneMapped: false }));
   const s = s0 + 1.1;
+  const station = Math.round(s / track.ds);
   track.pointAt(s, -4.1, stencil.position, 0.055);
   stencil.rotation.y = track.yawAt(s) + Math.PI;
-  stencil.rotateX(-Math.PI / 2 + Math.atan2(track.ty[Math.round(s / track.ds)], 1));
+  stencil.rotateX(-Math.PI / 2 + Math.asin(track.ty[station]));
+  stencil.rotateY(-track.bank[station]);   // follow the bank so the left edge stays above the road
   group.add(stencil);
   for (let at = s0 + 5.8; at < s1; at += 4.8) {
     for (const lat of [-6.35, -1.85]) {
@@ -369,11 +371,11 @@ function lisa() {
   block(b, 'white', [0.68, 0.12, 0.38], [2.37, 1.014, 1.64], 0.07);
   block(b, 'beige', [2.92, 0.76, 2.86], [2.67, 1.07, -0.92], 0.2);
   block(b, 'brown', [2.26, 0.12, 0.11], [2.65, 1.18, 0.57], 0.052);
-  block(b, 'brown', [4.43, 2.78, 0.2], [2.84, 2.89, 0.51], 0.11);
-  for (const x of [1.74, 3.88]) block(b, 'brown', [0.24, 0.48, 0.25], [x, 1.52, 0.51], 0.06);
+  block(b, 'brown', [4.43, 2.78, 0.2], [2.84, 2.89, 1.08], 0.11);
+  for (const x of [1.74, 3.88]) block(b, 'brown', [0.24, 0.48, 0.8], [x, 1.52, 0.74], 0.06);
   const group = build(b);
   label(group, 'LISA', 'ONE MEGABYTE', [-2.36, 2.75, 1.109], 2.73, 1.66, { bg: '#164950', accent: '#a9f0bc' });
-  label(group, '$9,995', 'MOUSE INCLUDED', [2.84, 2.89, 0.63], 4.25, 2.63, { bg: '#422c38', accent: '#ffe6a0' });
+  label(group, '$9,995', 'MOUSE INCLUDED', [2.84, 2.89, 1.2], 4.25, 2.63, { bg: '#422c38', accent: '#ffe6a0' });
   return group;
 }
 

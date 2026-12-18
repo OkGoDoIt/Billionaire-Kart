@@ -603,6 +603,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (publish) Broadcast();
     }
 
+    bool WaitingForUpdate(long now) => Members.Any(m => m.MovingTo != null && now < m.MoveBy && !Present(m));
+
     public void Start(Guid id, long now)
     {
         var m = Find(id);
@@ -611,6 +613,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (IsPublic || Phase != Phase.Lobby) { Err(m, "bad"); return; }
         if (UpdateMembers(now)) Broadcast();   // a friend may have gone silent since the last tick
         if (manager.Draining || !Present(m)) return;   // the device has been told "bye" or "old"
+        if (Unified && Rules.Mode == RaceMode.Cup && WaitingForUpdate(now)) { SendRoom(m); return; }
         if (Members.Count(Driving) < Minimum || Members.Any(x => Driving(x) && x.Racer == null)) { Err(m, "bad"); return; }
 
         StopOffering();
@@ -649,6 +652,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!valid) { manager.Refused(trackId, Version); Err(m, "bad"); return; }
         if (SharedPick)
         {
+            if (WaitingForUpdate(now)) { SendRoom(m); return; }
             if (!manager.Draining) StartRace(trackId!, now);
             return;
         }
@@ -670,8 +674,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (Unified)
         {
             if (UpdateMembers(now)) Broadcast();
-            if (manager.Draining || !Present(m) || !Members.Any(Driving) ||
-                Members.Any(x => x.MovingTo != null && now < x.MoveBy && !Present(x))) return;
+            if (manager.Draining || !Present(m) || !Members.Any(Driving) || WaitingForUpdate(now)) return;
             StopOffering();
             if (replay && SharedPick && Last != null) StartRace(Last.TrackId, now);
             else AfterResults(now);
@@ -742,7 +745,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             return;
         }
 
-        if (Unified && humans.Count == 1) Rules.Cpus = true;
+        bool soloFill = Unified && humans.Count == 1 && !Rules.Cpus;
+        if (soloFill) Rules.Cpus = true;
         int slotCount = Rules.Cpus ? 8 : humans.Count;
         int cpuCount = Math.Max(0, slotCount - humans.Count);
         var taken = humans.Select(h => h.Racer!).ToHashSet();
@@ -761,7 +765,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         var race = new RaceState
         {
             N = ++_raceCount, TrackId = trackId, RandomPick = pick == "random", Seed = Rng.Next(1, int.MaxValue),
-            StartAt = now + Ms(s.RaceStartLeadSeconds),
+            StartAt = now + Ms(s.RaceStartLeadSeconds), SoloFill = soloFill,
         };
         var first = humans.FirstOrDefault()?.Device ?? Host ?? Guid.Empty;
         foreach (var r in cpuRacers)
@@ -792,6 +796,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
         Race = null;
         _raceVersion = null;
+        // A solo grid that never reached the countdown shouldn't change the group's rules.
+        if (race.SoloFill) Rules.Cpus = false;
         if (Cup is { Index: > 0 }) { Cup.Index--; Cup.Ended = !Unified; }   // keep only completed rounds
         else Cup = null;
         foreach (var m in Members)
@@ -1041,7 +1047,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (manager.Draining && Phase != Phase.Race) return;
         if (UpdateMembers(now)) Broadcast();
         // People fetching an update are on their way back: nobody starts the next race without them, for a while.
-        if (Phase != Phase.Race && Members.Any(m => m.MovingTo != null && now < m.MoveBy && !Present(m))) return;
+        if (Phase != Phase.Race && WaitingForUpdate(now)) return;
         bool anyone = Members.Any(Present);
         bool due = Until is long u && now >= u;
         switch (Phase)

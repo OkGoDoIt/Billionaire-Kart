@@ -236,7 +236,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             if (MemberOf.TryGetValue(id, out var held))
                 await WithRoom(held, async r =>
                 {
-                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Member == id));
+                    // A display can drive local karts even when it has given up its primary seat.
+                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Device == id));
                     // their seat is in a room whose version this copy of the game can never have
                     if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
                 });

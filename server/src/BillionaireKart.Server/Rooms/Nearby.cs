@@ -46,12 +46,21 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
             var target = c.Network != null
                 ? rooms.Rooms.Values.FirstOrDefault(r => r.FlagOn(c.Network)?.Id == id) : null;
             bool sent = false;
-            if (target != null)
+            if (target != null && await WithinLimitAsync(rooms, c.Network, now))
                 await RoomManager.WithRoom(target, r => { sent = r.Knock(c, id, now, RoomManager.Str(msg, "name")); return Task.CompletedTask; });
             if (!sent) c.SendText("""{"t":"knock","status":"expired"}""");
         }
         if (own != null && RoomManager.Str(msg, "reply") is { } reply && RoomManager.Flag(msg, "accept") is bool yes)
-            await RoomManager.WithRoom(own, r => { r.Reply(c, reply, yes, now); return Task.CompletedTask; });
+        {
+            // The guest can be on another participant's network. Never hold two room gates.
+            string? network = null;
+            await RoomManager.WithRoom(own, r => { network = r.RequestNetwork(reply); return Task.CompletedTask; });
+            if (network != null)
+            {
+                bool allowed = await WithinLimitAsync(rooms, network, now);
+                await RoomManager.WithRoom(own, r => { r.Reply(c, reply, yes, now, allowed); return Task.CompletedTask; });
+            }
+        }
         if (RoomManager.Str(msg, "cancel") is { } cancel && c.Knocked is { } requested)
             await RoomManager.WithRoom(requested, r => { r.CancelKnock(c, cancel); return Task.CompletedTask; });
     }
@@ -65,38 +74,55 @@ public sealed class Nearby(RoomManager rooms) : BackgroundService
         c.SendText(json);
     }
 
-    internal static async Task<List<object>> FindAsync(RoomManager rooms, string? network, Guid? player, long now, Connection? c = null)
+    // Count the same live offers for discovery, requests, and approvals. A legacy room can
+    // retain its network long after the host has gone. A hidden room contributes nothing.
+    static async Task<bool> WithinLimitAsync(RoomManager rooms, string? network, long now,
+        Action<Room, Room.NearbyFlag?, Member?>? collect = null)
     {
         int max = rooms.Settings.Current.NearbyRoomsMax;
-        if (network is not { } here || max <= 0) return [];
-        var found = new List<(long Since, object Room)>();
+        if (network is not { } here || max <= 0) return false;
+        var candidates = rooms.Rooms.Values.Where(r => r.ListedOn(here)).ToList();
+        if (collect == null && candidates.Count <= max) return true;
         int open = 0;
-        foreach (var room in rooms.Rooms.Values.Where(r => r.ListedOn(here)))
+        foreach (var room in candidates)
+        {
             await RoomManager.WithRoom(room, r =>
             {
-                if (r.Closed || player is Guid id && r.Find(id) != null) return Task.CompletedTask;
-                if (r.Unified)
+                if (r.Closed) return Task.CompletedTask;
+                var flag = r.Unified ? r.ActiveFlag(here, now) : null;
+                var host = !r.Unified && r.NearNetwork == here ? r.NearHost(now) : null;
+                if (flag != null || host != null)
                 {
-                    if (c?.Watching == r || r.ActiveFlag(here, now) is not { } flag) return Task.CompletedTask;
                     open++;
-                    if (c == null || c.SupportsKnocks && r.CanSeat(c))
-                        found.Add((flag.Since, new { id = flag.Id, label = flag.Label, mode = Wire.Name(r.Rules.Mode) }));
-                    return Task.CompletedTask;
+                    collect?.Invoke(r, flag, host);
                 }
-                if (r.NearNetwork != here || r.NearHost(now) is not { } host) return Task.CompletedTask;
-                open++;
-                if (c == null || c.SupportsKnocks) return Task.CompletedTask;
-                // a full one cannot be joined, and neither can one that this copy of the game can never race in
-                if (r.IsFull(now) || !r.CanSeat(c)) return Task.CompletedTask;
-                found.Add((host.JoinedAt, new
-                {
-                    code = r.Code, name = host.Name, handle = new { title = host.Player.HandleTitle, number = host.Player.HandleNumber },
-                    racer = host.Racer, members = r.Members.Count, phase = Wire.Name(r.Phase),
-                }));
                 return Task.CompletedTask;
             });
-        // so many on one address are a campus, a hotel, or a carrier, not a living room
-        return open > max ? [] : [.. found.OrderBy(f => f.Since).Select(f => f.Room)];
+            if (open > max) return false;
+        }
+        return true;
+    }
+
+    internal static async Task<List<object>> FindAsync(RoomManager rooms, string? network, Guid? player, long now, Connection? c = null)
+    {
+        var found = new List<(long Since, object Room)>();
+        bool allowed = await WithinLimitAsync(rooms, network, now, (r, flag, host) =>
+        {
+            if (player is Guid id && r.Find(id) != null || c?.Watching == r) return;
+            if (flag != null)
+            {
+                if (c == null || c.SupportsKnocks && r.CanSeat(c))
+                    found.Add((flag.Since, new { id = flag.Id, label = flag.Label, mode = Wire.Name(r.Rules.Mode) }));
+                return;
+            }
+            if (host == null || c == null || c.SupportsKnocks || r.IsFull(now) || !r.CanSeat(c)) return;
+            found.Add((host.JoinedAt, new
+            {
+                code = r.Code, name = host.Name, handle = new { title = host.Player.HandleTitle, number = host.Player.HandleNumber },
+                racer = host.Racer, members = r.Members.Count, phase = Wire.Name(r.Phase),
+            }));
+        });
+        return allowed ? [.. found.OrderBy(f => f.Since).Select(f => f.Room)] : [];
     }
 }
 
@@ -187,8 +213,7 @@ public sealed partial class Room
 
     bool CanAsk(Connection guest, string id, long now) =>
         Unified && !IsPublic && !Closed && guest.IsActive(now) && guest.Network is { } here &&
-        ActiveFlag(here, now)?.Id == id && Find(guest.PlayerId) == null && guest.Watching != this && CanSeat(guest) &&
-        manager.Rooms.Values.Count(r => r.ListedOn(here)) <= S.NearbyRoomsMax;
+        ActiveFlag(here, now)?.Id == id && Find(guest.PlayerId) == null && guest.Watching != this && CanSeat(guest);
 
     static string KnockMessage(Request ask) => JsonSerializer.Serialize(new { t = "knock", id = ask.Id, label = ask.Label });
 
@@ -222,10 +247,12 @@ public sealed partial class Room
         return true;
     }
 
-    internal void Reply(Connection c, string id, bool accept, long now)
+    internal string? RequestNetwork(string id) => _requests.Find(k => k.Id == id)?.Guest.Network;
+
+    internal void Reply(Connection c, string id, bool accept, long now, bool allowed)
     {
         if (!Participant(c) || !c.IsActive(now) || _requests.Find(k => k.Id == id) is not { } request) return;
-        if (now >= request.Expires || !CanAsk(request.Guest, request.FlagId, now)) { Complete(request, "expired"); return; }
+        if (!allowed || now >= request.Expires || !CanAsk(request.Guest, request.FlagId, now)) { Complete(request, "expired"); return; }
         if (!accept) _declined[request.Guest.PlayerId] = now + 30_000;
         Complete(request, accept ? "accepted" : "declined");
     }

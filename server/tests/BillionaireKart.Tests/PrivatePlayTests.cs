@@ -96,6 +96,37 @@ public sealed class PrivatePlayTests(TestApp app)
     }
 
     [Fact]
+    public async Task A_departed_legacy_host_does_not_block_a_visible_private_invitation()
+    {
+        await app.UseSettings(new() { ["NearbyRoomsMax"] = "1", ["RoomIdleMinutes"] = "30" });
+        const string home = "198.51.100.74";
+        await using var old = await app.NewGamer(from: home);
+        await using var host = await app.NewGamer(from: home);
+        await using var guest = await app.NewGamer(from: home);
+        await old.Send(new { t = "create" });
+        await old.Room(_ => true);
+        await old.Send(new { t = "near", show = true });
+        await old.Send(new { t = "ping", c = 1 });
+        await old.Next("pong");
+        await host.Send(new { t = "create", unified = true });
+        var code = (await host.Room(_ => true)).Str("code");
+        await host.Send(new { t = "near", show = true });
+        var id = (await host.Next("nearHost")).Str("id");
+        await guest.Send(new { t = "near", look = true, unified = true });
+        Assert.Empty((await guest.Next("near")).Arr("rooms"));
+        await guest.Send(new { t = "near", ask = id });
+        Assert.Equal("expired", (await guest.Next("knock")).Str("status"));
+
+        await old.Send(new { t = "leave" });
+        Assert.Equal(id, Assert.Single((await guest.Next("near")).Arr("rooms")).Str("id"));
+        await guest.Send(new { t = "near", ask = id });
+        var request = await guest.Next("knock");
+        Assert.Equal("pending", request.Str("status"));
+        await host.Send(new { t = "near", reply = request.Str("id"), accept = true });
+        Assert.Equal(code, (await guest.Next("knock")).Str("code"));
+    }
+
+    [Fact]
     public async Task One_reply_settles_a_request_on_every_device_even_after_the_creator_leaves()
     {
         await app.UseSettings();
@@ -738,6 +769,44 @@ public sealed class PrivatePlayTests(TestApp app)
         var display = (await other.Room(_ => true)).MemberOf(other.Id);
         Assert.Equal("Blue Mac", display.Str("label"));
         Assert.NotEqual(hint, display.Str("screenHint"));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_solo_flyover_preserves_the_groups_no_CPU_cup()
+    {
+        await app.UseSettings();
+        await using var a = await app.NewGamer();
+        await using var b = await app.NewGamer();
+        await using var viewer = await app.NewGamer();
+        await a.Send(new { t = "create", unified = true, rules = new { mode = "cup", cup = "seed", cpus = false } });
+        var code = (await a.Room(_ => true)).Str("code");
+        await b.Send(new { t = "join", code });
+        await viewer.Send(new { t = "watch", code });
+        await viewer.Room(r => r.Arr("members").Count() == 2);
+        await a.Send(new { t = "start" });
+        var first = (await viewer.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        foreach (var slot in first.Arr("slots"))
+            await (slot.Str("owner") == a.Id.ToString() ? a : b).Send(new { t = "finish", slot = slot.Int("slot"), time = 0.2 });
+        await viewer.Room(r => r.Str("phase") == "results");
+
+        await app.UseSettings(new() { ["RaceStartLeadSeconds"] = "8" });
+        b.Abort();
+        await viewer.Room(r => !r.MemberOf(b.Id).GetProperty("connected").GetBoolean());
+        await a.Send(new { t = "ready" });
+        var solo = await viewer.Room(r => r.Str("phase") == "race");
+        Assert.Equal(8, solo.GetProperty("race").Arr("slots").Count());
+        Assert.True(solo.GetProperty("rules").GetProperty("cpus").GetBoolean());
+        a.Abort();
+        var cancelled = await viewer.Room(r => r.Str("phase") == "results");
+        Assert.False(cancelled.GetProperty("rules").GetProperty("cpus").GetBoolean());
+
+        await using var again = await app.NewGamer(a.Cookie);
+        await using var other = await app.NewGamer(b.Cookie);
+        await viewer.Room(r => r.Arr("members").All(m => m.GetProperty("connected").GetBoolean()));
+        await again.Send(new { t = "ready" });
+        var retry = await viewer.Room(r => r.Str("phase") == "race");
+        Assert.Equal(1, retry.GetProperty("cupState").Int("index"));
+        Assert.Equal(2, retry.GetProperty("race").Arr("slots").Count());
     }
 
     [Fact]

@@ -122,6 +122,85 @@ public sealed class VersionTests(TestApp app) : IAsyncLifetime
         await host.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Private_direct_starts_wait_for_a_version_move_only_until_its_deadline(bool cup, bool expired)
+    {
+        await app.UseSettings(new() { ["UpdateWaitSeconds"] = expired ? "0" : "30" });
+        await using var first = await app.NewGamer(race: A);
+        await using var second = await app.NewGamer(race: A);
+        await first.Send(new { t = "create", unified = true, rules = new { mode = cup ? "cup" : "single", cup = cup ? "seed" : null } });
+        var code = (await first.Room(_ => true)).Str("code");
+        await second.Send(new { t = "join", code });
+        await second.Send(new { t = "local", key = "pad" });
+        await first.Room(r => r.Arr("members").Count() == 3);
+        if (!cup && !expired)
+        {
+            await first.Send(new { t = "start" });
+            await first.Room(r => r.Str("phase") == "track");
+        }
+
+        await app.Deploy(B);
+        await first.Next("old");
+        await second.Next("old");
+        await using var host = await Back(first, B);
+        var waiting = await host.Room(r => r.MemberOf(host.Id).GetProperty("connected").GetBoolean());
+        Assert.False(waiting.MemberOf(second.Id).GetProperty("connected").GetBoolean());
+        if (!cup && expired)
+        {
+            await host.Send(new { t = "start" });
+            waiting = await host.Room(r => r.Str("phase") == "track");
+        }
+        if (!cup) Assert.Equal("shared", waiting.GetProperty("rules").Str("pick"));
+        object start = cup ? new { t = "start" } : new { t = "track", pick = "shared", id = "davos" };
+        await host.Send(start);
+        if (expired)
+        {
+            var solo = await host.Room(r => r.Str("phase") == "race");
+            Assert.Single(solo.GetProperty("race").Arr("slots"), s => !s.IsNull("member"));
+            return;
+        }
+
+        await host.Send(new { t = "ping", c = 1 });
+        await host.Next("pong");
+        Assert.Equal(cup ? "lobby" : "track", host.LastRoom.Str("phase"));
+        await using var guest = await Back(second, B);
+        await host.Room(r => r.Arr("members").All(m => m.GetProperty("connected").GetBoolean()));
+        if (cup) await host.Send(start);
+        else
+        {
+            await host.Send(new { t = "track", pick = "vote", id = "davos" });
+            await guest.Send(new { t = "track", pick = "vote", id = "davos" });
+            await guest.Send(new { t = "track", pick = "vote", id = "davos", local = "pad" });
+        }
+        var race = (await host.Room(r => r.Str("phase") == "race")).GetProperty("race");
+        Assert.Equal(3, race.Arr("slots").Count(s => !s.IsNull("member")));
+    }
+
+    [Fact]
+    public async Task A_display_driving_only_local_karts_rejoins_on_the_race_version_after_a_deploy()
+    {
+        await using var tv = await app.NewGamer(race: A);
+        await using var other = await app.NewGamer(race: A);
+        await tv.Send(new { t = "create", unified = true, displayOnly = true, rules = new { mode = "cup", cup = "seed" } });
+        var code = (await tv.Room(_ => true)).Str("code");
+        await tv.Send(new { t = "local", key = "pad" });
+        await other.Send(new { t = "join", code });
+        var lobby = await tv.Room(r => r.Arr("members").Count() == 3);
+        var pad = Guid.Parse(lobby.Arr("members").Single(m => m.Str("local") == "pad").Str("id")!);
+        await tv.Send(new { t = "start" });
+        await other.Room(r => r.Str("phase") == "race");
+        await app.Deploy(B);
+        tv.Abort();
+        await other.Room(r => r.SlotOf(pad).Str("owner") == other.Id.ToString());
+        await using var back = await app.NewGamer(tv.Cookie, race: A);
+        var race = await back.Room(r => r.SlotOf(pad).Str("owner") == tv.Id.ToString());
+        Assert.False(race.MemberOf(pad).GetProperty("spectating").GetBoolean());
+    }
+
     [Fact]
     public async Task A_race_finishes_on_the_version_it_began_on()
     {

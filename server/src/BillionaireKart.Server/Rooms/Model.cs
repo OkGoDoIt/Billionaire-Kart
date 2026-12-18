@@ -136,6 +136,7 @@ public sealed class RaceState
     public bool RandomPick { get; init; }
     public int Seed { get; init; }
     public long StartAt { get; init; }
+    public bool SoloFill { get; init; }
     public List<Slot> Slots { get; } = [];
     public List<FinishEntry> Finished { get; } = [];
     public long? FirstHumanFinishAt { get; set; }

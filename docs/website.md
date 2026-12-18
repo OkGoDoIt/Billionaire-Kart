@@ -51,7 +51,7 @@ The film at the top is in `home.html` itself, so it starts with the page. A brow
 
 | Published picture | Review when this changes | How to refresh |
 | --- | --- | --- |
-| [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names, icons, and the in-game descriptions. Keep a practical hint visible below each game line and save the longer advice for the expandable row. The landing page shows a joke from `pitch` in the generator, reveals the hint on hover or focus, and links to the full tip. After editing a hint or joke, run `node tools/gen-home.mjs` to copy the short hints and their Support links to the front page. |
+| [Item guide](../support/index.html#items) | Items added, renamed, removed, or changed | Uses the game’s own images. Check each tip against [items.js](../src/race/items.js). The support check compares names, icons, and the in-game descriptions. Keep a practical hint visible below each game line and save the longer advice for the expandable row. In the landing page generator, `pitch` supplies the joke and `effect` explains what the item does on hover or keyboard focus. Keep tips and tricks on Support. Run `node tools/gen-home.mjs` after changing either landing page line. |
 | [Main menu](../support/menu.jpg) | Quick Race, Grand Prix, Online, nearby races, or Join a race | Support capture below |
 | [Add players](../support/players.jpg) | Racer picker, private races, shared screens, or the Players button | Support capture below |
 | [Phone controllers](../support/controller.jpg) | Phone controllers menu, pairing roles, or button labels | Support capture below |

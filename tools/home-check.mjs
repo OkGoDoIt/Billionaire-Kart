@@ -199,10 +199,17 @@ try {
     await racer.hover();
     ok(await racer.evaluate(el => [...el.querySelectorAll('img')].every(i => getComputedStyle(i).transform === 'none')), 'hover leaves the artwork still with reduced motion');
     const item = c.page.locator('.pickup').first();
+    await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const positions = () => c.page.locator('.pickup').evaluateAll(icons => icons.flatMap(icon => {
+      const r = icon.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    }));
+    const resting = await positions();
     await item.hover();
-    ok(await c.page.locator('.item-tip:visible').count() === 1, 'hover reveals just one pickup hint');
+    ok(await c.page.locator('.item-tip:visible').count() === 1, 'hover reveals just one item description');
+    ok((await positions()).every((v, i) => Math.abs(v - resting[i]) < 1), 'the card opens around the item without moving the grid');
     await c.page.keyboard.press('Escape');
-    ok(!await c.page.locator('.item-tip:visible').count(), 'Escape dismisses the hint');
+    ok(!await c.page.locator('.item-tip:visible').count(), 'Escape dismisses the card');
     ok(await item.evaluate(el => !el.getAnimations({ subtree: true }).length), 'hovering over an item leaves the art still with reduced motion');
     await c.page.locator('.track').first().hover();
     await c.page.waitForTimeout(350);

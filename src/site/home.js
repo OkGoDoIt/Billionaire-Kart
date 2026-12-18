@@ -174,29 +174,47 @@ async function numbers() {
 waysIn();
 films();
 ahead();
-// Preview one hint without moving the grid. The link always goes straight to the full tip.
+// The link grows around the existing artwork, keeping its hover lift and the grid in place.
 let preview;
 function hideTip() {
-  if (preview) preview.hidden = true;
+  if (!preview) return;
+  const link = preview;
   preview = null;
+  $('.item-tip', link).hidden = true;
+  link.classList.remove('item-card', 'above');
+  link.style.removeProperty('left');
+  link.style.removeProperty('top');
+  link.style.removeProperty('--size');
+  link.style.removeProperty('--rays');
+  link.parentElement.style.removeProperty('height');
+  link.style.removeProperty('--shift');
 }
 for (const link of $$('.items a')) {
-  const item = link.closest('li'), tip = $('.item-tip', link);
+  const item = link.closest('li'), art = $('.pickup', link);
   let timer;
   const show = () => {
-    if (preview === tip) return;
+    if (preview === link) return;
     hideTip();
-    preview = tip;
-    tip.hidden = false;
-    const box = link.getBoundingClientRect(), w = tip.offsetWidth;
-    const left = Math.max(16, Math.min(innerWidth - w - 16, box.left + (box.width - w) / 2));
-    tip.style.left = (left - box.left) + 'px';
-    tip.classList.toggle('above', innerHeight - box.bottom < tip.offsetHeight + 12 && box.top - 76 > innerHeight - box.bottom);
+    preview = link;
+    const cell = item.getBoundingClientRect();
+    item.style.height = cell.height + 'px';
+    link.style.setProperty('--size', art.offsetWidth + 'px');
+    link.classList.add('item-card');
+    $('.item-tip', link).hidden = false;
+    const w = link.offsetWidth, center = cell.left + cell.width / 2;
+    const left = Math.max(12, Math.min(document.documentElement.clientWidth - w - 12, center - w / 2));
+    link.style.left = (left - cell.left) + 'px';
+    link.style.setProperty('--shift', (center - left - w / 2) + 'px');
+    // Put the effect above the artwork if the lower edge would cut it off.
+    const bottom = cell.top + link.offsetHeight - art.offsetTop - link.clientTop;
+    if (bottom > innerHeight - 12 && cell.top > 240) link.classList.add('above');
+    link.style.setProperty('--rays', (art.offsetTop + art.offsetWidth / 2 - 8) + 'px');
+    link.style.top = -(art.offsetTop + link.clientTop) + 'px';
     item.classList.add('firing');
     clearTimeout(timer);
     timer = setTimeout(() => item.classList.remove('firing'), 600);
   };
-  const hide = () => { if (preview === tip) hideTip(); };
+  const hide = () => { if (preview === link) hideTip(); };
   link.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(); });
   link.addEventListener('pointerleave', hide);
   link.addEventListener('focus', () => { if (link.matches(':focus-visible')) show(); });

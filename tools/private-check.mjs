@@ -510,7 +510,8 @@ async function race() {
           if (i < 0) return who === BK.app.session.who(k); // guests and spectators keep the actual name
           return who.first === (race.players.length === 1 ? 'You' : 'P' + (i + 1)) && who.second === k.racer.name;
         }),
-        routed: race.players.every((k, i) => !k.ai && hudOf.get(k) === huds[playerPanes[i]] && view.cams[playerPanes[i]].kart === k),
+        routed: panes.every((k, i) => hudOf.get(k) === huds[i] && view.cams[i].kart === k) &&
+          race.players.every((k, i) => !k.ai && hudOf.get(k) === huds[playerPanes[i]]) && BK.app.session.guides.length === race.players.length,
       };
     });
     assert.deepEqual(actual, { local: locals, owners: locals, humans: 5, total: 5, panes, identified: true, routed: true });

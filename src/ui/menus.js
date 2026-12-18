@@ -935,8 +935,9 @@ export class Menus {
         h('span', { class: 'diagnostics' }, 'Share diagnostics', h('small', {}, 'Play stats and crash reports help me fix bugs.')), h('div', { class: 'opt-ctl' }, val));
       const refresh = () => {
         if (erase) erase.hidden = !hasOnlineData();
+        row.disabled = P.has('statistics') && P.statistics === undefined;
         row.setAttribute('aria-pressed', String(sharing()));
-        val.textContent = sharing() ? 'On' : 'Off';
+        val.textContent = row.disabled ? '…' : sharing() ? 'On' : 'Off';
       };
       refresh();
       offs.push(P.on('statistics', refresh));

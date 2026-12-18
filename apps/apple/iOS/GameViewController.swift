@@ -134,7 +134,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         bridge.allowedOriginsForScript = config.allowedOrigins
         bridge.shellFields = { [unowned self] in self.shellFields() }
         bridge.isForeground = { UIApplication.shared.applicationState == .active }
-        bridge.onHello = { [weak self] in self?.windowInsets(newPage: true) }
+        bridge.onHello = { [weak self] in
+            guard let self else { return }
+            // The user script can predate a Settings change during navigation. Confirm for each new page.
+            if let settings = self.settings {
+                settings.refresh()
+                self.bridge.send(event: "statistics.changed", data: ["initial": true, "on": settings.choice as Any? ?? NSNull()])
+            }
+            self.windowInsets(newPage: true)
+        }
         loader.load = { [weak self] address, changed in
             guard let self, let url = URL(string: address) else { return }
             self.device.loading()
@@ -282,14 +290,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     private func shellFields() -> [String: Any] {
-        var fields: [String: Any] = [
+        [
             "platform": "ios", "os": os, "form": form, "store": config.isDebug ? "dev" : "appstore",
             "shellVersion": shellVersion, "shellBuild": shellBuild, "units": Units.chosen ?? NSNull(),
             "liveOrigin": config.liveOrigin, "player": player ?? NSNull(),
             "bundledBuild": bundledBuild, "kept": versions.onKept, "launchUrl": loader.launchUrl ?? NSNull(), "save": store.snapshot(), "otherAudio": audio.others, "problems": problems.pending, "trail": problems.lastTrail ?? NSNull(),
         ].merging(invites.shellFields) { mine, _ in mine }
-        fields["statistics"] = settings?.choice
-        return fields
     }
 
     // MARK: links and lifecycle (from SceneDelegate)
@@ -433,7 +439,6 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
                 guard let self else { return }
                 self.problems.share(on)
                 if !on { self.device.forgetExit() }
-                self.bridge.scheduleRebuild()
                 self.bridge.send(event: "statistics.changed", data: ["on": on])
             }
             bridge.onNotice("statistics.set", cap: "statistics") { args in

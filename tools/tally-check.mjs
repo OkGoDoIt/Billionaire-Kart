@@ -489,12 +489,16 @@ const before = new Map(store);   // the checks after these two go on with the br
     return v;
   };
   store.clear();
-  const fresh = await loadApp(undefined, () => 0);
+  const fresh = await loadApp(null, () => 0);
   fresh.track('boot'); await fresh.page.pass(15);
   const oldId = pending()[0]?.v.visitor;
   ok(oldId && !changes.length, 'iOS Settings: default on without overwriting an unset preference');
   P.problems = [{ kind: 'start_failed', id: 'offline', at: clock }];
-  const off = await loadApp(false);
+  const change = on => { P.statistics = on; listeners.statistics({ on }); };
+  const off = await loadApp(undefined);
+  off.track('boot'); await off.page.pass(30);
+  ok(!off.page.sent.length && pending().length && !off.newCode(), 'a new page waits for native confirmation even when the old page had sharing on');
+  change(false); // Settings switched off between navigation and the new page's hello
   off.track('boot'); await off.page.pass(30);
   ok(!off.sharing() && !off.page.sent.length && !pending().length && !P.problems.length && !off.newCode() && saved.settings.statistics === false,
     'cold Settings opt-out clears offline events and native reports before any network traffic');
@@ -505,20 +509,20 @@ const before = new Map(store);   // the checks after these two go on with the br
   back.track('boot'); await back.page.pass(15);
   ok(back.sharing() && saved.settings.statistics && back.page.sent[0]?.v.visitor !== oldId && back.page.sent.length === 1,
     'an explicit Settings opt-in beats both stale off copies and starts fresh');
-  listeners.statistics({ on: false });
+  change(false);
   listeners.resume({ reason: 'background' });
   back.page.listeners.online();
   back.track('screen'); await back.page.pass(30);
   ok(!saved.settings.statistics && !pending().length && back.page.sent.length === 1, 'Settings off before foreground suppresses replay on resume and reconnect');
-  listeners.statistics({ on: true });
+  change(true);
   back.track('boot'); await back.page.pass(15);
   ok(saved.settings.statistics && back.page.sent.length === 2 && !changes.length, 'live re-enable works without echoing native events back as user edits');
   await back.eraseVisitor(async () => {});
-  listeners.statistics({ on: true });
+  change(true);
   back.track('boot'); await back.page.pass(15);
   ok(!back.hasVisitor() && back.page.sent.length === 2, 'a repeated Settings value cannot restart a deleted visit');
   store.set('billionaire-kart-tally-on', '0');
-  const migrated = await loadApp(undefined);
+  const migrated = await loadApp(null);
   ok(!migrated.sharing() && changes.length === 1 && changes[0].migrate && !changes[0].on, 'even a WebKit-only opt-out migrates to Settings');
   P.has = had; P.setStatistics = set; P.statistics = undefined;
   P.native = false; P.on = original;

@@ -801,6 +801,23 @@ async function deviceCases() {
     ok(await page.evaluate(() => BK.app.menus.screen?.spec.name) === 'options' && (await posts(page)).some(m => m.cmd === 'app.ready'), 'device.info left unanswered, and device.changed with unknown words: the game starts and its menus work');
     await clean(c, 'device.info unanswered');
   }
+  // Settings turned off during navigation. Neither an old snapshot nor a queued event is a current answer.
+  {
+    const server = fakes(), key = 'billionaire-kart-tally', visitor = '00000000-0000-4000-8000-000000000001', visit = '00000000-0000-4000-8000-000000000002';
+    const c = await open({ shell: device({ caps: ['store', 'statistics'], more: { statistics: true }, early: [{ ev: 'statistics.changed', data: { on: true } }] }),
+      local: { [key]: save({ visitor }), [key + ':' + visit]: save({ v: { visitor, visit, started: Date.now() }, e: [{ s: 1, n: 'boot' }] }) },
+      route: async ctx => { await server(ctx); await ctx.route('**/src/core/edition.js', r => r.fulfill({ contentType: 'text/javascript', body: "export default 'store';" })); } });
+    const { page } = c;
+    await toMain(page);
+    await page.evaluate(() => BK.app.menus.open('options'));
+    const row = page.locator('.opt-info button[aria-pressed]');
+    ok(await row.isDisabled() && await stored(page, key + ':' + visit), 'iOS waits for this page’s Settings reply before replaying a previous visit');
+    await page.evaluate(() => window.__deliver({ ev: 'statistics.changed', data: { initial: true, on: false } }));
+    await page.waitForFunction(() => BK.app.save.settings.statistics === false);
+    ok(!await row.isDisabled() && await row.getAttribute('aria-pressed') === 'false' && !await stored(page, key + ':' + visit) &&
+      !(c.ctx.asked || []).some(a => a.path === '/api/tally'), 'iOS opt-out during navigation clears queued reports before sending any');
+    await clean(c, 'Settings during navigation');
+  }
   // the App Store's edition: statistics with a switch that turns them off, the two pages in the system's browser, and
   // typed names in a friends' room as in every other edition, and none in a public one
   {

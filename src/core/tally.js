@@ -537,15 +537,19 @@ if (!mayChoose || P.mode !== 'bundled') savedChoice();
     A choice in iOS Settings wins over both older copies. Until one exists, honor either legacy opt-out. */
 export function bindStatistics(save, enabled) {
   if (!P.has('statistics')) return savedChoice(save.settings.statistics);
-  const yes = P.statistics ?? (sharing() && save.settings.statistics !== false);
-  if (P.statistics == null && !yes) P.setStatistics(false, true);
-  if (!yes) eraseOnly = visitorToErase();
-  if (yes === sharing()) savedChoice(yes); else share(yes);
-  if (save.settings.statistics !== yes && (P.statistics != null || !yes)) save.set('statistics', yes);
-  P.on('statistics', ({ on }) => {
-    if (typeof on !== 'boolean' || on === sharing()) return;
-    share(on);
-    save.set('statistics', on);
-    if (on) enabled?.();
-  });
+  let started = false;
+  function apply(changed) {
+    const choice = P.statistics;
+    if (choice === undefined) return;   // no recording or replay before this page's native confirmation
+    const yes = choice ?? (sharing() && save.settings.statistics !== false);
+    if (started && yes === sharing()) return;   // a repeated notice must not restart a deleted visit
+    started = true;
+    if (choice == null && !yes) P.setStatistics(false, true);
+    if (!yes) eraseOnly = visitorToErase();
+    if (yes === sharing()) savedChoice(yes); else share(yes);
+    if (save.settings.statistics !== yes && (choice != null || !yes)) save.set('statistics', yes);
+    if (changed && yes) enabled?.();
+  }
+  P.on('statistics', () => apply(true));
+  apply(false);
 }

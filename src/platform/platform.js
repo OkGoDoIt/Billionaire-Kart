@@ -236,7 +236,8 @@ const P = {
   lastTrail: typeof shell?.trail === 'string' ? shell.trail : null,
   keepTrail: has('problems') ? text => notify('problems.trail', { text }) : null,
   // Only an explicit choice or migration may write the iOS preference. Deletion also stops problem reports.
-  statistics: shell?.statistics,
+  // undefined until this document's hello is answered, null for a device without a choice yet.
+  statistics: undefined,
   setStatistics(on, migrate = false) { if (has('statistics')) notify('statistics.set', { on, migrate }); },
   shareProblems(on) { if (has('problems')) notify('problems.sharing', { on: !!on }); },
   /** What the tally should know about an app visit (merged into the visit's context); nothing in a browser. */
@@ -246,7 +247,11 @@ const P = {
   },
 };
 if (shell) {
-  onEvent('statistics.changed', d => { if (typeof d.on === 'boolean') P.statistics = d.on; });
+  onEvent('statistics.changed', d => {
+    // A queued event may be older than a Settings change made while the page loaded.
+    if (d.initial !== true && P.statistics === undefined) return;
+    if (typeof d.on === 'boolean' || (d.initial && d.on === null)) P.statistics = d.on;
+  });
   onEvent('display.changed', d => {
     external = d.external && typeof d.external === 'object' ? d.external : null;
     displayUsing = external && d.using === 'external' ? 'external' : 'device';

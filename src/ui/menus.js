@@ -724,7 +724,7 @@ export class Menus {
       // The opaque picker covers the studio. Keep resizing and input live
       // without drawing an empty turntable at the display refresh rate.
       stillBackdrop: true,
-      onOpen: () => { A.showRoomFor([]); show(current); },
+      onOpen: () => { A.showRoomFor([]); if (!tiles.get(current.id).classList.contains('sel')) show(current); },
       onBack: () => {
         if (ordinary) { if (privateRoom(A) || A.online?.openingGroup) A.online.exit(); }
         else if (!onChoose) flow.racers.length = player;

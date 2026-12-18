@@ -13,6 +13,8 @@
 
 **Racer names.** Use the [same editor](screenshots/racer-names/phone-closed.png) online and for local seats. Tap a gold tile to [unfold the choices](screenshots/racer-names/phone-open.png) around it. Scrolling or choosing a neighbor keeps the wheel open. The center, the background, and Back fold it away. The slider switches between a whole title and two words, remembering both choices during the edit. Tapping the number rolls another one. Shuffle changes everything. Only Save commits the draft. See [desktop](screenshots/racer-names/desktop.png) and [local seats](screenshots/racer-names/local.jpg).
 
+**Native menu bars.** Player first (B, December 18). Player groups names, controllers, and progress. Game starts races and manages online rooms. Race carries the pause and results actions. Keep the same menu positions as the player moves through the game. Use the system’s native editing, window, and help conventions. See [native menu commands](docs/native/amendments.md).
+
 **Names in full.** Known text (racers, tracks, cups, items, specials, preset player names, and button labels) is never shortened with an ellipsis or cut off: give it room, or wrap it between words. `node tools/text-check.mjs --screens` checks every screen.
 
 **Engine classes.** Four, all selectable in setup, each with its own Records column and cup trophies: 50cc Bootstrapped, 100cc Venture-Backed, 150cc Blitzscaling, and 200cc Hypergrowth — the fastest tier, the chaos mode for players who have cleared the cups at 150cc.

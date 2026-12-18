@@ -1093,15 +1093,22 @@ async function onlineAlways() {
 async function menubarCases() {
   const choose = async (page, id, ms = 900) => { await page.evaluate(id => window.__deliver({ v: 1, ev: 'menubar.choose', data: { id } }), id); await wait(page, ms); };
   const told = async page => { await wait(page, 400); return (await posts(page)).filter(m => m.cmd === 'menubar.state').at(-1)?.args; };
-  const can = async page => { const t = await told(page); return Object.keys(t.items).filter(id => t.items[id]).sort().join(' '); };
+  const can = async page => { const t = await told(page); return Object.keys(t.items).filter(id => t.items[id] && !['localName', 'pair', 'phones', 'rescue'].includes(id)).sort().join(' '); };
   const at = page => page.evaluate(() => BK.app.menus.screen?.spec.name + (BK.app.flow?.mode ? ':' + BK.app.flow.mode : ''));
   const set = (...ids) => [...ids, 'support', 'privacy', 'website', 'sound'].sort().join(' ');
-  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'online', 'records', 'howto');
+  const SVC2 = ['achievements', 'leaderboards'], MENUS = set(...SVC2, 'settings', 'gp', 'quick', 'trial', 'online', 'records', 'howto', 'keyboard', 'pad', 'items', 'find', 'create', 'join', 'watchMenu', 'onlineName', 'onlineBoard');
   const c = await open({ shell: { platform: 'macos', os: 'macos', form: 'desktop', caps: ['store', 'links', 'openExternal', 'quit', 'window', 'menubar', 'services', 'services.achievements', 'services.leaderboards'],
     replies: { ...SIGNED_IN, 'app.openExternal': { ok: true, value: {} }, 'services.show': { ok: true, value: {} } } } });
   const { page } = c;
   await page.waitForFunction(() => window.__posts.some(m => m.cmd === 'menubar.state'), null, { timeout: 30000 });
   ok((await can(page)) === MENUS, 'menu bar, title: every way to play, Settings, Records, and Help; and no race items: ' + await can(page));
+  await choose(page, 'localName');
+  ok((await at(page)).startsWith('localName'), 'Player opens the local name editor without starting a race');
+  await page.evaluate(() => BK.app.menus.reset('main')); await wait(page, 700);
+  for (const id of ['keyboard', 'pad', 'items']) {
+    await choose(page, id);
+    ok((await at(page)).split(':')[0] === id, 'direct access to ' + id);
+  }
   const went = [];
   for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
   ok(went.join() === 'cups:gp,racers:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
@@ -1110,7 +1117,52 @@ async function menubarCases() {
   const picking = [];
   for (const name of ['setup', 'racers', 'cups', 'tracks', 'options', 'howto', 'records']) { await page.evaluate(n => { const A = BK.app; A.flow = { mode: n === 'cups' ? 'gp' : 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.menus.reset('main'); A.menus.open(n, { player: 0 }); }, name); await page.waitForFunction(() => !BK.app.wipe?.active, null, { timeout: 30000 }); picking.push(await can(page)); }
   ok(picking.every(p => p === MENUS), 'menu bar: while a racer, a cup, or a track is picked, every way to play stays');
-  await page.evaluate(() => { BK.app.goOnline = () => { window.__online = true; }; });
+  await choose(page, 'create');
+  ok((await at(page)) === 'privateRoom:vs', 'Race with Friends opens Players for a new quick race');
+  await page.evaluate(() => BK.app.menus.reset('main'));
+  await choose(page, 'quick');
+  await page.evaluate(() => { window.__lineup = BK.app.flow; });
+  await choose(page, 'create');
+  ok((await at(page)) === 'privateRoom:vs' && await page.evaluate(() => BK.app.flow === window.__lineup), 'adding friends from the racer picker keeps the lineup');
+  await page.evaluate(() => BK.app.menus.reset('main'));
+  // Drive the real Online screens with a local, already connected player. No messages leave this test.
+  await page.evaluate(async () => {
+    const A = BK.app, O = A.online = new (await import('/src/ui/online.js')).Online(A);
+    await O.css;
+    O.me = { id: 'm1', handle: { title: 148, number: 7135 }, rating: {} };
+    window.__sent = [];
+    O.conn = { you: 'm1', ready: true, opts: {}, now: () => performance.now(), send: m => window.__sent.push(m), close() {} };
+    O.state = 'ready';
+  });
+  await choose(page, 'join');
+  ok((await at(page)).startsWith('onlineJoin'), 'Game opens code entry on the connected account');
+  await choose(page, 'onlineName');
+  ok((await at(page)).startsWith('onlineName'), 'Player opens the connected account’s name editor');
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.route({ code: 'BCDF', public: false, host: 'm1', phase: 'lobby', capacity: 6, rules: { mode: 'single', cc: 150, cpus: true, level: 'normal' },
+      members: [{ id: 'm1', handle: O.me.handle, racer: 'elon', connected: true }] });
+  });
+  await wait(page, 800);
+  const lobby = (await told(page)).items;
+  ok(lobby.roomName && lobby.changeRacer && lobby.shareRoom && lobby.rules && !lobby.start && !lobby.gp, 'a room of one offers editing and invitations, and cannot start: ' + JSON.stringify(lobby));
+  await choose(page, 'roomName');
+  await page.locator('.ol-name-in').fill('Morgan', { timeout: 5000 });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => {
+    const O = BK.app.online;
+    O.route({ ...O.room, members: [...O.room.members, { id: 'm2', handle: { title: 1, number: 2 }, racer: 'bill', connected: true }] });
+  });
+  ok((await told(page)).items.start, 'a ready second player enables Start Race');
+  await choose(page, 'start');
+  ok(await page.evaluate(() => __sent.some(m => m.t === 'start') && __sent.some(m => m.t === 'name' && m.name === 'Morgan')), 'start and rename use the room’s own actions');
+  await choose(page, 'leaveRoom');
+  ok(await page.evaluate(() => !BK.app.online.room && BK.app.menus.screen.spec.name === 'online'), 'Leave Room returns to Online');
+  await page.evaluate(() => { BK.app.online.exit(); BK.app.menus.reset('main'); });
+  await wait(page, 800);
+  await page.evaluate(() => { BK.app.goOnline = opts => { window.__online = opts?.go || true; }; });
+  await choose(page, 'onlineName');
+  ok(await page.evaluate(() => window.__online === 'onlineName'), 'Player asks for the online name editor');
   await choose(page, 'online');
   ok(await page.evaluate(() => window.__online === true), 'menu bar: Online is the main menu\'s button');
   await choose(page, 'sound'); const off = await told(page); await choose(page, 'sound');
@@ -1120,7 +1172,7 @@ async function menubarCases() {
   const web = 'https://billionaire-kart.okgodoit.com';
   ok(out.join() === `${web}/support/,${web}/privacy/,${web}/,achievements,leaderboard`, 'menu bar: the website\'s pages and Game Center: ' + out.join());
   // a race
-  const RACE = (...more) => set(...SVC2, 'settings', 'howto', 'pause', 'restart', 'leave', ...more);
+  const RACE = (...more) => set(...SVC2, 'settings', 'howto', 'pause', 'restart', 'leave', 'keyboard', 'pad', 'raceSettings', 'raceHelp', 'items', ...more);
   await page.evaluate(() => { const A = BK.app; A.flow = { mode: 'vs', players: 1, devices: ['any'], racers: ['elon'], cc: 150, level: 'normal' }; A.motionNeedsTap = false; A.startSingle('silicon-valley'); });
   await page.waitForFunction(() => BK.app.session?.phase === 'intro', null, { timeout: 60000 });
   ok((await can(page)) === set(...SVC2), 'menu bar, the flyover: nothing that would cut into it');
@@ -1145,8 +1197,25 @@ async function menubarCases() {
   await choose(page, 'leave');
   await page.waitForFunction(() => BK.app.attract && BK.app.menus.screen?.spec.name === 'main', null, { timeout: 30000 }).catch(() => {});
   ok((await at(page)) === 'main:vs', 'menu bar: Leave Race');
+  await page.waitForFunction(() => !BK.app.wipe?.active);
+  const results = await page.evaluate(async () => {
+    const { RACERS } = await import('/src/content/racers.js'), { TRACKS } = await import('/src/content/tracks.js');
+    const { menuState, choose } = await import('/src/platform/menubar.js'), A = BK.app;
+    const run = { racer: RACERS[0], rank: 1, playerIndex: 0, isPlayer: true, time: 42, kart: { lapTimes: [42] } };
+    const show = gp => {
+      A.menus.reset('results', { track: TRACKS[0], results: [run], gp });
+      return menuState(A).items;
+    };
+    A.attract = false;
+    A.session = { config: { mode: 'vs' }, race: { state: 'done' }, frame() {}, dispose() {} };
+    const single = show(null), cup = { index: 0, count: 2, totals: {} }, first = show(cup), last = show({ ...cup, index: 1, last: true });
+    const stale = choose(A, 'again');
+    A.menus.reset('main');
+    return single.again && single.main && single.tracks && single.shareResult && !single.gp &&
+      first.next && !first.again && !first.main && last.standings && !last.next && !stale;
+  });
+  ok(results, 'Race follows the results screen through a rematch, a cup, and final standings, rejecting a stale rematch');
   // a cup between two races, and an online room: leaving either is theirs to ask
-  await page.evaluate(() => { const A = BK.app; A.session = { race: { state: 'done' }, frame() {}, dispose() {} }; A.attract = false; }); await wait(page, 300);
   ok((await can(page)) === set(...SVC2), 'menu bar, results: no way out but the results\' own');
   await page.evaluate(() => { const A = BK.app; A.session = null; A.online = { room: { public: true } }; });
   ok((await can(page)) === set(...SVC2), 'menu bar, an online room: nothing that would drop it');

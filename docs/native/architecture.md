@@ -1371,11 +1371,12 @@ archived, never uploaded, never in CI upload lanes, and the owner is told it is 
   `process.resourcesPath/game` with path normalisation (403 outside), 404 logging; `app.commandLine.appendSwitch(
   'force_high_performance_gpu')`; `requestSingleInstanceLock`; `setAsDefaultProtocolClient('bkart')`;
   `second-instance` and `open-url` take links only per 3.6.3.
-- `BrowserWindow`: `show:false`, `backgroundColor:'#0b1026'`, `autoHideMenuBar:true`, webPreferences
+- `BrowserWindow`: `show:false`, `backgroundColor:'#0b1026'`, a visible desktop menu bar, webPreferences
   `{preload, contextIsolation:true, sandbox:true, nodeIntegration:false, webSecurity:true, spellcheck:false,
   backgroundThrottling:true, autoplayPolicy:'no-user-gesture-required'}`; `setVisualZoomLevelLimits(1,1)`;
-  `Menu.setApplicationMenu(null)` on Windows/Linux; on macOS an app menu with `role:'quit'`, `togglefullscreen`, and an
-  Edit menu (paste into the name field).
+  Game, Edit, View, Player, Race, and Help menus on all desktops, plus app and Window menus on macOS.
+  Windows and Linux hide the bar in full screen until Alt. Handheld mode keeps the game full screen without a menu bar.
+  See [amendment 63](amendments.md) for enabled actions.
 - Overrides: `BK_LIVE_URL` (must match `^http://localhost:\d{2,5}$`), `BK_FORCE_BUNDLED`, `BK_START_PATH` (watchdog
   off), and `--remote-debugging-port` are honoured only when `app.isPackaged === false`. A packaged app ignores them, and
   exits at once if `remote-debugging-port`, `inspect`, or `inspect-brk` appears in `process.argv` or

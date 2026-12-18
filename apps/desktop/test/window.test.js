@@ -2,7 +2,7 @@
 /* The window (3.6.7, 10.3): where it starts, which keys the app takes, and the macOS menu. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { initialState, keyAction, macMenuTemplate, WindowControl } = require('../window.js');
+const { initialState, keyAction, menuTemplate, WindowControl } = require('../window.js');
 
 const MAC = { x: 0, y: 25, width: 1512, height: 919 };
 const SIDE = { x: 1512, y: 0, width: 1920, height: 1080 };
@@ -45,12 +45,14 @@ test('F11 and Alt+Enter toggle on every OS; macOS edit keys go to the field; the
 });
 
 test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what the page says', () => {
+  let opened = 0;
+  const macMenuTemplate = (name, full, game, choose) => menuTemplate(name, full, game, choose, true, () => opened++);
   const said = [], t = macMenuTemplate('Billionaire Kart', false, null, id => said.push(id));
-  const own = menu => Object.fromEntries(menu.flatMap(m => m.submenu).filter(i => i.id).map(i => [i.id, i]));
-  assert.deepEqual(t.map(m => m.label || m.role), ['Billionaire Kart', 'Game', 'View', 'windowMenu', 'help']);
-  assert.deepEqual(t[0].submenu.filter(i => i.role).map(i => i.role), ['about', 'hide', 'hideOthers', 'unhide', 'quit']);
-  assert.deepEqual(t[3].submenu.filter(i => i.role).map(i => i.role), ['minimize', 'zoom', 'close', 'front']);
-  const full = on => macMenuTemplate('Billionaire Kart', on)[2].submenu.find(i => i.role === 'togglefullscreen').label;
+  const own = menu => Object.fromEntries(menu.flatMap(m => m.submenu).filter(i => i.id && i.type !== 'separator').map(i => [i.id, i]));
+  assert.deepEqual(t.map(m => m.label || m.role), ['Billionaire Kart', 'Game', 'Edit', 'View', 'Player', 'Race', 'windowMenu', 'Help']);
+  t[0].submenu[0].click(); t.at(-1).submenu.at(-1).click();
+  assert.equal(opened, 2);
+  const full = on => macMenuTemplate('Billionaire Kart', on).find(m => m.label === 'View').submenu.find(i => i.role === 'togglefullscreen').label;
   assert.deepEqual([full(false), full(true)], ['Enter Full Screen', 'Exit Full Screen']);
   assert.ok(Object.values(own(t)).every(i => !i.enabled || i.role), 'nothing can be chosen before the page has spoken');
   const race = own(macMenuTemplate('Billionaire Kart', false, { items: { pause: true, gp: false }, paused: true, sound: false }));
@@ -72,8 +74,28 @@ test('the macOS menu: the Mac\'s own items, and the game\'s, which follow what t
   own(t).gp.click();
   assert.deepEqual(said, ['gp']);
   // the two Mac apps have one menu
-  const swift = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/Mac/MainMenu.swift'), 'utf8');
-  for (const i of Object.values(own(t)).filter(i => !i.role)) assert.ok(swift.includes(`game("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
+  const swift = ['Mac/MainMenu', 'Shared/GameCommand'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '../../apple/' + file + '.swift'), 'utf8')).join('\n');
+  for (const i of Object.values(own(t)).filter(i => !i.role && i.id !== 'steamInvite')) assert.ok(swift.includes(`("${i.id}", "${i.label}"`), `${i.id} in the Mac App Store app`);
+});
+
+test('single-display Windows and Linux, including Steam, get native menus even without a second monitor', () => {
+  for (const platform of ['win32', 'linux']) {
+    const sent = [];
+    const Menu = { setApplicationMenu() {}, buildFromTemplate(t) { return { getMenuItemById: id => t.flatMap(m => m.submenu).find(i => i.id === id) }; } };
+    const bar = new WindowControl({ win: { isFullScreen: () => false }, form: 'desktop', platform, Menu, send: (...args) => sent.push(args), remember: false });
+    bar.setMenu();
+    bar.setGame({ items: { steamInvite: true, onlineName: false, pause: true, leave: true }, net: true });
+    const item = id => bar.menu.getMenuItemById(id);
+    assert.ok(item('steamInvite').visible && item('steamInvite').enabled);
+    item('steamInvite').click();
+    assert.deepEqual(sent, [['menubar.choose', { id: 'steamInvite' }]]);
+    assert.equal(item('pause').label, 'Open Race Menu');
+    assert.equal(item('leave').label, 'Leave Race');
+    bar.setGame(null);
+    assert.ok(!item('steamInvite').visible && !item('pause').enabled);
+    bar.form = 'handheld'; bar.setMenu();
+    assert.equal(bar.menu, null);
+  }
 });
 
 test('a remembered rectangle that sticks out of its display is moved inside it, title bar reachable', () => {

@@ -314,6 +314,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
     }
 
+    @objc func showAbout(_ sender: UICommand) {
+        guard presentedViewController == nil else { return }
+        let about = UIAlertController(title: "Billionaire Kart", message: "Version \(shellVersion) (Build \(shellBuild))", preferredStyle: .alert)
+        about.addAction(UIAlertAction(title: "Visit Homepage", style: .default) { _ in
+            if let url = URL(string: ShellConfig.releaseLiveOrigin + "/") { UIApplication.shared.open(url) }
+        })
+        about.addAction(UIAlertAction(title: "Done", style: .cancel))
+        present(about, animated: true)
+    }
+
     @objc func menuChosen(_ sender: UICommand) { MenuBar.shared.chosen(sender) }
 
     override func validate(_ command: UICommand) {

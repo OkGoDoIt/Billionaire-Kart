@@ -43,7 +43,7 @@ const UPDATES = pkg.gameUpdates !== false;   // off in a package that may not up
 // Fixed system destinations only. The page cannot supply a URL or choose another permission.
 const cameraSettings = OS === 'windows' ? 'ms-settings:privacy-webcam'
   : OS === 'macos' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' : null;
-const CAPS = ['store', ...(cameraSettings ? ['cameraAccess'] : []), ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'problems', 'graphicsLost', ...(FORM === 'desktop' ? ['window'] : []), ...(OS === 'macos' ? ['menubar'] : [])];
+const CAPS = ['store', ...(cameraSettings ? ['cameraAccess'] : []), ...(UPDATES ? ['updates', 'updates.kept'] : []), 'links', 'openExternal', 'quit', 'keepAwake', 'deviceInfo', 'problems', 'graphicsLost', ...(FORM === 'desktop' ? ['window', 'menubar'] : [])];
 
 /* A terminal that started the app and was then closed leaves nobody to read the log: Electron would show the failed write to the player as a crash. */
 for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
@@ -260,7 +260,7 @@ function ready() {
     item.once('done', (_d, state) => { saving.delete(file); log('download', state, path.basename(file)); });
   });
   win = new BrowserWindow({
-    width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: true, title: 'Billionaire Kart',
+    width: 1280, height: 800, show: false, backgroundColor: '#0b1026', autoHideMenuBar: FORM !== 'desktop', title: 'Billionaire Kart',
     minWidth: 640, minHeight: 400,
     ...(process.platform === 'linux' ? { icon: ICON } : {}),
     webPreferences: {
@@ -276,7 +276,7 @@ function ready() {
   wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
   const ozone = app.commandLine.getSwitchValue('ozone-platform');
   const wayland = OS === 'linux' && (ozone === 'wayland' || (ozone !== 'x11' && process.env.XDG_SESSION_TYPE === 'wayland'));
-  windowCtl = new WindowControl({ win, file: path.join(app.getPath('userData'), 'window.json'), form: FORM, send, log, Menu, screen, remember: !SMOKE, wayland });
+  windowCtl = new WindowControl({ win, file: path.join(app.getPath('userData'), 'window.json'), form: FORM, send, log, Menu, screen, about: showAbout, remember: !SMOKE, wayland });
   if (SMOKE) {
     smoke = new Smoke({ opts: SMOKE, build: BUNDLED_BUILD, version: app.getVersion(), os: OS, arch: process.arch, log, report: smokeReport });
     smoke.attach(win);
@@ -483,6 +483,19 @@ function onMessage(from, raw) {
     }
     default: if (id && !own) fail(id, 'unsupported', m.cmd);
   }
+}
+
+// Electron's built-in About panel only supports a website on Linux. Keep the same native
+// dialog and the same fixed homepage on all three desktops, even if the game failed to load.
+async function showAbout() {
+  const sha = (versions.running.sha || BUNDLED_BUILD).slice(0, 12);
+  const detail = 'Version ' + app.getVersion() + ' (Build ' + (pkg.buildNumber || 1) + ')' + (sha ? '\nGame ' + sha : '');
+  const { response } = await dialog.showMessageBox(win, {
+    title: 'About Billionaire Kart', message: 'Billionaire Kart', detail, type: 'info',
+    buttons: ['OK', 'Visit Homepage', 'Copy Version'], defaultId: 0, cancelId: 0, noLink: true,
+  });
+  if (response === 1) openExternal(RELEASE_LIVE + '/', 'About');
+  if (response === 2) clipboard.writeText('Billionaire Kart ' + detail);
 }
 
 /* The game has no picture and gets none by itself (graphics.js). */

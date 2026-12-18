@@ -2,7 +2,7 @@
 /* The game's window (architecture 3.6.7, 4.6, 10.3): windowed or full screen, with the mode, size, and place
    remembered in userData/window.json (machine-local, not part of the save). F11 and Alt+Enter toggle full screen on
    every OS; on macOS so do the green button and Window > Enter Full Screen (Ctrl+Cmd+F). Every change, however it was
-   made, reaches the page as window.changed. macOS gets a small application menu. With more than one screen,
+   made, reaches the page as window.changed. Every desktop gets the game menus. With more than one screen,
    View > Display also appears on Windows and X11 (Alt, or right-click on the game).
    The pure parts (restoring a rectangle, the keys, the menu template) run under plain Node in tests. */
 const fs = require('node:fs');
@@ -51,7 +51,7 @@ function initialState(saved, areas, form) {
 
 /* What a key press means to the app, from Electron's before-input-event input: 'toggle' (F11, Alt+Enter; a held key's
    repeats are 'swallow', kept from the page but toggling nothing), an edit command on macOS (Cmd+X/C/V/A/Z,
-   Shift+Cmd+Z: there is no Edit menu to carry them, and the room-name field needs them), or null (the page gets it).
+   Shift+Cmd+Z: also available from Edit), or null (the page gets it).
    Only a desktop has window modes: on a handheld (Steam Deck) the keys reach the game as usual. */
 function keyAction(input, platform, form = 'desktop') {
   if (!input || input.type !== 'keyDown') return null;
@@ -66,52 +66,76 @@ function keyAction(input, platform, form = 'desktop') {
   return null;
 }
 
-/* The macOS menu bar, the same as the Mac App Store app's (apps/apple/Mac/MainMenu.swift). `game` is what the page last
-   said of its own items (menubar.state: { items: { id: true | false }, paused, sound }; null before it has): one it never
-   names is not in this copy of the game, and is left out. `choose(id)` passes a choice to the page. No Edit menu: see
-   keyAction. Labels are DRAFT strings for the owner. */
-function macMenuTemplate(name, fullscreen, game = null, choose = () => {}) {
+/* The game owns availability. The shell owns labels, keys, and native actions, even before the game loads. */
+function menuTemplate(name, fullscreen, game, choose, mac, about) {
   const items = game?.items || {};
-  const own = (id, label, accelerator, more) => ({ id, label, enabled: items[id] === true, visible: game ? id in items : id !== 'website' && id !== 'cup', ...(accelerator && { accelerator }), ...more, click: () => choose(id) });
-  return [
-    { label: name, submenu: [
-      { role: 'about', label: `About ${name}` },
-      { type: 'separator' },
-      own('settings', 'Settings…', 'Cmd+,'),
-      { type: 'separator' },
-      { role: 'hide', label: `Hide ${name}` },
-      { role: 'hideOthers' },
-      { role: 'unhide' },
-      { type: 'separator' },
-      { role: 'quit', label: `Quit ${name}` },
-    ] },
+  const own = (id, label, key, extra) => ({
+    id, label, enabled: items[id] === true, visible: game ? id in items : !OPTIONAL.has(id),
+    ...(mac && key && { accelerator: key }), ...extra, click: () => choose(id),
+  });
+  const info = () => ({ label: `About ${name}`, click: about });
+  const sep = () => ({ type: 'separator' });
+  const settings = own('settings', 'Settings…', 'Cmd+,');
+  const template = [
+    ...(mac ? [{ label: name, submenu: [
+      info(), sep(), settings, sep(), { role: 'services' }, sep(),
+      { role: 'hide', label: `Hide ${name}` }, { role: 'hideOthers' }, { role: 'unhide' }, sep(), { role: 'quit', label: `Quit ${name}` },
+    ] }] : []),
     { label: 'Game', submenu: [
-      own('cup', 'Continue Cup'),
-      own('gp', 'Grand Prix', 'Cmd+1'), own('quick', 'Quick Race', 'Cmd+2'), own('trial', 'Time Trial', 'Cmd+3'), own('online', 'Online', 'Cmd+4'),
-      { type: 'separator' },
-      own('pause', game?.paused ? 'Resume' : 'Pause'), own('restart', 'Restart Race'), own('leave', 'Leave Race'),
-      { type: 'separator' },
-      own('records', 'Records'), own('achievements', 'Achievements'), own('leaderboards', 'Leaderboards'),
+      own('cup', 'Continue Cup'), own('gp', 'Grand Prix', 'Cmd+1'), own('quick', 'Quick Race', 'Cmd+2'),
+      own('trial', 'Time Trial', 'Cmd+3'), own('online', 'Online', 'Cmd+4'), sep(),
+      own('create', 'Race with Friends'), own('find', 'Find a Race'), own('join', 'Join with a Code…'), own('watchMenu', 'Watch a Race…'),
+      own('playTogether', 'Play Together'), own('addFriends', 'Add Friends…'),
+      sep(), own('shareRoom', 'Share Room Link…'), own('qr', 'Show Room Code'), own('steamInvite', 'Invite Steam Friends…'),
+      own('screens', 'Choose Screen…'), own('rules', 'Change Rules…'), own('watchOnly', 'Watch Only'),
+      own('takeSeat', 'Join as Racer'), own('start', 'Start Race'), own('leaveRoom', game?.watching ? 'Stop Watching' : 'Leave Room'),
+      sep(), mac ? { role: 'close', label: 'Close Window' } : { role: 'quit', label: 'Exit' },
     ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, sep(), { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [
-      own('sound', 'Sound', null, { type: 'checkbox', checked: game?.sound !== false }),
-      { type: 'separator' },
+      own('sound', 'Sound', null, { type: 'checkbox', checked: game?.sound !== false }), sep(),
       { id: 'fullscreen', role: 'togglefullscreen', label: fullscreen ? 'Exit Full Screen' : 'Enter Full Screen' },
     ] },
-    { role: 'windowMenu', submenu: [
-      { role: 'minimize' },
-      { role: 'zoom' },
-      { role: 'close' },
-      { type: 'separator' },
-      { role: 'front' },
+    { label: 'Player', submenu: [
+      own('onlineName', 'Change Online Name…'), own('localName', 'Change Local Name…'), own('roomName', 'Change Name for Friends…'),
+      own('changeRacer', 'Change Racer…'), sep(),
+      ...(!mac ? [settings] : []), own('keyboard', 'Keyboard Settings…'), own('pad', 'Controller Settings…'), own('pair', 'Pair a Phone…'),
+      sep(), own('records', 'Records'), own('onlineBoard', 'Rich List'), own('achievements', 'Achievements'), own('leaderboards', 'Leaderboards'),
     ] },
-    { role: 'help', submenu: [
-      own('howto', 'How to Play'),
-      { type: 'separator' },
-      own('support', 'Support'), own('privacy', 'Privacy Policy'), own('website', 'Billionaire Kart Website'),
+    { label: 'Race', submenu: [
+      own('pause', game?.paused ? game.watching ? 'Resume Watching' : 'Resume' : game?.net ? 'Open Race Menu' : 'Pause'),
+      own('rescue', 'Rescue Kart'), own('phones', 'Join with a Phone…'), own('raceHelp', 'How to Play'), own('raceSettings', 'Settings…'),
+      sep(), own('again', 'Race Again'), own('tracks', 'Change Track…'), own('next', 'Next Race'), own('standings', 'Final Standings'),
+      own('replayCup', 'Replay Cup'), own('racers', 'Change Racer…'), own('shareResult', 'Share Result…'), own('main', 'Main Menu'),
+      sep(), own('restart', 'Restart Race'), own('leave', game?.watching ? 'Stop Watching' : game?.net ? 'Leave Race' : 'Quit to Main Menu'),
+    ] },
+    ...(mac ? [{ role: 'windowMenu', submenu: [{ role: 'minimize' }, { role: 'zoom' }, sep(), { role: 'front' }] }] : []),
+    { role: 'help', label: 'Help', submenu: [
+      own('howto', 'How to Play', 'Cmd+Shift+/'), own('items', 'Item Guide'), sep(),
+      own('support', 'Support'), own('privacy', 'Privacy Policy'), own('website', 'Billionaire Kart Website'), sep(), info(),
     ] },
   ];
+  // Hidden groups must not leave two dividers or a trailing divider on Windows/Linux.
+  for (const menu of template) {
+    let group = false, divider;
+    for (const row of menu.submenu) {
+      if (row.type === 'separator') {
+        row.id = 'sep-' + menu.label + '-' + menu.submenu.indexOf(row);
+        row.visible = false;
+        if (group) divider = row;
+        group = false;
+      } else if (row.visible !== false) {
+        if (divider) divider.visible = true;
+        divider = null;
+        group = true;
+      }
+    }
+  }
+  return template;
 }
+
+const OPTIONAL = new Set(['website', 'cup', 'addFriends', 'playTogether', 'roomName', 'steamInvite', 'watchOnly',
+  'takeSeat', 'screens', 'again', 'tracks', 'next', 'standings', 'replayCup', 'racers', 'shareResult', 'main']);
 
 function readState(file) {
   try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
@@ -129,8 +153,8 @@ function writeState(file, state) {
 /* Drives one BrowserWindow. `send(ev, data)` reaches the page; `remember` false (the smoke run) keeps window.json
    untouched. Call place() before showing the window and start() right after. */
 class WindowControl {
-  constructor({ win, file, form, platform = process.platform, send = () => {}, log = () => {}, Menu = null, screen = null, appName = 'Billionaire Kart', remember = true, wayland = false }) {
-    Object.assign(this, { win, file, form, platform, send, log, Menu, screen, appName, remember });
+  constructor({ win, file, form, platform = process.platform, send = () => {}, log = () => {}, Menu = null, screen = null, appName = 'Billionaire Kart', about = () => {}, remember = true, wayland = false }) {
+    Object.assign(this, { win, file, form, platform, send, log, Menu, screen, appName, about, remember });
     const areas = screen ? [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map(d => d.workArea) : [];
     this.state = initialState(remember ? readState(file) : null, areas, form);
     this.windowed = { ...this.state.bounds };   // the last windowed rectangle, kept while full screen
@@ -250,14 +274,14 @@ class WindowControl {
     if (!this.Menu) return;
     const mac = this.platform === 'darwin', display = this.displayMenu();
     const key = JSON.stringify(display?.submenu.map(i => [i.id, i.label]) ?? []);
-    if (!mac && !display) {
+    if (this.form !== 'desktop') {
       if (key !== this.menuKey) this.Menu.setApplicationMenu(null);
       this.menu = null; this.menuKey = key;
       return;
     }
-    const template = mac ? macMenuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id })) : [{ label: 'View', submenu: [] }];
-    if (display) template[mac ? 2 : 0].submenu.push(display);
-    if (mac && this.updateItem) template[0].submenu.splice(1, 0, this.updateItem);
+    const template = menuTemplate(this.appName, this.mode === 'fullscreen', this.game, id => this.send('menubar.choose', { id }), mac, this.about);
+    if (display) template.find(m => m.label === 'View').submenu.push(display);
+    if (mac && this.updateItem) template[0].submenu.splice(2, 0, this.updateItem);
     if (!this.menu || key !== this.menuKey) {
       this.menuKey = key;
       return this.Menu.setApplicationMenu(this.menu = this.Menu.buildFromTemplate(template));
@@ -278,7 +302,7 @@ class WindowControl {
   /* menubar.state from the page; null when a new page is on its way. */
   setGame(args) {
     const had = this.game;
-    this.game = args && args.items && typeof args.items === 'object' ? { items: args.items, paused: args.paused === true, sound: args.sound !== false } : null;
+    this.game = args && args.items && typeof args.items === 'object' ? { items: args.items, paused: args.paused === true, net: args.net === true, watching: args.watching === true, sound: args.sound !== false } : null;
     if (had || this.game) this.setMenu();
   }
 
@@ -301,6 +325,10 @@ class WindowControl {
     }
     this.log('window: now', mode);
     this.setMenu();
+    if (this.form === 'desktop' && this.platform !== 'darwin') {
+      this.win.setAutoHideMenuBar?.(mode === 'fullscreen');
+      this.win.setMenuBarVisibility?.(mode !== 'fullscreen');
+    }
     if (this.form === 'desktop') this.send('window.changed', { mode });   // a handheld has no window capability (3.6.7)
     this._saveSoon();
     if (this.wanted && this.wanted !== mode) { const w = this.wanted; this.wanted = null; this.setMode(w, 'queued'); }
@@ -323,4 +351,4 @@ class WindowControl {
   }
 }
 
-module.exports = { WindowControl, initialState, keyAction, macMenuTemplate, overlap, FIRST };
+module.exports = { WindowControl, initialState, keyAction, menuTemplate, overlap, FIRST };

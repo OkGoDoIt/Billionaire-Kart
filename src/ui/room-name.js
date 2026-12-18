@@ -33,7 +33,7 @@ export function roomName(M, { row, save, send, onDone, seat = 0, read = () => pr
       },
     }));
   }
-  const btn = M.btn('Change name', () => { if (pressed || typing) { pressed = false; done(); onDone?.(); } else open(); }, { cls: 'small ol-name-btn' });
+  const btn = M.btn('Change name', () => { if (pressed || typing) { pressed = false; done(); onDone?.(); } else open(); }, { cls: 'small ol-name-btn', command: onDone ? null : 'roomName' });
   const label = btn.querySelector('.btn-label');
   // the press that takes the keyboard from the field ends the typing; it must not start it again
   btn.addEventListener('pointerdown', e => {

@@ -105,13 +105,15 @@ export function roomPeople(A) {
 }
 export function peopleButton(M, before) {
   const A = M.app, r = privateRoom(A);
-  return playersButton(M, roomPeople(A), r?.watchers || 0, () => {
+  const button = playersButton(M, roomPeople(A), r?.watchers || 0, () => {
     before?.();
     if (r?.phase === 'track') {
       A.online.editGroup = true;
       A.online.conn.send({t:'back'});
     } else M.open('privateRoom');
   }, r?.code || '');
+  button.dataset.command = 'create';
+  return button;
 }
 export function refreshPeople(M, el, before) {
   const prev = el.querySelector('.players-button'), focus = M.focusEl === prev;
@@ -260,8 +262,8 @@ export function groupScreen(M, { guest = false } = {}) {
   }, {cls:'small'});
   // The guest lands here already driving. Keep the two ways out of that
   // default within reach even when several screens fill the roster.
-  const screen = M.btn('Change screen', () => M.open('privateScreens'), {cls:'small'});
-  const watch = M.btn('Watch only', () => A.online.switchToWatch(), {cls:'small'});
+  const screen = M.btn('Change screen', () => M.open('privateScreens'), {cls:'small',command:'screens'});
+  const watch = M.btn('Watch only', () => A.online.switchToWatch(), {cls:'small',command:'watchOnly'});
   const tools = h('div', { class:'pr-tools' }, race, connectButton(M), guest && screen, guest && watch);
   const footer = h('div', { class: 'foot pr-foot' }, done);
   const el = h('div', { class: 'private-screen' }, head, requests, body, tools, status, footer);
@@ -625,14 +627,14 @@ export function playerScreen(M, {id,locked}) {
   const seat = r ? Number(local.slice(1)) - 1 : id;
   const head = M.header(p.name, [p.tag, RACER_BY_ID[p.racer]?.name].filter(Boolean).join(' · '));
   const rename = !P.communicationRestricted && !A.input.phones?.nameOf(r ? O.localDevices.get(local) : f.devices[seat]) &&
-    M.btn('Change name', () => M.open('privateName', { seat, key:r && !main ? local : null, tag:p.tag }));
+    M.btn('Change name', () => M.open('privateName', { seat, key:r && !main ? local : null, tag:p.tag }), {command:'roomName'});
   return {el:h('div', {class:'private-screen'}, head,
     h('div', {class:'panel pr-options'},
-      !locked && M.btn('Change racer',()=>chooseMember(M,p,id), {cls:'go',def:true}),
+      !locked && M.btn('Change racer',()=>chooseMember(M,p,id), {cls:'go',def:true,command:'changeRacer'}),
       M.btn('Change controls',()=>M.open('privateInputs',{change:local})),
       rename,
-      r && main && M.btn('Change screen',()=>M.open('privateScreens')),
-      r && main && !locked && !r.members.some(m=>m.screen===id && m.id!==id && !m.reclaimable) && M.btn('Watch instead',()=>O.switchToWatch()),
+      r && main && M.btn('Change screen',()=>M.open('privateScreens'),{command:'screens'}),
+      r && main && !locked && !r.members.some(m=>m.screen===id && m.id!==id && !m.reclaimable) && M.btn('Watch instead',()=>O.switchToWatch(),{command:'watchOnly'}),
       !locked && (r || f.players>1) && M.btn(main && r?'Use as display only':'Remove player',remove))),
     onRoom() { head.querySelector('h1').textContent = O.nameOf(id); } };
 }

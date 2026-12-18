@@ -180,7 +180,7 @@ if (q.get('view') === 'kart') {
   markAddress();
   startPaste(app);   // a friend's message, pasted, opens their room
   if (P.has('window')) import('./platform/quiet.js').then(m => { app.quiet = new m.Quiet(app); }).catch(() => {});   // an app on a computer: no drawing behind other windows
-  if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a Mac app's menu bar
+  if (P.has('menubar')) import('./platform/menubar.js').then(m => m.startMenubar(app)).catch(() => {});   // a desktop app's menu bar
   if (P.has('padLights') || P.has('padRumble')) import('./platform/pad-lights.js').then(m => m.startPadLights(app)).catch(() => {});
   if (P.has('cloudSave')) import('./platform/cloud.js').then(m => m.startCloud(app)).catch(() => {});   // one save on all of a player's devices
   if (P.has('backPreview')) import('./platform/back-preview.js').then(m => m.startBackPreview(app)).catch(() => {});   // Android's Back gesture

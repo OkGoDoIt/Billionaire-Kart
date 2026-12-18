@@ -38,7 +38,7 @@ struct GameCommand {
         [.init("onlineName", "Change Online Name…"),
          .init("localName", "Change Local Name…"),
          .init("roomName", "Change Name for Friends…"),
-         .init("roomRacer", "Change Racer…")],
+         .init("changeRacer", "Change Racer…")],
         [.init("keyboard", "Keyboard Settings…"),
          .init("pad", "Controller Settings…"),
          .init("pair", "Pair a Phone…")],

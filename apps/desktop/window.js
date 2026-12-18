@@ -98,7 +98,7 @@ function menuTemplate(name, fullscreen, game, choose, mac, about) {
     ] },
     { label: 'Player', submenu: [
       own('onlineName', 'Change Online Name…'), own('localName', 'Change Local Name…'), own('roomName', 'Change Name for Friends…'),
-      own('roomRacer', 'Change Racer…'), sep(),
+      own('changeRacer', 'Change Racer…'), sep(),
       ...(!mac ? [settings] : []), own('keyboard', 'Keyboard Settings…'), own('pad', 'Controller Settings…'), own('pair', 'Pair a Phone…'),
       sep(), own('records', 'Records'), own('onlineBoard', 'Rich List'), own('achievements', 'Achievements'), own('leaderboards', 'Leaderboards'),
     ] },

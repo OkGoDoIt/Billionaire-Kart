@@ -151,7 +151,7 @@ How to build, run, and release is in `docs/native-apps.md` (package X1).
 - **`apps/shared/icon-1024.png`** (2) does not exist. Every icon is made from the 512-pixel web icon.
 - **The desktop bundled copy** (2) is made by `apps/desktop/build-game.mjs`, which `scripts/package.mjs` calls. The package
   script stops at the folder; the Apps workflow makes the archive.
-- **Edit menu** (10.3): there is none on macOS. `window.js` handles the edit shortcuts itself.
+- **Edit menu** (10.3). Native text editing commands are available on desktop. See amendment 63.
 - **`BK_SMOKE` and `BK_SMOKE_QUERY`** (10.3): the self-test is `--smoke[=<absolute path>.json]` and `--smoke-timeout=<s>`. It
   boots to the title and does not run a race. `BK_SOFTWARE_GL=1` is as written.
 - **Desktop save dialog** (3.6.5): replaced by amendment 9. The app saves only a JPEG or PNG the game made itself, up to
@@ -401,16 +401,12 @@ AppKit (`apps/apple/Mac/`), and the Electron one for downloads outside the store
 62. **`share.open`** opens the Mac's share menu at the button, and answers `shared` when the player picks a target, as on Android.
     It never says `via` (46): the name the Mac gives may be a person's.
     **`media.saveImage`** writes to Downloads under a free name, as the Electron app does (amendment 9).
-63. **Capability `menubar`** (both Mac apps). The app draws the menu bar; the page knows what can be chosen.
-    - Notice `menubar.state {items: {<id>: true | false}, paused, sound}`, at the start and at each change. `false` is gray. An id that is
-      missing is not in this copy of the game, and the app hides it: `website` in the App Store's edition, and `achievements` and
-      `leaderboards` without a game service. `paused` makes Pause say Resume; `sound` is the check mark of Sound.
-    - Event `menubar.choose {id}`. The page checks again that it can be chosen, and then does what the same button in the game does.
-    - The ways to play and Records are gray in a race, on its results, on a question, and in an online room, and nowhere else.
-    - The ids: `settings`, `gp`, `quick`, `trial`, `online`, `pause`, `restart`, `leave`, `records`, `achievements`, `leaderboards`, `sound`, `howto`,
-      `support`, `privacy`, `website`. A new page forgets what the last one said, and until it speaks every item is gray.
-    - The page's side is `src/platform/menubar.js`. Leaving a public race counts as last place, which only its button says, so there Leave Race
-      opens the pause menu on that button.
+63. **Capability `menubar`** covers AppKit, iPad, and desktop Electron, including Steam in desktop mode.
+    - The page sends `menubar.state {items: {<id>: true | false}, paused, net, watching, sound}` when something changes. A missing command is hidden, a false command stays dimmed. The shell owns all labels and shortcuts. The page rechecks `menubar.choose {id}` before acting, including when a menu has stayed open across a room update.
+    - Game handles modes, matchmaking, invitations, and the current room. Player handles names, controller setup, phone pairing, records, and game services. Race handles driving and results. Online, opening the race menu lets a stand-in drive. Leave Race still shows the last-place warning in an unfinished public race.
+    - Keep screen-specific actions on their original buttons with `data-command`. The page checks that the button is present and enabled. The app never needs a copy of the room code, a player name, or the rules to build a menu.
+    - `src/platform/menubar.js` owns availability. `apps/apple/Shared/GameCommand.swift` supplies the Mac and iPad commands. `apps/desktop/window.js` supplies the downloads. A reload disables game commands until the new page reports in. About is native and works while the game loads.
+    - Windows and Linux show the menu bar in windowed mode. Full screen hides it until Alt. Handheld mode keeps the controller interface.
 
 ---------------------------------------------------------------------------------------------------------------------
 

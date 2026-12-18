@@ -8,8 +8,9 @@ import P from './platform.js';
 import { invites } from './rooms.js';
 import { SITE } from '../core/server.js';
 
-/** The main menu's buttons, by their place in it (src/ui/menus.js s_main). */
+/** Destinations that wait for the online connection in Online._carryOn. */
 const ONLINE = ['find', 'create', 'join', 'watchMenu', 'onlineName', 'onlineBoard'];
+/** The main menu's buttons, by their place in it (src/ui/menus.js s_main). */
 const MODES = { gp: '.c1', quick: '.c2', trial: '.c3', online: '.c4' };
 /** The website's pages about the game. The App Store's edition has no way to the website itself. */
 const PAGES = { support: 'support/', privacy: 'privacy/', ...(P.edition === 'store' ? {} : { website: '' }) };
@@ -38,9 +39,11 @@ export function menuState(app) {
     (!app.session || app.attract) && OPEN.has(name);
   const driving = !blocked && !!race && (!M.visible || OPEN.has(name));
   const over = free || driving, net = !!race?.net, watching = net ? !race.race.players.length : !!online?.room?.watching;
+  // Pairing a first phone returns to Main and replaces the lineup. During setup the Join screen owns it.
+  const home = name === 'title' || name === 'main' || (name === 'options' && M.stack.at(-1)?.name === 'main');
   const items = {
-    localName: free && ['title', 'main', 'players', 'options'].includes(name),
-    settings: over, keyboard: over, pad: over, pair: free && !!(app.canPair?.() || app.input?.phones?.ids().length),
+    localName: free && (home || name === 'players'),
+    settings: over, keyboard: over, pad: over, pair: free && home && !!(app.canPair?.() || app.input?.phones?.ids().length),
     gp: free, quick: free, trial: free, online: free && !P.multiplayerRestricted,
     pause: driving, rescue: driving && !!app.canRescue?.(), restart: driving && !net, leave: driving,
     phones: driving && !net && !!app.canAddPhone?.(), raceSettings: driving, raceHelp: driving && !net,
@@ -48,9 +51,10 @@ export function menuState(app) {
   };
   for (const id of ONLINE) items[id] = items.online;
   if (!P.multiplayerRestricted) {
-    for (const id of ['shareRoom', 'qr', 'roomRacer', 'rules', 'start', 'leaveRoom']) items[id] = false;
+    for (const id of ['shareRoom', 'qr', 'changeRacer', 'rules', 'start', 'leaveRoom']) items[id] = false;
     items.leaveRoom = !blocked && !!online?.room && ['onlineRoom', 'onlinePublic', 'onlineWatching'].includes(name);
   }
+  if (free && ['setup', 'tracks', 'cups'].includes(name) && M.stack.some(s => s.name === 'racers')) items.changeRacer = true;
   if (!blocked && !online?.updating) {
     for (const id of buttons(M).keys()) items[id] = true;
   }
@@ -103,6 +107,7 @@ export function choose(app, id) {
     app.menus.open('localName', { seat: 0, defaults: true });
   }
   else if (id === 'pair') open(app, app.input.phones?.ids().length ? 'phoneOptions' : 'pair');
+  else if (id === 'changeRacer') open(app, 'racers');
   else if (id === 'leaveRoom') app.menus.back();
   else if (id === 'rescue') { if (paused) app.resume(); app.rescue(0); }
   else if (id === 'raceHelp') open(app, 'howto');

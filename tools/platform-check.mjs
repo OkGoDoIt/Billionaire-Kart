@@ -1033,7 +1033,7 @@ async function menubarCases() {
   });
   await wait(page, 800);
   const lobby = (await told(page)).items;
-  ok(lobby.roomName && lobby.roomRacer && lobby.shareRoom && lobby.rules && !lobby.start && !lobby.gp, 'a room of one offers editing and invitations, and cannot start');
+  ok(lobby.roomName && lobby.changeRacer && lobby.shareRoom && lobby.rules && !lobby.start && !lobby.gp, 'a room of one offers editing and invitations, and cannot start');
   await choose(page, 'roomName');
   await page.locator('.ol-name-in').fill('Morgan', { timeout: 5000 });
   await page.keyboard.press('Enter');

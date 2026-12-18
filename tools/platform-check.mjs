@@ -244,6 +244,43 @@ async function titleCases() {
     ok(await page.evaluate(() => !BK.app.session && BK.app.menus.screen.spec.name === 'racers' && !BK.gfx.cover), 'leaving the menu cancels the unfinished demo');
     await clean(c, platform + ' cold title');
   }
+  // Stop a real Bliss Hills build after it has registered the sky restore hook,
+  // before it has made any karts. The menu and the native lifecycle stay live.
+  {
+    const c = await open({ shell: { mode: 'bundled', platform: 'ios' }, phone: true, passes: true, init: () => {
+      sessionStorage.setItem('bk-next-track', 'bliss-hills');
+      Object.defineProperty(window, 'BK', { configurable: true, set(value) {
+        Object.defineProperty(window, 'BK', { configurable: true, writable: true, value });
+        const app = value.app, attract = app._attractRace.bind(app);
+        app._attractRace = (...args) => {
+          const session = attract(...args), def = session.def, decorate = def.decorate;
+          def.decorate = function* (ctx) {
+            def.decorate = decorate;
+            for (const part of decorate.call(def, ctx)) {
+              window.partial = ctx.view;
+              const until = performance.now() + 10000;
+              while (!window.resumeBuild && performance.now() < until) yield;
+              yield part;
+            }
+          };
+          return session;
+        };
+      } });
+    } });
+    const { page } = c;
+    await page.waitForFunction(() => window.partial && BK.app.menus.screen?.spec.name === 'main');
+    await page.evaluate(() => {
+      for (const ev of ['pause', 'resume']) window.__deliver({ v: 1, ev, data: { reason: 'background' } });
+    });
+    await page.getByRole('button', { name: /Time Trial/ }).tap();
+    await page.waitForFunction(() => BK.app.showroom && !BK.gfx.cover);
+    await page.evaluate(() => { window.resumeBuild = true; });
+    await wait(page, 300);
+    ok(await page.evaluate(() => partial.disposed && !partial.root.parent && !partial.karts.length &&
+      !BK.session && !BK.app.staging && !BK.gfx.restoreHooks.size && BK.app.menus.screen.spec.name === 'racers'),
+    'Bliss Hills: leaving mid-decoration releases the partial demo without finishing the grid');
+    await clean(c, 'iPhone interrupted demo');
+  }
   for (const [label, shell, phone, on, words] of [
     ['a phone app', { form: 'phone' }, true, true], ['a tablet app', { form: 'tablet', os: 'ipados' }, true, true], ['a desktop app', { form: 'desktop', platform: 'desktop', os: 'macos' }, false, true],
     ['a TV app', { form: 'tv', platform: 'android', os: 'android' }, true, false, 'Press any button'], ['a Steam Deck', { form: 'handheld', platform: 'desktop', os: 'linux' }, false, false, 'Press any button'],

@@ -235,7 +235,7 @@ export default {
   models: { dialog: () => joined(B.errorDialog()), bale: () => joined(B.mine()) },   // the meadow's hay bales are Minesweeper mines now (same spots, same bump)
 
   /** Dress the course. ctx: { THREE, track, group, gfx, anim, view } */
-  decorate(ctx) {
+  *decorate(ctx) {
     const { THREE, track, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng;
     // Bushes and sheep are one draw each in a solo race. Split screen's simplifier works on whole meshes, and joined it
     // spends a bush's flowers and a sheep's legs to save the rest, so there their parts stay apart.
@@ -251,10 +251,10 @@ export default {
     // the wallpaper's sky, continued over the whole dome so it has no edge, and the far hills that show over the right shoulder
     {
       const small = (ctx.gfx.q?.pixels || 2e6) < 1.2e6 || matchMedia('(pointer: coarse)').matches, exposure = ctx.gfx.renderer.toneMappingExposure, eye = [VIEW.x, VIEW.eye, VIEW.z];
-      const sky = ctx.gfx.sky, bake = () => { const d = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small }); sky.setDome(d); return d; };
+      const sky = ctx.gfx.sky, bake = () => { const d = bakeSkyDome(ctx.gfx.renderer, { sky: SKY, cover: CLOUD_COVER, fov: VIEW.fov, small, staged: view.staged }); sky.setDome(d); view.skyReady = d.ready; return d; };
       let dome = bake();
       // the sky is a picture drawn on the graphics card: if the browser takes the card's memory away, draw it again
-      const again = () => { dome.dispose(); dome = bake(); };
+      const again = () => { dome.dispose(); dome = bake(); return dome.ready; };
       ctx.gfx.restoreHooks?.add(again);
       const keeper = new THREE.Object3D(); keeper.userData.dispose = () => { dome.dispose(); ctx.gfx.restoreHooks?.delete(again); }; ctx.group.add(keeper);
       // Keep the eastern sky clear from the road as well. Taper each end of the distant ridge
@@ -262,6 +262,7 @@ export default {
       const points = [[1220, 625], [1320, 558], [1460, 523], ...FAR_HILLS, [2250, 514], [2360, 563], [2470, 625]];
       ctx.group.add(farHills({ points, eye, fov: VIEW.fov, exposure, base: 630 }));
     }
+    yield;
     // the near field: a dark earth bank where the dip runs out of the picture on the left, dry stalks along it, and buttercups
     {
       const L = ctx.gfx.lightScale ?? 0.6, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
@@ -288,6 +289,7 @@ export default {
       {
         const N = Math.round(70000 * (ctx.gfx.q?.scenery ?? 1)), bp = new Float32Array(N * 9), bc = new Float32Array(N * 9), c = [0, 0, 0];
         for (let i = 0; i < N; i++) {
+          if (i && i % 4096 === 0) yield;
           const az = rng.range(-58, 58), far = dipRadius(az) * 0.8, r = 3.2 + Math.pow(rng(), 1.7) * (far - 3.2), p = at(az, r);
           const hgt = (0.045 + rng() * 0.065) * (1 + r / 12), w = (0.003 + rng() * 0.003) * (1 + r / 6), t = rng() * 6.283, lx = rng.range(-0.05, 0.05), lz = rng.range(-0.05, 0.05);
           const pic = toPicture(p[0], p[1], p[2]); wallpaperPaint(pic[0], pic[1], c); const v = 0.78 + rng() * 0.5, y = rng() < 0.1 ? 1.2 : 1;   // the odd blade catches the light
@@ -307,6 +309,7 @@ export default {
       }
       sc.instances(smallParts(P.bush(3, { color: 0xa3a13c })), shoulder, { scale: [1.3, 2.0], cast: false });
     }
+    yield;
     // start/finish gantry and grandstands along the main straight
     const g0 = sc.beside(0, 1, -track.hwL[0]);
     const gantry = P.gantry(track.hwL[0] + track.hwR[0] + 1.5, 'CLICK START TO SHUT DOWN', { color: 0x2f6bff, color2: 0xffd23c });
@@ -369,6 +372,7 @@ export default {
     sc.instances(partsOf(P.spectator()), seats, { scale: [0.95, 1.2], tints: P.CROWD_TINTS, cast: false });
     sc.instances(partsOf(P.spectator()), whiteSeats, { scale: [0.95, 1.2], tints: [0xffffff], cast: false });
 
+    yield;
     // the paperclip arch over the top of the hill, at the start of the Rolling Hills
     {
       const i = track.indexAtCp(8.05), p = sc.beside(8.05, 1, -track.hwL[i]);
@@ -386,6 +390,7 @@ export default {
       });
     }
 
+    yield;
     // wind turbines along the southern ridge, turning slowly
     const rotors = [], hubs = [];
     for (let k = 0; k < 8; k++) {
@@ -404,6 +409,7 @@ export default {
       ctx.group.add(blades); anim.push(spin);
     }
 
+    yield;
     // the farm: red-roofed house and barn on a flat yard beyond the pit straight
     const fh = B.farmhouse(), bn = B.barn();
     sc.place(fh, FARM.x - 14, FARM.z + 4, { yaw: 0.3, y: FARM.y - 0.1 });
@@ -416,8 +422,10 @@ export default {
       const x = -150, z = 150; sc.place(fh2, x, z, { yaw: 1.2, scale: 0.85, y: sc.y(x, z) - 0.2 }); bake.add(fh2); taken.push([x, z, 16]);
     }
 
+    yield;
     gags({ THREE, track, group: ctx.group, sc, rng, atlas, bake, startYard, taken, free, local, board, anim, view });
 
+    yield;
     // oversized beige computers as roadside boulders, in clusters
     const mons = [], towers = [];
     for (const [at, side, off] of [[2.4, 1, 24], [6.7, 1, 22], [19.1, 1, 30], [24.9, -1, 21], [29.4, -1, 20], [32.7, 1, 24], [12.2, -1, 22]]) {
@@ -440,6 +448,7 @@ export default {
     ].filter(p => free(p.x, p.z));
     sc.instances(fence, fspots, { sink: 0.05 });
 
+    yield;
     // sheep grazing in loose flocks on the hills, away from the road
     const flockCentres = sc.scatter({ count: 14, min: 34, max: 170, maxSlope: 0.4, minGap: 45, where: (x, z) => !inMeadow(x, z) && !nearLake(x, z) && free(x, z) });
     const sheepSpots = [];
@@ -483,6 +492,7 @@ export default {
     sc.instances(partsOf(P.rock(2, { r: 1.1 })), shore.filter((_, i) => i % 3 === 0), { scale: [0.6, 1.6], yaw: 'random', sink: 0.2, tints: [0xb8b0a4, 0xa39c92, 0xc7bfb2] });
     sc.instances(smallParts(P.bush(6, { color: 0x4a8420 })), shore.filter((_, i) => i % 3 !== 0), { scale: [0.7, 1.2], yaw: 'random' });
 
+    yield;
     // arrow boards on the outside of every real corner
     const chev = P.chevronBoard();
     for (const c of track.corners) {
@@ -508,6 +518,7 @@ export default {
     const balloons = cols.map((c, i) => { const b = P.balloon(c); const a = 1.5 + (i / (cols.length - 1)) * 3.3, r = 210 + (i % 2) * 80;   /* over the west and south, clear of the wallpaper */ b.position.set(-10 + Math.cos(a) * r, 60 + i * 8, 130 + Math.sin(a) * r); b.scale.setScalar(1.4 + (i % 3) * 0.3); b.traverse(o => { o.castShadow = false; }); ctx.group.add(b); return b; });
     anim.push((dt, time) => { balloons.forEach((b, i) => { b.position.y += Math.sin(time * 0.4 + i * 1.7) * dt * 0.8; b.position.x += Math.sin(time * 0.05 + i) * dt * 0.6; b.rotation.y += dt * 0.05; }); });
     giantZune({ THREE, track, sc, bake, anim });   // last, and with no rng, so nothing above moves
+    yield;
     for (const b of [bake, startYard, ridgeYard]) b.flush();
     atlas.flush();
     restartSky(ctx);

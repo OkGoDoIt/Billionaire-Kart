@@ -1130,7 +1130,13 @@ async function menubarCases() {
     ok((await at(page)).split(':')[0] === id, 'direct access to ' + id);
   }
   const went = [];
-  for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) { await choose(page, id); went.push(await at(page)); }
+  for (const id of ['gp', 'quick', 'trial', 'settings', 'records', 'howto']) {
+    await choose(page, id);
+    await page.waitForFunction(() => !BK.app.wipe.active);
+    if (id === 'trial') ok(await page.evaluate(() => !BK.app.attract && !BK.app.session && !BK.app.staging),
+      'switching directly from Quick Race to Time Trial does not start a demo behind the picker');
+    went.push(await at(page));
+  }
   ok(went.join() === 'cups:gp,racers:vs,racers:timetrial,options:timetrial,records:timetrial,howto:timetrial', 'menu bar: each item opens what its button opens: ' + went.join());
   await choose(page, 'settings');
   ok((await page.evaluate(() => BK.app.menus.stack.map(s => s.name).join())) === 'main,racers', 'menu bar: Settings again goes back to the Options that are open underneath');

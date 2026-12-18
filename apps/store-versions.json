@@ -23,8 +23,7 @@
   {"store":"testflight","version":"1.0.0-2055","commit":"b8574c8f3d2249ca7f6f739cc36397c1dc64b68b","race":"08226c02af50d7"},
   {"store":"testflight","version":"1.0.0-2059","commit":"710fa6551e688ead09322a7636c0830b35efaca4","race":"08226c02af50d7"},
   {"store":"testflight","version":"1.0.0-2066","commit":"09d121c38fd4058a9de5335f3effb8aad07ac7bf","race":"18116aa0ef7d1b"},
-  {"store":"testflight","version":"1.0.0-2090","commit":"05e97429b75342eb036d20ed346a8a5e0bdb369d","race":"12cb7f330fd462"},
-  {"store":"testflight","version":"1.0.0-2181","commit":"6a0f7035cf4abf35098b887d17a7abebc6fdb45d","race":"190f0e152e5853"},
-  {"store":"appstore","version":"1.0.0","commit":"6a0f7035cf4abf35098b887d17a7abebc6fdb45d","race":"190f0e152e5853"},
-  {"store":"macappstore","version":"1.0.0","commit":"6a0f7035cf4abf35098b887d17a7abebc6fdb45d","race":"190f0e152e5853"}
+  {"store":"testflight","version":"1.0.0-2185","commit":"ee025a2ef3f76a073144798313934c4593e35629","race":"190f0e152e5853"},
+  {"store":"appstore","version":"1.0.0","commit":"ee025a2ef3f76a073144798313934c4593e35629","race":"190f0e152e5853"},
+  {"store":"macappstore","version":"1.0.0","commit":"ee025a2ef3f76a073144798313934c4593e35629","race":"190f0e152e5853"}
 ]

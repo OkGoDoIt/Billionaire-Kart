@@ -79,6 +79,9 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Check support screenshots and flag menus that changed
+        run: node tools/support-shots.mjs --check
+
       # The exact folder that will be published, booted the same way, so a file left out of the site fails here.
       - name: Assemble and boot the site
         run: npm run site -- --stamp && node tools/boot-check.mjs --root _site

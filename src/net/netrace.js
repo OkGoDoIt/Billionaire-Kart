@@ -664,6 +664,7 @@ export class NetRace {
   /** Kart events the view and audio expect, read off the change between two samples. */
   _events(k, d, p) {
     if (!p) return;
+    if (this.shared?.has(k) && !k.finished && d.lap > p.lap && d.lap > 1 && d.lap <= this.race.laps) k.emit('lap', d.lap);
     if (d.drifting && !p.drifting) k.emit('driftStart', d.driftDir);
     if (d.drifting && d.driftTier > p.driftTier) k.emit('driftTier', d.driftTier);
     if (p.drifting && !d.drifting && p.driftTier > 0 && d.boostKind === 'mini') k.emit('miniTurbo', p.driftTier);

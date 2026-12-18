@@ -74,9 +74,9 @@ if (!process.argv.includes('--app')) {
   // the numbers of 6.3, through the session's own calls: a tumble for player 1, a tier 3 mini-turbo for player 2
   const settings = { rumble: true };
   const app = { input, save: { settings }, attract: false, session: null };
+  const { NetRace } = await import('../src/net/netrace.js');
   // Lost seat bindings on a reload must not invent keyboards for an app without one.
   {
-    const { NetRace } = await import('../src/net/netrace.js');
     const members = [{ id: 'a' }, { id: 'b', device: 'a', local: 'p2' }];
     const slots = members.map(({ id }, slot) => ({ slot, member: id, device: 'a', racer: 'r' + slot }));
     const room = { unified: true, members, race: { slots, startAt: 0 } };
@@ -118,8 +118,15 @@ if (!process.argv.includes('--app')) {
     s._onEvent('race', { type: 'steal', data: { by: guest, from: local, id: 'boost' } });
     s._onEvent('race', { type: 'kartHit', data: { by: guest, victim: local, with: 'tweet' } });
     assert.ok(screen.suitNotice && feed.length === 3, 'shared pane receives the suit, theft, and hit');
+    // Remote progress comes from snapshots, so no local kart crosses the stripe.
+    const net = Object.assign(Object.create(NetRace.prototype), { race: s.race, shared: new Set([guest]) });
+    guest.emit = (type, data) => s._onEvent('kart', { type, data }, guest);
+    net._events(guest, { lap: 2 }, null);
+    net._events(guest, { lap: 3 }, { lap: 2 });
+    net._events(guest, { lap: 3 }, { lap: 3 });
+    net._events(guest, { lap: 4, finished: true }, { lap: 3 });
     for (const e of [{ type: 'incoming' }, { type: 'hit', data: { kind: 'tumble' } }, { type: 'finish' }]) s._onEvent('kart', e, guest);
-    assert.deepEqual(warnings, ['incoming', 'hit', 'finish']);
+    assert.deepEqual(warnings, ['lap', 'incoming', 'hit', 'finish']);
     assert.deepEqual(effects, [], 'a guest cannot vibrate or stop a local controller');
   }
   assert.equal(typeof input.rumbleOn, 'function', 'the Vibration setting reaches the controllers (set once by app.haptics)');

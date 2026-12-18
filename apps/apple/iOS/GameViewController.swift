@@ -170,6 +170,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         pathMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 guard let self else { return }
+                self.services.offline = path.status == .unsatisfied
                 self.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained)
             }
         }
@@ -433,6 +434,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             guard let on = a.bool("on") else { return }
             BKLog.say("debug: network \(on ? "back" : "gone")")
             self?.loader.networkChanged(satisfied: on, metered: false)
+            self?.services.offline = !on
             self?.device.pretend(online: on)
         }
         bridge.onNotice("debug.log") { a in BKLog.say("page: \(a.string("text", max: 8000) ?? "?")") }

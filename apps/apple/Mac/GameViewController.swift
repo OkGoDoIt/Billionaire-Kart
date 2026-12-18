@@ -146,7 +146,10 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
             sleep.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.bridge.send(event: event, data: ["reason": "suspend"]) }
         }
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            DispatchQueue.main.async { self?.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained) }
+            DispatchQueue.main.async {
+                self?.services.offline = path.status == .unsatisfied
+                self?.loader.networkChanged(satisfied: path.status == .satisfied, metered: path.isExpensive || path.isConstrained)
+            }
         }
         pathMonitor.start(queue: DispatchQueue.global(qos: .utility))
         control.show()
@@ -251,6 +254,7 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         let fakeGameCenter = config.fakeGameCenter
         DebugTools.attach(to: bridge, window: control.window) { [weak self] on in
             self?.loader.networkChanged(satisfied: on, metered: false)
+            self?.services.offline = !on
             self?.device.pretend(online: on)
         }
         #else

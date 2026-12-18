@@ -608,6 +608,8 @@ kbd { font-family: var(--body); font-weight: 700; background: #fff; color: var(-
 .join-slot small { display: block; font-size: 0.72em; font-weight: 500; opacity: 0.8; margin-top: 0.2em; }
 
 .record-modes { justify-content: center; margin-bottom: calc(var(--u) * 1.2); }
+/* Keep the trophies still when a one-line connection notice replaces two lines of totals. */
+@media (orientation: portrait) { .screen-records .menu-head p { min-height: 2lh; } }
 /* sideways the two choices stand at the end of the heading's line, so every track fits under it */
 @media (orientation: landscape) {
   .record-modes { position: relative; align-self: flex-end; gap: calc(var(--u) * 1); margin: calc(var(--u) * -8.4) 0 calc(var(--u) * 4.6); }

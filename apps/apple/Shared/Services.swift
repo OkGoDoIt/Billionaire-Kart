@@ -161,6 +161,8 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
     private var screen: String?
     private var accessPointOn = false
     private var started = false
+    /// Only an explicitly unsatisfied path rules out opening a board. GameKit can still sign in offline.
+    var offline = false
     /// False while something else owns the screen's corners (the game is on the TV).
     var overlaysAllowed: () -> Bool = { true }
 
@@ -478,6 +480,10 @@ final class Services: NSObject, GKGameCenterControllerDelegate {
         if view == "leaderboard", let b = a.string("board", max: 100) {
             guard let id = ServiceIds.leaderboard(b) else { return reply(.failure(.invalid("board"))) }
             lid = id
+        }
+        // Once the system overlay is up, trigger has no error channel and the game cannot dismiss it.
+        if view == "leaderboard" && offline {
+            return reply(.failure(BridgeHost.Failure(code: "unavailable", message: "offline")))
         }
         if let busy { return reply(.failure(busy)) }
         guard let host else { return }

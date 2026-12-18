@@ -31,7 +31,9 @@ const server = createServer(async (req, res) => {
 let browser;
 try {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  browser = await launchBrowser();
+  // Software rendering of the background race can starve the mock camera.
+  // Keep the actual video, 2D QR canvas and decoder running in every case.
+  browser = await launchBrowser({ draw: !!shots });
   const problems = [];
   for (const [form, width, height] of [['phone', 402, 874], ['tablet', 1024, 768], ['desktop', 1366, 768], ['browser', 1366, 768]]) {
     const touch = form === 'phone' || form === 'tablet';

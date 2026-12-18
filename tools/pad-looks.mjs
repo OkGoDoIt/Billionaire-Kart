@@ -134,7 +134,7 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
 
   /* ---------- the screen ---------- */
   if (only !== 'phone') {
-    const page = await open(1920, 1080, 1, 'play', p => p.waitForFunction(() => window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 }));
+    const page = await open(1920, 1080, 1, 'play', p => p.waitForFunction(() => !document.getElementById('boot') && window.BK?.app?.menus?.screen?.spec.name === 'title', null, { timeout: 120000 }));
     await page.evaluate(() => {
       const A = BK.app; A.canPair = () => true; A.checkOnline = async () => 'ok'; window.__names = {};
       A.openPhones = async () => A.input.phones;
@@ -142,6 +142,8 @@ export async function looks(browser, base, { out = null, ok, only = null, shots 
     for (const [w, h, tv] of SCREENS) {
       if (shots && !tv) continue;
       await page.setViewportSize({ width: w, height: h });
+      // Wait for the game to process the resize before mounting and measuring the next menu.
+      await page.waitForFunction(([w, h]) => innerWidth === w && BK.gfx.width === w && BK.gfx.height === h, [w, h], { timeout: 60000 });
       for (const names of shots ? ['plain', 'long', 'store'] : ['long', 'store']) for (const [name, n, code] of [['phoneOptions', 0, true], ['empty', 0, true], ['one', 1, true], ['two', 2, true], ['three', 3, true], ['full', 4, true], ['nocode', 2, false], ['named', 4, true], ['named-three', 3, true], ['late', 2, true], ['late-full', 3, true], ['cup', 2, true], ['cup-full', 4, true]]) {
         await page.evaluate(async ([w, h, tv, seats, name, n, code, store]) => {
           const A = BK.app, { RACER_BY_ID } = await import('/src/content/racers.js'), { encode } = await import('/vendor/uqr/uqr.js'), { Phones } = await import('/src/pad/screen.js');

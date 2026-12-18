@@ -701,9 +701,12 @@ export function slalomFlag(color, side) {
 }
 
 /** A two-leg sign frame (no face): the face is an atlas panel the track places at y = legs + h / 2, z = 0.08. */
-export function signFrame(w = 9, h = 2.4, legs = 3.2, color = NAVY) {
+export function signFrame(w = 9, h = 2.4, legs = 3.2, color = NAVY, footY = () => 0) {
   const b = new ModelBuilder();
-  for (const sx of [-1, 1]) b.add('post', cyl(0.14, 0.17, legs + h, 8), { p: [sx * w * 0.38, (legs + h) / 2, -0.2] });
+  for (const x of [-w * 0.38, w * 0.38]) {
+    const base = footY(x, -0.2), height = legs + h - base;
+    b.add('post', cyl(0.14, 0.17, height, 8), { p: [x, base + height / 2, -0.2] });
+  }
   b.add('frame', box(w + 0.45, h + 0.45, 0.22, 0.08, 2), { p: [0, legs + h / 2, -0.05] });
   return b.build({ post: STEEL, frame: color });
 }

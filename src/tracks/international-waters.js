@@ -454,7 +454,7 @@ function decorate(ctx) {
     const bp = at(4.0, -24);
     const bar = W.beachBar(); bar.position.set(bp.x, sc.y(bp.x, bp.z), bp.z); bar.rotation.y = faceRoad(bp, -1); group.add(bar); bake.add(bar);
     const tp = at(4.6, -12.5), tb = new ModelBuilder();
-    tb.add('post', cyl(0.12, 0.14, 4.4, 8), { p: [tp.x, sc.y(tp.x, tp.z) + 2.2, tp.z] });
+    tb.add('post', cyl(0.12, 0.14, 2.9, 8), { p: [tp.x, sc.y(tp.x, tp.z) + 1.45, tp.z] });
     bake.builder(tb, { post: DARK });
     const r = atlas.add(512, 256, W.signFace(['TIDE TABLE', 'LOW TIDE: FINAL LAP']));
     atlas.place2(r, [tp.x, sc.y(tp.x, tp.z) + 4.2, tp.z], faceRoad(tp, -1), 5.2, 2.6);
@@ -518,7 +518,8 @@ function decorate(ctx) {
       for (const s of [1, -1]) posts.add('post', cyl(0.18, 0.22, 7.2, 8), { p: [p.x + p.lx * half * s, y + 3.6, p.z + p.lz * half * s] });
       posts.add('post', box(half * 2 + 0.6, 0.35, 0.35, 0.1, 1), { p: [p.x, y + 7.1, p.z], r: [0, Math.atan2(p.lx, p.lz) + Math.PI / 2, 0] });
       const r = atlas.add(1024, 256, W.signFace(lines));
-      atlas.place2(r, [p.x, y + 6.95, p.z], p.yaw + Math.PI, w, w / 4);
+      // Both faces must clear the crossbar and the 0.22 m radius uprights.
+      atlas.place2(r, [p.x, y + 6.95, p.z], p.yaw + Math.PI, w, w / 4, 0.25);
       bake.builder(posts, { post: DARK }); bake.flush();
     }
   }

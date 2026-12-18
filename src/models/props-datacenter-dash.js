@@ -325,7 +325,7 @@ export function protester() {
   b.add('legs', cyl(0.2, 0.18, 0.5, 6), { p: [0, 0.25, 0] });
   b.add('head', sphere(0.22, 9, 7), { p: [0, 1.62, 0] });
   b.add('head', cyl(0.06, 0.06, 0.55, 5), { p: [0.18, 1.6, 0.18], r: [-0.5, 0, -0.3] });
-  b.add('stick', cyl(0.03, 0.03, 2.0, 5), { p: [0.3, 1.9, 0.3] });
+  b.add('stick', cyl(0.03, 0.03, 1.7, 5), { p: [0.3, 1.75, 0.3] });
   return b.build({ body: tintBody(), legs: plastic(0x2c3444, 0.8), head: plastic(0xe0b38c, 0.7), stick: plastic(0xb08a5a, 0.8) });
 }
 function tintBody() { const m = plastic(0xffffff, 0.8).clone(); m.userData.tintable = true; return m; }
@@ -441,7 +441,8 @@ export function dishCluster({ seed = 2 } = {}) {
 /** Chunky substation transformer: a ribbed tank, three insulator bushings, a status light. About 3.6 m across. */
 export function transformer() {
   const b = new ModelBuilder();
-  b.add('plinth', box(4.6, 0.5, 3.6, 0.1, 1), { p: [0, 0.25, 0] });
+  // Keep the top at 0.5 and bury the downhill edge on the sloping yard.
+  b.add('plinth', box(4.6, 3, 3.6, 0.1, 1), { p: [0, -1, 0] });
   b.add('tank', box(3.4, 2.6, 2.4, 0.25, 2), { p: [0, 1.8, 0] });
   for (const s of [1, -1]) for (let i = 0; i < 7; i++) b.add('fin', box(0.12, 2.0, 0.55, 0.04, 1), { p: [-1.35 + i * 0.45, 1.75, s * 1.45] });
   b.add('band', box(3.46, 0.22, 2.46, 0.05, 1), { p: [0, 2.7, 0] });

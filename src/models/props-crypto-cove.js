@@ -231,7 +231,8 @@ const labelCache = new Map();
 function labelBoard(text, w, h, p, { bg = '#ffd23c', fg = '#1a1d29' } = {}) {
   const key = text + bg + fg;
   if (!labelCache.has(key)) labelCache.set(key, new THREE.MeshStandardMaterial({ map: nameTex(text, { w: 512, h: Math.round(512 * h / w), bg, fg, size: 96 }), roughness: 0.6 }));
-  const q = new Quads(); for (const s of [1, -1]) q.panel([0, 0, s * 0.03], s > 0 ? 0 : Math.PI, w, h, [0, 0, 1, 1]);
+  // Both faces must clear the central post, up to 0.08 m in radius on the buoy.
+  const q = new Quads(); for (const s of [1, -1]) q.panel([0, 0, s * 0.1], s > 0 ? 0 : Math.PI, w, h, [0, 0, 1, 1]);
   const m = new THREE.Mesh(q.geometry(), labelCache.get(key)); m.position.set(p[0], p[1], p[2]);
   return m;
 }
@@ -421,10 +422,10 @@ export function speedboat(map, color = 0x14213d) {
   b.add('deck', box(3.4, 0.2, 6, 0.05, 1), { p: [0, 1.55, -1.6] });
   b.add('glass', box(3.2, 0.9, 0.1, 0.05, 1), { p: [0, 2.0, 1.4], r: [-0.5, 0, 0] });
   b.add('dark', box(1.0, 1.2, 0.8, 0.1, 1), { p: [0, 1.6, -5.6] });
-  b.add('dark', cyl(0.12, 0.12, 7.6, 6), { p: [0, 4.6, -2.5] });   // the flag's mast
+  b.add('dark', cyl(0.12, 0.12, 5.45, 6), { p: [0, 3.525, -2.5] });   // the flag's mast
   b.add('stripe', loft([{ z: -5.42, w: 1.93, h: 0.18, y: 0.95, n: 4 }, { z: 2.5, w: 1.73, h: 0.18, y: 1.0, n: 4 }, { z: 5.2, w: 0.3, h: 0.16, y: 1.3, n: 4 }], 16, 3));
   grp.add(matte(b.build({ hull: paint(0xf6f4ef, { rough: 0.3 }), deck: plastic(0xb98a5a, 0.8), glass: GLASS, dark: MAT.dark, stripe: paint(color, { rough: 0.3 }) })));
-  grp.add(picture(map, 0.55, [1, -1].flatMap(s => [[[s * 2.08, 1.15, -0.8], s * Math.PI / 2, 7.5, 1.3], [[s * 0.03, 7.4, -2.5 + s * 0.03], s * Math.PI / 2, 13, 2.3]])));
+  grp.add(picture(map, 0.55, [1, -1].flatMap(s => [[[s * 2.15, 1.15, -0.8], s * Math.PI / 2, 7.5, 1.3], [[s * 0.03, 7.4, -2.5 + s * 0.03], s * Math.PI / 2, 13, 2.3]])));
   return grp;
 }
 

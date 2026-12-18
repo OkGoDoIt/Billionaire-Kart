@@ -8,7 +8,7 @@
    and that spot, the sign is buried in it there (walls, buildings, and the ground all count; a head or a post standing in
    front of a sign does not, since it does not cut into it). Points where the sign's picture is transparent are skipped,
    and so are a small sign model's own parts (a receipt's curl, a board's frame). A sign is flagged when two or more points are
-   buried (one alone is usually the post the sign stands on).
+   buried. A separate check catches pairs of posts protruding through the left and right ends of a panel.
    Something travelling past is not what a sign is sunk in (a bulge running down a pipe, a drone, a train): the scene is
    looked at twice, a little apart, and whatever has moved more than half a metre in between is left out. Without that
    the result depends on the moment the track is looked at.
@@ -150,6 +150,27 @@ const scan = ([DEPTH, MIN]) => {
       // only a surface that passes through the sign's plane buries it: a head or a post standing in front only hides it from one side
       for (const id of cand) { const t = hit(o, dir, tris[id], tris[id + 1], tris[id + 2]); if (t > 0 && t < DEPTH - 0.015 && [0, 1, 2].some(k => dot(sub(tris[id + k], p), n) < -0.01) && !s.own?.has(objs[tris[id + 3]])) { why = names[tris[id + 3]]; break; } }
       if (why) { hidden++; by.set(why, (by.get(why) || 0) + 1); where.push((v > 0.66 ? 'top' : v < 0.34 ? 'bottom' : 'middle') + '-' + (u > 0.66 ? 'right' : u < 0.34 ? 'left' : 'centre')); }
+    }
+    // The broad grid misses narrow uprights. Probe the support spacings used by the
+    // billboard models. A post can poke through even when the triangle facing us lies
+    // entirely outside the panel. Require two narrow, continuous stripes, not a wall.
+    if (w >= 3 && h >= 1 && Math.abs(n[1]) < 0.1) {
+      const blocked = (u, v) => {
+        if (clear(u, v)) return false;
+        const p = add(add(a, mul(sub(b, a), u)), mul(sub(d, a), v));
+        for (const id of cand) {
+          const t = hit(p, n, tris[id], tris[id + 1], tris[id + 2]);
+          if (t > 0.005 && t < DEPTH) return true;
+        }
+        return false;
+      };
+      // Roadside frames space their posts proportionally. Overhead gates use a fixed inset in metres.
+      const insets = [0.18, 0.12, 0.1];
+      if (w >= 12) insets.push(0.6 / w);
+      for (const inset of insets) {
+        if (![inset, 1 - inset].every(u => blocked(u, 0.15) && blocked(u, 0.35) && !blocked(u < 0.5 ? u + 0.08 : u - 0.08, 0.35))) continue;
+        hidden += 4; total += 6; by.set('support posts', 4); where.push('lower left and right'); break;
+      }
     }
     if (hidden < MIN) continue;
     // a crop of the sign's own picture, so the report says which sign it is

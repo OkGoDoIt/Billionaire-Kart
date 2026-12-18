@@ -678,11 +678,16 @@ function decorate(ctx) {
   dishes.forEach(d => { const g = D.dishCluster({ seed: Math.round(d.x) }); sc.place(g, d.x, d.z, { yaw: d.yaw, y: sc.y(d.x, d.z) - 0.2 }); bake.add(g); });
 
   // ---- the transformer yard between the switchback legs ----
-  const yard = [];
-  for (const [x, z] of [[-45, -216], [-45, -188], [-30, -207.5], [-30, -196.5], [-53, -202], [-60, -213], [-60, -191]]) yard.push({ x, z, y: sc.y(x, z), yaw: 0 });
-  for (let gx = -104; gx <= -70; gx += 11) for (const z of [-214, -202, -190]) yard.push({ x: gx, z, y: sc.y(gx, z), yaw: 0 });
+  // The road plane continues beyond its wall, several metres above the actual yard.
+  // Seat each tank just above the high corner of its level concrete pad.
+  const yard = [], addTank = (x, z) => {
+    const y = Math.max(...[-2.3, 2.3].flatMap(u => [-1.8, 1.8].map(v => track.terrainHeight(x + u, z + v))));
+    yard.push({ x, z, y: y - 0.2, yaw: 0 });
+  };
+  for (const [x, z] of [[-45, -216], [-45, -188], [-30, -207.5], [-30, -196.5], [-53, -202], [-60, -213], [-60, -191]]) addTank(x, z);
+  for (let gx = -104; gx <= -70; gx += 11) for (const z of [-214, -202, -190]) addTank(gx, z);
   sc.instances(solidPart(D.transformer()), yard, { solid: 2.3 });
-  sc.instances(solidPart(D.floodMast({ h: 14 })), [{ x: -87.5, z: -196, yaw: 0.4 }, { x: -98.5, z: -208, yaw: 2.6 }, { x: -76.5, z: -208, yaw: -1.2 }].map(p => ({ ...p, y: sc.y(p.x, p.z) })), { solid: 0.6 });
+  sc.instances(solidPart(D.floodMast({ h: 14 })), [{ x: -87.5, z: -196, yaw: 0.4 }, { x: -98.5, z: -208, yaw: 2.6 }, { x: -76.5, z: -208, yaw: -1.2 }].map(p => ({ ...p, y: track.terrainHeight(p.x, p.z) - 0.25 })), { solid: 0.6 });
   // pylons carrying power from the gas plants to the yard and on to the campus
   const pyl = D.pylon({ h: 30 }), pylParts = solidPart(pyl), arms = pyl.userData.arms;
   const chains = [
@@ -692,14 +697,21 @@ function decorate(ctx) {
   ];
   const wireMat = plastic(0x2a2e36, 0.6);
   for (const chain of chains) {
-    const spots = chain.map(([x, z], k) => { const nx = chain[Math.min(k + 1, chain.length - 1)], pv = chain[Math.max(k - 1, 0)]; return { x, z, y: sc.y(x, z), yaw: Math.atan2(nx[0] - pv[0], nx[1] - pv[1]) + Math.PI / 2 }; });
+    const spots = chain.map(([x, z], k) => {
+      const nx = chain[Math.min(k + 1, chain.length - 1)], pv = chain[Math.max(k - 1, 0)];
+      // Seat the lattice on the lowest foot, even where the road is cut into the hillside.
+      const yaw = Math.atan2(nx[0] - pv[0], nx[1] - pv[1]) + Math.PI / 2, y = track.terrainHeight(x, z);
+      const foot = sc.footY(x, y, z, yaw), reach = 3.6;
+      return { x, z, yaw, y: y + Math.min(...[-reach, reach].flatMap(u => [-reach, reach].map(v => foot(u, v)))) };
+    });
     sc.instances(pylParts, spots, {});
     const wb = new ModelBuilder();
     for (let k = 0; k < spots.length - 1; k++) for (const a of arms) {
       const pa = spots[k], pb = spots[k + 1];
       const A = new THREE.Vector3(a[0], a[1], a[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), pa.yaw).add(new THREE.Vector3(pa.x, pa.y, pa.z));
       const B = new THREE.Vector3(a[0], a[1], a[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), pb.yaw).add(new THREE.Vector3(pb.x, pb.y, pb.z));
-      const pts = []; for (let t = 0; t <= 8; t++) { const f = t / 8; pts.push(new THREE.Vector3().lerpVectors(A, B, f).add(new THREE.Vector3(0, -Math.sin(f * Math.PI) * 4, 0))); }
+      const sag = chain === chains[0] && k === 2 ? 1 : 4; // keep the lines clear of the uphill switchback
+      const pts = []; for (let t = 0; t <= 8; t++) { const f = t / 8; pts.push(new THREE.Vector3().lerpVectors(A, B, f).add(new THREE.Vector3(0, -Math.sin(f * Math.PI) * sag, 0))); }
       wb.add('w', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.07, 4));
     }
     bake.builder(wb, { w: wireMat }, false);
@@ -769,14 +781,13 @@ function decorate(ctx) {
       bake.add(b, false);
     }
   }
-  const frame = P.billboard(null, { w: 15, h: 5, legs: 6, frame: 0x3a414c }); frame.remove(frame.children[frame.children.length - 1]);   // keep the frame, drop the blank panel
   const BS = 1.5;   // billboards half again as big as the stock ones
   BOARDS.forEach(([cp, side, off, text, bg, fg], i) => {
     // a board whose end would sink into a hall steps further back from the road until both ends are out in the open
     const spot = (c, o = 0) => { const p = sc.beside(c, side, off + 4 + o), a = track.indexAtCp(c - 0.65), yaw = Math.atan2(track.px[a] - p.x, track.pz[a] - p.z), ex = Math.cos(yaw) * 7.5 * BS, ez = -Math.sin(yaw) * 7.5 * BS; return { p, yaw, ends: !inHall(p.x + ex, p.z + ez, 1) && !inHall(p.x - ex, p.z - ez, 1) }; };
     let s = spot(cp); for (let k = 1; k <= 12 && !s.ends; k++) { const t = spot(cp, k); if (t.ends) s = t; }
     const { p, yaw } = s; if (!clear(p.x, p.z, 0.5) || inHallBox(p.x, p.z, 3) || campus.inside(p.x, p.z, 3)) return;
-    const f = frame.clone(); sc.place(f, p.x, p.z, { yaw, scale: BS }); bake.add(f);
+    const f = P.roadsideFrame(sc, p, yaw, { frame: 0x3a414c, scale: BS }); bake.add(f);
     const r = atlas.add(768, 256, text === 'BEFORE' ? lakeMural : (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       const sh = g.createLinearGradient(0, 0, w, h); sh.addColorStop(0, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.14)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
@@ -1276,9 +1287,12 @@ function roadHall(ctxs, cfg, kit) {
       const wa = sd * Wd(a, sd), wb = sd * Wd(b, sd), ea = sd * (Wd(a, sd) + 0.35), eb = sd * (Wd(b, sd) + 0.35);
       // interior face (facing the road) and exterior cladding (facing out), with a band of the hall's colour along the top
       sq(inner, sd, at(a, wa, DN), at(b, wb, DN), at(b, wb, Ub), at(a, wa, Ua), [[u0, DN / 4], [u1, DN / 4], [u1, Ub / 4], [u0, Ua / 4]]);
-      sq(outer, -sd, at(b, eb, DN), at(a, ea, DN), at(a, ea, Ua + 1.2), at(b, eb, Ub + 1.2), [[u1, DN / 6], [u0, DN / 6], [u0, (Ua + 1.2) / 6], [u1, (Ub + 1.2) / 6]]);
-      const xa = sd * (Wd(a, sd) + 0.37), xb = sd * (Wd(b, sd) + 0.37);
-      sq(accentQ, -sd, at(b, xb, Ub - 1.6), at(a, xa, Ua - 1.6), at(a, xa, Ua - 0.4), at(b, xb, Ub - 0.4));
+      // Adjacent strips share their edges. An overlaid stripe cuts through the wall on banked curves.
+      const strip = (q, a0, b0, a1, b1) => sq(q, sd, at(b, eb, b0), at(a, ea, a0), at(a, ea, a1), at(b, eb, b1),
+        [[u1, b0 / 6], [u0, a0 / 6], [u0, a1 / 6], [u1, b1 / 6]]);
+      strip(outer, DN, DN, Ua - 1.6, Ub - 1.6);
+      strip(accentQ, Ua - 1.6, Ub - 1.6, Ua - 0.4, Ub - 0.4);
+      strip(outer, Ua - 0.4, Ub - 0.4, Ua + 1.2, Ub + 1.2);
       // the floor beside the road, just proud of the land so nothing grows through it
       const F0 = lift(at(a, sd * (hw(a) + 0.25), 0.03)), F1 = lift(at(b, sd * (hw(b) + 0.25), 0.03)), F2 = lift(at(b, wb, 0.03)), F3 = lift(at(a, wa, 0.03));
       const fuv = p => [p[0] / 4, -p[2] / 4];
@@ -1321,8 +1335,9 @@ function roadHall(ctxs, cfg, kit) {
   // portals: the gable at each end (outside and inside faces) with a doorway for the road
   (cfg.gables || [true, true]).forEach((on, j) => {
     if (!on) return;
-    const e = j === 0 ? 0 : n - 1, dir = j === 0 ? 1 : -1, i = idx[e], wl = Wd(i, 1), wr = Wd(i, -1), o = hw(i) + 0.4, U = UPf(i);
+    const e = j === 0 ? 0 : n - 1, dir = j === 0 ? 1 : -1, i = idx[e], o = hw(i) + 0.4, U = UPf(i);
     for (const [off, face] of [[0, dir], [0.35 * dir, -dir]]) {
+      const edge = off === 0 ? 0.35 : 0, wl = Wd(i, 1) + edge, wr = Wd(i, -1) + edge; // meet the outer cladding at both corners
       const sh = p => [p[0] + track.tx[i] * off, p[1] + track.ty[i] * off, p[2] + track.tz[i] * off];
       const Qt = off === 0 ? outer : inner, wu = p => [(p[0] + p[2]) / 4, p[1] / 4];   // the outside in cladding, the inside in the hall's own panels
       const q = (a, b, c, d) => { const [A, B, C, D] = face > 0 ? [sh(b), sh(a), sh(d), sh(c)] : [sh(a), sh(b), sh(c), sh(d)]; Qt.quad(A, B, C, D, [wu(A), wu(B), wu(C), wu(D)]); };
@@ -1989,7 +2004,12 @@ function reservoir({ THREE, track, ctx, sc, rng, bake, atlas, palette, view }) {
     const i = track.indexAtCp(9.55), lat = -(track.hwR[i] + 3), p = { x: track.px[i] + track.lx[i] * lat, z: track.pz[i] + track.lz[i] * lat }, yaw = Math.atan2(-track.tx[i], -track.tz[i]) + 0.45, y = sc.y(p.x, p.z);
     const s = atlas.add(512, 320, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#e23b3b'; g.lineWidth = 16; g.strokeRect(8, 8, w - 16, h - 16); fitText(g, 'NO SWIMMING', w / 2, h * 0.36, w - 70, 92, SANS, '#e23b3b', { lines: 1 }); fitText(g, '(SOON: NO WATER)', w / 2, h * 0.7, w - 90, 56, SANS, '#1a1d29', { lines: 1 }); });
     atlas.place(s, [p.x, y + 4.4, p.z], yaw, 6.4, 4.0, 0, true);
-    const pb3 = new ModelBuilder(); for (const o of [-1.6, 1.6]) pb3.add('p', cyl(0.12, 0.12, 4.6, 6), { p: [p.x + Math.cos(yaw) * o * 1.5, y + 2.0, p.z - Math.sin(yaw) * o * 1.5] }); bake.builder(pb3, { p: plastic(0x8a929e, 0.5, 0.5) }, false);
+    const pb3 = new ModelBuilder(), foot = sc.footY(p.x, y - 0.3, p.z, yaw);
+    for (const x of [-2.4, 2.4]) {
+      const base = y - 0.3 + foot(x, 0), top = y + 2.4;
+      pb3.add('p', cyl(0.12, 0.12, top - base, 6), { p: [p.x + Math.cos(yaw) * x, (base + top) / 2, p.z - Math.sin(yaw) * x] });
+    }
+    bake.builder(pb3, { p: plastic(0x8a929e, 0.5, 0.5) }, false);
   }
   // the protest, on the land side of the east shore
   {

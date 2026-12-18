@@ -363,7 +363,7 @@ export function garage() {
     b.add('terra2', bx(0.17, 3.5, 0.22), { p: [side * 3.55, 1.97, 3.52] });
   }
   b.add('sand', bx(7, 0.94, 0.4), { p: [0, 3.93, 3.3] });
-  b.add('terra', cone(5.9, 2.6, 4), { p: [0, 5.7, 0], r: [0, Math.PI / 4, 0], s: [1.22, 1, 0.9] });
+  b.add('terra', cone(5.9, 2.6, 4).rotateY(Math.PI / 4), { p: [0, 5.7, 0], s: [1.22, 1, 0.9] });
   b.add('terra2', bx(10.15, 0.18, 7.52), { p: [0, 4.38, 0] });
   b.add('floor', bx(9.48, 0.35, 7), { p: [0, 0.175, 0] });
   b.add('floor', bx(7.2, 0.12, 8.5), { p: [0, 0.06, 7.6] });
@@ -390,8 +390,8 @@ export function garage() {
   }
   b.add('jumper', tube([[0.81, 2.18, 2.59], [1.03, 2.54, 2.66], [1.59, 2.13, 2.61]], 0.045, 10, 6));
   // The auction paddle is planted alongside the eaves; its broad head can turn on a pin.
-  b.add('bronze', bx(0.8, 7.3, 0.55), { p: [8.55, 3.65, 2.9] });
-  b.add('trim', bx(1.32, 0.38, 1.2), { p: [8.55, 0.3, 2.9] });
+  b.add('bronze', bx(0.8, 4.2, 0.55), { p: [8.55, 2.1, 3.45] });
+  b.add('trim', bx(1.32, 0.38, 1.2), { p: [8.55, 0.3, 3.45] });
   const outline = new THREE.Shape();
   outline.moveTo(-3.7, -1.55); outline.lineTo(-2.85, -2.6); outline.lineTo(2.85, -2.6);
   outline.lineTo(3.7, -1.55); outline.lineTo(3.7, 1.55); outline.lineTo(2.85, 2.6);
@@ -673,7 +673,7 @@ export function gatePillar() {
   return g;
 }
 
-/** Sand Hill Road's landscaped median, L long and W wide along +Z: a granite kerb, a lawn, and clipped hedges. */
+/** Sand Hill Road's landscaped median, L long and W wide along +Z: a granite kerb and lawn. The office and both monument signs occupy the centerline. */
 export function medianIsland(L = 42, W = 4.8) {
   const b = new ModelBuilder(), r = W / 2;
   const s = new THREE.Shape();
@@ -683,8 +683,7 @@ export function medianIsland(L = 42, W = 4.8) {
   b.add('kerb', kerb, {});
   const top = new THREE.ShapeGeometry(s, 10); top.rotateX(-Math.PI / 2);
   b.add('lawn', top, { p: [0, 0.56, 0], s: [0.86, 1, 0.97] });
-  for (let z = -L / 2 + 4; z <= L / 2 - 4; z += 3.2) b.add('hedge', box(1.4, 1.0, 2.4, 0.4, 2), { p: [0, 1.05, z] });
   const m = farmMats();
-  return b.build({ kerb: plastic(0xb9bcc4, 0.7, 0.05), lawn: m.lawn, hedge: m.hedge });
+  return b.build({ kerb: plastic(0xb9bcc4, 0.7, 0.05), lawn: m.lawn });
 }
 

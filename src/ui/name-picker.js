@@ -62,6 +62,7 @@ const split = title => {
   return !more && words.first.includes(first) && words.last.includes(last) ? { first, last } : null;
 };
 
+const wheelBuffer = 8; // Enough wraparound options for the tallest wheel.
 const labels = { first: 'First word', last: 'Second word', title: 'Title' };
 
 export function namePicker(M, h, { initial, heading = 'Racer name', taken, save, clock }) {
@@ -99,7 +100,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
       label = btn.querySelector('span');
     label.textContent = '#' + draft.number;
     btn.setAttribute('aria-label', 'Roll a different number, currently ' + draft.number);
-    fitLabel(label);
+    fitLabels([label]);
     status.textContent = full(draft);
   }
   // Look up a settled title, never every passing row. A later edit invalidates this reply.
@@ -201,7 +202,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     const plate = '<i class="mini"></i>';
     return `<div class="shifter ${joined ? 'joined' : 'pair'}" role="group" aria-label="Choose how to edit your name">
       ${button('title', plate + 'Pick a title', 'gear', 'aria-pressed="' + joined + '"')}
-      ${button('pair', '<i class="mini two"></i>Pick each word', 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
+      ${button('pair', '<i class="mini two"></i>Customize', 'gear', 'aria-pressed="' + !joined + '"')}</div>`;
   }
   function draw(focus, effect = '') {
     clearTimeout(timer);
@@ -238,7 +239,7 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
   // Extra entries above and below let the wheel wrap in either direction.
   function spool() {
     const bank = bankFor(active);
-    const list = Array.from({ length: bank.length + 10 }, (_, i) => bank[(((i - 5) % bank.length) + bank.length) % bank.length]);
+    const list = Array.from({ length: bank.length + 2 * wheelBuffer }, (_, i) => bank[(((i - wheelBuffer) % bank.length) + bank.length) % bank.length]);
     return `<div class="window"><div class="strip" data-f tabindex="0" role="listbox" aria-label="${labels[active]}">
       ${list.map((w, i) => `<div role="option" data-at="${i}" id="opt${i}"><span><b>${w}</b></span></div>`).join('')}</div>
       <div class="chip sel piece" aria-hidden="true"><span>${draft[active]}</span></div></div>`;
@@ -252,15 +253,18 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     strip.setAttribute('aria-activedescendant', 'opt' + i);
     const label = strip.nextElementSibling.firstElementChild;
     label.textContent = strip.children[i].textContent;
-    fitLabel(label);
+    fitLabels(main.querySelectorAll('.piece span'));
   }
   function setupWheel(strip) {
-    const index = bankFor(active).indexOf(draft[active]) + 5;
+    const index = bankFor(active).indexOf(draft[active]) + wheelBuffer;
     const h = strip.clientHeight;
-    // The gold plate stays put. Give each side as many whole rows as it can fit.
+    // Fill both sides with whole choices. Compact screens use closer rows,
+    // while a tall wheel keeps comfortable finger targets.
     const plateHeight = strip.nextElementSibling.offsetHeight;
-    const rows = Math.max(1, Math.min(3, Math.floor((h - plateHeight) / Math.max(88, plateHeight * 1.08))));
-    strip.step = Math.max(1, Math.round((h - plateHeight) / (2 * rows)));
+    const side = (h - plateHeight) / 2;
+    const target = Math.min(44, Math.max(31, plateHeight * 0.35));
+    const rows = Math.max(1, Math.min(wheelBuffer, Math.round(side / target)));
+    strip.step = Math.max(1, Math.round(side / rows));
     strip.style.setProperty('--row', strip.step + 'px');
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.font = '700 100px Fredoka';
@@ -291,23 +295,29 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
     clearTimeout(timer);
     const i = Math.max(0, Math.min(strip.children.length - 1, Math.round(strip.scrollTop / strip.step))),
       bank = bankFor(active);
-    const at = (((i - 5) % bank.length) + bank.length) % bank.length;
+    const at = (((i - wheelBuffer) % bank.length) + bank.length) % bank.length;
     if (bank[at] !== draft[active]) {
       draft = available({ ...draft, [active]: bank[at] });
       showNumber();
       preview();
     }
-    if (i !== at + 5) strip.scrollTop = (at + 5) * strip.step;
+    if (i !== at + wheelBuffer) strip.scrollTop = (at + wheelBuffer) * strip.step;
   }
-  function fitLabel(el) {
-    el.style.fontSize = '';
-    const size = parseFloat(getComputedStyle(el).fontSize);
-    // Centered overflow is split between the two sides. scrollWidth only counts one side.
+  // Measure the text and its available space at the same animation scale.
+  // The two words share a size. The kart number fits independently.
+  function fitLabels(labels) {
+    for (const label of labels) label.style.fontSize = '';
     const range = document.createRange();
-    range.selectNodeContents(el);
-    const width = range.getBoundingClientRect().width;
-    if (width > el.clientWidth && el.clientWidth > 0) {
-      el.style.fontSize = Math.max(10, Math.floor((size * el.clientWidth) / width)) + 'px';
+    let scale = 1;
+    for (const label of labels) {
+      range.selectNodeContents(label);
+      const width = range.getBoundingClientRect().width;
+      const room = label.getBoundingClientRect().width * 0.98; // allow for glyph rounding
+      if (width > room && room > 0) scale = Math.min(scale, room / width);
+    }
+    if (scale < 1) {
+      const size = Math.floor(parseFloat(getComputedStyle(labels[0]).fontSize) * scale * 10) / 10;
+      for (const label of labels) label.style.fontSize = size + 'px';
     }
   }
   function fit() {
@@ -316,7 +326,8 @@ export function namePicker(M, h, { initial, heading = 'Racer name', taken, save,
       commit(strip);
       setupWheel(strip);
     }
-    main.querySelectorAll('.piece span,.number span').forEach(fitLabel);
+    fitLabels(main.querySelectorAll('.piece span'));
+    fitLabels(main.querySelectorAll('.number span'));
   }
   function closeWheel() {
     commit();

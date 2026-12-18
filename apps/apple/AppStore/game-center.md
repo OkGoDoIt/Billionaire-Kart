@@ -2,7 +2,8 @@
 
 Two activities and thirteen challenges, for iOS and macOS 26 and later. Their words, ids, and links are in
 [editions/store/gameCenterResources.json](../../../editions/store/gameCenterResources.json), written by `scripts/gamekit.mjs`. **An id can
-never change once it is there.** The 32 achievements and 13 leaderboards are in App Store Connect already: leave their ids alone.
+never change once it is there.** App Store Connect already has the 32 achievements, 13 leaderboards, two activities, and
+13 challenges. Reuse their ids.
 
 ## The pictures
 
@@ -26,12 +27,13 @@ The [App Store Connect API](https://developer.apple.com/documentation/appstoreco
 | 5 | `POST /v1/gameCenterActivityImages`, then the upload it answers with, then `PATCH` with `uploaded: true` | 2 | `fileName`, `fileSize` | `version` |
 | 6 | `POST /v1/gameCenterActivities/{trial}/relationships/leaderboardsV2` (or `/leaderboards` for boards with no version) | the Time Trial activity | the ids of all 13 leaderboards | |
 | 7 | `POST /v1/gameCenterChallenges` | 13 in `challenges` | all of them but `archived` | `gameCenterDetail`, and `leaderboardV2` from `challengeLeaderboardRelationships` |
-| 8 | `POST /v1/gameCenterChallengeVersions` | 13 | none | `challenge` |
-| 9 | `POST /v1/gameCenterChallengeLocalizations` | 13 | `locale`, `name`, `description`, from `challengeLocalizations` | `version` |
-| 10 | `POST /v1/gameCenterChallengeImages`, the upload, and `PATCH` | 13 | `fileName`, `fileSize` | `version` |
-| 11 | `POST /v1/gameCenterActivityVersionReleases` and `POST /v1/gameCenterChallengeVersionReleases` | 15 | none | `gameCenterDetail`, `version` |
+| 8 | `PATCH /v1/gameCenterChallenges/{id}/relationships/leaderboardV2` | Each missing link | `{"data":{"type":"gameCenterLeaderboards","id":"<board id>"}}` | Use the matching board’s App Store Connect id |
+| 9 | `POST /v1/gameCenterChallengeVersions` | 13 | none | `challenge` |
+| 10 | `POST /v1/gameCenterChallengeLocalizations` | 13 | `locale`, `name`, `description`, from `challengeLocalizations` | `version` |
+| 11 | `POST /v1/gameCenterChallengeImages`, the upload, and `PATCH` | 13 | `fileName`, `fileSize` | `version` |
 
-- The activities and challenges go to review with the app's next version: add them to that review submission.
+- Read back both `gameCenterChallenges?include=leaderboardV2` and `gameCenterLeaderboardsV2?include=challenge,activity` on the game detail. On December 17, 2026, Apple accepted the create requests but left all 13 challenge links empty. The separate PATCH in step 8 set each link. Check that every challenge and board point to each other and all boards point to Time Trial.
+- [Include the first Game Center components with the app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-game-center-components/). In the same draft, use `POST /v1/reviewSubmissionItems` for each missing **version** with the `reviewSubmission` relationship and one of `gameCenterAchievementVersion`, `gameCenterLeaderboardVersion`, `gameCenterActivityVersion`, or `gameCenterChallengeVersion`. Apple’s OpenAPI 4.6.1 marks the older Game Center release endpoints deprecated. Preparing a draft and submitting it to App Review are separate steps.
 - The [challenge guide](https://developer.apple.com/documentation/appstoreconnectapi/configuring-game-center-challenges) shows `allowedDurations` in an older sample. Omit it for OpenAPI 4.6.1. The supported attributes are `referenceName`, `vendorIdentifier`, `challengeType`, and `repeatable`. For classic boards the [player picks the duration](https://developer.apple.com/documentation/gamekit/choosing-a-leaderboard-for-your-challenges).
 - Check that each leaderboard says **Best Score** (`submissionType: BEST_SCORE`). The app sends every finished run, so "Most Recent Score" would put a
   slow run in place of a good one.
@@ -39,6 +41,8 @@ The [App Store Connect API](https://developer.apple.com/documentation/appstoreco
 **In App Store Connect**, open Game Center for the app. Configure **Race with Friends** for 2 to 8 synchronous players with party codes enabled. **Time Trial** has no party code. Both use the game’s `/play` fallback URL and each has its own text and image. Link only Time Trial to all 13 boards. Set each board’s activity property `board` to its own vendor identifier. Give each board a repeatable challenge with its own text and image.
 
 ## Trying it with two real accounts
+
+Check [multiplayer compatibility](https://developer.apple.com/help/app-store-connect/configure-game-center/add-multiplayer-compatibility/) for both platforms. Each 1.0.0 Game Center app version lists both iOS and macOS. A single entry can be the version itself. Check the platform ids and confirm the two installed builds carry the same race hash before testing invitations.
 
 Needed: two iPhones or iPads (or one and a Mac) with system 26 or later, two Apple Accounts that are **friends in Game Center**, and a build from
 TestFlight, so that both sign in to the same Game Center. Check the room activity before testing invitations. Check the trial activity, board links, and challenge versions before testing challenges. The steps below call the devices A and B.

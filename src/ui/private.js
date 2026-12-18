@@ -1,11 +1,11 @@
 /* A local event only becomes a shared room on Add players. The local roster is usable while
    connecting and without a network. Once a room exists its snapshot owns the shared settings. */
-import { h, icon } from './menus.js';
+import { h, icon, selected, touchDiagram, padGuide, padPicture } from './menus.js';
 import { playersButton, enginePicker, colors, labelColor } from './players.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACK_BY_ID } from '../content/tracks.js';
 import { CUP_BY_ID } from '../content/cups.js';
-import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
+import { primaryInput, hasKeyboard, hasTouchScreen, smallScreen } from '../platform/device.js';
 import { keyName } from '../core/keyboard.js';
 import { lineup, seatName, privateNickname, privateRoomName } from '../game/local-names.js';
 import { roomName } from './room-name.js';
@@ -25,14 +25,27 @@ export function driverTag(O, room, member) {
 export const privateRoom = A => A.online?.room?.unified && !A.online.room.watching ? A.online.room : null;
 export const cupTitle = f => f.cup?.name || 'Quick Race';
 export const labelOf = (r, m) => r.members.find(x => x.id === m.screen)?.label || m.label || 'This device';
-export const roomKind = () => P.display.using === 'external' || P.form === 'tv' ? 'TV' : P.form === 'phone' ? 'phone'
-  : P.form === 'tablet' ? (/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet') : /Mac/.test(navigator.platform) ? 'Mac' : 'PC';
+export const roomKind = () => P.display.using === 'external' || P.form === 'tv' ? 'TV' : P.form === 'phone' ? (smallScreen() ? 'phone' : 'tablet')
+  : P.form === 'handheld' ? 'handheld' : P.form === 'tablet' ? (/iPad|Macintosh/.test(navigator.userAgent) ? 'iPad' : 'tablet') : /Mac/.test(navigator.platform) ? 'Mac' : 'PC';
 export const deviceName = kind => ({ phone:'Phone', tablet:'Tablet', computer:'Computer', browser:'Browser' })[kind] || kind || 'Screen';
 export const screenIcon = kind => icon(kind === 'phone' ? 'phone' : /tablet|pad/i.test(kind) ? 'tablet' : kind === 'TV' ? 'tv' : 'display');
+const canDisplay = () => !['phone','handheld'].includes(roomKind());
+export const offered = (r, me) => r.members.filter(m => m.connected && !m.local && m.screen === m.id && m.id !== me);
+export const onScreen = (r, target, except) => drivers(r).filter(m => m.id !== except && !m.reclaimable && m.screen === target);
+const sharingScreen = (r, me) => onScreen(r, me).some(m => m.id !== me);
+// A driver can always bring their view home, even if their current display dropped out.
+function otherScreenAvailable(r, mine) {
+  return mine.screen !== mine.id || offered(r, mine.id).some(m => onScreen(r, m.id).length < 4);
+}
+export function canChangeScreen(r, me) {
+  const mine = r?.members.find(m => m.id === me);
+  return !!mine && !mine.displayOnly && !sharingScreen(r, me) && otherScreenAvailable(r, mine);
+}
 const firstInput = A => primaryInput() === 'pad' && A.input.pads().length ? A.input.pads()[0] :
   hasTouchScreen() && (primaryInput() === 'touch' || !hasKeyboard()) && P.display.using !== 'external' ? 'touch' : hasKeyboard() ? 'kb1' : A.input.pads()[0] || 'any';
+const drivingKeys = keys => ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
 const keyboardLabel = keys => {
-  const directions = ['gas', 'left', 'brake', 'right'].map(k => keyName(keys[k]?.[0]));
+  const directions = drivingKeys(keys);
   if (directions.join('') === '↑←↓→') return 'Arrow keys';
   if (directions.every(key => key?.length === 1)) return directions.join('');
   return 'Keyboard · ' + (directions[0] || 'Custom');
@@ -340,6 +353,8 @@ export function groupScreen(M, { guest = false } = {}) {
     add.hidden = full || locked || !!target || !race.hidden;
     if (!guest && prev === 'racers') done.querySelector('.btn-label').textContent = mine?.displayOnly ? nextSetup : 'Choose racer';
     if (!guest && prev === 'tracks') done.querySelector('.btn-label').textContent = voteFromTracks() ? 'Choose a track' : 'Back to tracks';
+    screen.hidden ||= !otherScreenAvailable(room, mine);
+    if ((M.focusEl === screen || M.focusEl === watch) && M.focusEl.hidden) M.focus(head.querySelector('.back'), false);
     const focused = M.focusEl && roster.contains(M.focusEl) ? M.focusEl.dataset.id : null;
     const cards = [], remote = h('div', {class:'pr-remote'});
     // Only a shared view needs a label and a screen color. For everyone
@@ -565,11 +580,76 @@ function addInput(M, d) {
   O.localDevices.set(key,d); O.rememberDevices();
   addLocalSeat(O, key, id);
 }
+// The old button index might now point at Watch or Remove.
+export function closePicker(M) {
+  const previous = M.stack.at(-1);
+  if (previous) delete previous.focusAt;
+  M.back();
+}
+function connectedInputs(A) {
+  return [
+    ...(hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : []),
+    ...(hasKeyboard() ? ['kb1','kb2'] : []), ...A.input.pads(), ...(A.input.phones?.ids() || []),
+  ];
+}
+function availableInputs(A) {
+  return connectedInputs(A).filter(d => !A.flow.devices.includes(d) && !OHas(A, d));
+}
+function drivingGuide(A, d, pad) {
+  if (d === 'touch') return touchDiagram(A, true);
+  const key = a => keyName(A.input.keyBinds[d][a][0]);
+  const b = pad || { steer:key('left') + ' / ' + key('right'), gas:key('gas'), brake:key('brake'), drift:key('drift'), item:key('item') };
+  const rows = [['Steer', b.steer], ['Go', b.gas], ['Brake', b.brake], ['Drift', b.drift], ['Use item', b.item]];
+  return h('span', {class:'pr-map'}, rows.map(([label, how]) => h('span', {}, h('kbd', {}, how), label)));
+}
+
+function controlCard(M, d, { active = false, def, compact, choose }) {
+  const A = M.app, phone = d.startsWith('phone'), keyboard = d.startsWith('kb');
+  const kind = phone ? 'phone' : keyboard ? 'keyboard' : d === 'touch' ? 'touch' : 'pad';
+  const label = binding(A, d), name = phone && A.input.phones?.nameOf(d);
+  const pad = kind === 'pad' && padGuide(A.input, Number(d.slice(3)));
+  const art = pad && padPicture(pad.family, A.input.padBinds.accelerate[0]);
+  const card = h('button', {class:'card', 'data-f':true, 'data-device':d, 'data-default':def,
+    'aria-label':name ? label + ' ' + name : label, onclick:() => active ? M.back() : choose(d)});
+  if (compact) {
+    const detail = pad ? pad.name : keyboard ? 'Keyboard' : phone ? 'Paired phone' : 'On screen';
+    const copy = h('span', {class:'pr-input-copy'}, h('b', {}, name || label), h('span', {}, detail));
+    card.append(art || icon(kind), copy);
+    if (pad) card.append(h('kbd', {class:'pr-confirm'}, pad.confirm));
+    card.setAttribute('aria-description', pad ? detail + ' · Press ' + pad.confirm : detail);
+  } else {
+    const guide = phone ? h('span', {class:'pr-phone-name'}, name || 'Paired phone') : drivingGuide(A, d, pad);
+    guide.id = 'guide-' + d;
+    card.setAttribute('aria-describedby', guide.id);
+    card.append(h('span', {class:'pr-input-title'}, icon(kind), label));
+    if (art) card.append(art);
+    card.append(guide);
+  }
+  selected(card, active);
+  const configure = !phone && h('button', {class:'chip pr-configure', 'data-f':true, 'data-configure':d,
+    'aria-label':'Configure ' + label, onclick:() => {
+      if (d === 'touch') M.open('gasPedal');
+      else if (keyboard) M.open('keyboard', {layout:d});
+      else M.open('pad', {device:d});
+    }}, icon('edit'), !compact && 'Configure');
+  return h('div', {class:'pr-input'}, card, configure);
+}
+
+function followInputs(M, draw) {
+  const el = M.screen.el, refresh = () => { if (el.isConnected) draw(); };
+  const off = M._onHeld(refresh), phones = M.app.input.phones, before = phones?.onChange;
+  const changed = () => { before?.(phones); refresh(); };
+  if (phones) phones.onChange = changed;
+  return () => {
+    off();
+    if (phones?.onChange === changed) phones.onChange = before;
+  };
+}
+
 export function inputScreen(M, { change } = {}) {
   const A = M.app, changing = change != null;
   const key = typeof change === 'number' ? 'p' + (change + 1) : change;
-  const devices = () => [...(hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : []), ...(hasKeyboard()?['kb1','kb2']:[]), ...A.input.pads(), ...(A.input.phones?.ids() || [])];
-  const taken = d => A.flow.devices.includes(d) || OHas(A,d);
+  const taken = d => !availableInputs(A).includes(d);
   const blocked = () => !changing && seatUnavailable(A);
   const choose = d => {
     const O = A.online, r = privateRoom(A);
@@ -589,13 +669,32 @@ export function inputScreen(M, { change } = {}) {
     M.back();
   };
   const head = M.header(changing ? 'Change controls' : 'Join here', ' ');
-  const options = h('div', { class:'panel pr-options' }), oldPads = A.input.onPads;
+  const options = h('div', { class:changing ? 'pr-inputs' : 'panel pr-options' });
   const el = h('div', { class:'private-screen' }, head, options);
-  let card;
+  let card, stop;
   const draw = () => {
     const reason = blocked();
-    const free = reason ? [] : devices().filter(d => !taken(d));
-    const connect = !reason && connectButton(M), invite = !changing && !reason && privateRoom(A);
+    const free = reason ? [] : availableInputs(A);
+    if (changing) {
+      if (!free.length) { if (el.isConnected) closePicker(M); return; }
+      const current = privateRoom(A) ? A.online.localDevices.get(key) : A.flow.devices[change];
+      const focused = options.contains(M.focusEl) && M.focusEl.dataset;
+      const active = connectedInputs(A).includes(current);
+      const compact = free.length + Number(active) > 2;
+      head.querySelector('p').textContent = compact && free.some(d => d.startsWith('pad'))
+        ? 'Pick one or press the button shown.' : 'How do you want to drive?';
+      const cards = free.map(d => controlCard(M, d, { def:d === free[0], compact, choose }));
+      if (compact) options.replaceChildren(h('div', { class:'pr-spares' }, cards));
+      else options.replaceChildren(...cards);
+      if (active) options.prepend(controlCard(M, current, {active:true}));
+      if (focused) {
+        const attr = focused.configure ? 'configure' : 'device';
+        M.focus([...options.querySelectorAll('[data-f]')].find(b => b.dataset[attr] === focused[attr]) ||
+          options.querySelector('[data-default]'), false);
+      }
+      return;
+    }
+    const connect = !reason && connectButton(M), invite = !reason && privateRoom(A);
     head.querySelector('p').textContent = reason || (free.length ? 'Pick your controls or press confirm on a gamepad.'
       : invite ? 'Use a gamepad or scan with another device.' : 'Connect a gamepad and press confirm.');
     options.classList.toggle('ol-code-card', !!invite && !free.length);
@@ -608,7 +707,7 @@ export function inputScreen(M, { change } = {}) {
       const buttons = free.map(d => M.btn(binding(A,d), () => choose(d)));
       if (connect) buttons.push(connect);
       if (invite) buttons.push(M.btn('Show room code', () => { M.back(); M.screen?.showCode?.(); }));
-      else if (!free.length) buttons.push(M.btn(changing ? 'Back' : 'Back to players', () => M.back(), {cls:'go'}));
+      else if (!free.length) buttons.push(M.btn('Back to players', () => M.back(), {cls:'go'}));
       options.replaceChildren(...buttons);
     }
     if (M.screen?.el === el && !M.focusEl?.isConnected) {
@@ -617,11 +716,21 @@ export function inputScreen(M, { change } = {}) {
     }
   };
   draw();
-  return { el, onOpen() { A.input.onPads = () => { oldPads?.(); draw(); }; },
+  return { el, onOpen() {
+      if (changing && !options.childElementCount) return closePicker(M);
+      stop = followInputs(M, draw);
+    },
     onBack() { if (card && !card.big.hidden) { card.setBig(false); return false; } },
-    onClose() { A.input.onPads = oldPads; }, onRoom:draw,
-    joinKey(d,key) { if (!A.input.keyBinds[d]?.gas.includes(key) || taken(d)) return false; choose(d); return true; },
-    onAction(a,d) { if (d?.startsWith('pad') && a === 'confirm' && !taken(d) && !blocked()) { choose(d); return true; } } };
+    onClose() { stop?.(); }, onRoom:draw,
+    // On Change controls, Up and W navigate the cards even when they are
+    // another driver's gas keys. A fresh pad can still confirm straight away.
+    joinKey(d,key) { if (changing || !A.input.keyBinds[d]?.gas.includes(key) || taken(d)) return false; choose(d); return true; },
+    onAction(a,d) {
+      if (changing && !M.focusEl?.hasAttribute('data-default')) return false;
+      if (d?.startsWith('pad') && a === 'confirm' && !taken(d) && !blocked()) {
+        choose(d); return true;
+      }
+    } };
 }
 export function privateNameScreen(M, { seat = 0, key, tag } = {}) {
   const A = M.app, O = A.online, room = privateRoom(A);
@@ -644,13 +753,15 @@ export function privateNameScreen(M, { seat = 0, key, tag } = {}) {
 }
 
 export function playerScreen(M, {id,locked}) {
-  const A = M.app, f = A.flow, O = A.online, r = privateRoom(A), p = roomPeople(A).find(x => x.id === id);
+  const A = M.app, f = A.flow, O = A.online, r = privateRoom(A);
+  let p = roomPeople(A).find(x => x.id === id);
   if (!p) return { el:h('div'), onOpen:()=>M.back() };
   const main = r ? id===O.you : id===0, local = r ? keyOf(p) : id;
   const remove = () => {
     if (r) {
-      O.localDevices.delete(local); O.rememberDevices();
-      O.conn.send(main ? { t:'screen', id:'display' } : { t:'local', key:local, remove:true });
+      if (main && !canDisplay()) return;
+      if (!main) { O.localDevices.delete(local); O.rememberDevices(); }
+      O.conn.send(main ? { t:'screen', id:'display', kind:roomKind() } : { t:'local', key:local, remove:true });
     } else {
       f.privateSeats ||= f.devices.map((_,i) => i);
       f.devices.splice(id,1); f.racers.splice(id,1); f.handles?.splice(id,1);
@@ -659,16 +770,59 @@ export function playerScreen(M, {id,locked}) {
     M.back();
   };
   const seat = r ? Number(local.slice(1)) - 1 : id;
-  const head = M.header(p.name, [p.tag, RACER_BY_ID[p.racer]?.name].filter(Boolean).join(' · '));
-  const rename = !P.communicationRestricted && !A.input.phones?.nameOf(r ? O.localDevices.get(local) : f.devices[seat]) &&
-    M.btn('Change name', () => M.open('privateName', { seat, key:r && !main ? local : null, tag:p.tag }), {command:'roomName'});
-  return {el:h('div', {class:'private-screen'}, head,
-    h('div', {class:'panel pr-options'},
-      !locked && M.btn('Change racer',()=>chooseMember(M,p,id), {cls:'go',def:true,command:'changeRacer'}),
-      M.btn('Change controls',()=>M.open('privateInputs',{change:local})),
-      rename,
-      r && main && M.btn('Change screen',()=>M.open('privateScreens'),{command:'screens'}),
-      r && main && !locked && !r.members.some(m=>m.screen===id && m.id!==id && !m.reclaimable) && M.btn('Watch instead',()=>O.switchToWatch(),{command:'watchOnly'}),
-      !locked && (r || f.players>1) && M.btn(main && r?'Use as display only':'Remove player',remove))),
-    onRoom() { head.querySelector('h1').textContent = O.nameOf(id); } };
+  const head = M.header(p.name, [p.tag, cupTitle(f)].filter(Boolean).join(' · '));
+  const actions = h('div', {class:'pr-actions'});
+  const el = h('div', {class:'private-screen'}, head, actions);
+  const portrait = h('img', {alt:'', draggable:'false'}), title = h('strong');
+  const racer = locked ? h('div', {class:'pr-driver'}) :
+    M.btn('Change racer', () => chooseMember(M, p, id), {cls:'pr-driver', def:true, command:'changeRacer'});
+  racer.prepend(portrait, title);
+  const rename = M.btn('Change name', () => M.open('privateName', {seat, key:r && !main ? local : null, tag:p.tag}),
+    {cls:'c1', icon:icon('edit'), command:'roomName'});
+  const controls = M.btn('Change controls', () => M.open('privateInputs', {change:local}),
+    {cls:'c3', icon:icon('wheel'), sub:' '});
+  const screen = M.btn('Change screen', () => M.open('privateScreens'),
+    {cls:'go', icon:icon('display'), sub:' ', command:'screens'});
+  const watch = M.btn('Watch instead', () => O.switchToWatch(), {icon:icon('watch'), command:'watchOnly'});
+  const leave = main && r
+    ? M.btn('Use as display only', remove, {icon:icon('tv'), sub:'Show your friends’ karts here'})
+    : M.btn('Remove player', remove, {icon:icon('remove'), cls:'danger'});
+  const draw = () => {
+    const room = privateRoom(A), members = roomPeople(A);
+    p = members.find(x => x.id === id);
+    if (!p) { if (el.isConnected) M.back(); return; }
+    const face = RACER_BY_ID[p.racer];
+    head.querySelector('h1').textContent = p.name;
+    head.querySelector('p').textContent = [p.tag, cupTitle(f)].filter(Boolean).join(' · ');
+    portrait.hidden = !face;
+    if (face) portrait.src = face.portrait;
+    title.textContent = face?.name || 'Racer';
+    racer.style.setProperty('--pc', colors[members.indexOf(p)]);
+    const d = room ? O.localDevices.get(local) : f.devices[seat];
+    controls.querySelector('.btn-sub').textContent = binding(A, d === 'any' ? firstInput(A) : d);
+    const target = room && p.screen !== id && room.members.find(m => m.id === p.screen);
+    screen.querySelector('.btn-sub').textContent = target ? labelOf(room, p) : 'This device';
+    screen.querySelector('.btn-ico').replaceChildren(screenIcon(target?.kind || roomKind()));
+    const choices = [
+      !P.communicationRestricted && !A.input.phones?.nameOf(d) && rename,
+      availableInputs(A).length && controls,
+      main && canChangeScreen(room, id) && screen,
+      room && main && !locked && !sharingScreen(room, id) && watch,
+      !locked && (room ? !main || canDisplay() : f.players > 1) && leave,
+    ].filter(Boolean);
+    const compact = choices.length >= 4 || locked;
+    screen.classList.toggle('go', compact);
+    screen.classList.toggle('c3', !compact && !choices.includes(controls));
+    racer.classList.toggle('go', !compact);
+    actions.classList.toggle('compact', compact);
+    const tiles = [racer, ...choices];
+    if (actions.childElementCount === tiles.length && tiles.every((b,i) => actions.children[i] === b)) return;
+    const focused = actions.contains(M.focusEl) && M.focusEl;
+    if (focused) M.focus(null, false);
+    actions.replaceChildren(...tiles);
+    if (focused) M.focus(tiles.includes(focused) ? focused : actions.querySelector('button') || head.querySelector('.back'), false);
+  };
+  draw();
+  let stop;
+  return {el, onRoom:draw, onLayout:draw, onOpen() { stop = followInputs(M, draw); }, onClose() { stop?.(); }};
 }

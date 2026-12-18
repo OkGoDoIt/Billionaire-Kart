@@ -908,6 +908,9 @@ export class Online {
       }
       this.resumingSeats = false;
       this.rememberDevices();
+      // Another player changing their seat shouldn't close a control editor.
+      if (!first && prev?.phase === room.phase && ['lobby','results'].includes(room.phase) &&
+          M.stack.at(-1)?.name === 'privateInputs' && ['gasPedal','keyboard','pad'].includes(name)) return;
       if (room.phase === 'lobby') {
         if (this.inRace()) { this.toScene(() => { if (this.room) this.route(this.room); }); return; }
         if ((opening || !first) && ['privateRoom','setup','tracks','racers','privateInputs','privatePlayer','privateName','localName','privateScreens','results'].includes(name)) {

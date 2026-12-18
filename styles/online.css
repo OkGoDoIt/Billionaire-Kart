@@ -628,25 +628,4 @@ body:has(.ol-pill.calm) .ol-count { visibility: hidden; }
   .ol-rules .cc-l { font-size: max(11px, var(--u) * 1.6); }
 }
 
-/* Change screen and edit name in a private room. */
-.pr-guest { --gap:clamp(10px, calc(1.8 * var(--u)), 23px); --font:clamp(15px,calc(2.15 * var(--u)),25px) }
-.pr-guest .pr-picker {
-  margin-block:auto; max-width:calc(90 * var(--u)); width:100%; flex:none; display:grid; gap:var(--gap);
-  font:550 var(--font)/1.18 var(--body);
-}
-.pr-guest .btn {font-size:clamp(18px,calc(2.7*var(--u)),32px);min-height:48px;min-width:0;white-space:normal;text-wrap:balance;justify-content:center}
-.pr-guest .btn.small {font-size:clamp(16px,calc(2.15*var(--u)),27px);padding: .64em .4em .48em}
-.pr-guest .pr-picker {grid-auto-rows:1fr; padding:var(--gap)}
-.pr-guest .pr-picker .btn {position:relative;text-align:left;align-items:start;display:grid;grid-template-columns:auto 1fr;align-content:center;gap:5px .45em;padding:.7em .84em .62em; }
-.pr-guest .pr-picker .menu-icon {width:1.28em;height:1.28em;display:flex}
-.pr-guest .pr-picker .menu-icon {
-  background:var(--screen,#e0e8fa); color:var(--ink); padding:.14em; border-radius:.3em;
-  box-shadow:inset 0 0 0 1px #12142b30; box-sizing:border-box;
-}
-.pr-guest .pr-picker .btn-sub {grid-column:1/-1; font-size:var(--font);line-height:1.16; text-wrap:pretty; overflow-wrap:anywhere;}
-@media (max-height:500px) and (orientation:landscape) {
- .pr-guest {--gap:8px; --font:14px}
- .pr-guest .pr-picker {max-width:min(96%,770px)}
- .pr-guest .pr-picker .btn {padding:.4em .66em .38em}
-}
 .ol-modes > :only-child { grid-column: 1/-1; }

@@ -149,16 +149,16 @@ Billionaire Kart is a parody kart racing game. Every character is a fictional ca
 HOW TO TRY IT
 1. Tap to start, choose Quick Race, pick a racer, choose an engine class, and pick a track. The game plays in portrait and landscape. Hold the right side to accelerate, slide the left thumb to steer, and tap the left side to use an item.
 2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
-3. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share play statistics.
+3. To delete user data including analytics and online play rankings, go back to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. Analytics can be turned off in Options, Share diagnostics.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• In Race with Friends, players can type a nickname. The host’s nickname and racer can appear in invitation previews and in rooms listed on the same network. The host can choose Invited only in the room rules to stay off the nearby list. Public races always use assigned names, users cannot enter a name to be shared publicly.
+• Private races allow nicknames, which can appear in invitations and optionally in nearby listings but are never shared publicly online. Public races always use assigned names, users cannot enter a name to be shared publicly.
 • A room or result link shared from this app opens in the app where it is installed, and on that website where it is not. Players of both web and native apps can race each other.
 • To share a screen, scan the room QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. In Players, guests can choose Change screen or Watch only if nobody else uses their display.
 • To pair a phone separately, choose Options, Phone controllers, then Pair a phone as a controller on the game screen. On the phone you want to drive with, open Options, then Phone controllers, choose Use this phone as a controller, and scan or enter the four-letter code. You may also use a Bluetooth or USB gamepad.
 • If scanning is unavailable on iPhone or iPad, enter the four letters or choose Use photo when offered to read a screenshot of the QR code. Help is under Options, then Support.
-• The camera is used only to scan room and controller codes. Photos access is only for saving a result. The app requests access when the player uses each feature, provides a clear explanation, and both features are fully optional.
+• The camera is used only to scan room and controller codes. The app saves a race result image to Photos only when the player taps Save picture. To join a multiplayer race or pair a phone as a controller, players can select a QR code screenshot in the system photo picker. The app requests access when the player uses each feature, provides a clear explanation, and both features are fully optional.
 • Works with game controllers, Game Center, and AirPlay, but needs none of them.
 
 This game was created with the help of AI agents but has been extensively manually playtested. It is not AI slop.
@@ -172,11 +172,11 @@ Billionaire Kart is a parody kart racing game. Every character is a fictional ca
 HOW TO TRY IT
 1. Press Return to start. Choose Quick Race, then choose a racer, engine class, and track. Use the mouse or the arrow keys and Return in menus. Drive with the arrow keys or WASD, drift with Shift, and use an item with Space.
 2. For a private online race, choose Quick Race, then Add players. On a second device, choose Join a race (or Join by code) from the main menu and enter the four letters. On that device, select Next · Engine class, then Choose a track. Vote for a track on both devices. For a public race, choose Online, then Find a Race on both devices. Two people are needed to start. Computer drivers fill the remaining seats.
-3. To delete the online player, rating, and associated analytics, return to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. To turn off analytics, switch off Share play statistics in Options.
+3. To delete the online player, rating, and associated analytics, return to the main menu and choose Options, My online data, then Delete my data. The row only appears once the app has something to delete. To turn off analytics, switch off Share diagnostics in Options.
 
 GOOD TO KNOW
 • The whole game is inside the app. It does not download code and never loads a website as the game.
-• In Race with Friends, players can type a nickname. The host’s nickname and racer can appear in invitation previews and in rooms listed on the same network. The host can choose Invited only in the room rules to stay off the nearby list. Public races always use assigned names. Players cannot enter a custom name for a public race.
+• Private races allow nicknames, which can appear in invitations and optionally in nearby listings but are never shared publicly online. Public races always use assigned names. Players cannot enter a custom name for a public race.
 • Shared room and result links can open in the installed app or in a web browser. Players on the web and in the native apps can race each other.
 • To share a screen, scan the room QR code on a Mac or iPad with a phone. The phone becomes a controller if the screen has a free spot. In Players, guests can choose Change screen or Watch only if nobody else uses their display.
 • To pair a phone separately from the main menu on the Mac, choose Player > Pair a Phone. On the phone, open Options, then Phone controllers, choose Use this phone as a controller, and scan or enter the four-letter code. A Bluetooth or USB gamepad also works.

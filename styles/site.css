@@ -26,7 +26,7 @@ p, ul { margin: 0; text-wrap: pretty; } a { color: inherit; text-underline-offse
 .sheet p + p { margin-top: 14px; }
 .sheet ul { padding-left: 1.25em; margin-top: 12px; } .sheet li { margin-top: 8px; } .sheet li::marker { color: #0a8a5c; }
 .sheet a { text-decoration-color: #0a8a5c; text-decoration-thickness: 2px; }
-.support-topics { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 12px; }
+.support-topics { max-width: 520px; display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 12px; }
 .support-topics a { padding: 8px 0; font-weight: 500; }
 .sheet details { border-bottom: 2px solid rgba(18,20,43,0.14); }
 .sheet summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font: 600 19px/1.35 var(--body); padding-block: 14px; list-style: none; }

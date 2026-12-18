@@ -126,8 +126,6 @@
     --side: max(calc(var(--u) * 4.6), min(var(--wide), calc(var(--u) * 9.2), (100cqh - var(--gap-r) * 3) / 4 - var(--plate)));
     grid-template-columns: repeat(4, min(var(--wide), max(var(--side), var(--u) * 8.5)));
   }
-  /* On short phones keep the wide tap target without zooming into the middle of a face. */
-  .racer-layout:has(> .players-button) .racer-tile img { max-width: calc(var(--side) * 1.18); align-self: center; object-position: 50% 20%; }
   .racer-layout:has(> .players-button) .racer-tile span { font-size: calc(var(--u) * 1.54); }
   .racer-layout:has(> .players-button) .racer-tile.long span { font-size: calc(var(--u) * 1.16); }
   .screen-tracks > .players-button { width: 100%; max-width: calc(var(--u) * 79); }
@@ -247,6 +245,18 @@
   .screen-setup .engine-actions { gap: calc(var(--u) * 1.3); }
   .screen-tracks:has(> .players-button) .cards.tracks.many { --track-name: calc(var(--u) * 1.52); }
   .players-label small { font-size: 11.5px; }
+}
+/* Give the four portrait rows the space above and below the picker on shorter
+   phones. Leave room between tiles for the selection ring and both lines of a name. */
+@media (orientation: portrait) and (max-height: 740px) {
+  .screen-racers:has(.racer-layout > .players-button) {
+    padding-block: calc(var(--safe-t) + var(--u) * 1.35) calc(var(--safe-b) + var(--u) * 1.35);
+    padding-inline: calc(var(--safe-l) + var(--u) * 2) calc(var(--safe-r) + var(--u) * 2);
+  }
+  .screen-racers:has(.racer-layout > .players-button) > .menu-head { margin-bottom: 0; }
+  .racer-layout:has(> .players-button) { row-gap: calc(var(--u) * 1.35); --plate: calc(var(--u) * 2.55); }
+  .racer-layout:has(> .players-button) .racer-grid { grid-template-columns: repeat(4, min(var(--wide), var(--u) * 9.65)); }
+  .racer-layout:has(> .players-button) .racer-card { padding-block: var(--u) calc(var(--u) * 1.15); }
 }
 @media (orientation: portrait) and (max-height: 675px) {
   .screen-tracks:has(> .players-button) .cards.tracks.many { --track-photo-min: calc(var(--u) * 4.8); }

@@ -2110,9 +2110,13 @@ try {
       }
       const shares = (await posts(page)).filter(m => m.cmd === 'share.open');
       const a = shares[0]?.args;
-      ok(shares.length === 4 && shares.every(({ args }) => /\/s\/[A-Za-z0-9]{12}$/.test(args.url) && args.title && !args.image && !args.text && args.anchor?.w > 0),
+      // The poster belongs to one challenge. Each tap carries its own analytics code in the query.
+      const challenge = a?.url && new URL(a.url).pathname;
+      const links = shares.map(({ args }) => args.url && new URL(args.url));
+      ok(shares.length === 4 && /^\/s\/[A-Za-z0-9]{12}$/.test(challenge) && links.every(u => u?.pathname === challenge && /^\?i=[A-Za-z0-9]{10}$/.test(u.search)) &&
+        new Set(links.map(u => u.search)).size === 4 && shares.every(({ args }) => args.title && !args.image && !args.text && args.anchor?.w > 0),
         `W4b phone app: each tap shares one challenge link, including after cancellation: ${a?.url}, "${a?.title}"`);
-      ok(uploads.length === 1 && a?.url && uploads[0].includes(a.url.split('/').pop()) && uploads[0].includes(a.title) && uploads[0].includes('name="description"') && uploads[0].includes('image/jpeg') && uploads[0].length > 10000,
+      ok(uploads.length === 1 && challenge && uploads[0].includes(challenge.split('/').pop()) && uploads[0].includes(a.title) && uploads[0].includes('name="description"') && uploads[0].includes('image/jpeg') && uploads[0].length > 10000,
         'W4b phone app: the same link keeps its uploaded poster, headline, and challenge title');
       ok(say.shared === 'Share' && say.cancelled === 'Share' && say.cancelled2 === 'Share' && say.failed === 'Try again', 'W4b phone app: shared and cancelled leave the label, a failure says Try again: ' + JSON.stringify(say));
       // Save picture: media.saveImage; saved, denied

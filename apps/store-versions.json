@@ -19,5 +19,6 @@
   {"store":"testflight","version":"1.0.0-2025","commit":"df041684d89bb898fa04724b714eea164c26ac15","race":"152a27300bc3d0"},
   {"store":"testflight","version":"1.0.0-2030","commit":"164c80c68bc25407cc61815d852397df51122d94","race":"152a27300bc3d0"},
   {"store":"appstore","version":"1.0.0","commit":"164c80c68bc25407cc61815d852397df51122d94","race":"152a27300bc3d0"},
-  {"store":"macappstore","version":"1.0.0","commit":"164c80c68bc25407cc61815d852397df51122d94","race":"152a27300bc3d0"}
+  {"store":"macappstore","version":"1.0.0","commit":"164c80c68bc25407cc61815d852397df51122d94","race":"152a27300bc3d0"},
+  {"store":"testflight","version":"1.0.0-2036","commit":"58c0197e6646a993504977e0b8e9e9752525d323","race":"02fe253196ce9f"}
 ]

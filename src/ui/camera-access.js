@@ -91,7 +91,9 @@ export function cameraHelp(reason, render) {
     if (state === 'denied' || state === 'restricted') blocked = true;
     if (reason !== 'permission' && !blocked) return render(unavailable);
     if (!P.native) {
-      if (state === 'prompt' && P.os !== 'ios') return render(typeHere + ' To scan, try again and allow camera access when asked.');
+      // WebKit can still say 'prompt' after a refusal. Only treat it as a
+      // reset if we actually saw the site move out of the blocked state.
+      if (state === 'prompt' && blocked) return render(typeHere + ' To scan, try again and allow camera access when asked.');
       return render(typeHere + ' ' + websiteHelp());
     }
     const canOpen = state === 'denied' && !manual;

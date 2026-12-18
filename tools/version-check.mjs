@@ -396,6 +396,7 @@ try {
       return r?.cc === 100 && (host ? r.pick === 'host' : r.pick !== 'host');
     }, hostOnly, { timeout: 10000 });
     ok(true, 'the joining browser receives the submitted game’s engine class and ' + (hostOnly ? 'host pick' : 'vote'));
+    await shop.waitForFunction(() => !BK.app.wipe.active);
     await shot(shop, 'kept-rules-store');
     await press(shop, 'Done'); await screen(shop, 'onlineRoom');
   }

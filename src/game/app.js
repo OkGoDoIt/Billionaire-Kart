@@ -328,6 +328,7 @@ export class App {
       online room, which waits for nobody. */
   openPad(code) {
     if (this.online?.room || this.session?.net || this.input.phones?.ids().length) return false;
+    this.menus.screen?.stopScan?.();   // A controller deep link covers the menu without unmounting it.
     if (this.pad) { this.pad.join(code); return true; }
     const s = this.session;
     if (s && !this.attract && s.phase !== 'intro' && s.race.state !== 'done' && !this.menus.visible) this.pause();

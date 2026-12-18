@@ -107,6 +107,15 @@ try {
   if (mobile) await page.locator('.foot .btn.go').tap(); else { await key('Enter'); await key('Enter'); }
   await page.waitForTimeout(500); await expect('tracks', 'setup done'); await shot('07-tracks');
   await tapOrKey('.card.track', 'Enter');
+  if (mobile) {
+    // Fresh touch installs can offer motion controls before the first race.
+    await page.waitForFunction(() => BK.app.menus.screen?.spec.name === 'flick' || (BK.race && !BK.app.attract), null, { timeout: 20000 });
+    if (await screen() === 'flick') {
+      await shot('07b-motion');
+      await page.getByRole('button', { name: 'Not now', exact: true }).tap();
+      if (!(await page.evaluate(() => BK.app.save.settings.motionAsked && !BK.app.save.settings.flickTrick))) fails.push('touch: declining motion was not remembered');
+    }
+  }
   await page.waitForFunction('BK.race && !BK.app.attract', null, { timeout: 20000 });
   await page.waitForTimeout(1500); await shot('08-intro');
   // skip the flyover, hand the kart to the autopilot, shorten to one lap

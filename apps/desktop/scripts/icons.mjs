@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-/* App icons for the desktop builds, derived from the web icon (assets/icons/icon-512.png, the design of record):
+/* App icons for the desktop builds, derived from the same full-size art as iPhone and Mac:
      icons/icon.icns  macOS: the art on the standard macOS grid (an 824 px rounded square centred in 1024, transparent
                       margin), so the system shows it at the same size as other apps' icons
      icons/icon.ico   Windows: 16, 24, 32, 48, 64, 128, and 256 px, the art with rounded corners
      icons/icon.png   Linux: 512 px, the same rounded art (window icon and the desktop entry)
+     msix/*.png  Windows package tiles and Store logo
    The results are committed, so packaging on Windows and Linux runners needs nothing from this Mac. Run it again
-   (on a Mac: it uses sips and iconutil) only when the icon changes:  node scripts/icons.mjs
-   The master is 512 px, so the 1024 px macOS sizes are upscaled: a 1024 px master would make them sharper. */
+   (on a Mac: it uses sips and iconutil) only when the icon changes:  node scripts/icons.mjs */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,7 @@ import { inflateSync, deflateSync } from 'node:zlib';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP = join(HERE, '..');
 const ROOT = join(DESKTOP, '..', '..');
-const SRC = join(ROOT, 'assets', 'icons', 'icon-512.png');
+const SRC = join(ROOT, 'apps/apple/iOS/Assets.xcassets/AppIcon.appiconset/icon-1024.png');
 const OUT = join(DESKTOP, 'icons');
 const TMP = mkdtempSync(join(tmpdir(), 'bk-icons-'));
 
@@ -109,15 +109,19 @@ try {
   execFileSync('iconutil', ['-c', 'icns', set, '-o', join(OUT, 'icon.icns')]);
 
   // Windows and Linux: the full art with rounded corners (radius 12.5%)
-  resize(SRC, 1024, join(TMP, 'art-1024.png'));
   const full = join(TMP, 'full-1024.png');
-  writePng(full, rounded(readPng(join(TMP, 'art-1024.png')), 1024, 0, 128));
+  writePng(full, rounded(readPng(SRC), 1024, 0, 128));
   const sizes = [16, 24, 32, 48, 64, 128, 256];
   for (const s of sizes) resize(full, s, join(TMP, `win-${s}.png`));
   writeFileSync(join(OUT, 'icon.ico'), ico(sizes.map(size => ({ size, file: join(TMP, `win-${size}.png`) }))));
   resize(full, 512, join(TMP, 'linux-512.png'));
   copyFileSync(join(TMP, 'linux-512.png'), join(OUT, 'icon.png'));
-  console.log(`icons: wrote ${OUT}/icon.icns, icon.ico, icon.png from ${SRC}`);
+  mkdirSync(join(OUT, 'msix'), { recursive: true });
+  for (const s of [44, 50, 150]) {
+    const name = s === 50 ? 'StoreLogo' : `Square${s}x${s}Logo`;
+    resize(full, s, join(OUT, 'msix', name + '.png'));
+  }
+  console.log(`icons: wrote ${OUT}/icon.icns, icon.ico, icon.png, and MSIX logos from ${SRC}`);
 } finally {
   rmSync(TMP, { recursive: true, force: true });
 }

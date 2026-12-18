@@ -105,34 +105,37 @@ async function karts(only) {
   await page.close();
 }
 
-/** The link preview: the stretch of Silicon Valley with the most to read, the racers people know best spread out across
-    the road, and the words on a dark band so they can be read at the size of a thumbnail.
-    With numbers, tries those places round the lap instead and leaves each beside the others in the temp folder. */
-async function og(tries) {
-  await mkdir(OUT, { recursive: true });
-  for (const at of tries.length ? tries : [0.149]) {
-    const g = await open({ track: 'silicon-valley', size: [1200, 630], query: 'fly=1', scale: 2 });
-    await g.page.evaluate(at => Object.assign(BK.fly, { s: BK.race.track.length * at, lat: 0, h: 4.4, back: 0, look: 46 }), at);
-    for (let i = 0; i < 8; i++) await g.step(200);
-    const back = join(dir, 'back.png'); await g.page.screenshot({ path: back }); await g.ctx.close();
-    const kart = (id, x, w, y = 74) => `<img src="/assets/site/kart-${id}.webp" style="left:${x}px;width:${w}px;bottom:${y}px">`;
-    const page = await (await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })).newPage();
-    await page.route('**/og.html', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
-      body { position: relative; width: 1200px; height: 630px; min-height: 0; overflow: hidden; background: url(/back.png) 50% 0/1200px 630px; }
-      .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,20,60,.28), rgba(8,20,60,0) 45%, rgba(8,12,30,.35) 78%); }
-      .logo { --ls: 18.8px; position: absolute; left: 50%; top: 18px; transform: translateX(-50%); }
-      img { position: absolute; height: auto; filter: drop-shadow(0 9px 0 rgba(0,0,0,.28)); }
-      .band { position: absolute; inset: auto 0 0; height: 92px; background: #0b1026; border-top: 8px solid; border-image: repeating-linear-gradient(90deg, #fffdf5 0 24px, #12142b 24px 48px) 8; display: flex; align-items: center; justify-content: center; font: 50px/1 "Luckiest Guy"; letter-spacing: .02em; color: #fff; padding-top: 8px; } .band b { font-weight: normal; color: #ffd23c; margin-left: .4em; }
-    </style><div class="shade"></div><div class="logo"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
-    ${kart('cook', 14, 178, 104)}${kart('elon', 166, 244)}${kart('trump', 376, 226)}${kart('zuck', 596, 212)}${kart('jensen', 800, 208)}${kart('bezos', 1004, 180, 104)}
-    <div class="band">Eight egos.<b>One trophy.</b></div>` }));
-    await page.route('**/back.png', async r => r.fulfill({ contentType: 'image/png', body: await readFile(back) }));
-    await page.goto(`http://127.0.0.1:${server.address().port}/og.html`); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(500);
-    const big = join(dir, 'og.png'), out = tries.length ? join(tmpdir(), `og-${at}.jpg`) : join(OUT, 'og.jpg');
-    await page.screenshot({ path: big });
-    execFileSync('magick', [big, '-resize', '1200x630', '-quality', '86', '-interlace', 'JPEG', out]);
-    console.log('og:', out); await page.close();
-  }
+/* Image generation prompts, condensed from the two approved compositions. Keep the filenames and aspect ratios.
+   bridge-wide.webp (21:9). Draw four caricature racers drifting toward us on the Golden Gate Bridge in sunny
+   San Francisco. Low central camera, glossy arcade illustration, sparks, big gold dollar coins, blue bay, palms,
+   and the skyline. Two close rivals in front, Jensen in a lime green GPU kart on the left and Elon in a brushed
+   silver wedge on the right. Smaller behind, Mark in blue on the left and Sam in a dark suit in a white and black
+   pod on the right. Match the head proportions, determined expressions, no grins. Real suspension geometry, a small
+   Mars rocket over the Marin hills and a distant wooden effigy. Left amber sign “IGNORE PREVIOUS INSTRUCTIONS. HONK.”
+   Right blue screen “:( ENJOY THE VIEW. WE OWN IT.” Leave clear space above the drivers. No logos or title.
+   bridge.webp (3:2). Keep those four, but swap the two leaders, add a gold coin above them, and bend the road
+   past a striped curb. Keep the pack centered. Left sign “MOVE FAST. BREAK LAWS.” Right blue screen
+   “THOUGHT FOR 47 SECONDS. STILL WRONG.” Keep the skyline, rocket, and suspension bridge.
+   Launcher (1:1). Match the illustration style. A big scarlet kart with white stripe, LED headlights, black tires,
+   and gold hubs, drifting forward and right. One gold dollar coin just above the cockpit, simplified bridge tower,
+   vivid blue sky and orange sparks. No driver, title, or logo. Opaque full bleed. Pull back for circular masks. */
+
+/** The four racers under the same wordmark as the title screen. Keep the logo above their heads. */
+async function og() {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
+  await page.route('**/og.html', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/styles/main.css"><link rel="stylesheet" href="/styles/site.css"><style>
+    body { width: 1200px; height: 630px; background: linear-gradient(transparent 68%, #0b1026 82%), #0b1026 url(/assets/site/bridge-wide.webp) center top / 100% auto no-repeat; text-align: center; }
+    .logo { --ls: 14px; margin-top: 22px; }
+    .band { position: absolute; inset: auto 0 51px; font: 48px/1 "Luckiest Guy"; color: #fff; text-shadow: 0 4px 3px #101433; } .band b { font-weight: normal; color: #ffd23c; }
+  </style><div class="logo"><span class="logo-top">BILLIONAIRE</span><span class="logo-main"><span>K</span><span>A</span><span>R</span><span>T</span></span></div>
+  <div class="band">Eight egos. <b>One trophy.</b></div>` }));
+  await page.goto(`http://127.0.0.1:${server.address().port}/og.html`);
+  await page.evaluate(() => document.fonts.ready);
+  const big = join(dir, 'og.png'), out = join(OUT, 'og.jpg');
+  await page.screenshot({ path: big });
+  execFileSync('magick', [big, '-resize', '1200x630', '-quality', '88', '-interlace', 'JPEG', out]);
+  console.log('og:', out);
+  await page.close();
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'bk-site-'));
@@ -171,7 +174,7 @@ try {
   } else if (args[0] === 'karts') {
     await karts(args.slice(1));
   } else if (args[0] === 'og') {
-    await og(args.slice(1).map(Number).filter(Number.isFinite));
+    await og();
   } else {
     await mkdir(OUT, { recursive: true });
     const only = args.filter(a => SHOTS[a]);

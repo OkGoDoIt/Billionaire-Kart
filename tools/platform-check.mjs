@@ -731,7 +731,7 @@ async function servicesCases() {
     await page.evaluate(async () => {
       const s = BK.app.session, race = s.race, k = race.players[0], cpu = race.karts.find(x => !x.isPlayer), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       cpu.ai.think = () => ({ steer: 0, throttle: 0, brake: 0, drift: false, item: false });   // the rival stays on the grid
-      k.emit('rocketStart', 1); k.emit('burnout'); k.emit('miniTurbo', 3); k.emit('dodged', 'antitrust'); for (let i = 0; i < 3; i++) k.emit('rescue');
+      k.emit('rocketStart', 1); k.emit('burnout'); k.emit('driftTier', 3); k.emit('dodged', 'antitrust'); for (let i = 0; i < 3; i++) k.emit('rescue');
       race.emit('steal', { by: k, from: cpu, id: 'boost' });
       race.emit('shock', { x: k.x, y: k.y, z: k.z, r: 30, by: k });
       for (let i = 0; i < 3; i++) race.emit('kartHit', { by: k, victim: cpu, with: 'pr' });

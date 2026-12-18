@@ -1075,7 +1075,7 @@ any text. `connect` = `+bkroom <code>` only while `room.joinable`.
 | beat_ghost | race | TT finish beating an existing best | 20 | Previous Record Holder: You | Beat your own ghost in Time Trial. |
 | rocket_start | race | kart `rocketStart` with data ≥ 1 | 15 | Liftoff | Nail a perfect rocket start. |
 | stalled | race | kart `burnout` | 5 | Failure to Launch | Rev too early and stall on the grid. |
-| purple_sparks | race | kart `miniTurbo` with data 3 | 15 | Hockey Stick | Hold a drift until the sparks turn purple. |
+| purple_sparks | race | kart `driftTier` or `miniTurbo` with data 3 | 15 | Hockey Stick | Hold a drift until the sparks turn purple. |
 | clean_audit | race | own finish rank 1, not TT, that kart's `kart.stats.hitsTaken === 0` (the race's own counter, not the save's total) | 40 | Clean Audit | Win a race without taking a single hit. |
 | monopoly | race | rank 1 at every `lap` > 1 and finish rank 1 | 40 | Monopoly | Lead at the end of every lap and win. |
 | case_dismissed | race | kart `dodged` 'antitrust' | 25 | Case Dismissed | Beat an Antitrust Suit with a funding boost. |

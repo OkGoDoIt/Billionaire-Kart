@@ -151,7 +151,13 @@ export async function couchCases({ open, ok, posts, wait, toMain, clean, racing,
     const named = {};
     for (const [what, id, family] of [['xbox', 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'], ['switch', 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'], ['deck', 'Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', 'deck'], ['dualsense', 'Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', 'ps']]) {
       await page.evaluate(id => window.__pad(0, id), id); await deliver(page, 'pads.changed', { pads: family ? [{ slot: 0, name: 'Microsoft X-Box 360 pad 0', family }] : [] }); await wait(page, 150);
-      named[what] = await page.evaluate(() => { const M = BK.app.menus; M.reset('main'); M.open('pad'); return new Promise(r => setTimeout(() => r([...document.querySelectorAll('.bind-name')].slice(0, 4).map(e => e.textContent).join() + ' ' + [...document.querySelectorAll('.pad-svg .tx')].map(e => e.textContent).join('')), 250)); });
+      // Check the first paint, before the input loop has a chance to repair the diagram.
+      named[what] = await page.evaluate(() => {
+        const M = BK.app.menus;
+        M.reset('main'); M.open('pad');
+        return [...document.querySelectorAll('.bind-name')].slice(0, 4).map(e => e.textContent).join() +
+          ' ' + [...document.querySelectorAll('.pad-svg .tx')].map(e => e.textContent).join('');
+      });
     }
     ok(named.xbox === 'A,B,RB,LB YXBA' && named.switch === 'B,A,R,L XYAB' && named.deck === 'A,B,R1,L1 YXBA' && named.dualsense.startsWith('Cross,Circle,R1,L1'), 'controllers: the names printed on each: ' + JSON.stringify(named));
     // Steam shows each controller twice: one press counts once, and only while its double is there

@@ -1160,7 +1160,7 @@ export class Menus {
   s_pad() {
     const A = this.app, S = A.save.settings, input = A.input;
     const persist = () => { S.padBinds = JSON.parse(JSON.stringify(input.padBinds)); S.padSteer = input.padSteer; A.save.write(); A.applySettings(); };
-    let fam = 'xb';   // naming family of the connected pad; Xbox-style until a PlayStation pad shows up
+    let fam;
     const idlePrompt = 'Choose an action to change its button.';
     const readout = h('div', { class: 'pad-readout', role: 'status' }, idlePrompt);
     const diagram = h('div', { class: 'pad-diagram-wrap', html: PAD_SVG });
@@ -1274,7 +1274,12 @@ export class Menus {
       h('div', { class: 'panel pad' }, diagram, readout, list, steerRow,
         note,
         h('div', { class: 'foot' }, this.btn('Reset to defaults', () => { input.padBinds = defaultPadBindings(); input.padSteer = 'both'; drawSteer(); persist(); endCapture('Back to the standard layout.'); A.audio?.ui('back'); }), this.btn('Done', () => this.back(), { cls: 'go', back: true }))));
-    drawAll(); drawSteer();
+    // Draw the right labels immediately, even if the first input poll is delayed.
+    // Leave button edges to poll so opening the menu cannot capture a held press.
+    const pads = gamepads(), first = pads[displayPad] || pads.find(Boolean);
+    displayPad = first?.index ?? null;
+    setFamily(padFamily(first?.id, first?.index), true);
+    drawSteer();
     return {
       el,
       onOpen: () => { input.padEditor = { poll, exclusive: () => !!capturing || releasePad != null }; },

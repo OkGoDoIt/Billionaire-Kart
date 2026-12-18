@@ -1085,6 +1085,7 @@ async function menubarCases() {
   await choose(page, 'leave');
   await page.waitForFunction(() => BK.app.attract && BK.app.menus.screen?.spec.name === 'main', null, { timeout: 30000 }).catch(() => {});
   ok((await at(page)) === 'main:vs', 'menu bar: Leave Race');
+  await page.waitForFunction(() => !BK.app.wipe?.active);
   const results = await page.evaluate(async () => {
     const { RACERS } = await import('/src/content/racers.js'), { TRACKS } = await import('/src/content/tracks.js');
     const { menuState, choose } = await import('/src/platform/menubar.js'), A = BK.app;
@@ -1094,7 +1095,7 @@ async function menubarCases() {
       return menuState(A).items;
     };
     A.attract = false;
-    A.session = { race: { state: 'done' }, frame() {}, dispose() {} };
+    A.session = { config: { mode: 'vs' }, race: { state: 'done' }, frame() {}, dispose() {} };
     const single = show(null), cup = { index: 0, count: 2, totals: {} }, first = show(cup), last = show({ ...cup, index: 1, last: true });
     const stale = choose(A, 'again');
     A.menus.reset('main');
@@ -1103,7 +1104,6 @@ async function menubarCases() {
   });
   ok(results, 'Race follows the results screen through a rematch, a cup, and final standings, rejecting a stale rematch');
   // a cup between two races, and an online room: leaving either is theirs to ask
-  await page.evaluate(() => { const A = BK.app; A.session = { race: { state: 'done' }, frame() {}, dispose() {} }; A.attract = false; }); await wait(page, 300);
   ok((await can(page)) === set(...SVC2), 'menu bar, results: no way out but the results\' own');
   await page.evaluate(() => { const A = BK.app; A.session = null; A.online = { room: { public: true } }; });
   ok((await can(page)) === set(...SVC2), 'menu bar, an online room: nothing that would drop it');

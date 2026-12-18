@@ -37,6 +37,30 @@ const noop = () => {};
   assert.equal(built, 1);
   assert.equal(app.freed, null);
 }
+// The results screen remains interactive while the next cup track loads.
+{
+  const { CUPS } = await import('../src/content/cups.js');
+  const { keepCup, keptCup } = await import('../src/game/resume.js');
+  const cup = CUPS[0], ids = RACERS.slice(0, 8).map(r => r.id);
+  const gp = { cup, tracks: cup.tracks, index: 0, grid: ids.slice(1), order: ids, cc: 150, level: 'hard',
+    totals: Object.fromEntries(ids.map((id, i) => [id, 8 - i])), places: Object.fromEntries(ids.map((id, i) => [id, [i + 1]])) };
+  const starts = [];
+  const app = Object.assign(Object.create(App.prototype), {
+    gp, flow: { players: 1, devices: ['any'], racers: ids.slice(0, 1) }, input: { touch: {} }, save: { settings: {} },
+    menus: { screen: {}, close: noop }, _note: noop, _wake: noop, _lockLandscape: noop, transition() { starts.push(this.lastConfig.trackId); },
+  });
+  keepCup(app, true);
+  const abandoned = app.startCup(CUPS[1]);
+  app.menus.screen = {};
+  await abandoned;
+  assert.equal(keptCup().cup.id, cup.id, 'an abandoned start preserves the previous standings');
+  const presses = [app.gpNext(), app.gpNext(), app.gpNext()];
+  assert.equal(keptCup().raced, true, 'keep the last completed race while loading');
+  await Promise.all(presses);
+  assert.deepEqual(starts, [cup.tracks[1]], 'repeated taps start just the next race');
+  assert.equal(keptCup().next, 1);
+}
+
 function sample(fps) {
   let next;
   globalThis.requestAnimationFrame = f => { next = f; };

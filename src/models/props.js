@@ -159,7 +159,9 @@ export function cone3d() {
 export function billboard(map, { w = 14, h = 7, legs = 7, frame = 0x23252c } = {}) {
   if (map?.userData?.boardAspect) h = w / map.userData.boardAspect;   // sponsor boards keep their shape
   const grp = new THREE.Group(), b = new ModelBuilder();
-  for (const sx of [1, -1]) { b.add('f', cyl(0.28, 0.34, legs + h * 0.5, 8), { p: [sx * w * 0.32, (legs + h * 0.5) / 2, -0.3] }); }
+  // Seat the posts in the lower frame, below the lettering on both faces.
+  const postHeight = legs - 0.1;
+  for (const sx of [1, -1]) { b.add('f', cyl(0.28, 0.34, postHeight, 8), { p: [sx * w * 0.32, postHeight / 2, -0.3] }); }
   b.add('f', box(w + 0.6, h + 0.6, 0.4, 0.1, 2), { p: [0, legs + h / 2, -0.22] });
   b.add('f', box(w * 0.8, 0.2, 1.0, 0.05, 1), { p: [0, legs - 0.3, 0.2] });
   for (let i = 0; i < 4; i++) b.add('lamp', box(0.5, 0.16, 0.5, 0.04, 1), { p: [(i - 1.5) * w * 0.24, legs + h + 0.5, 0.75] });

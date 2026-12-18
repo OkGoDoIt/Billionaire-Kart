@@ -739,7 +739,7 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
 
   // ---- the infield: NOW HIRING until the correction — then the sign flips and the layoff cones come out ----
   {
-    const sp = sc.beside(20.08, -1, 13); sp.y = track.terrainHeight(sp.x, sp.z); sp.yaw = faceTraffic(sp, 20.08);
+    const sp = sc.beside(20.08, -1, 21); sp.y = track.terrainHeight(sp.x, sp.z); sp.yaw = faceTraffic(sp, 20.08);
     legs(sp, 16, 9.5);
     let layFinal = false;
     const laySign = dynSign(768, 300, (g, w, h) => {

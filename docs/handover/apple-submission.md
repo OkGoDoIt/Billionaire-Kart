@@ -13,9 +13,9 @@ Game Center reports every new achievement. Only the first unlock for a race can 
 ## Before review
 
 1. Confirm the physical iPhone can finish Datacenter Dash online and race again. Check drift smoke, other audio, and a return to the room. A completed offline race does not cover the earlier online failure. Check for one item in the share sheet without sending it to anyone.
-2. The owner chooses the release candidate and approves the listing text and pictures. The iOS and Mac versions have separate build selectors. Keep manual release. All eight pictures for each device class matched the uploaded originals.
-3. The owner handles Add for Review, submission, and release. Include the first 32 achievements and 13 leaderboards in the same submission as an app version. Submit the other platform separately. See [Game Center](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-game-center-components) and [platform submissions](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review/).
-4. Register the selected appstore and macappstore builds in apps/store-versions.json before release. Verify the served race files and the versions accepted by the online server.
+2. As of December 18, 2026, both 1.0.0 versions have build 2030 selected and release automatically after approval. Preserve the [platform-specific listing and reviewer notes](../../apps/apple/AppStore/listing.md) and the website Marketing URL. Check the live drafts for newer edits before changing any field.
+3. The owner submits the two drafts separately. The iOS draft includes 32 achievements, 13 leaderboards, 13 challenges, and two activities. The Mac draft includes its app version. Both are unsent. See [Game Center](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-game-center-components) and [platform submissions](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review/).
+4. Keep both selected builds registered in apps/store-versions.json through review and release. Verify the served race files and the versions accepted by the online server.
 
 ## Memory between races
 

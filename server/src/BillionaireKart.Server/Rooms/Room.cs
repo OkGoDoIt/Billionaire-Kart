@@ -101,7 +101,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     /// Anyone else keeps their seat but takes no part, exactly as after a dropped connection.</summary>
     public bool Present(Member m) => m.Conn is { IsClosed: false } c && (Phase == Phase.Race
         ? RacingOn(c.Version)
-        : !m.Idle && (Version is not { } v || v == c.Version));
+        : !m.Idle && (Solo?.Owner == m.Id || Version is not { } v || v == c.Version));
 
     /// <summary>Tells every member on another version than the room's to load it, and gives each time to come back, once.
     /// Called when the site was updated, when who is here changed, and when a race ends. A race finishes on the version it
@@ -112,7 +112,9 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         _runs = want;
         // back on the room's version without having moved: the page has called its move off, so it is told again next time
         foreach (var m in Members) if (m.MovingTo != null && m.Conn?.Version == want) { m.MovingTo = null; m.Told = null; }
-        var stale = Members.Where(m => m.Local == null && m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
+        // Never navigate a local driver away from a race in progress. The owner
+        // follows any version change with the rest of the lobby after soloDone.
+        var stale = Members.Where(m => Solo?.Owner != m.Id && m.Local == null && m.Connected && m.Conn!.Version != want && !(m.Told == m.Conn && m.MovingTo == want)
             && (m.Moves == Moves.Any || want == manager.Version.Current)).ToList();
         // A held seat can return already running the store build. Its old choice must
         // still be cleared even when nobody connected needs to change versions.
@@ -186,7 +188,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
     /// <summary>Adds a player, or re-binds their connection if they already have a seat. `name` is the typed one, so that
     /// nobody sees them come in under another first (private rooms). Returns an error code or null.</summary>
-    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null, bool finding = false, JsonElement request = default)
+    public string? Join(PlayerInfo player, Connection? conn, long now, string? name = null, bool finding = false, JsonElement request = default, bool publish = true)
     {
         if (Closed) return "no_room";
         if (conn != null && !CanSeat(conn)) return "version";
@@ -201,6 +203,14 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (Unified && conn != null)
         {
             if (Admission(conn, request, now, out var replace) is { } error) return error;
+            // Older store builds offer Start even while the host is racing locally.
+            // Keep them on their waiting screen until the lobby is open again.
+            if (Solo != null && conn.Moves == Moves.None && manager.Version.Current is { } current &&
+                current != conn.Version && RoomManager.Flag(request, "wait") != true)
+            {
+                WatchPrivate(conn, request, now, joining: true);
+                return null;
+            }
             if (replace != null) Remove(replace, now);
         }
         else if (NoSeat)
@@ -211,7 +221,6 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             Remove(gone, now);
         }
 
-        if (conn?.Watching == this) StopWatching(conn, publish: false);   // only after the seat is guaranteed
         m = new Member
         {
             Player = player, JoinedAt = now, ConnectedSince = now, LastFrameAt = now, Conn = conn,
@@ -224,14 +233,19 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!finding) MeasuringWait = false;   // an invitation says nothing about matchmaking speed
         else if (Came == 1) MeasuringWait = IsPublic && Present(m) && conn!.IsActive(now);
         manager.MemberOf[player.Id] = this;
+        // Publish membership before clearing Watching so a simultaneous Leave sees one or the other.
+        if (conn?.Watching == this) StopWatching(conn, publish: false);
         Host ??= player.Id;
         m.Stay = manager.Stays.Joined(Id, Code, IsPublic, player.Id, Host == player.Id);
         if (!IsPublic && CleanName(name) is { } typed) { m.Name = typed; manager.Stays.Named(m.Stay, typed); }
 
         if (Unified && Members.Count == 1 && RoomManager.Str(request, "t") == "create" && request.TryGetProperty("rules", out var rules))
             SetRules(m.Id, rules, publish: false);
-        MembersChanged(now);
-        TellStale(now);   // a store player has come, or someone who is not on the room's version yet
+        if (publish)
+        {
+            MembersChanged(now);
+            TellStale(now);   // a store player has come, or someone who is not on the room's version yet
+        }
         if (conn != null) SendPendingKnocks(conn);
         return null;
     }
@@ -333,6 +347,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     bool UpdateMembers(long now)
     {
         bool changed = CancelUnstartedRace(now);
+        if (Phase != Phase.Race && Solo == null && _queued.Count > 0) { AdmitWatchers(now); changed = true; }
         if (manager.Draining) return changed;
         if (Phase == Phase.Race) return !IsPublic && PassHost(now);
         foreach (var m in Members)
@@ -393,6 +408,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         }
         ReleaseScreen(m);
         Members.Remove(m);
+        if (Solo?.Owner == m.Id) Solo = null;
         ClearEmptyRace();
         if (m.Local != null) return;
         if (Race is { } race && now < race.StartAt) m.Raced.Remove(race.N);
@@ -436,9 +452,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
     // A watcher never causes a room to change version, even when using a store build.
     internal string? WatchVersion => Phase == Phase.Race ? _raceVersion : Version;
-    bool CanWatch(Connection c) => WatchVersion is not { } v || v == c.Version;
+    bool CanWatch(Connection c) => Solo != null && _queued.ContainsKey(c)
+        ? CanSeat(c) : WatchVersion is not { } v || v == c.Version;
 
-    internal async Task<string?> WatchAsync(Connection c, long now)
+    internal async Task<string?> WatchAsync(Connection c, long now, JsonElement request = default)
     {
         if (Closed || (IsPublic && Members.Count == 0)) return "no_room";
         if (!CanWatch(c)) return "version";
@@ -447,16 +464,21 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!Unified && Race?.Slots.Any(s => s.Member == c.PlayerId) == true) return "bad";
         if (Find(c.PlayerId) is { } driver)
         {
+            // Reconnecting after promotion can replay the preceding watch request.
+            if (Unified && driver.Conn == c && RoomManager.Flag(request, "queue") == true) { SendRoom(driver); return null; }
             if (driver.Conn != c || IsPublic || Phase != Phase.Lobby && !(Unified && Phase == Phase.Results)) return "bad";
             if (Unified && Sharing(driver.Id, now)) return "screen";
             // Giving up a store build's seat can move everyone else to a version it cannot watch.
             if (manager.Version.Current is { } current && (Anchor(driver.Id)?.Version ?? current) != c.Version) return "version";
             await LeaveAsync(driver.Id, now);
         }
-        _watchers.Add(c);
-        c.Watching = this;
-        if (Unified) { Broadcast(); SendPendingKnocks(c); }
-        else c.SendText(RoomJson(watching: true));
+        if (Unified) WatchPrivate(c, request, now);
+        else
+        {
+            _watchers.Add(c);
+            c.Watching = this;
+            c.SendText(RoomJson(watching: true));
+        }
         return null;
     }
 
@@ -465,6 +487,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (!_watchers.Contains(c)) return;
         StopOffering(c);   // send any expiration before a watcher switches to a seat
         _watchers.Remove(c);
+        _queued.Remove(c);
         c.Watching = null;
         if (Unified && publish) Broadcast();
         if (!IsPublic && Members.Count == 0 && _watchers.Count == 0) _emptySince = Clock.Now;
@@ -478,7 +501,10 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         {
             case "leave": StopWatching(c); return null;
             case "loaded": SendKarts(c); return null;
-            case "watch" when code == Code: c.SendText(RoomJson(watching: true)); return null;
+            case "watch" when code == Code:
+                if (Unified) WatchPrivate(c, request, now);
+                else c.SendText(RoomJson(watching: true));
+                return null;
             case "join" when code == Code && Phase != Phase.Race: return CanWatch(c) ? Join(c.Player, c, now, name, request: request) : "version";
             default: return "bad";
         }
@@ -573,6 +599,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
     {
         var m = Find(id);
         if (m == null) return;
+        if (Solo != null) { SendRoom(m); return; }
         bool editable = Phase == Phase.Lobby || Unified && Phase == Phase.Results && Cup == null;
         if (IsPublic || !Present(m) || !editable || rules.ValueKind != JsonValueKind.Object) { Err(m, "bad"); return; }
 
@@ -605,10 +632,11 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
     bool WaitingForUpdate(long now) => Members.Any(m => m.MovingTo != null && now < m.MoveBy && !Present(m));
 
-    public void Start(Guid id, long now)
+    public void Start(Guid id, long now, bool solo = false)
     {
         var m = Find(id);
         if (m == null) return;
+        if (Solo != null) { SendRoom(m); return; }
         if (Unified && Phase != Phase.Lobby) return;   // another device started first
         if (IsPublic || Phase != Phase.Lobby) { Err(m, "bad"); return; }
         if (UpdateMembers(now)) Broadcast();   // a friend may have gone silent since the last tick
@@ -623,7 +651,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             case RaceMode.Cup:
                 if (Rules.Cup == null || !S.Cups.TryGetValue(Rules.Cup, out var tracks)) { Err(m, "bad"); return; }
                 Cup = new CupState { Index = 0, Tracks = tracks.ToList() };
-                StartRace(Cup.Tracks[0], now);
+                StartRace(Cup.Tracks[0], now, solo);
                 break;
             case RaceMode.Single:
                 Cup = null;
@@ -634,7 +662,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         }
     }
 
-    public async Task PickTrackAsync(Guid id, string? trackId, long now, string? pick = null)
+    public async Task PickTrackAsync(Guid id, string? trackId, long now, string? pick = null, bool solo = false)
     {
         var m = Find(id);
         if (m == null) return;
@@ -653,7 +681,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (SharedPick)
         {
             if (WaitingForUpdate(now)) { SendUpdateWait(m); return; }
-            if (!manager.Draining) StartRace(trackId!, now);
+            if (!manager.Draining) StartRace(trackId!, now, solo);
             return;
         }
         // In a private room the picker advances to the next local racer
@@ -665,7 +693,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         await CheckPhaseDoneAsync(now);
     }
 
-    public async Task ReadyAsync(Guid id, long now, bool replay = false)
+    public async Task ReadyAsync(Guid id, long now, bool replay = false, bool solo = false)
     {
         var m = Find(id);
         if (m == null) return;
@@ -676,7 +704,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             if (UpdateMembers(now)) Broadcast();
             if (manager.Draining || !Present(m) || !Members.Any(Driving) || WaitingForUpdate(now)) return;
             StopOffering();
-            if (replay && SharedPick && Last != null) StartRace(Last.TrackId, now);
+            if (replay && SharedPick && Last != null) StartRace(Last.TrackId, now, solo);
             else AfterResults(now);
             return;
         }
@@ -714,7 +742,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
 
     // ---------- race ----------
 
-    void StartRace(string pick, long now)
+    void StartRace(string pick, long now, bool solo = false)
     {
         var s = S;
         var trackId = Resolve(pick);
@@ -724,6 +752,19 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
             // build has none of them, do not keep drawing from an empty list each tick.
             manager.Log.LogWarning("No online tracks for room {Room} on version {Version}", Code, Version);
             BackToLobby();
+            Broadcast();
+            return;
+        }
+        // Decide under the same lock as join and watch, before assigning a grid or a clock.
+        // Local seats, dedicated displays and held seats for reconnects all count.
+        // Continuing cups never request this handoff: their points belong to the room.
+        if (solo && Unified && Watchers == 0 && Members is [var driver] && Driving(driver))
+        {
+            Last = null;
+            Cup = null;
+            BackToLobby();
+            Solo = new(driver.Id, trackId);
+            driver.Conn!.SendText(JsonSerializer.Serialize(new { t = "solo", code = Code, trackId }));
             Broadcast();
             return;
         }
@@ -1006,6 +1047,7 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         Phase = Phase.Results;
         Until = Unified ? null : now + Ms(s.ResultsSeconds);
         foreach (var m in Members) { m.Ready = false; m.Spectating = false; m.Away = false; }
+        AdmitWatchers(now);
         Broadcast();
         TellStale(now);   // the site may have been updated while they raced, or a store player has come or gone
     }
@@ -1105,6 +1147,11 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         if (Closed) return;
         var s = S;
         if (Unified) ExpireKnocks(now);
+        // Preserve a local race through a brief socket drop. A vanished driver
+        // must not lock the lobby for the full private-seat retention period.
+        if (Solo != null && Find(Solo.Owner) is { } owner &&
+            (owner.Conn != null ? !owner.Conn.HeardRecently(now) : now - owner.DisconnectedAt > Connection.ActiveMs))
+            SoloDone(owner.Id, now);
         foreach (var m in Members.Where(m => m.Local == null && AwayTooLong(m, now) && (IsPublic || now - m.DisconnectedAt > Ms(s.FriendsSeatHoldMinutes * 60))).ToList())
             await LeaveAsync(m.Id, now);
 
@@ -1149,10 +1196,12 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         foreach (var m in Members) if (m.Local == null) m.Conn?.SendText(json);
         if (_watchers.Count != 0)
         {
-            string? view = null;
+            string? view = null, queued = null;
             foreach (var c in _watchers.ToArray())
             {
-                if ((!IsPublic || Members.Count != 0) && CanWatch(c)) c.SendText(view ??= RoomJson(watching: true, at: at));
+                if ((!IsPublic || Members.Count != 0) && CanWatch(c))
+                    c.SendText(_queued.ContainsKey(c) ? queued ??= RoomJson(watching: true, at: at, queued: true)
+                        : view ??= RoomJson(watching: true, at: at));
                 else
                 {
                     StopWatching(c, publish: false);
@@ -1163,7 +1212,8 @@ public sealed partial class Room(string code, bool isPublic, RoomManager manager
         manager.Changed?.Invoke(this);
     }
 
-    string RoomJson(bool watching = false, long? at = null) => JsonSerializer.Serialize(new { t = "room", room = View(watching, at) }, RoomView.Json);
+    string RoomJson(bool watching = false, long? at = null, bool queued = false) =>
+        JsonSerializer.Serialize(new { t = "room", room = RoomView.Build(this, S, watching, at, queued: queued) }, RoomView.Json);
 
     public object View(bool watching = false, long? at = null) => RoomView.Build(this, S, watching, at);
 }

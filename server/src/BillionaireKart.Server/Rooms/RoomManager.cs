@@ -237,7 +237,8 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 await WithRoom(held, async r =>
                 {
                     // A display can drive local karts even when it has given up its primary seat.
-                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Device == id));
+                    back = r.Version == conn.Version || (r.RacingOn(conn.Version) && r.Race!.Slots.Any(s => s.Device == id))
+                        || (r.Solo?.Owner == id && r.Find(id)?.Version == conn.Version);
                     // their seat is in a room whose version this copy of the game can never have
                     if (!back && Version.Runs(conn.Version) && !r.CanSeat(conn)) await r.LeaveAsync(id, now); else seatRuns = r.Version;
                 });
@@ -288,13 +289,17 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
         }
         if (conn.Watching is { } watched)
         {
+            // The finish can seat this guest while their command waits for the room.
+            // In that case dispatch it as a member command (especially Leave).
+            bool seated = false;
             await WithRoom(watched, r =>
             {
+                if (r.Find(id)?.Conn == conn) { seated = true; return Task.CompletedTask; }
                 if (r.WatcherCommand(conn, t, Str(msg, "code")?.Trim().ToUpperInvariant(), Str(msg, "name"), now, msg) is { } error)
                     conn.SendText($$"""{"t":"err","code":"{{error}}"}""");
                 return Task.CompletedTask;
             });
-            return;
+            if (!seated) return;
         }
         if (t == "watch")
         {
@@ -344,9 +349,12 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
                 case "racer": if (driver.HasValue) r.SetRacer(driver.Value, Str(msg, "id")); break;
                 case "name": r.SetName(id, msg.TryGetProperty("name", out var nm) ? nm : default); break;
                 case "rules": r.SetRules(id, msg.TryGetProperty("rules", out var rl) ? rl : default); break;
-                case "start": r.Start(id, now); break;
-                case "track": if (driver.HasValue) await r.PickTrackAsync(driver.Value, Str(msg, "id"), now, Str(msg, "pick")); break;
-                case "ready": await r.ReadyAsync(id, now, Flag(msg, "replay") == true); break;
+                case "soloDone": r.SoloDone(id, now); break;
+                case "soloTrack": r.SoloTrack(id, Str(msg, "id")); break;
+                case "soloStatus": r.SoloStatus(id, msg); break;
+                case "start": r.Start(id, now, Flag(msg, "solo") == true); break;
+                case "track": if (driver.HasValue) await r.PickTrackAsync(driver.Value, Str(msg, "id"), now, Str(msg, "pick"), Flag(msg, "solo") == true); break;
+                case "ready": await r.ReadyAsync(id, now, Flag(msg, "replay") == true, Flag(msg, "solo") == true); break;
                 case "loaded": r.SendKarts(id, msg.TryGetProperty("showing", out var live) && live.ValueKind == JsonValueKind.True); break;
                 case "away":
                     if (msg.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False) r.SetAway(id, on.GetBoolean());
@@ -487,7 +495,7 @@ public sealed partial class RoomManager(SettingsService settings, RatingService 
             if (current != null && current != room) return "bad";
             await WithRoom(room, async r =>
             {
-                error = await r.WatchAsync(c, now);
+                error = await r.WatchAsync(c, now, msg);
                 if (error == "version" && Hint(r) is { } hint) { c.SendText(hint); error = null; }
             });
             return error;

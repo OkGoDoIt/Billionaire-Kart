@@ -11,6 +11,7 @@ namespace BillionaireKart.Server.Pages.Admin;
 
 public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManager rooms, PlayerEraser eraser, ILogger<PlayersModel> log) : PageModel
 {
+    [BindProperty(SupportsGet = true)] public Guid? PlayerId { get; set; }
     [BindProperty(SupportsGet = true)] public int? Number { get; set; }
     public List<Player> Rows { get; private set; } = [];
 
@@ -22,7 +23,7 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
     {
         Book = await Analytics.NameBook.Load(db);
         var q = db.Players.AsNoTracking();
-        Rows = Number is int n
+        Rows = PlayerId is Guid id ? await q.Where(p => p.Id == id).ToListAsync() : Number is int n
             ? await q.Where(p => p.HandleNumber == n).OrderByDescending(p => p.LastSeenAt).ToListAsync()
             : await q.Where(p => p.Races > 0 || db.AnalyticsVisits.Any(v => v.PlayerId == p.Id && !v.Automated)).OrderByDescending(p => p.LastSeenAt)   // players the tests made can still be found by number
                 .Take(25).ToListAsync();
@@ -69,5 +70,5 @@ public sealed class PlayersModel(KartDb db, SettingsService settings, RoomManage
         return Redirect("/admin/players");
     }
 
-    IActionResult Back() => Redirect(Number is int n ? $"/admin/players?number={n}" : "/admin/players");
+    IActionResult Back() => Redirect(PlayerId is Guid id ? $"/admin/players?playerId={id}" : Number is int n ? $"/admin/players?number={n}" : "/admin/players");
 }

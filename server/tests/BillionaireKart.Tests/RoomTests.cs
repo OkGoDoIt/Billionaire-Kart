@@ -76,7 +76,7 @@ public sealed class RoomTests(TestApp app)
         var cookie = first.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("bk_player=")).Split(';')[0];
         var body = JsonDocument.Parse(await first.Content.ReadAsStringAsync()).RootElement;
         var id = Guid.Parse(body.Str("id")!);
-        Assert.InRange(body.GetProperty("handle").Int("title"), 0, 199);
+        Assert.InRange(body.GetProperty("handle").Int("title"), 0, Handles.TitleCount - 1);
         Assert.InRange(body.GetProperty("handle").Int("number"), 1, 9999);
         Assert.Equal(1_000_000, body.GetProperty("rating").GetProperty("valuation").GetInt64());
 
@@ -102,6 +102,37 @@ public sealed class RoomTests(TestApp app)
         // A socket without a cookie, or from a foreign site, is refused.
         await Assert.ThrowsAnyAsync<Exception>(() => app.OpenSocket("bk_player=nonsense"));
         await Assert.ThrowsAnyAsync<Exception>(() => app.OpenSocket(cookie, "https://evil.example"));
+    }
+
+    [Fact]
+    public async Task Concurrent_name_claims_keep_the_words_and_assign_distinct_numbers()
+    {
+        Assert.Equal("Stealth Founder", Handles.Title(6));
+        Assert.Null(Handles.Title(1000)); // The same phrase cannot have two IDs.
+        Assert.Equal("Stealth Alien", Handles.Title(1098));
+        Assert.Equal(10225, Enumerable.Range(0, 11000).Select(Handles.Title).OfType<string>().Distinct().Count());
+        var clients = Enumerable.Range(0, 5).Select(_ => app.Http(cookies: true)).ToArray();
+        async Task<int> Save(HttpClient c, int number)
+        {
+            var response = await c.PostAsJsonAsync("/api/handle", new { title = 1098, number });
+            response.EnsureSuccessStatusCode();
+            var saved = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("handle");
+            Assert.Equal(1098, saved.Int("title"));
+            return saved.Int("number");
+        }
+        foreach (var c in clients) (await c.PostAsync("/api/session", null)).EnsureSuccessStatusCode();
+        var numbers = await Task.WhenAll(clients.Select(c => Save(c, 89)));
+        Assert.Contains(89, numbers);
+        Assert.Equal(clients.Length, numbers.Distinct().Count());
+        foreach (int i in Enumerable.Range(0, clients.Length))
+        {
+            Assert.Equal(numbers[i], await Save(clients[i], numbers[i]));
+            var used = await clients[i].GetFromJsonAsync<int[]>("/api/handle?title=1098");
+            Assert.DoesNotContain(numbers[i], used!);
+            Assert.All(numbers.Where(n => n != numbers[i]), n => Assert.Contains(n, used!));
+        }
+        foreach (var (title, number) in new[] { (1000, 1), (11000, 1), (5, 0), (5, 10000) })
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await clients[0].PostAsJsonAsync("/api/handle", new { title, number })).StatusCode);
     }
 
     sealed class Draw(int index) : Random

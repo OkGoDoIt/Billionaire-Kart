@@ -13,7 +13,9 @@ import { CLASSES } from '../race/kart.js';
 import { RaceSession } from '../game/session.js';
 import { itemIcon } from './hud.js';
 import { fmtTime } from '../core/util.js';
-import { HANDLE_TITLES, handleName } from '../content/handles.js';
+import { namePicker } from './name-picker.js';
+import { rememberPublic } from '../game/local-names.js';
+import { handleName } from '../content/handles.js';
 import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track } from '../core/tally.js';
@@ -208,6 +210,7 @@ export class Online {
       const me = await openSession(CONNECT_MS);
       if (attempt !== this.attempt) return;
       this.me = me;
+      rememberPublic(this.app.save, me.handle);
     } catch {
       this.unreachable(attempt);
       return;
@@ -592,7 +595,7 @@ export class Online {
       // Also works with a server that predates clearName.
       if ((n || P.communicationRestricted || this.app.save.nameTouched) && (me.name || '') !== n) this._sendName();
     }
-    if (me && this.me) { this.me.handle = me.handle; if (me.valuation != null) this.me.rating.valuation = me.valuation; }
+    if (me && this.me) { this.me.handle = me.handle; rememberPublic(this.app.save, me.handle); if (me.valuation != null) this.me.rating.valuation = me.valuation; }
     if (this.updating && this.move && me?.connected) this._stay();   // (told to move, we show as not connected)
     if (this.updating && this.state === 'updating') return;   // the hub shows how far the update is; the room is there again after it
     const M = this.menus, s = M.screen, name = s?.spec.name;
@@ -930,25 +933,28 @@ export class Online {
     return () => clearInterval(timer);
   }
 
-  /** Change name: one of the 200 titles; the number never changes. */
   s_onlineName() {
-    const M = this.menus, cur = this.me?.handle?.title;
-    let busy = false;
-    const pick = async i => {
-      if (busy) return; busy = true;
-      let done = false;
-      try {
-        const res = await api('/api/handle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: i }), signal: AbortSignal.timeout(ASK_MS) });
-        if (res.ok) { this.me = { ...this.me, ...(await res.json()) }; done = true; }
-      } catch { /* unchanged */ }
-      busy = false;
-      if (M.screen?.el !== el) return;
-      if (done) M.back(); else sub.textContent = `${UNREACHABLE}. Try again.`;
-    };
-    const chips = HANDLE_TITLES.map((t, i) => h('button', { class: 'chip' + (i === cur ? ' sel' : ''), 'data-f': true, 'data-default': i === cur, onclick: () => pick(i) }, t));
-    const head = M.header('Pick your title', 'Your number stays yours.'), sub = head.querySelector('p');
-    const el = h('div', {}, head, h('div', { class: 'panel ol-names' }, chips));
-    return { el, onClose: this.room?.public ? this.pickerStatus(head) : null };
+    const owner = this.me?.id;
+    return namePicker(this.menus, h, {
+      initial: this.me?.handle,
+      clock: this.room?.public ? head => this.pickerStatus(head) : null,
+      taken: async title => {
+        const res = await api('/api/handle?title=' + title, { signal: AbortSignal.timeout(ASK_MS) });
+        if (!res.ok) throw new Error('handle preview');
+        return res.json();
+      },
+      save: async handle => {
+        const res = await api('/api/handle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(handle), signal: AbortSignal.timeout(ASK_MS) });
+        if (res.status === 409) return false;
+        if (!res.ok) throw new Error('handle save');
+        const saved = await res.json();
+        if (this.me && this.me.id === owner && saved.id === owner) {
+          this.me.handle = saved.handle;
+          rememberPublic(this.app.save, saved.handle);
+        }
+        return true;
+      },
+    });
   }
 
   /** Join with a code: four boxes, twenty letters, and a delete key; typing works too. Or the camera: point it at

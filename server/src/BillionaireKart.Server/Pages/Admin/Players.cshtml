@@ -6,10 +6,10 @@
   <label for="number">Handle number</label>
   <input id="number" name="number" type="number" inputmode="numeric" min="1" max="9999" value="@Model.Number" placeholder="1 to 9999">
   <button type="submit">Find</button>
-  @if (Model.Number != null) { <a href="/admin/players" class="quiet">Show recent players</a> }
+  @if (Model.PlayerId != null || Model.Number != null) { <a href="/admin/players" class="quiet">Show recent players</a> }
 </form>
 
-<h2>@(Model.Number != null ? $"Players numbered {Model.Number}" : "Seen most recently")</h2>
+<h2>@(Model.PlayerId != null ? "Selected player" : Model.Number != null ? $"Players numbered {Model.Number}" : "Seen most recently")</h2>
 @if (Model.Rows.Count == 0) { <p class="empty">No players found.</p> }
 else
 {
@@ -29,14 +29,14 @@ else
         <td class="nowrap">@Fmt.When(p.LastSeenAt)</td>
         <td class="nowrap">@Fmt.When(p.CreatedAt)</td>
         <td><div class="actions">
-          <form method="post" asp-page-handler="Reset"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Reset rating</button></form>
+          <form method="post" asp-page-handler="Reset"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="playerId" value="@Model.PlayerId"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Reset rating</button></form>
           @if (p.BannedAt == null)
           {
-            <form method="post" asp-page-handler="Ban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="danger">Ban</button></form>
+            <form method="post" asp-page-handler="Ban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="playerId" value="@Model.PlayerId"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="danger">Ban</button></form>
           }
           else
           {
-            <form method="post" asp-page-handler="Unban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Unban</button></form>
+            <form method="post" asp-page-handler="Unban"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="playerId" value="@Model.PlayerId"><input type="hidden" name="number" value="@Model.Number"><button type="submit" class="quiet">Unban</button></form>
           }
           <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete everything about this player? This cannot be undone.')"><input type="hidden" name="id" value="@p.Id"><button type="submit" class="danger">Delete data</button></form>
         </div></td>

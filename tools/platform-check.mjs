@@ -280,6 +280,36 @@ const noFullScreen = () => Object.defineProperty(Document.prototype, 'fullscreen
 async function nameCases() {
   const c = await open({ phone: true, init: noFullScreen });
   const { page } = c;
+  // Local editing uses the same wheel offline, without requesting a player or publishing a private name.
+  await toMain(page);
+  await page.evaluate(async () => {
+    const { rememberPublic } = await import('/src/game/local-names.js');
+    const A = BK.app;
+    rememberPublic(A.save, { title:6, number:89 });
+    A.flow = { mode:'vs', players:2, devices:['kb1','kb2'], racers:['elon','sam'] };
+    A.menus.open('localName', { seat:0 });
+  });
+  const plate = () => page.locator('.name-picker .piece').first().textContent();
+  const click = id => page.locator('[data-id="' + id + '"]').click();
+  await click('part-title');
+  const point = await page.locator('[aria-selected=true]').evaluate(el => {
+    const r = el.nextElementSibling.firstElementChild.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  });
+  await page.touchscreen.tap(...point);
+  ok(await plate() === 'Board Observer' && await page.locator('.strip').count() === 1, 'a tap selects a neighbor without leaving the wheel');
+  const box = await page.locator('.strip').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - box.height / 3, { steps: 8 }); await page.mouse.up();
+  const picked = await plate();
+  ok(picked !== 'Board Observer' && await page.locator('.strip').count() === 1, 'dragging scrolls the wheel and releasing does not dismiss it');
+  await click('number');
+  const number = await page.locator('.number span').textContent();
+  ok(number !== '#89' && await plate() === picked, 'a number roll keeps the chosen words');
+  await click('save');
+  ok(await page.evaluate(text => {
+    const A = BK.app;
+    return A.playerName(0) === text && A.playerName(1) !== text && A.save.data.racerNames.online.title === 6;
+  }, picked + ' ' + number), 'Save changes only the local player and leaves their public name intact');
   const room = members => page.evaluate(async n => {
     const A = BK.app; if (!A.online) A.online = new (await import('/src/ui/online.js')).Online(A); const O = A.online; await O.css;
     O.me = { id: 'm1', rating: {} }; O.conn = { you: 'm1', ready: true, send() {}, close() {} }; O.leaving = false;
@@ -296,7 +326,6 @@ async function nameCases() {
   }, [seen, scrolled]);
   // the screen slides in: on a slow runner it can still be on its way
   const still = async () => { let a = await look(); for (let i = 0; i < 20; i++) { await wait(page, 150); const b = await look(); if (JSON.stringify(a) === JSON.stringify(b)) break; a = b; } return a; };
-  await toMain(page);
   for (const [w, h, seen] of [[402, 714, 368], [375, 553, 240], [844, 390, 72], [1112, 834, 420]]) {
     await page.setViewportSize({ width: w, height: h }); await room(1); await wait(page, 300);
     const before = await still();
@@ -734,7 +763,7 @@ async function deviceCases() {
     }, you);
     ok(room.field === 'Typed Before' && room.names.length === 1 && room.names[0].name === 'Typed Before' && /Aunt Pat/i.test(room.seen) && /Aunt Pat/i.test(room.results) && room.tag === 'Aunt Pat',
       'store edition: a friends\' room has the field with the name typed before, sends it once, and shows what a friend typed: ' + JSON.stringify(room).slice(0, 400));
-    ok(room.pubFields === 0 && /Unpaid Intern 0077/i.test(room.pub) && room.pubTag === 'Unpaid Intern 0077' && !/aunt pat|typed before/i.test(room.pub), 'store edition: a public room has no field and shows preset names only: ' + room.pub.slice(0, 200));
+    ok(room.pubFields === 0 && /Unpaid Intern #77/i.test(room.pub) && room.pubTag === 'Unpaid Intern #77' && !/aunt pat|typed before/i.test(room.pub), 'store edition: a public room has no field and shows preset names only: ' + room.pub.slice(0, 200));
     await page.waitForTimeout(16000);
     ok(talk().filter(p => p === '/api/tally').length === sent && await ids() === 'billionaire-kart-tally-on', 'store edition: nothing more is sent once statistics are off');
     await page.evaluate(() => localStorage.removeItem('billionaire-kart-tally-on'));   // the web view's storage was emptied; the app still has the save

@@ -1,5 +1,6 @@
 /* Saved data: settings, unlocks, trophies, best times. One localStorage key. Inside an app the same keys are also
    kept by the app, so its live and bundled copies of the game share one save (src/platform/store.js). */
+import { validHandle } from '../content/handles.js';
 import { isGhost } from './ghost.js';
 import { reconcile, mirrorSet } from '../platform/store.js';
 
@@ -120,7 +121,7 @@ function cleanStats(raw) {
   for (const k of extra.slice(0, KEEP.stats)) out[k] = count(r[k]);
   return out;
 }
-const SECTION_NAMES = [...Object.keys(DEFAULTS), 'online', ...RETIRED.sections];
+const SECTION_NAMES = [...Object.keys(DEFAULTS), 'online', 'racerNames', ...RETIRED.sections];
 /** A whole save as the game may use it, from whatever was stored (anything at all, or nothing). */
 export function cleanSave(raw) {
   const r = isObj(raw) ? raw : {};
@@ -134,6 +135,13 @@ export function cleanSave(raw) {
     stats,
     drivingGuide: table(r.drivingGuide, p => (isObj(p) ? table(p, cleanLesson) : undefined)),
   });
+  if (isObj(r.racerNames)) {
+    data.racerNames = {};
+    for (const key of ['online', 0, 1, 2, 3]) {
+      const h = r.racerNames[key];
+      if (validHandle(h)) data.racerNames[key] = { title: h.title, number: h.number };
+    }
+  }
   // online: the name when it is usable, when it was typed, cleared, or forgotten, and whatever else a newer copy keeps there (readers allow a missing name)
   const name = isObj(r.online) ? text(r.online.name, 40) : undefined, online = unknown(r.online, ['name', 'nameAt'], field);
   if (name !== undefined) online.name = name;
@@ -183,6 +191,9 @@ export class Save {
         if (same(now[k], was[k]) || !same(ours[k], was[k])) continue;
         if (now[k] === undefined) delete ours[k]; else ours[k] = now[k];
       }
+    }
+    if (same(d.racerNames, before.racerNames) && !same(theirs.racerNames, before.racerNames)) {
+      d.racerNames = theirs.racerNames || {};
     }
     laterName(d, theirs, true);
     globalThis.BKSaveMerge?.better(d, theirs);

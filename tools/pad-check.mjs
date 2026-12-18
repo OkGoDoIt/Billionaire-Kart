@@ -196,8 +196,10 @@ try {
     await byPlayer[i].evaluate(id => { const t = document.querySelector(`.racer-tile[data-id="${id}"]`); if (t.disabled) throw new Error(id + ' is taken'); t.click(); document.querySelector('.pad .btn.go').click(); }, id).catch(e => ok(false, e.message));
     await until(tv, ([i, id]) => BK.app.flow.racers[i] === id, [i, id]);
   }
-  ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].map(e => e.textContent).join() === 'Dario,Bezos,Jensen,Larry & Sergey'), 'each picks a racer on the phone, and the screen shows it');
+  ok(await tv.evaluate(() => BK.app.flow.racers.join() === 'dario,bezos,jensen,larrysergey' && BK.app.input.phones.seats.every(s => s.racer === BK.app.flow.racers[BK.app.flow.devices.indexOf(s.device)]) && [...document.querySelectorAll('.pj-name')].every(e => / #\d+$/.test(e.textContent)) && new Set([...document.querySelectorAll('.pj-name')].map(e => e.textContent)).size === 4), 'each phone keeps its chosen racer and has a distinct preset name on the shared screen');
   ok(await byPlayer[1].sees(/Waiting for Player 1 to start/i) && await byPlayer[1].evaluate(() => document.querySelector('.pad .btn').textContent === 'Change racer'), 'the others wait, and can change their racer');
+  const seatName = await tv.evaluate(() => document.querySelectorAll('.pj-name')[1].textContent);
+  ok(await until(byPlayer[1], text => document.querySelector('.pad-name')?.textContent === text, seatName), 'the waiting phone shows the same full preset name as its seat');
   await byPlayer[1].press('Change racer');
   ok(await until(byPlayer[1], () => document.querySelector('.racer-tile[data-id="dario"]')?.disabled && document.querySelector('.racer-tile[data-id="dario"] em').textContent === 'P1', null, 4000), 'a racer somebody has is marked with their number');
   await byPlayer[1].press('Choose Bezos');

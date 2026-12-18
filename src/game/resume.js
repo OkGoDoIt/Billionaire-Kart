@@ -28,7 +28,7 @@ export function keepCup(app, raced) {
   const g = app.gp, f = app.flow, c = f.challenge;
   put({
     at: Date.now(), cup: g.cup.id, index: g.index, raced: !!raced, cc: g.cc, level: g.level, grid: g.grid, order: g.order, totals: g.totals, places: g.places,
-    racers: f.racers, devices: f.devices, names: f.racers.map((_, i) => app.playerName(i)),
+    racers: f.racers, devices: f.devices, handles: f.handles?.slice(0, f.racers.length), names: f.racers.map((_, i) => app.playerName(i)),
     ...(c?.mode === 'cup' && { challenge: { id: c.id, mode: c.mode, cup: c.cup, points: c.points, cc: c.cc } }),
   });
 }
@@ -55,7 +55,7 @@ export function keptCup() {
   // Parsing JSON can succeed even if a deeply nested extra field cannot be copied.
   let copy;
   try { copy = structuredClone(c); } catch { return null; }
-  return { ...copy, cup, tracks, next: n, level: ['easy', 'normal', 'hard'].includes(c.level) ? c.level : 'normal', devices: list(c.devices), names: list(c.names) };
+  return { ...copy, cup, tracks, next: n, level: ['easy', 'normal', 'hard'].includes(c.level) ? c.level : 'normal', handles: Array.isArray(c.handles) ? c.handles.slice(0, c.racers.length) : [], devices: list(c.devices), names: list(c.names) };
 }
 /** "Seed Round Cup · Race 3 of 4 · 2nd", in parts: { title, race, races, place }. place: the best local player's, once a race has been run. */
 export function cupNow(c = keptCup()) {

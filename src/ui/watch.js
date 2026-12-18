@@ -39,7 +39,7 @@ export class WatchPanel {
     this.card.classList.toggle('show', !!target);
     this.card.classList.toggle('solo', !state.switchable);
     if (target) {
-      const line = target.finished ? (target.time ? `${place(target.rank)} · ${fmtTime(target.time)}` : `Finished ${place(target.rank)}`) : `${place(target.rank)} · Lap ${target.lap}/${target.laps}`;
+      const line = target.finished ? (target.time ? fmtTime(target.time) : 'Finished') : `${place(target.rank)} · Lap ${target.lap}/${target.laps}`;
       const key = `${target.kart.slot}|${line}`;
       if (key !== this.cardKey || target.who !== this.cardDriver) {
         this.cardKey = key; this.cardDriver = target.who;
@@ -68,7 +68,8 @@ export class WatchPanel {
       // the moving parts, every frame: place, progress, lap, time
       rows.forEach((r, i) => {
         const li = this.list.children[i]; if (!li) return;
-        const rk = li.firstChild; if (rk.dataset.r !== String(r.rank)) { rk.dataset.r = r.rank; rk.textContent = r.rank; }
+        const rk = li.firstChild, rank = r.finished ? '–' : String(r.rank);
+        if (rk.dataset.r !== rank) { rk.dataset.r = rank; rk.textContent = rank; }
         if (r.finished) { const t = li.querySelector('.wa-time'), s = r.time ? fmtTime(r.time) : 'Home'; if (t && t.textContent !== s) t.textContent = s; }
         else {
           const bar = li.querySelector('.wa-bar i'), lap = li.querySelector('.wa-bar em');

@@ -301,6 +301,16 @@
 .wa-until { margin: calc(var(--u) * 1.2) 0 0 calc(var(--u) * 1); font: 700 max(11px, calc(var(--u) * 2.7))/1.2 var(--body); color: #fff; text-shadow: 0 1px 3px var(--ink); }
 .wa-until:empty { display: none; }
 .hud-compact .wa-board { width: calc(var(--u) * 64); }
+/* The online finish appears alongside the standings, including in the smallest split pane.
+   Leave the compact board's full width on the left and the map's on the right. */
+.hud.hud-after.hud-board .hud-banner.finish:is(.show, .out) {
+  --board-end: calc(var(--safe-l) + var(--hub-tl) + var(--edge) + 64 * var(--board-unit, var(--u)));
+  --room: calc(100cqw - var(--board-end) - var(--safe-r) - var(--hub-tr) - var(--edge) - var(--map-space, 30 * var(--u)));
+  left: calc(var(--board-end) + var(--room) / 2);
+  font-size: min(14 * var(--u), var(--room) / 4.8);
+}
+/* Grow into that space instead of starting at twice the size over the standings. */
+.hud-board .hud-banner.finish.show { animation-name: hud-banner; }
 /* On a wide screen the card sits between the board and the place, clear of every row and time. */
 @container (aspect-ratio >= 1) {
   .hud-board .wa-card {
@@ -317,6 +327,12 @@
 /* an upright pane is narrow and has height to spare: a larger board below the top lane, and a larger card above the place */
 @container (aspect-ratio < 1) {
   .wa-board, .wa-card { --u: min(1cqh, 0.9cqw); }
+  /* On a tall pane the larger board shares the width with the banner below the map. */
+  .hud-board .hud-banner.finish {
+    --board-unit: min(1cqh, 0.9cqw);
+    --map-space: 0px;
+    --banner-y: max(30%, calc(var(--edge) + var(--safe-t) + var(--hub-ty) + 47 * var(--u)));
+  }
   .wa-board { top: calc(var(--edge) + var(--safe-t) + var(--u) * 20); }
   .wa-card { bottom: calc(var(--edge) + var(--safe-b) + var(--u) * 14); max-width: calc(100cqw - var(--edge) * 2); }
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* No GPU needed. Watch actual three.js disposal events with Safari's bitmap copy failing or succeeding. */
 import assert from 'node:assert/strict';
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, Scene, Texture } from 'three';
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import { releaseCanvases } from '../src/render/canvasmem.js';
 import { KartView } from '../src/render/kartview.js';
 import { RaceView } from '../src/render/raceview.js';
@@ -77,5 +77,41 @@ for (const mode of ['reject', 'throw', 'ok']) {
   frame(0.1, 2); frame(0.2, 1); frame(1, 0);
   fx.add.emit({ x: 3, y: 0, z: 0 });
   frame(0.1, 1);
+}
+// Two karts taking the same line, as with online rivals about 100 ms apart at full speed.
+{
+  const karts = [0, 1].map(slot => ({
+    kart: { slot }, rig: { root: new Group() }, blob: new Group(), halo: new Group(),
+    pos: new Vector3(0, 0, -3 * slot), scale: 1, prepareTag() {},
+  }));
+  const [lead, rival] = karts;
+  const view = Object.assign(Object.create(RaceView.prototype), {
+    karts, race: {}, gfx: { width: 844, height: 390, renderHeight: 390 }, fx: { setViewport() {} },
+    viewOf: new Map(karts.map(k => [k.kart, k])),
+  });
+  const panes = karts.map(({ kart, pos }) => {
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 2.35, pos.z - 6.2);
+    return { camera, cam: { mode: 'chase', kart }, rect: [0, 0, 1, 1] };
+  });
+  const check = (pane, visible, why) => {
+    view._beforeView(pane);
+    assert.ok(lead.rig.root.visible, why);
+    assert.equal(rival.rig.root.visible, visible, why);
+    for (const o of [rival.blob, rival.halo]) assert.equal(pane.camera.layers.test(o.layers), visible, why);
+  };
+  const [first, second] = panes;
+  check(first, false, 'the trailing kart cannot cover the driver');
+  check(second, true, 'that rival is the driver in another pane');
+  rival.pos.x = 1; check(first, false, 'a little motion at the edge stays hidden across panes');
+  rival.pos.x = 2; check(first, true, 'pulling out to pass');
+  rival.pos.x = 1; check(first, true, 'a little motion back stays visible');
+  rival.pos.z = 0; check(first, true, 'side by side');
+  rival.pos.set(0, 0, 3); check(first, true, 'ahead');
+  first.cam.rear = true; first.camera.position.z = 6.2; check(first, true, 'rear view');
+  first.cam.rear = false; first.camera.position.z = -6.2;
+  rival.pos.set(0, 5, -3); check(first, true, 'higher road at a crossing');
+  rival.pos.y = 0; view.race.frozen = true; check(first, true, 'opening flyover and grid');
+  view.race.frozen = false; first.cam.mode = 'orbit'; check(first, true, 'finish orbit');
 }
 console.log('canvas-memory-check: ok');

@@ -46,6 +46,20 @@ function targetRing() {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _pickup = new THREE.Sphere();
 
+// A kart drafting 2–4 m back can hide the driver even outside the lens cutoff.
+// Look along the segment from the driver to the camera, allowing for hills and
+// jumps. A little extra room on exit keeps a weaving rival from flickering.
+function blocksDriver(camera, driver, rival, hidden) {
+  const p = driver.pos, q = rival.pos;
+  const dx = camera.x - p.x, dz = camera.z - p.z, x = q.x - p.x, z = q.z - p.z;
+  const t = (x * dx + z * dz) / (dx * dx + dz * dz);
+  if (!(t > (hidden ? 0.1 : 0.2) && t < 1)) return false;
+  const margin = hidden ? 0.25 : 0;
+  if ((x - t * dx) ** 2 + (z - t * dz) ** 2 > (0.9 * rival.scale + margin) ** 2) return false;
+  const y = lerp(p.y + 0.9 * driver.scale, camera.y, t);
+  return Math.abs(q.y + 0.9 * rival.scale - y) < 1.2 * rival.scale + margin;
+}
+
 /** Both kinds spin about their centers. Cull before making the rotation and instance matrix.
     Include the tiny offset of a geometry's bounding sphere from the pivot for every orientation. */
 function pickupRadius(mesh) {
@@ -253,9 +267,15 @@ export class RaceView {
     if (this.boxMesh) this._boxes(cam.position, lightFrustum);
     // a rival close enough to fill the screen (its hat or hair in the lens) is left out of this view
     const cp = v.camera.position, own = v.cam?.kart;
+    const driver = !this.race.frozen && !this.spectate && v.cam?.mode === 'chase' && !v.cam.rear && !own.finished && this.viewOf.get(own);
+    const hidden = v.hiddenKarts ??= new Uint8Array(this.karts.length);   // independent for every pane
     const pane = v.drawRect || v.rect;
     for (const kv of this.karts) {
-      kv.rig.root.visible = kv.kart === own || (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3;
+      const slot = kv.kart.slot;
+      hidden[slot] = driver && kv !== driver && blocksDriver(cp, driver, kv, hidden[slot]) ? 1 : 0;
+      kv.rig.root.visible = kv.kart === own || (!hidden[slot] && (kv.pos.x - cp.x) ** 2 + (kv.pos.y + 0.9 - cp.y) ** 2 + (kv.pos.z - cp.z) ** 2 > 7.3);
+      // Ground effects are outside the rig. Preserve the visibility state used by KartView.update.
+      kv.blob.layers.mask = kv.halo.layers.mask = kv.rig.root.visible ? 1 : 0;
       kv.prepareTag(v.camera, this.gfx.width * pane[2], this.gfx.height * pane[3]);
     }
   }

@@ -133,8 +133,16 @@ try {
   } catch (err) { fails.push('starting controls did not appear: ' + err.message.split('\n')[0]); }
   await page.waitForTimeout(1200); await shot('09-countdown');
   await page.waitForFunction('!BK.race.frozen', null, { timeout: 15000 });
-  if (!mobile) { await page.keyboard.down('KeyW'); await page.waitForTimeout(2500); await shot('10-driving'); await page.keyboard.down('KeyD'); await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(1300); await shot('11-drifting'); await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW'); }
-  else {
+  if (!mobile) {
+    await page.keyboard.down('KeyW');
+    // Check acceleration before we steer into the barrier. The speed after a
+    // blind right drift depends on exactly when the kart hits it.
+    await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('keyboard: holding W does not produce speed'));
+    await page.waitForTimeout(2500); await shot('10-driving');
+    await page.keyboard.down('KeyD'); await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(1300); await shot('11-drifting');
+    await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW');
+  } else {
     // touch: the right half is the pedal and the left half steers; nothing moves until the pedal is held
     const touch = (sel, type, id, x, y) => page.dispatchEvent(sel, type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true, cancelable: true });
     const vw = page.viewportSize(), T = 'BK.app.input.touch';
@@ -231,8 +239,6 @@ try {
     await touch('.tc-right', 'pointerdown', 1, vw.width * 0.8, vw.height * 0.6);
     await page.waitForFunction('BK.race.players[0].speed > 3', null, { timeout: 8000 }).catch(() => fails.push('touch: the kart did not accelerate after rotating'));
   }
-  const moved = await page.evaluate('BK.race.players[0].speed');
-  if (!(moved > 3)) fails.push(`player kart is not moving (speed ${moved})`);
   // every kart boosts at once: flames, speed lines, and bloom all on screen, and the picture must still be there
   await page.evaluate("for (const k of BK.race.karts) k.boost('pad', 1.2, 1.3)"); await page.waitForTimeout(450);
   const bright = await luma(); await shot('10b-boost');

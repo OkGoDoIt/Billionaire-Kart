@@ -91,7 +91,7 @@ What the edition does differently, all of it through `P.edition`:
 
 | | In the edition | Where |
 |---|---|---|
-| Play statistics | On, as everywhere else, with a switch: **Share play statistics** in Options. Nothing asks at launch. Off means nothing is recorded or sent, and the lasting id and anything unsent are gone. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
+| Play statistics | On, as everywhere else, with a switch: **Share diagnostics** in Options. Nothing asks at launch. Off means nothing is recorded or sent, and the lasting id and anything unsent are gone. | `src/core/tally.js` ([analytics.md](../analytics.md)) |
 | The note that this device has the game (`POST /api/app`) | Not sent. It exists for the website's Get the app sheet. | `src/game/app.js` |
 | Privacy policy and Support | Rows in Options. They open in the system's browser, never in the game. | `s_options` in `src/ui/menus.js` |
 | The picture of a shared result | Does not name the website | `src/ui/share.js` |

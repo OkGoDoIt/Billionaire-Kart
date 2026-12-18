@@ -930,8 +930,17 @@ export class Menus {
     /* the App Store's edition: the switch for play statistics, which starts on */
     const erase = (!A.session || A.attract) && h('button', { class: 'opt', 'data-f': true, hidden: !hasOnlineData(), onclick: () => this.open('erase') }, h('span', {}, 'My online data'), h('div', { class: 'opt-ctl' }, h('b', {}, 'Delete…')));
     const statsRow = () => {
-      const val = h('b', {}, sharing() ? 'On' : 'Off');
-      return h('button', { class: 'opt', 'data-f': true, 'aria-pressed': String(sharing()), onclick: e => { A.shareStatistics(!sharing()); if (erase) erase.hidden = !hasOnlineData(); e.currentTarget.setAttribute('aria-pressed', String(sharing())); val.textContent = sharing() ? 'On' : 'Off'; A.audio?.ui('move'); } }, h('span', {}, 'Share play statistics'), h('div', { class: 'opt-ctl' }, val));
+      const val = h('b');
+      const row = h('button', { class: 'opt', 'data-f': true, onclick: () => { A.shareStatistics(!sharing()); refresh(); A.audio?.ui('move'); } },
+        h('span', { class: 'diagnostics' }, 'Share diagnostics', h('small', {}, 'Play stats and crash reports help me fix bugs.')), h('div', { class: 'opt-ctl' }, val));
+      const refresh = () => {
+        if (erase) erase.hidden = !hasOnlineData();
+        row.setAttribute('aria-pressed', String(sharing()));
+        val.textContent = sharing() ? 'On' : 'Off';
+      };
+      refresh();
+      offs.push(P.on('statistics', refresh));
+      return row;
     };
     const store = P.edition === 'store';
     // the website's pages about the game, from inside an app, which has no address bar or footer to reach them by: opened in
@@ -963,7 +972,7 @@ export class Menus {
 
   /** Delete my online data: asks once, then says it is done. */
   s_erase() {
-    const A = this.app, title = h('h1', {}, 'Delete your online data?'), line = h('p', { role: 'status' }, 'Your online name, valuation, shared results, and play statistics will be gone for good. Trophies and best times stay on this device.');
+    const A = this.app, title = h('h1', {}, 'Delete your online data?'), line = h('p', { role: 'status' }, 'Your online name, valuation, shared results, and diagnostics will be gone for good. Trophies and best times stay on this device.');
     let busy = false;
     const no = this.btn('Cancel', () => this.back(), { def: true });
     const yes = this.btn('Delete my data', async () => {

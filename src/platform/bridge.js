@@ -27,7 +27,7 @@ const handlers = new Map();         // event name -> Set of functions
 /* Events that come before anything listens for them, kept and handed in order to the first listener: links while the game is
    still booting (src/platform/links.js starts once the title is up; contract amendment 10), and the name and the ways to
    invite of a game service that signs in before the player goes online (src/platform/rooms.js). */
-const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []]]);
+const kept = new Map([['link.open', []], ['identity.changed', []], ['invites.changed', []], ['statistics.changed', []]]);
 const KEPT_MAX = 32;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

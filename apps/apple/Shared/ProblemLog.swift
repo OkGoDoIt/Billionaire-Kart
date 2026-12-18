@@ -32,12 +32,14 @@ final class ProblemLog {
     /// What BKShell carries of this has changed.
     var onChange: () -> Void = {}
     private var waiting: DispatchWorkItem?
-    private var sending = false
+    private var sending: URLSessionDataTask?
+    private let allowed: () -> Bool
     /// The system's last word that memory is short.
     private var warnedAt: Date?
 
-    init(folder: URL, server: String, save: String? = nil,
+    init(folder: URL, server: String, save: String? = nil, allowed: @escaping () -> Bool = { true },
          disk: DispatchQueue = DispatchQueue(label: "com.okgodoit.billionairekart.problems"), facts: @escaping () -> [String: Any]) {
+        self.allowed = allowed
         self.disk = disk
         file = folder.appendingPathComponent("problems.json")
         run = folder.appendingPathComponent("run.json")
@@ -56,6 +58,7 @@ final class ProblemLog {
            let settings = object["settings"] as? [String: Any], settings["statistics"] as? Bool == false {
             share(false)
         }
+        if !allowed() { share(false) }
         lookBack()
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -91,7 +94,7 @@ final class ProblemLog {
     // MARK: the list
 
     func note(_ kind: String, _ details: [String: Any] = [:], at: Date? = Date(), id: String = UUID().uuidString) {
-        guard sharing, !pending.contains(where: { $0["id"] as? String == id }) else { return }
+        guard sharing, allowed(), !pending.contains(where: { $0["id"] as? String == id }) else { return }
         var p = details
         p["kind"] = kind
         p["id"] = id
@@ -119,7 +122,7 @@ final class ProblemLog {
     }
 
     private func keep(trail text: String) {
-        guard sharing || text.isEmpty else { return }
+        guard (sharing && allowed()) || text.isEmpty else { return }
         trail = text
         disk.async { [trailFile] in try? Data(text.utf8).write(to: trailFile, options: .atomic) }
         if lastTrail != nil {
@@ -137,7 +140,7 @@ final class ProblemLog {
     }
 
     func share(_ on: Bool) {
-        guard on != sharing else { return }
+        guard (!on || allowed()), on != sharing || (!on && (!pending.isEmpty || lastTrail != nil)) else { return }
         sharing = on
         if !on {
             onSharingOff?()
@@ -145,6 +148,7 @@ final class ProblemLog {
             keep(trail: "")
             disk.async { [run] in try? FileManager.default.removeItem(at: run) }
             waiting?.cancel()
+            sending?.cancel()
         }
         save()
         if !on { flush() }   // persist the switch before a subsequent launch can read the last run
@@ -178,7 +182,7 @@ final class ProblemLog {
 
     /// A large stack must never block or lose other reports. Send one at a time, dropping it from disk only on success.
     func send() {
-        guard sharing, !sending, let address else { return }
+        guard sharing, allowed(), sending == nil, let address else { return }
         taken(pending.filter { $0["away"] as? Bool == true }.compactMap { $0["id"] as? String })
         guard var d = pending.first(where: { $0["kind"] as? String != "exits" }), let id = d.removeValue(forKey: "id") as? String else { return }
         let now = ProblemLog.ms(Date()), ended = d["kind"] as? String == "page_ended"
@@ -195,19 +199,19 @@ final class ProblemLog {
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
         guard let body = try? JSONSerialization.data(withJSONObject: ["sent": now, "app": facts(), "list": [event]]) else { return }
         request.httpBody = body
-        sending = true
-        URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+        sending = URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.sending = false
+                self.sending = nil
                 BKLog.say("problem: sent without a page (\(status))")
                 if (200..<300).contains(status) {
                     self.taken([id])
                     self.send()
                 }
             }
-        }.resume()
+        }
+        sending?.resume()
     }
 
     /// The page's words.

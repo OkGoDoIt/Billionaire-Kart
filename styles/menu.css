@@ -321,6 +321,8 @@
   background: var(--surface); border-radius: calc(var(--u) * 1.4); box-shadow: var(--lift); cursor: pointer;
 }
 .opt > span { min-width: 0; }
+.opt .diagnostics { text-align: left; }
+.opt .diagnostics small { display: block; color: var(--muted); font-size: max(12px, .82em); font-weight: 500; }
 .opt-ctl { display: flex; align-items: center; gap: .55em; }
 .opt-ctl b { color: var(--gold); }
 .opt-ctl button {

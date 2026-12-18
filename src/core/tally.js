@@ -7,7 +7,7 @@
    offline) it does nothing or waits. Unsent events are kept in localStorage and go out on a later visit; the
    server ignores anything it has already stored.
 
-   In the App Store's edition the player can turn it off: Share play statistics in Options (docs/analytics.md, "The App
+   In the App Store's edition the player can turn it off: Share diagnostics in Options (docs/analytics.md, "The App
    Store's edition"). Off means nothing is recorded, kept, or sent, and the id is forgotten.
 
    What went wrong does not wait for the next batch: a crash of the page before this one, a script error, a lost picture,
@@ -139,7 +139,7 @@ function deviceChanged(before, after) {
 /** Whether the player has a switch for statistics: in the App Store's edition, where they are on until it is used. */
 export const mayChoose = P.edition === 'store';
 let declined = false, listening = false;
-let inFlight = null, eraseOnly = null;
+let inFlight = null, sendingController = null, eraseOnly = null;
 try { declined = mayChoose && localStorage.getItem(CHOICE) === '0'; } catch { /* no storage: the switch lasts as long as the page */ }
 /** Whether statistics are shared, as the player left the switch. */
 export const sharing = () => !declined;
@@ -148,13 +148,14 @@ export function share(yes) {
   if (!mayChoose || yes === sharing()) return;
   // Off clears all stored IDs immediately. Keep only the ability to delete the previous
   // visit during this page's lifetime. It is never used to send statistics or to resume.
-  eraseOnly = yes ? null : ctx?.visitor;
+  eraseOnly = yes ? null : visitorToErase();
   declined = !yes;
   try { if (yes) localStorage.removeItem(CHOICE); else localStorage.setItem(CHOICE, '0'); } catch { /* as above */ }
   try { if (yes) start(); else forget(); } catch { on = false; }
 }
 /** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
 function forget() {
+  sendingController?.abort();
   on = false; ctx = null; queue = []; older.length = 0;
   seq = active = 0; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
   P.shareProblems(false);
@@ -416,9 +417,10 @@ async function flush() {
     lastSend = now();
     let status = 0;
     const stop = new AbortController(), timeout = setTimeout(() => stop.abort(), 15000);
+    sendingController = stop;
     try { inFlight = send(body, stop.signal); status = (await inFlight).status; }
     catch { /* offline, or the page is going away: everything is kept */ }
-    finally { inFlight = null; clearTimeout(timeout); }
+    finally { sendingController = null; inFlight = null; clearTimeout(timeout); }
     if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
     // The tally answers 204. A captive portal can return a 200 login page instead.
     const taken = P.native ? status === 204 : status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
@@ -530,3 +532,26 @@ export function savedChoice(enabled) {
   if (!on) { try { start(); } catch { on = false; } }
 }
 if (!mayChoose || P.mode !== 'bundled') savedChoice();
+
+/** The game and the standalone phone controller both reconcile the save before starting a visit.
+    A choice in iOS Settings wins over both older copies. Until one exists, honor either legacy opt-out. */
+export function bindStatistics(save, enabled) {
+  if (!P.has('statistics')) return savedChoice(save.settings.statistics);
+  let initial = P.statistics;
+  let ready = false;
+  P.on('statistics', ({ on }) => {
+    if (typeof on !== 'boolean') return;
+    if (!ready) { initial = on; return; }   // latest change delivered during page load
+    if (on === sharing()) return;
+    share(on);
+    save.set('statistics', on);
+    if (on) enabled?.();
+  });
+  const yes = initial ?? (sharing() && save.settings.statistics !== false);
+  if (initial == null && !yes) P.setStatistics(false, true);
+  if (!yes) eraseOnly = visitorToErase();
+  share(yes);
+  if (!on) savedChoice(yes);
+  if (save.settings.statistics !== yes && (initial != null || !yes)) save.set('statistics', yes);
+  ready = true;
+}

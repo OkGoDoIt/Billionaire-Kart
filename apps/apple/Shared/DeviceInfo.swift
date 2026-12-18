@@ -76,6 +76,15 @@ import CoreTelephony
         }
     }
 
+    func forgetExit() {
+        queue.async {
+            self.lastExit = nil
+            self.account = nil
+            self.changes.page(nil)
+            try? FileManager.default.removeItem(at: self.note)
+        }
+    }
+
     private func takeNote() -> [String: Any]? {
         guard let data = try? Data(contentsOf: note) else { return nil }
         try? FileManager.default.removeItem(at: note)

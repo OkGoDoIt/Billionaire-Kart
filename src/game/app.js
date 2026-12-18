@@ -16,7 +16,7 @@ import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { CUPS, cupTracks, GP_POINTS, cupStars, cupOrder } from '../content/cups.js';
 import { makeRng } from '../core/util.js';
-import { track, context, whenLeaving, share, savedChoice, controller } from '../core/tally.js';
+import { track, context, whenLeaving, share, bindStatistics, controller } from '../core/tally.js';
 import { step } from '../core/flight.js';
 import { watchPicture, watchOnline } from './troubles.js';
 import { hasServer, api, goQuery, freshFiles, lastMove, keptAt, roomOf } from '../core/server.js';
@@ -41,7 +41,7 @@ export class App {
   constructor(canvas, ui, { quality = null } = {}) {
     this.ui = ui; this.save = new Save();
     // the App Store's edition: the save, which the app keeps, remembers that statistics are off even if the web view's storage was emptied
-    savedChoice(this.save.settings.statistics);
+    bindStatistics(this.save, () => this._describeVisit());
     const q = quality || (this.save.settings.quality === 'auto' ? detectQuality() : this.save.settings.quality);
     this.gfx = new Gfx(canvas, { quality: q });
     // automatic quality: a device that cannot hold its frame rate even at the smallest picture drops a tier
@@ -126,8 +126,8 @@ export class App {
     this.menus.reset('main'); this.goOnline({ room, back: true });
   }
 
-  /** Share play statistics, the App Store edition's switch in Options (src/core/tally.js). */
-  shareStatistics(on) { this.save.set('statistics', on); share(on); if (on) this._describeVisit(); }
+  /** Share diagnostics, the App Store edition's switch in Options (src/core/tally.js). */
+  shareStatistics(on) { P.setStatistics(on); this.save.set('statistics', on); share(on); if (on) this._describeVisit(); }
 
   /** What the tally (src/core/tally.js) knows about this visit beyond the browser's own facts: how the game is
       installed, the picture it is drawing, and how far the save has come. */

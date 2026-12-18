@@ -82,12 +82,37 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 .items h3 { font-size: 21px; line-height: 1.05; color: color-mix(in srgb, var(--lit, var(--paper)) 80%, white); }
 .items p { font-size: 15px; line-height: 1.36; margin-top: 6px; opacity: 0.9; text-wrap: balance; }
 .items a { display: block; position: relative; color: inherit; text-decoration: none; border-radius: 12px; }
-.item-tip {
-  position: absolute; z-index: 5; top: 100%; width: min(280px, 100vw - 32px); padding: 14px 18px;
-  border: 2px solid var(--rim); border-radius: 18px; background: var(--panel); box-shadow: 0 6px 0 #060b2180;
-  color: var(--mint); font-size: 17px; line-height: 1.35; text-wrap: balance;
+/* Keep the art pinned to its cell as the gold frame opens around it. */
+.items li { position: relative; }
+.items .item-card {
+  position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center;
+  width: max(100%, clamp(218px, 100% + 68px, 242px)); padding: 30px 14px 14px;
+  border: 4px solid var(--gold); border-radius: 24px;
+  background:
+    radial-gradient(ellipse 110% 174px at calc(50% + var(--shift)) calc(var(--rays) - 80px), color-mix(in srgb, var(--color) 78%, var(--ray)), transparent),
+    linear-gradient(155deg, var(--color), color-mix(in srgb, var(--color) 38%, #0b081d) 56%, color-mix(in srgb, var(--color) 19%, #0b081d));
+  box-shadow: inset 0 0 0 3px #101933, inset 0 0 0 4px #ffffff45, 0 0 0 3px var(--ink), 0 9px 0 #060b2199, 0 14px 30px #050b26aa;
 }
-.item-tip.above { top: auto; bottom: 100%; }
+.item-card::before {
+  content: ""; position: absolute; inset: 4px; border-radius: 16px; z-index: -1;
+  background: repeating-conic-gradient(from 12deg at calc(50% + var(--shift)) var(--rays), var(--ray) 0 10deg, transparent 10deg 20deg);
+  opacity: .34; mask-image: linear-gradient(black, transparent calc(var(--rays) + 92px));
+}
+/* Keep white text legible over the bright end of the rays on low rows. */
+.item-card.above::after {
+  content: ""; position: absolute; inset: 4px; z-index: -1; border-radius: 16px;
+  background: linear-gradient(#090c22b8 calc(var(--rays) - 106px), transparent calc(var(--rays) - 60px));
+}
+.item-card .pickup { left: var(--shift); flex: none; width: var(--size); }
+.items .item-card h3 { color: var(--gold); font-size: 24px; text-shadow: 0 3px 0 var(--ink); }
+.items .item-card p { margin-top: 4px; color: var(--paper); }
+.item-card .item-tip {
+  align-self: stretch; border-top: 2px solid var(--gold); margin-top: 10px; padding: 10px 2px 2px;
+  font-size: 16px; line-height: 1.3; text-wrap: balance;
+}
+.item-card.above .item-tip {
+  order: -1; margin: -14px 0 28px; border-top: 0; border-bottom: 2px solid var(--gold); padding: 0 2px 10px;
+}
 .pickup {
   position: relative; isolation: isolate; display: block; width: min(100%, 132px); aspect-ratio: 1;
   margin: 0 auto 11px; padding: 0; cursor: pointer; border-radius: 50%; border: 4px solid var(--lit, #fff);
@@ -95,19 +120,21 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 }
 .pickup span { display: block; overflow: hidden; border-radius: inherit; }
 .pickup img { display: block; width: 100%; height: auto; border-radius: 50%; }
-.items [data-item="golden"] { --move: trophy; }
-.items [data-item="leak"] { --power: var(--sky); --move: drip; }
-.items [data-item="subpoena"] { --power: var(--hot); --move: ricochet; }
-.items [data-item="tweet"] { --power: var(--sky); --move: swoop; }
-.items [data-item="antitrust"] { --move: dive; }
-.items [data-item="star"] { --move: twinkle; }
-.items [data-item="crash"] { --power: var(--hot); --move: shake; }
-.items [data-item="pr"] { --move: honk; }
-.items [data-item="pinkslip"] { --power: var(--hot); --move: shake; }
-.items [data-item="smear"] { --power: var(--muted); --move: splat; }
-.items [data-item="insider"] { --power: var(--sky); --move: vanish; }
-.items [data-item="bailout"] { --power: var(--mint); --move: roll; }
-.items [data-item="dividend"] { --move: coin-flip; }
+/* Each card pairs a background and a ray color, independent of the icon glow. */
+.items [data-item="boost"] { --color: #00ae6f; --ray: #b4ff76; }
+.items [data-item="golden"] { --color: #e67d0d; --ray: #ffea61; --move: trophy; }
+.items [data-item="leak"] { --color: #009bad; --ray: #73ffe5; --power: var(--sky); --move: drip; }
+.items [data-item="subpoena"] { --color: #d23830; --ray: #ffab63; --power: var(--hot); --move: ricochet; }
+.items [data-item="tweet"] { --color: #008dc5; --ray: #76faff; --power: var(--sky); --move: swoop; }
+.items [data-item="antitrust"] { --color: #8e4be4; --ray: #e6a5ff; --move: dive; }
+.items [data-item="star"] { --color: #d345ab; --ray: #ffb3dc; --move: twinkle; }
+.items [data-item="crash"] { --color: #e64a19; --ray: #ffce56; --power: var(--hot); --move: shake; }
+.items [data-item="pr"] { --color: #674bda; --ray: #a9b4ff; --move: honk; }
+.items [data-item="pinkslip"] { --color: #dc265c; --ray: #ffae92; --power: var(--hot); --move: shake; }
+.items [data-item="smear"] { --color: #5741a9; --ray: #c592ff; --power: var(--muted); --move: splat; }
+.items [data-item="insider"] { --color: #a453c8; --ray: #ffbdfe; --power: var(--sky); --move: vanish; }
+.items [data-item="bailout"] { --color: #00af98; --ray: #77ffbf; --power: var(--mint); --move: roll; }
+.items [data-item="dividend"] { --color: #c58b11; --ray: #fff088; --move: coin-flip; }
 
 .items li:is(.firing, :has(:focus-visible)) { --lit: var(--power); }
 @media (hover: hover) {

@@ -6,7 +6,11 @@ Choose **Quick Race** for one track or **Grand Prix** for a four-race cup. If so
 
 ## Start on your own
 
-You can drive all the way to the finish without opening a room. Skip **Add players** and the game assumes one driver. The game remembers your last racer, engine class, and AI difficulty.
+You can open **Add players** and still race solo. When you choose a track, replay one, or start a cup with no other players or spectators, the race runs on your device. Double-tap the flyover to skip it, pause or restart at any time, and keep your results on this device. Your invitation stays open.
+
+If someone follows the link while you’re racing, you’ll see their name on screen. Friends can choose racers and see your lap and whether you’ve paused. Finish the race, or pause and choose **Quit & join friends** to go straight to the group. Quitting leaves the unfinished race out of your records.
+
+The game remembers your last racer, engine class, and AI difficulty.
 
 ### Quick Race
 
@@ -83,7 +87,9 @@ Scan the QR code, follow the link, or choose **Join a race** and enter the code.
 | Scan a computer, tablet, or TV with your phone | The phone becomes your controller and your kart appears on the screen you scanned. If that screen fills up or disappears, you race on your phone. |
 | Scan from a tablet or computer | Drive on that device. You can then add local controls or share its screen with friends. |
 | Join on a TV without driving controls | Use the TV as a display for other drivers. It takes no kart, even when all eight racing places are taken. |
-| Join a race in progress, a full grid, or a cup with no spare AI kart | You go straight to watching. Choose **Join as racer** in the lobby or **Race next** at results when a place opens. You’ll drive on your own screen. |
+| Join a friend’s solo race | Pick a racer in **Next race** while your friend finishes. You’ll see the track and lap. |
+| Follow an invitation during a multiplayer race | Watch live. You’ll get a kart at the finish if there’s room. |
+| Join a full grid or a cup with no spare AI kart | Watch until a place opens. Choose **Join as racer** in the lobby or **Race next** at results. |
 
 **Change screen** lets you move your kart while keeping your controls. Choose **This device** or a named display with space. Each display shows who is sharing it and how many of the four places are occupied. If others are using your screen, they’ll need to move first. To free your own kart while they continue, open your card and choose **Use as display only**.
 
@@ -133,7 +139,7 @@ Only count screens with a driver’s view. Four people on one TV with four phone
 
 - **Next race** keeps the room, racers, and controls together. In Quick Race it goes directly to the shared picker or vote. One person can advance the group. With a single racing display, [Replay track](../screenshots/private-play/desktop-replay.png) repeats the same course. In this example the iPad driver left, so the four remaining drivers can replay immediately.
 - **Players** reopens the invitation so someone can join or watch. From a solo Quick Race, use **Add players**. Choose **Change racer** or **Race rules** to adjust the next round without rebuilding the group.
-- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. A solo cup does not open a new private room midway through the cup. When you resume a local cup, each returning driver keeps their saved private name, even if someone else sits out.
+- **Grand Prix** advances to the next course, then **See final standings** after race four. In a shared cup, joining between races means taking an available AI kart with the points it already earned. With no available kart, watch until the next event. If friends joined a solo cup’s waiting room, choose **Race together** between courses. **Continue cup** on the main menu brings you back to your saved solo standings later. When you resume a local cup, each returning driver keeps their saved private name, even if someone else sits out.
 
 ## All 52 ways to divide the drivers
 

@@ -781,8 +781,8 @@ export class Menus {
         A.save.data.last.track = t.id; A.save.write();
         const r = privateRoom(A);
         if (r) {
-          if (r.phase === 'track') A.online.conn.send({ t:'track', pick:'shared', id:t.id });
-          else { A.online.pendingTrack = t.id; A.online.conn.send({ t:'start' }); }
+          if (r.phase === 'track') A.online.startPrivate({ t:'track', pick:'shared', id:t.id });
+          else { A.online.pendingTrack = t.id; A.online.startPrivate({ t:'start' }); }
         } else A.startSingle(t.id);
         return;
       }
@@ -806,9 +806,9 @@ export class Menus {
     let starting = false;
     const resume = r => {
       if (!friends || !r) return;
-      if (r.phase === 'lobby' && !starting && roomPeople(A).length) {
+      if (r.phase === 'lobby' && !A.online.solo && !starting && roomPeople(A).length) {
         starting = true;
-        A.online.conn.send({ t:'start' });
+        A.online.startPrivate({ t:'start' });
       }
       refreshPeople(this, el);
     };
@@ -818,14 +818,21 @@ export class Menus {
   /* ---------- pause ---------- */
   s_pause() {
     const A = this.app, lost = A.padNotice();
+    const together = A.online?.solo && this.btn('Quit & join friends', () => A.online.playTogether());
+    const onWaiting = together ? () => {
+      together.hidden = !A.online.friendsWaiting();
+      if (together.hidden && this.focusEl === together) this.focus(el.querySelector('[data-default]'), false);
+    } : undefined;
     // A controller that dropped out says whose it was (#353); Resume stays, for anyone who wants to race on without it.
     const el = h('div', {}, h('div', { class: 'panel narrow' + (lost ? ' notice' : '') },
       lost ? [h('h1', {}, lost[0]), h('p', { class: 'turn-sub' }, lost[1]), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })]
         : [h('h1', {}, 'Paused'), this.btn('Resume', () => A.resume(), { cls: 'go', def: true })],
+      together,
       // solo play: a rescue for the player whose controls have no rescue button (touch); split screen has one per device
       A.canRescue() && this.btn('Rescue kart', () => { A.resume(); A.rescue(0); }),
       this.btn('Restart race', () => A.restartRace()), !A.flow.privatePlay && A.canAddPhone() && this.btn('Join with a phone', () => this.open('phones')), this.btn('How to play', () => this.open('howto')), this.btn('Options', () => this.open('options')), this.btn('Quit to menu', () => A.quitToMenu(), { cls: 'danger' })));
-    return { el, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };
+    onWaiting?.();
+    return { el, onWaiting, onBack: () => { A.resume(); return false; }, onAction: a => { if (a === 'pause') { A.resume(); return true; } } };
   }
 
   /* ---------- flick to trick: asked once on an iPhone or iPad, before the first touch race ---------- */
@@ -837,7 +844,13 @@ export class Menus {
       h('p', { class: 'turn-sub' }, `Flick your ${handheldWord()} as you leave a ramp to do a trick for a boost.`),
       this.btn('Turn on', () => A.answerFlick(true, go), { def: true, cls: 'go' }),
       this.btn('Not now', () => A.answerFlick(false, go))));
-    return { el };
+    return { el, onBack: () => {
+      if (!A.online?.solo) return;
+      A.online.finishSolo();
+      this.reset(A.flow.cup ? 'setup' : 'tracks');
+      this.stack.push({ name:'main', params:{} });
+      return false;
+    } };
   }
 
   /** A friend's challenge was raced. Its own method, as the results screens have a `track` of their own: the race's. */
@@ -913,10 +926,10 @@ export class Menus {
     const privateResult = !gp && !trialCc && A.flow?.privatePlay;
     if (privateResult) {
       const next = this.btn('Next race', () => {
-        if (privateRoom(A)) A.online.conn.send({ t:'start' }); else A.backToTracks();
+        if (privateRoom(A)) A.online.startPrivate({ t:'start' }); else A.backToTracks();
       }, {cls:'go',def:true,command:'next'});
       const replay = this.btn('Replay track', () => {
-        if (privateRoom(A)) { A.online.pendingTrack = track.id; A.online.conn.send({ t:'start' }); }
+        if (privateRoom(A)) { A.online.pendingTrack = track.id; A.online.startPrivate({ t:'start' }); }
         else A.startSingle(track.id);
       }, { command:'again' });
       const share = buttons.filter(b => b?.classList.contains('share'));
@@ -925,6 +938,20 @@ export class Menus {
         else chooseMember(this, A.online?.mine());
       }, {command:'racers'}), this.btn('Race rules', () => this.open('setup',{edit:true}), {command:'rules'}), ...share, leave);
     }
+    // Keep the solo standings available under Continue cup when friends arrive.
+    const together = gp && !gp.last && A.online?.solo && this.btn('Race together', () => A.online.playTogether(), { cls:'go' });
+    const next = buttons[0];
+    if (together) buttons.unshift(together);
+    const onWaiting = together ? () => {
+      const waiting = A.online.friendsWaiting();
+      together.hidden = !waiting;
+      together.toggleAttribute('data-default', waiting);
+      next.toggleAttribute('data-default', !waiting);
+      next.classList.toggle('go', !waiting);
+      next.querySelector('.btn-label').textContent = waiting ? 'Continue cup' : 'Next race';
+      if (!waiting && this.focusEl === together) this.focus(next, false);
+    } : undefined;
+    onWaiting?.();
     const many = buttons.length > 5 ? ' five six' : buttons.length > 4 ? ' five' : '';
     // racing a friend's challenge: how this run did against it
     const vs = me && verdict(A.flow?.challenge, { mode: trialCc ? 'trial' : 'race', trackId: track.id, time: me.time, estimated: me.estimated });
@@ -977,7 +1004,7 @@ export class Menus {
     // framed in whatever space the panel leaves — the deleted podium screen's arrangement.
     return head
       ? { el, leaveBy, onRoom, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } }
-      : { el, leaveBy, onRoom, onLayout: () => fitNames(el) };
+      : { el, leaveBy, onRoom, onWaiting, onLayout: () => fitNames(el) };
   }
 
   s_cupResults({ cup, standings, playerRanks, stars }) {
@@ -987,6 +1014,9 @@ export class Menus {
     if (vs?.beat) A.services?.challengeBeaten();
     this.challengeRaced(vs);
     const share = this.cupShare(cup, standings, best), leave = this.btn('Main menu', () => A.quitToMenu(), { command: 'main' });
+    const replay = this.btn('Replay cup', () => A.online?.friendsWaiting() ? A.online.playTogether() : A.restartCup(), { def: true, command: 'replayCup' });
+    const onWaiting = () => { replay.querySelector('.btn-label').textContent = A.online?.friendsWaiting() ? 'Race together' : 'Replay cup'; };
+    onWaiting();
     const called = s => A.playerName(A.flow.racers.indexOf(s.racer.id));   // who raced as this one
     const head = best === 1 ? 'Champion!' : best === 2 ? 'Second place' : best === 3 ? 'Third place' : `${best}${ordinalSuffix(best)} place`;
     const el = h('div', {}, h('div', { class: 'panel cupres' },
@@ -995,8 +1025,8 @@ export class Menus {
       h('div', { class: 'res-table final' }, standings.map((s, i) => h('div', { class: 'res-row' + (s.isPlayer ? ' me' : ''), style: `--d:${i * 60}ms;--rc:${hex(s.racer.color)}` }, h('b', { class: 'res-rank' }, String(i + 1)), h('img', { src: s.racer.portrait, alt: '' }), h('span', { class: 'res-name' }, s.racer.name, s.isPlayer && called(s) && h('em', {}, called(s))), h('span', { class: 'res-total' }, String(s.points))))),
       // four equal exits: after a whole cup, no one of them is the obvious next step
       // five with an app's Save picture; three on a TV, which has no Share (Main menu then spans the second row)
-      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, this.btn('Replay cup', () => A.restartCup(), { def: true, command: 'replayCup' }), share, this.btn('Change racer', () => A.backToRacers(), { command: 'racers' }), leave)));
-    return { el, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
+      h('div', { class: 'foot' + (share?.length > 2 ? ' five six' : share?.length > 1 ? ' five' : share?.length === 0 ? ' three' : '') }, replay, share, this.btn('Change racer', () => A.backToRacers(), { command: 'racers' }), leave)));
+    return { el, onWaiting, leaveBy: { button: leave, ask: true }, stage: true, onLayout: () => { fitNames(el); A.showroom?.setStage(freeRect(el.firstElementChild, A.gfx)); } };
   }
 
   /* ---------- options ---------- */

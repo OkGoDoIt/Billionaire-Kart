@@ -579,6 +579,11 @@ export class App {
       return;
     }
     if (!(P.multiplayerRestricted || P.communicationRestricted)) return;
+    if (online.solo) {
+      online.exit();
+      this.menus.refreshLocalNames();
+      return;
+    }
     const racing = online.inRace() || !!online.room && this._racing;
     online.exit();
     if (racing) online.toScene(() => this.menus.reset('main'));
@@ -657,6 +662,8 @@ export class App {
   _gpRace() {
     const g = this.gp;
     keepCup(this, false); this.onShortcuts?.();
+    if (this.online?.solo && this.online.room.solo?.trackId !== g.tracks[g.index])
+      this.online.conn.send({ t:'soloTrack', id:g.tracks[g.index] });
     this._race({ trackId: g.tracks[g.index], cc: g.cc, level: g.level, players: this._players(), grid: g.grid, order: g.order, mode: 'race' }, `${g.cup.name} · Race ${g.index + 1} of ${g.tracks.length}`);
   }
   /** Go on with the cup that was under way when the game was closed or left (src/game/resume.js): the standings as they
@@ -708,8 +715,11 @@ export class App {
     clearTimeout(slow);
     if (this._waitingFor !== waiting) return;
     this._waitingFor = null; this._note(null);
+    if (ok && this.menus.screen === from) return start();
+    // Cancelling a first download releases the lobby. Between courses the
+    // standings still own it, so a retry can safely continue the same cup.
+    if (this.online?.solo && !this.gp) this.online.finishSolo();
     if (this.menus.screen !== from) return;
-    if (ok) return start();
     this.menuNotice('The track didn’t load. Check your connection, then try again.');
   }
   /** A retry may clear its own message early, without erasing a newer one. */
@@ -746,6 +756,7 @@ export class App {
         return new RaceSession(this, config);
       });
       if (!session) return;
+      if (this.online?.solo) this.online.soloStatus();
       const def = TRACK_BY_ID[config.trackId];
       const card = this.trackCard = el('div', 'track-card');
       card.innerHTML = `${cupLine ? `<div class="cup-line">${cupLine}</div>` : ''}<h1>${def.name}</h1><p>${def.tagline || ''}</p>`;
@@ -772,7 +783,16 @@ export class App {
   restartCup() { const g = this.gp; if (g) { this.input.phones?.lineup(); this.startCup(g.cup, g.grid); } }
   /** Out of a race, its results, or a cup. A cup with a race behind it can be gone on with later (Continue cup). */
   _leave() { if (this.gp && !this.gp.index && !keptCup()?.raced) dropCup(); this.gp = null; this.flow.raced = false; this.input.phones?.settle(); this.onShortcuts?.(); }
-  backToRacers() { this._leave(); this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('racers', { player: 0 }); return up; }); }
+  backToRacers() {
+    this._leave(); this._wake(false); this._lockLandscape(false);
+    this.transition(() => {
+      const up = this._attract();
+      this.online?.finishSolo();
+      this.menus.reset('racers', { player: 0 });
+      this.menus.stack.push({ name:'main', params:{} });
+      return up;
+    });
+  }
   backToTracks() { if (P.native) this._wake(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.menus.open('tracks'); return up; }); }
   quitToMenu() { this._leave(); this._wake(false); this._lockLandscape(false); this.transition(() => { const up = this._attract(); this.menus.reset('main'); this.audio?.music?.('menu'); return up; }); }
 
@@ -810,6 +830,7 @@ export class App {
       g.order = results.map(r => r.racer.id);
       gp = { totals: g.totals, index: g.index, count: g.tracks.length, last: g.index === g.tracks.length - 1 };
       keepCup(this, true); this.onShortcuts?.();
+      if (this.online?.solo) this.online.soloStatus();
     }
     for (const h of session.huds) h.setVisible(false);
     session.touch?.setVisible(false); this._lockLandscape(false);
@@ -833,6 +854,8 @@ export class App {
       this.showroom = new Showroom(this.gfx);
       this.showroom.setPodium(top3.map(r => r.racer));
       this.menus.reset('results', { results, gp: null, track, records, best });
+      // Let guests advance only once a late podium wipe can't steal their picker.
+      this.online?.finishSolo();
     });
   }
   /** The cup's standings, best first, ties settled by countback (cupOrder). */

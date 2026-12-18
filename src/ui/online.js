@@ -11,6 +11,7 @@ import { RACERS, RACER_BY_ID } from '../content/racers.js';
 import { TRACKS, TRACK_BY_ID, trackReady, loadTrack } from '../content/tracks.js';
 import { CUPS, CUP_BY_ID, cupOrder } from '../content/cups.js';
 import { CLASSES } from '../race/kart.js';
+import { forgetRoom } from '../game/resume.js';
 import { RaceSession } from '../game/session.js';
 import { itemIcon } from './hud.js';
 import { fmtTime } from '../core/util.js';
@@ -21,7 +22,7 @@ import { tierOf, fmtMoney, fmtMoneyChange } from '../content/valuation.js';
 import { ROOM_LETTERS as CODE_LETTERS, ROOM_RE } from './install.js';
 import { track, onCodesChanged } from '../core/tally.js';
 import { roomName } from './room-name.js';
-import { syncLocal, localNickname, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople } from './private.js';
+import { syncLocal, localNickname, addLocalSeat, privateRules, roomKind, multiScreen, drivers, localSeat, driverTag, refreshPeople, waitingStatus } from './private.js';
 import { directSeat, noSeat, screenChoices, privateFinish, voteProgress } from './private-guest.js';
 import { cameraHelp } from './camera-access.js';
 import { hasCamera, readInvitation, scanQR } from './qr-scanner.js';
@@ -285,7 +286,8 @@ export class Online {
     this.leaving = false;
     this.asked = null;
     this.pendingSeat = directSeat(this, room, this.hint);
-    if (this.pendingSeat) this.conn.send(this.pendingSeat);
+    if (this.pendingSeat?.queue) this.watch(room.code, this.pendingSeat);
+    else if (this.pendingSeat) this.conn.send(this.pendingSeat);
     else this._watchInstead(room.code);
   }
   _watchInstead(code) {
@@ -335,6 +337,11 @@ export class Online {
       if (conn !== this.conn) return;
       this.route(m.room);
       if (m.waitingForUpdate) this.app.menuNotice('Another player is updating. Try again shortly.');
+    });
+    conn.on('solo', m => {
+      if (conn !== this.conn || this.room?.code !== m.code || !this.alone() || this.solo) return;
+      this.solo = true;
+      this.startSolo(m.trackId);
     });
     conn.on('preview', m => { if (conn===this.conn) this._joinInvitation(m.room); });
     conn.on('nearHost', m => { if (conn===this.conn) this.near.host(m); });
@@ -401,6 +408,11 @@ export class Online {
       (Try again, Back), from wherever online the player is. The same when this player has come in somewhere else ('elsewhere'). A stale attempt (the player left, or tried again) is ignored. */
   unreachable(attempt = this.attempt, state = 'failed') {
     if (attempt !== this.attempt) return;
+    if (this.solo) return this.exit();
+    if (state === 'failed' && this.alone() && this.menus.screen?.spec.name === 'onlineTrack') {
+      this.exit();
+      return this.startSolo();
+    }
     track('online_connect', { ok: false, was: this.state, why: state === 'failed' ? undefined : state, in_room: !!this.room, racing: this.inRace() });
     this.attempt++; clearTimeout(this.welcomeTimer); clearTimeout(this.goneTimer);
     const racing = this.inRace(), onScreen = /^online/.test(this.menus.screen?.spec.name || '');
@@ -457,7 +469,11 @@ export class Online {
     else if (updated && this.menus.screen?.spec.name === 'online') this.refreshHub();
     if (this.waitingForGroup) { this._createGroup(); return; }
     if (this._carryOn()) return;
-    if (this.room?.watching) { this.watch(this.room.code); return; }
+    if (this.room?.watching) {
+      if (this.room.queued && this.queuedSeat) conn.send(this.queuedSeat);
+      else this.watch(this.room.code);
+      return;
+    }
     // back after a drop: the server sends our room straight away if we still have a seat
     if (!first && this.room && !this.leaving) {
       clearTimeout(this.lostTimer);
@@ -468,6 +484,7 @@ export class Online {
       (and, in route, our name). The answer is the room, or the error that says it has closed. */
   _rejoin() {
     const { code, public: strangers } = this.room, racer = this.mine()?.racer;
+    if (this.solo) return this.exit(); // the reservation expired while we were offline
     if (strangers) { this.roomClosed(); return; }
     this.nameSentFor = null;
     if (this.room.unified) { this.preview(code); return; }
@@ -486,6 +503,10 @@ export class Online {
   }
 
   _err(code) {
+    if (this.solo) {
+      if (code === 'no_room' || code === 'version') this.exit();
+      return;
+    }
     const s = this.menus.screen;
     if (this.openingGroup && !this.room) {
       this.openingGroup = false;
@@ -504,6 +525,10 @@ export class Online {
     }
     const seat = this.pendingSeat;
     if (seat) {
+      if (code === 'racing' && seat.t === 'join') {
+        this.watch(seat.code, { ...seat, t:'watch', queue:true });
+        return;
+      }
       // A display can fill or disappear after the lookup. Retry only once, on this device.
       if (code === 'screen' && seat.screen !== 'own') {
         this.pendingSeat = { ...seat, screen: 'own' };
@@ -574,6 +599,7 @@ export class Online {
       seat waits, and the move is called off if it has no point any more (_stay). Told again about the version this page
       was loaded to get, it stops and says so, so it can never go round in circles. */
   async _old(race, at = null, watch = null) {
+    if (this.solo) return this.exit();
     if (this.updating) {
       if (!this.move || this.move.race === race) return;
       this._stay();   // another version than a moment ago: straight to that one
@@ -662,7 +688,7 @@ export class Online {
 
   /** The small pill at the top of the screen ("Reconnecting…"); null hides it. A calm one is news, not trouble. */
   setPill(text, calm = false) {
-    if (!text) { this.pill?.remove(); this.pill = null; return; }
+    if (!text || this.solo) { this.pill?.remove(); this.pill = null; return; }
     if (!this.pill) { this.pill = h('div', { class: 'ol-pill', role: 'status' }); this.placePill(this.pillHead); }
     this.pill.classList.toggle('calm', calm);
     this.pill.textContent = text;
@@ -685,14 +711,14 @@ export class Online {
       The lobby and the racer picker show who is there themselves. */
   tell(id, what) {
     const words = () => [h('b', {}, this.nameOf(id)), ' ' + what], s = this.app.session, M = this.menus;
-    if (this.inRace() && !s.reported && s.huds.length) {
+    if ((this.inRace() || this.solo) && s && !s.reported && s.huds.length && s.phase !== 'intro' && !M.visible) {
       for (const hud of s.huds) {
         for (const old of [...hud.$.feed.children]) if (old.dataset.who === id) old.remove();   // "is back" takes the place of "is reconnecting"
         const row = hud.feed('', NOTE_MS); row.dataset.who = id; row.append(...words());
       }
       return;
     }
-    if (this.room?.phase === 'lobby' || this.asking || this.updating) return;
+    if ((!this.solo && this.room?.phase === 'lobby') || this.asking || this.updating) return;
     this.clearNote();
     this.note = h('div', { class: 'ol-note', role: 'status' }, words());
     this.placeNote(M.screen?.noteAt || this.app.ui);
@@ -704,6 +730,16 @@ export class Online {
   others(prev, room) {
     const gone = this.gone, here = new Map(room.members.map(m => [m.id, m]));
     if (prev?.code !== room.code) { this.forgetOthers(); for (const m of room.members) if (!m.connected) gone.set(m.id, 'dropped'); return; }
+    if (this.solo) {
+      for (const m of room.members) {
+        if (m.id !== this.you && !prev.members.some(p => p.id === m.id))
+          this.tell(m.id, m.displayOnly ? 'joined the room' : 'is ready to race');
+      }
+    }
+    if (room.queuedCount > (prev.queuedCount || 0) && this.inRace() && !room.watching) {
+      const n = room.queuedCount;
+      for (const hud of this.app.session.huds) hud.feed(n === 1 ? 'A friend is waiting to race' : n + ' friends are waiting to race', NOTE_MS);
+    }
     for (const { id } of prev.members) if (id !== this.you && !here.has(id)) { clearTimeout(gone.get(id)); gone.set(id, 'left'); this.tell(id, 'left'); }
     for (const { id, connected } of room.members) {
       if (id === this.you) continue;
@@ -728,13 +764,15 @@ export class Online {
 
   /* ---------- rooms ---------- */
 
-  watch(code) {
+  watch(code, ticket = null) {
     this.watchCode = code;
-    this.pendingSeat = this.previewing = null;
+    this.pendingSeat = ticket;
+    this.queuedSeat = null;
+    this.previewing = null;
     this.leaving = false; this.joining = null; this.asked = 'watch';
     // A kept page gets one attempt at the exact room. It cannot start another move.
     this.followCode = P.mode === 'web' && !this.room && !keptAt ? code || '' : null;
-    this.conn?.send({ t: 'watch', code, follow: this.followCode != null || undefined });
+    this.conn?.send({ ...ticket, t: 'watch', code, follow: this.followCode != null || undefined });
   }
   create() { this.leaving = false; this.joining = null; this.asked = 'create'; this.conn?.send({ t: 'create', nearby: this.near.shows, name: roomNameOf(this.app.save) || undefined, party: this.party || undefined }); }
   find() { this.leaving = false; this.joining = null; this.asked = 'find'; this.conn?.send({ t: 'find', stay: stayHere.get() || undefined }); }
@@ -742,10 +780,15 @@ export class Online {
   /** The name my friends see: sent along with create and join, and again when it is not what the room shows. */
   _sendName(name = roomNameOf(this.app.save)) { this.conn?.send({ t: 'name', name }); }
   leaveRoom() {
+    if (this.solo) {
+      this.solo = false;
+      this.menus.screen?.onWaiting?.();
+    }
+    if (this.room?.unified && !this.room.watching) forgetRoom();
     if (this.room && this.updating && this.move?.at) this._stay();
     if ((this.room || this.openingGroup) && this.conn) this.conn.send({ t: 'leave' });
     this.localDevices.clear(); this.seatEdits?.clear(); this.resumingSeats = false;
-    this.previewing=this.pendingSeat=this.openingGroup=this.waitingForGroup=this.pendingTrack=this.pendingAsk=this.editGroup=null;
+    this.previewing=this.pendingSeat=this.queuedSeat=this.openingGroup=this.waitingForGroup=this.pendingTrack=this.pendingAsk=this.editGroup=null;
     this.room = null; this.leaving = true; this.asked = null; this.joining = null; this.nameSentFor = null; this.pendingRacer = null; this.askedRacer = null; this.startedN = null; this.standingsSeen = null;
     this.asking = false; this.chosen = { track: null, rules: null }; this.forgetOthers();
     this.near.tell();
@@ -754,6 +797,7 @@ export class Online {
   }
   /** The room went away under us: back to the hub with one line saying so. */
   roomClosed(notice = CLOSED) {
+    if (this.solo) return this.exit();
     this.leaveRoom(); this.notice = notice;
     if (this.inRace()) this.toScene(() => this.show('online')); else this.show('online');
   }
@@ -781,7 +825,12 @@ export class Online {
   /** Every room message: follow the room to the screen for its phase. */
   route(room) {
     if (this.leaving || !room) return;   // a room sent before the server saw us leave
-    if (!room.watching && this.pendingSeat?.code === room.code) this.pendingSeat = null;
+    if (this.solo && (room.code !== this.room.code || room.solo?.owner !== this.you)) return this.exit();
+    if (!room.queued) this.queuedSeat = null;
+    if (this.pendingSeat?.code === room.code) {
+      if (room.queued) this.queuedSeat = this.pendingSeat;
+      this.pendingSeat = null;
+    }
     this.standBy(room);
     const prev = this.room, created = this.asked === 'create' && !this.party; this.room = room; this.asked = null; this.orFind = this.back = false;
     if (prev?.code !== room.code || !!prev.watching !== !!room.watching) keepAddress(room.watching ? null : room.code, room.watching ? room.code : null);
@@ -796,6 +845,19 @@ export class Online {
     tellRoom(this, room.watching ? null : room, roomUrl(room.code));   // inside an app
     this.near.tell();
     this.others(prev, room);
+    // A local race owns its inputs, save, menus, and clock. A guest joining the
+    // waiting room must not replace any of them, even across a reconnect.
+    if (this.solo) {
+      this.soloStatus();
+      this.menus.screen?.onWaiting?.();
+      return;
+    }
+    // The old page went away mid-race. Its local simulation cannot resume over
+    // the socket, so release the wait and let everyone use the same lobby.
+    if (room.solo && room.solo.owner === this.you) {
+      this.conn.send({ t:'soloDone' });
+      return;
+    }
     // a cup still under way: any earlier cup's "Done" no longer applies, so the same cup run again shows its own standings (#394)
     const cs = room.cupState;
     if (cs && Array.isArray(cs.tracks) && !cs.ended && cs.index < cs.tracks.length - 1) this.standingsSeen = null;
@@ -854,7 +916,7 @@ export class Online {
         ['privateRoom','setup','racers','privateInputs','privatePlayer','privateName','localName','privateScreens'].includes(name)) { s.onRoom?.(room); return; }
       if (room.phase==='track' && this.pendingTrack) {
         const id=this.pendingTrack; this.pendingTrack=null;
-        if (!multiScreen(room)) this.conn.send({t:'track',pick:'shared',id});
+        if (!multiScreen(room)) this.startPrivate({ t:'track', pick:'shared', id });
       }
     }
     if (prev?.watching && !room.watching) this.askedRacer = null;
@@ -1008,6 +1070,72 @@ export class Online {
     } catch { /* storage unavailable or unreadable */ }
   }
 
+  alone() {
+    const r = this.room;
+    return !!(r?.unified && !r.watching && !r.watchers && r.members.length === 1 && this.mine()?.racer);
+  }
+
+  // Keep the invitation live through track selection. The server checks who actually
+  // joined when it accepts the final tap. A retained build must return to its own menu.
+  startPrivate(command) {
+    const solo = !keptAt && !P.update.kept;
+    if (solo && !this.conn.ready && this.alone()) {
+      const trackId = command.id || (command.replay ? this.room.last.trackId : this.pendingTrack);
+      this.exit();
+      return this.startSolo(trackId);
+    }
+    this.conn.send({ ...command, solo });
+  }
+
+  startSolo(trackId) {
+    const A = this.app, M = this.menus, f = A.flow;
+    f.cpus = true;
+    M.close();
+    // Keep a way back from the first-use motion prompt without rebuilding the
+    // whole picker on every race. A failed download still needs a visible menu.
+    M.stack.push({ name:'main', params:{} });
+    const picker = f.cup ? 'setup' : 'tracks';
+    if (!trackId || !trackReady(trackId)) M.open(picker);
+    else M.stack.push({ name:picker, params:{} });
+    if (f.cup) A.startCup(f.cup);
+    else if (trackId) A.startSingle(trackId);
+  }
+
+  // Only a waiting guest needs progress. The room supplies the last published
+  // state, so a reconnect or new arrival also catches up without a timer.
+  soloStatus() {
+    if (!this.friendsWaiting() || !this.conn.ready) return;
+    const s = this.app.session, published = this.room.solo;
+    if (!s || s.net || this.app.attract || !published || published.trackId !== s.config.trackId) return;
+    const laps = s.race.laps, lap = Math.min(laps, Math.max(1, s.race.players[0].lap));
+    const paused = s.paused, stage = s.reported ? 'results' : 'racing';
+    if (lap !== published.lap || laps !== published.laps || paused !== published.paused || stage !== published.stage)
+      this.conn.send({ t:'soloStatus', lap, laps, paused, stage });
+  }
+
+  finishSolo() {
+    if (!this.solo) return;
+    this.solo = false;
+    this.clearNote();
+    this.conn.send({ t:'soloDone' });
+  }
+
+  friendsWaiting() {
+    return this.solo && (this.room.watchers > 0 || this.room.members.some(m => m.id !== this.you && m.connected));
+  }
+
+  // Leave a solo cup resumable with its original points. A shared cup starts
+  // from the first track with everyone's choices.
+  playTogether() {
+    const A = this.app;
+    A._leave();
+    this.toScene(() => {
+      if (!this.room) return this.menus.reset('main');
+      this.finishSolo();
+      this.menus.reset('privateRoom', { guest:true });
+    });
+  }
+
   async startRace() {
     const A = this.app, { code, race } = this.room || {}, id = race?.trackId;
     const current = () => this.room?.code === code && this.room?.phase === 'race' && this.room.race?.n === race?.n;
@@ -1041,7 +1169,7 @@ export class Online {
       if (session.phase !== 'intro') setTimeout(() => { if (A.trackCard === card) A.onCountdown(); }, 2600);
       A.audio?.music?.(def.music || def.id);
       A.audio?.say?.('track_' + def.id, { force: true, delay: 0.7 });
-      if (!session.panes.length) this.setBanner(room.watching ? `Live · ${def.name}` : WATCHING);
+      if (!session.panes.length) this.setBanner(room.queued ? 'Watching · Racing next if a spot opens' : room.watching ? `Live · ${def.name}` : WATCHING);
     });
   }
   clearRace() { this.setBanner(null); }
@@ -1197,8 +1325,8 @@ export class Online {
       const voting = r.phase === 'track', full = r.unified ? noSeat(r) : r.full ?? r.members.length >= (r.capacity || 8);
       const alone = roster.filter(m => m.connected).length < (r.unified ? 1 : 2);
       tip.el.hidden = voting || r.members.length >= 2;
-      title.textContent = voting ? r.unified && !multiScreen(r) ? 'Choosing a track' : 'Racers are voting' : alone ? 'Waiting for racers' : 'On the starting grid';
-      line.textContent = full ? 'All seats are taken. You’ll watch the next race.' :
+      title.textContent = r.solo ? 'Next race' : voting ? r.unified && !multiScreen(r) ? 'Choosing a track' : 'Racers are voting' : alone ? 'Waiting for racers' : 'On the starting grid';
+      line.textContent = r.solo ? waitingStatus(this, r) : full ? 'All seats are taken. You’ll watch the next race.' :
         alone ? r.unified ? 'Join as a racer or wait for a friend to drive.' : 'The race needs two drivers. You can watch or take a seat.' : 'You’ll watch as soon as the race begins.';
       join.hidden = full;
       join.toggleAttribute('data-default', !full);

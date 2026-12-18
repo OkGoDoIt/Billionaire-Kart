@@ -27,15 +27,17 @@ export const noSeat = r => (r.full ?? drivers(r).length >= (r.capacity || 8)) ||
 // The server resolves a taken racer to a free one, including a continuing kart between cup races.
 export function directSeat(O, r, hint) {
   const returning = r.members.some(m => m.id === O.you);
-  if (!returning && r.phase === 'race') return null;
+  // A late invitation is still a request to drive. The server checks capacity
+  // at the finish, when even a full grid may have room. Reconnects keep their seat.
+  const queue = !returning && r.phase === 'race';
   const kind = roomKind(), { input, save } = O.app;
   const displayOnly = kind === 'TV' && !hasKeyboard() && (!hasTouchScreen() || P.display.using === 'external') &&
     !input.pads().length && !input.phones?.ids().length;
-  if (!returning && !displayOnly && noSeat(r)) return null;
+  if (!returning && !queue && !displayOnly && noSeat(r)) return null;
   // Only a QR carries the originating display. A spectator taking a seat drives here.
   const target = hint && kind === 'phone' && !O.room?.watching &&
     offered(r, O.you).find(m => (m.screenHint || m.label) === hint && (m.kind !== 'phone' || m.displayOnly) && onScreen(r, m.id, O.you).length < 4);
-  return { t: 'join', code: r.code, kind, screen: target?.id || 'own', displayOnly,
+  return { t: queue ? 'watch' : 'join', wait: true, queue: queue || undefined, code: r.code, kind, screen: target?.id || 'own', displayOnly,
     name: roomNickname(save) || undefined, racer: displayOnly ? undefined : save.data.last.racer[0] };
 }
 
@@ -78,7 +80,7 @@ export function screenChoices(O) {
 
 export function privateFinish(O, container, leave, next) {
   const M=O.menus;
-  const replay=M.btn('Replay track',()=>O.conn.send({t:'ready',replay:true}));
+  const replay=M.btn('Replay track',()=>O.startPrivate({t:'ready',replay:true}));
   const racer=M.btn('Change racer',()=>{
     const local=drivers(O.room).filter(m=>localSeat(O,m));
     if(local.length===1) chooseMember(M,local[0]);

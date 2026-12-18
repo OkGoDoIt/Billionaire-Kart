@@ -271,6 +271,7 @@ export class RaceSession {
       const hud = this.hudOf.get(kart);
       if (hud) {
         hud.onKartEvent(e);
+        if (e.type === 'lap' && app.online?.solo) app.online.soloStatus();
         // a track can have something to say as each lap starts (the reservoir at Datacenter Dash, for one)
         // overtaken: the one who just went by has a word, now and then
         if (e.type === 'rankDown' && this.race.time > 6 && !kart.finished && Math.random() < 0.45) { const passer = this.race.order[kart.rank - 2]; if (passer && this._talks(passer)) this._rivalLine(hud, passer, RIVAL_PASS[passer.racer.id]?.[kart.racer.id], passer.racer.barks.pass, 2600); }
@@ -565,6 +566,7 @@ export class RaceSession {
     }
     if (p && !this.paused) this.tally?.paused();
     if (p) this.app.input.stopRumble(); for (const g of this.guides) g.card.hidden = p || !g.active; this.paused = p; this.app.audio?.event(p ? 'pause' : 'resume');
+    if (this.app.online?.solo) this.app.online.soloStatus();
   }
 
   dispose() {

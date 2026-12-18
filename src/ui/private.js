@@ -3,6 +3,7 @@
 import { h, icon } from './menus.js';
 import { playersButton, enginePicker, colors, labelColor } from './players.js';
 import { RACERS, RACER_BY_ID } from '../content/racers.js';
+import { TRACK_BY_ID } from '../content/tracks.js';
 import { CUP_BY_ID } from '../content/cups.js';
 import { primaryInput, hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import { keyName } from '../core/keyboard.js';
@@ -138,7 +139,7 @@ export function settingsScreen(M, edit = false) {
     last.cc = f.cc; last.level = f.level; A.save.write();
     if (edit) return M.back();
     if (A.online?.openingGroup) A.online.exit();
-    if (privateRoom(A)) { A.online.conn.send({ t: 'start' }); return; }
+    if (privateRoom(A)) { A.online.startPrivate({ t: 'start' }); return; }
     if (f.cup) A.startCup(f.cup);
     else M.open('tracks');
   }, { cls: 'go' });
@@ -171,6 +172,18 @@ export function settingsScreen(M, edit = false) {
   };
   draw();
   return { el, onRoom() { draw(); if (!edit) refreshPeople(M, el); } };
+}
+
+// Both invited drivers and spectators can follow a local race between laps.
+export function waitingStatus(O, room) {
+  const { owner, trackId, lap, laps, paused, stage } = room.solo;
+  const name = O.nameOf(owner, room);
+  if (!room.members.find(m => m.id === owner)?.connected) return `Waiting for ${name} to reconnect…`;
+  if (stage === 'results') return `${name} is checking the results.`;
+  const track = TRACK_BY_ID[trackId]?.name;
+  const progress = lap && laps && `Lap ${lap} of ${laps}`;
+  if (progress || paused) return [name, track, progress, paused && 'Paused'].filter(Boolean).join(' · ');
+  return `${name} is racing${track ? ' on ' + track : ''}.`;
 }
 
 // Activated only by pressing Add players. Keys and pads still work if the server can't be reached.
@@ -264,8 +277,13 @@ export function groupScreen(M, { guest = false } = {}) {
   // default within reach even when several screens fill the roster.
   const screen = M.btn('Change screen', () => M.open('privateScreens'), {cls:'small',command:'screens'});
   const watch = M.btn('Watch only', () => A.online.switchToWatch(), {cls:'small',command:'watchOnly'});
-  const tools = h('div', { class:'pr-tools' }, race, connectButton(M), guest && screen, guest && watch);
-  const footer = h('div', { class: 'foot pr-foot' }, done);
+  // While waiting, screen selection is still available inside the player's
+  // card. Give the primary action to choosing a racer for the next race.
+  const change = M.btn('Change racer', () => chooseMember(M, A.online.mine()), {cls:'go',command:'changeRacer'});
+  const leave = M.btn('Leave room', () => M.back(), { cls:'small', back:true, command:'leaveRoom' });
+  change.hidden = leave.hidden = true;
+  const tools = h('div', { class:'pr-tools' }, race, connectButton(M), guest && screen, guest && watch, guest && leave);
+  const footer = h('div', { class: 'foot pr-foot' }, done, guest && change);
   const el = h('div', { class: 'private-screen' }, head, requests, body, tools, status, footer);
   let active = true, offered = null, nearby, pending, qr;
   const input = A.input, oldPads = input.onPads;
@@ -280,6 +298,8 @@ export function groupScreen(M, { guest = false } = {}) {
     }
   }
   if (!privateRoom(A) && empty(A) && !input.phones?.ids().length) { f.players = 0; f.racers = []; f.devices = []; }
+  const defaultFocus = () => footer.querySelector('button:not([hidden])') || roster.querySelector('button.pr-pane') ||
+    tools.querySelector('button:not([hidden])') || head.querySelector('.back');
   const closeOffer = () => { nearby?.close(); pending?.close(); qr?.offWays?.(); nearby = pending = qr = null; };
   const draw = () => {
     const O = A.online, room = privateRoom(A), people = roomPeople(A), watchers = room?.watchers || 0, mine = room && O.mine();
@@ -289,7 +309,8 @@ export function groupScreen(M, { guest = false } = {}) {
     const locked = room?.phase === 'results' && room.rules.mode === 'cup';
     const target = mine?.screen && mine.screen !== O.you ? labelOf(room, mine) : null;
     const label = mine?.label || 'This device';
-    head.querySelector('h1').textContent = people.length + watchers > 1 ? 'Players' : 'Add players';
+    const waiting = guest && !!room?.solo && room.solo.owner !== O.you;
+    head.querySelector('h1').textContent = waiting ? 'Next race' : people.length + watchers > 1 ? 'Players' : 'Add players';
     const mode = mine?.displayOnly ? 'Display only' : target ? 'Controller for ' + target : 'Racing here';
     // When everyone drives on their own screen, the roster itself is
     // the screen list. Keep the split grid for displays with shared seats.
@@ -300,12 +321,21 @@ export function groupScreen(M, { guest = false } = {}) {
     else invitation.style.removeProperty('--screen');
     const hint = singles && people.length > 1 ? people.length + ' racers on ' + people.length + (people.every(p => p.kind === 'phone') ? ' phones' : ' screens')
       : room && guest ? room.rules.cc + 'cc · ' + mode : room && (people.length >= 8 ? 'Scan to watch' : 'Scan to join or watch');
-    head.querySelector('p').textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
+    const line = head.querySelector('p');
+    if (waiting) {
+      line.setAttribute('aria-live', 'polite');
+      const message = waitingStatus(O, room);
+      if (line.textContent !== message) line.textContent = message;
+    } else line.textContent = [cupTitle(f), guest && room && privateRoomName(O, room), hint, watchers && watchers + ' watching'].filter(Boolean).join(' · ');
     // Watching would disconnect anyone still using this display or its controls.
     const sharing = here.some(p => p.id !== O?.you && !p.reclaimable);
-    screen.hidden = !mine || mine.displayOnly || sharing;
+    screen.hidden = waiting || !mine || mine.displayOnly || sharing;
     watch.hidden = !mine || sharing || locked;
-    done.disabled = !people.length && !locked;
+    watch.querySelector('.btn-label').textContent = waiting ? 'Watch next race' : 'Watch only';
+    leave.hidden = !waiting;
+    change.hidden = !waiting || !mine || mine.displayOnly;
+    done.hidden = waiting;
+    done.disabled = waiting || !people.length && !locked;
     race.hidden = !mine?.displayOnly || full || locked || empty(A);
     add.hidden = full || locked || !!target || !race.hidden;
     if (!guest && prev === 'racers') done.querySelector('.btn-label').textContent = mine?.displayOnly ? nextSetup : 'Choose racer';
@@ -394,7 +424,10 @@ export function groupScreen(M, { guest = false } = {}) {
     invitation.hidden = !room;
     if (!room && !status.textContent) status.textContent = hasKeyboard() ? 'Press a driving key or a gamepad button to join.' : 'Press a gamepad button to join.';
     fit();
-    if (focused) M.focus([...roster.querySelectorAll('button')].find(b => b.dataset.id === focused && b.offsetParent) || done, false);
+    if (focused || M.focusEl?.hidden && el.contains(M.focusEl)) {
+      const previous = [...roster.querySelectorAll('button')].find(b => b.dataset.id === focused && b.offsetParent);
+      M.focus(previous || defaultFocus(), false);
+    }
   };
   // Editable seats take normal focus. Beyond the last one, the D-pad
   // reads the remaining passes. Never leave a hidden seat armed for A.
@@ -402,7 +435,8 @@ export function groupScreen(M, { guest = false } = {}) {
     const down = action === 'down', current = M.focusEl;
     if ((!down && action !== 'up') || !current || remaining() <= 1) return false;
     if ((down ? remaining() - roster.scrollTop : roster.scrollTop) <= 1) return false;
-    const below = tools.querySelector('button:not([hidden]):not(:disabled)') || done;
+    const last = done.hidden ? change : done;
+    const below = tools.querySelector('button:not([hidden]):not(:disabled)') || last;
     if (roster.contains(current)) {
       const rect = current.getBoundingClientRect();
       if ([...roster.querySelectorAll('button')].some(b => {
@@ -411,7 +445,7 @@ export function groupScreen(M, { guest = false } = {}) {
         return down ? r.top >= rect.bottom : r.bottom <= rect.top;
       })) return false;
       if (down) M.focus(below, false);
-    } else if (current !== below && current !== done) return false;
+    } else if (current !== below && current !== last) return false;
     M._scrollBy(roster, (down ? 1 : -1) * Math.max(40, Math.round(roster.clientHeight * .6)));
     return true;
   };
@@ -426,7 +460,7 @@ export function groupScreen(M, { guest = false } = {}) {
     // The roster is built after the menu's usual focus restoration.
     const seat = M.screen.spec?.seat;
     if (seat) {
-      M.focus([...roster.querySelectorAll('button')].find(b => b.dataset.id === seat) || done, false);
+      M.focus([...roster.querySelectorAll('button')].find(b => b.dataset.id === seat) || defaultFocus(), false);
       delete M.screen.spec.seat;
     }
     resize.observe(viewport);

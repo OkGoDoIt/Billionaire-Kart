@@ -35,6 +35,7 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const QS = new URLSearchParams(location.search);
 const BACKSPACE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="m12 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
+const SETTINGS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.6 2.8 1.5.6 2.5-1.5 2.8 2.8-1.5 2.5.6 1.5 2.5.5v3.6l-2.5.5-.6 1.5 1.5 2.5-2.8 2.8-2.5-1.5-1.5.6L14 23h-4l-.6-2.8-1.5-.6-2.5 1.5-2.8-2.8 1.5-2.5-.6-1.5-2.5-.5v-3.6l2.5-.5.6-1.5-1.5-2.5 2.8-2.8 2.5 1.5 1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg>';
 const KEYS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CLOSED = 'That room has closed.', UNREACHABLE = 'Can’t reach the online server', CHECK_CONNECTION = 'Check your connection and try again.';
 const CONNECT_MS = 10000, LOST_MS = 30000, ASK_MS = 10000;   // the way in, per leg; a lost connection; any other request
@@ -964,19 +965,14 @@ export class Online {
     const M = this.menus;
     let text = (code || '').slice(0, 4), stale = !!error, scanning = false, closed = false;
     const boxes = [0, 1, 2, 3].map(() => h('div', { class: 'ol-box' })), boxRow = h('div', { class: 'ol-boxes', 'aria-label': controller ? 'Controller code' : 'Room code' }, boxes);
-    let offHelp, openSettings;
-    const settings = M.btn('Open Settings', () => openSettings?.(), { cls: 'small ol-camera-settings' });
-    const message = h('span', { role: 'status' }, error);
-    const err = h('div', { class: 'ol-err' }, message);
-    const show = (msg, open, ok) => {
-      if (message.textContent !== msg) message.textContent = msg || '';
+    let offHelp, openSettings = null;
+    const err = h('p', { class: 'ol-err', role: 'status' }, error);
+    const show = (msg, open = null, ok) => {
+      if (err.textContent !== msg) err.textContent = msg || '';
       err.classList.toggle('ok', !!ok);
+      if (openSettings === open) return;
       openSettings = open;
-      if (open && !settings.parentNode) err.append(settings);
-      if (!open && settings.parentNode) {
-        if (M.focusEl === settings) M.focus(scanBtn, false);
-        settings.remove();
-      }
+      updateAction();
     };
     const say = (msg, bad = true) => { offHelp?.(); offHelp = null; show(msg, null, !bad); };
     const draw = () => boxes.forEach((b, i) => { b.textContent = text[i] || ''; b.classList.toggle('on', i === Math.min(text.length, 3) && !(stale && text.length === 4)); });
@@ -995,13 +991,13 @@ export class Online {
     const add = c => {
       scan = false;
       if (scanning) setScan(false);
-      if (!text || offHelp) say('');
+      if (!openSettings && (!text || offHelp)) say('');
       if (stale) { text = ''; stale = false; say(''); }
       if (text.length >= 4) return;
       text += c; draw(); this.app.audio?.ui('move');
-      if (text.length === 4) submit(text);
+      if (text.length === 4) { say(''); submit(text); }
     };
-    const del = () => { if (stale || offHelp) { stale = false; say(''); } text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
+    const del = () => { if (stale || (offHelp && !openSettings)) { stale = false; say(''); } text = text.slice(0, -1); draw(); this.app.audio?.ui('back'); };
     const keys = [...CODE_LETTERS].map((c, i) => h('button', { class: 'ol-key', 'data-f': true, 'data-default': i === 0, onclick: () => add(c) }, c));
     keys.push(h('button', { class: 'ol-key ol-del', 'data-f': true, 'aria-label': 'Delete a letter', onclick: del, html: BACKSPACE_SVG }));
     const keyGrid = h('div', { class: 'ol-keys' }, keys);
@@ -1033,15 +1029,21 @@ export class Online {
       if (reason === 'reader') say('Can’t read QR codes. Try again or type the code.');
       else offHelp = cameraHelp(reason, show);
     };
-    const scanBtn = M.btn('Scan a QR code', () => setScan(!scanning), { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });
+    const scanBtn = M.btn('Scan a QR code', () => openSettings ? openSettings() : setScan(!scanning), { cls: 'c1 ol-scan-btn', icon: h('span', { html: CAMERA_SVG }) });
     const scanLabel = scanBtn.querySelector('.btn-label'), scanIcon = scanBtn.querySelector('.btn-ico > span');
+    // One action in a stable position for touch, keyboard, and controller users.
+    const updateAction = () => {
+      scanBtn.classList.toggle('ol-camera-settings', !!openSettings);
+      scanLabel.textContent = openSettings ? 'Open Settings' : scanning ? 'Type the code' : 'Scan a QR code';
+      scanIcon.innerHTML = openSettings ? SETTINGS_SVG : scanning ? KEYS_SVG : CAMERA_SVG;
+    };
     scanBtn.hidden = !hasCamera();
     const setScan = on => {
       scan = false;
       if (closed || on === scanning || (on && this.app.pad)) return;
       scanning = on; finder.hidden = !on; keyGrid.hidden = on; boxRow.hidden = on;
       this.app.services.refreshState();
-      scanLabel.textContent = on ? 'Type the code' : 'Scan a QR code'; scanIcon.innerHTML = on ? KEYS_SVG : CAMERA_SVG;
+      updateAction();
       if (on) {
         // Keep a partly typed code if scanning is cancelled or denied.
         if (text.length === 4) { text = ''; stale = false; }

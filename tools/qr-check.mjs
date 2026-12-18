@@ -117,6 +117,8 @@ try {
         await page.close(); continue;
       }
       await settings.waitFor({ timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: 'Scan a QR code' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Open Settings' }).count(), 1);
       assert.equal(await page.evaluate(() => !scanning() && released() && !opens && !pending.length), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-denied.png') });
       assert.ok(await keypadFits(), form);
@@ -125,6 +127,7 @@ try {
         deliver('app.pause', 'background'); window.access = 'granted'; deliver('app.resume', 'background');
       });
       await settings.waitFor({ state: 'detached', timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: 'Scan a QR code' }).count(), 1);
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       assert.equal(await page.evaluate(() => opens === 1 && !pending.length && !scanning() && document.querySelector('.ol-boxes').textContent === 'BC'), true);
       if (shots) await page.screenshot({ path: join(shots, form + '-returned.png') });

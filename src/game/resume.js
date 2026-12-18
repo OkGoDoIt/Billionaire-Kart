@@ -37,14 +37,16 @@ export function keepCup(app, raced) {
 // Delete my online data must also clear the Join screen's snapshot of a private
 // lineup. Read the latest stored cup in case another tab advanced it.
 export function forgetCupNames() {
-  let c = kept;
   try {
     const saved = JSON.parse(localStorage.getItem(CUP));
-    if (isObj(saved) && (!c || saved.at >= c.at)) c = saved;
+    if (isObj(saved) && (!kept || saved.at >= kept.at)) kept = saved;
   } catch { /* only the in-memory cup is available */ }
+  const c = kept;
   if (!isObj(c) || !c.privateSeats || (!c.names && !c.handles)) return;
   delete c.names; delete c.handles;
-  put(c);
+  // An unplayable, deeply nested save can parse but fail to serialize. The old
+  // names must not remain on disk or prevent the rest of the deletion.
+  try { put(c); } catch { put({ at: Date.now(), over: true }); }
 }
 
 /** The cup has ended, or its player left before there was anything to come back to. */

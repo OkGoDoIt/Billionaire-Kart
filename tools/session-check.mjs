@@ -35,6 +35,20 @@ assert.equal(playerToken(), '');
 assert.deepEqual(JSON.parse(storage.get(cup)), progress, 'forget private cup names and keep standings');
 assert.equal(storage.has('bk-room'), false, 'never rejoin the room after erasure');
 
+// A second tab can complete or scrub a cup while the first still has a copy.
+const { keptCup, forgetCupNames } = await import('../src/game/resume.js');
+const live = { ...progress, at: Date.now(), cc: 100, cup: 'seed', racers: ['sam', 'cook'], grid: [], names: ['Private', 'Friend'], places: { sam: [1], cook: [2] } };
+storage.set(cup, JSON.stringify(live));
+const cached = await import('../src/game/resume.js?cached');
+assert.equal(cached.keptCup().names[0], 'Private');
+storage.set(cup, JSON.stringify({ at: live.at, over: true }));
+cached.forgetCupNames();
+assert.equal(cached.keptCup(), null, 'a newer completed cup replaces the cached lineup');
+storage.set(cup, JSON.stringify(live).slice(0, -1) + ',"extra":' + '['.repeat(10000) + '0' + ']'.repeat(10000) + '}');
+forgetCupNames();
+assert.equal(storage.get(cup).includes('Private'), false, 'unreadable cup cannot keep old names');
+assert.equal(keptCup(), null);
+
 const stale = openSession();
 forgetPlayer();
 const fresh = openSession();

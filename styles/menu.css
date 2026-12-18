@@ -218,14 +218,21 @@
 /* the chosen racer's portrait again, large enough to read the pin, patch, or pendant they wear */
 .r-top { display: flex; align-items: center; gap: calc(var(--u) * 1.8); }
 .r-portrait { flex: none; width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 1.8); border: calc(var(--u) * 0.4) solid var(--ink); background: var(--rc, #333); object-fit: cover; box-shadow: 0 calc(var(--u) * 0.5) 0 rgba(0,0,0,0.4); }
+.r-field { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: start; }
+.r-top .r-field { flex: 1; }
+.r-go .btn-label { width: 100%; }
+.r-go .r-field { align-items: center; }
+.r-field > * { grid-area: 1 / 1; }
+.r-field > :not(:first-child) { visibility: hidden; }
+.screen-racers .racer-tile:is(.focus, :hover) { transform: none; }
 .r-id { min-width: 0; }
 .r-head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: calc(var(--u) * 1.4); }
 .racer-card h2 { font-size: calc(var(--u) * 3.6); line-height: 1.1; }
 .r-title { font-weight: 700; color: var(--gold); font-size: calc(var(--u) * 2); }
 .r-quote { font-style: italic; font-weight: 500; font-size: calc(var(--u) * 1.8); line-height: 1.25; margin-top: calc(var(--u) * 0.3) !important; }
-.r-bio { font-size: calc(var(--u) * 1.65); line-height: 1.28; opacity: 0.88; margin-top: calc(var(--u) * 0.9) !important; min-height: calc(var(--u) * 6.34); }   /* three lines for every racer, so the card is one height and the tiles never shift */
+.r-bio { font-size: calc(var(--u) * 1.65); line-height: 1.28; opacity: 0.88; margin-top: calc(var(--u) * 0.9) !important; }
 /* the racer's special: what is different about driving them, under the stats it explains */
-.r-special { font-size: calc(var(--u) * 1.55); line-height: 1.24; margin-top: calc(var(--u) * 0.8) !important; padding-left: calc(var(--u) * 1); border-left: calc(var(--u) * 0.4) solid var(--gold); min-height: calc(var(--u) * 3.85); }   /* two lines for every racer, like the bio's three: the card is one height and the tiles never shift */
+.r-special { font-size: calc(var(--u) * 1.55); line-height: 1.24; margin-top: calc(var(--u) * 0.8) !important; padding-left: calc(var(--u) * 1); border-left: calc(var(--u) * 0.4) solid var(--gold); }
 .r-special b { color: var(--gold); font-weight: 700; margin-right: 0.2em; }
 .r-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 1.1); }
 .stat { display: flex; flex-direction: column; gap: calc(var(--u) * 0.35); font-weight: 600; font-size: calc(var(--u) * 1.5); min-width: 0; }

@@ -624,7 +624,20 @@ export class Menus {
     const chip = id => takenBy ? h('em', { style: `background:${takenBy[id]}` }, ' ') : h('em', { style: `background:${PLAYER_COLORS[taken.indexOf(id)]}` }, `P${taken.indexOf(id) + 1}`);
     let current = RACER_BY_ID[startOn] || RACER_BY_ID[A.save.data.last.racer[player]] || RACERS[player];
     if (taken.includes(current.id)) current = RACERS.find(r => !taken.includes(r.id));
-    const name = h('h2', {}), title = h('div', { class: 'r-title' }), quote = h('p', { class: 'r-quote' }), bio = h('p', { class: 'r-bio' }), special = h('p', { class: 'r-special' }), stats = h('div', { class: 'r-stats' }), big = h('img', { class: 'r-portrait', alt: '', draggable: 'false' });
+    // Stack each text field in one grid cell. All 16 entries size the row at the
+    // current width and font, but only the first is visible or read aloud.
+    const field = (render, tag = 'div') => {
+      const entries = new Map(RACERS.map(r => [r.id, render(r)]));
+      const el = h(tag, { class: 'r-field' }, ...entries.values());
+      return { el, show: r => el.prepend(entries.get(r.id)) };
+    };
+    const identityText = field(r => h('div', { class: 'r-id' },
+      h('div', { class: 'r-head' }, h('h2', {}, r.name), h('div', { class: 'r-title' }, r.title)),
+      h('p', { class: 'r-quote' }, `“${r.quote}”`)));
+    const bio = field(r => h('p', { class: 'r-bio' }, r.bio));
+    const special = field(r => h('p', { class: 'r-special', hidden: !r.special },
+      r.special && [h('b', {}, r.special.name), ' ', r.special.text]));
+    const stats = h('div', { class: 'r-stats' }), big = h('img', { class: 'r-portrait', alt: '', draggable: 'false' });
     const tiles = new Map();
     const choose = r => {
       flow.racers[player] = r.id; A.save.data.last.racer[player] = r.id; A.save.write();
@@ -638,12 +651,13 @@ export class Menus {
       else if (flow.challenge) A.startChallenge(); else if (flow.track) A.startSingle(flow.track); else this.open('setup');
     };
     // Looking and choosing are separate: a tile shows the racer, the button under the card picks them.
-    const go = this.btn('', () => choose(current), { cls: 'go r-go' }), goLabel = go.querySelector('.btn-label');
+    const goLabel = field(r => h('span', {}, `Choose ${r.name}`), 'span');
+    const go = this.btn(goLabel.el, () => choose(current), { cls: 'go r-go' });
     const show = r => {
-      current = r; big.src = r.portrait; big.style.setProperty('--rc', hex(r.color)); name.textContent = r.name; title.textContent = r.title; quote.textContent = `“${r.quote}”`; bio.textContent = r.bio;
-      special.replaceChildren(...(r.special ? [h('b', {}, r.special.name), ' ', r.special.text] : [])); special.hidden = !r.special;
+      current = r; big.src = r.portrait; big.style.setProperty('--rc', hex(r.color));
+      identityText.show(r); bio.show(r); special.show(r);
       stats.replaceChildren(...STAT_LABELS.map(([k, label]) => h('div', { class: 'stat stat-' + k, role: 'img', 'aria-label': `${label}: ${r.stats[k]} of 5` }, h('span', {}, label), h('i', {}, ...Array.from({ length: 5 }, (_, i) => h('b', { class: i < r.stats[k] ? 'on' : '' }))))));
-      goLabel.textContent = `Choose ${r.name}`;
+      goLabel.show(r);
       for (const [id, t] of tiles) t.classList.toggle('sel', id === r.id);
       A.showroom?.setRacer(player, r);
     };
@@ -662,7 +676,7 @@ export class Menus {
       } }, seatName(A, player), icon('edit')));
     }
     const el = h('div', {}, head,
-      h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, h('div', { class: 'r-id' }, h('div', { class: 'r-head' }, name, title), quote)), bio, stats, special, go)));
+      h('div', { class: 'racer-layout' }, h('div', { class: 'racer-grid-box' }, grid), stage, h('aside', { class: 'racer-card', style: n > 1 ? `--pc:${PLAYER_COLORS[player]}` : '' }, h('div', { class: 'r-top' }, big, identityText.el), bio.el, stats, special.el, go)));
     const remember = () => {
       if (!privateRoom(A)) flow.racers[player] = current.id;
       else if (A.online.mine()?.racer !== current.id) A.online.conn.send({ t:'racer', id:current.id });

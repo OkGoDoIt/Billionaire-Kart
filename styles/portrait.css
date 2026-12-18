@@ -64,7 +64,7 @@
   .r-top { gap: calc(var(--u) * 1.6); }
   .racer-tile span { font-size: min(calc(var(--u) * 1.8), calc(var(--side) * 0.19)); }
   .racer-tile.long span { font-size: min(calc(var(--u) * 1.35), calc(var(--side) * 0.14)); }
-  .r-bio { font-size: calc(var(--u) * 1.75); min-height: calc(var(--u) * 6.72); }   /* the same three lines as landscape, at this size */
+  .r-bio { font-size: calc(var(--u) * 1.75); }
   .r-stats { grid-template-columns: repeat(2, 1fr); column-gap: calc(var(--u) * 2.4); row-gap: calc(var(--u) * 0.9); }
   .stat { font-size: calc(var(--u) * 1.75); }
   .btn.r-go { padding: calc(var(--u) * 1.4) calc(var(--u) * 2) calc(var(--u) * 1.1); }

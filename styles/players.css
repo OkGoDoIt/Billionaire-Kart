@@ -261,5 +261,4 @@
 @media (orientation: portrait) and (max-height: 675px) {
   .screen-tracks:has(> .players-button) .cards.tracks.many { --track-photo-min: calc(var(--u) * 4.8); }
   .engine-picker .card.cc { padding-block: calc(var(--u) * 1.8); }
-  .racer-layout:has(> .players-button) .r-bio { min-height: 0; }
 }

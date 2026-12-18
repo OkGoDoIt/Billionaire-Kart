@@ -369,5 +369,98 @@ const before = new Map(store);   // the checks after these two go on with the br
   ok(ids.join() === 'synthetic' && restarted.page.sent.some(b => b.live && b.e.some(e => e.n === 'restart')), 'the app sees one acknowledgment after retry, and the restart reaches the server before boot finishes');
 }
 
+// A bundled game's web view can go away between races, or return while a request from the old visit is pending.
+{
+  const { default: P } = await import('../src/platform/platform.js');
+  const listeners = {}, original = P.on;
+  P.native = true; P.edition = 'store'; P.mode = 'bundled'; P.liveOrigin = '';
+  P.on = (name, fn) => { listeners[name] = fn; };
+  const pending = () => [...store].filter(([k]) => /^billionaire-kart-tally:[a-f0-9]/.test(k)).map(([, text]) => JSON.parse(text));
+  const app = async respond => {
+    const v = await visit({ respond });
+    v.savedChoice(true); await settle();
+    return v;
+  };
+  const advance = async (page, ms) => { clock += ms; await page.due(); };
+  store.clear(); tab.clear();
+
+  // Longer than the browser's 400-event buffer. The last few events have no timer turn to reach storage.
+  const first = await app(() => 0);
+  first.context({ build: 'old-build', hw: { network: 'none' } });
+  const start = clock;
+  first.track('race_start', { track: 'davos' });
+  await first.page.pass(90);
+  for (let i = 0; i < 415; i++) first.track('screen', { name: i < 10 ? '界'.repeat(3000) : 'main' });
+  first.track('race_end', { track: 'davos', rank: 1 });
+  const old = pending()[0]?.v.visit;
+  ok(old && pending().flatMap(j => j.e).length === 417, 'a long offline game keeps the start through the finish, even if closed immediately');
+
+  let status = 503;
+  const next = await app(() => status), { page } = next;
+  next.track('boot');
+  await page.pass(180);
+  ok(page.sent.length >= 3 && page.sent.length <= 5 && page.sent.every(b => !b.live && b.e[0].s === 1), 'repeated server failures back off without discarding the original batch');
+  const failed = page.sent.length;
+  status = 200; // a captive portal
+  page.listeners.online(); await advance(page, 300);
+  status = 429;
+  listeners.resume({ reason: 'background' }); await advance(page, 300);
+  ok(page.sent.length === failed + 2 && page.sent.slice(-2).every(b => b.e[0].s === 1) && pending().flatMap(j => j.e).length === 418, 'a login page and rate limiting leave all chunks pending');
+
+  status = 204;
+  const attempts = page.sent.length;
+  listeners.device({ network: 'cellular' }); await advance(page, 300);
+  ok(page.sent.length === attempts + 1, 'a native network change wakes the sender during backoff');
+  for (let i = 0; i < 30 && pending().length; i++) await advance(page, 450);
+  const sent = page.sent.slice(attempts), replay = sent.filter(b => !b.live), events = replay.flatMap(b => b.e);
+  ok(sent.every(b => Buffer.byteLength(JSON.stringify(b)) <= 56000) && events.length === 417 && events.every((e, i) => e.s === i + 1) &&
+    events[0].t === start && events.at(-1).p.rank === 1 && replay.every(b => b.v.visit === old && b.v.build === 'old-build' && b.active === 90 && b.sent > b.e.at(-1).t),
+    'all chunks replay in sequence under the original visit, with the original times, within the UTF-8 request limit');
+  ok(!pending().length && sent.at(-1).live && sent.at(-1).v.visit !== old && sent.at(-1).e[0].n === 'boot', 'replay drains through the current visit and removes acknowledged data');
+
+  // The old POST finishes after a long suspension. Both visits started with event number one.
+  const delayed = await app(() => 204);
+  const post = globalThis.fetch;
+  let finish;
+  globalThis.fetch = (...args) => new Promise(resolve => { finish = () => resolve(post(...args)); });
+  delayed.track('race_end');
+  delayed.page.hidden = true; delayed.page.listeners.visibilitychange();
+  clock += 31 * 60000;
+  delayed.page.hidden = false; delayed.page.listeners.visibilitychange();
+  delayed.track('screen', { name: 'main' });
+  globalThis.fetch = post; finish(); await settle();
+  await advance(delayed.page, 500);
+  const [a, b] = delayed.page.sent;
+  ok(a?.v.visit !== b?.v.visit && b?.live && b.e[0]?.s === 1 && b.e[0].p.name === 'main' && !pending().length, 'a late acknowledgment cannot delete a new visit’s first event');
+
+  status = 0;
+  const paused = await app(() => status);
+  paused.track('lap');
+  await paused.page.pass(60);
+  status = 204;
+  paused.page.listeners.online(); await advance(paused.page, 300);
+  ok(paused.page.sent.length === 1 && paused.page.sent[0].e[0].n === 'lap' && !pending().length, 'online wakes the sender without waiting for the next timer tick');
+
+  const interrupted = await app(() => 204);
+  const restored = globalThis.fetch;
+  let disconnect;
+  globalThis.fetch = () => new Promise((_, reject) => { disconnect = () => reject(new TypeError('lost connection')); });
+  interrupted.track('boot'); await advance(interrupted.page, 300);
+  interrupted.track('lap');
+  interrupted.page.listeners.online(); await advance(interrupted.page, 300);
+  globalThis.fetch = restored; disconnect(); await settle(); await advance(interrupted.page, 500);
+  ok(interrupted.page.sent.length === 1 && interrupted.page.sent[0].e.map(e => e.n).join() === 'boot,lap' && !pending().length,
+    'a reconnect while the old request is failing retries promptly, including events added during the request');
+
+  const privateGame = await app(() => 503);
+  for (let i = 0; i < 450; i++) privateGame.track('screen', { name: 'x'.repeat(2900) });
+  listeners.pause({ reason: 'background' });
+  ok(pending().reduce((n, j) => n + JSON.stringify(j).length, 0) <= 1000000 && pending().some(j => j.e.at(-1).s === 450), 'offline storage is bounded and keeps the most recent play');
+  privateGame.share(false);
+  privateGame.page.listeners.online(); listeners.resume({ reason: 'background' }); await privateGame.page.pass(30);
+  ok(!pending().length && !privateGame.page.sent.length, 'turning statistics off clears every chunk and reconnect cannot restore them');
+  P.native = false; P.on = original;
+}
+
 console.log(fails ? `tally-check: ${fails} failure(s)` : 'tally-check: ok');
 process.exit(fails ? 1 : 0);

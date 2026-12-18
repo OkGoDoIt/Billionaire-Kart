@@ -21,7 +21,15 @@ It is best effort on purpose. The game never waits on it and never fails because
 
 The file and the address say "tally" because content blockers drop requests whose address says "analytics".
 
-Tracking runs only where the game has its server beside it (`hasServer` in `src/core/server.js`): the live site and the local development server. On a plain file server, and in every automated check that uses one, it does nothing.
+Tracking runs on the live site, the local development server, and in a native app with a configured server (`hasServer` in `src/core/server.js`). A plain file server on its own has no tracker.
+
+### Offline play in the apps
+
+The app writes events to its web view’s local storage as they happen, including race results and problem reports. It saves the visit again when the app pauses. Each chunk holds up to 100 events so a new lap only rewrites a small part of a long session. The queue shares a budget of one million serialized characters across visits. When it fills, the oldest chunks go first to leave space for game saves. If storage is unavailable, pending events stay in memory while the game is open.
+
+The game retries on launch, on return to the foreground, and when a connection returns or changes. If a signal never arrives, it retries after 20 seconds, then 40, doubling up to five minutes. A failed connection, rate limit, or server outage leaves the events queued. The server answers with 204 when it accepts a batch. A login page returning 200 cannot acknowledge it. Invalid batches (400, 413, or 422) are discarded.
+
+Replay keeps the original visit, event numbers, and times. The server places each event by its age at upload (up to 30 days), ignores duplicate visit and sequence pairs, and counts an earlier visit as last seen at its last event. Turning off statistics or successfully deleting online data clears the queue.
 
 ### The website's front page
 

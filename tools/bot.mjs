@@ -167,13 +167,19 @@ try {
       if (await page.evaluate('BK.race.players[0].item')) fails.push('touch: a quick real tap on the left half, lifted during a busy frame, did not use the item');
       await cdp.detach();
     }
-    await page.evaluate("BK.race.items.give(BK.race.players[0], 'leak')"); await page.waitForTimeout(200);
+    // A rival can empty the slot while the pedal is held. Check the driver's actual uses, as for the flicks below.
+    const beforeBrake = await page.evaluate(() => {
+      const k = BK.race.players[0];
+      BK.race.items.give(k, 'leak');
+      return k.stats.items;
+    });
+    await page.waitForTimeout(200);
     await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6 + 60); await page.waitForTimeout(150);
     if (await page.evaluate(`${T}.brake`) !== 1) fails.push('touch: pulling the right thumb down does not brake');
     await touch('.tc-right', 'pointermove', 1, vw.width * 0.8, vw.height * 0.6); await page.waitForTimeout(900);
     if (await page.evaluate(`${T}.brake`) !== 0) fails.push('touch: sliding the right thumb back up does not release the brake');
     if (await page.evaluate(`${T}.throttle`) !== 1) fails.push('touch: the pedal does not take over again after braking');
-    if (!(await page.evaluate('BK.race.players[0].item'))) fails.push('touch: letting off the brake used the item');
+    if (await page.evaluate('BK.race.players[0].stats.items') !== beforeBrake) fails.push('touch: letting off the brake used the item');
     // flick up on the pedal: a hit or rescue can interrupt the unattended drive. The kart must be free
     // to use the item. Count actual uses, since a pickup can refill the slot and a rival can empty it.
     const flick = async (item, up, what) => {

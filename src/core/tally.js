@@ -29,7 +29,9 @@ const SEND_MS = 10000;       // queued events wait at most this long
 const BEAT_MS = 60000;       // with nothing queued, a visible game still says it is open this often
 const MAX_BATCH = 40;        // events per request
 const MAX_BYTES = 56000;     // the server's /api limit is 64 KB
-const MAX_KEPT = 400;        // events kept for one visit while they cannot be sent
+const MAX_KEPT = 400;        // browser events kept for one visit
+const APP_CHUNK = 100;       // seal a full chunk so an offline app never rewrites a whole day's play per event
+const APP_SPACE = 1000000;   // serialized characters across pending chunks, leaving room for the save and ghosts
 const MAX_PROPS = 3500;      // characters of one event's details
 const MAX_PROBLEM = 9000;    // the same for a problem, which brings its trail along
 const CRASH_SEQ = 1000000;   // the number a crash has in the visit it ended: after everything that visit can have said
@@ -39,13 +41,14 @@ const ASLEEP_MS = 120000;    // and this long is a device that slept
 const PROBLEMS = { crash: 5, vanished: 5, error: 10, load_fail: 10, boot_fail: 3, gl_lost: 4, gl_gone: 2, shader_fail: 4, race_late: 3, freeze: 5, online_lost: 6, online_refused: 4, app_problem: 12 };
 const WITH_TRAIL = new Set(['error', 'load_fail', 'gl_lost', 'gl_gone', 'shader_fail', 'race_late', 'freeze', 'online_lost', 'online_refused']);
 const BOOT = KEY + ':boot';  // index.html leaves a start that failed here
-const MAX_REFUSALS = 3;      // a batch the server keeps failing on is dropped after this many tries
+const MAX_REFUSALS = 3;      // browser only: give up on a batch after this many server failures
 const AWAY_MS = 30 * 60000;  // back after this long off screen is a new visit (the usual rule for a session)
 
 let on = false;              // recording at all (false: no server here, or it said to stop)
 let ctx = null;              // this visit: ids and what the device is (sent with every batch)
 let queue = [];              // this visit's unsent events
-const older = [];            // earlier visits' unsent events: [{ v, e, a, key }]
+const older = [];            // earlier visits and full chunks of this one: [{ v, e, a, key, size }]
+let part = '', reconnecting = false;
 let seq = 0, active = 0, lastTick = 0, lastSend = 0, sending = false, refusals = 0, misses = 0, waitUntil = 0, saveTimer = 0;
 let hiddenAt = 0, hurry = false, hurryTimer = 0, told = {}, seen = new Map(), leaving = null;   // leaving: what the game says it was doing when it left the screen
 let aside = PAD;             // this device is another screen's controller: that screen's race is counted there, and no time is counted here
@@ -127,6 +130,7 @@ export function askApp() {
 }
 /** Wi-Fi to mobile data, Low Power Mode, a phone running hot: kept with the visit, and recorded when it happened. */
 function deviceChanged(before, after) {
+  if (after.network && after.network !== 'none' && after.network !== before?.network) reconnect();
   if (!before) return;   // the first word on it, not a change
   const changed = Object.fromEntries(['network', 'metered', 'lowPower', 'thermal'].filter(k => after[k] !== undefined && after[k] !== before[k]).map(k => [k, after[k]]));
   if (Object.keys(changed).length) track('device', changed);
@@ -148,7 +152,7 @@ export function share(yes) {
 /** Stop recording and forget who this device is: the id, and every event that has not been sent, this visit's and earlier ones'. */
 function forget() {
   on = false; ctx = null; queue = []; older.length = 0;
-  seq = active = 0; told = {}; seen = new Map(); flight.stop();
+  seq = active = 0; part = ''; reconnecting = false; told = {}; seen = new Map(); flight.stop();
   P.shareProblems(false);
   P.problems = []; P.lastTrail = null;   // never restore these if the player immediately switches back on
   clearTimeout(hurryTimer); hurryTimer = 0; hurry = false; waitUntil = refusals = misses = 0;
@@ -184,17 +188,23 @@ function start() {
   } else ctx = { ...page, code, visitor, visit: uuid(), started: now(), nth: Math.max(1, visits), first, game: (!SITE && !PAD) || undefined, site: SITE || undefined };
   // what earlier visits could not send (closed mid-request, offline): each goes out as its own batch
   try {
-    for (let i = 0; i < localStorage.length; i++) {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (!key || !key.startsWith(KEY + ':') || key.startsWith(flight.TRAIL) || key === BOOT || key === `${KEY}:${ctx.visit}`) continue;
-      const job = load(key);
-      if (job && UUID.test(job.v?.visit || '') && Array.isArray(job.e) && job.e.length) older.push({ v: job.v, e: job.e.slice(-MAX_KEPT), a: job.a || 0, key });
-      else store(key, null);
+      const text = localStorage.getItem(key);
+      let job;
+      try { job = JSON.parse(text); } catch { /* discard this entry and continue */ }
+      if (UUID.test(job?.v?.visit || '') && UUID.test(job.v.visitor || '') && Array.isArray(job.e) && job.e.length && job.e.every(e => Number.isInteger(e?.s))) {
+        older.push({ v: job.v, e: job.e.slice(-MAX_KEPT), a: job.a || 0, key, size: text.length });
+      } else store(key, null);
     }
   } catch { /* no storage */ }
+  // Storage keys have no chronological order. Keep a race's start, laps and finish in sequence across chunks.
+  older.sort((a, b) => a.v.started - b.v.started || a.e[0].s - b.e[0].s);
   on = true; lastTick = lastSend = now();
   flight.open(() => ctx, P.keepTrail);
   findEnded().catch(() => {});
+  if (P.native && older.length) soon();
   askBrowser();
   if (up) askApp();
   if (listening) return;   // turned off and on again: the page is already watched
@@ -213,11 +223,13 @@ function start() {
     const gone = hiddenAt ? now() - hiddenAt : 0;
     hiddenAt = 0; lastTick = hiddenLast = now();
     if (gone >= AWAY_MS) renew(); else if (gone > 0) track('back', { after: Math.round(gone / 1000) });
+    reconnect();
   });
+  addEventListener('online', reconnect);
   addEventListener('pagehide', () => { leave(); flight.end(); });
   // an app says when it is being put away or covered, which comes before the page is hidden, or instead of it
-  P.on('pause', d => { if (d.reason !== 'headphones') flight.hidden(true); });
-  P.on('resume', () => { if (!document.hidden) flight.hidden(false); });
+  P.on('pause', d => { if (d.reason !== 'headphones') { flight.hidden(true); save(); } });
+  P.on('resume', () => { if (!document.hidden) { flight.hidden(false); reconnect(); } });
   // back to a page the browser had kept: the pages since then used up some of the visit's event numbers
   addEventListener('pageshow', e => { if (!e.persisted || !ctx) return; flight.again(); const h = readHand(); if (h?.v?.visit === ctx.visit && h.seq > seq) seq = h.seq; });
   navigator.connection?.addEventListener?.('change', () => { const c = connection(), was = ctx?.net_type; context(c); deviceChanged(was && { network: was }, { network: c.net_type }); });
@@ -252,12 +264,12 @@ function takeHand(visitor) {
     earlier visit's) and a new one begins, so a game left open for days counts as a visit each time it is played. */
 function renew() {
   if (!on) return;
-  const key = `${KEY}:${ctx.visit}`;
-  if (queue.length) { const job = { v: ctx, e: queue, a: Math.round(active) }; store(key, job); older.push({ ...job, key }); } else store(key, null);
+  archive();
+  part = '';
   const me = load(KEY) || {}, visits = (Number.isFinite(me.visits) ? me.visits : ctx.nth) + (SITE ? 0 : 1);
   store(KEY, { visitor: ctx.visitor, first: ctx.first, visits, code: ctx.code });
   ctx = { ...ctx, visit: uuid(), started: now(), nth: Math.max(1, visits), game: !SITE || undefined, landing: 'resume', ref: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined, share: undefined, room: undefined, via: undefined };
-  queue = []; seq = 0; active = 0; told = {}; seen = new Map();
+  seq = 0; active = 0; told = {}; seen = new Map();
   flight.open(() => ctx);
 }
 
@@ -289,8 +301,8 @@ async function findEnded() {
     if (!on || ctx !== current) return;
     for (const c of list) {
       const props = fit(c.props, MAX_PROBLEM), job = { v: c.v, e: [{ n: c.name, t: c.at, s: CRASH_SEQ, p: props }], a: 0, key: `${KEY}:${c.v.visit}` };
-      const waiting = older.find(o => o.key === job.key);   // what that visit had not sent yet goes with it
-      if (waiting) { waiting.e.push(job.e[0]); store(waiting.key, { v: waiting.v, e: waiting.e, a: waiting.a }); } else { store(job.key, { v: job.v, e: job.e, a: 0 }); older.unshift(job); }
+      const waiting = [...older].reverse().find(o => o.v.visit === c.v.visit);   // follow that visit's final unsent event
+      if (waiting) { waiting.e.push(job.e[0]); writeJob(waiting); } else { writeJob(job); older.unshift(job); }
       if (c.taken) taken.push(c.taken);
     }
     if (list.length) flush();
@@ -340,10 +352,34 @@ function stood() {
 }
 let hiddenLast = 0;
 
+function writeJob(job) {
+  const { v, e, a, key } = job;
+  if (!e.length) return store(key, null);
+  const text = JSON.stringify({ v, e, a });
+  job.size = text.length;
+  if (P.native && e === queue) {
+    let size = older.reduce((n, o) => n + o.size, job.size);
+    while (size > APP_SPACE && older.length) {
+      const oldest = older.shift();
+      size -= oldest.size;
+      store(oldest.key, null);
+    }
+  }
+  try { localStorage.setItem(key, text); } catch { /* keep sending from memory */ }
+}
+
 function save() {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!ctx) return;
-  store(`${KEY}:${ctx.visit}`, queue.length ? { v: ctx, e: queue, a: SITE ? 0 : Math.round(active) } : null);
+  const job = { v: ctx, e: queue, a: SITE ? 0 : Math.round(active), key: `${KEY}:${ctx.visit}${part}` };
+  writeJob(job);
+  return job;
+}
+
+function archive() {
+  const job = save();
+  if (queue.length) older.push(job);
+  queue = [];
 }
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 
@@ -352,16 +388,27 @@ const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 1500); };
 const send = (body, signal) => P.mode === 'bundled' ? fetch(P.liveOrigin + ENDPOINT, { method: 'POST', body, signal, credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'text/plain' } })
   : api(ENDPOINT, { method: 'POST', body, signal, keepalive: true, headers: { 'Content-Type': 'text/plain' } });
 
+// A phone can move straight from a failing Wi-Fi connection to mobile data without an 'online' event.
+// Coalesce the two signals and remember a reconnect even if the old request has not timed out yet.
+function reconnect() {
+  if (!P.native || !on || !(queue.length || older.length)) return;
+  waitUntil = misses = 0;
+  reconnecting = true;
+  soon();
+}
+
 async function flush() {
   if (!on || sending) return;
-  sending = true; hurry = false;
+  sending = true; hurry = reconnecting = false;
   let again = false;
   try {
     const { visitor } = ctx;
-    const job = older[0] || null, source = job ? job.e : queue;
+    const job = older[0], source = job ? job.e : queue;
+    const live = !job || job.v.visit === ctx.visit;
     let events = source.slice(0, MAX_BATCH), body;
-    const pack = () => JSON.stringify({ v: job ? job.v : ctx, sent: now(), active: job ? job.a : SITE ? 0 : Math.round(active), live: !job, player: playerToken() || undefined, e: events });
-    for (body = pack(); body.length > MAX_BYTES && events.length > 1; body = pack()) events = events.slice(0, events.length >> 1);
+    const seconds = live ? (SITE ? 0 : Math.round(active)) : job.a;
+    const pack = () => JSON.stringify({ v: live ? ctx : job.v, sent: now(), active: seconds, live, player: playerToken() || undefined, e: events });
+    for (body = pack(); events.length > 1 && new TextEncoder().encode(body).length > MAX_BYTES; body = pack()) events = events.slice(0, events.length >> 1);
     lastSend = now();
     let status = 0;
     const stop = new AbortController(), timeout = setTimeout(() => stop.abort(), 15000);
@@ -369,21 +416,30 @@ async function flush() {
     catch { /* offline, or the page is going away: everything is kept */ }
     finally { clearTimeout(timeout); }
     if (ctx?.visitor !== visitor) { sending = false; return; }   // turned off meanwhile (and perhaps on again, as a new visitor): what it held is gone
-    const taken = status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
-    // a server that keeps failing on one batch never gets to hold up the ones behind it
-    const stuck = status >= 500 && ++refusals >= MAX_REFUSALS;
+    // The tally answers 204. A captive portal can return a 200 login page instead.
+    const taken = P.native ? status === 204 : status >= 200 && status < 300, refused = status === 400 || status === 413 || status === 422;
+    // In an app even repeated 5xx responses can be a temporary outage on the way to the server.
+    const stuck = !P.native && status >= 500 && ++refusals >= MAX_REFUSALS;
     if (taken || refused || stuck) {
       refusals = 0; waitUntil = 0;
       const last = events.length ? events[events.length - 1].s : -1;
-      if (job) { job.e = job.e.filter(e => e.s > last); if (job.e.length) store(job.key, { v: job.v, e: job.e, a: job.a }); else { store(job.key, null); older.shift(); } }
-      else { queue = queue.filter(e => e.s > last); save(); }
-      again = older.length > 0 || queue.length >= MAX_BATCH || (job && queue.length > 0);
-    } else if (status === 403 || status === 404 || status === 405 || status === 501) {
+      // A long suspension or a full chunk may have moved this array to older during the POST.
+      // Only acknowledge that exact queue, never the new visit's overlapping sequence numbers.
+      const index = older.findIndex(o => o.e === source);
+      if (index >= 0) {
+        const sent = older[index];
+        sent.e = source.filter(e => e.s > last);
+        writeJob(sent);
+        if (!sent.e.length) older.splice(index, 1);
+      } else if (source === queue) { queue = source.filter(e => e.s > last); save(); }
+      again = older.length > 0 || queue.length >= MAX_BATCH || ((job || P.native) && queue.length > 0);
+    } else if (!P.native && (status === 403 || status === 404 || status === 405 || status === 501)) {
       on = false;                       // no tally here (or this visit is not wanted): stop for the visit, keep nothing
       queue = []; save();
-    } else {
+    } else if (!reconnecting) {
       misses++;                         // offline, busy, or failing: back off (20 s, 40 s, … 5 min) and keep everything
       waitUntil = now() + Math.min(300000, SEND_MS * 2 ** Math.min(misses, 5));
+      if (P.native) save();
     }
     if (taken) {
       misses = 0;
@@ -419,9 +475,12 @@ export function track(name, props, at = now()) {
       if (WITH_TRAIL.has(name)) props = { ...flight.now(), ...props };
     }
     flight.step(name, props);
+    if (P.native && queue.length >= APP_CHUNK) { archive(); part = ':' + seq; }
     queue.push({ n: String(name), t: at, s: ++seq, p: props == null ? undefined : fit(props, most ? MAX_PROBLEM : MAX_PROPS) });
     if (queue.length > MAX_KEPT) queue.splice(0, queue.length - MAX_KEPT);
-    if (most || name === 'boot' || name === 'restart') { save(); soon(); } else saveSoon();   // the first word of a visit is not left to wait either
+    const urgent = most || name === 'boot' || name === 'restart';
+    if (P.native || urgent) save(); else saveSoon();
+    if (urgent) soon();
   } catch { /* never the game's problem */ }
 }
 

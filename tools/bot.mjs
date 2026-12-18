@@ -111,7 +111,13 @@ try {
   await page.waitForFunction('BK.race && !BK.app.attract', null, { timeout: 20000 });
   await page.waitForTimeout(1500); await shot('08-intro');
   // skip the flyover, hand the kart to the autopilot, shorten to one lap
-  await page.evaluate('BK.session.skipIntro()');
+  if (mobile) {
+    await page.waitForFunction(() => !BK.app.wipe.active);
+    await page.touchscreen.tap(300, 150);
+    if (await page.evaluate(() => BK.session.view.intro.done)) throw new Error('one tap skipped the flyover');
+    await page.touchscreen.tap(305, 150);
+    if (!await page.evaluate(() => BK.session.view.intro.done)) throw new Error('double-tap did not skip the flyover');
+  } else await page.evaluate('BK.session.skipIntro()');
   await page.waitForFunction('BK.session.phase !== "intro"', null, { timeout: 10000 });
   // From here to the flag, nothing may be compiled: a shader made mid-race freezes that frame (issue #434).
   await page.evaluate(`(() => { const info = BK.gfx.renderer.info, r = BK.race, n0 = info.programs.length; const t = setInterval(() => { if (r.players[0].finished || BK.race !== r) { clearInterval(t); window.__midRace = info.programs.slice(n0).map(p => p.name || p.cacheKey.split(',')[0]); } }, 100); })()`);

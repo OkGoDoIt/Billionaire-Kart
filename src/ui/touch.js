@@ -28,6 +28,32 @@ const DRIFT_AT = 0.72, DRIFT_HOLD = 0.16, DRIFT_KEEP = 0.12;
 /** How far the steering thumb slides to full lock, px. A stylesheet that draws the track (--r) needs the same number. */
 export const thumbTravel = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.15);
 
+/** Two short, nearby taps on the race picture. Wait for the second lift so a hold,
+    a swipe, or two players touching the screen together never skips the flyover. */
+export function watchFlyoverTaps(canvas, ready, skip) {
+  let down, first;
+  const reset = () => { down = first = null; };
+  const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || !e.isPrimary || down || !ready()) return reset();
+    down = e;
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (down?.pointerId === e.pointerId && distance(down, e) >= TAP_MOVE) reset();
+  });
+  canvas.addEventListener('pointercancel', reset);
+  canvas.addEventListener('pointerup', e => {
+    if (down?.pointerId !== e.pointerId || !ready() || distance(down, e) >= TAP_MOVE || stamp(e) - stamp(down) >= TAP_MS) return reset();
+    down = null;
+    if (first && stamp(e) - stamp(first) <= 400 && distance(first, e) <= 40) {
+      reset();
+      skip();
+    } else first = e;
+  });
+  document.addEventListener('visibilitychange', reset);
+  return reset;
+}
+
 export class TouchControls {
   constructor(parent, input, kart, { onPause, autoGo = false, gasLeft = false, flickReady = () => false, haptics = null, icon = null, keepLabel = false, practice = null } = {}) {
     const buzz = this.buzz = ms => haptics ? haptics.tap(ms) : browserBuzz(ms);

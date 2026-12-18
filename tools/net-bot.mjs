@@ -241,6 +241,11 @@ try {
   log('racing on', trackA);
   await Promise.all([A, B].map(flyover));
   await A.screenshot({ path: join(out, '14b-flyover.jpg'), type: 'jpeg', quality: 80 });
+  if (touch) {
+    await B.touchscreen.tap(300, 150);
+    await B.touchscreen.tap(305, 150);
+    if (await B.evaluate(() => BK.app.session.view.intro.done)) fail('B: double-tap skipped an online flyover');
+  }
   await A.keyboard.press('Enter');
   await A.waitForFunction(() => BK.app.session.phase === 'countdown' && !BK.app.session.net.n, null, { timeout: 1500 })
     .catch(() => fail('A: skipping should go to the grid and wait for the room'));

@@ -18,6 +18,7 @@ import { GhostRecorder } from '../core/ghost.js';
 import { makeRng } from '../core/util.js';
 import { RouteCues } from './route-cues.js';
 import { RaceTally } from './race-tally.js';
+import { hasKeyboard, hasTouchScreen } from '../platform/device.js';
 import P from '../platform/platform.js';
 
 /* Online, the stand-in that drives a kart while its player has the pause menu up keeps it in the race without
@@ -219,8 +220,10 @@ export class RaceSession {
       else if (!device || device === 'any' || assigned.indexOf(device) !== i) {
         // If storage was lost across a reload, keep the surviving bindings and never
         // let one input drive two karts.
+        const keyboards = hasKeyboard() && !assigned.includes('kb') ? ['kb1', 'kb2'] : [];
+        const touch = hasTouchScreen() && P.display.using !== 'external' ? ['touch'] : [];
         const pads = this.app.input?.pads?.() || [];
-        assigned[i] = device = ['kb1', 'kb2', ...pads, 'pad0', 'pad1', 'pad2', 'pad3'].find(d => !assigned.includes(d));
+        assigned[i] = device = [...keyboards, ...touch, ...pads, 'pad0', 'pad1', 'pad2', 'pad3'].find(d => !assigned.includes(d));
       }
       return { racerId: s.racer, key: keys[i], device, autoTrick: !!S.autoTrick, smartSteer: !!S.smartSteer };
     };

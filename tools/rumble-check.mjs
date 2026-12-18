@@ -74,6 +74,23 @@ if (!process.argv.includes('--app')) {
   // the numbers of 6.3, through the session's own calls: a tumble for player 1, a tier 3 mini-turbo for player 2
   const settings = { rumble: true };
   const app = { input, save: { settings }, attract: false, session: null };
+  // Lost seat bindings on a reload must not invent keyboards for an app without one.
+  {
+    const { NetRace } = await import('../src/net/netrace.js');
+    const members = [{ id: 'a' }, { id: 'b', device: 'a', local: 'p2' }];
+    const slots = members.map(({ id }, slot) => ({ slot, member: id, device: 'a', racer: 'r' + slot }));
+    const room = { unified: true, members, race: { slots, startAt: 0 } };
+    const recover = devices => {
+      const config = { net: { room, me: 'a', NetRace, devices, conn: { now: () => 0 } } };
+      RaceSession.prototype._onlineConfig.call({ app }, config);
+      return config.players.map(p => p.device);
+    };
+    assert.deepEqual(recover(), ['touch', 'pad0']);
+    window.BKShell.form = 'tv';
+    assert.deepEqual(recover(), ['pad0', 'pad1']);
+    assert.deepEqual(recover(new Map([['p2', 'pad0']])), ['pad1', 'pad0']);
+    window.BKShell.form = 'phone';
+  }
   app.haptics = new Haptics(app);
   const kart = (p, extra = {}) => ({ playerIndex: p, isPlayer: true, finished: false, ...extra });
   const karts = [kart(0), kart(1), kart(2)];

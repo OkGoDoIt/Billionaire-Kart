@@ -25,8 +25,10 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
                 add("app_crash", at: p.timeStampEnd, message: words.compactMap { $0 }.joined(separator: ", "), stack: stack, meta: c.metaData)
             }
             for h in p.hangDiagnostics ?? [] {
-                add("app_hang", at: p.timeStampEnd, message: "", stack: Diagnostics.lines(h.callStackTree.jsonRepresentation()), meta: h.metaData,
-                    more: ["ms": Int(h.hangDuration.converted(to: .milliseconds).value)])
+                var context: [String: Any] = ["ms": Int(h.hangDuration.converted(to: .milliseconds).value),
+                                              "since": ProblemLog.ms(p.timeStampBegin)]
+                let stack = Diagnostics.lines(h.callStackTree.jsonRepresentation(), context: &context)
+                add("app_hang", at: p.timeStampEnd, message: "", stack: stack, meta: h.metaData, more: context)
             }
         }
     }
@@ -84,18 +86,31 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
         DispatchQueue.main.async { self.log.note(kind, all, at: at, id: id) }
     }
 
-    /// The thread that failed, as "binary +offset" lines from the innermost frame out, 24 at most. (Names come from the
-    /// build's dSYM; Xcode's Organizer shows them.)
     static func lines(_ json: Data) -> [String] {
+        var ignored: [String: Any] = [:]
+        return lines(json, context: &ignored)
+    }
+
+    /// A sampled hang can be a tree across the entire process. Keep attribution explicit:
+    /// the first stack is a fallback, and even the busiest path need not be the main thread.
+    static func lines(_ json: Data, context: inout [String: Any]) -> [String] {
         guard var tree = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return [] }
         if let inner = tree["callStackTree"] as? [String: Any] { tree = inner }
         let stacks = tree["callStacks"] as? [[String: Any]] ?? []
-        guard let stack = stacks.first(where: { $0["threadAttributed"] as? Bool == true }) ?? stacks.first else { return [] }
+        context["stack_count"] = stacks.count
+        context["per_thread"] = tree["callStackPerThread"] as? Bool
+        let attributed = stacks.first { $0["threadAttributed"] as? Bool == true }
+        context["attributed"] = attributed != nil
+        guard let stack = attributed ?? stacks.first else { return [] }
         var out: [String] = [], level = stack["callStackRootFrames"] as? [[String: Any]] ?? []
-        while let f = level.first, out.count < 24 {
+        var branches = 0
+        func samples(_ frame: [String: Any]) -> Int { frame["sampleCount"] as? Int ?? 0 }
+        while out.count < 24, let f = level.max(by: { samples($0) < samples($1) }) {
+            if level.count > 1 { branches += 1 }
             out.append("\(f["binaryName"] as? String ?? "?") +\((f["offsetIntoBinaryTextSegment"] as? NSNumber)?.int64Value ?? 0)")
             level = f["subFrames"] as? [[String: Any]] ?? []
         }
+        context["branch_points"] = branches
         return out
     }
 

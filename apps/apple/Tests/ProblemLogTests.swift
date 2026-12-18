@@ -48,4 +48,14 @@ final class ProblemLogTests: XCTestCase {
         XCTAssertEqual(Diagnostics.lines(Data(json.utf8)), ["libsystem_kernel.dylib +40", "BillionaireKart +123"])
         XCTAssertEqual(Diagnostics.name(type: 1, signal: 11), "EXC_BAD_ACCESS SIGSEGV")
     }
+
+    func testSampledHangReportsFallbackAndUsesMostSampledBranch() {
+        let json = #"{"callStackTree":{"callStackPerThread":false,"callStacks":[{"callStackRootFrames":[{"binaryName":"root","subFrames":[{"binaryName":"first","sampleCount":1},{"binaryName":"busy","sampleCount":9}]}]}]}}"#
+        var context: [String: Any] = [:]
+        XCTAssertEqual(Diagnostics.lines(Data(json.utf8), context: &context), ["root +0", "busy +0"])
+        XCTAssertEqual(context["attributed"] as? Bool, false)
+        XCTAssertEqual(context["per_thread"] as? Bool, false)
+        XCTAssertEqual(context["stack_count"] as? Int, 1)
+        XCTAssertEqual(context["branch_points"] as? Int, 1)
+    }
 }

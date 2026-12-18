@@ -1333,14 +1333,19 @@ function addFoothills(group) {
   hills.attach(group, colorMat, { name: 'Santa Clara foothills' });
 }
 
-export function decorateCampus(ctx, exhibits = []) {
+export function* decorateCampus(ctx, exhibits = []) {
   const sc = new Scenery(ctx, 17);
   addRing(ctx, exhibits);
+  yield;
   addFootpaths(ctx.group, ctx.track);
   addPond(ctx.group, ctx.track);
   addRainbow(sc);
+  yield;
   addTrees(sc);
+  yield;
   addVisitorCenter(sc);
+  yield;
   addNeighborhood(sc);
+  yield;
   addFoothills(ctx.group);
 }

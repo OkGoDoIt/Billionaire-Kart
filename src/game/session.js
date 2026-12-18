@@ -86,7 +86,7 @@ export class RaceSession {
       } else if (screen && slots.some(s => s.member === screen)) this.sharedScreen = screen;
     }
     this.setPeople(config.names, config.open);
-    this.view = new RaceView(app.gfx, this.race, def, { players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
+    this.view = new RaceView(app.gfx, this.race, def, { staged: config.staged, players: panes, who: k => this.who(k), onEvent: (kind, e, k) => this._onEvent(kind, e, k), tv: !!config.tv, trialBest: this.trialBest });
     this.routeCues = def.routeCues?.length && this.race.players.length ? new RouteCues(this.race, def.routeCues,
       (sound, kart) => app.audio?.routeCue(sound, this.view.views[kart.playerIndex].rect, this.race.players.length),
     ) : null;

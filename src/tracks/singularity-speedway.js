@@ -179,13 +179,13 @@ export default {
   },
 
   /** Dress the course. ctx: { THREE, track, group, gfx, anim, view } */
-  decorate(ctx) { decorate(ctx); },
+  decorate,
 };
 
 /** A prop with its plain colors drawn at once: for what is not in the scene when decorate ends, and for props about to be instanced. */
 const joined = model => { joinSolids(model); return model; };
 
-function decorate(ctx) {
+function* decorate(ctx) {
   const { THREE, track: tr, anim, view } = ctx, sc = new Scenery(ctx), rng = sc.rng, N = tr.N;
   const I = cp => tr.indexAtCp(cp);
   // a point in the road frame at sample i: lat metres to the left, up metres above the road plane
@@ -238,6 +238,7 @@ function decorate(ctx) {
   const still = new THREE.Group(), bake = makeBaker(still, false);   // those, the sign frames, and the arrow boards: all that never moves
   const anchors = [];                                        // landmarks the drifting monoliths and chips keep clear of
 
+  yield;
   /* ----- start/finish gantry, with the AGI countdown on top ----- */
   const i0 = I(0), g0 = at(i0);
   const gantry = P.gantry(tr.hwL[i0] + tr.hwR[i0] + 1.5, 'SINGULARITY SPEEDWAY', { color: 0x7a6bff, color2: 0xff5cc8 });
@@ -245,6 +246,7 @@ function decorate(ctx) {
   view.startLights = gantry.userData.lights;
   const agi = countdownBoard(ctx, fixed, i0, at, facing);
 
+  yield;
   /* ----- floating viewing platforms beside the start straight: a crowd of robots, grateful ----- */
   const crowd = [], platformSpots = [], PR = 8.5, platformModel = joined(S.platform({ r: PR })), FANS = ['THANK YOU FOR THE TRAINING DATA', 'GO HUMANS! (WHILE SUPPLIES LAST)', 'NICE KART. WE WILL DRIVE NOW.', 'WE ARE NOT CONSCIOUS. PROBABLY.'];
   // none stands among the light rings, whose tubes ran across their banners: THANK YOU moves to the head of the final
@@ -264,6 +266,7 @@ function decorate(ctx) {
   sc.instances(partsOf(platformModel), platformSpots, { cast: false });
   sc.instances(partsOf(joined(S.robotFan())), crowd, { scale: [0.95, 1.15], tints: P.CROWD_TINTS, cast: false });
 
+  yield;
   /* ----- light rings over the final straight, with a chase of light toward the line ----- */
   const gateCols = [0xff5cc8, 0x7a6bff, 0x35e0ff];
   const gateSpots = [49.12, 49.42, 49.73, 50.03, 50.34, 50.64].map(cp => {
@@ -316,6 +319,7 @@ function decorate(ctx) {
     ctx.group.add(new THREE.Mesh(orbitLines.geometry(THREE), material));
   }
 
+  yield;
   /* ----- the fork on the climb: ALIGNED (the wide lane) or ACCELERATE (the narrow one on the void, with the boosts) ----- */
   {
     const i0 = I(FORK.from - 0.04), i1 = I(FORK.to + 0.04), span = (i1 - i0 + N) % N;
@@ -362,10 +366,12 @@ function decorate(ctx) {
     anchors.push({ x: tr.px[ig], z: tr.pz[ig], r: 30 });
   }
 
+  yield;
   /* ----- the landmarks (their spots, so the drifting scenery keeps clear of them) ----- */
   anchors.push({ x: FACTORY.x, z: FACTORY.z, r: 200 });
   const setKioskLap = landmarks({ THREE, ctx, tr, I, at, edge, faceRoad, boardYaw, facing, atlas, fixed, anchors, rng, ox, oy, oz, lapFx });
 
+  yield;
   /* ----- lap by lap: the forecast counts down, the lattice spreads, the sky goes red alert ----- */
   {
     const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -502,6 +508,7 @@ function decorate(ctx) {
     });
   }
 
+  yield;
   /* ----- server monoliths drifting in the dark (instanced) ----- */
   const clearOfMarks = (x, z, m) => anchors.every(a => Math.hypot(x - a.x, z - a.z) > a.r + m);
   const monos = [];
@@ -545,6 +552,7 @@ function decorate(ctx) {
   drawMonos(0);
   anim.push((dt, time) => { for (const m of monoObjs) m.ry += m.spin * dt; drawMonos(time); });
 
+  yield;
   /* ----- giant chips tumbling slowly (instanced) ----- */
   const chips = [];
   for (let t = 0; chips.length < 7 && t < 6000; t++) {
@@ -564,6 +572,7 @@ function decorate(ctx) {
   drawChips(0);
   anim.push((dt, time) => { for (const c of chipObjs) { c.rx += c.ax * dt; c.ry += c.ay * dt; } drawChips(time); });
 
+  yield;
   /* ----- colossal rings of light, far away at odd angles ----- */
   let ringGlow = null;                                       // joined like the rest, but too far off to wear the fog
   const bigRings = [[150, -0.9, 0.18, 820, 120], [230, 2.3, 0.3, 980, 260], [110, 0.9, 0.12, 700, -60], [300, -2.6, 0.24, 1150, 420]].map(([R, a, tube, dist, y], k) => {
@@ -575,6 +584,7 @@ function decorate(ctx) {
   });
   anim.push(dt => bigRings.forEach(r => { r.g.rotation.z += r.s * dt; }));
 
+  yield;
   /* ----- the planet and its moons ----- */
   const world = S.planet({ r: 430 });
   world.position.set(CX - 1150, -140, CZ - 1450); world.rotation.set(0.35, 0, 0.2); ctx.group.add(world);
@@ -589,6 +599,7 @@ function decorate(ctx) {
     if (Math.abs(to - planetF) > 0.003 && planetT > 0.35) { planetT = 0; planetF += Math.sign(to - planetF) * Math.min(Math.abs(to - planetF), 0.03); world.userData.convert(planetF); }
   });
 
+  yield;
   /* ----- asteroid belts ----- */
   const belt = new THREE.Group(); belt.position.set(CX, 0, CZ); ctx.group.add(belt);
   const rocks = [];
@@ -609,6 +620,7 @@ function decorate(ctx) {
   sc.group = ctx.group;
   anim.push(dt => { belt.rotation.y += dt * 0.004; });
 
+  yield;
   /* ----- data streams: glowing cubes flowing along curves near the road ----- */
   const streams = [];
   const stream = (pts, count, speed, color) => {
@@ -647,6 +659,7 @@ function decorate(ctx) {
     cubes.instanceMatrix.needsUpdate = true;
   });
 
+  yield;
   /* ----- arrow boards on the outside of every real corner, floating at road height ----- */
   const chev = P.chevronBoard(0xff5cc8), chevR = partsOf(chev); chev.scale.x = -1; const chevL = partsOf(chev), chevAt = new THREE.Matrix4();
   for (const c of tr.corners) {
@@ -661,6 +674,7 @@ function decorate(ctx) {
     }
   }
 
+  yield;
   /* ----- floating holo boards with the slogans: one sign atlas ----- */
   BOARDS.forEach(([cp, side, off, up, text, big = false], k) => {
     const i = I(cp), p = at(i, side * (edge(i, side) + off), up), yaw = boardYaw(i, side, big ? 1.05 : 0.72);

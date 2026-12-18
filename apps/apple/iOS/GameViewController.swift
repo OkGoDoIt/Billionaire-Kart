@@ -428,8 +428,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         qrPhoto.register(on: loader) { [weak self] picker in
             guard let self, self.presentedViewController == nil,
                   self.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive else { return false }
-            self.present(picker, animated: true)
-            return picker.presentingViewController != nil
+            // UIKit can defer presentation. Checking presentingViewController immediately
+            // would detach the delegate and leave a sheet that can't be closed.
+            self.present(picker, animated: true) { [weak self, weak picker] in
+                guard let picker, !picker.isBeingDismissed else { return }
+                // The player may have left the keypad while the sheet was coming up.
+                guard picker.delegate != nil else { return picker.dismiss(animated: true) }
+                picker.presentationController?.delegate = self?.qrPhoto
+            }
+            return true
         }
         bridge.onRequest("app.openExternal", cap: "openExternal", sideEffect: true) { a, reply in
             guard let s = a.string("url", max: 4000), let url = URL(string: s), url.scheme?.lowercased() == "https" else {

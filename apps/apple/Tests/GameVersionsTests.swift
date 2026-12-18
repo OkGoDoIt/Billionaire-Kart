@@ -167,12 +167,21 @@ final class GameVersionsTests: XCTestCase {
         // Pick again before the first file's asynchronous reply gets to the main queue.
         let provider = NSItemProvider(item: NSData(), typeIdentifier: "public.image")
         photo.load(provider, for: sheets[2])
+        photo.checkPresentation(of: sheets[2]) // a download outlives its sheet
+        XCTAssertEqual(answers.count, 7)
         send()
         XCTAssertEqual(sheets.count, 4)
         XCTAssertEqual(answers.count, 8)
         XCTAssertTrue(answers.last?.contains("cancelled") == true)
-        photo.cancel()
+        photo.checkPresentation(of: sheets[2])
+        XCTAssertEqual(answers.count, 8)
+        photo.checkPresentation(of: sheets[3]) // UIKit rejected presentation during an overlay
         XCTAssertEqual(answers.count, 9)
+        XCTAssertTrue(answers.last?.contains("unavailable") == true)
+        send()
+        XCTAssertEqual(sheets.count, 5)
+        photo.cancel()
+        XCTAssertEqual(answers.count, 10)
     }
 
     private func launch() -> GameVersions {

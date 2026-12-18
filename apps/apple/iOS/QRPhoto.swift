@@ -31,8 +31,18 @@ import Vision
             self.reply = reply
             picker.delegate = self
             guard present(picker) else { return self.finish(["reason": "unavailable"]) }
-            picker.presentationController?.delegate = self
+            // UIKit can reject a presentation during another overlay's transition
+            // without ever calling the completion. Never time out a visible picker.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak picker] in
+                if let picker { self?.checkPresentation(of: picker) }
+            }
         }
+    }
+
+    func checkPresentation(of sheet: PHPickerViewController) {
+        guard picker === sheet, progress == nil, sheet.presentingViewController == nil,
+              !sheet.isBeingPresented, sheet.viewIfLoaded?.window == nil else { return }
+        finish(["reason": "unavailable"])
     }
 
     func cancel() { finish(["cancelled": true]) }

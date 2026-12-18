@@ -116,7 +116,9 @@ try {
   execFileSync('dotnet', ['build', PROJECT, '-v', 'q', '-nologo'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('createdb', [DB]);
   await startServer();
-  browser = await launchBrowser();
+  // The quick checks read controller layouts and input. On software GL, drawing the TV's 3D
+  // scene can take longer than a button press. Keep drawing for pictures and latency measurements.
+  browser = await launchBrowser({ draw: !QUICK || args.includes('--shots') });
   if (!args.includes('--no-looks')) await looks(browser, `http://localhost:${PORT}/`, { out: join(out, 'looks'), ok, shots: args.includes('--shots') });
   safari = await webkit.launch().catch(() => null);
   if (safari && !args.includes('--no-looks')) await looks(safari, `http://localhost:${PORT}/`, { out: join(out, 'looks-safari'), ok, only: 'phone', shots: args.includes('--shots'), engine: 'Safari’s engine, ' });

@@ -37,7 +37,7 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 .lead h1 { font-size: inherit; height: calc(var(--stage) * .8); padding-top: calc(var(--stage) * .035); }
 .lead .logo { --ls: calc(var(--stage) * .024); }
 .tag { display: block; margin-top: calc(var(--stage) * .02); font-size: calc(var(--stage) * .044); paint-order: stroke fill; -webkit-text-stroke: 0.17em var(--ink); text-shadow: 0 3px 4px var(--ink); }
-.pitch { font-size: clamp(16px, 1.4vw, 21px); line-height: 1.4; font-weight: 600; margin: 0 auto 14px; text-shadow: 0 2px 6px #000; }
+.pitch { max-width: 45em; text-wrap: wrap; font-size: clamp(16px, 1.4vw, 21px); line-height: 1.4; font-weight: 600; margin: 0 auto 14px; text-shadow: 0 2px 6px #000; }
 .lead .ways, .lead .also { justify-content: center; }
 .lead .ways { gap: 10px; }
 .lead .btn { padding: 12px clamp(16px, 2.4vw, 38px) 8px; }
@@ -144,7 +144,7 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
   .lead .logo { --ls: calc(var(--stage) * .029); }
   .lead h1 { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: calc(var(--stage) + 12px); }
   .tag { font-size: 26px; margin: 0; }
-  .pitch { font-size: 17px; line-height: 1.38; margin: 5px 0 14px; } .pitch span { display: none; } .ways { gap: 13px; } .ways .btn { width: 100%; } .btn.big { font-size: 31px; padding: 13px 20px 9px; } .ways .btn:not(.big) { font-size: 22px; padding: 10px 16px 7px; } .also { justify-content: center; margin-top: 4px; font-size: 16px; } .also a { padding: 8px 0; }
+  .pitch { font-size: 17px; line-height: 1.38; margin: 5px 0 14px; } .ways { gap: 13px; } .ways .btn { width: 100%; } .btn.big { font-size: 31px; padding: 13px 20px 9px; } .ways .btn:not(.big) { font-size: 22px; padding: 10px 16px 7px; } .also { justify-content: center; margin-top: 4px; font-size: 16px; } .also a { padding: 8px 0; }
   .hero-pause { width: 44px; height: 44px; right: calc(12px + var(--safe-r)); top: calc(12px + var(--safe-t)); }
   .racers h2 { margin-bottom: 9px; } .lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; } .lineup li:last-child { grid-column: auto; } .racer { padding: 0 12px 14px; border-radius: 20px; } .driver-art { height: min(33vw, 177px); margin-inline: -12px; border-radius: 18px 18px 0 0; } .racer h3 { font-size: 25px; } .racer .title { font-size: 17px; } .racer q { font-size: 15.5px; margin: 8px 0 12px; } .racer dt { font-size: 13px; }
   .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; } .items img { width: 104px; } .items h3 { font-size: clamp(16px, 5.4vw, 21px); }
@@ -155,7 +155,11 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(76px + var(--safe-t)); 
 @media (min-width: 621px) and (orientation: portrait) {
   .home .hero { --stage: 62vw; }
   .hero-film .cover { object-fit: cover; mask-image: none; }
-  .lead .pitch { max-width: 35em; }
+}
+@media (max-width: 780px) { .pitch { text-wrap: balance; } }
+@media (max-width: 620px) and (max-height: 700px) {
+  .home .hero { --stage: min(64vw, 34svh); }
+  .pitch { font-size: 16px; line-height: 1.3; }
 }
 @media (max-height: 620px) {
   .lead .ways small { display: none; }

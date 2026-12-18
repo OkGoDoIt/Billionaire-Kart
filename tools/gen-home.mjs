@@ -144,7 +144,7 @@ const page = `<!doctype html>
 <button type="button" class="hero-pause" aria-label="Pause the film" hidden><i></i></button>
 <div class="lead">
 <h1>${logo('span', '', ' role="img" aria-label="Billionaire Kart"')}<span class="tag">Eight egos. One trophy.</span></h1>
-<p class="pitch">Tech moguls race karts through the worlds they built, and nobody plays fair. <span>Free, with no account and no ads.</span></p>
+<p class="pitch">Billionaire Kart is a parody kart racer about the people who own everything except good judgment. Pick a mogul, grab some items, and settle it on the track.</p>
 ${ways}
 </div>
 </header>

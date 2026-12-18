@@ -803,10 +803,14 @@ export function limoArtCar({ len = 10 } = {}) {
 }
 
 /** A plain sign frame: two legs and a back board, for a w by h panel whose centre is `up` metres high. Face +Z. */
-export function signFrame(w, h, up, { color = 0x3a2c34, legs = 2 } = {}) {
+export function signFrame(w, h, up, { color = 0x3a2c34, legs = 2, footY = () => 0 } = {}) {
   const b = new ModelBuilder();
   const xs = legs === 2 ? [-w * 0.32, w * 0.32] : [-w * 0.4, 0, w * 0.4];
-  for (const x of xs) b.add('f', cyl(0.18 + w * 0.006, 0.24 + w * 0.006, up + h * 0.4, 8), { p: [x, (up + h * 0.4) / 2, -0.32] });
+  // The posts are thicker than the frame. Stop inside its lower rim so neither face is pierced.
+  for (const x of xs) {
+    const base = footY(x, -0.32), height = up - h / 2 - 0.1 - base;
+    if (height > 0) b.add('f', cyl(0.18 + w * 0.006, 0.24 + w * 0.006, height, 8), { p: [x, base + height / 2, -0.32] });
+  }
   b.add('f', box(w + 0.5, h + 0.5, 0.3, 0.08, 1), { p: [0, up, -0.2] });
   return b.build({ f: plastic(color, 0.6, 0.3) });
 }

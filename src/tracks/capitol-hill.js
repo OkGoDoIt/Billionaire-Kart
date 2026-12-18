@@ -975,7 +975,8 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#12142b'; g.fillRect(0, 0, w, h); g.fillStyle = '#d4af37'; g.fillRect(0, h * 0.84, w, h * 0.16); fitText(g, 'K STREET CASH CANNON', w / 2, h * 0.36, w * 0.9, 120, F, '#ffd23c', { lines: 1 }); fitText(g, "IT'S NOT A BRIBE, IT'S SPEECH", w / 2, h * 0.68, w * 0.84, 60, SANS, '#ffffff', { lines: 1 }); });
     const fy = yawTo({ x: at[0], z: at[2] }, roadPt(11.2));
     atlas.place2(s, [at[0], y0 + 7, at[2]], fy, 15, 4.4);
-    for (const d of [-5.5, 5.5]) pole(at[0] + Math.cos(fy) * d, at[2] - Math.sin(fy) * d, y0 - 0.5, y0 + 4.9, 0.25);
+    const foot = sc.footY(at[0], y0 - 0.5, at[2], fy);
+    for (const d of [-5.5, 5.5]) pole(at[0] + Math.cos(fy) * d, at[2] - Math.sin(fy) * d, y0 - 0.5 + foot(d, 0), y0 + 4.9, 0.25);
   }
   const BILLS = 44, bills = new THREE.InstancedMesh(C.billGeometry(), C.billMaterial(), BILLS); bills.frustumCulled = false; group.add(bills);
   const billT = Array.from({ length: BILLS }, (_, k) => k / BILLS * 5.2), billSeed = Array.from({ length: BILLS }, () => [rng.range(-6, 6), rng.range(-4, 4), rng() * 6.28, rng.range(2, 5)]);
@@ -1106,7 +1107,8 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
     const at = toWorld({ x: px, y, z: pz, yaw }, [0, 0, -7]);
     const s = atlas.add(1024, 300, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#d0142f'; g.fillRect(0, 0, w, h * 0.22); fitText(g, 'PERMIT OFFICE', w / 2, h * 0.11, w * 0.6, 50, SANS, '#ffffff', { lines: 1 }); fitText(g, 'NOW SERVING: 1997', w / 2, h * 0.5, w * 0.86, 120, F, '#12142b', { lines: 1 }); fitText(g, 'PLEASE ALLOW 6 TO 8 YEARS', w / 2, h * 0.8, w * 0.8, 52, SANS, '#d0142f', { lines: 1 }); });
     atlas.place2(s, [at[0], y + 15, at[2]], yaw, 16, 4.7);
-    for (const d of [-6, 6]) pole(at[0] + Math.cos(yaw) * d, at[2] - Math.sin(yaw) * d, y - 0.5, y + 12.7, 0.3);
+    const foot = sc.footY(at[0], y - 0.5, at[2], yaw);
+    for (const d of [-6, 6]) pole(at[0] + Math.cos(yaw) * d, at[2] - Math.sin(yaw) * d, y - 0.5 + foot(d, 0), y + 12.7, 0.3);
   }
 
   /* ---- 9. the super PAC blimp ---- */
@@ -1119,11 +1121,10 @@ function jokes(ctx, sc, { seats, stands, gantryAt, reach, atlas }) {
   }
 
   /* ---- 10. the boards ---- */
-  const frame = P.billboard(null, { w: 15, h: 5, legs: 6, frame: 0x2a2d36 }); frame.remove(frame.children[frame.children.length - 1]);
   BOARDS.forEach(([cp, side, off, text, bg, fg, face]) => {
     const p = sc.beside(cp, side, off); if (reach(p.x, p.z, 1.5)) return;
     const i = p.i, fx = Math.sin(p.yaw) - 0.75 * track.tx[i], fz = Math.cos(p.yaw) - 0.75 * track.tz[i], yaw = face != null ? yawTo(p, roadPt(face)) : Math.atan2(fx, fz);
-    const f = frame.clone(); sc.place(f, p.x, p.z, { yaw, cast: false }); fixtures.add(f);
+    const f = P.roadsideFrame(sc, p, yaw, { frame: 0x2a2d36, cast: false }); fixtures.add(f);
     const r = atlas.add(768, 256, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       fitText(g, text, w / 2 + 3, h / 2 + 7, w - 56, 110, F, 'rgba(0,0,0,0.25)', { maxH: h * 0.9 }); fitText(g, text, w / 2, h / 2 + 4, w - 56, 110, F, fg, { maxH: h * 0.9 });

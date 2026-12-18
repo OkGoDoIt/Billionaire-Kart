@@ -302,7 +302,7 @@ function dress(ctx) {
   /** A free-standing sign beside the road, facing it: frame baked, face in the atlas. */
   const roadSign = (at, side, off, text, opts = {}, { w = 10, h = 2.8, legs = 3.4, frame = 0x1f2a44, tw = 768, th = 220 } = {}) => {
     const p = faceDriver(sc.beside(at, side, off));
-    put(M.signFrame(w, h, legs, frameMat(frame)), p.x, p.z, { yaw: p.yaw, y: p.y - 0.15 });
+    put(M.signFrame(w, h, legs, frameMat(frame), sc.footY(p.x, p.y - 0.15, p.z, p.yaw)), p.x, p.z, { yaw: p.yaw, y: p.y - 0.15 });
     const tile = board(text, opts, tw, th), mid = p.y - 0.15 + legs + h / 2;
     atlas.place(tile, local(p, 0, 0.09, mid), p.yaw, w, h);
     atlas.place(tile, local(p, 0, -0.40, mid), p.yaw + Math.PI, w, h);
@@ -457,7 +457,8 @@ function dress(ctx) {
   // the gondola: from the town up to a station below the summit, cabins that actually move
   {
     const stops = [[66, 134], [76, 180], [86, 226], [94, 268], [99, 296]];
-    const tops = stops.map(([x, z], k) => { const y = track.terrainHeight(x, z); return { x, z, y, top: y + (k === 0 || k === stops.length - 1 ? 9.3 : 13.85) }; });
+    // Feed the cables into the upper station beneath its sign, clear of both the lettering and the snow.
+    const tops = stops.map(([x, z], k) => { const y = track.terrainHeight(x, z); return { x, z, y, top: y + (k === 0 ? 9.3 : k === stops.length - 1 ? 7.6 : 13.85) }; });
     const yawL = Math.atan2(stops[4][0] - stops[0][0], stops[4][1] - stops[0][1]), lx = Math.cos(yawL), lz = -Math.sin(yawL);
     tops.forEach((t, k) => {
       if (k === 0 || k === tops.length - 1) {
@@ -480,7 +481,7 @@ function dress(ctx) {
         const ln = lines[i % 2], tot = ln.L[ln.L.length - 1], s = (time * 3.4 + (i >> 1) * tot / (NC / 2)) % tot;
         let k = 0; while (k < ln.L.length - 2 && ln.L[k + 1] < s) k++;
         const A = ln.pts[k], B = ln.pts[k + 1], f = (s - ln.L[k]) / (ln.L[k + 1] - ln.L[k] || 1);
-        pos.lerpVectors(A, B, f); pos.y -= 4.3 + Math.sin(f * Math.PI) * 1.2;
+        pos.lerpVectors(A, B, f); pos.y -= 3.38 * one.y; // the cabin grip rides the straight span
         e.set(0, Math.atan2(B.x - A.x, B.z - A.z), 0); q.setFromEuler(e); m4.compose(pos, q, one);
         for (const im of meshes) im.setMatrixAt(i, m4);
       }
@@ -534,21 +535,22 @@ function dress(ctx) {
     atlas.place(board('ENJOY THE VIEW. WE OWN IT.', { bg: GOLD, fg: NAVY, size: 120 }, 1024, 200), [cx + fx * 0.45, cy, cz + fz * 0.45], yawT, span - 0.4, 3.0);
     // the big-air kicker's own sign
     const k0 = sc.beside(21.4, 1, 1.2);
-    put(M.signFrame(5.5, 2, 2.6, frameMat(0xe23b3b)), k0.x, k0.z, { yaw: k0.along + Math.PI, y: k0.roadY });
+    put(M.signFrame(5.5, 2, 2.6, frameMat(0xe23b3b), sc.footY(k0.x, k0.roadY, k0.z, k0.along + Math.PI)), k0.x, k0.z, { yaw: k0.along + Math.PI, y: k0.roadY });
     atlas.place(board('BIG AIR', { bg: '#e23b3b', fg: '#ffffff', size: 140, lines: 1 }, 512, 186), local({ ...k0, yaw: k0.along + Math.PI }, 0, 0.09, k0.roadY + 2.6 + 1), k0.along + Math.PI, 5.5, 2);
     // Three snowy delegates hold up their scores beyond the outrun. The
     // last judge is bought; the final placard is a cheque. Read from midair.
     // They stand east of the panel stage and the forum: straight down the hill, their placards hid its screen and
     // the forum's name (#397).
     for (const [x, z, score, bg] of [[102, 146, '9.8', NAVY], [86, 150, '9.9', NAVY], [70, 152, '$10M', RED]]) {
-      const y = sc.y(x, z);
+      // The last judge is beyond a wall where the road plane floats above the snow.
+      const y = track.terrainHeight(x, z);
       if (!clear(x, z, 3)) continue;
       const yaw = Math.atan2(-x, 232 - z);
       const podium = M.snowman(8);
       put(podium, x, z, { yaw, y: y - 0.12, scale: 4.15 });
       const paddle = { x, z, yaw };
       const [px, , pz] = local(paddle, 5.8, 0.15, 0);
-      put(M.signFrame(12, 6.4, 9.2, frameMat(0x81563b)), px, pz, { yaw, y });
+      put(M.signFrame(12, 6.4, 9.2, frameMat(0x81563b), sc.footY(px, y, pz, yaw)), px, pz, { yaw, y });
       atlas.place(board(score, { bg, fg: '#ffffff', border: GOLD, size: 156, lines: 1 }, 450, 240),
         local({ x: px, z: pz, yaw }, 0, 0.09, y + 12.4), yaw, 12, 6.4);
       take(x, z, 11);

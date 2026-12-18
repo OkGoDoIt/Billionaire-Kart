@@ -577,9 +577,9 @@ function dressSectors(ctx, H) {
 
   /* ================= S11: atrium return + hairpin ================= */
   bakePut(W.receptionDesk(), -71, 0, 45, 90);   // long axis on the hairpin's axis: the widened inside apron (wl 12.5) passes its short ends, not its lobes
-  putSign(['RECEPTION'], 4.6, .8, -69.3, .84, 45, 90, { bg: '#8a6d2f', fg: '#fff3c4', size: 70 });
-  putSign(['WATCH FOR FALLING VALUATIONS'], 9.5, .65, 78.95, 3.57, 32, 90, { bg: '#7a1f1f', fg: '#ffe9a8', size: 95 });
-  putSign(['MAIL — NO FORWARDING ADDRESS'], 8, .8, 68, 2.55, 25.5, 0, { bg: '#4a3a22', fg: '#ffe9a8', size: 90 });
+  putSign(['RECEPTION'], 4.6, .8, -69.23, .84, 45, 90, { bg: '#8a6d2f', fg: '#fff3c4', size: 70 });
+  putSign(['WATCH FOR FALLING VALUATIONS'], 9.5, .65, 79.12, 3.57, 32, 90, { bg: '#7a1f1f', fg: '#ffe9a8', size: 95 });
+  putSign(['MAIL — NO FORWARDING ADDRESS'], 8, .8, 68, 2.55, 26.35, 0, { bg: '#4a3a22', fg: '#ffe9a8', size: 90 });
   bakePlace(W.paperStack(), 63, 28.6, { yaw: .4, y: 0 });
   bakePlace(W.paperStack(), 73, 29, { yaw: 1.2, y: 0 });
 
@@ -712,11 +712,11 @@ function dressSectors(ctx, H) {
 
   /* ================= S8: meeting gallery ================= */
   bakePut(W.meetingRoom(12, 8), -111.5, 6, 8, 90);
-  putSign(['SYNERGY'], 5, 1.15, -108.5, 8.8, 8, 114, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
+  putSign(['SYNERGY'], 5, 1.15, -107.4, 8.8, 8, 90, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
   bakePut(W.meetingRoom(9, 8), -111.5, 6, 32, 90);
-  putSign(['DEEP DIVE'], 5, 1.15, -108.5, 8.8, 32, 114, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
+  putSign(['DEEP DIVE'], 5, 1.15, -107.4, 8.8, 32, 90, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
   bakePut(W.meetingRoom(7, 11), -83.5, 6, 16, 180);
-  putSign(['DISRUPTION'], 5.1, 1.2, -83.5, 8.9, 10.0, 213, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
+  putSign(['DISRUPTION'], 5.1, 1.2, -83.5, 8.9, 10.4, 180, { bg: '#3c4149', fg: '#f5efe0', size: 90 });
   putSign(['SYNERGY → ??? → PROFIT'], 3.4, 1.1, -83.5, 7.4, 11.2, 180, { bg: '#f4f1e8', fg: '#2a4a8f', size: 80 });
   putSign(['EXIT STRATEGY'], 10, 2.4, -97, 9.2, -15.5, 0, { bg: '#3a2a4a', fg: '#e8d8ff' });
   const tgim2 = banner(7.5, 1.9, [{ t: "THANK GOD IT'S MONDAY", strike: '#ff3b30' }, { t: "THANK GOD IT'S OVER", fg: '#ff8a7a' }], { bg: '#23262d', fg: '#f5efe0', size: 92 });

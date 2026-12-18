@@ -293,7 +293,9 @@ export function modem({ W = 24, D = 14, Hh = 5 } = {}) {
   b.add('beige', box(W, Hh, D, 1.2, 3), { p: [0, Hh / 2 + 0.8, 0] });
   b.add('beigeD', box(W * 0.94, 0.5, D * 0.94, 0.2, 1), { p: [0, 0.5, 0] });
   for (let i = 0; i < 7; i++) b.add('beigeD', new THREE.BoxGeometry(W * 0.7, 0.25, 0.3), { p: [0, Hh + 0.85, -D * 0.3 + i * 0.9] });
-  b.add('dark', box(W * 0.8, 1.2, 0.3, 0.2, 1), { p: [0, Hh * 0.55 + 0.8, D / 2 + 0.05] });
+  // The 56K badge occupies the right end of the fascia.
+  const stripX = -W * 0.065;
+  b.add('dark', box(W * 0.7, 1.2, 0.3, 0.2, 1), { p: [stripX, Hh * 0.55 + 0.8, D / 2 + 0.05] });
   grp.add(b.build({ beige: plastic(BEIGE, 0.6), beigeD: plastic(BEIGE_D, 0.65), dark: MAT.dark }));
   // two rows of lights, green and red; one that is off shrinks to nothing
   const M = new THREE.Matrix4(), bulb = new THREE.SphereGeometry(0.42, 10, 8), rows = [0x37ff6a, 0xff3b30].map((color, red) => {
@@ -303,7 +305,7 @@ export function modem({ W = 24, D = 14, Hh = 5 } = {}) {
   let shown = '';
   const blink = isLit => {
     const now = rows.map(r => r.at.map(i => +!!isLit(i)).join('')).join(' '); if (now === shown) return; shown = now;
-    for (const { m, at } of rows) { at.forEach((i, k) => { const s = isLit(i) ? 1 : 0; m.setMatrixAt(k, M.makeScale(s, s, s).setPosition((i - 3.5) * W * 0.095, Hh * 0.55 + 0.8, D / 2 + 0.3)); }); m.instanceMatrix.needsUpdate = true; }
+    for (const { m, at } of rows) { at.forEach((i, k) => { const s = isLit(i) ? 1 : 0; m.setMatrixAt(k, M.makeScale(s, s, s).setPosition(stripX + (i - 3.5) * W * 0.085, Hh * 0.55 + 0.8, D / 2 + 0.3)); }); m.instanceMatrix.needsUpdate = true; }
   };
   blink(() => true); for (const { m } of rows) m.computeBoundingSphere();
   grp.userData.blink = blink;

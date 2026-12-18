@@ -274,9 +274,9 @@ function dress(ctx) {
   const crosses = (x, z, rx, rz) => boards.some(b => { for (let t = -1; t <= 1.01; t += 0.1) { const dx = x + rx * t - b.x, dz = z + rz * t - b.z, u = clamp((dx * b.rx + dz * b.rz) / (b.rx ** 2 + b.rz ** 2), -1, 1); if (Math.hypot(dx - u * b.rx, dz - u * b.rz) < 1.5) return true; } return false; });
   /** A lettered board on legs at (x, z), facing yaw; up is the panel centre above the ground. */
   const signAt = (x, z, yaw, draw, w, h, up, { px = 1024, frame = 0x2a2026, y = null, legs = 2 } = {}) => {
-    const y0 = y ?? sc.y(x, z), f = K.signFrame(w, h, up, { color: frame, legs }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f);
+    const y0 = y ?? sc.y(x, z), f = K.signFrame(w, h, up, { color: frame, legs, footY: y == null ? sc.footY(x, y0, z, yaw) : undefined }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f);
     const r = atlas.add(px, Math.max(48, Math.round(px * h / w)), draw);
-    const out = Math.max(0.03, w * 0.006 - 0.06);   // a wide frame's legs thicken with it: hang the face clear of them
+    const out = Math.max(0.03, w * 0.006 - 0.06);
     atlas.both(r, [x + Math.sin(yaw) * out, y0 + up, z + Math.cos(yaw) * out], yaw, w, h, 0.39 + out);
     take(x, z, w * 0.55); boards.push({ x, z, rx: Math.cos(yaw) * w / 2, rz: -Math.sin(yaw) * w / 2 });
     return r;
@@ -330,7 +330,7 @@ function dress(ctx) {
     for (let n = 0; n < 40; n++, at += 0.02) { p = sc.beside(at, side, off); yaw = faceIn(p.i, side, turn); rx = Math.cos(yaw) * w / 2; rz = -Math.sin(yaw) * w / 2; if (!crosses(p.x, p.z, rx, rz)) break; }
     if (!clear(p.x, p.z, 0.5) || !clear(p.x + rx, p.z + rz, 0.5) || !clear(p.x - rx, p.z - rz, 0.5)) return null;
     const ground = sc.y(p.x, p.z), y0 = roadLevel ? Math.max(p.roadY - 1, ground) : ground;
-    const f = K.signFrame(w, h, up + y0 - ground, { color: 0x2a2026, legs: 2 });
+    const f = K.signFrame(w, h, up + y0 - ground, { color: 0x2a2026, footY: sc.footY(p.x, ground, p.z, yaw) });
     bake.add(sc.place(f, p.x, p.z, { yaw, y: ground })); take(p.x, p.z, w * 0.55); boards.push({ x: p.x, z: p.z, rx, rz });
     posters.place(k, [p.x + Math.sin(yaw) * 0.03, y0 + up, p.z + Math.cos(yaw) * 0.03], yaw, w, h);
     // Marquee below the illustration: a one-way race should see both halves of the joke.
@@ -351,7 +351,7 @@ function dress(ctx) {
   view.startLights = gantry.userData.lights;
   {
     const span = track.hwL[0] + track.hwR[0] + 1.5, cx = Math.cos(g0.along), cz = -Math.sin(g0.along), mb = new ModelBuilder();
-    for (const sx of [-1, 1]) { const x = sx * (span / 2 + 1.4); mb.add('m', cyl(0.25, 0.25, 5.2, 8), { p: [g0.x + cx * x, g0.roadY + 12.4, g0.z + cz * x] }); }
+    for (const sx of [-1, 1]) { const x = sx * (span / 2 + 1.4); mb.add('m', cyl(0.25, 0.25, 0.5, 8), { p: [g0.x + cx * x, g0.roadY + 10.25, g0.z + cz * x] }); }
     mb.add('m', box(span + 4.6, 4.6, 0.3, 0.05, 1), { p: [g0.x, g0.roadY + 12.7, g0.z], r: [0, g0.along, 0] });
     const g = mb.build({ m: plastic(0x2a2026, 0.5) }); ctx.group.add(g); bake.add(g);
     const r = atlas.add(1536, 300, K.board('OCCUPY MARS (LEAVE EARTH ON READ)', { bg: CREAM, fg: INK, stripe: RUST_HEX, size: 150, lines: 1, pad: 0.04 }));
@@ -393,7 +393,7 @@ function dress(ctx) {
     const p = sc.beside(0.55, 1, 9), yaw = faceIn(p.i, 1, 0.55), w = 22, h = 10, up = 12.5;
     const rx = Math.cos(yaw) * w / 2, rz = -Math.sin(yaw) * w / 2;
     if (!clear(p.x, p.z, 0.5) || !clear(p.x + rx, p.z + rz, 0.5) || !clear(p.x - rx, p.z - rz, 0.5)) return () => {};
-    const y0 = sc.y(p.x, p.z), f = K.signFrame(w, h, up, { color: 0x2a2026, legs: 2 }); sc.place(f, p.x, p.z, { yaw, y: y0 }); bake.add(f); take(p.x, p.z, w * 0.55);
+    const y0 = sc.y(p.x, p.z), f = K.signFrame(w, h, up, { color: 0x2a2026, footY: sc.footY(p.x, y0, p.z, yaw) }); sc.place(f, p.x, p.z, { yaw, y: y0 }); bake.add(f); take(p.x, p.z, w * 0.55);
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 465;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const q = new K.Quads(); q.panel([p.x + Math.sin(yaw) * 0.03, y0 + up, p.z + Math.cos(yaw) * 0.03], yaw, w, h, [0, 0, 1, 1]);
@@ -610,7 +610,7 @@ function dress(ctx) {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const iN = track.indexAtCp(10.6), sideN = track.lz[iN] < 0 ? 1 : -1, cpN = sc.beside(10.6, sideN, 14);
     const x = cpN.x, z = cpN.z, yaw = faceIn(cpN.i, sideN, 0.5), y0 = sc.y(x, z), w = 15, h = 7.5;
-    const f = K.signFrame(w, h, 9, { color: 0x2a2026 }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f); take(x, z, 9);
+    const f = K.signFrame(w, h, 9, { color: 0x2a2026, footY: sc.footY(x, y0, z, yaw) }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f); take(x, z, 9);
     const q = new K.Quads(); q.panel([x + Math.sin(yaw) * 0.03, y0 + 9, z + Math.cos(yaw) * 0.03], yaw, w, h, [0, 0, 1, 1]);
     const mesh = new THREE.Mesh(q.geometry(), new THREE.MeshStandardMaterial({ color: 0x000000, map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.5 }));
     mesh.matrixAutoUpdate = false; ctx.group.add(mesh);
@@ -799,7 +799,7 @@ function dress(ctx) {
       atlas.both(r, [p.x, p.y + 14.4, p.z], yaw, 20, 5.9, 0.3);
       { const mb = new ModelBuilder(); mb.add('m', box(20.4, 6.3, 0.26, 0.05, 1), { p: [p.x - fx * 0.15, p.y + 14.4, p.z - fz * 0.15], r: [0, yaw, 0] }); const g = mb.build({ m: plastic(0x2a2026, 0.5) }); ctx.group.add(g); bake.add(g); }
       const menuX = p.x + rx * 16.5, menuZ = p.z + rz * 16.5;
-      const menuFrame = K.signFrame(12.4, 9, 9.5, { color: 0x27313a });
+      const menuFrame = K.signFrame(12.4, 9, 9.5, { color: 0x27313a, footY: sc.footY(menuX, p.y, menuZ, yaw) });
       bake.add(sc.place(menuFrame, menuX, menuZ, { yaw, y: p.y }));
       const pr = atlas.add(768, 557, (g, w, h) => { g.fillStyle = '#101418'; g.fillRect(0, 0, w, h); const rows = [['AIR', '40 SCRIP'], ['WATER', '90 SCRIP'], ['RIDE HOME', 'N/A']]; rows.forEach(([a, b2], k) => { K.fitText(g, a, w * 0.3, h * (0.2 + k * 0.3), w * 0.5, 112, K.SANS, '#ffffff', { lines: 1 }); K.fitText(g, b2, w * 0.74, h * (0.2 + k * 0.3), w * 0.44, 112, K.SANS, k === 2 ? '#ff3b30' : '#38ff74', { lines: 1 }); }); });
       atlas.place(pr, [menuX + fx * 0.05, p.y + 9.5, menuZ + fz * 0.05], yaw, 12.4, 9);
@@ -889,6 +889,17 @@ function dress(ctx) {
       spots.push({ x, y: track.terrainHeight(x, z), z, yaw: rng() * 6.28, room });
     }
     const tall = spots.filter(s => s.room > 14), low = spots.filter(s => s.room <= 14 && s.room > 5);
+    // The broad crowns can reach through the end of the terraforming poster even
+    // with a clear space around its centre. Limit their spread at that edge.
+    const posterSpot = boardsIn[0], posterYaw = faceIn(posterSpot.i, -1, 2.7);
+    tall.forEach((s, k) => {
+      if (k % 3 === 2) return;   // narrow cypress
+      const dx = s.x - posterSpot.x, dz = s.z - posterSpot.z;
+      const along = dx * Math.cos(posterYaw) - dz * Math.sin(posterYaw);
+      const across = dx * Math.sin(posterYaw) + dz * Math.cos(posterYaw);
+      const gap = Math.hypot(Math.max(0, Math.abs(along) - 5.25), across);
+      if (gap < 8) s.sizeFactor = gap / 9;
+    });
     const leafy = [], browned = [], brown = new THREE.Color(0x8a5a2a);
     const grow = (proto, list, opts) => {
       for (const o of proto.children) {
@@ -1105,8 +1116,9 @@ function dress(ctx) {
   // poster on the rim road, and the terraforming promise inside the dome
   poster(8.32, -1, 10, 0, 'NO REFUNDS', { w: 17, h: 11.3, up: 10, turn: 2.4, roadLevel: true });
   poster(13.8, -1, 21, 1, 'EARTH: HAD ITS CHANCE', { w: 20, h: 13.3, up: 19, strap: 0.28 });   // raised so its strapline clears the crater rim, and a strapline big enough to read from the landing deck
-  poster(5.38, -1, 10.5, 2, 'MUST BRING OWN OXYGEN', { w: 18, h: 12, up: 9.5, turn: 2, roadLevel: true });
-  poster(22.28, -1, 20.5, 3, 'WORK FROM DOME: MANDATORY', { w: 14, h: 9.3, up: 8.2, turn: 2.7 });
+  // Allow for the rock crest under the lower strip and the glass curving over the dome poster.
+  poster(5.38, -1, 10.5, 2, 'MUST BRING OWN OXYGEN', { w: 18, h: 12, up: 11.2, turn: 2, roadLevel: true });
+  poster(22.28, -1, 20.5, 3, 'WORK FROM DOME: MANDATORY', { w: 10, h: 6.7, up: 6, turn: 2.7 });
   xGags({ ctx, sc, track, atlas, bake, faceIn });
   posters.flush();
 
@@ -1187,7 +1199,7 @@ function xGags({ ctx, sc, track, atlas, bake, faceIn }) {
   /** A dark billboard frame `off` beyond the outside edge at `at`, panel centre `up` above the road. */
   const billboard = (at, off, w, h, up, turn) => {
     const p = sc.beside(at, -1, off), yaw = faceIn(p.i, -1, turn), gy = sc.y(p.x, p.z), lift = Math.max(up, p.roadY + up - gy);
-    put(K.signFrame(w, h, lift, { color: 0x15181c, legs: 2 }), [p.x, gy, p.z], yaw);
+    put(K.signFrame(w, h, lift, { color: 0x15181c, footY: sc.footY(p.x, gy, p.z, yaw) }), [p.x, gy, p.z], yaw);
     return { c: [p.x, gy + lift, p.z], yaw };
   };
   {
@@ -1238,14 +1250,15 @@ function xGags({ ctx, sc, track, atlas, bake, faceIn }) {
   {
     const D = { x: 9, z: -242, r: 40, h: 25, y: 14.6 };
     let ex = 0; for (let i = track.indexAtCp(22); i < track.N; i++) if (Math.hypot(track.px[i] - D.x, track.pz[i] - D.z) > D.r) { ex = i; break; }
-    // the window beside the exit arch, where the glass looks out at Mars: a point left of the road at the exit, pushed
-    // out onto the glass at height Y
+    // The window beside the exit arch looks out at Mars, left of the road.
+    // Leave room for the glass to curve inward over the corners of the flat screen.
     const hx = Math.hypot(track.lx[ex], track.lz[ex]) || 1, L = 24, qx = track.px[ex] + track.lx[ex] / hx * L, qz = track.pz[ex] + track.lz[ex] / hx * L;
-    const Y = 7.5, d = D.r * Math.sqrt(1 - (Y / D.h) ** 2) - 0.9, qd = Math.hypot(qx - D.x, qz - D.z), ux = (qx - D.x) / qd, uz = (qz - D.z) / qd;
+    const Y = 7.5, d = D.r * Math.sqrt(1 - (Y / D.h) ** 2) - 2.2, qd = Math.hypot(qx - D.x, qz - D.z), ux = (qx - D.x) / qd, uz = (qz - D.z) / qd;
     const c = [D.x + ux * d, D.y + Y, D.z + uz * d], yaw = Math.atan2(-ux, -uz);
     const lean = Math.atan2(Y / D.h ** 2, d / D.r ** 2);       // the glass's slope there: the panel lies along it
     const w = 15, h = 8.8, mb = new ModelBuilder();
     mb.add('rim', box(w + 1, h + 1, 0.5, 0.2, 2), { p: [0, 0, -0.1] });
+    mb.add('rim', box(8, 4, 2, 0.1, 1), { p: [0, 0, -1.2] });
     mb.add('face', box(w, h, 0.3, 0.1, 1), { p: [0, 0, 0.1] });
     const panel = mb.build({ rim: plastic(0xf2efe6, 0.45), face: plastic(0x07080a, 0.6) }), lock = M.padlock({ h: 2.1 });
     lock.position.set(0, h / 2 - 2.15, 0.25); panel.add(lock);

@@ -403,7 +403,7 @@ export default {
     }
 
     // big billboards where you are looking anyway, all one atlas
-    const frame = P.billboard(null, { w: 15, h: 5, legs: 6 }); frame.remove(frame.children[frame.children.length - 1]);   // the frame, without its blank panel
+    const frame = P.billboard(null, { w: 15, h: 5, legs: 6 });
     boards.forEach(({ p, yaw, text, bg, fg }) => {
       const f = frame.clone();
       // plant the frame on the lower of its two legs in the rendered terrain: centre-seated frames
@@ -585,9 +585,13 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
   // ---- the climb: shipping containers sold as luxury micro-lofts ----
   {
     const p = sc.beside(2.1, 1, 25); p.yaw += 0.08;
-    // seat on the lower front corner in the rendered terrain: the stack backs into the bowl rim,
-    // and centre-seating left the front hovering (#242)
-    p.y = Math.min(...[[18.4, 1.225], [-18.4, 1.225]].map(([u, v]) => { const [x, , z] = local(p, u, v, 0); return track.terrainHeight(x, z); })) - 0.05;
+    // The slope rises through the left container and its lettering. Use a level foundation
+    // for the whole stack, deep enough to reach the downhill edge too.
+    const heights = [-18.4, 0, 18.4].map(u => { const [x, , z] = local(p, u, 1.225, 0); return track.terrainHeight(x, z); });
+    p.y = Math.max(...heights);
+    const base = Math.min(...heights) - 0.5, top = p.y - 0.15;
+    const footing = new THREE.Mesh(new THREE.BoxGeometry(36.8, top - base, 2.45), new THREE.MeshStandardMaterial({ color: 0x8b93a6 }));
+    sc.place(footing, p.x, p.z, { yaw: p.yaw, y: (base + top) / 2 }); bake.add(footing);
     const st = S.containerStack(); sc.place(st, p.x, p.z, { yaw: p.yaw, y: p.y - 0.2 }); bake.add(st);
     legs({ ...p, ...xz(local(p, 0, -1.2, 0)) }, 26, 13);
     atlas.place(board('LUXURY MICRO-LOFTS $4,200/MO', { bg: '#1a1d29', fg: '#ffd23c', kicker: 'NOW LEASING', kfg: '#ffffff', size: 120 }, 1024, 300), local(p, 0, -1.0, p.y + 10.6), p.yaw, 26, 7.6);
@@ -611,7 +615,8 @@ function gags({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, taken, l
     const ticker = sc.beside(3.82, 1, 16), tickerHeight = 16;
     ticker.y = ticker.roadY;
     ticker.yaw = faceTraffic(ticker, 3.82, 58, 13);
-    legs(ticker, 20, tickerHeight, 0x543246);
+    // Seat the double-sided ticker on the posts. The usual rear mounting would mask its back.
+    legs({ ...ticker, ...xz(local(ticker, 0, 0.4, 0)) }, 20, tickerHeight - 3.6, 0x543246);
     taken.push([ticker.x, ticker.z, 11]);
     // the valuation doubles every lap (#121) — until the final-lap correction takes it to zero
     let valLap = 1, valFinal = false;
@@ -1006,7 +1011,7 @@ function campus({ faceTraffic, clearView, THREE, track, group, sc, rng, atlas, b
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mosaic = new THREE.Mesh(new THREE.PlaneGeometry(mo.w * K, mo.h * K), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.35, metalness: 0.25 }));
     mosaic.position.set(cx, cy + mo.y * K, cz + 0.12 * K); group.add(mosaic);
-    atlas.place(board("FOUNDERS' CHAPEL", { bg: '#e2cfa3', fg: '#7a2d1e', size: 120, lines: 1, shadow: false }, 1024, 160), [cx, cy + 22.0 * K, cz + 0.3], 0, 9.5 * K, 1.5 * K);
+    atlas.place(board("FOUNDERS' CHAPEL", { bg: '#e2cfa3', fg: '#7a2d1e', size: 120, lines: 1, shadow: false }, 1024, 160), [cx, cy + 19.9 * K, cz + 0.3], 0, 9.5 * K, 1.5 * K);
     faceTraffic({ x: cx, z: cz + 2 }, 10.8, 65);
     taken.push([cx, cz - 20, 46]);
   }
@@ -1159,7 +1164,7 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
     taken.push([sp.x, sp.z, 10]);
     // a size up from the roadside boards: a firm's name and its line share the panel, and at 15 x 5 the line's
     // lettering came into reading size too late for a full read on the climb (#397)
-    const FW = 17.4, FH = 5.8, frame = P.billboard(null, { w: FW, h: FH, legs: 6 }); frame.remove(frame.children[frame.children.length - 1]);
+    const FW = 17.4, FH = 5.8, frame = P.billboard(null, { w: FW, h: FH, legs: 6 });
     // alternating sides up the climb, so no board stands in front of another: from the racing line each one reads
     // whole for 25-45 m (#376: in a row on the inside of the bend, the fish board hid the two behind it)
     [[2.45, 1, 12, 0], [2.6, -1, 12, 1], [3.45, 1, 11, 2], [3.73, -1, 11, 3, 60]].forEach(([cp, side, off, k, lead]) => {
@@ -1212,7 +1217,7 @@ function sandHill({ faceTraffic, THREE, track, group, sc, rng, atlas, bake, take
     for (const [u, v, f] of [[-2.6, 1.3, Math.PI], [0, 1.3, Math.PI], [2.6, 1.3, Math.PI], [-2.6, -1.3, 0], [2.6, -1.3, 0]]) { const [x, , z] = local(p, u, v, 0); seats.push({ x, z, y: p.y + 1.45, yaw: p.yaw + f }); }
     sc.instances(partsOf(P.spectator()), seats, { scale: 1.7, tints: [0x1f2a44, 0x3a414c, 0xf4f4f0, 0x1f2a44], cast: false });
     const wb = pod.userData.board;
-    atlas.place(board('PIVOT TO KARTS?', { bg: '#ffffff', fg: '#1f6bff', size: 110, font: S.SANS }, 512, 240), local(p, 0, wb.z - 0.08, p.y + wb.y), p.yaw + Math.PI, wb.w, wb.h);
+    atlas.place(board('PIVOT TO KARTS?', { bg: '#ffffff', fg: '#1f6bff', size: 110, font: S.SANS }, 512, 240), local(p, 0, wb.z - 0.16, p.y + wb.y), p.yaw + Math.PI, wb.w, wb.h);
     const sp = { ...p, ...xz(local(p, 0, -5.5, 0)) }; sp.y = track.terrainHeight(sp.x, sp.z);
     legs(sp, 16, 10.5, 0xdfe3ea);
     atlas.place(board('PARTNER MEETING', { bg: '#1a1d29', fg: '#ffffff', kicker: 'DO NOT DISTURB (THE VIEW)', kfg: '#2ee6a6', size: 120 }, 768, 300), local(sp, 0, 0, sp.y + 11.4), sp.yaw, 16, 6.2);

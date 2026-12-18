@@ -585,7 +585,7 @@ export function redTape() {
     b.add('tape', box(0.78, 0.05, len + 0.08, 0.02, 1), { p: [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], r: [-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0] });
   }
   const grp = b.build({ body: paint(0x2a2d36, { rough: 0.35, clear: 0.6 }), teeth: MAT.steel, core: plastic(0xf2efe6, 0.6), tape: paint(0xd0142f, { rough: 0.35, clear: 0.5 }) });
-  const s = new ModelBuilder(); s.add('p', cyl(0.05, 0.05, 0.9, 5), { p: [-0.5, 1.85, -0.9] }); grp.add(s.build({ p: MAT.dark }));
+  const s = new ModelBuilder(); s.add('p', cyl(0.05, 0.05, 0.8, 5), { p: [-0.5, 1.8, -0.9] }); grp.add(s.build({ p: MAT.dark }));
   grp.add(labelBoard('RED TAPE', 1.6, 0.5, [-0.5, 2.45, -0.9], { bg: '#ffffff', fg: '#d0142f' }));
   return fewDraws(grp);
 }
@@ -744,12 +744,16 @@ export function cashCannon({ elev = 0.62 } = {}) {
 /** A giant lectern with a senator behind it and a huge open book. Faces +Z (the lectern front). userData.face: the front panel (centre, w, h). userData.page: the turning page. */
 export function filibusterLectern() {
   const grp = new THREE.Group(), b = new ModelBuilder();
-  b.add('stone', box(16, 1.2, 12, 0.2, 2), { p: [0, 0.6, -1] });
+  b.add('stone', box(16, 3.2, 12, 0.2, 2), { p: [0, -0.4, -1] });   // seat the back of the stage in the slope
   b.add('wood', box(9, 9, 4, 0.3, 2), { p: [0, 1.2 + 4.5, 1.5] });
   b.add('wood', box(10, 0.8, 5.4, 0.2, 2), { p: [0, 10.6, 1.4], r: [0.25, 0, 0] });
   b.add('gold', box(9.2, 0.4, 0.3, 0.05, 1), { p: [0, 9.6, 3.55] });
   for (const s of [1, -1]) b.add('dark', cyl(0.12, 0.12, 2.6, 6), { p: [s * 1.2, 12, 2.8], r: [0.5, 0, s * 0.2] });     // microphones
-  // the senator: shoulders, a head, a jacket, behind the lectern
+  // The hairpin also shows the senator from the side and behind.
+  for (const side of [-1, 1]) {
+    b.add('suit', box(2, 7.6, 2.4, 0.25, 2), { p: [side * 1.25, 5.6, -2.2] });
+    b.add('dark', box(2.15, 0.8, 2.95, 0.25, 2), { p: [side * 1.25, 1.6, -2.05] });
+  }
   b.add('suit', box(6.2, 5, 3, 0.8, 3), { p: [0, 11.5, -2.2] });
   b.add('shirt', box(1.6, 3.2, 0.2, 0.1, 1), { p: [0, 12.2, -0.65] });
   b.add('tie', box(0.6, 2.8, 0.25, 0.1, 1), { p: [0, 12.0, -0.55] });

@@ -37,14 +37,14 @@ function signTex(text, { w = 1024, h = 296, bg = '#1a1d29', fg = '#ffd23c', size
    road points at it (the outside of a bend, or the end of a straight), so the
    gag is dead ahead on the approach. Off the road: the bore's wall still runs
    along the road edge in front of each bay. `look` is how far back up the
-   racing line the exhibit faces; `along` and `inset` (a share of the bay's
-   depth) place it, clear of the near mouth so its sign reads whole. */
+   racing line the exhibit faces; `along` and `inset` place it in metres, independently
+   of the extra lining depth needed to clear the top corners of its sign. */
 const EXHIBIT_BAYS = [
-  { at: 2.42, side: 1, len: 28, depth: 17, rise: 7, gag: 'pong', look: 55, along: 8, scale: 1.15 },        // end of the dive, outside of Portal Bend
-  { at: 9.05, side: 1, len: 34, depth: 17, rise: 7, gag: 'robots', look: 60, along: 12, inset: 0.3, scale: 1.45 },     // end of the deep run
-  { at: 11.0, side: 1, len: 30, depth: 17, rise: 7, gag: 'roadster', look: 45, along: 10, inset: 0.28 },   // the west climb's bend
+  { at: 2.42, side: 1, len: 28, depth: 19, rise: 7, gag: 'pong', look: 55, along: 8, scale: 1.15 },        // end of the dive, outside of Portal Bend
+  { at: 9.05, side: 1, len: 34, depth: 21, rise: 7, gag: 'robots', look: 60, along: 12, inset: 5.1, scale: 1.45 },     // end of the deep run
+  { at: 11.0, side: 1, len: 30, depth: 17, rise: 7, gag: 'roadster', look: 45, along: 10, inset: 4.76 },   // the west climb's bend
   { at: 13.25, side: 1, len: 28, depth: 17, rise: 7, gag: 'chip', look: 50 },      // the Ring Hairpin's exit, through the ring
-  { at: 14.3, side: 1, len: 38, depth: 17, rise: 7, gag: 'glass', look: 55 },      // the crown, off the jump
+  { at: 14.3, side: 1, len: 38, depth: 22, rise: 7, gag: 'glass', look: 55 },      // the crown, off the jump
 ];
 
 /** A gag's sign: a big headline and a smaller line under it, each fitted (never squashed). */
@@ -73,7 +73,7 @@ function exhibits(ctx, track) {
   const moving = [];
   for (const bay of EXHIBIT_BAYS) {
     const s = track.sAtCp(bay.at) + (bay.along ?? 8), i = Math.round(s / track.ds) % track.N;   // a little past the middle: clear of the near mouth
-    const edge = bay.side > 0 ? track.hwL[i] : track.hwR[i], lat = bay.side * (edge + 0.7 + bay.depth * (bay.inset ?? 0.4));
+    const edge = bay.side > 0 ? track.hwL[i] : track.hwR[i], lat = bay.side * (edge + 0.7 + (bay.inset ?? 6.8));
     const x = track.px[i] + track.lx[i] * lat, z = track.pz[i] + track.lz[i] * lat, y = track.py[i] + track.ly[i] * bay.side * edge;
     track.pointAt(s - bay.look, lineLat(s - bay.look), P);
     const obj = build[bay.gag]();

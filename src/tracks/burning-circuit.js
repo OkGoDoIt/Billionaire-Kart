@@ -214,7 +214,7 @@ export default {
     const faceIn = (i, side, k = 0.5) => Math.atan2(-side * track.lx[i] - track.tx[i] * k, -side * track.lz[i] - track.tz[i] * k);
     /** A lettered board on legs at (x, z), facing yaw; up is the panel centre above the ground. */
     const signAt = (x, z, yaw, draw, w, h, up, { px = 1024, frame = 0x3a2c34, y = null, legs = 2 } = {}) => {
-      const y0 = y ?? sc.y(x, z), f = B.signFrame(w, h, up, { color: frame, legs }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f);
+      const y0 = y ?? sc.y(x, z), f = B.signFrame(w, h, up, { color: frame, legs, footY: y == null ? sc.footY(x, y0, z, yaw) : undefined }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f);
       const r = atlas.add(px, Math.max(48, Math.round(px * h / w)), typeof draw === 'string' ? B.board(draw) : draw);
       atlas.both(r, [x + Math.sin(yaw) * 0.03, y0 + up, z + Math.cos(yaw) * 0.03], yaw, w, h, 0.42);
       take(x, z, w * 0.55);
@@ -240,7 +240,7 @@ export default {
     /** Poster k on a board at (x, z) facing yaw, with a lettered back. */
     /** backArt: the painted art on the back too (a two-sided billboard), for a poster whose back faces a road it cannot read from */
     const posterAt = (x, z, yaw, k, back, { w = 15, h = 10, up = 9, legs = 2, backArt = false } = {}) => {
-      const y0 = sc.y(x, z), f = B.signFrame(w, h, up, { color: 0x3a2c34, legs }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f); take(x, z, w * 0.55);
+      const y0 = sc.y(x, z), f = B.signFrame(w, h, up, { color: 0x3a2c34, legs, footY: sc.footY(x, y0, z, yaw) }); sc.place(f, x, z, { yaw, y: y0 }); bake.add(f); take(x, z, w * 0.55);
       posters.place(k, [x + Math.sin(yaw) * 0.03, y0 + up, z + Math.cos(yaw) * 0.03], yaw, w, h);
       if (backArt) posters.place(k, [x - Math.sin(yaw) * 0.39, y0 + up, z - Math.cos(yaw) * 0.39], yaw + Math.PI, w, h);
       else { const r = atlas.add(768, 512, B.board(back, { bg: '#1a1d29', fg: '#ffd23c', size: 120, stripe: '#ff6a2a' })); atlas.place(r, [x - Math.sin(yaw) * 0.39, y0 + up, z - Math.cos(yaw) * 0.39], yaw + Math.PI, w, h); }
@@ -271,7 +271,7 @@ export default {
     view.startLights = gantry.userData.lights;
     {
       const span = track.hwL[0] + track.hwR[0] + 1.5, cx = Math.cos(g0.along), cz = -Math.sin(g0.along), mb = new ModelBuilder();
-      for (const sx of [-1, 1]) { const x = sx * (span / 2 + 1.4); mb.add('m', cyl(0.25, 0.25, 5.2, 8), { p: [g0.x + cx * x, g0.roadY + 12.4, g0.z + cz * x] }); }
+      for (const sx of [-1, 1]) { const x = sx * (span / 2 + 1.4); mb.add('m', cyl(0.25, 0.25, 0.5, 8), { p: [g0.x + cx * x, g0.roadY + 10.25, g0.z + cz * x] }); }
       mb.add('m', box(span + 4.6, 4.6, 0.3, 0.05, 1), { p: [g0.x, g0.roadY + 12.7, g0.z], r: [0, g0.along, 0] });
       const g = mb.build({ m: plastic(0x1d2030, 0.5) }); ctx.group.add(g); bake.add(g);
       const r = atlas.add(1536, 300, B.board('DECOMMODIFICATION, PRESENTED BY OUR SPONSORS', { bg: '#fff6e6', fg: '#1a1d29', stripe: '#ff6a2a', size: 150, lines: 1, pad: 0.04 }));
@@ -361,7 +361,9 @@ export default {
     {   // a sign over the hoop, for the karts lining up the jump
       const yaw = track.yawAt(sHoop) + Math.PI, top = hp.y + hoop.userData.cy + hoop.userData.R, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
       const mb = new ModelBuilder();
-      for (const sx of [-4.5, 4.5]) mb.add('m', cyl(0.2, 0.2, 3.4, 6), { p: [hp.x + rx * sx, top + 1.3, hp.z + rz * sx] });
+      // Join the curved steel rim to the lower edge of the sign.
+      const R = hoop.userData.R, foot = top - R + Math.sqrt(R * R - 4.5 ** 2), height = top + 1.88 - foot;
+      for (const sx of [-4.5, 4.5]) mb.add('m', cyl(0.2, 0.2, height, 6), { p: [hp.x + rx * sx, foot + height / 2, hp.z + rz * sx] });
       mb.add('m', box(15, 3.6, 0.3, 0.05, 1), { p: [hp.x - fx * 0.2, top + 3.6, hp.z - fz * 0.2], r: [0, yaw, 0] });
       const g = mb.build({ m: plastic(0x3a3440, 0.45, 0.6) }); ctx.group.add(g); bake.add(g, false);
       const r = atlas.add(1280, 300, B.board('JUMP THROUGH HOOPS (SERIES A)', { bg: '#ff6a2a', fg: '#ffffff', size: 130, lines: 1, pad: 0.04 }));
@@ -522,7 +524,7 @@ export default {
       const gg = sc.beside(0.55, 1, 0), gspan = track.hwL[gg.i] + track.hwR[gg.i] + 1.5;
       {
         const cx = Math.cos(gg.along), cz = -Math.sin(gg.along), mb = new ModelBuilder();
-        for (const sx of [-1, 1]) mb.add('m', cyl(0.24, 0.28, 10.6, 8), { p: [gg.x + cx * sx * (gspan / 2 + 1.2), gg.roadY + 5.1, gg.z + cz * sx * (gspan / 2 + 1.2)] });
+        for (const sx of [-1, 1]) mb.add('m', cyl(0.24, 0.28, 8, 8), { p: [gg.x + cx * sx * (gspan / 2 + 1.2), gg.roadY + 3.8, gg.z + cz * sx * (gspan / 2 + 1.2)] });
         mb.add('m', box(gspan + 4, 4.2, 0.3, 0.05, 1), { p: [gg.x, gg.roadY + 9.8, gg.z], r: [0, gg.along, 0] });
         const g = mb.build({ m: plastic(0x3a2c34, 0.6) }); ctx.group.add(g); bake.add(g);
         const front = atlas.add(1536, 260, B.board('WELCOME TO BLACK ROCK CITY', { bg: '#fff6e6', fg: '#1a1d29', stripe: '#ff6a2a', size: 175, lines: 1, pad: 0.03 }));
@@ -657,6 +659,9 @@ export default {
       if (clear(p.x, p.z, 4)) { const yaw = faceIn(p.i, -1, 0.6); bake.add(sc.place(B.iceShack(), p.x, p.z, { yaw })); take(p.x, p.z, 8); }
       sign(14.35, -1, 39, B.board('DUST IS FREE.', { bg: '#46d6ff', fg: '#1a1d29', size: 150, sub: 'ICE IS $40.', subFg: '#b0102c', subScale: 0.8, lines: 1 }), 18, 7, 9, { turn: 0.6 });
       const dishes = sc.along({ from: 20.0, to: 20.9, side: -1, offset: 38, spacing: 8 }).filter(q => clear(q.x, q.z, 3)).map(q => ({ ...q, yaw: q.yaw + Math.PI + rng.range(-0.3, 0.3) }));
+      // Fit the dish beneath the Wi-Fi sign between its posts.
+      const wifi = sc.beside(20.6, -1, 36);
+      for (const q of dishes) if (near(q.x, q.z, wifi, 4.5)) q.sizeFactor = 0.22;
       bake.copies(sc.instances(partsOf(B.satDish()), dishes, { scale: [1.2, 1.6], cast: false }));
       dishes.forEach(q => take(q.x, q.z, 5));
       const d = sc.beside(20.45, -1, 52); if (clear(d.x, d.z, 8)) bake.add(sc.place(B.dome(6, { door: 0x46d6ff }), d.x, d.z, { yaw: d.yaw, y: d.y - 0.3 }));
@@ -751,7 +756,7 @@ export default {
       // Score the jump over the landing, in the sightline of a driver crossing the gap.
       const li = track.indexAtCp(21.95), lw = track.hwL[li] + track.hwR[li] + 2.5, ly = track.py[li], la = Math.atan2(track.tx[li], track.tz[li]);
       const ab = new ModelBuilder(), lr = [Math.cos(la), -Math.sin(la)];
-      for (const sx of [-1, 1]) ab.add('post', box(0.7, 13.7, 0.7, 0.1, 1), { p: [track.px[li] + lr[0] * sx * lw / 2, ly + 6.85, track.pz[li] + lr[1] * sx * lw / 2] });
+      for (const sx of [-1, 1]) ab.add('post', box(0.7, 8, 0.7, 0.1, 1), { p: [track.px[li] + lr[0] * sx * lw / 2, ly + 4, track.pz[li] + lr[1] * sx * lw / 2] });
       ab.add('post', box(lw + 1.6, 8.4, 0.35, 0.05, 1), { p: [track.px[li], ly + 12.1, track.pz[li]], r: [0, la, 0] });
       const ag = ab.build({ post: plastic(0x7c4f2e, 0.6, 0.3) }); ctx.group.add(ag); bake.add(ag);
       const score = atlas.add(1024, 256, B.board('JUDGES: 10/10', { bg: '#1a1d29', fg: '#ffd23c', size: 150, sub: '(ALL INVESTORS)', subFg: '#ffffff', subScale: 0.94, lines: 1, border: '#ff6a2a', pad: 0.04 }));
@@ -815,7 +820,7 @@ export default {
 
     // ---- neon art ----
     const word = sc.beside(12.0, -1, 17); bake.add(sc.place(B.neonWord('DUSTY', { h: 5 }), word.x, word.z, { yaw: word.yaw }));
-    const heart = sc.beside(13.9, 1, 34); bake.add(sc.place(B.neonHeart({ size: 9 }), heart.x, heart.z, { yaw: heart.yaw, y: heart.y - 0.3 }));
+    const heart = sc.beside(13.9, 1, 34); bake.add(sc.place(B.neonHeart({ size: 6.5 }), heart.x, heart.z, { yaw: heart.yaw, y: heart.y - 0.3 }));
     const heart2 = sc.beside(3.6, -1, 26); bake.add(sc.place(B.neonHeart({ size: 7, color: 0xff3b5c }), heart2.x, heart2.z, { yaw: heart2.yaw }));
     const word2 = sc.beside(9.8, 1, 16); bake.add(sc.place(B.neonWord('DUSTY', { h: 3.2, colors: [0x46d6ff, 0xff4fa8] }), word2.x, word2.z, { yaw: word2.yaw }));
     const cubeCols = [0x46d6ff, 0xff4fa8, 0xffd23c, 0x7dff6a];

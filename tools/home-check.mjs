@@ -100,7 +100,7 @@ try {
     api = answers;
     const { ctx, page, errors } = await open('/', { size, touch, ua: touch ? IPHONE : undefined, scale: touch ? 2 : 1 });
     await page.waitForTimeout(900);
-    const peek = await page.evaluate(() => { const r = [...document.querySelectorAll('.racer img')].map(i => i.getBoundingClientRect()); return { play: document.querySelector('.hero .play').getBoundingClientRect().bottom <= innerHeight, racers: r.filter(b => b.top < innerHeight - 40).length }; });
+    const peek = await page.evaluate(() => { const r = [...document.querySelectorAll('.racer .driver-art')].map(i => i.getBoundingClientRect()); return { play: document.querySelector('.hero .play').getBoundingClientRect().bottom <= innerHeight, racers: r.filter(b => b.top < innerHeight - 40).length }; });
     ok(peek.play && peek.racers >= 2, `${name}, ${state}: Play and the first racers show before anyone scrolls (${peek.racers})`);
     if (SHOTS && state === 'empty') await page.screenshot({ path: join(SHOTS, `${name}-top.jpg`), type: 'jpeg', quality: 84 });
     await walk(page);

@@ -31,6 +31,10 @@ While someone looks at the page, `src/site/warm.js` fetches the game's startup f
 
 ## Pictures and films
 
-All of them are the real game, in `assets/site/`, made by `tools/site-media.mjs`: the autopilot drives, and the clock is stepped a frame at a time so the film is smooth. `SHOTS` in that file says which race and which seconds. `scout` and `views` find new ones, `karts` cuts out each racer's kart, and `og` makes the link preview.
+The films and track stills in `assets/site/` come from the game. In `tools/site-media.mjs`, the autopilot drives, and the clock is stepped a frame at a time so the film is smooth. `SHOTS` in that file says which race and which seconds. `scout` and `views` find new ones, `karts` cuts out each racer's kart, and `og` makes the link preview.
+
+The closing picture (`assets/site/bridge.webp`) and panorama (`assets/bridge-wide.webp`) are the two Golden Gate illustrations. The first appears at the foot of the page. The panorama opens the landing page and the game, returns when the film is paused, and appears in the link preview. Keep the logo in HTML so it stays sharp across screen sizes. Run `node tools/site-media.mjs og` after changing the panorama. Each driver card pairs the portrait from the roster with a cutout of the actual kart.
+
+The landing page and game title begin fading into gameplay after one second unless the player prefers reduced motion. It accepts a tap, key, or controller immediately. Challenge links keep their original title. The panorama ships in the game and the offline startup cache.
 
 The film at the top is in `home.html` itself, so it starts with the page. A browser may refuse to start it or break it off, so `src/site/home.js` asks again when the page is shown again and at the first touch. An iPhone in Low Power Mode refuses every film until it is touched: there, Safari shows `hero-small.mp4` as a moving picture instead. Someone who asked for less motion gets the still picture.

@@ -85,6 +85,7 @@ function heroFilm() {
   const say = () => { const is = on(); pause.hidden = false; pause.setAttribute('aria-label', is ? 'Pause the film' : 'Play the film'); pause.classList.toggle('held', !is); };
   const watch = v => {
     if (v.dataset.watched) return v;
+    v.addEventListener('transitionend', e => { if (e.propertyName === 'opacity') hero.classList.remove('opening'); });
     v.dataset.watched = '1';
     v.addEventListener('playing', () => { hero.classList.add('on'); rest(); say(); });
     v.addEventListener('pause', say);
@@ -107,7 +108,7 @@ function heroFilm() {
     else { rest(); $('video', hero)?.pause(); }
     say();
   };
-  pause.addEventListener('click', () => { wanted = !on(); if (!wanted) hero.classList.remove('on'); apply(); });
+  pause.addEventListener('click', () => { hero.classList.remove('opening'); wanted = !on(); if (!wanted) hero.classList.remove('on'); apply(); });
   new IntersectionObserver(([e]) => { near = e.isIntersecting; apply(); }).observe(hero);
   document.addEventListener('visibilitychange', apply);
   addEventListener('pageshow', apply);

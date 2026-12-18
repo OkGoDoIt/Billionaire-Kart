@@ -1,5 +1,5 @@
-// Makes the Apple TV app icon (three parallax layers) and the top shelf images from the game's own art: the web
-// icon (assets/icons/icon-512.png, the design of record) and the title logo as the game draws it (Luckiest Guy, the
+// Makes the Apple TV app icon (three parallax layers) and the top shelf images from the game's own art: the iOS
+// icon at its full 1024px size and the title logo as the game draws it (Luckiest Guy, the
 // four letter colours, the ink outline). No new artwork. Renders with the repo's Playwright Chromium and writes into
 // apps/apple/TV/Assets.xcassets. Run from anywhere, then commit the images:
 //   node <heavy.mjs>  "tv art" -- node apps/apple/TV/scripts/make-art.mjs
@@ -22,7 +22,7 @@ const html = (w, h, layers, size) => `<!doctype html><meta charset="utf-8"><styl
 html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; background: transparent; }
 .back { position: absolute; inset: 0; background: radial-gradient(120% 140% at 75% 30%, #3d7bff 0%, #4a4fe6 38%, #5a2fc4 70%, #0b1026 100%); }
 .row { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: ${h * size.gap}px; }
-.tile { width: ${h * size.tile}px; height: ${h * size.tile}px; border-radius: ${h * size.radius}px; background: url("${url('assets/icons/icon-512.png')}") center / cover;
+.tile { width: ${h * size.tile}px; height: ${h * size.tile}px; border-radius: ${h * size.radius}px; background: url("${url('apps/apple/iOS/Assets.xcassets/AppIcon.appiconset/icon-1024.png')}") center / cover;
         box-shadow: 0 ${h * 0.03}px ${h * 0.07}px rgba(0,0,0,0.45); }
 .logo { font-family: "Luckiest Guy"; text-align: center; line-height: 0.86; color: #fff; filter: drop-shadow(0 ${h * 0.02}px 0 rgba(0,0,0,0.38)); }
 .top { font-size: ${h * size.top}px; paint-order: stroke fill; -webkit-text-stroke: 0.16em #12142b; letter-spacing: 0.04em; transform: rotate(-3deg); }
